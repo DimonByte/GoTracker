@@ -285,6 +285,7 @@ func (GoogleBooks) Get(ctx context.Context, id string, t core.MediaType) (*core.
 			md.AddID("isbn", ii.Identifier, "")
 		}
 	}
+	md.SetAge(vi.MaturityRating, "Google Books", page)
 	md.AddID("googlebooks", v.ID, page)
 	for _, f := range []string{"title", "description", "cover", "genres", "year", "total"} {
 		md.SetSource(f, "Google Books", page)

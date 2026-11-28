@@ -29,13 +29,13 @@ func unjs(s string, v any) {
 const mediaCols = `m.id,m.type,m.title,m.original_title,m.alt_titles,m.year,m.release_date,m.end_date,m.description,m.cover_url,m.cover_local,
 m.backdrop_url,m.backdrop_local,m.avg_rating,m.rating_count,m.ratings,m.runtime,m.total_units,m.total_seasons,m.volumes,m.format,m.air_status,
 m.genres,m.tags,m.studios,m.creators,m.cast_json,m.staff,m.platforms,m.country,m.language,m.is_adult,m.next_air_at,m.next_episode,
-m.sources,m.extra,m.manual,m.meta_updated_at,m.created_at,m.updated_at`
+m.sources,m.extra,m.manual,m.meta_updated_at,m.created_at,m.updated_at,m.age_rating,m.age_min`
 
 func scanMediaInto(dest []any, m *Media) []any {
 	return append(dest, &m.ID, &m.Type, &m.Title, &m.OriginalTitle, new(string), &m.Year, &m.ReleaseDate, &m.EndDate, &m.Description, &m.CoverURL, &m.CoverLocal,
 		&m.BackdropURL, &m.BackdropLocal, &m.AvgRating, &m.RatingCount, new(string), &m.Runtime, &m.TotalUnits, &m.TotalSeasons, &m.Volumes, &m.Format, &m.AirStatus,
 		new(string), new(string), new(string), new(string), new(string), new(string), new(string), &m.Country, &m.Language, &m.IsAdult, &m.NextAirAt, &m.NextEpisode,
-		new(string), new(string), &m.Manual, &m.MetaUpdatedAt, &m.CreatedAt, &m.UpdatedAt)
+		new(string), new(string), &m.Manual, &m.MetaUpdatedAt, &m.CreatedAt, &m.UpdatedAt, &m.AgeRating, &m.AgeMin)
 }
 
 // finishMediaScan decodes the JSON columns captured by scanMediaInto (offset = index of first media column).
@@ -139,15 +139,21 @@ func (s *Store) SaveMedia(m *Media) error {
 	if m.Year == 0 {
 		m.Year = YearOf(m.ReleaseDate)
 	}
+	if m.AgeRating == "" && m.IsAdult {
+		m.AgeRating, m.AgeMin = "18+", 18
+	}
+	if m.AgeRating == "" && m.AgeMin == 0 {
+		m.AgeMin = -1
+	}
 	now := Now()
 	m.UpdatedAt = now
 	args := []any{m.Type, m.Title, m.OriginalTitle, js(m.AltTitles), m.Year, m.ReleaseDate, m.EndDate, m.Description, m.CoverURL, m.CoverLocal,
 		m.BackdropURL, m.BackdropLocal, m.AvgRating, m.RatingCount, js(m.Ratings), m.Runtime, m.TotalUnits, m.TotalSeasons, m.Volumes, m.Format, m.AirStatus,
 		js(m.Genres), js(m.Tags), js(m.Studios), js(m.Creators), js(m.Cast), js(m.Staff), js(m.Platforms), m.Country, m.Language, m.IsAdult, m.NextAirAt, m.NextEpisode,
-		js(m.Sources), js(m.Extra), m.Manual, m.MetaUpdatedAt, now}
+		js(m.Sources), js(m.Extra), m.Manual, m.MetaUpdatedAt, m.AgeRating, m.AgeMin, now}
 	cols := `type,title,original_title,alt_titles,year,release_date,end_date,description,cover_url,cover_local,backdrop_url,backdrop_local,avg_rating,rating_count,ratings,
 runtime,total_units,total_seasons,volumes,format,air_status,genres,tags,studios,creators,cast_json,staff,platforms,country,language,is_adult,next_air_at,next_episode,
-sources,extra,manual,meta_updated_at,updated_at`
+sources,extra,manual,meta_updated_at,age_rating,age_min,updated_at`
 	tx, err := s.DB.Begin()
 	if err != nil {
 		return err

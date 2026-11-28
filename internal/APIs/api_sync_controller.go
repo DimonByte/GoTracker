@@ -1,0 +1,53 @@
+// Package apis talks to online services to pull (and push) a user's lists: sync.
+package apis
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"gotracker/internal/core"
+	"gotracker/internal/imports"
+)
+
+// Online fetches a user's list from a service. token is optional per provider.
+func Online(ctx context.Context, provider, username, token string, setting func(string) string, job *core.Job) ([]imports.Item, error) {
+	switch provider {
+	case "anilist":
+		return AniListPull(ctx, username, token, job)
+	case "malonline", "mal":
+		return MALPull(ctx, username, job)
+	case "vndb":
+		return VNDBPull(ctx, username, token, job)
+	case "steam":
+		return SteamPull(ctx, username, firstNonEmpty(token, setting("steam_api_key")), job)
+	case "psn":
+		return PSNPull(ctx, firstNonEmpty(token, username), job)
+	case "xbox":
+		return XboxPull(ctx, firstNonEmpty(token, username), job)
+	case "kitsu":
+		return KitsuPull(ctx, username, job)
+	case "shikimori":
+		return ShikimoriPull(ctx, username, job)
+	case "openlibrary":
+		return OpenLibraryPull(ctx, username, job)
+	case "traktonline", "trakt":
+		return TraktPull(ctx, username, setting("trakt_client_id"), job)
+	}
+	return nil, fmt.Errorf("unknown online source %q", provider)
+}
+
+func logf(job *core.Job, f string, a ...any) {
+	if job != nil {
+		job.Logf(f, a...)
+	}
+}
+
+func firstNonEmpty(v ...string) string {
+	for _, s := range v {
+		if strings.TrimSpace(s) != "" {
+			return strings.TrimSpace(s)
+		}
+	}
+	return ""
+}

@@ -159,4 +159,28 @@ CREATE TABLE dup_ignore (
 	PRIMARY KEY (user_id, a, b)
 );
 `,
+	// v2: age ratings, local media files, audit history, per-user vault
+	`
+ALTER TABLE media ADD COLUMN age_rating TEXT NOT NULL DEFAULT '';
+ALTER TABLE media ADD COLUMN age_min INTEGER NOT NULL DEFAULT -1;
+ALTER TABLE entries ADD COLUMN local_path TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN vault TEXT NOT NULL DEFAULT '';
+CREATE TABLE history (
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	ts TEXT NOT NULL,
+	action TEXT NOT NULL,
+	source TEXT NOT NULL DEFAULT 'web',
+	entry_id INTEGER,
+	media_id INTEGER,
+	title TEXT NOT NULL DEFAULT '',
+	media_type TEXT NOT NULL DEFAULT '',
+	field TEXT NOT NULL DEFAULT '',
+	old_value TEXT NOT NULL DEFAULT '',
+	new_value TEXT NOT NULL DEFAULT '',
+	detail TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX history_user_ts ON history(user_id, ts);
+CREATE INDEX media_age ON media(age_min);
+`,
 }

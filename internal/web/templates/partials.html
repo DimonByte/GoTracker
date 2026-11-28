@@ -1,13 +1,14 @@
 {{define "card"}}{{$e := .E}}{{$m := $e.Media}}{{$ti := typeInfo $m.Type}}
-<div class="card{{if $m.IsAdult}} adult{{end}}" data-id="{{$e.ID}}">
-  <a class="poster" href="/entry/{{$e.ID}}">
-    {{if $m.Cover}}<img loading="lazy" src="{{$m.Cover}}" alt="">{{else}}<div class="noimg">{{icon $ti.Icon}}<span>{{$m.Title}}</span></div>{{end}}
+<div class="card{{if $m.IsAdult}} adult{{end}}" data-id="{{$e.ID}}" draggable="true" data-status="{{$e.Status}}">
+  <a class="poster" href="/entry/{{$e.ID}}" draggable="false">
+    {{if $m.Cover}}<img loading="lazy" src="{{img $m.Cover}}" alt="" draggable="false">{{else}}<div class="noimg">{{icon $ti.Icon}}<span>{{$m.Title}}</span></div>{{end}}
     {{with scoreShort .RS $e.Score}}<span class="badge score">{{icon "star"}}{{.}}</span>{{end}}
-    {{if $e.Favorite}}<span class="badge fav">{{icon "heart"}}</span>{{end}}
-    {{if $e.Owned}}<span class="badge own" title="Owned{{with $e.OwnedFormat}} · {{.}}{{end}}">{{icon "owned"}}</span>{{end}}
+    <span class="badge-stack">{{if $e.Favorite}}<span class="badge fav" title="Favorite">{{icon "heart"}}</span>{{end}}{{if $e.Owned}}<span class="badge own" title="Owned{{with $e.OwnedFormat}} · {{.}}{{end}}">{{icon "owned"}}</span>{{end}}{{if $e.LocalPath}}<span class="badge local" title="Files on this computer">{{icon "play"}}</span>{{end}}</span>
     <span class="chip st-{{$e.Status}}">{{statusLabel $e.Status $m.Type}}</span>
+    {{with $m.AgeRating}}<span class="age-badge{{if ge $m.AgeMin 18}} adult18{{end}}" title="Age rating">{{.}}</span>{{end}}
     {{if $m.TotalUnits}}{{if ne $m.Type "movie"}}<span class="pbar"><i style="width:{{$e.ProgressPct}}%"></i></span>{{end}}{{end}}
   </a>
+  <button class="card-edit" data-edit="{{$e.ID}}" title="Edit entry" aria-label="Edit {{$m.Title}}">{{icon "edit"}}</button>
   {{if $ti.Unit}}{{if or (eq $e.Status "current") (eq $e.Status "repeating") (eq $e.Status "planned")}}
   <button class="quick-inc" data-entry="{{$e.ID}}" data-action="inc" title="+1 {{$ti.UnitShort}}">{{icon "plus"}}</button>
   {{end}}{{end}}
@@ -25,8 +26,9 @@
 
 {{define "row"}}{{$e := .E}}{{$m := $e.Media}}{{$ti := typeInfo $m.Type}}
 <tr class="{{if $m.IsAdult}}adult{{end}}">
-  <td class="thumb"><a href="/entry/{{$e.ID}}">{{if $m.Cover}}<img loading="lazy" src="{{$m.Cover}}" alt="">{{end}}</a></td>
-  <td><a href="/entry/{{$e.ID}}" class="strong">{{$m.Title}}</a>{{if .ShowType}}<div class="muted small">{{$ti.Singular}}</div>{{end}}</td>
+  <td class="thumb"><a href="/entry/{{$e.ID}}">{{if $m.Cover}}<img loading="lazy" src="{{img $m.Cover}}" alt="">{{end}}</a></td>
+  <td><a href="/entry/{{$e.ID}}" class="strong">{{$m.Title}}</a> <button class="mini" data-edit="{{$e.ID}}" title="Edit">{{icon "edit"}}</button>{{if .ShowType}}<div class="muted small">{{$ti.Singular}}</div>{{end}}</td>
+  <td class="hide-sm">{{with $m.AgeRating}}<span class="age-badge inline{{if ge $m.AgeMin 18}} adult18{{end}}">{{.}}</span>{{end}}</td>
   <td><span class="chip st-{{$e.Status}} inline">{{statusLabel $e.Status $m.Type}}</span></td>
   <td class="num">{{score .RS $e.Score}}</td>
   <td class="num">{{if $ti.Unit}}<span data-prog="{{$e.ID}}">{{$e.Progress}}{{if $m.TotalUnits}}/{{$m.TotalUnits}}{{end}}</span>

@@ -16,8 +16,8 @@
     <tbody>{{range $d.Diff}}
       <tr class="{{if .Same}}same{{end}}"><td><input type="checkbox" name="field" value="{{.Key}}" {{if .Checked}}checked{{end}} aria-label="Use new {{.Label}}"></td>
         <td class="strong">{{.Label}}</td>
-        <td>{{if .Image}}{{if .Old}}<img class="diff-img" src="{{.Old}}" alt="">{{else}}<span class="muted">—</span>{{end}}{{else}}{{if .Old}}{{.Old}}{{else}}<span class="muted">—</span>{{end}}{{end}}</td>
-        <td>{{if .Image}}<img class="diff-img" src="{{.New}}" alt="" referrerpolicy="no-referrer">{{else}}{{.New}}{{end}}{{if .Same}} <span class="muted small">(same)</span>{{end}}</td></tr>{{end}}
+        <td>{{if .Image}}{{if .Old}}<img class="diff-img" src="{{img .Old}}" alt="">{{else}}<span class="muted">—</span>{{end}}{{else}}{{if .Old}}{{.Old}}{{else}}<span class="muted">—</span>{{end}}{{end}}</td>
+        <td>{{if .Image}}<img class="diff-img" src="{{img .New}}" alt="" referrerpolicy="no-referrer">{{else}}{{.New}}{{end}}{{if .Same}} <span class="muted small">(same)</span>{{end}}</td></tr>{{end}}
     </tbody>
   </table>
   <p class="muted small">External IDs from this source are always linked so future refreshes work.</p>
@@ -35,7 +35,7 @@
   {{if .Err}}<div class="flash err small">{{.Err}}</div>{{end}}
   <div class="grid results">{{range .Results}}
     <a class="card result" href="/entry/{{$e.ID}}/enrich?provider={{.Provider}}&id={{.ID}}">
-      <span class="poster">{{if .Cover}}<img loading="lazy" src="{{.Cover}}" alt="" referrerpolicy="no-referrer">{{else}}<span class="noimg">{{icon $ti.Icon}}</span>{{end}}
+      <span class="poster">{{if .Cover}}<img loading="lazy" src="{{img .Cover}}" alt="" referrerpolicy="no-referrer">{{else}}<span class="noimg">{{icon $ti.Icon}}</span>{{end}}
         {{with avg10 .Rating}}<span class="badge score">{{icon "star"}}{{.}}</span>{{end}}</span>
       <span class="card-body"><span class="card-title">{{.Title}}</span><span class="card-sub">{{if .Year}}<span>{{.Year}}</span>{{end}}{{with .Format}}<span>{{.}}</span>{{end}}</span></span>
     </a>{{end}}

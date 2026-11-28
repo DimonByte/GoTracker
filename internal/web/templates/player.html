@@ -1,0 +1,48 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$c := $d.Cur}}
+<div class="player-page" data-entry="{{$e.ID}}" data-episode="{{$c.Episode}}" data-progress="{{$e.Progress}}" data-kind="{{$c.Kind}}">
+  <div class="player-top">
+    <a class="btn ghost small" href="/entry/{{$e.ID}}#files">← {{$m.Title}}</a>
+    <div class="player-title"><b>{{if $c.Episode}}Episode {{$c.Episode}} · {{end}}{{$c.Name}}</b></div>
+    <div class="row gap">
+      {{if ge $d.Prev 0}}<a class="btn small" href="/play/{{$e.ID}}?f={{$d.Prev}}" title="Previous">‹ Prev</a>{{end}}
+      {{if ge $d.Next 0}}<a class="btn small" href="/play/{{$e.ID}}?f={{$d.Next}}" id="nextLink" title="Next">Next ›</a>{{end}}
+      {{if $d.Local}}<button class="btn small" data-open="{{$e.ID}}" data-f="{{$c.Index}}">{{icon "external"}} Open externally</button>{{end}}
+    </div>
+  </div>
+  {{with $d.Error}}<div class="flash err">{{.}}</div>{{end}}
+
+  <div class="player-layout">
+    <div class="stage">
+    {{if eq $c.Kind "video"}}
+      <video id="video" controls autoplay preload="metadata" src="/media/{{$e.ID}}/{{$c.Index}}" {{with $m.Backdrop}}poster="{{img .}}"{{end}}>
+        {{range $k, $s := $c.Subs}}<track kind="subtitles" src="/media/{{$e.ID}}/{{$c.Index}}/sub/{{$k}}" label="Subtitles {{add $k 1}}" {{if eq $k 0}}default{{end}}>{{end}}
+      </video>
+      <p class="muted small">Browsers can't play every format (for example HEVC/x265 MKV or AVI). If nothing plays, use <b>Open externally</b> to watch in VLC. It's marked watched once you pass 85%.</p>
+    {{else if eq $c.Kind "audio"}}
+      <div class="audio-stage">{{if $m.Cover}}<img src="{{img $m.Cover}}" alt="">{{end}}<audio id="video" controls autoplay src="/media/{{$e.ID}}/{{$c.Index}}"></audio></div>
+    {{else if eq $c.Kind "pdf"}}
+      <iframe class="reader-frame" src="/media/{{$e.ID}}/{{$c.Index}}" title="PDF reader"></iframe>
+    {{else if eq $c.Kind "epub"}}
+      {{if $d.Chapters}}
+      <div class="epub" data-base="/media/{{$e.ID}}/{{$c.Index}}/zip/" data-chapters="{{join $d.Chapters "|"}}" data-key="epub-{{$e.ID}}-{{$c.Index}}">
+        <div class="row gap between epub-bar"><button class="btn small" data-ch="-1">‹ Previous chapter</button><span class="muted small epub-pos"></span><button class="btn small" data-ch="1">Next chapter ›</button></div>
+        <iframe class="reader-frame epub-frame" title="Book" sandbox="allow-same-origin"></iframe>
+      </div>
+      {{end}}
+    {{else if eq $c.Kind "comic"}}
+      <div class="comic">{{range $d.Pages}}<img loading="lazy" src="/media/{{$e.ID}}/{{$c.Index}}/zip/{{.}}" alt="">{{end}}</div>
+    {{else}}
+      <div class="empty">{{icon "box" "big"}}<p>GoTracker can't show this format in the browser.{{if $d.Local}} Use <b>Open externally</b>.{{else}} Open it on the computer running GoTracker.{{end}}</p>
+        <code class="path" data-copy>{{$c.Path}}</code></div>
+    {{end}}
+    </div>
+    {{if gt (len $d.Files) 1}}
+    <aside class="playlist">
+      <h3>{{len $d.Files}} files</h3>
+      <ol>{{range $d.Files}}<li class="{{if eq .Index $c.Index}}on{{end}}{{if and .Episode (le .Episode $e.Progress)}} seen{{end}}">
+        <a href="/play/{{$e.ID}}?f={{.Index}}" title="{{.Rel}}">{{if .Episode}}<b>{{.Episode}}</b>{{end}}<span>{{.Name}}</span></a></li>{{end}}</ol>
+    </aside>
+    {{end}}
+  </div>
+</div>
+{{end}}

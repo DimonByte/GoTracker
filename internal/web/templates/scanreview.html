@@ -6,6 +6,7 @@
 {{if eq $j.Status "running"}}
 <div class="panel job" data-job="{{$j.ID}}" data-reload="1">
   <div class="row between"><b>Scanning…</b><span class="job-count">{{$j.Done}}/{{$j.Total}}</span></div>
+  <div class="job-current muted small">{{$j.Current}}</div>
   <div class="pbar big"><i style="width:{{pct $j.Done $j.Total}}%"></i></div>
   <pre class="log">{{range $j.Log}}{{.}}
 {{end}}</pre>
@@ -30,8 +31,8 @@
     </div>
     <table class="table diff compact"><tbody>{{range $pr.Diff}}
       <tr class="{{if .Same}}same{{end}}"><td><input type="checkbox" name="f_{{$i}}" value="{{.Key}}" {{if .Checked}}checked{{end}} aria-label="{{.Label}}"></td><td class="strong">{{.Label}}</td>
-      <td>{{if .Image}}{{if .Old}}<img class="diff-img sm" src="{{.Old}}" alt="">{{else}}<span class="muted">—</span>{{end}}{{else}}{{if .Old}}{{truncate .Old 140}}{{else}}<span class="muted">—</span>{{end}}{{end}}</td>
-      <td>{{if .Image}}<img class="diff-img sm" src="{{.New}}" alt="" referrerpolicy="no-referrer">{{else}}{{truncate .New 140}}{{end}}</td></tr>{{end}}
+      <td>{{if .Image}}{{if .Old}}<img class="diff-img sm" src="{{img .Old}}" alt="">{{else}}<span class="muted">—</span>{{end}}{{else}}{{if .Old}}{{truncate .Old 140}}{{else}}<span class="muted">—</span>{{end}}{{end}}</td>
+      <td>{{if .Image}}<img class="diff-img sm" src="{{img .New}}" alt="" referrerpolicy="no-referrer">{{else}}{{truncate .New 140}}{{end}}</td></tr>{{end}}
     </tbody></table>
   </div>
   {{end}}

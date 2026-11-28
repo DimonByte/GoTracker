@@ -1,6 +1,6 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$i := $d.Info}}
 <div class="page-head"><div><h1>{{icon "shield"}} Administration</h1></div></div>
-<nav class="tabs anchors"><a href="#users">Users</a><a href="#providers">Providers &amp; keys</a><a href="#database">Database</a></nav>
+<nav class="tabs anchors"><a href="#users">Users</a><a href="#providers">Providers &amp; keys</a><a href="#media">Media folders</a><a href="#database">Database &amp; storage</a><a href="#updates">Updates</a></nav>
 
 <section class="panel" id="users">
   <div class="panel-head"><h2>{{icon "user"}} Users</h2></div>
@@ -44,6 +44,17 @@
   </form>
 </section>
 
+<section class="panel" id="media">
+  <div class="panel-head"><h2>{{icon "play"}} Media folders &amp; metadata options</h2></div>
+  <form method="post" action="/admin/media" class="stack">{{template "csrf" $p}}
+    <label>Folders users may link local files from (one per line). Admins can link any path; other users only paths inside these.
+      <textarea name="media_roots" rows="4" class="mono" placeholder="D:\Anime&#10;D:\Movies&#10;C:\Users\me\Calibre Library">{{$d.MediaRoots}}</textarea></label>
+    <label class="check"><input type="checkbox" name="enrich_ratings" {{if $d.Enrich}}checked{{end}}> Collect ratings &amp; age ratings from several sites when adding titles (MyAnimeList, Kitsu, Shikimori, IMDb, TVmaze, Wikidata…)</label>
+    <label class="check"><input type="checkbox" name="update_check" {{if $d.UpdateAuto}}checked{{end}}> Check GitHub for new GoTracker versions automatically</label>
+    <div><button class="btn primary">Save</button></div>
+  </form>
+</section>
+
 <section class="panel" id="database">
   <div class="panel-head"><h2>{{icon "db"}} Database</h2></div>
   <div class="tiles">
@@ -60,7 +71,16 @@
     <form method="post" action="/admin/db/check">{{template "csrf" $p}}<button class="btn">{{icon "check"}} Check integrity</button></form>
     <form method="post" action="/admin/db/repair" data-confirm="Back up, migrate, repair and compact the database now?">{{template "csrf" $p}}<button class="btn">{{icon "refresh"}} Update &amp; repair</button></form>
     <form method="post" action="/admin/db/cleanimages">{{template "csrf" $p}}<button class="btn ghost">Clean unused images</button></form>
+    <form method="post" action="/admin/db/clearcache" data-confirm="Delete the offline image cache? Images are downloaded again when viewed.">{{template "csrf" $p}}<button class="btn ghost">Clear image cache ({{bytes $d.CacheBytes}}, {{$d.CacheFiles}} files)</button></form>
   </div>
+  <h3>Data folder</h3>
+  <p class="muted small">Everything lives in <code>{{$d.DataDir}}</code>: <code>gotracker.db</code> (your library), <code>images/</code> (covers &amp; backgrounds), <code>cache/</code> (offline copies of every other image), <code>backups/</code>.
+  {{if $d.FromFlag}}<br><span class="warn">GoTracker was started with <code>-data</code> / <code>GOTRACKER_DATA</code>, which overrides a folder chosen here.</span>{{end}}</p>
+  <form method="post" action="/admin/datadir" class="row gap wrap" data-confirm="Copy all data to the new folder, verify it, switch to it and restart GoTracker?">{{template "csrf" $p}}
+    <input name="path" placeholder="New folder, e.g. D:\GoTracker" class="grow" required>
+    <label class="check small"><input type="checkbox" name="delete_old"> Delete the old copy after a successful move</label>
+    <button class="btn">{{icon "export"}} Move data &amp; restart</button>
+  </form>
   <h3>Backups <span class="muted small">(newest 30 kept)</span></h3>
   {{if $d.Backups}}<div class="table-wrap"><table class="table"><tbody>{{range $d.Backups}}<tr>
     <td class="mono small">{{.Name}}</td><td class="small">{{bytes .Size}}</td><td class="small">{{.Time.Format "2006-01-02 15:04"}}</td>
@@ -71,5 +91,16 @@
   <form method="post" action="/admin/db/restore" enctype="multipart/form-data" class="row gap wrap" data-confirm="Restore from this file? The current database is backed up first.">{{template "csrf" $p}}
     <label>Restore from a .db file<input type="file" name="file" accept=".db,.sqlite,.sqlite3" required></label><button class="btn">{{icon "import"}} Upload &amp; restore</button>
   </form>
+</section>
+
+<section class="panel" id="updates">
+  <div class="panel-head"><h2>{{icon "refresh"}} Updates</h2></div>
+  <p>You're running <b>GoTracker {{$d.Version}}</b>. Releases come from <a href="https://github.com/{{$d.Repo}}/releases" target="_blank" rel="noopener">github.com/{{$d.Repo}}</a>.</p>
+  {{with $d.Update}}{{if .Latest}}<p>Latest release: <b>{{.Latest}}</b>{{if .Newer}} — <span class="accent">update available</span>{{else}} — you're up to date{{end}}. <span class="muted small">Checked {{.Checked.Format "Jan 2 15:04"}}</span></p>
+    {{if .Newer}}<div class="row gap wrap">{{range .Assets}}<a class="btn small" href="{{safeURL .URL}}" rel="noopener">{{icon "import"}} {{.Name}}</a>{{end}}</div>
+    <p class="muted small">Download the file for your system, close GoTracker, replace the old executable and start it again. Your data folder is untouched and the database upgrades itself (with a backup first).</p>{{end}}
+  {{else if .Err}}<p class="muted">{{.Err}}</p>{{end}}{{end}}
+  <div class="row gap"><form method="post" action="/admin/update-check">{{template "csrf" $p}}<button class="btn">{{icon "refresh"}} Check now</button></form>
+    <form method="post" action="/admin/restart" data-confirm="Restart GoTracker now?">{{template "csrf" $p}}<button class="btn ghost">Restart GoTracker</button></form></div>
 </section>
 {{end}}

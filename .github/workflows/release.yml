@@ -1,0 +1,121 @@
+# Builds GoTracker for every platform and publishes a GitHub release.
+#
+# Versioning:
+#   - version.txt holds the base version (e.g. 1.1.0).
+#   - If you raised version.txt above the newest release tag, that version is released.
+#   - Otherwise the newest tag's patch number is increased by 1 (1.1.0 -> 1.1.1).
+#   - A tag is never reused.
+#
+# Immutability: releases are created as a draft, every asset is uploaded, then the
+# release is published in one step. With "Release immutability" turned on in the
+# repository settings (Settings -> General -> Releases), GitHub then locks the tag
+# and assets so a published release can never be changed or replaced.
+name: Build & release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - ".github/ISSUE_TEMPLATE/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: v
+        name: Work out the version
+        run: |
+          base=$(tr -d ' \r\n' < version.txt); base=${base#v}
+          latest=$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n1); latest=${latest#v}
+          bump() { IFS=. read -r ma mi pa <<< "$1"; echo "$ma.$mi.$((pa+1))"; }
+          if [ -z "$latest" ]; then
+            ver="$base"
+          elif [ "$base" != "$latest" ] && [ "$(printf '%s\n%s\n' "$latest" "$base" | sort -V | tail -n1)" = "$base" ]; then
+            ver="$base"            # version.txt was raised
+          else
+            ver=$(bump "$latest")  # untouched: +0.0.1
+          fi
+          while git rev-parse -q --verify "refs/tags/v$ver" >/dev/null; do ver=$(bump "$ver"); done
+          echo "Releasing v$ver (version.txt=$base, latest tag=${latest:-none})"
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+
+  build:
+    needs: [version, test]
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { goos: windows, goarch: amd64, ext: .exe }
+          - { goos: windows, goarch: arm64, ext: .exe }
+          - { goos: linux, goarch: amd64, ext: "" }
+          - { goos: linux, goarch: arm64, ext: "" }
+          - { goos: darwin, goarch: amd64, ext: "" }
+          - { goos: darwin, goarch: arm64, ext: "" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: "0"
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          mkdir -p dist
+          go build -trimpath -ldflags "-s -w -X main.version=$VERSION" \
+            -o "dist/gotracker-v$VERSION-$GOOS-$GOARCH${{ matrix.ext }}" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gotracker-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Create release (draft, upload everything, then publish)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          gh release create "v$VERSION" dist/* \
+            --draft \
+            --target "$GITHUB_SHA" \
+            --title "GoTracker v$VERSION" \
+            --generate-notes
+          gh release edit "v$VERSION" --draft=false --latest

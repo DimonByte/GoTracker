@@ -114,6 +114,12 @@ type Stats struct {
 	ActiveDays     int
 	Owned          int
 	Favorites      int
+	ByWeekday      [7]int // activity count per weekday (Mon..Sun)
+	ByDecade       []KV
+	ByFormat       []KV
+	ByCountry      []KV
+	ByAge          []KV
+	UnitsTotal     int // episodes/chapters/pages
 }
 
 // KV is a label/value pair for charts.
@@ -148,6 +154,7 @@ func (s *Store) ComputeStats(userID int64, t MediaType) Stats {
 	byType := map[MediaType]*TypeStat{}
 	genres, creators, studios := map[string]int{}, map[string]int{}, map[string]int{}
 	finYear, relYear := map[string]int{}, map[string]int{}
+	decades, formats, countries, ages := map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}
 	var scoreSum float64
 	var scored int
 	for _, e := range entries {
@@ -201,7 +208,18 @@ func (s *Store) ComputeStats(userID int64, t MediaType) Stats {
 		}
 		if m.Year > 0 {
 			relYear[itoa(m.Year)]++
+			decades[itoa(m.Year/10*10)+"s"]++
 		}
+		if m.Format != "" {
+			formats[m.Format]++
+		}
+		if m.Country != "" {
+			countries[m.Country]++
+		}
+		if m.AgeRating != "" {
+			ages[m.AgeRating]++
+		}
+		st.UnitsTotal += e.Progress
 	}
 	for _, ti := range Types {
 		if ts := byType[ti.Key]; ts != nil {
@@ -219,6 +237,27 @@ func (s *Store) ComputeStats(userID int64, t MediaType) Stats {
 	st.TopStudios = topN(studios, 10)
 	st.ByYearFinished = sortedKV(finYear)
 	st.ByReleaseYear = sortedKV(relYear)
+	st.ByDecade = sortedKV(decades)
+	st.ByFormat = topN(formats, 10)
+	st.ByCountry = topN(countries, 10)
+	st.ByAge = topN(ages, 10)
+	q0 := `SELECT a.day, count(*) FROM activity a LEFT JOIN media m ON m.id=a.media_id WHERE a.user_id=?`
+	a0 := []any{userID}
+	if t != "" {
+		q0 += ` AND m.type=?`
+		a0 = append(a0, t)
+	}
+	if rows, err := s.DB.Query(q0+` GROUP BY a.day`, a0...); err == nil {
+		for rows.Next() {
+			var d string
+			var n int
+			rows.Scan(&d, &n)
+			if tm, err := time.Parse("2006-01-02", d); err == nil {
+				st.ByWeekday[(int(tm.Weekday())+6)%7] += n
+			}
+		}
+		rows.Close()
+	}
 
 	// minutes per month from activity
 	now := time.Now()
@@ -457,7 +496,10 @@ func (s *Store) MergeEntries(userID, keepID int64, otherIDs []int64) error {
 		}
 		s.DB.Exec(`UPDATE activity SET entry_id=?, media_id=? WHERE entry_id=?`, keep.ID, keep.MediaID, o.ID)
 		s.DB.Exec(`INSERT OR IGNORE INTO list_items(list_id,entry_id,added_at) SELECT list_id,?,added_at FROM list_items WHERE entry_id=?`, keep.ID, o.ID)
-		s.DeleteEntry(userID, o.ID)
+		s.LogHistory(HistoryEvent{UserID: userID, Action: "merge", EntryID: keep.ID, MediaID: keep.MediaID, Title: keep.Media.Title, MediaType: keep.Media.Type,
+			Detail: "merged duplicate “" + o.Media.Title + "” into this entry"})
+		s.DB.Exec(`DELETE FROM entries WHERE id=? AND user_id=?`, o.ID, userID)
+		s.DeleteMediaIfUnused(o.MediaID)
 	}
 	return s.SaveEntry(keep)
 }

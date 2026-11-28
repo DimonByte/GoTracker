@@ -45,6 +45,8 @@ type Server struct {
 	loginMu    sync.Mutex
 	loginFails map[string][]time.Time
 	scanMu     sync.Mutex
+	// Restart, when set by main, restarts the whole process (used after moving the data folder).
+	Restart func()
 }
 
 type ctxKey int
@@ -80,7 +82,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("X-Frame-Options", "SAMEORIGIN")
 	h.Set("Referrer-Policy", "no-referrer")
-	h.Set("Content-Security-Policy", "default-src 'self'; img-src * data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src https://www.youtube.com https://www.youtube-nocookie.com; connect-src 'self'")
+	h.Set("Content-Security-Policy", "default-src 'self'; img-src * data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; media-src 'self' blob:; connect-src 'self'")
 	s.mux.ServeHTTP(w, r)
 }
 
@@ -108,11 +110,13 @@ func (s *Server) routes() {
 
 	a("GET /{$}", s.homePage)
 	a("GET /img/{name}", s.serveImage)
+	a("GET /cache", s.serveCache)
 	a("GET /library/{type}", s.libraryPage)
 	a("GET /owned", s.ownedPage)
 	a("GET /favorites", s.favoritesPage)
 	a("GET /upcoming", s.upcomingPage)
 	a("GET /search", s.searchPage)
+	a("GET /search/results", s.searchResults)
 	a("POST /add", s.addPost)
 	a("GET /manual", s.manualPage)
 	a("POST /manual", s.manualPost)
@@ -127,12 +131,25 @@ func (s *Server) routes() {
 	a("POST /entry/{id}/enrich", s.enrichPost)
 	a("POST /entry/{id}/lists", s.entryLists)
 	a("POST /activity/{id}/delete", s.activityDelete)
+	a("POST /entry/{id}/local", s.entryLocalSave)
+	a("GET /entry/{id}/local/find", s.entryLocalFind)
+	a("GET /play/{id}", s.playerPage)
+	a("GET /media/{id}/{n}", s.serveMediaFile)
+	a("GET /media/{id}/{n}/sub/{k}", s.serveSubtitle)
+	a("GET /media/{id}/{n}/zip/{path...}", s.serveArchiveFile)
+	a("POST /entry/{id}/open", s.openExternally)
 	a("GET /lists", s.listsPage)
 	a("POST /lists", s.listsPost)
 	a("GET /lists/{id}", s.listPage)
 	a("POST /lists/{id}", s.listUpdate)
 	a("POST /lists/{id}/delete", s.listDelete)
 	a("GET /stats", s.statsPage)
+	a("GET /history", s.historyPage)
+	a("POST /history/clear", s.historyClear)
+	a("GET /wrapped", s.wrappedPage)
+	a("GET /entry/{id}/quickedit", s.quickEditPage)
+	a("POST /settings/appearance", s.settingsAppearance)
+	a("POST /settings/apps", s.settingsApps)
 	a("GET /duplicates", s.duplicatesPage)
 	a("POST /duplicates", s.duplicatesPost)
 	a("GET /scanner", s.scannerPage)
@@ -153,6 +170,7 @@ func (s *Server) routes() {
 	a("POST /settings", s.settingsPost)
 	a("POST /settings/home", s.settingsHome)
 	a("POST /settings/password", s.settingsPassword)
+	a("POST /settings/vault", s.settingsVault)
 	a("POST /settings/tokens", s.tokenCreate)
 	a("POST /settings/tokens/{id}/delete", s.tokenDelete)
 	a("GET /api-docs", s.apiDocsPage)
@@ -171,6 +189,12 @@ func (s *Server) routes() {
 	ad("POST /admin/db/check", s.dbCheck)
 	ad("POST /admin/db/repair", s.dbRepair)
 	ad("POST /admin/db/cleanimages", s.dbCleanImages)
+	ad("POST /admin/db/clearcache", s.clearCache)
+	ad("POST /admin/datadir", s.moveDataDir)
+	ad("POST /admin/restart", s.restartNow)
+	ad("POST /admin/update-check", s.updateCheck)
+	ad("POST /admin/media", s.adminMedia)
+	m.HandleFunc("GET /ping", s.ping)
 
 	// JSON API (bearer token)
 	api := func(pattern string, h http.HandlerFunc) { m.Handle(pattern, s.requireAPI(h)) }
@@ -306,21 +330,24 @@ func (s *Server) setSession(w http.ResponseWriter, r *http.Request, u *core.User
 
 // Page is the data passed to every template.
 type Page struct {
-	Title   string
-	User    *core.User
-	CSRF    string
-	Nav     string
-	Type    core.MediaType
-	Flash   string
-	Error   string
-	RS      core.RatingSystem
-	Q       string
-	Types   []core.TypeInfo
-	Version string
-	Bare    bool
-	Counts  map[core.MediaType]int
-	Data    any
-	Req     *http.Request
+	Title       string
+	User        *core.User
+	CSRF        string
+	Nav         string
+	Type        core.MediaType
+	Flash       string
+	Error       string
+	RS          core.RatingSystem
+	Q           string
+	Types       []core.TypeInfo
+	Version     string
+	Bare        bool
+	Counts      map[core.MediaType]int
+	Data        any
+	Req         *http.Request
+	Update      *UpdateInfo // set for admins when a newer release exists
+	VaultLocked bool
+	Theme       string
 }
 
 func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
@@ -334,6 +361,17 @@ func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
 			}
 		}
 		p.Counts = s.Store.TypeCounts(p.User.ID)
+		if en, unlocked := s.Store.VaultState(p.User.ID); en && !unlocked {
+			p.VaultLocked = true
+		}
+		if p.User.IsAdmin && s.Store.GetSetting("update_check") != "0" {
+			updMu.Lock()
+			c := updCache
+			updMu.Unlock()
+			if c.Newer {
+				p.Update = &c
+			}
+		}
 	}
 	p.Flash = r.URL.Query().Get("ok")
 	p.Error = r.URL.Query().Get("err")

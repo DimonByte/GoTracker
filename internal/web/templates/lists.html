@@ -6,7 +6,7 @@
 {{if not .Data.Lists}}{{template "empty" "No lists yet. Add titles to lists from their detail page."}}{{end}}
 <div class="list-grid">
 {{range .Data.Lists}}<a class="list-card" href="/lists/{{.ID}}">
-  <div class="list-covers">{{range .Covers}}{{if .}}<img loading="lazy" src="{{.}}" alt="">{{end}}{{end}}</div>
+  <div class="list-covers">{{range .Covers}}{{if .}}<img loading="lazy" src="{{img .}}" alt="">{{end}}{{end}}</div>
   <b>{{.Name}}</b><span class="muted small">{{.Count}} entries{{with .Description}} · {{truncate . 60}}{{end}}</span></a>{{end}}
 </div>
 {{end}}

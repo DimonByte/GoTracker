@@ -7,11 +7,17 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha1"
 	"encoding/csv"
+	"encoding/hex"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 	"unicode/utf8"
 
 	"gotracker/internal/core"
@@ -49,6 +55,9 @@ type Item struct {
 	Activity      []core.Activity // dated history (Day, Kind, Amount, Minutes)
 	Media         *core.Media     // full metadata (GoTracker export)
 	IsAdult       bool
+	LocalPath     string // media file/folder on this machine (Calibre, local libraries)
+	CoverFile     string // local image to use as cover when nothing better is known
+	Publisher     string
 }
 
 // AddID appends an external id.
@@ -88,7 +97,10 @@ func (s Summary) String() string {
 	return fmt.Sprintf("%d added, %d updated, %d unchanged/skipped, %d failed (%d matched to online metadata)", s.Added, s.Updated, s.Skipped, s.Failed, s.Matched)
 }
 
-// Apply merges items into the user's library.
+// Apply merges items into the user's library in two phases:
+//  1. metadata for new titles is downloaded in parallel (AniList in batches of 25,
+//     other providers with a small worker pool; per-host rate limits still apply);
+//  2. entries are written to the database one by one.
 func Apply(ctx context.Context, st *core.Store, reg *meta.Registry, items []Item, opt Options, job *core.Job) Summary {
 	var sum Summary
 	if opt.Mode == "" {
@@ -98,21 +110,37 @@ func Apply(ctx context.Context, st *core.Store, reg *meta.Registry, items []Item
 	for _, l := range st.Lists(opt.UserID) {
 		lists[strings.ToLower(l.Name)] = l.ID
 	}
-	if job != nil {
-		job.SetProgress(0, len(items))
+	pre := make([]*core.Media, len(items))
+	var need []int
+	if opt.FetchMeta && reg != nil {
+		for i, it := range items {
+			if it.Media == nil && len(it.IDs) > 0 && it.Type.Valid() && findExisting(st, it) == nil {
+				need = append(need, i)
+			}
+		}
 	}
-	for _, it := range items {
+	if job != nil {
+		job.SetProgress(0, len(need)+len(items))
+	}
+	if len(need) > 0 {
+		if job != nil {
+			job.Logf("Downloading metadata for %d new titles…", len(need))
+		}
+		prefetch(ctx, reg, items, need, pre, opt.ImagesDir, job)
+	}
+	for i, it := range items {
 		if ctx.Err() != nil {
 			break
 		}
 		if job != nil {
 			job.Step()
+			job.SetCurrent("Saving: " + it.Title)
 		}
 		if strings.TrimSpace(it.Title) == "" && len(it.IDs) == 0 && it.Media == nil {
 			sum.Skipped++
 			continue
 		}
-		res, err := applyOne(ctx, st, reg, it, opt, lists)
+		res, err := applyOne(ctx, st, it, pre[i], opt, lists)
 		if err != nil {
 			sum.Failed++
 			if job != nil {
@@ -131,6 +159,9 @@ func Apply(ctx context.Context, st *core.Store, reg *meta.Registry, items []Item
 		default:
 			sum.Skipped++
 		}
+		if job != nil && job.Verbose && res != "skipped" {
+			job.Logf("%s %s", map[string]string{"added": "+", "added+meta": "+", "updated": "~"}[res], it.Title)
+		}
 	}
 	if job != nil {
 		job.Logf("Import finished: %s", sum)
@@ -138,28 +169,165 @@ func Apply(ctx context.Context, st *core.Store, reg *meta.Registry, items []Item
 	return sum
 }
 
-func applyOne(ctx context.Context, st *core.Store, reg *meta.Registry, it Item, opt Options, lists map[string]int64) (string, error) {
-	if !it.Type.Valid() {
-		return "", fmt.Errorf("unknown media type %q", it.Type)
-	}
+// findExisting looks up media already in the database for an item.
+func findExisting(st *core.Store, it Item) *core.Media {
 	probe := &core.Media{Type: it.Type, IDs: it.IDs}
 	if it.Media != nil {
 		probe.IDs = append(probe.IDs, it.Media.IDs...)
 	}
-	media, err := st.FindMediaAny(probe)
-	if err != nil && it.Title != "" {
-		media, err = st.FindMediaByTitle(it.Type, it.Title, it.Year)
-		if err == nil && len(it.IDs) > 0 && len(media.IDs) > 0 {
-			// Titles match but ids conflict for the same provider → different titles (e.g. remakes).
-			for _, a := range it.IDs {
-				if b := media.ExtID(a.Provider); b != "" && b != a.ID {
-					err = core.ErrNotFound
-					media = nil
-					break
-				}
+	if m, err := st.FindMediaAny(probe); err == nil {
+		return m
+	}
+	if it.Title == "" {
+		return nil
+	}
+	m, err := st.FindMediaByTitle(it.Type, it.Title, it.Year)
+	if err != nil {
+		return nil
+	}
+	// Titles match but ids conflict for the same provider → different titles (e.g. remakes).
+	for _, a := range it.IDs {
+		if b := m.ExtID(a.Provider); b != "" && b != a.ID {
+			return nil
+		}
+	}
+	return m
+}
+
+func itemID(it Item, provider string) string {
+	for _, id := range it.IDs {
+		if id.Provider == provider {
+			return id.ID
+		}
+	}
+	return ""
+}
+
+// prefetch downloads metadata + images for items[need[...]] into pre.
+func prefetch(ctx context.Context, reg *meta.Registry, items []Item, need []int, pre []*core.Media, imagesDir string, job *core.Job) {
+	step := func(s string) {
+		if job != nil {
+			job.SetCurrent(s)
+		}
+	}
+	done := func() {
+		if job != nil {
+			job.Step()
+		}
+	}
+	// 1) AniList batch for anime/manga with AniList or MAL ids
+	var rest []int
+	batched := map[int]bool{}
+	for _, t := range []core.MediaType{core.Anime, core.Manga} {
+		var al, mal []int
+		var idx []int
+		for _, i := range need {
+			it := items[i]
+			if it.Type != t {
+				continue
+			}
+			if v, err := strconv.Atoi(itemID(it, "anilist")); err == nil {
+				al = append(al, v)
+				idx = append(idx, i)
+			} else if v, err := strconv.Atoi(itemID(it, "mal")); err == nil {
+				mal = append(mal, v)
+				idx = append(idx, i)
+			}
+		}
+		if len(idx) == 0 {
+			continue
+		}
+		step(fmt.Sprintf("Downloading metadata: %d %s titles from AniList (25 per request)", len(idx), t))
+		got, err := meta.AniListBatch(ctx, t, al, mal)
+		if err != nil && job != nil {
+			job.Logf("AniList batch lookup failed (%v) — falling back to one-by-one", err)
+		}
+		for _, i := range idx {
+			it := items[i]
+			if m := got["anilist:"+itemID(it, "anilist")]; m != nil && itemID(it, "anilist") != "" {
+				pre[i], batched[i] = m, true
+			} else if m := got["mal:"+itemID(it, "mal")]; m != nil && itemID(it, "mal") != "" {
+				pre[i], batched[i] = m, true
 			}
 		}
 	}
+	for _, i := range need {
+		if pre[i] == nil {
+			rest = append(rest, i)
+		}
+	}
+	// 2) everything else: small worker pool
+	work := make(chan int)
+	var wg sync.WaitGroup
+	for w := 0; w < 4; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range work {
+				it := items[i]
+				step("Downloading metadata: " + it.Title)
+				probe := &core.Media{Type: it.Type, Title: it.Title, IDs: it.IDs}
+				c, cancel := context.WithTimeout(ctx, 60*time.Second)
+				if m, err := reg.FetchByIDs(c, probe); err == nil && m.Type == it.Type {
+					pre[i] = m
+				} else if err != nil && job != nil && job.Verbose {
+					job.Logf("· no online metadata for %s: %v", it.Title, err)
+				}
+				cancel()
+			}
+		}()
+	}
+	for _, i := range rest {
+		if ctx.Err() != nil {
+			break
+		}
+		work <- i
+	}
+	close(work)
+	wg.Wait()
+	// 3) images, also in parallel
+	if imagesDir != "" {
+		work = make(chan int)
+		for w := 0; w < 6; w++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for i := range work {
+					m := pre[i]
+					if m != nil {
+						c, cancel := context.WithTimeout(ctx, 60*time.Second)
+						if batched[i] {
+							step("Fetching extra ratings & age rating: " + m.Title)
+							reg.Enrich(c, m)
+						}
+						step("Downloading cover & background: " + m.Title)
+						meta.CacheImages(c, m, imagesDir)
+						cancel()
+					}
+					done()
+				}
+			}()
+		}
+		for _, i := range need {
+			if ctx.Err() != nil {
+				break
+			}
+			work <- i
+		}
+		close(work)
+		wg.Wait()
+	} else {
+		for range need {
+			done()
+		}
+	}
+}
+
+func applyOne(ctx context.Context, st *core.Store, it Item, pre *core.Media, opt Options, lists map[string]int64) (string, error) {
+	if !it.Type.Valid() {
+		return "", fmt.Errorf("unknown media type %q", it.Type)
+	}
+	media := findExisting(st, it)
 	result := "added"
 	if media == nil {
 		var m *core.Media
@@ -167,14 +335,12 @@ func applyOne(ctx context.Context, st *core.Store, reg *meta.Registry, it Item, 
 			cp := *it.Media
 			cp.ID, cp.CoverLocal, cp.BackdropLocal = 0, "", ""
 			m = &cp
-		} else if opt.FetchMeta && reg != nil && len(it.IDs) > 0 {
-			if fm, ferr := reg.FetchByIDs(ctx, probe); ferr == nil && fm.Type == it.Type {
-				m = fm
-				result = "added+meta"
-			}
+		} else if pre != nil {
+			m = pre
+			result = "added+meta"
 		}
 		if m == nil {
-			m = &core.Media{Type: it.Type, Title: it.Title, OriginalTitle: it.OriginalTitle, Year: it.Year, CoverURL: it.Cover, Description: it.Description,
+			m = &core.Media{Type: it.Type, Title: it.Title, OriginalTitle: it.OriginalTitle, Year: it.Year, CoverURL: it.Cover, Description: meta.CleanText(it.Description),
 				Runtime: it.Runtime, TotalUnits: it.Total, Genres: it.Genres, Platforms: it.Platforms, IsAdult: it.IsAdult}
 			for _, c := range it.Creators {
 				if c != "" {
@@ -188,12 +354,21 @@ func applyOne(ctx context.Context, st *core.Store, reg *meta.Registry, it Item, 
 		if m.Title == "" {
 			m.Title = it.Title
 		}
+		if it.CoverFile != "" && m.CoverLocal == "" && opt.ImagesDir != "" && (m.CoverURL == "" || pre == nil) {
+			if name, err := copyCover(it.CoverFile, opt.ImagesDir); err == nil {
+				m.CoverLocal = name
+				m.SetSource("cover", "Local file", "")
+			}
+		}
+		if it.Publisher != "" && len(m.Studios) == 0 {
+			m.Studios = []string{it.Publisher}
+		}
 		for _, id := range it.IDs {
 			if m.ExtID(id.Provider) == "" {
 				m.AddID(id.Provider, id.ID, id.URL)
 			}
 		}
-		if opt.ImagesDir != "" && (result == "added+meta" || it.Media != nil) {
+		if opt.ImagesDir != "" && it.Media != nil {
 			meta.CacheImages(ctx, m, opt.ImagesDir)
 		}
 		if err := st.SaveMedia(m); err != nil {
@@ -291,6 +466,9 @@ func applyOne(ctx context.Context, st *core.Store, reg *meta.Registry, it Item, 
 	if e.Status == "" {
 		e.Status = core.Planned
 	}
+	if it.LocalPath != "" && (e.LocalPath == "" || opt.Mode == "overwrite") {
+		e.LocalPath = it.LocalPath
+	}
 	if e.Status == core.Completed && media.TotalUnits > 0 && e.Progress == 0 {
 		e.Progress = media.TotalUnits
 	}
@@ -367,7 +545,7 @@ func entrySame(a, b *core.Entry) bool {
 		sb = *b.Score
 	}
 	return a.Status == b.Status && sa == sb && a.Progress == b.Progress && a.Repeats == b.Repeats && a.StartDate == b.StartDate && a.EndDate == b.EndDate &&
-		a.Notes == b.Notes && a.Owned == b.Owned && a.Favorite == b.Favorite && a.PlaytimeMin == b.PlaytimeMin && a.OwnedFormat == b.OwnedFormat
+		a.Notes == b.Notes && a.Owned == b.Owned && a.Favorite == b.Favorite && a.PlaytimeMin == b.PlaytimeMin && a.OwnedFormat == b.OwnedFormat && a.LocalPath == b.LocalPath
 }
 
 func firstNonEmpty(v ...string) string {
@@ -530,4 +708,19 @@ func splitList(s string, seps string) []string {
 		}
 	}
 	return out
+}
+
+// copyCover copies a local image into the images folder.
+func copyCover(src, dir string) (string, error) {
+	data, err := os.ReadFile(src)
+	if err != nil || len(data) < 100 {
+		return "", fmt.Errorf("unreadable cover %s", src)
+	}
+	h := sha1.Sum(data)
+	ext := strings.ToLower(filepath.Ext(src))
+	if ext == "" {
+		ext = ".jpg"
+	}
+	name := "l-" + hex.EncodeToString(h[:8]) + ext
+	return name, os.WriteFile(filepath.Join(dir, name), data, 0o644)
 }

@@ -78,6 +78,7 @@ func iconHTML(name string, class ...string) template.HTML {
 
 var funcs = template.FuncMap{
 	"icon":        iconHTML,
+	"img":         cacheImageURL,
 	"typeInfo":    func(t core.MediaType) core.TypeInfo { return t.Info() },
 	"statusLabel": func(s core.Status, t core.MediaType) string { return s.Label(t) },
 	"statuses":    func() []core.Status { return core.Statuses },
@@ -343,7 +344,36 @@ var funcs = template.FuncMap{
 		}
 		return p
 	},
-	"isAdmin": func(u *core.User) bool { return u != nil && u.IsAdmin },
+	"isAdmin":   func(u *core.User) bool { return u != nil && u.IsAdmin },
+	"histValue": histValue,
+	"fieldLabel": func(f string) string {
+		if l, ok := fieldLabels[f]; ok {
+			return l
+		}
+		return f
+	},
+	"themes":    func() any { return Themes },
+	"encrypted": core.IsEncrypted,
+	"weekday":   func(i int) string { return [...]string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}[i%7] },
+	"maxArr7": func(a [7]int) int {
+		m := 0
+		for _, x := range a {
+			if x > m {
+				m = x
+			}
+		}
+		return m
+	},
+	"fsize": func(n int64) string {
+		f := float64(n)
+		for _, u := range []string{"B", "KB", "MB", "GB"} {
+			if f < 1024 {
+				return fmt.Sprintf("%.0f %s", f, u)
+			}
+			f /= 1024
+		}
+		return fmt.Sprintf("%.1f TB", f)
+	},
 	"pageQuery": func(r *http.Request, page int) string {
 		q := r.URL.Query()
 		q.Set("page", fmt.Sprint(page))

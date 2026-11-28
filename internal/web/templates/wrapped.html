@@ -1,0 +1,72 @@
+{{define "content"}}{{$p := .}}{{$w := .Data.W}}{{$d := .Data}}
+<div class="page-head">
+  <div><h1>{{icon "star"}} GoTracker Wrapped</h1><p class="muted">Your year in watching, reading, playing and listening.</p></div>
+  <nav class="seg years">{{range $d.Years}}<a href="/wrapped?year={{.}}" class="{{if eq . $w.Year}}on{{end}}">{{.}}</a>{{end}}</nav>
+</div>
+{{if not $w.HasData}}
+  {{template "empty" (printf "No activity recorded in %d yet. Track a few things (or import your history) and come back!" $w.Year)}}
+{{else}}
+<div class="wrapped">
+  <section class="slide s1">
+    <div class="kicker">{{$w.Year}} Wrapped</div>
+    <h2 class="huge">{{days $w.Minutes}} days</h2>
+    <p class="lead">spent with your favourite stories — {{minutes $w.Minutes}} in total, across {{$w.ActiveDays}} active days.</p>
+  </section>
+
+  <section class="slide s2">
+    <div class="kicker">You are…</div>
+    <h2 class="huge">{{$w.Persona}}</h2>
+    <p class="lead">{{$w.PersonaBlurb}}</p>
+  </section>
+
+  <section class="slide s3">
+    <div class="kicker">The numbers</div>
+    <div class="wr-tiles">
+      <div><b>{{$w.Completed}}</b><span>finished</span></div>
+      <div><b>{{$w.Started}}</b><span>started</span></div>
+      <div><b>{{$w.Updates}}</b><span>updates</span></div>
+      <div><b>{{$w.LongestStreak}}</b><span>day best streak</span></div>
+    </div>
+    {{if $w.BusiestMonth}}<p class="lead">{{$w.BusiestMonth}} was your busiest month{{if $w.BusiestDay}}, and {{date $w.BusiestDay}} your biggest day ({{$w.BusiestDayN}} updates){{end}}.</p>{{end}}
+  </section>
+
+  {{if $w.TopTitles}}
+  <section class="slide s4">
+    <div class="kicker">Your top {{len $w.TopTitles}}</div>
+    <ol class="wr-top">{{range $i, $t := $w.TopTitles}}<li><a href="/entry/{{$t.EntryID}}">
+      <span class="rank">{{add $i 1}}</span>{{if $t.Cover}}<img src="{{img $t.Cover}}" alt="">{{end}}
+      <span><b>{{$t.Title}}</b><small>{{(typeInfo $t.Type).Singular}}{{if $t.Minutes}} · {{minutes $t.Minutes}}{{else if $t.Units}} · {{$t.Units}} {{(typeInfo $t.Type).UnitShort}}{{end}}</small></span></a></li>{{end}}</ol>
+  </section>
+  {{end}}
+
+  {{if $w.ByType}}
+  <section class="slide s5">
+    <div class="kicker">Where the time went</div>
+    {{$max := (index $w.ByType 0).Minutes}}
+    <div class="hbars light">{{range $w.ByType}}<div class="hbar"><span class="hbar-label">{{(typeInfo .Type).Name}}</span><span class="hbar-track"><i style="width:{{pct .Minutes $max}}%"></i></span><span class="hbar-val">{{minutes .Minutes}}</span></div>{{end}}</div>
+    {{if $w.TopGenres}}<p class="lead">Top genres: {{range $i, $g := $w.TopGenres}}{{if $i}}, {{end}}<b>{{$g.Key}}</b>{{end}}.</p>{{end}}
+  </section>
+  {{end}}
+
+  <section class="slide s6">
+    <div class="kicker">Month by month</div>
+    <div class="vbars light" role="img" aria-label="Time per month">{{range $w.MonthMinutes}}<div class="vbar" data-tip="{{monthShort .Key}}: {{minutes .Value}}"><span class="vbar-val">{{if .Value}}{{hours .Value}}h{{end}}</span><i style="height:{{pct .Value $d.MaxMonth}}%"></i><span class="vbar-label">{{monthShort .Key}}</span></div>{{end}}</div>
+  </section>
+
+  {{if $w.TopRated}}
+  <section class="slide s7">
+    <div class="kicker">Best of {{$w.Year}}</div>
+    <div class="wr-posters">{{range $w.TopRated}}<a href="/entry/{{.EntryID}}">{{if .Cover}}<img src="{{img .Cover}}" alt="">{{end}}<b>{{.Title}}</b>{{with score $p.RS .Score}}<span>{{.}}</span>{{end}}</a>{{end}}</div>
+  </section>
+  {{end}}
+
+  {{if $w.FirstOfYear}}
+  <section class="slide s8">
+    <div class="kicker">Bookends</div>
+    <p class="lead">You opened the year with <b>{{$w.FirstOfYear.Title}}</b> ({{date $w.FirstOfYear.Day}}){{if $w.LastOfYear}} and most recently tracked <b>{{$w.LastOfYear.Title}}</b> ({{date $w.LastOfYear.Day}}){{end}}.</p>
+    <p class="muted">Here's to the next one.</p>
+  </section>
+  {{end}}
+</div>
+{{end}}
+{{end}}

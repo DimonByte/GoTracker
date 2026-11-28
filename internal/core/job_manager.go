@@ -17,6 +17,8 @@ type Job struct {
 	Done     int
 	Total    int
 	Log      []string
+	Current  string // what the job is doing right now
+	Verbose  bool   // also write every step to the log
 	Started  time.Time
 	Finished time.Time
 	Result   any
@@ -32,6 +34,27 @@ func (j *Job) Logf(format string, a ...any) {
 	if len(j.Log) > 2000 {
 		j.Log = j.Log[len(j.Log)-2000:]
 	}
+}
+
+// SetCurrent records the step in progress ("Processing: Title"); in verbose mode it is logged too.
+func (j *Job) SetCurrent(s string) {
+	if j == nil {
+		return
+	}
+	j.mu.Lock()
+	j.Current = s
+	v := j.Verbose
+	j.mu.Unlock()
+	if v && s != "" {
+		j.Logf("· %s", s)
+	}
+}
+
+// SetVerbose turns step-by-step logging on or off.
+func (j *Job) SetVerbose(v bool) {
+	j.mu.Lock()
+	j.Verbose = v
+	j.mu.Unlock()
 }
 
 // SetProgress updates counters.
@@ -56,6 +79,7 @@ type JobSnapshot struct {
 	Done     int      `json:"done"`
 	Total    int      `json:"total"`
 	Log      []string `json:"log"`
+	Current  string   `json:"current"`
 	Started  string   `json:"started"`
 	Finished string   `json:"finished,omitempty"`
 }
@@ -64,7 +88,7 @@ type JobSnapshot struct {
 func (j *Job) Snapshot() JobSnapshot {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	s := JobSnapshot{ID: j.ID, Name: j.Name, Status: j.Status, Done: j.Done, Total: j.Total, Log: append([]string(nil), j.Log...), Started: j.Started.Format(time.RFC3339)}
+	s := JobSnapshot{ID: j.ID, Name: j.Name, Status: j.Status, Done: j.Done, Total: j.Total, Current: j.Current, Log: append([]string(nil), j.Log...), Started: j.Started.Format(time.RFC3339)}
 	if !j.Finished.IsZero() {
 		s.Finished = j.Finished.Format(time.RFC3339)
 	}
@@ -122,6 +146,7 @@ func (js *Jobs) Start(userID int64, name string, fn func(ctx context.Context, j 
 			j.Status = "done"
 		}
 		j.Finished = time.Now()
+		j.Current = ""
 		j.mu.Unlock()
 		cancel()
 	}()

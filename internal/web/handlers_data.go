@@ -10,8 +10,10 @@ import (
 	"strings"
 	"time"
 
+	apis "gotracker/internal/APIs"
 	"gotracker/internal/core"
 	"gotracker/internal/imports"
+	"gotracker/internal/meta"
 )
 
 // ---------- import / export ----------
@@ -26,6 +28,10 @@ var syncProviders = []struct {
 	{"steam", "Steam", "SteamID64 / vanity name / profile URL", "Web API key (optional, overrides the global one)", "", false},
 	{"psn", "PlayStation", "", "NPSSO token", "Get it from ca.account.sony.com/api/v1/ssocookie while signed in. Tokens expire after ~2 months.", false},
 	{"xbox", "Xbox", "", "OpenXBL API key", "", false},
+	{"kitsu", "Kitsu", "Username", "", "Public library.", false},
+	{"shikimori", "Shikimori", "Username", "", "Public list.", false},
+	{"openlibrary", "Open Library", "Username", "", "Public reading log.", false},
+	{"calibre", "Calibre library", "Library folder on this computer (contains metadata.db)", "", "Books become owned entries linked to their files, so you can read them in GoTracker or open them in Calibre. Re-sync any time.", false},
 	{"traktonline", "Trakt", "Username", "", "Needs a Trakt client ID set by the admin.", false},
 }
 
@@ -65,14 +71,24 @@ func (s *Server) importFile(w http.ResponseWriter, r *http.Request) {
 		format = imports.Detect(files)
 	}
 	defType := core.MediaType(r.FormValue("default_type"))
+	yamUser := strings.TrimSpace(r.FormValue("yamtrack_user"))
 	opt := imports.Options{UserID: u.ID, Mode: r.FormValue("mode"), FetchMeta: r.FormValue("fetch") == "on", ImagesDir: s.Store.ImagesDir()}
 	name := "Import: " + imports.FormatName(format)
+	verbose := r.FormValue("verbose") == "on"
 	job := s.Jobs.Start(u.ID, name, func(ctx context.Context, j *core.Job) error {
+		j.SetVerbose(verbose)
+		meta.ResetDown()
 		if format == "" {
 			return fmt.Errorf("could not recognise the file — choose the format explicitly")
 		}
 		j.Logf("Reading %d file(s) as %s…", len(files), imports.FormatName(format))
-		items, err := imports.Parse(format, files, defType)
+		var items []imports.Item
+		var err error
+		if format == "yamtrackdb" {
+			items, err = s.parseYamtrackUpload(files, yamUser, j)
+		} else {
+			items, err = imports.Parse(format, files, defType)
+		}
 		if err != nil {
 			return err
 		}
@@ -90,7 +106,8 @@ func (s *Server) importFile(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		j.Logf("Found %d items", len(items))
-		imports.Apply(ctx, s.Store, s.Reg, items, opt, j)
+		sum := imports.Apply(ctx, s.Store, s.Reg, items, opt, j)
+		s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "import", Source: "import", Detail: imports.FormatName(format) + ": " + sum.String()})
 		return nil
 	})
 	redirect(w, r, "/jobs/"+job.ID)
@@ -105,20 +122,70 @@ func (s *Server) importOnline(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("save") == "on" {
 		s.Store.SaveSyncAccount(&core.SyncAccount{UserID: u.ID, Provider: provider, Username: username, Token: token, Push: r.FormValue("push") == "on"})
 	}
-	job := s.startOnlineJob(u.ID, provider, username, token, opt)
+	job := s.startOnlineJob(u.ID, provider, username, token, opt, r.FormValue("verbose") == "on")
 	redirect(w, r, "/jobs/"+job.ID)
 }
 
-func (s *Server) startOnlineJob(userID int64, provider, username, token string, opt imports.Options) *core.Job {
+// parseYamtrackUpload writes the uploaded database to a temp file, backs up
+// GoTracker's own database, then reads the chosen Yamtrack user's items.
+func (s *Server) parseYamtrackUpload(files []imports.File, user string, j *core.Job) ([]imports.Item, error) {
+	var data []byte
+	for _, f := range files {
+		if strings.HasPrefix(string(f.Data[:min(len(f.Data), 16)]), "SQLite format 3") {
+			data = f.Data
+		}
+	}
+	if data == nil {
+		return nil, fmt.Errorf("no SQLite database in the upload")
+	}
+	tmp, err := os.CreateTemp("", "yamtrack-*.sqlite3")
+	if err != nil {
+		return nil, err
+	}
+	tmp.Write(data)
+	tmp.Close()
+	defer os.Remove(tmp.Name())
+	if !imports.IsYamtrackDB(tmp.Name()) {
+		return nil, fmt.Errorf("this SQLite file is not a Yamtrack database")
+	}
+	if users, err := imports.YamtrackUsers(tmp.Name()); err == nil {
+		j.Logf("Yamtrack users in this database: %s", strings.Join(users, ", "))
+	}
+	p, err := s.Store.Backup("pre-yamtrack-import")
+	if err != nil {
+		return nil, fmt.Errorf("could not back up GoTracker first: %w", err)
+	}
+	j.Logf("GoTracker database backed up to %s", filepath.Base(p))
+	return imports.ParseYamtrackDB(tmp.Name(), user)
+}
+
+func (s *Server) startOnlineJob(userID int64, provider, username, token string, opt imports.Options, verbose bool) *core.Job {
 	return s.Jobs.Start(userID, "Sync: "+imports.FormatName(provider), func(ctx context.Context, j *core.Job) error {
+		j.SetVerbose(verbose)
+		meta.ResetDown() // a retry must really retry, not reuse the last failure
+		if core.IsEncrypted(token) {
+			return core.ErrVaultLocked
+		}
 		j.Logf("Fetching from %s…", imports.FormatName(provider))
-		items, err := imports.Online(ctx, provider, username, token, s.Store.GetSetting, j)
+		var items []imports.Item
+		var err error
+		if provider == "calibre" {
+			u, uerr := s.Store.GetUser(userID)
+			if uerr != nil || !s.pathAllowed(u, username) {
+				return fmt.Errorf("that folder is outside the media folders an admin allowed (Admin → Media)")
+			}
+			items, err = imports.ParseCalibre(username)
+			j.Logf("Calibre: %d books", len(items))
+		} else {
+			items, err = apis.Online(ctx, provider, username, token, s.Store.GetSetting, j)
+		}
 		if err != nil {
 			s.Store.MarkSynced(userID, provider, "failed: "+err.Error())
 			return err
 		}
 		sum := imports.Apply(ctx, s.Store, s.Reg, items, opt, j)
 		s.Store.MarkSynced(userID, provider, sum.String())
+		s.Store.LogHistory(core.HistoryEvent{UserID: userID, Action: "sync", Source: "sync:" + provider, Detail: imports.FormatName(provider) + ": " + sum.String()})
 		return nil
 	})
 }
@@ -141,7 +208,7 @@ func (s *Server) syncRun(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, "/import#sync", "", "Not linked")
 		return
 	}
-	job := s.startOnlineJob(u.ID, a.Provider, a.Username, a.Token, imports.Options{UserID: u.ID, Mode: "merge", FetchMeta: r.FormValue("fetch") != "off", ImagesDir: s.Store.ImagesDir()})
+	job := s.startOnlineJob(u.ID, a.Provider, a.Username, a.Token, imports.Options{UserID: u.ID, Mode: "merge", FetchMeta: r.FormValue("fetch") != "off", ImagesDir: s.Store.ImagesDir()}, r.FormValue("verbose") == "on")
 	redirect(w, r, "/jobs/"+job.ID)
 }
 

@@ -9,7 +9,7 @@
     <label class="dup-item">
       <input type="hidden" name="ids" value="{{$e.ID}}">
       <input type="radio" name="keep" value="{{$e.ID}}" {{if eq $i 0}}checked{{end}}>
-      {{if $e.Media.Cover}}<img src="{{$e.Media.Cover}}" alt="">{{end}}
+      {{if $e.Media.Cover}}<img src="{{img $e.Media.Cover}}" alt="">{{end}}
       <span><b>{{$e.Media.Title}}</b>
         <small>{{(typeInfo $e.Media.Type).Singular}}{{if $e.Media.Year}} · {{$e.Media.Year}}{{end}} · {{statusLabel $e.Status $e.Media.Type}} · {{$e.Progress}} {{(typeInfo $e.Media.Type).UnitShort}}{{with score $p.RS $e.Score}} · {{.}}{{end}}</small>
         <small class="muted">{{range $e.Media.IDs}}{{idLabel .Provider}} {{end}}{{if not $e.Media.IDs}}no linked source{{end}}</small>

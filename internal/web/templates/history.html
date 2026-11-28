@@ -1,0 +1,39 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}{{$f := $d.F}}
+<div class="page-head">
+  <div><h1>{{icon "clock"}} History</h1><p class="muted">Every change to your library — what changed, from what to what, and whether it came from you, an import, a sync, the API or a media-server webhook. {{$d.Total}} events.</p></div>
+  <form method="post" action="/history/clear" data-confirm="Clear your whole history log? Your library is not affected.">{{template "csrf" $p}}<button class="btn ghost small">{{icon "trash"}} Clear log</button></form>
+</div>
+<nav class="tabs">
+  {{range $k, $v := dict "" "All" "update" "Edits" "add" "Added" "delete" "Deleted" "sync" "Syncs" "import" "Imports" "metadata" "Metadata" "merge" "Merges" "settings" "Settings"}}
+  <a href="?action={{$k}}" class="{{if eq $f.Action $k}}active{{end}}">{{$v}}</a>{{end}}
+</nav>
+<form class="toolbar" method="get">
+  <input type="hidden" name="action" value="{{$f.Action}}">
+  <input name="q" value="{{$f.Query}}" placeholder="Search titles…" class="grow">
+  <select name="type"><option value="">All types</option>{{range types}}<option value="{{.Key}}" {{if eq .Key $f.Type}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+  <select name="source"><option value="">Any source</option>{{range $k, $v := dict "web" "You (web)" "api" "API" "webhook" "Webhooks" "sync" "Sync" "import" "Import" "scanner" "Scanner"}}<option value="{{$k}}" {{if eq $k $f.Source}}selected{{end}}>{{$v}}</option>{{end}}</select>
+  <button class="btn">Filter</button>
+</form>
+{{if not $d.Days}}{{template "empty" "Nothing recorded yet. Changes you make from now on will appear here."}}{{end}}
+{{range $d.Days}}
+<section class="section">
+  <div class="section-head"><h2>{{.Label}}</h2></div>
+  <ul class="timeline">{{range .Events}}{{$ev := .}}
+    <li class="ev ev-{{.Action}}">
+      <span class="ev-dot"></span>
+      <div class="ev-body">
+        <div>{{if .EntryID}}<a class="strong" href="/entry/{{.EntryID}}">{{.Title}}</a>{{else if .Title}}<span class="strong">{{.Title}}</span>{{end}}
+          {{if eq .Action "update"}} — <span class="muted">{{fieldLabel .Field}}</span>
+            {{if eq .Field "notes"}}edited{{else}}<span class="from">{{histValue $p.RS .MediaType .Field .Old}}</span> → <span class="to">{{histValue $p.RS .MediaType .Field .New}}</span>{{end}}
+          {{else if eq .Action "add"}} — added as <b>{{histValue $p.RS .MediaType "status" .New}}</b>
+          {{else if eq .Action "delete"}} — <span class="warn">removed from library</span>{{if $ev.Old}} (was {{histValue $p.RS $ev.MediaType "status" $ev.Old}}){{end}}
+          {{else}} {{.Detail}}{{end}}
+        </div>
+        <div class="muted small"><time>{{localTime .TS}}</time> · {{.Source}}{{with .MediaType}} · {{(typeInfo .).Singular}}{{end}}</div>
+      </div>
+    </li>{{end}}
+  </ul>
+</section>
+{{end}}
+{{if gt $d.Pages 1}}<div class="pager">{{if gt $d.Page 1}}<a class="btn" href="?{{pageQuery $p.Req (sub $d.Page 1)}}">← Newer</a>{{end}}<span class="muted">Page {{$d.Page}} of {{$d.Pages}}</span>{{if lt $d.Page $d.Pages}}<a class="btn" href="?{{pageQuery $p.Req (add $d.Page 1)}}">Older →</a>{{end}}</div>{{end}}
+{{end}}

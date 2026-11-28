@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"gotracker/internal/core"
 )
@@ -174,7 +175,7 @@ func (AniList) Search(ctx context.Context, q string, t core.MediaType, adult boo
 	return res, nil
 }
 
-const alFullQuery = `query($id:Int,$mal:Int,$t:MediaType){Media(id:$id,idMal:$mal,type:$t){
+const alFields = `
 id idMal type format status title{romaji english native} synonyms description(asHtml:false)
 startDate{year month day} endDate{year month day} season seasonYear episodes duration chapters volumes
 coverImage{extraLarge large} bannerImage genres tags{name rank isMediaSpoiler isAdult} averageScore meanScore popularity isAdult countryOfOrigin siteUrl
@@ -183,7 +184,9 @@ staff(perPage:16,sort:RELEVANCE){edges{role node{name{full} image{medium} siteUr
 characters(perPage:18,sort:[ROLE,RELEVANCE]){edges{role node{name{full} image{medium} siteUrl} voiceActors(language:JAPANESE,sort:RELEVANCE){name{full} image{medium} siteUrl}}}
 nextAiringEpisode{airingAt episode}
 externalLinks{site url}
-}}`
+`
+
+const alFullQuery = `query($id:Int,$mal:Int,$t:MediaType){Media(id:$id,idMal:$mal,type:$t){` + alFields + `}}`
 
 func (a AniList) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, error) {
 	vars := map[string]any{}
@@ -207,6 +210,42 @@ func (a AniList) Get(ctx context.Context, id string, t core.MediaType) (*core.Me
 		return nil, err
 	}
 	return alToMedia(out.Media), nil
+}
+
+// AniListBatch fetches full metadata for many titles at once (25 per request),
+// by AniList id and/or MAL id. Results are keyed "anilist:<id>" and "mal:<id>".
+func AniListBatch(ctx context.Context, t core.MediaType, anilistIDs, malIDs []int) (map[string]*core.Media, error) {
+	typ := "ANIME"
+	if t == core.Manga {
+		typ = "MANGA"
+	}
+	out := map[string]*core.Media{}
+	run := func(arg string, ids []int) error {
+		for i := 0; i < len(ids); i += 25 {
+			chunk := ids[i:min(i+25, len(ids))]
+			q := `query($ids:[Int],$t:MediaType){Page(perPage:25){media(` + arg + `:$ids,type:$t){` + alFields + `}}}`
+			var res struct {
+				Page struct{ Media []alMedia }
+			}
+			if err := AniListGQL(ctx, q, map[string]any{"ids": chunk, "t": typ}, "", &res); err != nil {
+				return err
+			}
+			for _, m := range res.Page.Media {
+				md := alToMedia(m)
+				md.Description = CleanText(md.Description)
+				md.MetaUpdatedAt = time.Now().UTC().Format("2006-01-02 15:04:05")
+				out["anilist:"+strconv.Itoa(m.ID)] = md
+				if m.IDMal > 0 {
+					out["mal:"+strconv.Itoa(m.IDMal)] = md
+				}
+			}
+		}
+		return nil
+	}
+	if err := run("id_in", anilistIDs); err != nil {
+		return out, err
+	}
+	return out, run("idMal_in", malIDs)
 }
 
 func alToMedia(m alMedia) *core.Media {
@@ -454,6 +493,7 @@ func (Jikan) Get(ctx context.Context, id string, t core.MediaType) (*core.Media,
 	}
 	if it.Rating != "" {
 		md.Extra["age_rating"] = it.Rating
+		md.SetAge(it.Rating, "MyAnimeList", it.URL)
 	}
 	if t == core.Anime {
 		md.ReleaseDate, md.EndDate = core.NormDate(it.Aired.From), core.NormDate(it.Aired.To)
@@ -658,6 +698,7 @@ func (Kitsu) Get(ctx context.Context, id string, t core.MediaType) (*core.Media,
 			md.Genres = append(md.Genres, inc.Attributes.Title)
 		}
 	}
+	md.SetAge(a.AgeRating, "Kitsu", url)
 	md.AddID("kitsu", out.Data.ID, url)
 	for _, f := range []string{"title", "description", "cover", "backdrop", "genres", "year", "total", "runtime"} {
 		md.SetSource(f, "Kitsu", url)
@@ -792,6 +833,7 @@ func (MangaDex) Get(ctx context.Context, id string, t core.MediaType) (*core.Med
 			}
 		}
 	}
+	md.SetAge(m.Attributes.ContentRating, "MangaDex", url)
 	md.AddID("mangadex", m.ID, url)
 	if v := m.Attributes.Links["al"]; v != "" {
 		md.AddID("anilist", v, "https://anilist.co/manga/"+v)

@@ -73,7 +73,7 @@
   );
 
   // star rating widget (5 stars; half steps when step < 1)
-  $$(".stars").forEach((w) => {
+  function wireStars(root) { $$(".stars", root).forEach((w) => {
     const input = $("input", w);
     const max = parseFloat(w.dataset.max) || 5;
     const step = parseFloat(w.dataset.step) || 0.5;
@@ -95,7 +95,8 @@
     w.addEventListener("mouseleave", () => paint(parseFloat(input.value) || 0));
     $(".clear-score", w).addEventListener("click", () => { input.value = ""; paint(0); });
     paint(parseFloat(input.value) || 0);
-  });
+  }); }
+  wireStars(document);
 
   // smiley rating
   $$(".smileys").forEach((w) => {
@@ -126,6 +127,16 @@
     })
   );
 
+  // async search: every provider loads independently
+  $$(".search-group[data-src]").forEach(async (sec) => {
+    try {
+      const r = await fetch(sec.dataset.src, { credentials: "same-origin" });
+      sec.innerHTML = r.ok ? await r.text() : `<div class="flash err small">Search failed (${r.status})</div>`;
+    } catch (e) {
+      sec.innerHTML = `<div class="flash err small">Search failed: ${e.message}</div>`;
+    }
+  });
+
   // heatmaps start scrolled to today
   $$(".heatmap-wrap").forEach((w) => (w.scrollLeft = w.scrollWidth));
 
@@ -152,6 +163,8 @@
         const st = $(".job-status", job);
         if (st) st.textContent = j.status;
         $(".job-count", job).textContent = `${j.done}/${j.total}`;
+        const cur = $(".job-current", job);
+        if (cur) cur.textContent = j.status === "running" ? (j.current ? "Currently: " + j.current : "Working…") : "";
         $(".pbar i", job).style.width = (j.total ? Math.min(100, (j.done * 100) / j.total) : 0) + "%";
         const log = $(".log", job);
         const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 10;
@@ -203,6 +216,154 @@
       if (b.dataset.move === "-1" && li.previousElementSibling) sort.insertBefore(li, li.previousElementSibling);
       if (b.dataset.move === "1" && li.nextElementSibling) sort.insertBefore(li.nextElementSibling, li);
     });
+  }
+
+  // ---------- automatic dates when the status changes ----------
+  const today = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  function wireAutoDates(root) {
+    $$("select[data-autodate]", root).forEach((sel) => {
+      const form = sel.form;
+      const start = form.querySelector("input[name=start_date]");
+      const end = form.querySelector("input[name=end_date]");
+      const prog = form.querySelector("input[name=progress]");
+      const flash = (el) => { el.classList.remove("date-flash"); void el.offsetWidth; el.classList.add("date-flash"); };
+      sel.addEventListener("change", () => {
+        const v = sel.value;
+        if ((v === "current" || v === "repeating") && start && !start.value) { start.value = today(); flash(start); }
+        if (v === "completed") {
+          if (end && !end.value) { end.value = today(); flash(end); }
+          if (start && !start.value) { start.value = end ? end.value : today(); flash(start); }
+          const tot = prog && parseInt(prog.dataset.total || form.querySelector("#progressInput + span")?.textContent.replace(/\D/g, "") || "0", 10);
+          if (prog && tot > 0 && (parseInt(prog.value, 10) || 0) < tot) { prog.value = tot; flash(prog); }
+        }
+      });
+    });
+  }
+  wireAutoDates(document);
+
+  // ---------- edit modal (pencil on cards, drag & drop) ----------
+  const modal = $("#modal");
+  async function openEditor(id, status) {
+    if (!modal) return;
+    const body = $("#modalBody");
+    body.innerHTML = '<div class="spinner big"></div>';
+    modal.showModal();
+    try {
+      const r = await fetch(`/entry/${id}/quickedit${status ? "?status=" + encodeURIComponent(status) : ""}`, { credentials: "same-origin" });
+      body.innerHTML = await r.text();
+    } catch (e) { body.innerHTML = `<div class="flash err">${e.message}</div>`; return; }
+    wireAutoDates(body);
+    wireStars(body);
+    const form = $("form[data-quickedit]", body);
+    $("[data-close]", body)?.addEventListener("click", () => modal.close());
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      try {
+        const r = await fetch(form.action, { method: "POST", body: new URLSearchParams(fd), headers: { "X-CSRF-Token": csrf, Accept: "application/json" }, credentials: "same-origin" });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.error || r.statusText);
+        modal.close();
+        toast(`Saved — ${j.status_label}`);
+        setTimeout(() => location.reload(), 350);
+      } catch (e) { toast("Error: " + e.message); }
+    });
+  }
+  modal?.addEventListener("click", (e) => { if (e.target === modal) modal.close(); });
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-edit]");
+    if (!b) return;
+    ev.preventDefault();
+    openEditor(b.dataset.edit);
+  });
+  // drag a card onto a status tab
+  let dragId = null;
+  document.addEventListener("dragstart", (e) => {
+    const c = e.target.closest?.(".card[data-id]");
+    if (!c) return;
+    dragId = c.dataset.id;
+    c.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", dragId);
+  });
+  document.addEventListener("dragend", () => { $$(".card.dragging").forEach((c) => c.classList.remove("dragging")); $$(".drop-ok").forEach((t) => t.classList.remove("drop-ok")); dragId = null; });
+  $$("[data-drop]").forEach((tab) => {
+    tab.addEventListener("dragover", (e) => { if (dragId) { e.preventDefault(); tab.classList.add("drop-ok"); } });
+    tab.addEventListener("dragleave", () => tab.classList.remove("drop-ok"));
+    tab.addEventListener("drop", (e) => {
+      e.preventDefault();
+      tab.classList.remove("drop-ok");
+      const id = e.dataTransfer.getData("text/plain") || dragId;
+      if (id && tab.dataset.drop) openEditor(id, tab.dataset.drop);
+    });
+  });
+
+  // ---------- local files ----------
+  document.addEventListener("click", async (ev) => {
+    const b = ev.target.closest("[data-open]");
+    if (!b) return;
+    ev.preventDefault();
+    const d = { action: "open" };
+    if (b.dataset.f) d.f = b.dataset.f;
+    if (b.dataset.reveal) d.reveal = "1";
+    try { const j = await post(`/entry/${b.dataset.open}/open`, d); toast(j.ok || "Opened"); } catch (e) { toast(e.message); }
+  });
+  $$("[data-findlocal]").forEach((b) => b.addEventListener("click", async () => {
+    b.disabled = true;
+    try {
+      const r = await fetch(`/entry/${b.dataset.findlocal}/local/find`, { credentials: "same-origin" });
+      const hits = await r.json();
+      const dl = $("#localHits"), inp = b.form.querySelector("input[name=local_path]");
+      dl.innerHTML = "";
+      (hits || []).forEach((h) => { const o = document.createElement("option"); o.value = h.Path; dl.appendChild(o); });
+      if (hits && hits.length) { inp.value = hits[0].Path; toast(`Found ${hits.length} match${hits.length > 1 ? "es" : ""} — check and press Link`); }
+      else toast("Nothing found in the media folders (Admin → Media)");
+    } catch (e) { toast(e.message); } finally { b.disabled = false; }
+  }));
+
+  // ---------- player: mark watched at 85% ----------
+  const pp = $(".player-page");
+  const vid = $("#video");
+  if (pp && vid) {
+    let marked = false;
+    const ep = parseInt(pp.dataset.episode, 10) || 0;
+    vid.addEventListener("timeupdate", async () => {
+      if (marked || !vid.duration || vid.currentTime / vid.duration < 0.85) return;
+      marked = true;
+      const prog = parseInt(pp.dataset.progress, 10) || 0;
+      try {
+        if (ep > prog) { await post(`/entry/${pp.dataset.entry}/quick`, { action: "progress", value: ep }); toast(`Marked episode ${ep} as watched`); }
+        else if (!ep) { await post(`/entry/${pp.dataset.entry}/quick`, { action: "inc" }); toast("Progress +1"); }
+      } catch (e) { toast(e.message); }
+    });
+    vid.addEventListener("ended", () => { const n = $("#nextLink"); if (n) setTimeout(() => (location.href = n.href), 1500); });
+  }
+  // EPUB reader
+  const ep = $(".epub");
+  if (ep) {
+    const chs = ep.dataset.chapters.split("|"), frame = $(".epub-frame", ep), pos = $(".epub-pos", ep);
+    let i = 0;
+    try { i = Math.min(chs.length - 1, parseInt(localStorage.getItem(ep.dataset.key) || "0", 10) || 0); } catch (e) {}
+    const show = () => {
+      frame.src = ep.dataset.base + chs[i].split("/").map(encodeURIComponent).join("/");
+      pos.textContent = `Chapter ${i + 1} of ${chs.length}`;
+      try { localStorage.setItem(ep.dataset.key, String(i)); } catch (e) {}
+    };
+    $$("[data-ch]", ep).forEach((b) => b.addEventListener("click", () => { i = Math.max(0, Math.min(chs.length - 1, i + parseInt(b.dataset.ch, 10))); show(); window.scrollTo(0, 0); }));
+    document.addEventListener("keydown", (e) => { if (e.key === "ArrowRight") $("[data-ch='1']", ep).click(); if (e.key === "ArrowLeft") $("[data-ch='-1']", ep).click(); });
+    show();
+  }
+  // restart page: reload when the server is back
+  if ($("[data-restart]")) {
+    const wait = async () => {
+      await new Promise((r) => setTimeout(r, 1500));
+      try { const r = await fetch("/ping", { cache: "no-store" }); if (r.ok) { location.href = "/admin#database"; return; } } catch (e) {}
+      wait();
+    };
+    wait();
   }
 
   // keyboard: "/" focuses search

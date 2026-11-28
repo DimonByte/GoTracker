@@ -1,0 +1,582 @@
+package web
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"mime"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+
+	"gotracker/internal/core"
+)
+
+// Local media: entries can point at a file or folder on the machine running
+// GoTracker. Admins may link anything; other users only paths inside the
+// "media folders" an admin configured (Admin → Media), so nobody can read
+// arbitrary files off the server.
+
+func (s *Server) mediaRoots() []string {
+	var out []string
+	for _, l := range strings.Split(s.Store.GetSetting("media_roots"), "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			out = append(out, filepath.Clean(l))
+		}
+	}
+	return out
+}
+
+func (s *Server) pathAllowed(u *core.User, p string) bool {
+	if p == "" {
+		return false
+	}
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return false
+	}
+	if u != nil && u.IsAdmin {
+		return true
+	}
+	for _, root := range s.mediaRoots() {
+		rel, err := filepath.Rel(root, abs)
+		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
+			return true
+		}
+	}
+	return false
+}
+
+// MediaFile is one playable/readable file of an entry.
+type MediaFile struct {
+	Index   int
+	Name    string
+	Rel     string
+	Path    string
+	Kind    string // video, audio, pdf, epub, comic, image, other
+	Episode int
+	Size    int64
+	Subs    []string // sidecar subtitle files
+}
+
+var mediaKinds = map[string]string{
+	".mp4": "video", ".m4v": "video", ".webm": "video", ".mkv": "video", ".mov": "video", ".avi": "video", ".ts": "video", ".wmv": "video",
+	".mp3": "audio", ".flac": "audio", ".m4a": "audio", ".ogg": "audio", ".opus": "audio", ".wav": "audio", ".aac": "audio", ".m4b": "audio",
+	".pdf": "pdf", ".epub": "epub", ".kepub": "epub", ".cbz": "comic", ".zip": "comic",
+	".mobi": "other", ".azw3": "other", ".cbr": "other", ".cb7": "other", ".djvu": "other", ".fb2": "other",
+}
+
+var (
+	reSE  = regexp.MustCompile(`(?i)s(\d{1,2})[ ._-]?e(\d{1,4})`)
+	reEp  = regexp.MustCompile(`(?i)(?:episode|ep|e|第)[ ._-]?(\d{1,4})`)
+	reNum = regexp.MustCompile(`(?:^|[ ._\-\[(])(\d{1,4})(?:v\d)?(?:[ ._\-\])]|$)`)
+)
+
+func episodeOf(name string) int {
+	base := strings.TrimSuffix(name, filepath.Ext(name))
+	if m := reSE.FindStringSubmatch(base); m != nil {
+		n, _ := strconv.Atoi(m[2])
+		return n
+	}
+	if m := reEp.FindStringSubmatch(base); m != nil {
+		n, _ := strconv.Atoi(m[1])
+		return n
+	}
+	// last standalone number that isn't a resolution/year
+	all := reNum.FindAllStringSubmatch(base, -1)
+	for i := len(all) - 1; i >= 0; i-- {
+		n, _ := strconv.Atoi(all[i][1])
+		if n > 0 && n < 2000 && n != 480 && n != 720 && n != 1080 && n != 264 && n != 265 {
+			return n
+		}
+	}
+	return 0
+}
+
+// naturalLess sorts "Ep 2" before "Ep 10".
+func naturalLess(a, b string) bool {
+	ra, rb := []rune(strings.ToLower(a)), []rune(strings.ToLower(b))
+	i, j := 0, 0
+	for i < len(ra) && j < len(rb) {
+		ca, cb := ra[i], rb[j]
+		if ca >= '0' && ca <= '9' && cb >= '0' && cb <= '9' {
+			si := i
+			for i < len(ra) && ra[i] >= '0' && ra[i] <= '9' {
+				i++
+			}
+			sj := j
+			for j < len(rb) && rb[j] >= '0' && rb[j] <= '9' {
+				j++
+			}
+			na, _ := strconv.Atoi(string(ra[si:i]))
+			nb, _ := strconv.Atoi(string(rb[sj:j]))
+			if na != nb {
+				return na < nb
+			}
+			continue
+		}
+		if ca != cb {
+			return ca < cb
+		}
+		i++
+		j++
+	}
+	return len(ra) < len(rb)
+}
+
+// listMediaFiles lists playable files under an entry's local path.
+func listMediaFiles(root string) ([]MediaFile, error) {
+	fi, err := os.Stat(root)
+	if err != nil {
+		return nil, err
+	}
+	var out []MediaFile
+	add := func(p string, size int64) {
+		ext := strings.ToLower(filepath.Ext(p))
+		kind, ok := mediaKinds[ext]
+		if !ok {
+			return
+		}
+		rel, _ := filepath.Rel(root, p)
+		if !fi.IsDir() {
+			rel = filepath.Base(p)
+		}
+		mf := MediaFile{Name: filepath.Base(p), Rel: rel, Path: p, Kind: kind, Size: size}
+		if kind == "video" {
+			mf.Episode = episodeOf(mf.Name)
+			base := strings.TrimSuffix(p, filepath.Ext(p))
+			for _, se := range []string{".vtt", ".srt", ".en.vtt", ".en.srt", ".eng.srt"} {
+				if _, err := os.Stat(base + se); err == nil {
+					mf.Subs = append(mf.Subs, base+se)
+				}
+			}
+		}
+		out = append(out, mf)
+	}
+	if !fi.IsDir() {
+		add(root, fi.Size())
+	} else {
+		depth0 := strings.Count(filepath.Clean(root), string(filepath.Separator))
+		filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			if d.IsDir() {
+				if strings.Count(p, string(filepath.Separator))-depth0 > 3 || strings.HasPrefix(d.Name(), ".") && p != root {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if info, err := d.Info(); err == nil {
+				add(p, info.Size())
+			}
+			if len(out) > 2000 {
+				return errors.New("too many files")
+			}
+			return nil
+		})
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Episode != out[j].Episode && out[i].Episode > 0 && out[j].Episode > 0 && filepath.Dir(out[i].Rel) == filepath.Dir(out[j].Rel) {
+			return out[i].Episode < out[j].Episode
+		}
+		return naturalLess(out[i].Rel, out[j].Rel)
+	})
+	for i := range out {
+		out[i].Index = i
+	}
+	return out, nil
+}
+
+func (s *Server) entryFiles(w http.ResponseWriter, r *http.Request) (*core.User, *core.Entry, []MediaFile, bool) {
+	u, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return nil, nil, nil, false
+	}
+	if e.LocalPath == "" || !s.pathAllowed(u, e.LocalPath) {
+		http.Error(w, "no local files linked (or the folder is not in an allowed media folder)", http.StatusForbidden)
+		return nil, nil, nil, false
+	}
+	files, err := listMediaFiles(e.LocalPath)
+	if err != nil {
+		http.Error(w, "cannot read "+e.LocalPath+": "+err.Error(), http.StatusNotFound)
+		return nil, nil, nil, false
+	}
+	return u, e, files, true
+}
+
+func fileAt(files []MediaFile, r *http.Request) (MediaFile, bool) {
+	i, err := strconv.Atoi(r.PathValue("n"))
+	if err != nil {
+		i, err = strconv.Atoi(r.URL.Query().Get("f"))
+	}
+	if err != nil || i < 0 || i >= len(files) {
+		return MediaFile{}, false
+	}
+	return files[i], true
+}
+
+// ---------- handlers ----------
+
+// entryLocalSave links a file/folder to an entry.
+func (s *Server) entryLocalSave(w http.ResponseWriter, r *http.Request) {
+	u, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	p := strings.Trim(strings.TrimSpace(r.FormValue("local_path")), `"`)
+	if p != "" {
+		if !s.pathAllowed(u, p) {
+			redirectMsg(w, r, fmt.Sprintf("/entry/%d#files", e.ID), "", "That path is outside the media folders an admin allowed.")
+			return
+		}
+		if _, err := os.Stat(p); err != nil {
+			redirectMsg(w, r, fmt.Sprintf("/entry/%d#files", e.ID), "", "Path not found: "+p)
+			return
+		}
+	}
+	e.LocalPath = p
+	if err := s.Store.UpdateEntry(e); err != nil {
+		redirectMsg(w, r, fmt.Sprintf("/entry/%d#files", e.ID), "", err.Error())
+		return
+	}
+	redirectMsg(w, r, fmt.Sprintf("/entry/%d#files", e.ID), "Local files linked", "")
+}
+
+// entryLocalFind searches the media folders for a folder/file named like the title.
+func (s *Server) entryLocalFind(w http.ResponseWriter, r *http.Request) {
+	u, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	want := core.NormTitle(e.Media.Title)
+	alts := []string{want, core.NormTitle(e.Media.OriginalTitle)}
+	for _, a := range e.Media.AltTitles {
+		alts = append(alts, core.NormTitle(a))
+	}
+	type hit struct{ Path, Name string }
+	var hits []hit
+	for _, root := range s.mediaRoots() {
+		if !s.pathAllowed(u, root) {
+			continue
+		}
+		depth0 := strings.Count(root, string(filepath.Separator))
+		filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+			if err != nil || len(hits) > 20 {
+				return filepath.SkipDir
+			}
+			if d.IsDir() && strings.Count(p, string(filepath.Separator))-depth0 > 4 {
+				return filepath.SkipDir
+			}
+			n := core.NormTitle(strings.TrimSuffix(d.Name(), filepath.Ext(d.Name())))
+			for _, a := range alts {
+				if a != "" && len(a) > 2 && (n == a || strings.HasPrefix(n, a)) {
+					hits = append(hits, hit{p, d.Name()})
+					if d.IsDir() {
+						return filepath.SkipDir
+					}
+					break
+				}
+			}
+			return nil
+		})
+	}
+	writeJSON(w, 200, hits)
+}
+
+func (s *Server) serveMediaFile(w http.ResponseWriter, r *http.Request) {
+	_, _, files, ok := s.entryFiles(w, r)
+	if !ok {
+		return
+	}
+	f, ok := fileAt(files, r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	fh, err := os.Open(f.Path)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer fh.Close()
+	st, _ := fh.Stat()
+	ct := mime.TypeByExtension(strings.ToLower(filepath.Ext(f.Path)))
+	switch strings.ToLower(filepath.Ext(f.Path)) {
+	case ".mkv":
+		ct = "video/webm" // lets Chromium-based browsers try to play Matroska
+	case ".epub":
+		ct = "application/epub+zip"
+	}
+	if ct != "" {
+		w.Header().Set("Content-Type", ct)
+	}
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	http.ServeContent(w, r, f.Name, st.ModTime(), fh)
+}
+
+// serveSubtitle serves a sidecar subtitle as WebVTT (SRT is converted).
+func (s *Server) serveSubtitle(w http.ResponseWriter, r *http.Request) {
+	_, _, files, ok := s.entryFiles(w, r)
+	if !ok {
+		return
+	}
+	f, ok := fileAt(files, r)
+	k, _ := strconv.Atoi(r.PathValue("k"))
+	if !ok || k < 0 || k >= len(f.Subs) {
+		http.NotFound(w, r)
+		return
+	}
+	data, err := os.ReadFile(f.Subs[k])
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "text/vtt; charset=utf-8")
+	if strings.HasSuffix(strings.ToLower(f.Subs[k]), ".srt") {
+		data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
+		txt := strings.ReplaceAll(string(data), "\r", "")
+		txt = regexp.MustCompile(`(\d\d:\d\d:\d\d),(\d\d\d)`).ReplaceAllString(txt, "$1.$2")
+		data = []byte("WEBVTT\n\n" + txt)
+	}
+	w.Write(data)
+}
+
+// playerPage is the built-in video/audio player and book/comic reader.
+func (s *Server) playerPage(w http.ResponseWriter, r *http.Request) {
+	u, e, files, ok := s.entryFiles(w, r)
+	if !ok {
+		return
+	}
+	cur, ok := fileAt(files, r)
+	if !ok && len(files) > 0 {
+		// default: next unwatched episode, else first file
+		cur = files[0]
+		for _, f := range files {
+			if f.Episode == e.Progress+1 {
+				cur = f
+				break
+			}
+		}
+	}
+	data := map[string]any{"E": e, "M": e.Media, "Files": files, "Cur": cur, "Local": isLocalRequest(r), "Prev": -1, "Next": -1}
+	if cur.Index > 0 {
+		data["Prev"] = cur.Index - 1
+	}
+	if cur.Index+1 < len(files) {
+		data["Next"] = cur.Index + 1
+	}
+	if cur.Kind == "epub" {
+		if ch, err := epubSpine(cur.Path); err == nil {
+			data["Chapters"] = ch
+		} else {
+			data["Error"] = "Could not open EPUB: " + err.Error()
+		}
+	}
+	if cur.Kind == "comic" {
+		if pages, err := zipImages(cur.Path); err == nil {
+			data["Pages"] = pages
+		} else {
+			data["Error"] = "Could not open archive: " + err.Error()
+		}
+	}
+	p := s.page(r, e.Media.Title, string(e.Media.Type), data)
+	p.Type = e.Media.Type
+	_ = u
+	s.render(w, "player", p)
+}
+
+// ---------- EPUB / comic archives ----------
+
+func epubSpine(file string) ([]string, error) {
+	zr, err := zip.OpenReader(file)
+	if err != nil {
+		return nil, err
+	}
+	defer zr.Close()
+	read := func(name string) ([]byte, error) {
+		for _, f := range zr.File {
+			if f.Name == name {
+				rc, err := f.Open()
+				if err != nil {
+					return nil, err
+				}
+				defer rc.Close()
+				return io.ReadAll(io.LimitReader(rc, 8<<20))
+			}
+		}
+		return nil, fs.ErrNotExist
+	}
+	data, err := read("META-INF/container.xml")
+	if err != nil {
+		return nil, err
+	}
+	var c struct {
+		Rootfiles []struct {
+			FullPath string `xml:"full-path,attr"`
+		} `xml:"rootfiles>rootfile"`
+	}
+	if err := xml.Unmarshal(data, &c); err != nil || len(c.Rootfiles) == 0 {
+		return nil, errors.New("no rootfile")
+	}
+	opfPath := c.Rootfiles[0].FullPath
+	data, err = read(opfPath)
+	if err != nil {
+		return nil, err
+	}
+	var opf struct {
+		Items []struct {
+			ID   string `xml:"id,attr"`
+			Href string `xml:"href,attr"`
+		} `xml:"manifest>item"`
+		Spine []struct {
+			IDRef string `xml:"idref,attr"`
+		} `xml:"spine>itemref"`
+	}
+	if err := xml.Unmarshal(data, &opf); err != nil {
+		return nil, err
+	}
+	hrefs := map[string]string{}
+	for _, it := range opf.Items {
+		hrefs[it.ID] = it.Href
+	}
+	base := path.Dir(opfPath)
+	var out []string
+	for _, sp := range opf.Spine {
+		if h := hrefs[sp.IDRef]; h != "" {
+			out = append(out, path.Clean(path.Join(base, h)))
+		}
+	}
+	return out, nil
+}
+
+func zipImages(file string) ([]string, error) {
+	zr, err := zip.OpenReader(file)
+	if err != nil {
+		return nil, err
+	}
+	defer zr.Close()
+	var out []string
+	for _, f := range zr.File {
+		switch strings.ToLower(path.Ext(f.Name)) {
+		case ".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif":
+			out = append(out, f.Name)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return naturalLess(out[i], out[j]) })
+	return out, nil
+}
+
+// serveArchiveFile serves one file from inside an EPUB/CBZ (for the reader).
+func (s *Server) serveArchiveFile(w http.ResponseWriter, r *http.Request) {
+	_, _, files, ok := s.entryFiles(w, r)
+	if !ok {
+		return
+	}
+	f, ok := fileAt(files, r)
+	if !ok || (f.Kind != "epub" && f.Kind != "comic") {
+		http.NotFound(w, r)
+		return
+	}
+	inner := path.Clean(strings.TrimPrefix(r.PathValue("path"), "/"))
+	zr, err := zip.OpenReader(f.Path)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer zr.Close()
+	for _, zf := range zr.File {
+		if zf.Name != inner {
+			continue
+		}
+		rc, err := zf.Open()
+		if err != nil {
+			break
+		}
+		defer rc.Close()
+		ct := mime.TypeByExtension(strings.ToLower(path.Ext(inner)))
+		if strings.HasSuffix(inner, ".xhtml") || strings.HasSuffix(inner, ".html") || strings.HasSuffix(inner, ".htm") {
+			ct = "text/html; charset=utf-8"
+		}
+		if ct != "" {
+			w.Header().Set("Content-Type", ct)
+		}
+		// book HTML runs sandboxed: no scripts, same-origin styles/images only
+		w.Header().Set("Content-Security-Policy", "default-src 'self' data:; style-src 'self' 'unsafe-inline' data:; img-src 'self' data:; script-src 'none'")
+		w.Header().Set("Cache-Control", "private, max-age=3600")
+		io.Copy(w, io.LimitReader(rc, 64<<20))
+		return
+	}
+	http.NotFound(w, r)
+}
+
+// ---------- open externally (only for the machine GoTracker runs on) ----------
+
+func isLocalRequest(r *http.Request) bool {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func (s *Server) openExternally(w http.ResponseWriter, r *http.Request) {
+	u, e, files, ok := s.entryFiles(w, r)
+	if !ok {
+		return
+	}
+	if !isLocalRequest(r) {
+		writeJSON(w, 403, map[string]string{"error": "Open externally only works on the computer running GoTracker — copy the path instead."})
+		return
+	}
+	target := e.LocalPath
+	if f, ok := fileAt(files, r); ok {
+		target = f.Path
+	}
+	reveal := r.FormValue("reveal") == "1"
+	app := ""
+	if !reveal {
+		switch e.Media.Type.Info().ConsumeWord {
+		case "read":
+			app = u.Settings.ReaderApp
+		case "watch", "listen":
+			app = u.Settings.PlayerApp
+		}
+	}
+	var cmd *exec.Cmd
+	switch {
+	case app != "":
+		cmd = exec.Command(app, target)
+	case reveal && runtime.GOOS == "windows":
+		cmd = exec.Command("explorer", "/select,", target)
+	case reveal && runtime.GOOS == "darwin":
+		cmd = exec.Command("open", "-R", target)
+	case reveal:
+		cmd = exec.Command("xdg-open", filepath.Dir(target))
+	case runtime.GOOS == "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", target)
+	case runtime.GOOS == "darwin":
+		cmd = exec.Command("open", target)
+	default:
+		cmd = exec.Command("xdg-open", target)
+	}
+	if err := cmd.Start(); err != nil {
+		writeJSON(w, 500, map[string]string{"error": err.Error()})
+		return
+	}
+	go cmd.Wait()
+	writeJSON(w, 200, map[string]string{"ok": "opened " + filepath.Base(target)})
+}

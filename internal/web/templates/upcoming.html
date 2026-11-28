@@ -4,7 +4,7 @@
 {{range .Data.Days}}
 <section class="section"><div class="section-head"><h2>{{.Label}}</h2></div>
   <div class="upcoming-row">{{range .Entries}}<a class="up-item" href="/entry/{{.ID}}">
-    {{if .Media.Cover}}<img loading="lazy" src="{{.Media.Cover}}" alt="">{{end}}
+    {{if .Media.Cover}}<img loading="lazy" src="{{img .Media.Cover}}" alt="">{{end}}
     <div><div class="strong clamp1">{{.Media.Title}}</div>
     <div class="muted small">Ep {{.Media.NextEpisode}}{{with .Media.Extra.next_episode_label}} · {{.}}{{end}} · {{localTime .Media.NextAirAt}}</div>
     <div class="accent small">{{until .Media.NextAirAt}} · you’re at {{.Progress}}</div></div></a>{{end}}</div>

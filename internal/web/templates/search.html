@@ -17,18 +17,28 @@
 <div class="shelf">{{range .}}{{template "card" (dict "E" . "RS" $p.RS)}}{{end}}</div></section>
 {{end}}
 
-{{range $d.Groups}}{{$g := .}}
-<section class="section">
-  <div class="section-head"><h2>{{.Provider.Name}} <span class="muted small">{{len .Results}} results</span></h2></div>
-  {{if .Err}}<div class="flash err small">{{.Err}}</div>{{end}}
-  {{if .Results}}
+{{if $d.Query}}
+{{range $d.Providers}}{{if or (not $d.Provider) (eq $d.Provider .Key)}}
+<section class="section search-group" data-src="/search/results?type={{$p.Type}}&q={{$d.Query}}&provider={{.Key}}{{if $d.Adult}}&adult=1{{else}}&adult=0{{end}}">
+  <div class="section-head"><h2>{{.Name}} <span class="spinner" aria-label="Loading"></span></h2></div>
+  <div class="grid results">{{range seq 6}}<div class="card skeleton"><div class="poster"></div><div class="card-body"><i></i><i></i></div></div>{{end}}</div>
+</section>
+{{end}}{{end}}
+{{if not $d.Providers}}{{template "empty" "No sources available for this type."}}{{end}}
+{{end}}
+{{end}}
+
+{{define "group"}}{{$p := .}}{{$g := .Data}}{{$ti := typeInfo .Type}}
+  <div class="section-head"><h2>{{$g.Provider.Name}} <span class="muted small">{{len $g.Results}} results{{if $g.Cached}} · cached{{end}}</span></h2></div>
+  {{if $g.Err}}<div class="flash err small">{{$g.Err}}</div>{{end}}
+  {{if $g.Results}}
   <div class="grid results">
-    {{range .Results}}
+    {{range $g.Results}}
     <div class="card result{{if .IsAdult}} adult{{end}}">
       <a class="poster" href="{{safeURL .URL}}" target="_blank" rel="noopener" title="Open on {{.ProviderName}}">
-        {{if .Cover}}<img loading="lazy" src="{{.Cover}}" alt="" referrerpolicy="no-referrer">{{else}}<div class="noimg">{{icon $ti.Icon}}<span>{{.Title}}</span></div>{{end}}
+        {{if .Cover}}<img loading="lazy" src="{{img .Cover}}" alt="">{{else}}<div class="noimg">{{icon $ti.Icon}}<span>{{.Title}}</span></div>{{end}}
         {{with avg10 .Rating}}<span class="badge score">{{icon "star"}}{{.}}</span>{{end}}
-        {{if .IsAdult}}<span class="badge adult-badge">18+</span>{{end}}
+        {{if .IsAdult}}<span class="badge age-badge">18+</span>{{end}}
         {{with .Format}}<span class="chip">{{.}}</span>{{end}}
       </a>
       <div class="card-body">
@@ -40,15 +50,12 @@
         <form method="post" action="/add" class="add-form">{{template "csrf" $p}}
           <input type="hidden" name="provider" value="{{.Provider}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="type" value="{{.Type}}">
           <select name="status" aria-label="Status">{{template "statusOptions" (dict "T" .Type "S" "planned")}}</select>
-          <button class="btn primary small">{{icon "plus"}}</button>
+          <button class="btn primary small" title="Add">{{icon "plus"}}</button>
         </form>
         {{end}}
       </div>
     </div>
     {{end}}
   </div>
-  {{end}}
-</section>
-{{end}}
-{{if and $d.Query (not $d.Groups)}}{{template "empty" "No sources available for this type."}}{{end}}
+  {{else if not $g.Err}}<p class="muted">No results.</p>{{end}}
 {{end}}

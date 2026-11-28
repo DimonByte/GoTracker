@@ -22,7 +22,7 @@
     {{if eq .Key "upcoming"}}
     <div class="upcoming-row">
       {{range .Entries}}<a class="up-item" href="/entry/{{.ID}}">
-        {{if .Media.Cover}}<img loading="lazy" src="{{.Media.Cover}}" alt="">{{end}}
+        {{if .Media.Cover}}<img loading="lazy" src="{{img .Media.Cover}}" alt="">{{end}}
         <div><div class="strong clamp1">{{.Media.Title}}</div>
         <div class="muted small">Ep {{.Media.NextEpisode}} · {{localTime .Media.NextAirAt}}</div>
         <div class="accent small">{{until .Media.NextAirAt}}</div></div></a>{{end}}
@@ -49,7 +49,7 @@
 {{end}}
 
 {{define "actItem"}}{{$a := .A}}
-<li>{{if $a.Cover}}<img loading="lazy" src="{{$a.Cover}}" alt="">{{else}}<span class="ph"></span>{{end}}
+<li>{{if $a.Cover}}<img loading="lazy" src="{{img $a.Cover}}" alt="">{{else}}<span class="ph"></span>{{end}}
   <div><a href="/entry/{{$a.EntryID}}" class="strong">{{$a.Title}}</a>
   <span class="muted">{{if eq $a.Kind "progress"}}+{{$a.Amount}} {{(typeInfo $a.Type).UnitShort}} ({{$a.Detail}}){{else if eq $a.Kind "status"}}→ {{statusLabel (printf "%s" $a.Detail | toStatus) $a.Type}}{{else if eq $a.Kind "add"}}added{{else if eq $a.Kind "playtime"}}+{{minutes $a.Minutes}} played{{else if eq $a.Kind "import"}}imported{{if $a.Amount}} ({{$a.Amount}}){{end}}{{else}}{{$a.Kind}} {{$a.Detail}}{{end}}</span></div>
   <time>{{date $a.Day}}</time></li>

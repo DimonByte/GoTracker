@@ -346,6 +346,8 @@ type Media struct {
 	Country       string               `json:"country,omitempty"`
 	Language      string               `json:"language,omitempty"`
 	IsAdult       bool                 `json:"is_adult,omitempty"`
+	AgeRating     string               `json:"age_rating,omitempty"`  // short label: "All", "13+", "M", "18+"
+	AgeMin        int                  `json:"age_min"`               // minimum age, -1 = unknown
 	NextAirAt     string               `json:"next_air_at,omitempty"` // RFC3339
 	NextEpisode   int                  `json:"next_episode,omitempty"`
 	Sources       map[string]SourceRef `json:"sources,omitempty"` // field -> where it came from
@@ -483,9 +485,13 @@ type Entry struct {
 	PlaytimeMin int      `json:"playtime_minutes,omitempty"`
 	Notes       string   `json:"notes,omitempty"`
 	Tags        []string `json:"tags,omitempty"`
+	LocalPath   string   `json:"local_path,omitempty"` // file or folder on the server with the media
 	CreatedAt   string   `json:"created_at"`
 	UpdatedAt   string   `json:"updated_at"`
 	Media       *Media   `json:"media,omitempty"`
+	// Source says who made the change being saved ("web", "api", "sync:anilist", "import", "webhook").
+	// It is written to the history log, not stored on the entry.
+	Source string `json:"-"`
 }
 
 // ProgressPct returns progress as a 0-100 percentage (0 if unknown total).
@@ -575,17 +581,27 @@ func DefaultHomeSections() []HomeSection {
 
 // UserSettings are per-user preferences stored as JSON.
 type UserSettings struct {
-	RatingSystem  string        `json:"rating_system"`
-	ShowAdult     bool          `json:"show_adult"`
-	BlurAdult     bool          `json:"blur_adult"`
-	TitleLanguage string        `json:"title_language"` // english | romaji | native
-	DefaultView   string        `json:"default_view"`   // grid | list
-	CardSize      string        `json:"card_size"`      // s | m | l
-	Accent        string        `json:"accent"`
-	HiddenTypes   []string      `json:"hidden_types"`
-	Home          []HomeSection `json:"home"`
-	AutoSyncHours int           `json:"auto_sync_hours"`
-	WeekStart     int           `json:"week_start"` // 0 sunday, 1 monday
+	RatingSystem   string        `json:"rating_system"`
+	ShowAdult      bool          `json:"show_adult"`
+	BlurAdult      bool          `json:"blur_adult"`
+	TitleLanguage  string        `json:"title_language"` // english | romaji | native
+	DefaultView    string        `json:"default_view"`   // grid | list
+	CardSize       string        `json:"card_size"`      // s | m | l
+	Accent         string        `json:"accent"`
+	HiddenTypes    []string      `json:"hidden_types"`
+	Home           []HomeSection `json:"home"`
+	AutoSyncHours  int           `json:"auto_sync_hours"`
+	WeekStart      int           `json:"week_start"`  // 0 sunday, 1 monday
+	Theme          string        `json:"theme"`       // midnight, oled, slate, light, sepia, frost, forest, rose, auto
+	FontSize       string        `json:"font_size"`   // s, m, l
+	Corners        string        `json:"corners"`     // sharp, rounded, round
+	Compact        bool          `json:"compact"`     // tighter spacing
+	HideAgeBadge   bool          `json:"hide_age"`    // hide age rating on covers
+	HideScoreBadge bool          `json:"hide_score"`  // hide my score on covers
+	HideStatusChip bool          `json:"hide_status"` // hide status on covers
+	ShowBackdrops  bool          `json:"backdrops"`   // blurred backdrop behind library pages
+	PlayerApp      string        `json:"player_app"`  // external video/audio player (e.g. path to vlc)
+	ReaderApp      string        `json:"reader_app"`  // external book reader (e.g. calibre's ebook-viewer)
 }
 
 // Normalize fills defaults.
@@ -604,6 +620,15 @@ func (s *UserSettings) Normalize() {
 	}
 	if s.Accent == "" {
 		s.Accent = "#7c5cff"
+	}
+	if s.Theme == "" {
+		s.Theme = "midnight"
+	}
+	if s.FontSize == "" {
+		s.FontSize = "m"
+	}
+	if s.Corners == "" {
+		s.Corners = "rounded"
 	}
 	if len(s.Home) == 0 {
 		s.Home = DefaultHomeSections()
@@ -707,4 +732,71 @@ func NormTitle(s string) string {
 	out := b.String()
 	out = strings.TrimPrefix(out, "the")
 	return out
+}
+
+// NormalizeAge turns a provider's age/content rating into a short label and a minimum age.
+func NormalizeAge(raw string) (string, int) {
+	r := strings.TrimSpace(raw)
+	if r == "" {
+		return "", -1
+	}
+	u := strings.ToUpper(r)
+	if i := strings.Index(u, " ("); i > 0 {
+		u = strings.TrimSpace(u[:i]) // "R (MPA)" -> "R"
+	}
+	switch {
+	case strings.HasPrefix(u, "RX"), u == "R18", u == "R18+", u == "AO", u == "NC-17", u == "X", u == "PORNOGRAPHIC", u == "MATURE",
+		strings.Contains(u, "HENTAI"), u == "18", u == "18+", u == "Z", u == "ADULTS ONLY", u == "ADULTS ONLY 18+":
+		return "18+", 18
+	case strings.HasPrefix(u, "R+"), strings.HasPrefix(u, "R -"), strings.HasPrefix(u, "R-"), u == "R", u == "TV-MA", u == "17", u == "17+":
+		return "17+", 17
+	case u == "M", strings.HasPrefix(u, "MATURE 17"):
+		return "M", 17
+	case u == "EROTICA", u == "16", u == "16+", u == "R16":
+		return "16+", 16
+	case strings.HasPrefix(u, "PG-13"), u == "PG13", u == "13", u == "13+", u == "SUGGESTIVE":
+		return "13+", 13
+	case u == "T", u == "TEEN":
+		return "T", 13
+	case u == "TV-14", u == "14", u == "14+", u == "15", u == "15+":
+		return "14+", 14
+	case u == "12", u == "12+", u == "12A":
+		return "12+", 12
+	case u == "E10+", u == "10+", u == "10":
+		return "10+", 10
+	case strings.HasPrefix(u, "PG"), u == "TV-PG", u == "TV-Y7", u == "7", u == "7+":
+		return "PG", 7
+	case strings.HasPrefix(u, "G"), u == "E", u == "EVERYONE", u == "TV-Y", u == "TV-G", u == "U", u == "0", u == "SAFE", u == "ALL",
+		u == "ALL AGES", u == "NOT_MATURE", u == "NOT-MATURE":
+		return "All", 0
+	case u == "EXPLICIT":
+		return "Explicit", 16
+	}
+	n := 0
+	for _, c := range u {
+		if c >= '0' && c <= '9' {
+			n = n*10 + int(c-'0')
+		} else {
+			break
+		}
+	}
+	if n > 0 && n <= 21 {
+		return fmt.Sprintf("%d+", n), n
+	}
+	return "", -1
+}
+
+// SetAge records an age rating when none is known yet, or when the new one is stricter.
+func (m *Media) SetAge(raw, provider, url string) {
+	label, min := NormalizeAge(raw)
+	if label == "" {
+		return
+	}
+	if m.AgeRating == "" || min > m.AgeMin {
+		m.AgeRating, m.AgeMin = label, min
+		m.SetSource("age", provider, url)
+	}
+	if min >= 18 {
+		m.IsAdult = true
+	}
 }

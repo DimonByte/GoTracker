@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -41,6 +42,9 @@ func (s *Server) setupPost(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		redirectMsg(w, r, "/setup", "", err.Error())
 		return
+	}
+	if r.FormValue("vault") == "on" {
+		s.Store.EnableVault(u.ID, r.FormValue("password"))
 	}
 	if r.FormValue("allow_register") == "on" {
 		s.Store.SetSetting("allow_registration", "1")
@@ -111,6 +115,7 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
+	s.Store.UnlockVault(u.ID, r.FormValue("password"))
 	redirect(w, r, next)
 }
 
@@ -143,6 +148,9 @@ func (s *Server) registerPost(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, "/register", "", err.Error())
 		return
 	}
+	if r.FormValue("vault") == "on" {
+		s.Store.EnableVault(u.ID, r.FormValue("password"))
+	}
 	s.setSession(w, r, u)
 	redirect(w, r, "/")
 }
@@ -152,6 +160,9 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		if !s.checkCSRF(r) {
 			http.Error(w, "bad csrf", 403)
 			return
+		}
+		if u, err := s.Store.SessionUser(tok); err == nil {
+			s.Store.LockVault(u.ID)
 		}
 		s.Store.DeleteSession(tok)
 	}
@@ -177,12 +188,17 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 		}
 		provs = append(provs, pv)
 	}
+	cacheBytes, cacheFiles := s.CacheSize()
 	data := map[string]any{
 		"Users": users, "AllowRegister": s.Store.GetSetting("allow_registration") == "1",
 		"Info": s.Store.Info(), "Backups": s.Store.ListBackups(), "Providers": provs,
 		"SteamKey": s.Store.GetSetting("steam_api_key"), "TraktID": s.Store.GetSetting("trakt_client_id"),
 		"AutoBackup": s.Store.GetSetting("auto_backup_hours"),
 		"Check":      nil,
+		"CacheBytes": cacheBytes, "CacheFiles": cacheFiles,
+		"MediaRoots": s.Store.GetSetting("media_roots"), "DataDir": s.Store.DataDir, "FromFlag": DataDirFromFlag, "Pointer": PointerFile,
+		"Update": updCache, "Version": Version, "Repo": UpdateRepo, "UpdateAuto": s.Store.GetSetting("update_check") != "0",
+		"Enrich": s.Store.GetSetting("enrich_ratings") != "0",
 	}
 	if c := r.URL.Query().Get("check"); c != "" {
 		data["CheckText"] = strings.Split(c, "\n")
@@ -211,11 +227,16 @@ func (s *Server) adminUserUpdate(w http.ResponseWriter, r *http.Request) {
 		s.Store.DeleteUser(id)
 		redirectMsg(w, r, "/admin#users", "User deleted", "")
 	case "password":
+		msg := "Password changed"
+		if en, _ := s.Store.VaultState(id); en && id != me.ID {
+			n := s.Store.WipeVault(id)
+			msg = fmt.Sprintf("Password changed. This user's encrypted vault could not be recovered without their old password — it was switched off and %d encrypted entries were cleared.", n)
+		}
 		if err := s.Store.SetPassword(id, r.FormValue("password")); err != nil {
 			redirectMsg(w, r, "/admin#users", "", err.Error())
 			return
 		}
-		redirectMsg(w, r, "/admin#users", "Password changed", "")
+		redirectMsg(w, r, "/admin#users", msg, "")
 	case "admin":
 		if id == me.ID {
 			redirectMsg(w, r, "/admin#users", "", "You cannot change your own admin rights")
@@ -255,4 +276,25 @@ func (s *Server) adminProviders(w http.ResponseWriter, r *http.Request) {
 	s.Store.SetSetting("steam_api_key", strings.TrimSpace(r.FormValue("steam_api_key")))
 	s.Store.SetSetting("trakt_client_id", strings.TrimSpace(r.FormValue("trakt_client_id")))
 	redirectMsg(w, r, "/admin#providers", "Providers saved", "")
+}
+
+func (s *Server) adminMedia(w http.ResponseWriter, r *http.Request) {
+	var roots []string
+	for _, l := range strings.Split(r.FormValue("media_roots"), "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			roots = append(roots, l)
+		}
+	}
+	s.Store.SetSetting("media_roots", strings.Join(roots, "\n"))
+	v := "1"
+	if r.FormValue("update_check") != "on" {
+		v = "0"
+	}
+	s.Store.SetSetting("update_check", v)
+	v = "1"
+	if r.FormValue("enrich_ratings") != "on" {
+		v = "0"
+	}
+	s.Store.SetSetting("enrich_ratings", v)
+	redirectMsg(w, r, "/admin#media", "Saved", "")
 }

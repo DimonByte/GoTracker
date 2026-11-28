@@ -3,6 +3,7 @@
 <a class="btn" href="/import">← Import &amp; Sync</a></div>
 <div class="panel job" data-job="{{$j.ID}}">
   <div class="row between"><b class="job-status">{{$j.Status}}</b><span class="job-count">{{$j.Done}}/{{$j.Total}}</span></div>
+  <div class="job-current muted small">{{$j.Current}}</div>
   <div class="pbar big"><i style="width:{{pct $j.Done $j.Total}}%"></i></div>
   <pre class="log">{{range $j.Log}}{{.}}
 {{end}}</pre>

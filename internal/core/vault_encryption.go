@@ -1,0 +1,341 @@
+package core
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"strings"
+	"sync"
+
+	"golang.org/x/crypto/scrypt"
+)
+
+// Per-user vault: when a user enables it, their private data (entry notes, tags
+// and linked-account tokens) is stored encrypted with AES-256-GCM using a key
+// derived from their password (scrypt). Other users are never affected.
+// The key only lives in memory while the user is signed in; if the password is
+// lost (or an admin resets it) the encrypted data cannot be recovered.
+
+const encPrefix = "enc:v1:"
+
+// ErrVaultLocked means the user's key is not in memory (sign in again / unlock).
+var ErrVaultLocked = errors.New("your private vault is locked — unlock it in Settings → Privacy")
+
+type vaultInfo struct {
+	Enabled bool   `json:"enabled"`
+	Salt    string `json:"salt"`
+	Check   string `json:"check"`
+}
+
+type vaultKeys struct {
+	mu      sync.RWMutex
+	keys    map[int64][]byte
+	enabled map[int64]bool
+}
+
+var vault = &vaultKeys{keys: map[int64][]byte{}, enabled: map[int64]bool{}}
+
+func deriveKey(password string, salt []byte) ([]byte, error) {
+	return scrypt.Key([]byte(password), salt, 1<<15, 8, 1, 32)
+}
+
+func seal(key []byte, plain string) (string, error) {
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return "", err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", err
+	}
+	nonce := make([]byte, gcm.NonceSize())
+	rand.Read(nonce)
+	ct := gcm.Seal(nonce, nonce, []byte(plain), nil)
+	return encPrefix + base64.RawStdEncoding.EncodeToString(ct), nil
+}
+
+func unseal(key []byte, s string) (string, error) {
+	raw, err := base64.RawStdEncoding.DecodeString(strings.TrimPrefix(s, encPrefix))
+	if err != nil {
+		return "", err
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return "", err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", err
+	}
+	if len(raw) < gcm.NonceSize() {
+		return "", errors.New("ciphertext too short")
+	}
+	pt, err := gcm.Open(nil, raw[:gcm.NonceSize()], raw[gcm.NonceSize():], nil)
+	return string(pt), err
+}
+
+// IsEncrypted reports whether a stored value is vault ciphertext.
+func IsEncrypted(s string) bool { return strings.HasPrefix(s, encPrefix) }
+
+// encField encrypts a value for the user if their vault is enabled and unlocked.
+// Values that are already ciphertext (read while locked) pass through untouched.
+func encField(userID int64, v string) string {
+	if v == "" || IsEncrypted(v) {
+		return v
+	}
+	vault.mu.RLock()
+	en, key := vault.enabled[userID], vault.keys[userID]
+	vault.mu.RUnlock()
+	if !en || key == nil {
+		return v
+	}
+	if out, err := seal(key, v); err == nil {
+		return out
+	}
+	return v
+}
+
+// decField decrypts a value when the key is available; otherwise it is returned as-is.
+func decField(userID int64, v string) string {
+	if !IsEncrypted(v) {
+		return v
+	}
+	vault.mu.RLock()
+	key := vault.keys[userID]
+	vault.mu.RUnlock()
+	if key == nil {
+		return v
+	}
+	if out, err := unseal(key, v); err == nil {
+		return out
+	}
+	return v
+}
+
+func (s *Store) loadVault(userID int64) vaultInfo {
+	var raw string
+	s.DB.QueryRow(`SELECT vault FROM users WHERE id=?`, userID).Scan(&raw)
+	var vi vaultInfo
+	json.Unmarshal([]byte(raw), &vi)
+	vault.mu.Lock()
+	vault.enabled[userID] = vi.Enabled
+	vault.mu.Unlock()
+	return vi
+}
+
+// loadAllVaults caches which users have a vault (called on open).
+func (s *Store) loadAllVaults() {
+	rows, err := s.DB.Query(`SELECT id FROM users`)
+	if err != nil {
+		return
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		rows.Scan(&id)
+		ids = append(ids, id)
+	}
+	rows.Close()
+	for _, id := range ids {
+		s.loadVault(id)
+	}
+}
+
+// VaultState reports whether the user's vault is on and whether it is unlocked.
+func (s *Store) VaultState(userID int64) (enabled, unlocked bool) {
+	vault.mu.RLock()
+	defer vault.mu.RUnlock()
+	return vault.enabled[userID], vault.keys[userID] != nil
+}
+
+// UnlockVault checks the password and keeps the key in memory.
+func (s *Store) UnlockVault(userID int64, password string) error {
+	vi := s.loadVault(userID)
+	if !vi.Enabled {
+		return nil
+	}
+	salt, _ := base64.RawStdEncoding.DecodeString(vi.Salt)
+	key, err := deriveKey(password, salt)
+	if err != nil {
+		return err
+	}
+	if pt, err := unseal(key, vi.Check); err != nil || pt != "gotracker-vault" {
+		return errors.New("wrong password for the vault")
+	}
+	vault.mu.Lock()
+	vault.keys[userID] = key
+	vault.mu.Unlock()
+	return nil
+}
+
+// LockVault forgets the key (on sign-out).
+func (s *Store) LockVault(userID int64) {
+	vault.mu.Lock()
+	delete(vault.keys, userID)
+	vault.mu.Unlock()
+}
+
+// EnableVault turns encryption on for one user and encrypts their existing private data.
+func (s *Store) EnableVault(userID int64, password string) error {
+	u, err := s.GetUser(userID)
+	if err != nil {
+		return err
+	}
+	if _, err := s.Authenticate(u.Username, password); err != nil {
+		return errors.New("wrong password")
+	}
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	key, err := deriveKey(password, salt)
+	if err != nil {
+		return err
+	}
+	check, _ := seal(key, "gotracker-vault")
+	vi := vaultInfo{Enabled: true, Salt: base64.RawStdEncoding.EncodeToString(salt), Check: check}
+	b, _ := json.Marshal(vi)
+	if _, err := s.Backup("pre-vault-" + u.Username); err != nil {
+		return err
+	}
+	if _, err := s.DB.Exec(`UPDATE users SET vault=? WHERE id=?`, string(b), userID); err != nil {
+		return err
+	}
+	vault.mu.Lock()
+	vault.enabled[userID], vault.keys[userID] = true, key
+	vault.mu.Unlock()
+	return s.recryptUser(userID, true)
+}
+
+// DisableVault decrypts the user's data and turns encryption off.
+func (s *Store) DisableVault(userID int64, password string) error {
+	if err := s.UnlockVault(userID, password); err != nil {
+		return err
+	}
+	if err := s.recryptUser(userID, false); err != nil {
+		return err
+	}
+	s.DB.Exec(`UPDATE users SET vault='' WHERE id=?`, userID)
+	vault.mu.Lock()
+	vault.enabled[userID] = false
+	delete(vault.keys, userID)
+	vault.mu.Unlock()
+	return nil
+}
+
+// ChangeVaultPassword re-encrypts with a key from the new password (old must be unlocked).
+func (s *Store) ChangeVaultPassword(userID int64, newPassword string) error {
+	en, unlocked := s.VaultState(userID)
+	if !en {
+		return nil
+	}
+	if !unlocked {
+		return ErrVaultLocked
+	}
+	if err := s.recryptUser(userID, false); err != nil {
+		return err
+	}
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	key, err := deriveKey(newPassword, salt)
+	if err != nil {
+		return err
+	}
+	check, _ := seal(key, "gotracker-vault")
+	b, _ := json.Marshal(vaultInfo{Enabled: true, Salt: base64.RawStdEncoding.EncodeToString(salt), Check: check})
+	s.DB.Exec(`UPDATE users SET vault=? WHERE id=?`, string(b), userID)
+	vault.mu.Lock()
+	vault.keys[userID] = key
+	vault.mu.Unlock()
+	return s.recryptUser(userID, true)
+}
+
+// WipeVault is used when an admin resets a password: encrypted data is unrecoverable,
+// so it is removed and the vault turned off.
+func (s *Store) WipeVault(userID int64) int {
+	res, _ := s.DB.Exec(`UPDATE entries SET notes=CASE WHEN notes LIKE 'enc:v1:%' THEN '' ELSE notes END,
+		tags=CASE WHEN tags LIKE 'enc:v1:%' THEN '[]' ELSE tags END WHERE user_id=?`, userID)
+	s.DB.Exec(`UPDATE sync_accounts SET token='' WHERE user_id=? AND token LIKE 'enc:v1:%'`, userID)
+	s.DB.Exec(`UPDATE users SET vault='' WHERE id=?`, userID)
+	vault.mu.Lock()
+	vault.enabled[userID] = false
+	delete(vault.keys, userID)
+	vault.mu.Unlock()
+	n, _ := res.RowsAffected()
+	return int(n)
+}
+
+// recryptUser rewrites the user's private columns encrypted (on=true) or in plain text.
+func (s *Store) recryptUser(userID int64, on bool) error {
+	vault.mu.RLock()
+	key := vault.keys[userID]
+	vault.mu.RUnlock()
+	if key == nil {
+		return ErrVaultLocked
+	}
+	conv := func(v string) (string, error) {
+		if v == "" || v == "[]" {
+			return v, nil
+		}
+		if on {
+			if IsEncrypted(v) {
+				return v, nil
+			}
+			return seal(key, v)
+		}
+		if !IsEncrypted(v) {
+			return v, nil
+		}
+		return unseal(key, v)
+	}
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	rows, err := tx.Query(`SELECT id, notes, tags FROM entries WHERE user_id=?`, userID)
+	if err != nil {
+		return err
+	}
+	type row struct {
+		id          int64
+		notes, tags string
+	}
+	var all []row
+	for rows.Next() {
+		var r row
+		rows.Scan(&r.id, &r.notes, &r.tags)
+		all = append(all, r)
+	}
+	rows.Close()
+	for _, r := range all {
+		n, err1 := conv(r.notes)
+		t, err2 := conv(r.tags)
+		if err1 != nil || err2 != nil {
+			return errors.New("could not convert an entry — nothing was changed")
+		}
+		if _, err := tx.Exec(`UPDATE entries SET notes=?, tags=? WHERE id=?`, n, t, r.id); err != nil {
+			return err
+		}
+	}
+	rows, err = tx.Query(`SELECT id, token FROM sync_accounts WHERE user_id=?`, userID)
+	if err != nil {
+		return err
+	}
+	var toks [][2]string
+	for rows.Next() {
+		var id, tok string
+		rows.Scan(&id, &tok)
+		toks = append(toks, [2]string{id, tok})
+	}
+	rows.Close()
+	for _, t := range toks {
+		v, err := conv(t[1])
+		if err != nil {
+			return err
+		}
+		tx.Exec(`UPDATE sync_accounts SET token=? WHERE id=?`, v, t[0])
+	}
+	return tx.Commit()
+}

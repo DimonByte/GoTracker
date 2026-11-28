@@ -68,7 +68,7 @@ func NewRegistry(setting func(string) string) *Registry {
 		&TVMaze{}, &Cinemeta{}, &IMDb{}, &TMDB{},
 		&OpenLibrary{}, &GoogleBooks{}, &ComicVine{},
 		&Steam{}, &VNDB{}, &Modrinth{}, &BGG{},
-		&ITunes{}, &MusicBrainz{}, &Podcasts{},
+		&ITunes{}, &MusicBrainz{}, &Podcasts{}, &MangaUpdates{},
 	} {
 		r.providers = append(r.providers, p)
 		r.byKey[p.Key()] = p
@@ -188,6 +188,9 @@ func (r *Registry) Fetch(ctx context.Context, provider, id string, t core.MediaT
 	}
 	m.Description = CleanText(m.Description)
 	m.MetaUpdatedAt = time.Now().UTC().Format("2006-01-02 15:04:05")
+	if r.Setting("enrich_ratings") != "0" {
+		r.Enrich(ctx, m)
+	}
 	return m, nil
 }
 
@@ -197,7 +200,7 @@ var idProviders = map[string]string{
 	"tvmaze": "tvmaze", "imdb": "cinemeta", "tmdb": "tmdb",
 	"openlibrary": "openlibrary", "googlebooks": "googlebooks", "comicvine": "comicvine",
 	"steam": "steam", "vndb": "vndb", "modrinth": "modrinth", "bgg": "bgg",
-	"itunes": "itunes", "musicbrainz": "musicbrainz", "podcast": "podcasts",
+	"itunes": "itunes", "musicbrainz": "musicbrainz", "podcast": "podcasts", "mangaupdates": "mangaupdates",
 }
 
 // FetchByIDs tries to fetch metadata using any external id on m (exact matches only).

@@ -24,7 +24,7 @@ import (
 const UserAgent = "GoTracker/1.0 (self-hosted media tracker; +https://github.com/gotracker)"
 
 // HTTP is the shared client.
-var HTTP = &http.Client{Timeout: 25 * time.Second}
+var HTTP = &http.Client{Timeout: 5 * time.Minute} // per-request deadlines come from the context (DefaultTimeout)
 
 var (
 	limMu    sync.Mutex
@@ -67,6 +67,9 @@ func wait(ctx context.Context, host string) error {
 	return nil
 }
 
+// Hosts whose DNS lookup failed are skipped briefly so a search across many
+// providers doesn't wait on a blocked one. User-started jobs clear this list
+// (ResetDown) so a retry always really retries.
 var (
 	downMu sync.Mutex
 	down   = map[string]time.Time{}
@@ -74,7 +77,7 @@ var (
 
 func markDown(host string) {
 	downMu.Lock()
-	down[host] = time.Now().Add(3 * time.Minute)
+	down[host] = time.Now().Add(45 * time.Second)
 	downMu.Unlock()
 }
 
@@ -83,6 +86,16 @@ func isDown(host string) bool {
 	defer downMu.Unlock()
 	return time.Now().Before(down[host])
 }
+
+// ResetDown forgets which hosts were unreachable.
+func ResetDown() {
+	downMu.Lock()
+	down = map[string]time.Time{}
+	downMu.Unlock()
+}
+
+// DefaultTimeout applies to a request when the caller's context has no deadline.
+const DefaultTimeout = 30 * time.Second
 
 // HTTPError is a non-2xx response.
 type HTTPError struct {
@@ -111,7 +124,12 @@ func hostOf(u string) string {
 func Do(ctx context.Context, method, u string, body []byte, headers map[string]string) ([]byte, error) {
 	host := hostOf(u)
 	if isDown(host) {
-		return nil, fmt.Errorf("%s is unreachable (skipping for a few minutes)", host)
+		return nil, fmt.Errorf("%s could not be resolved a moment ago (blocked by DNS/firewall?) — skipped", host)
+	}
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, DefaultTimeout)
+		defer cancel()
 	}
 	var lastErr error
 	for attempt := 0; attempt < 4; attempt++ {
@@ -140,14 +158,18 @@ func Do(ctx context.Context, method, u string, body []byte, headers map[string]s
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			// Unreachable hosts (DNS failure, refused, timeout) won't recover by retrying;
-			// mark the host down briefly so other requests fail fast too.
+			// DNS failures won't fix themselves within seconds: skip the host briefly.
+			// Timeouts and refused connections are reported but not remembered.
 			var ne net.Error
 			var de *net.DNSError
 			var oe *net.OpError
-			if errors.As(err, &de) || (errors.As(err, &ne) && ne.Timeout()) || (errors.As(err, &oe) && oe.Op == "dial") {
+			if errors.As(err, &de) {
 				markDown(host)
-				return nil, fmt.Errorf("%s is unreachable: %w", host, err)
+				return nil, fmt.Errorf("%s could not be resolved (DNS blocked or offline): %w", host, err)
+			}
+			if (errors.As(err, &ne) && ne.Timeout()) || (errors.As(err, &oe) && oe.Op == "dial") {
+				markDown(host) // brief; every user-started job clears this (ResetDown)
+				return nil, fmt.Errorf("could not connect to %s (offline or blocked?): %w", host, err)
 			}
 			if attempt >= 1 {
 				return nil, err

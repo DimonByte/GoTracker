@@ -89,6 +89,9 @@ func (ITunes) Get(ctx context.Context, id string, t core.MediaType) (*core.Media
 				md.Extra["copyright"] = it.Copyright
 			}
 			md.AddID("itunes", strconv.Itoa(it.CollectionID), it.CollectionURL)
+			if it.Explicitness == "explicit" {
+				md.SetAge("Explicit", "Apple Music", it.CollectionURL)
+			}
 			for _, f := range []string{"title", "cover", "genres", "year", "total"} {
 				md.SetSource(f, "Apple Music", it.CollectionURL)
 			}

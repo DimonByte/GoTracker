@@ -256,6 +256,10 @@ func ApplyFields(dst, src *Media, fields []string) (imagesChanged bool) {
 	if src.IsAdult {
 		dst.IsAdult = true
 	}
+	if src.AgeRating != "" && (dst.AgeRating == "" || src.AgeMin > dst.AgeMin) {
+		dst.AgeRating, dst.AgeMin = src.AgeRating, src.AgeMin
+		copySource(dst, src, "age")
+	}
 	if src.Format != "" && dst.Format == "" {
 		dst.Format = src.Format
 	}

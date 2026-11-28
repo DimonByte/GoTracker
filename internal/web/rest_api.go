@@ -190,6 +190,7 @@ func (s *Server) apiCreate(w http.ResponseWriter, r *http.Request) {
 		apiErr(w, 400, err.Error())
 		return
 	}
+	e.Source = "api"
 	if err := s.Store.UpdateEntry(e); err != nil {
 		apiErr(w, 500, err.Error())
 		return
@@ -258,6 +259,7 @@ func (s *Server) apiPatch(w http.ResponseWriter, r *http.Request) {
 		apiErr(w, 400, err.Error())
 		return
 	}
+	e.Source = "api"
 	if err := s.Store.UpdateEntry(e); err != nil {
 		apiErr(w, 500, err.Error())
 		return
@@ -269,7 +271,7 @@ func (s *Server) apiPatch(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) apiDelete(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
-	if err := s.Store.DeleteEntry(u.ID, pathID(r, "id")); err != nil {
+	if err := s.Store.DeleteEntryBy(u.ID, pathID(r, "id"), "api"); err != nil {
 		apiErr(w, 404, "not found")
 		return
 	}
@@ -315,7 +317,7 @@ type ScrobbleInput struct {
 	Episode int               `json:"episode"`
 }
 
-func (s *Server) scrobble(ctx context.Context, u *core.User, in ScrobbleInput) (*core.Entry, error) {
+func (s *Server) scrobble(ctx context.Context, u *core.User, in ScrobbleInput, source string) (*core.Entry, error) {
 	if !in.Type.Valid() {
 		in.Type = core.Movie
 	}
@@ -344,6 +346,7 @@ func (s *Server) scrobble(ctx context.Context, u *core.User, in ScrobbleInput) (
 	default:
 		e.Progress++
 	}
+	e.Source = source
 	if err := s.Store.UpdateEntry(e); err != nil {
 		return nil, err
 	}
@@ -360,7 +363,7 @@ func (s *Server) apiScrobble(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
-	e, err := s.scrobble(ctx, u, in)
+	e, err := s.scrobble(ctx, u, in, "api")
 	if err != nil {
 		apiErr(w, 400, err.Error())
 		return
@@ -497,7 +500,7 @@ func (s *Server) webhook(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
-	e, err := s.scrobble(ctx, u, in)
+	e, err := s.scrobble(ctx, u, in, "webhook:"+r.PathValue("kind"))
 	if err != nil {
 		log.Printf("webhook scrobble %q: %v", in.Title, err)
 		apiErr(w, 400, err.Error())
@@ -524,6 +527,11 @@ func (s *Server) RunScheduler(ctx context.Context) {
 }
 
 func (s *Server) schedulerPass(ctx context.Context) {
+	if s.Store.GetSetting("update_check") != "0" {
+		c, cancel := context.WithTimeout(ctx, 20*time.Second)
+		s.CheckUpdate(c, false)
+		cancel()
+	}
 	// auto backups
 	if h, _ := strconv.Atoi(s.Store.GetSetting("auto_backup_hours")); h > 0 {
 		last := s.Store.GetSetting("last_auto_backup")
@@ -545,7 +553,7 @@ func (s *Server) schedulerPass(ctx context.Context) {
 			if time.Since(last) < time.Duration(u.Settings.AutoSyncHours)*time.Hour {
 				continue
 			}
-			s.startOnlineJob(u.ID, a.Provider, a.Username, a.Token, imports.Options{UserID: u.ID, Mode: "merge", FetchMeta: true, ImagesDir: s.Store.ImagesDir()})
+			s.startOnlineJob(u.ID, a.Provider, a.Username, a.Token, imports.Options{UserID: u.ID, Mode: "merge", FetchMeta: true, ImagesDir: s.Store.ImagesDir()}, false)
 		}
 	}
 	// refresh airing titles (next episode dates, episode counts)

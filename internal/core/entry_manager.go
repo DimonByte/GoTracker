@@ -9,11 +9,11 @@ import (
 )
 
 const entryCols = `e.id,e.user_id,e.media_id,e.status,e.score,e.progress,e.repeats,e.owned,e.owned_format,e.favorite,e.private,
-e.start_date,e.end_date,e.playtime_minutes,e.notes,e.tags,e.created_at,e.updated_at`
+e.start_date,e.end_date,e.playtime_minutes,e.notes,e.tags,e.created_at,e.updated_at,e.local_path`
 
 func entryDest(e *Entry, score *sql.NullFloat64, tags *string) []any {
 	return []any{&e.ID, &e.UserID, &e.MediaID, &e.Status, score, &e.Progress, &e.Repeats, &e.Owned, &e.OwnedFormat, &e.Favorite, &e.Private,
-		&e.StartDate, &e.EndDate, &e.PlaytimeMin, &e.Notes, tags, &e.CreatedAt, &e.UpdatedAt}
+		&e.StartDate, &e.EndDate, &e.PlaytimeMin, &e.Notes, tags, &e.CreatedAt, &e.UpdatedAt, &e.LocalPath}
 }
 
 func scanEntryWithMedia(row interface{ Scan(...any) error }) (*Entry, error) {
@@ -34,7 +34,8 @@ func scanEntryWithMedia(row interface{ Scan(...any) error }) (*Entry, error) {
 		v := score.Float64
 		e.Score = &v
 	}
-	unjs(tags, &e.Tags)
+	e.Notes = decField(e.UserID, e.Notes)
+	unjs(decField(e.UserID, tags), &e.Tags)
 	return e, nil
 }
 
@@ -144,6 +145,7 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 		"finished": "e.end_date",
 		"runtime":  "(m.runtime * max(m.total_units,1))",
 		"playtime": "e.playtime_minutes",
+		"age":      "m.age_min",
 	}[f.Sort]
 	if order == "" {
 		order = "e.updated_at"
@@ -232,20 +234,25 @@ func (s *Store) SaveEntry(e *Entry) error {
 	if e.Score != nil {
 		score = *e.Score
 	}
+	notes := encField(e.UserID, e.Notes)
+	tagsJ := js(e.Tags)
+	if tagsJ != "[]" {
+		tagsJ = encField(e.UserID, tagsJ)
+	}
 	if e.ID == 0 {
 		e.CreatedAt = now
-		res, err := s.DB.Exec(`INSERT INTO entries(user_id,media_id,status,score,progress,repeats,owned,owned_format,favorite,private,start_date,end_date,playtime_minutes,notes,tags,created_at,updated_at)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			e.UserID, e.MediaID, e.Status, score, e.Progress, e.Repeats, e.Owned, e.OwnedFormat, e.Favorite, e.Private, e.StartDate, e.EndDate, e.PlaytimeMin, e.Notes, js(e.Tags), now, now)
+		res, err := s.DB.Exec(`INSERT INTO entries(user_id,media_id,status,score,progress,repeats,owned,owned_format,favorite,private,start_date,end_date,playtime_minutes,notes,tags,created_at,updated_at,local_path)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			e.UserID, e.MediaID, e.Status, score, e.Progress, e.Repeats, e.Owned, e.OwnedFormat, e.Favorite, e.Private, e.StartDate, e.EndDate, e.PlaytimeMin, notes, tagsJ, now, now, e.LocalPath)
 		if err != nil {
 			return err
 		}
 		e.ID, _ = res.LastInsertId()
 		return nil
 	}
-	_, err := s.DB.Exec(`UPDATE entries SET status=?,score=?,progress=?,repeats=?,owned=?,owned_format=?,favorite=?,private=?,start_date=?,end_date=?,playtime_minutes=?,notes=?,tags=?,updated_at=?
+	_, err := s.DB.Exec(`UPDATE entries SET status=?,score=?,progress=?,repeats=?,owned=?,owned_format=?,favorite=?,private=?,start_date=?,end_date=?,playtime_minutes=?,notes=?,tags=?,updated_at=?,local_path=?
 		WHERE id=? AND user_id=?`,
-		e.Status, score, e.Progress, e.Repeats, e.Owned, e.OwnedFormat, e.Favorite, e.Private, e.StartDate, e.EndDate, e.PlaytimeMin, e.Notes, js(e.Tags), now, e.ID, e.UserID)
+		e.Status, score, e.Progress, e.Repeats, e.Owned, e.OwnedFormat, e.Favorite, e.Private, e.StartDate, e.EndDate, e.PlaytimeMin, notes, tagsJ, now, e.LocalPath, e.ID, e.UserID)
 	return err
 }
 
@@ -258,10 +265,17 @@ func (s *Store) SetCreatedAt(entryID int64, ts string) {
 
 // DeleteEntry removes an entry and media that is no longer used.
 func (s *Store) DeleteEntry(userID, id int64) error {
+	return s.DeleteEntryBy(userID, id, "web")
+}
+
+// DeleteEntryBy removes an entry and records who did it in the history log.
+func (s *Store) DeleteEntryBy(userID, id int64, source string) error {
 	var mid int64
-	if err := s.DB.QueryRow(`SELECT media_id FROM entries WHERE id=? AND user_id=?`, id, userID).Scan(&mid); err != nil {
+	var title, typ, status string
+	if err := s.DB.QueryRow(`SELECT e.media_id, m.title, m.type, e.status FROM entries e JOIN media m ON m.id=e.media_id WHERE e.id=? AND e.user_id=?`, id, userID).Scan(&mid, &title, &typ, &status); err != nil {
 		return ErrNotFound
 	}
+	s.LogHistory(HistoryEvent{UserID: userID, Action: "delete", Source: source, MediaID: mid, Title: title, MediaType: MediaType(typ), Old: status})
 	if _, err := s.DB.Exec(`DELETE FROM entries WHERE id=? AND user_id=?`, id, userID); err != nil {
 		return err
 	}
@@ -306,8 +320,8 @@ func ApplyRules(old, e *Entry) []Activity {
 		if e.EndDate == "" {
 			e.EndDate = today
 		}
-		if e.StartDate == "" && old != nil && old.StartDate == "" && oldStatus == Current {
-			e.StartDate = today
+		if e.StartDate == "" {
+			e.StartDate = e.EndDate // finished without ever being "in progress"
 		}
 	}
 	if (e.Status == Current || e.Status == Repeating) && e.StartDate == "" {
@@ -372,6 +386,7 @@ func (s *Store) UpdateEntry(e *Entry) error {
 	if err := s.SaveEntry(e); err != nil {
 		return err
 	}
+	s.logEntryDiff(old, e)
 	for _, a := range acts {
 		a.UserID, a.EntryID, a.MediaID = e.UserID, e.ID, e.MediaID
 		s.AddActivity(a)
@@ -583,6 +598,7 @@ func (s *Store) SyncAccounts(userID int64) []SyncAccount {
 	for rows.Next() {
 		var a SyncAccount
 		rows.Scan(&a.ID, &a.UserID, &a.Provider, &a.Username, &a.Token, &a.Push, &a.LastSync, &a.LastResult)
+		a.Token = decField(a.UserID, a.Token)
 		out = append(out, a)
 	}
 	return out
@@ -602,7 +618,7 @@ func (s *Store) GetSyncAccount(userID int64, provider string) (*SyncAccount, err
 func (s *Store) SaveSyncAccount(a *SyncAccount) error {
 	_, err := s.DB.Exec(`INSERT INTO sync_accounts(user_id,provider,username,token,push) VALUES(?,?,?,?,?)
 		ON CONFLICT(user_id,provider) DO UPDATE SET username=excluded.username, token=excluded.token, push=excluded.push`,
-		a.UserID, a.Provider, a.Username, a.Token, a.Push)
+		a.UserID, a.Provider, a.Username, encField(a.UserID, a.Token), a.Push)
 	return err
 }
 

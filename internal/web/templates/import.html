@@ -10,9 +10,11 @@
     <label>Format<select name="format" id="fmtSel">{{range $d.Formats}}{{if eq .Kind "file"}}<option value="{{.Key}}" data-help="{{.Help}}">{{.Name}} — {{.Types}}</option>{{end}}{{end}}</select></label>
     <p class="muted small" id="fmtHelp"></p>
     <label>Type for rows without one (generic CSV)<select name="default_type">{{range types}}<option value="{{.Key}}">{{.Singular}}</option>{{end}}</select></label>
+    <label>Yamtrack user <span class="muted small">(Yamtrack database only, when it has several users)</span><input name="yamtrack_user" autocomplete="off"></label>
     <label>When an entry already exists
       <select name="mode"><option value="merge">Merge (keep furthest progress, fill gaps)</option><option value="overwrite">Overwrite with imported data</option><option value="skip">Skip it</option></select></label>
     <label class="check"><input type="checkbox" name="fetch" checked> Download full metadata (covers, cast, descriptions) for new titles with a known ID — slower but complete</label>
+    <label class="check"><input type="checkbox" name="verbose"> Verbose log (every title and download step)</label>
     <button class="btn primary">{{icon "import"}} Import</button>
   </form>
 </section>
@@ -28,6 +30,7 @@
       <select name="mode"><option value="merge">Merge</option><option value="overwrite">Overwrite</option><option value="skip">Skip</option></select></label>
     <label class="check"><input type="checkbox" name="fetch" checked> Download full metadata for new titles</label>
     <label class="check"><input type="checkbox" name="save" checked> Remember for sync</label>
+    <label class="check"><input type="checkbox" name="verbose"> Verbose log</label>
     <button class="btn primary">{{icon "sync"}} Import now</button>
   </form>
 </section>
@@ -48,6 +51,7 @@
       <div class="row gap wrap">
         <button class="btn small">Save</button>
         {{if $a.Provider}}
+        <label class="check small"><input type="checkbox" name="verbose"> Verbose</label>
         <button class="btn small primary" formaction="/sync/{{.Key}}/run">{{icon "sync"}} Sync now</button>
         <button class="btn small danger" formaction="/sync/{{.Key}}/delete">Unlink</button>
         {{end}}

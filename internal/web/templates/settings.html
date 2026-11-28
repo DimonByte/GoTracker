@@ -1,6 +1,6 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$s := $d.S}}
 <div class="page-head"><div><h1>{{icon "settings"}} Settings</h1></div></div>
-<nav class="tabs anchors"><a href="#prefs">Preferences</a><a href="#home">Home page</a><a href="#api">API tokens</a><a href="#account">Account</a></nav>
+<nav class="tabs anchors"><a href="#prefs">Preferences</a><a href="#appearance">Appearance</a><a href="#home">Home page</a><a href="#privacy">Privacy</a><a href="#apps">External apps</a><a href="#api">API tokens</a><a href="#account">Account</a></nav>
 
 <section class="panel" id="prefs">
   <div class="panel-head"><h2>Preferences</h2></div>
@@ -9,8 +9,6 @@
       <select name="rating_system">{{range $d.RatingSystems}}<option value="{{.Key}}" {{if eq .Key $s.RatingSystem}}selected{{end}}>{{.Name}}</option>{{end}}</select>
       <span class="muted small">Scores are stored precisely (0–100), so switching never loses data.</span></label>
     <label>Default library view<select name="default_view"><option value="grid" {{if eq $s.DefaultView "grid"}}selected{{end}}>Grid</option><option value="list" {{if eq $s.DefaultView "list"}}selected{{end}}>List</option></select></label>
-    <label>Card size<select name="card_size">{{range $k, $v := dict "s" "Small" "m" "Medium" "l" "Large"}}<option value="{{$k}}" {{if eq $k $s.CardSize}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
-    <label>Accent colour<input type="color" name="accent" value="{{$s.Accent}}"></label>
     <label>Week starts on<select name="week_start"><option value="0" {{if eq $s.WeekStart 0}}selected{{end}}>Sunday</option><option value="1" {{if eq $s.WeekStart 1}}selected{{end}}>Monday</option></select></label>
     <label>Auto-sync linked accounts every<select name="auto_sync_hours">
       <option value="0" {{if eq $s.AutoSyncHours 0}}selected{{end}}>Never (manual)</option>
@@ -21,12 +19,32 @@
     <label>Preferred title language<select name="title_language">{{range $k, $v := dict "english" "English" "romaji" "Romaji" "native" "Native"}}<option value="{{$k}}" {{if eq $k $s.TitleLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
     <fieldset class="span2"><legend>18+ content</legend>
       <label class="check"><input type="checkbox" name="show_adult" {{if $s.ShowAdult}}checked{{end}}> Show adult titles in my library and include them in searches by default</label>
-      <label class="check"><input type="checkbox" name="blur_adult" {{if $s.BlurAdult}}checked{{end}}> Blur adult covers until hovered</label>
     </fieldset>
     <fieldset class="span2"><legend>Media types shown in the sidebar</legend>
       <div class="row gap wrap">{{range types}}<label class="check"><input type="checkbox" name="types" value="{{.Key}}" {{if not ($s.TypeHidden .Key)}}checked{{end}}> {{.Name}}</label>{{end}}</div>
     </fieldset>
     <div class="span2"><button class="btn primary">Save preferences</button></div>
+  </form>
+</section>
+
+<section class="panel" id="appearance">
+  <div class="panel-head"><h2>Appearance</h2></div>
+  <form method="post" action="/settings/appearance" class="stack">{{template "csrf" $p}}
+    <div class="theme-grid">{{range themes}}<label class="theme-opt"><input type="radio" name="theme" value="{{.Key}}" {{if eq .Key $s.Theme}}checked{{end}}><span class="sw" data-theme-preview="{{.Key}}" style="background:{{.Swatch}}"></span>{{.Name}}</label>{{end}}</div>
+    <div class="form-grid">
+      <label>Accent colour<input type="color" name="accent" value="{{$s.Accent}}"></label>
+      <label>Text size<select name="font_size">{{range $k, $v := dict "s" "Small" "m" "Medium" "l" "Large"}}<option value="{{$k}}" {{if eq $k $s.FontSize}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+      <label>Corners<select name="corners">{{range $k, $v := dict "sharp" "Sharp" "rounded" "Rounded" "round" "Extra round"}}<option value="{{$k}}" {{if eq $k $s.Corners}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+      <label>Card size<select name="card_size">{{range $k, $v := dict "s" "Small" "m" "Medium" "l" "Large"}}<option value="{{$k}}" {{if eq $k $s.CardSize}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+    </div>
+    <fieldset><legend>On covers show</legend><div class="row gap wrap">
+      <label class="check"><input type="checkbox" name="show_status" {{if not $s.HideStatusChip}}checked{{end}}> Status</label>
+      <label class="check"><input type="checkbox" name="show_age" {{if not $s.HideAgeBadge}}checked{{end}}> Age rating</label>
+      <label class="check"><input type="checkbox" name="show_score" {{if not $s.HideScoreBadge}}checked{{end}}> My score</label>
+    </div></fieldset>
+    <label class="check"><input type="checkbox" name="compact" {{if $s.Compact}}checked{{end}}> Compact layout (tighter spacing)</label>
+    <label class="check"><input type="checkbox" name="blur_adult" {{if $s.BlurAdult}}checked{{end}}> Blur 18+ covers until hovered</label>
+    <div><button class="btn primary">Save appearance</button></div>
   </form>
 </section>
 
@@ -39,6 +57,38 @@
         <span class="row gap"><button type="button" class="mini" data-move="-1" aria-label="Move up">↑</button><button type="button" class="mini" data-move="1" aria-label="Move down">↓</button><span class="grip">⋮⋮</span></span></li>{{end}}
     </ul>
     <div class="row gap"><button class="btn primary">Save layout</button><button class="btn" name="reset" value="1">Reset to default</button></div>
+  </form>
+</section>
+
+<section class="panel" id="privacy">
+  <div class="panel-head"><h2>{{icon "key"}} Privacy — encrypted vault</h2>
+    {{if $d.VaultOn}}<span class="chip inline st-completed">{{if $d.VaultUnlocked}}On · unlocked{{else}}On · locked{{end}}</span>{{else}}<span class="chip inline">Off</span>{{end}}</div>
+  <p class="muted">The vault encrypts <b>your</b> notes, tags and linked-account tokens/API keys with a key made from your password (AES-256-GCM). Other users on this GoTracker are not affected. Titles, scores and progress stay readable so search, sorting and statistics keep working. For full-disk protection, use BitLocker, FileVault or LUKS.</p>
+  <p class="warn-box small">{{icon "shield"}} If you lose your password, encrypted data <b>cannot be recovered</b>. If an admin resets your password, your encrypted notes and tokens are erased.</p>
+  <form method="post" action="/settings/vault" class="row gap wrap">{{template "csrf" $p}}
+    {{if not $d.VaultOn}}
+      <input type="password" name="password" placeholder="Your password" required autocomplete="current-password">
+      <label class="check"><input type="checkbox" name="understand"> I understand this can't be undone without my password</label>
+      <button class="btn primary" name="action" value="enable">Turn on encryption</button>
+    {{else if not $d.VaultUnlocked}}
+      <input type="password" name="password" placeholder="Your password" required autocomplete="current-password">
+      <button class="btn primary" name="action" value="unlock">Unlock</button>
+      <button class="btn" name="action" value="disable">Turn off (decrypt)</button>
+    {{else}}
+      <input type="password" name="password" placeholder="Password (to turn off)" autocomplete="current-password">
+      <button class="btn" name="action" value="lock" formnovalidate>Lock now</button>
+      <button class="btn danger" name="action" value="disable">Turn off (decrypt everything)</button>
+    {{end}}
+  </form>
+</section>
+
+<section class="panel" id="apps">
+  <div class="panel-head"><h2>{{icon "external"}} External apps</h2></div>
+  <p class="muted">Used by “Open externally” for local files when you're on the computer running GoTracker. Leave empty to use the system default app.</p>
+  <form method="post" action="/settings/apps" class="form-grid">{{template "csrf" $p}}
+    <label>Video / audio player<input name="player_app" value="{{$s.PlayerApp}}" placeholder="C:\Program Files\VideoLAN\VLC\vlc.exe"></label>
+    <label>Book reader<input name="reader_app" value="{{$s.ReaderApp}}" placeholder="C:\Program Files\Calibre2\ebook-viewer.exe"></label>
+    <div class="span2"><button class="btn primary">Save</button></div>
   </form>
 </section>
 

@@ -6,6 +6,9 @@
   <label>Password<input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
   <label>Repeat password<input type="password" name="password2" required minlength="8" autocomplete="new-password"></label>
   <label class="check"><input type="checkbox" name="allow_register"> Allow others to register their own accounts</label>
+  <label class="check"><input type="checkbox" name="vault"> Encrypt my private data (notes, tags, linked-account tokens) with my password</label>
+  <p class="muted small warn-box">If you turn this on and lose your password, that data <b>cannot be recovered</b> — not even by an admin. You can change this later in Settings → Privacy.</p>
+
   <button class="btn primary wide">Create account</button>
 </form>
 {{end}}

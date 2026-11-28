@@ -81,6 +81,9 @@ func (Steam) Get(ctx context.Context, id string, t core.MediaType) (*core.Media,
 			ContentDescriptors struct {
 				IDs []int `json:"ids"`
 			} `json:"content_descriptors"`
+			Ratings map[string]struct {
+				Rating string `json:"rating"`
+			} `json:"ratings"`
 			Screenshots []struct {
 				PathFull string `json:"path_full"`
 			} `json:"screenshots"`
@@ -137,6 +140,21 @@ func (Steam) Get(ctx context.Context, id string, t core.MediaType) (*core.Media,
 	for _, cd := range d.ContentDescriptors.IDs {
 		if cd == 3 || cd == 4 { // adult only sexual content / frequent nudity
 			md.IsAdult = true
+		}
+	}
+	if esrb, ok := d.Ratings["esrb"]; ok && esrb.Rating != "" {
+		md.SetAge(strings.ToUpper(esrb.Rating), "ESRB (Steam)", page)
+	} else if pegi, ok := d.Ratings["pegi"]; ok && pegi.Rating != "" {
+		md.SetAge(pegi.Rating, "PEGI (Steam)", page)
+	}
+	switch v := d.RequiredAge.(type) {
+	case float64:
+		if v > 0 {
+			md.SetAge(fmt.Sprint(int(v)), "Steam", page)
+		}
+	case string:
+		if v != "" && v != "0" {
+			md.SetAge(v, "Steam", page)
 		}
 	}
 	md.AddID("steam", id, page)
@@ -531,6 +549,7 @@ func (BGG) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, e
 	}
 	if it.MinAge.Value != "" && it.MinAge.Value != "0" {
 		md.Extra["min_age"] = it.MinAge.Value + "+"
+		md.SetAge(it.MinAge.Value, "BoardGameGeek", page)
 	}
 	if w := it.Stats.Ratings.Weight.Value; w != "" && w != "0" {
 		md.Extra["weight"] = w + " / 5"

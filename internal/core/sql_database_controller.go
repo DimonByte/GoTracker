@@ -57,6 +57,7 @@ func Open(dataDir string) (*Store, error) {
 	if err := s.Migrate(); err != nil {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
+	s.loadAllVaults()
 	return s, nil
 }
 

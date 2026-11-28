@@ -1,5 +1,5 @@
 {{define "base"}}<!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" {{if .User}}data-theme="{{.User.Settings.Theme}}" data-font="{{.User.Settings.FontSize}}" data-corners="{{.User.Settings.Corners}}"{{else}}data-theme="midnight"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,17 +12,17 @@
 <body class="bare">
 <main class="auth-wrap">
   <div class="auth-card">
-    <div class="brand big">{{icon "play" "brand-icon"}}<span>GoTracker</span></div>
+    <div class="brand big"><img src="/static/logo.svg" alt="" class="brand-logo"><span>GoTracker</span></div>
     {{if .Flash}}<div class="flash ok">{{.Flash}}</div>{{end}}
     {{if .Error}}<div class="flash err">{{.Error}}</div>{{end}}
     {{template "content" .}}
   </div>
 </main>
 </body>
-{{else}}
-<body class="cards-{{.User.Settings.CardSize}}{{if .User.Settings.BlurAdult}} blur-adult{{end}}" data-csrf="{{.CSRF}}">
+{{else}}{{$s := .User.Settings}}
+<body class="cards-{{$s.CardSize}}{{if $s.BlurAdult}} blur-adult{{end}}{{if $s.Compact}} compact{{end}}{{if $s.HideAgeBadge}} hide-age{{end}}{{if $s.HideScoreBadge}} hide-score{{end}}{{if $s.HideStatusChip}} hide-status{{end}}" data-csrf="{{.CSRF}}">
 <aside class="sidebar" id="sidebar">
-  <a class="brand" href="/">{{icon "play" "brand-icon"}}<span>GoTracker</span></a>
+  <a class="brand" href="/"><img src="/static/logo.svg" alt="" class="brand-logo"><span>GoTracker</span></a>
   <nav>
     <a href="/" class="{{if eq .Nav "home"}}active{{end}}">{{icon "home"}}<span>Home</span></a>
     <div class="nav-label">Library</div>
@@ -34,13 +34,16 @@
     <a href="/favorites" class="{{if eq .Nav "favorites"}}active{{end}}">{{icon "heart"}}<span>Favorites</span></a>
     <a href="/lists" class="{{if eq .Nav "lists"}}active{{end}}">{{icon "list"}}<span>Lists</span></a>
     <a href="/upcoming" class="{{if eq .Nav "upcoming"}}active{{end}}">{{icon "calendar"}}<span>Upcoming</span></a>
+    <div class="nav-label">Insights</div>
     <a href="/stats" class="{{if eq .Nav "stats"}}active{{end}}">{{icon "chart"}}<span>Statistics</span></a>
+    <a href="/history" class="{{if eq .Nav "history"}}active{{end}}">{{icon "clock"}}<span>History</span></a>
+    <a href="/wrapped" class="{{if eq .Nav "wrapped"}}active{{end}}">{{icon "star"}}<span>Wrapped</span></a>
     <div class="nav-label">Tools</div>
     <a href="/import" class="{{if eq .Nav "import"}}active{{end}}">{{icon "sync"}}<span>Import &amp; Sync</span></a>
     <a href="/scanner" class="{{if eq .Nav "scanner"}}active{{end}}">{{icon "scan"}}<span>Metadata scanner</span></a>
     <a href="/duplicates" class="{{if eq .Nav "duplicates"}}active{{end}}">{{icon "copy"}}<span>Duplicates</span></a>
     <a href="/settings" class="{{if eq .Nav "settings"}}active{{end}}">{{icon "settings"}}<span>Settings</span></a>
-    {{if .User.IsAdmin}}<a href="/admin" class="{{if eq .Nav "admin"}}active{{end}}">{{icon "shield"}}<span>Admin</span></a>{{end}}
+    {{if .User.IsAdmin}}<a href="/admin" class="{{if eq .Nav "admin"}}active{{end}}">{{icon "shield"}}<span>Admin</span>{{if .Update}}<em class="dot" title="Update available">1</em>{{end}}</a>{{end}}
   </nav>
   <div class="sidebar-foot">
     <span class="who">{{icon "user"}} {{.User.Username}}</span>
@@ -61,12 +64,15 @@
     <a class="btn ghost" href="/manual{{if .Type}}?type={{.Type}}{{end}}" title="Add an entry manually">{{icon "plus"}}<span class="hide-sm">Manual</span></a>
   </header>
   <div class="content">
+    {{with .Update}}<div class="flash info">{{icon "export"}} GoTracker {{.Latest}} is available (you have {{$.Version}}). <a href="{{safeURL .URL}}" target="_blank" rel="noopener">Release notes &amp; download →</a></div>{{end}}
+    {{if .VaultLocked}}<div class="flash info">{{icon "key"}} Your private vault is locked, so notes and linked-account tokens are hidden. <a href="/settings#privacy">Unlock it</a></div>{{end}}
     {{if .Flash}}<div class="flash ok">{{icon "check"}} {{.Flash}}</div>{{end}}
     {{if .Error}}<div class="flash err">{{icon "x"}} {{.Error}}</div>{{end}}
     {{template "content" .}}
   </div>
   <footer class="foot">GoTracker {{.Version}} · your data stays on this machine</footer>
 </div>
+<dialog class="modal" id="modal"><div class="modal-body" id="modalBody"></div></dialog>
 <div class="toast" id="toast"></div>
 <script src="/static/app.js?v={{.Version}}"></script>
 </body>

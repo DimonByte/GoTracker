@@ -9,10 +9,11 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
+	apis "gotracker/internal/APIs"
 	"gotracker/internal/core"
-	"gotracker/internal/imports"
 	"gotracker/internal/meta"
 )
 
@@ -227,39 +228,27 @@ func (s *Server) upcomingPage(w http.ResponseWriter, r *http.Request) {
 
 // ---------- search & add ----------
 
-func (s *Server) searchPage(w http.ResponseWriter, r *http.Request) {
-	u := s.currentUser(r)
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
+func (s *Server) searchType(r *http.Request) core.MediaType {
 	t := core.MediaType(r.URL.Query().Get("type"))
 	if !t.Valid() {
 		t = core.Anime
-		if len(p0(s, r).Types) > 0 {
-			t = p0(s, r).Types[0].Key
-		}
 	}
+	return t
+}
+
+// searchPage renders instantly; each provider's results are then loaded in
+// parallel by the browser from /search/results (see app.js), so one slow
+// source never blocks the others.
+func (s *Server) searchPage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	t := s.searchType(r)
 	adult := u.Settings.ShowAdult
 	if v := r.URL.Query().Get("adult"); v != "" {
 		adult = v == "1"
 	}
-	only := r.URL.Query().Get("provider")
-	data := map[string]any{"Query": q, "Adult": adult, "Provider": only, "Providers": s.Reg.ForType(t)}
+	data := map[string]any{"Query": q, "Adult": adult, "Provider": r.URL.Query().Get("provider"), "Providers": s.Reg.ForType(t)}
 	if q != "" {
-		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
-		defer cancel()
-		groups := s.Reg.SearchAll(ctx, q, t, adult, only)
-		// mark items already in library
-		for gi := range groups {
-			for ri := range groups[gi].Results {
-				res := &groups[gi].Results[ri]
-				pk := providerIDKey(res.Provider)
-				if m, err := s.Store.FindMediaByExternal(pk, res.ID); err == nil {
-					if e, err := s.Store.GetEntryByMedia(u.ID, m.ID); err == nil {
-						res.LocalEntryID = e.ID
-					}
-				}
-			}
-		}
-		data["Groups"] = groups
 		local, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: t, Query: q, Limit: 12, Sort: "title"})
 		data["Local"] = local
 	}
@@ -268,7 +257,73 @@ func (s *Server) searchPage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "search", p)
 }
 
-func p0(s *Server, r *http.Request) *Page { return s.page(r, "", "", nil) }
+type searchCacheEntry struct {
+	at  time.Time
+	res []meta.Result
+	err string
+}
+
+var (
+	searchCacheMu sync.Mutex
+	searchCache   = map[string]searchCacheEntry{}
+)
+
+// searchGroup is one provider's results for the "group" template.
+type searchGroup struct {
+	Provider meta.Provider
+	Results  []meta.Result
+	Err      string
+	Cached   bool
+}
+
+// searchResults returns one provider's results as an HTML fragment.
+func (s *Server) searchResults(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	t := s.searchType(r)
+	adult := r.URL.Query().Get("adult") == "1"
+	prov := s.Reg.Get(r.URL.Query().Get("provider"))
+	if prov == nil || q == "" {
+		http.NotFound(w, r)
+		return
+	}
+	key := strings.Join([]string{prov.Key(), string(t), strings.ToLower(q), fmt.Sprint(adult)}, "|")
+	g := searchGroup{Provider: prov}
+	searchCacheMu.Lock()
+	ce, ok := searchCache[key]
+	searchCacheMu.Unlock()
+	if ok && time.Since(ce.at) < 10*time.Minute && ce.err == "" {
+		g.Results, g.Cached = append([]meta.Result(nil), ce.res...), true
+	} else {
+		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+		groups := s.Reg.SearchAll(ctx, q, t, adult, prov.Key())
+		cancel()
+		if len(groups) > 0 {
+			g.Results, g.Err = groups[0].Results, groups[0].Err
+		}
+		searchCacheMu.Lock()
+		if len(searchCache) > 500 {
+			searchCache = map[string]searchCacheEntry{}
+		}
+		searchCache[key] = searchCacheEntry{time.Now(), g.Results, g.Err}
+		searchCacheMu.Unlock()
+		g.Results = append([]meta.Result(nil), g.Results...)
+	}
+	for i := range g.Results {
+		res := &g.Results[i]
+		if m, err := s.Store.FindMediaByExternal(providerIDKey(res.Provider), res.ID); err == nil {
+			if e, err := s.Store.GetEntryByMedia(u.ID, m.ID); err == nil {
+				res.LocalEntryID = e.ID
+			}
+		}
+	}
+	p := s.page(r, "", string(t), g)
+	p.Type = t
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := s.pages["search"].ExecuteTemplate(w, "group", p); err != nil {
+		log.Printf("search fragment: %v", err)
+	}
+}
 
 // providerIDKey maps a metadata provider key to the external-id key stored on media.
 func providerIDKey(provider string) string {
@@ -315,6 +370,7 @@ func (s *Server) AddFromProvider(ctx context.Context, u *core.User, provider, id
 		return nil, err
 	}
 	s.afterUpdate(u, e)
+	s.prefetchPeople(media)
 	return e, nil
 }
 
@@ -521,6 +577,25 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 	})
 	data := map[string]any{"E": e, "M": e.Media, "Acts": acts, "Lists": s.Store.Lists(u.ID), "InLists": inLists, "Sources": srcs, "Ratings": ratings,
 		"Missing": e.Media.MissingFields(), "Watched": e.WatchedMinutes()}
+	data["Local"] = isLocalRequest(r)
+	if e.LocalPath != "" {
+		if !s.pathAllowed(u, e.LocalPath) {
+			data["FilesErr"] = "This path is outside the media folders an admin allowed (Admin → Media)."
+		} else if files, err := listMediaFiles(e.LocalPath); err != nil {
+			data["FilesErr"] = "Cannot read it right now: " + err.Error()
+		} else {
+			if len(files) > 300 {
+				files = files[:300]
+			}
+			data["Files"] = files
+			for i := range files {
+				if files[i].Episode == e.Progress+1 {
+					data["NextFile"] = &files[i]
+					break
+				}
+			}
+		}
+	}
 	if acc, err := s.Store.GetSyncAccount(u.ID, "anilist"); err == nil && acc.Token != "" && acc.Push && e.Media.ExtID("anilist") != "" {
 		data["AniListPush"] = true
 	}
@@ -559,13 +634,28 @@ func (s *Server) entryPost(w http.ResponseWriter, r *http.Request) {
 	} else {
 		e.PlaytimeMin = 0
 	}
-	e.Notes = r.FormValue("notes")
-	e.Tags = splitComma(r.FormValue("tags"))
+	if _, ok := r.Form["notes"]; ok || r.FormValue("notes") != "" {
+		if !core.IsEncrypted(e.Notes) || r.FormValue("notes") != "" {
+			e.Notes = r.FormValue("notes")
+		}
+	}
+	if _, ok := r.Form["tags"]; ok {
+		e.Tags = splitComma(r.FormValue("tags"))
+	}
+	asJSON := r.Header.Get("Accept") == "application/json"
 	if err := s.Store.UpdateEntry(e); err != nil {
+		if asJSON {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
 		redirectMsg(w, r, fmt.Sprintf("/entry/%d", e.ID), "", err.Error())
 		return
 	}
 	s.afterUpdate(u, e)
+	if asJSON {
+		writeJSON(w, 200, entrySummary(e, rs))
+		return
+	}
 	redirectMsg(w, r, fmt.Sprintf("/entry/%d", e.ID), "Saved", "")
 }
 
@@ -666,7 +756,7 @@ func (s *Server) afterUpdate(u *core.User, e *core.Entry) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		if err := imports.AniListPush(ctx, acc.Token, &cp); err != nil {
+		if err := apis.AniListPush(ctx, acc.Token, &cp); err != nil {
 			log.Printf("AniList push %s: %v", cp.Media.Title, err)
 			s.Store.MarkSynced(u.ID, "anilist", "push failed: "+err.Error())
 		}
@@ -681,11 +771,11 @@ func (s *Server) entryDelete(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("remote") == "on" {
 		if acc, err := s.Store.GetSyncAccount(u.ID, "anilist"); err == nil && acc.Token != "" {
 			ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-			imports.AniListDelete(ctx, acc.Token, e.Media)
+			apis.AniListDelete(ctx, acc.Token, e.Media)
 			cancel()
 		}
 	}
-	s.Store.DeleteEntry(u.ID, e.ID)
+	s.Store.DeleteEntryBy(u.ID, e.ID, "web")
 	redirectMsg(w, r, "/library/"+string(e.Media.Type), "Removed “"+e.Media.Title+"”", "")
 }
 
@@ -716,6 +806,7 @@ func (s *Server) refreshMedia(ctx context.Context, m *core.Media) error {
 		meta.CacheImages(ctx, m, s.Store.ImagesDir())
 	}
 	m.MetaUpdatedAt = time.Now().UTC().Format("2006-01-02 15:04:05")
+	s.prefetchPeople(m)
 	return s.Store.SaveMedia(m)
 }
 

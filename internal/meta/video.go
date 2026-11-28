@@ -595,8 +595,22 @@ func (TMDB) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, 
 			IMDbID string `json:"imdb_id"`
 			TVDBID int    `json:"tvdb_id"`
 		} `json:"external_ids"`
+		ReleaseDates struct {
+			Results []struct {
+				ISO          string `json:"iso_3166_1"`
+				ReleaseDates []struct {
+					Certification string `json:"certification"`
+				} `json:"release_dates"`
+			} `json:"results"`
+		} `json:"release_dates"`
+		ContentRatings struct {
+			Results []struct {
+				ISO    string `json:"iso_3166_1"`
+				Rating string `json:"rating"`
+			} `json:"results"`
+		} `json:"content_ratings"`
 	}
-	if err := GetJSON(ctx, tmdbURL("/"+kind+"/"+url.PathEscape(id), "append_to_response=credits,external_ids"), &d, tmdbHeaders()); err != nil {
+	if err := GetJSON(ctx, tmdbURL("/"+kind+"/"+url.PathEscape(id), "append_to_response=credits,external_ids,release_dates,content_ratings"), &d, tmdbHeaders()); err != nil {
 		return nil, err
 	}
 	page := fmt.Sprintf("https://www.themoviedb.org/%s/%d", kind, d.ID)
@@ -673,5 +687,23 @@ func (TMDB) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, 
 		md.SetSource(f, "TMDB", page)
 	}
 	md.SetRating("TMDB", d.VoteAverage*10, d.VoteCount, page)
+	for _, rr := range d.ReleaseDates.Results {
+		if rr.ISO == "US" {
+			for _, x := range rr.ReleaseDates {
+				if x.Certification != "" {
+					md.SetAge(x.Certification, "TMDB (US)", page)
+					break
+				}
+			}
+		}
+	}
+	for _, cr := range d.ContentRatings.Results {
+		if cr.ISO == "US" && cr.Rating != "" {
+			md.SetAge(cr.Rating, "TMDB (US)", page)
+		}
+	}
+	if d.Adult {
+		md.SetAge("18+", "TMDB", page)
+	}
 	return md, nil
 }

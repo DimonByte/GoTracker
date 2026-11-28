@@ -26,6 +26,7 @@ var Formats = []Format{
 	{"auto", "Auto-detect file", "file", "Drop any supported export (CSV, XML, JSON, ZIP, GZ) and GoTracker figures out what it is.", "All"},
 	{"gotracker", "GoTracker backup", "file", "A .zip or entries.csv exported from GoTracker (Import → Export). Restores everything including metadata, history and lists.", "All"},
 	{"yamtrack", "Yamtrack CSV", "file", "Yamtrack → Settings → Export → CSV.", "All"},
+	{"yamtrackdb", "Yamtrack database (db.sqlite3)", "file", "Yamtrack’s own SQLite database file (in its data volume, usually db.sqlite3). Your GoTracker database is backed up first. If the file has several users, type which one below.", "All"},
 	{"mal", "MyAnimeList XML", "file", "myanimelist.net/panel.php?go=export → download the anime and/or manga .xml.gz. (Kitsu and AniList's MAL-format exports work too.)", "Anime, Manga"},
 	{"trakt", "Trakt export", "file", "A zip or the JSON files from a Trakt data export (watched, ratings, watchlist, history).", "Movies, TV"},
 	{"tvtime", "TV Time export", "file", "The zip from TV Time's GDPR data request (support.tvtime.com), or the CSV files inside it.", "TV, Movies"},
@@ -41,11 +42,20 @@ var Formats = []Format{
 	{"steam", "Steam (profile)", "online", "SteamID64, vanity name or profile URL. Profile and game details must be public. A free Steam Web API key (Settings → Providers) gives playtime.", "Games"},
 	{"psn", "PlayStation (NPSSO)", "online", "Sign in at playstation.com, then open ca.account.sony.com/api/v1/ssocookie and paste the npsso value. Imports played games with playtime.", "Games"},
 	{"xbox", "Xbox (OpenXBL key)", "online", "Free API key from xbl.io (sign in with your Xbox account). Imports your title history.", "Games"},
+	{"kitsu", "Kitsu (username)", "online", "Public Kitsu library — no login needed.", "Anime, Manga"},
+	{"shikimori", "Shikimori (username)", "online", "Public Shikimori list — no login needed.", "Anime, Manga"},
+	{"openlibrary", "Open Library (username)", "online", "Your Open Library reading log (must be public).", "Books"},
+	{"calibre", "Calibre library (folder)", "online", "Path to your Calibre library folder on the computer running GoTracker (the one containing metadata.db).", "Books, Comics, Manga"},
 	{"traktonline", "Trakt (username)", "online", "Needs a Trakt API client ID (free, trakt.tv/oauth/applications) in Settings → Providers. Profile must be public.", "Movies, TV"},
 }
 
 // Detect guesses the format of uploaded files.
 func Detect(files []File) string {
+	for _, f := range files {
+		if strings.HasPrefix(string(f.Data[:min(len(f.Data), 16)]), "SQLite format 3") {
+			return "yamtrackdb"
+		}
+	}
 	for _, f := range files {
 		n := strings.ToLower(lastPath(f.Name))
 		d := f.Data
@@ -412,7 +422,8 @@ type traktMedia struct {
 	AiredEpisodes int      `json:"aired_episodes"`
 }
 
-type traktRow struct {
+// TraktRow is one row of a Trakt export or API response.
+type TraktRow struct {
 	Type          string      `json:"type"`
 	Plays         int         `json:"plays"`
 	LastWatchedAt string      `json:"last_watched_at"`
@@ -437,7 +448,7 @@ type traktRow struct {
 }
 
 // ParseTraktRows converts Trakt API/export rows into items (shared with online sync).
-func ParseTraktRows(groups map[string][]traktRow) []Item {
+func ParseTraktRows(groups map[string][]TraktRow) []Item {
 	items := map[string]*Item{}
 	var order []string
 	get := func(m *traktMedia, t core.MediaType) *Item {
@@ -587,13 +598,13 @@ func ParseTraktRows(groups map[string][]traktRow) []Item {
 }
 
 func parseTrakt(files []File) ([]Item, error) {
-	groups := map[string][]traktRow{}
+	groups := map[string][]TraktRow{}
 	for _, f := range files {
 		n := strings.ToLower(lastPath(f.Name))
 		if !strings.HasSuffix(n, ".json") {
 			continue
 		}
-		var rows []traktRow
+		var rows []TraktRow
 		if err := json.Unmarshal(f.Data, &rows); err != nil {
 			continue
 		}

@@ -4,7 +4,7 @@
 </div>
 <nav class="tabs">
   <a href="/stats" class="{{if not $d.Filter}}active{{end}}">All</a>
-  {{range $p.Types}}{{if index $p.Counts .Key}}<a href="/stats?type={{.Key}}" class="{{if eq $d.Filter .Key}}active{{end}}">{{.Name}}</a>{{end}}{{end}}
+  {{range $p.Types}}<a href="/stats?type={{.Key}}" class="{{if eq $d.Filter .Key}}active{{end}}{{if not (index $p.Counts .Key)}} dim{{end}}">{{.Name}}{{with index $p.Counts .Key}} <em>{{.}}</em>{{end}}</a>{{end}}
 </nav>
 
 <div class="tiles">
@@ -16,7 +16,9 @@
   <div class="tile"><b>{{$s.LongestStreak}}</b><span>Longest streak</span></div>
   <div class="tile"><b>{{$s.ActiveDays}}</b><span>Active days</span></div>
   <div class="tile"><b>{{$s.Owned}}</b><span>Owned</span></div>
+  {{if $d.Filter}}{{with (typeInfo $d.Filter).Unit}}<div class="tile"><b>{{$s.UnitsTotal}}</b><span>{{.}} {{(typeInfo $d.Filter).DoneLabel | lower}}</span></div>{{end}}{{end}}
 </div>
+<div class="row gap wrap"><a class="btn small" href="/wrapped">{{icon "star"}} See your Wrapped</a><a class="btn small ghost" href="/history">{{icon "clock"}} Full history</a></div>
 
 <section class="panel">
   <div class="panel-head"><h2>Activity</h2><span class="muted small">Each square is a day; darker = more updates</span></div>
@@ -83,4 +85,32 @@
   <div class="vbars" role="img" aria-label="Completed per year">{{range $s.ByYearFinished}}<div class="vbar" data-tip="{{.Key}}: {{.Value}} completed"><span class="vbar-val">{{.Value}}</span><i style="height:{{pct .Value $my}}%"></i><span class="vbar-label">{{.Key}}</span></div>{{end}}</div>
 </section>
 {{end}}
+
+<div class="two-col">
+  <section class="panel">
+    <div class="panel-head"><h2>Activity by weekday</h2></div>
+    {{$mw := maxArr7 $s.ByWeekday}}
+    <div class="vbars short" role="img" aria-label="Activity by weekday">{{range $i, $n := $s.ByWeekday}}<div class="vbar" data-tip="{{weekday $i}}: {{$n}} updates"><span class="vbar-val">{{if $n}}{{$n}}{{end}}</span><i style="height:{{pct $n $mw}}%"></i><span class="vbar-label">{{weekday $i}}</span></div>{{end}}</div>
+  </section>
+  <section class="panel">
+    <div class="panel-head"><h2>Release decade</h2></div>
+    {{$md := maxKV $s.ByDecade}}
+    <div class="vbars short" role="img" aria-label="By release decade">{{range $s.ByDecade}}<div class="vbar" data-tip="{{.Key}}: {{.Value}}"><span class="vbar-val">{{.Value}}</span><i style="height:{{pct .Value $md}}%"></i><span class="vbar-label">{{.Key}}</span></div>{{else}}<p class="muted">No data yet.</p>{{end}}</div>
+  </section>
+</div>
+<div class="two-col">
+  <section class="panel">
+    <div class="panel-head"><h2>Formats</h2></div>
+    {{$mf := maxKV $s.ByFormat}}
+    <div class="hbars">{{range $s.ByFormat}}<div class="hbar" data-tip="{{.Value}} entries"><span class="hbar-label">{{.Key}}</span><span class="hbar-track"><i style="width:{{pct .Value $mf}}%"></i></span><span class="hbar-val">{{.Value}}</span></div>{{else}}<p class="muted">No data yet.</p>{{end}}</div>
+  </section>
+  <section class="panel">
+    <div class="panel-head"><h2>Age ratings</h2></div>
+    {{$ma := maxKV $s.ByAge}}
+    <div class="hbars">{{range $s.ByAge}}<div class="hbar" data-tip="{{.Value}} entries"><span class="hbar-label">{{.Key}}</span><span class="hbar-track"><i style="width:{{pct .Value $ma}}%"></i></span><span class="hbar-val">{{.Value}}</span></div>{{else}}<p class="muted">No age ratings yet.</p>{{end}}</div>
+    {{if $s.ByCountry}}<div class="panel-head" style="margin-top:16px"><h2>Countries</h2></div>
+    {{$mc2 := maxKV $s.ByCountry}}
+    <div class="hbars">{{range $s.ByCountry}}<div class="hbar" data-tip="{{.Value}} entries"><span class="hbar-label">{{.Key}}</span><span class="hbar-track"><i style="width:{{pct .Value $mc2}}%"></i></span><span class="hbar-val">{{.Value}}</span></div>{{end}}</div>{{end}}
+  </section>
+</div>
 {{end}}

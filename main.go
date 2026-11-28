@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"flag"
 	"fmt"
@@ -22,11 +23,32 @@ import (
 	"gotracker/internal/web"
 )
 
-var version = "1.0.0"
+// version is set at build time by the release workflow (-ldflags "-X main.version=1.2.3");
+// local builds fall back to version.txt.
+var version string
+
+//go:embed version.txt
+var versionFile string
+
+func pointerFile() string {
+	if d, err := os.UserConfigDir(); err == nil {
+		return filepath.Join(d, "GoTracker", "location.txt")
+	}
+	return ""
+}
 
 func defaultDataDir() string {
 	if v := os.Getenv("GOTRACKER_DATA"); v != "" {
+		web.DataDirFromFlag = true
 		return v
+	}
+	// A data folder chosen in Admin → Database is remembered in location.txt.
+	if pf := pointerFile(); pf != "" {
+		if b, err := os.ReadFile(pf); err == nil {
+			if p := strings.TrimSpace(string(b)); p != "" {
+				return p
+			}
+		}
 	}
 	// Portable mode: a "data" folder next to the executable wins if it exists.
 	if exe, err := os.Executable(); err == nil {
@@ -64,11 +86,21 @@ func main() {
 	showVersion := flag.Bool("version", false, "print version and exit")
 	flag.Parse()
 
+	if version == "" {
+		version = strings.TrimSpace(versionFile)
+	}
 	if *showVersion {
 		fmt.Println("GoTracker", version)
 		return
 	}
 	web.Version = version
+	web.PointerFile = pointerFile()
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "data" {
+			web.DataDirFromFlag = true
+		}
+	})
+	web.CleanupOldDataDir(*dataDir)
 	log.SetFlags(log.LstdFlags | log.Lmsgprefix)
 	log.SetPrefix("gotracker: ")
 
@@ -127,6 +159,47 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	srv.Restart = func() {
+		go func() {
+			time.Sleep(700 * time.Millisecond)
+			sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			httpSrv.Shutdown(sctx)
+			cancel()
+			st.Close()
+			exe, err := os.Executable()
+			if err != nil {
+				log.Fatal(err)
+			}
+			var args []string
+			skip := false
+			for _, a := range os.Args[1:] {
+				if skip {
+					skip = false
+					continue
+				}
+				if a == "-data" || a == "--data" {
+					skip = !web.DataDirFromFlag
+					if skip {
+						continue
+					}
+				}
+				if strings.HasPrefix(a, "-data=") && !web.DataDirFromFlag {
+					continue
+				}
+				if a != "-no-browser" {
+					args = append(args, a)
+				}
+			}
+			args = append(args, "-no-browser")
+			cmd := exec.Command(exe, args...)
+			cmd.Stdout, cmd.Stderr, cmd.Stdin = os.Stdout, os.Stderr, os.Stdin
+			if err := cmd.Start(); err != nil {
+				log.Fatalf("restart failed: %v", err)
+			}
+			log.Printf("restarted as pid %d", cmd.Process.Pid)
+			os.Exit(0)
+		}()
+	}
 	go srv.RunScheduler(ctx)
 	go func() {
 		if err := httpSrv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {

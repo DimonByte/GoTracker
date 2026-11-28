@@ -19,10 +19,11 @@
 </div>
 
 {{if .Type}}
-<nav class="tabs">
-  <a href="?" class="{{if eq $d.Status ""}}active{{end}}">All <em>{{index $d.Counts "all"}}</em></a>
+<p class="muted small drag-hint">Tip: drag a cover onto a tab to change its status, or click ✎ to edit.</p>
+<nav class="tabs status-tabs">
+  <a href="?" data-drop="" class="{{if eq $d.Status ""}}active{{end}}">All <em>{{index $d.Counts "all"}}</em></a>
   {{range statuses}}{{$n := index $d.Counts (printf "%s" .)}}{{if or $n (eq . "current") (eq . "planned") (eq . "completed")}}
-  <a href="?status={{.}}" class="{{if eq $d.Status (printf "%s" .)}}active{{end}}">{{statusLabel . $p.Type}} <em>{{$n}}</em></a>{{end}}{{end}}
+  <a href="?status={{.}}" data-drop="{{.}}" class="{{if eq $d.Status (printf "%s" .)}}active{{end}}">{{statusLabel . $p.Type}} <em>{{$n}}</em></a>{{end}}{{end}}
   <a href="?status=unrated" class="{{if eq $d.Status "unrated"}}active{{end}}">Unrated</a>
 </nav>
 {{end}}
@@ -32,7 +33,7 @@
   <input name="q" value="{{$d.Query}}" placeholder="Filter library…" class="grow">
   {{if $d.Genres}}<select name="genre"><option value="">All genres</option>{{range $d.Genres}}<option {{if eq . $d.Genre}}selected{{end}}>{{.}}</option>{{end}}</select>{{end}}
   <select name="sort">
-    {{range $k, $v := dict "updated" "Last updated" "added" "Date added" "title" "Title" "score" "My score" "rating" "Average rating" "year" "Release year" "progress" "Progress" "finished" "Date finished" "started" "Date started" "playtime" "Playtime"}}
+    {{range $k, $v := dict "updated" "Last updated" "added" "Date added" "title" "Title" "score" "My score" "rating" "Average rating" "year" "Release year" "progress" "Progress" "finished" "Date finished" "started" "Date started" "playtime" "Playtime" "age" "Age rating"}}
     <option value="{{$k}}" {{if eq $k $d.Sort}}selected{{end}}>{{$v}}</option>{{end}}
   </select>
   <select name="dir"><option value="desc" {{if $d.Desc}}selected{{end}}>↓</option><option value="asc" {{if not $d.Desc}}selected{{end}}>↑</option></select>
@@ -47,7 +48,7 @@
   {{template "empty" "Nothing here yet."}}
 {{else if eq $d.View "list"}}
 <div class="table-wrap"><table class="table">
-  <thead><tr><th></th><th>Title</th><th>Status</th><th class="num">Score</th><th class="num">Progress</th><th class="num hide-sm">Year</th><th class="hide-sm">Updated</th></tr></thead>
+  <thead><tr><th></th><th>Title</th><th class="hide-sm">Age</th><th>Status</th><th class="num">Score</th><th class="num">Progress</th><th class="num hide-sm">Year</th><th class="hide-sm">Updated</th></tr></thead>
   <tbody>{{range $d.Entries}}{{template "row" (dict "E" . "RS" $p.RS "ShowType" $d.ShowType)}}{{end}}</tbody>
 </table></div>
 {{else}}

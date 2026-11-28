@@ -14,7 +14,8 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 		newTok = c.Value
 		http.SetCookie(w, &http.Cookie{Name: "gt_newtoken", Value: "", Path: "/settings", MaxAge: -1, HttpOnly: true})
 	}
-	data := map[string]any{"S": u.Settings, "RatingSystems": core.RatingSystems, "Tokens": s.Store.ListAPITokens(u.ID), "NewToken": newTok,
+	vOn, vUnlocked := s.Store.VaultState(u.ID)
+	data := map[string]any{"VaultOn": vOn, "VaultUnlocked": vUnlocked, "S": u.Settings, "RatingSystems": core.RatingSystems, "Tokens": s.Store.ListAPITokens(u.ID), "NewToken": newTok,
 		"Sections": core.HomeSectionNames}
 	s.render(w, "settings", s.page(r, "Settings", "settings", data))
 }
@@ -86,6 +87,10 @@ func (s *Server) settingsPassword(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, "/settings#account", "", "New passwords do not match")
 		return
 	}
+	if err := s.Store.ChangeVaultPassword(u.ID, r.FormValue("password")); err != nil {
+		redirectMsg(w, r, "/settings#account", "", err.Error())
+		return
+	}
 	if err := s.Store.SetPassword(u.ID, r.FormValue("password")); err != nil {
 		redirectMsg(w, r, "/settings#account", "", err.Error())
 		return
@@ -114,4 +119,33 @@ func (s *Server) tokenDelete(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) apiDocsPage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "apidocs", s.page(r, "API", "settings", map[string]any{"Host": r.Host}))
+}
+
+// settingsVault enables, disables, unlocks or locks the user's private vault.
+func (s *Server) settingsVault(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	pw := r.FormValue("password")
+	var err error
+	msg := ""
+	switch r.FormValue("action") {
+	case "enable":
+		if r.FormValue("understand") != "on" {
+			redirectMsg(w, r, "/settings#privacy", "", "Tick the box to confirm you understand the data cannot be recovered without your password.")
+			return
+		}
+		err, msg = s.Store.EnableVault(u.ID, pw), "Vault enabled — your notes, tags and linked-account tokens are now encrypted."
+	case "disable":
+		err, msg = s.Store.DisableVault(u.ID, pw), "Vault disabled — your data was decrypted."
+	case "unlock":
+		err, msg = s.Store.UnlockVault(u.ID, pw), "Vault unlocked."
+	case "lock":
+		s.Store.LockVault(u.ID)
+		msg = "Vault locked."
+	}
+	if err != nil {
+		redirectMsg(w, r, "/settings#privacy", "", err.Error())
+		return
+	}
+	s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "settings", Detail: "vault: " + r.FormValue("action")})
+	redirectMsg(w, r, "/settings#privacy", msg, "")
 }

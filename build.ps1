@@ -1,7 +1,7 @@
 # Cross-compiles GoTracker for Windows, macOS and Linux into .\dist
 # Usage:  .\build.ps1            (all platforms)
 #         .\build.ps1 -Version 1.1.0
-param([string]$Version = "1.0.0")
+param([string]$Version = (Get-Content version.txt -Raw).Trim())
 $ErrorActionPreference = "Stop"
 $env:CGO_ENABLED = "0"   # pure-Go SQLite: no C compiler needed
 New-Item -ItemType Directory -Force dist | Out-Null

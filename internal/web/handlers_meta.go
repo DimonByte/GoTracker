@@ -88,6 +88,7 @@ func (s *Server) metaEditPost(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, fmt.Sprintf("/entry/%d/edit", e.ID), "", err.Error())
 		return
 	}
+	s.Store.LogHistory(core.HistoryEvent{UserID: e.UserID, Action: "metadata", EntryID: e.ID, MediaID: m.ID, Title: m.Title, MediaType: m.Type, Detail: "metadata edited manually"})
 	redirectMsg(w, r, fmt.Sprintf("/entry/%d", e.ID), "Metadata saved", "")
 }
 
@@ -190,6 +191,8 @@ func (s *Server) enrichPost(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, fmt.Sprintf("/entry/%d", e.ID), "", err.Error())
 		return
 	}
+	s.Store.LogHistory(core.HistoryEvent{UserID: e.UserID, Action: "metadata", EntryID: e.ID, MediaID: e.MediaID, Title: e.Media.Title, MediaType: e.Media.Type,
+		Detail: fmt.Sprintf("replaced %s from %s", strings.Join(fields, ", "), s.Reg.Get(r.FormValue("provider")).Name())})
 	redirectMsg(w, r, fmt.Sprintf("/entry/%d", e.ID), fmt.Sprintf("Updated %d field(s) from %s", len(fields), s.Reg.Get(r.FormValue("provider")).Name()), "")
 }
 
@@ -269,6 +272,7 @@ func (s *Server) scannerStart(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 			j.Step()
+			j.SetCurrent("Looking up metadata: " + e.Media.Title)
 			m, _ := s.Store.GetMedia(e.MediaID)
 			if m == nil {
 				continue
@@ -360,6 +364,8 @@ func (s *Server) scannerApply(w http.ResponseWriter, r *http.Request) {
 		}
 		if s.Store.SaveMedia(m) == nil {
 			applied++
+			s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "metadata", Source: "scanner", EntryID: p.EntryID, MediaID: m.ID, Title: m.Title, MediaType: m.Type,
+				Detail: "scanner updated " + strings.Join(fields, ", ")})
 		}
 	}
 	j.Result = nil

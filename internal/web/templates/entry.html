@@ -1,9 +1,9 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$ti := typeInfo $m.Type}}
 <div class="detail{{if $m.IsAdult}} adult{{end}}">
-  <div class="backdrop" {{if $m.Backdrop}}style="background-image:url('{{$m.Backdrop}}')"{{end}}></div>
+  <div class="backdrop" {{if $m.Backdrop}}style="background-image:url('{{img $m.Backdrop}}')"{{end}}></div>
   <div class="detail-top">
     <div class="detail-cover">
-      {{if $m.Cover}}<img src="{{$m.Cover}}" alt="Cover of {{$m.Title}}">{{else}}<div class="noimg tall">{{icon $ti.Icon}}</div>{{end}}
+      {{if $m.Cover}}<img src="{{img $m.Cover}}" alt="Cover of {{$m.Title}}">{{else}}<div class="noimg tall">{{icon $ti.Icon}}</div>{{end}}
       {{with index $m.Sources "cover"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">Image: {{.Provider}}</a>{{else}}<span class="src">Image: {{.Provider}}</span>{{end}}{{end}}
     </div>
     <div class="detail-head">
@@ -38,7 +38,7 @@
       <form class="panel tracker" method="post" action="/entry/{{$e.ID}}" id="trackForm">{{template "csrf" $p}}
         <div class="tracker-grid">
           <label>Status
-            <select name="status">{{template "statusOptions" (dict "T" $m.Type "S" $e.Status)}}</select>
+            <select name="status" data-autodate>{{template "statusOptions" (dict "T" $m.Type "S" $e.Status)}}</select>
           </label>
           <label>Score <span class="muted small">({{$p.RS.Name}})</span>
             {{if $p.RS.Stars}}
@@ -78,13 +78,39 @@
           <label class="check"><input type="checkbox" name="favorite" {{if $e.Favorite}}checked{{end}}> {{icon "heart"}} Favorite</label>
           <label class="check"><input type="checkbox" name="private" {{if $e.Private}}checked{{end}}> {{icon "eye-off"}} Private</label>
         </div>
-        <label>Notes<textarea name="notes" rows="3" placeholder="Thoughts, where you left off…">{{$e.Notes}}</textarea></label>
-        <label>Tags <span class="muted small">(comma separated)</span><input name="tags" value="{{join $e.Tags ", "}}"></label>
+        {{if encrypted $e.Notes}}<p class="muted small">{{icon "key"}} Notes and tags are encrypted — <a href="/settings#privacy">unlock your vault</a> to view or edit them.</p>
+        {{else}}<label>Notes<textarea name="notes" rows="3" placeholder="Thoughts, where you left off…">{{$e.Notes}}</textarea></label>
+        <label>Tags <span class="muted small">(comma separated)</span><input name="tags" value="{{join $e.Tags ", "}}"></label>{{end}}
         <div class="row gap between wrap">
           <button class="btn primary">{{icon "check"}} Save</button>
           <span class="muted small">{{if $d.Watched}}Time spent: {{minutes $d.Watched}} · {{end}}Added {{date $e.CreatedAt}}{{if $d.AniListPush}} · syncs to AniList{{end}}</span>
         </div>
       </form>
+
+      <section class="panel" id="files">
+        <div class="panel-head"><h2>{{icon "play"}} Local files</h2>
+          {{if $d.Files}}<a class="btn primary small" href="/play/{{$e.ID}}">{{icon "play"}} {{if eq $ti.ConsumeWord "read"}}Read{{else}}Play{{end}}{{with $d.NextFile}} · {{.Name}}{{end}}</a>{{end}}</div>
+        {{if $e.LocalPath}}
+          <div class="row gap wrap path-row"><code class="path" data-copy title="Click to copy">{{$e.LocalPath}}</code>
+          {{if $d.Local}}<button class="btn small" data-open="{{$e.ID}}" data-reveal="1">{{icon "external"}} Show in folder</button>{{end}}</div>
+          {{with $d.FilesErr}}<p class="warn small">{{.}}</p>{{end}}
+          {{if $d.Files}}
+          <ul class="filelist">{{range $d.Files}}<li>
+            <span class="fk fk-{{.Kind}}">{{.Kind}}</span>
+            <span class="fn" title="{{.Rel}}">{{if .Episode}}<b>{{.Episode}}</b> · {{end}}{{.Rel}}</span>
+            <span class="muted small">{{fsize .Size}}</span>
+            {{if ne .Kind "other"}}<a class="mini" href="/play/{{$e.ID}}?f={{.Index}}" title="Open in GoTracker">{{icon "play"}}</a>{{end}}
+            {{if $d.Local}}<button class="mini" data-open="{{$e.ID}}" data-f="{{.Index}}" title="Open externally">{{icon "external"}}</button>{{end}}
+          </li>{{end}}</ul>
+          {{end}}
+        {{else}}<p class="muted small">Link the file or folder where this lives on your computer to play/read it here or open it in VLC, Calibre, etc.</p>{{end}}
+        <form method="post" action="/entry/{{$e.ID}}/local" class="row gap wrap">{{template "csrf" $p}}
+          <input name="local_path" value="{{$e.LocalPath}}" placeholder="D:\Anime\Darling in the FranXX  or  /media/books/dune.epub" class="grow" list="localHits">
+          <datalist id="localHits"></datalist>
+          <button type="button" class="btn small" data-findlocal="{{$e.ID}}">{{icon "search"}} Find in media folders</button>
+          <button class="btn small">{{if $e.LocalPath}}Update{{else}}Link{{end}}</button>
+        </form>
+      </section>
 
       {{if $m.Description}}
       <section class="panel">
@@ -100,7 +126,7 @@
         <div class="panel-head"><h2>{{if or (eq $m.Type "anime") (eq $m.Type "manga") (eq $m.Type "vn")}}Characters &amp; voice actors{{else}}Cast{{end}}</h2>{{with index $m.Sources "cast"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{end}}{{end}}</div>
         <div class="people">{{range $m.Cast}}
           <a class="person" {{with .URL}}href="{{safeURL .}}" target="_blank" rel="noopener"{{end}}>
-            {{if .Image}}<img loading="lazy" src="{{.Image}}" alt="" referrerpolicy="no-referrer">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}
+            {{if .Image}}<img loading="lazy" src="{{img .Image}}" alt="" referrerpolicy="no-referrer">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}
             <span><b>{{.Name}}</b>{{with .Character}}<small>{{.}}</small>{{end}}{{with .Role}}<small class="muted">{{.}}</small>{{end}}</span></a>{{end}}
         </div>
       </section>
@@ -112,14 +138,14 @@
         {{if $m.Extra.staff_label}}
           <ol class="tracks">{{range $m.Staff}}<li><span>{{.Name}}</span><span class="muted">{{.Role}}</span></li>{{end}}</ol>
         {{else}}
-          <div class="people">{{range $m.Staff}}<a class="person" {{with .URL}}href="{{safeURL .}}" target="_blank" rel="noopener"{{end}}>{{if .Image}}<img loading="lazy" src="{{.Image}}" alt="" referrerpolicy="no-referrer">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}<span><b>{{.Name}}</b><small class="muted">{{.Role}}</small></span></a>{{end}}</div>
+          <div class="people">{{range $m.Staff}}<a class="person" {{with .URL}}href="{{safeURL .}}" target="_blank" rel="noopener"{{end}}>{{if .Image}}<img loading="lazy" src="{{img .Image}}" alt="" referrerpolicy="no-referrer">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}<span><b>{{.Name}}</b><small class="muted">{{.Role}}</small></span></a>{{end}}</div>
         {{end}}
       </section>
       {{end}}
 
       {{with $m.Extra.trailer}}
       <section class="panel"><div class="panel-head"><h2>Trailer</h2></div>
-        <div class="video"><iframe src="{{safeURL .}}" title="Trailer" loading="lazy" allowfullscreen referrerpolicy="strict-origin"></iframe></div></section>
+        <div class="video"><iframe src="{{img safeURL .}}" title="Trailer" loading="lazy" allowfullscreen referrerpolicy="strict-origin"></iframe></div></section>
       {{end}}
 
       <section class="panel">
@@ -184,4 +210,36 @@
     </aside>
   </div>
 </div>
+{{end}}
+
+{{define "quickedit"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$ti := typeInfo $m.Type}}
+<form class="quickedit" method="post" action="/entry/{{$e.ID}}" data-quickedit>
+  {{template "csrf" $p}}
+  <div class="qe-head">
+    {{if $m.Cover}}<img src="{{img $m.Cover}}" alt="">{{end}}
+    <div><div class="muted small upper">{{$ti.Singular}}{{with $m.AgeRating}} · {{.}}{{end}}</div><h2>{{$m.Title}}</h2>
+    {{if $d.Preset}}<p class="muted small">Moving to <b>{{statusLabel $d.Preset $m.Type}}</b> — check the details and save.</p>{{end}}</div>
+    <button type="button" class="icon-btn" data-close aria-label="Close">{{icon "x"}}</button>
+  </div>
+  <div class="tracker-grid">
+    <label>Status<select name="status" data-autodate>{{template "statusOptions" (dict "T" $m.Type "S" $e.Status)}}</select></label>
+    <label>Score <span class="muted small">({{$p.RS.Name}})</span>
+      {{if $p.RS.Stars}}<div class="stars" data-step="{{$p.RS.Step}}" data-max="{{$p.RS.Max}}"><input type="hidden" name="score" value="{{scoreInput $p.RS $e.Score}}">{{range seq 5}}<span class="star" data-i="{{.}}"></span>{{end}}<button type="button" class="mini clear-score" title="Clear">{{icon "x"}}</button></div>
+      {{else}}<input type="number" name="score" min="0" max="{{$p.RS.Max}}" step="{{$p.RS.Step}}" value="{{scoreInput $p.RS $e.Score}}" placeholder="–">{{end}}</label>
+    {{if $ti.Unit}}<label>{{$ti.Unit}} <span class="muted small">/ {{if $m.TotalUnits}}{{$m.TotalUnits}}{{else}}?{{end}}</span><input type="number" name="progress" min="0" value="{{$e.Progress}}" data-total="{{$m.TotalUnits}}"></label>
+    {{else}}<input type="hidden" name="progress" value="{{$e.Progress}}">{{end}}
+    {{if or $ti.Playtime (eq $m.Type "boardgame")}}<label>Hours played<input type="number" name="playtime_hours" min="0" step="0.1" value="{{if $e.PlaytimeMin}}{{hours $e.PlaytimeMin}}{{end}}"></label>
+    {{else}}<input type="hidden" name="playtime_hours" value="{{if $e.PlaytimeMin}}{{hours $e.PlaytimeMin}}{{end}}">{{end}}
+    <label>Started<input type="date" name="start_date" value="{{$e.StartDate}}"></label>
+    <label>Finished<input type="date" name="end_date" value="{{$e.EndDate}}"></label>
+    <input type="hidden" name="repeats" value="{{$e.Repeats}}"><input type="hidden" name="owned_format" value="{{$e.OwnedFormat}}">
+  </div>
+  <div class="row gap wrap toggles">
+    <label class="check"><input type="checkbox" name="owned" {{if $e.Owned}}checked{{end}}> {{icon "owned"}} Owned</label>
+    <label class="check"><input type="checkbox" name="favorite" {{if $e.Favorite}}checked{{end}}> {{icon "heart"}} Favorite</label>
+    {{if $e.Private}}<input type="hidden" name="private" value="on">{{end}}
+  </div>
+  {{if not (encrypted $e.Notes)}}<label>Notes<textarea name="notes" rows="2">{{$e.Notes}}</textarea></label>{{end}}
+  <div class="row gap between"><button class="btn primary">{{icon "check"}} Save</button><a class="btn ghost small" href="/entry/{{$e.ID}}">Open full page →</a></div>
+</form>
 {{end}}
