@@ -57,6 +57,8 @@ type Item struct {
 	IsAdult       bool
 	LocalPath     string // media file/folder on this machine (Calibre, local libraries)
 	CoverFile     string // local image to use as cover when nothing better is known
+	BackdropFile  string // local background image
+	AgeRating     string
 	Publisher     string
 }
 
@@ -359,6 +361,15 @@ func applyOne(ctx context.Context, st *core.Store, it Item, pre *core.Media, opt
 				m.CoverLocal = name
 				m.SetSource("cover", "Local file", "")
 			}
+		}
+		if it.BackdropFile != "" && m.BackdropLocal == "" && opt.ImagesDir != "" && (m.BackdropURL == "" || pre == nil) {
+			if name, err := copyCover(it.BackdropFile, opt.ImagesDir); err == nil {
+				m.BackdropLocal = name
+				m.SetSource("backdrop", "Local file", "")
+			}
+		}
+		if it.AgeRating != "" {
+			m.SetAge(it.AgeRating, "Import", "")
 		}
 		if it.Publisher != "" && len(m.Studios) == 0 {
 			m.Studios = []string{it.Publisher}
@@ -721,6 +732,8 @@ func copyCover(src, dir string) (string, error) {
 	if ext == "" {
 		ext = ".jpg"
 	}
-	name := "l-" + hex.EncodeToString(h[:8]) + ext
-	return name, os.WriteFile(filepath.Join(dir, name), data, 0o644)
+	rel := core.ImageRel("l-" + hex.EncodeToString(h[:8]) + ext)
+	dst := filepath.Join(dir, filepath.FromSlash(rel))
+	os.MkdirAll(filepath.Dir(dst), 0o755)
+	return rel, os.WriteFile(dst, data, 0o644)
 }

@@ -2,8 +2,6 @@ package apis
 
 import (
 	"context"
-	"encoding/json"
-	"encoding/xml"
 	"errors"
 	"fmt"
 	"net/url"
@@ -41,88 +39,40 @@ func steamResolve(ctx context.Context, input, key string) (string, error) {
 			return r.Response.SteamID, nil
 		}
 	}
-	data, err := meta.Do(ctx, "GET", "https://steamcommunity.com/id/"+url.PathEscape(input)+"/?xml=1", nil, map[string]string{"Accept": "text/xml"})
-	if err != nil {
-		return "", err
-	}
-	var p struct {
-		SteamID64 string `xml:"steamID64"`
-	}
-	xml.Unmarshal(data, &p)
-	if p.SteamID64 == "" {
-		return "", fmt.Errorf("could not resolve Steam profile %q", input)
-	}
-	return p.SteamID64, nil
+	return "", fmt.Errorf("could not resolve Steam profile %q — use your SteamID64 (17 digits) or check the vanity name", input)
 }
 
-// SteamPull imports owned games. Uses the Web API when a key is configured,
-// otherwise the public community games page.
+// SteamPull imports owned games (with playtime) using Steam's official Web API.
+// A free key is required (steamcommunity.com/dev/apikey); GoTracker does not scrape
+// Steam's website, which the Steam Subscriber Agreement does not allow.
 func SteamPull(ctx context.Context, profile, key string, job *core.Job) ([]imports.Item, error) {
+	if key == "" {
+		return nil, errors.New("add a Steam Web API key (free at steamcommunity.com/dev/apikey) in Admin → Providers or on the Steam account card")
+	}
 	sid, err := steamResolve(ctx, profile, key)
 	if err != nil {
 		return nil, err
 	}
+	var r struct {
+		Response struct {
+			Games []struct {
+				AppID           int    `json:"appid"`
+				Name            string `json:"name"`
+				Playtime        int    `json:"playtime_forever"`
+				RTimeLastPlayed int64  `json:"rtime_last_played"`
+			} `json:"games"`
+		} `json:"response"`
+	}
+	u := "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?include_appinfo=1&include_played_free_games=1&key=" + url.QueryEscape(key) + "&steamid=" + sid
+	if err := meta.GetJSON(ctx, u, &r, nil); err != nil {
+		return nil, err
+	}
+	if len(r.Response.Games) == 0 {
+		return nil, errors.New("no games returned — set Steam profile → Privacy → Game details to Public")
+	}
 	var out []imports.Item
-	if key != "" {
-		var r struct {
-			Response struct {
-				Games []struct {
-					AppID           int    `json:"appid"`
-					Name            string `json:"name"`
-					Playtime        int    `json:"playtime_forever"`
-					RTimeLastPlayed int64  `json:"rtime_last_played"`
-				} `json:"games"`
-			} `json:"response"`
-		}
-		u := "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?include_appinfo=1&include_played_free_games=1&key=" + url.QueryEscape(key) + "&steamid=" + sid
-		if err := meta.GetJSON(ctx, u, &r, nil); err != nil {
-			return nil, err
-		}
-		for _, g := range r.Response.Games {
-			out = append(out, steamItem(g.AppID, g.Name, g.Playtime, g.RTimeLastPlayed))
-		}
-	} else {
-		data, err := meta.Do(ctx, "GET", "https://steamcommunity.com/profiles/"+sid+"/games/?tab=all", nil, map[string]string{"Accept": "text/html"})
-		if err != nil {
-			return nil, err
-		}
-		// The page embeds the game list as JSON in a data attribute (rgGames / data-profile-gameslist).
-		s := string(data)
-		var games []struct {
-			AppID    int    `json:"appid"`
-			Name     string `json:"name"`
-			Playtime int    `json:"playtime_forever"`
-			Last     int64  `json:"rtime_last_played"`
-		}
-		if m := regexp.MustCompile(`data-profile-gameslist="([^"]+)"`).FindStringSubmatch(s); m != nil {
-			raw := htmlUnescape(m[1])
-			var wrap struct {
-				RgGames []struct {
-					AppID    int    `json:"appid"`
-					Name     string `json:"name"`
-					Playtime int    `json:"playtime_forever"`
-					Last     int64  `json:"rtime_last_played"`
-				} `json:"rgGames"`
-			}
-			if json.Unmarshal([]byte(raw), &wrap) == nil {
-				for _, g := range wrap.RgGames {
-					games = append(games, struct {
-						AppID    int    `json:"appid"`
-						Name     string `json:"name"`
-						Playtime int    `json:"playtime_forever"`
-						Last     int64  `json:"rtime_last_played"`
-					}(g))
-				}
-			}
-		} else if m := regexp.MustCompile(`(?s)var rgGames = (\[.*?\]);`).FindStringSubmatch(s); m != nil {
-			json.Unmarshal([]byte(m[1]), &games)
-		}
-		if len(games) == 0 {
-			return nil, errors.New("no games found — make your Steam profile and game details public, or add a Steam Web API key in Settings → Providers")
-		}
-		for _, g := range games {
-			out = append(out, steamItem(g.AppID, g.Name, g.Playtime, g.Last))
-		}
+	for _, g := range r.Response.Games {
+		out = append(out, steamItem(g.AppID, g.Name, g.Playtime, g.RTimeLastPlayed))
 	}
 	logf(job, "Steam: %d games", len(out))
 	return out, nil

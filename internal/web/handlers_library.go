@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html/template"
 	"log"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,6 +23,7 @@ import (
 
 type homeSection struct {
 	Key     string
+	Type    core.MediaType
 	Name    string
 	Entries []*core.Entry
 	Weeks   [][]core.HeatDay
@@ -37,8 +40,15 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 		if !h.Enabled {
 			continue
 		}
-		sec := homeSection{Key: h.Key, Name: core.HomeSectionNames[h.Key]}
-		f := core.EntryFilter{UserID: u.ID, Limit: 18, NoAdult: noAdult, Desc: true}
+		sec := homeSection{Key: h.Key, Name: core.HomeSectionNames[h.Key], Type: h.Type}
+		if h.Title != "" {
+			sec.Name = h.Title
+		}
+		limit := h.Limit
+		if limit <= 0 {
+			limit = 18
+		}
+		f := core.EntryFilter{UserID: u.ID, Limit: limit, NoAdult: noAdult, Desc: true, Type: h.Type}
 		switch h.Key {
 		case "continue":
 			list := []*core.Entry{}
@@ -48,16 +58,16 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 				list = append(list, e...)
 			}
 			sort.SliceStable(list, func(i, j int) bool { return list[i].UpdatedAt > list[j].UpdatedAt })
-			if len(list) > 18 {
-				list = list[:18]
+			if len(list) > limit {
+				list = list[:limit]
 			}
 			sec.Entries = list
 		case "upcoming":
 			sec.Entries = s.Store.UpcomingEntries(u.ID, 12)
 		case "heatmap":
-			sec.Weeks = s.Store.Heatmap(u.ID, "", 365, u.Settings.WeekStart)
+			sec.Weeks = s.Store.Heatmap(u.ID, h.Type, 365, u.Settings.WeekStart)
 		case "summary":
-			st := s.Store.ComputeStats(u.ID, "")
+			st := s.Store.ComputeStats(u.ID, h.Type)
 			sec.Stats = &st
 		case "recent":
 			f.Sort = "updated"
@@ -98,35 +108,74 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 	for _, n := range s.Store.TypeCounts(u.ID) {
 		total += n
 	}
-	s.render(w, "home", s.page(r, "Home", "home", map[string]any{"Sections": secs, "Total": total}))
+	s.render(w, "home", s.page(r, "Home", "home", map[string]any{"Sections": secs, "Total": total, "Customize": r.URL.Query().Get("customize") == "1",
+		"Layout": u.Settings.Home, "Names": core.HomeSectionNames}))
 }
 
 // ---------- library ----------
 
 type libData struct {
-	Entries  []*core.Entry
-	Total    int
-	Counts   map[string]int
-	Status   string
-	Sort     string
-	Desc     bool
-	View     string
-	Query    string
-	Genre    string
-	Genres   []string
-	Page     int
-	Pages    int
-	BaseURL  string
-	Heading  string
-	ShowType bool
-	List     *core.List
+	Entries   []*core.Entry
+	Total     int
+	Counts    map[string]int
+	Status    string
+	Sort      string
+	Desc      bool
+	View      string
+	Query     string
+	Genre     string
+	Genres    []string
+	Page      int
+	Pages     int
+	BaseURL   string
+	Heading   string
+	ShowType  bool
+	List      *core.List
+	Adv       map[string]string // advanced filter values (for the form)
+	AdvOn     bool
+	Banner    string
+	Custom    string // custom status filter
+	Lists     []core.List
+	Inventory []*core.InventoryItem
+	Totals    map[string]float64
+	People    []core.FavPerson
+	Keep      template.URL // "&view=…&sort=…" carried over by the status tabs
+	Mean      float64      // mean score 0-100 (0 = nothing scored)
+	MeanN     int
 }
 
 func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter, *libData) {
 	q := r.URL.Query()
 	d := &libData{Status: q.Get("status"), Sort: q.Get("sort"), View: q.Get("view"), Query: q.Get("q"), Genre: q.Get("genre")}
+	// the view sticks: remember the last one chosen for this page, and carry
+	// view/sort/filters over when switching status tabs
+	viewKey := r.URL.Path
+	if d.View != "" {
+		if u.Settings.ViewByType[viewKey] != d.View {
+			st := u.Settings
+			m := map[string]string{}
+			for k, v := range st.ViewByType {
+				m[k] = v
+			}
+			m[viewKey] = d.View
+			st.ViewByType = m
+			s.Store.SaveUserSettings(u.ID, st)
+			u.Settings = st
+		}
+	} else if v := u.Settings.ViewByType[viewKey]; v != "" {
+		d.View = v
+	}
 	if d.View == "" {
 		d.View = u.Settings.DefaultView
+	}
+	keep := url.Values{}
+	for k, vs := range q {
+		if k != "status" && k != "page" && len(vs) > 0 && vs[0] != "" {
+			keep.Set(k, vs[0])
+		}
+	}
+	if enc := keep.Encode(); enc != "" {
+		d.Keep = template.URL("&" + enc)
 	}
 	if d.Sort == "" {
 		d.Sort = "updated"
@@ -147,6 +196,37 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	if d.Status == "unrated" {
 		f.Status, f.Unrated = "", true
 	}
+	if i := strings.Index(d.Status, ":"); i > 0 { // custom status "paused:might-continue"
+		f.Status, f.CustomStatus, d.Custom = core.Status(d.Status[:i]), d.Status[i+1:], d.Status[i+1:]
+	}
+	// advanced filters
+	rs := core.GetRatingSystem(u.Settings.RatingSystem)
+	d.Adv = map[string]string{}
+	for _, k := range []string{"tag", "notes", "age_max", "age_min", "score_min", "score_max", "avg_min", "avg_max", "prog_min", "prog_max", "year_from", "year_to", "priority", "local", "source", "nosource", "missing", "owned", "fav"} {
+		if v := strings.TrimSpace(q.Get(k)); v != "" {
+			d.Adv[k] = v
+			d.AdvOn = true
+		}
+	}
+	num := func(k string) float64 { return parseFloat(d.Adv[k]) }
+	f.Tag, f.Notes, f.Provider, f.NoProvider, f.Missing = d.Adv["tag"], d.Adv["notes"], d.Adv["source"], d.Adv["nosource"], d.Adv["missing"]
+	f.AgeMax, f.AgeMin = int(num("age_max")), int(num("age_min"))
+	if v := num("score_min"); v > 0 {
+		f.ScoreMin = rs.FromUser(v)
+	}
+	if v := num("score_max"); v > 0 {
+		f.ScoreMax = rs.FromUser(v)
+	}
+	f.AvgMin, f.AvgMax = num("avg_min")*10, num("avg_max")*10 // average ratings are entered out of 10
+	f.ProgMin, f.ProgMax = int(num("prog_min")), int(num("prog_max"))
+	f.YearFrom, f.YearTo = int(num("year_from")), int(num("year_to"))
+	f.Priority = int(num("priority"))
+	f.HasLocal = d.Adv["local"] == "1"
+	f.Owned = f.Owned || d.Adv["owned"] == "1"
+	f.Favorite = f.Favorite || d.Adv["fav"] == "1"
+	if d.View == "mal" {
+		f.Limit = 1000
+	}
 	return f, d
 }
 
@@ -162,19 +242,52 @@ func (s *Server) finishLib(d *libData, f core.EntryFilter) {
 func (s *Server) libraryPage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	t := core.MediaType(r.PathValue("type"))
+	if t == "all" {
+		s.allLibrariesPage(w, r)
+		return
+	}
 	if !t.Valid() {
 		http.NotFound(w, r)
 		return
 	}
 	f, d := s.libraryFilter(r, u)
 	f.Type = t
+	d.Mean, d.MeanN = s.Store.MeanScore(u.ID, t)
 	s.finishLib(d, f)
 	d.Counts = s.Store.StatusCounts(u.ID, t)
 	d.Genres = s.Store.Genres(u.ID, t)
 	d.BaseURL = "/library/" + string(t)
 	d.Heading = t.Info().Name
+	d.Banner = s.bannerFor(u, t)
+	d.Lists = s.Store.Lists(u.ID)
+	for _, c := range u.Settings.CustomStatuses {
+		var n int
+		s.Store.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.type=? AND e.custom_status=?`, u.ID, t, c.Key).Scan(&n)
+		d.Counts[string(c.Base)+":"+c.Key] = n
+	}
 	p := s.page(r, t.Info().Name, string(t), d)
 	p.Type = t
+	p.Q = d.Query
+	s.render(w, "library", p)
+}
+
+// allLibrariesPage searches and filters every library at once (also the
+// target of the top bar's "My libraries" search).
+func (s *Server) allLibrariesPage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	f, d := s.libraryFilter(r, u)
+	if t := core.MediaType(r.URL.Query().Get("type")); t.Valid() {
+		f.Type = t
+	}
+	s.finishLib(d, f)
+	d.Counts = s.Store.StatusCounts(u.ID, "")
+	d.Genres = s.Store.Genres(u.ID, "")
+	d.Mean, d.MeanN = s.Store.MeanScore(u.ID, "")
+	d.BaseURL, d.Heading, d.ShowType = "/library/all", "All libraries", true
+	if d.Query != "" {
+		d.Heading = "“" + d.Query + "” in your libraries"
+	}
+	p := s.page(r, "All libraries", "all", d)
 	p.Q = d.Query
 	s.render(w, "library", p)
 }
@@ -189,6 +302,8 @@ func (s *Server) ownedPage(w http.ResponseWriter, r *http.Request) {
 	s.finishLib(d, f)
 	d.Counts = map[string]int{}
 	d.BaseURL, d.Heading, d.ShowType = "/owned", "Owned", true
+	d.Inventory = s.Store.AllInventory(u.ID)
+	d.Totals = core.InventoryTotals(d.Inventory)
 	s.render(w, "library", s.page(r, "Owned", "owned", d))
 }
 
@@ -198,6 +313,7 @@ func (s *Server) favoritesPage(w http.ResponseWriter, r *http.Request) {
 	f.Favorite = true
 	s.finishLib(d, f)
 	d.BaseURL, d.Heading, d.ShowType = "/favorites", "Favorites", true
+	d.People = s.Store.FavPeople(u.ID)
 	s.render(w, "library", s.page(r, "Favorites", "favorites", d))
 }
 
@@ -242,6 +358,10 @@ func (s *Server) searchType(r *http.Request) core.MediaType {
 func (s *Server) searchPage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if r.URL.Query().Get("type") == "local" {
+		http.Redirect(w, r, "/library/all?q="+url.QueryEscape(q), http.StatusSeeOther)
+		return
+	}
 	t := s.searchType(r)
 	adult := u.Settings.ShowAdult
 	if v := r.URL.Query().Get("adult"); v != "" {
@@ -379,7 +499,12 @@ func (s *Server) addPost(w http.ResponseWriter, r *http.Request) {
 	t := core.MediaType(r.FormValue("type"))
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
-	e, err := s.AddFromProvider(ctx, u, r.FormValue("provider"), r.FormValue("id"), t, core.Status(r.FormValue("status")))
+	st, custom := splitStatus(r.FormValue("status"))
+	e, err := s.AddFromProvider(ctx, u, r.FormValue("provider"), r.FormValue("id"), t, st)
+	if err == nil && custom != "" && e.CustomStatus != custom {
+		e.CustomStatus = custom
+		err = s.Store.SaveEntry(e)
+	}
 	if r.Header.Get("Accept") == "application/json" {
 		if err != nil {
 			writeJSON(w, 400, map[string]string{"error": err.Error()})
@@ -431,6 +556,27 @@ func mediaFromForm(r *http.Request, m *core.Media) {
 	m.Runtime = formInt(r, "runtime")
 	m.TotalUnits = formInt(r, "total_units")
 	m.TotalSeasons = formInt(r, "total_seasons")
+	if _, ok := r.Form["seasons"]; ok || r.FormValue("seasons") != "" {
+		m.Seasons = parseSeasons(r.FormValue("seasons"))
+		if len(m.Seasons) > 0 {
+			m.TotalSeasons = len(m.Seasons)
+			if t := core.TotalFromSeasons(m.Seasons); t > m.TotalUnits {
+				m.TotalUnits = t
+			}
+		}
+	}
+	if v := strings.TrimSpace(r.FormValue("age_rating")); v != m.AgeRating {
+		if v == "" {
+			m.AgeRating, m.AgeMin = "", -1
+		} else {
+			lbl, mn := core.NormalizeAge(v)
+			if lbl == "" {
+				lbl = v
+			}
+			m.AgeRating, m.AgeMin = lbl, mn
+			m.SetSource("age", "Manual", "")
+		}
+	}
 	m.Format = strings.TrimSpace(r.FormValue("format"))
 	m.AirStatus = strings.TrimSpace(r.FormValue("air_status"))
 	m.Genres = splitComma(r.FormValue("genres"))
@@ -489,7 +635,7 @@ func (s *Server) saveUploadedImage(r *http.Request, field string, m *core.Media,
 		return
 	}
 	defer f.Close()
-	name, err := saveUpload(s.Store.ImagesDir(), f, hdr.Filename)
+	name, err := saveUpload(s.Store.ImagesDir(), s.currentUser(r).ID, f, hdr.Filename)
 	if err != nil {
 		return
 	}
@@ -575,8 +721,34 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 	sort.Slice(ratings, func(i, j int) bool {
 		return ratings[i].Count > ratings[j].Count || ratings[i].Provider < ratings[j].Provider && ratings[i].Count == ratings[j].Count
 	})
-	data := map[string]any{"E": e, "M": e.Media, "Acts": acts, "Lists": s.Store.Lists(u.ID), "InLists": inLists, "Sources": srcs, "Ratings": ratings,
-		"Missing": e.Media.MissingFields(), "Watched": e.WatchedMinutes()}
+	data := map[string]any{"E": e, "M": e.Media, "Acts": acts, "FavPeople": s.Store.FavPeopleKeys(u.ID), "Calendar": buildEntryCalendar(s.Store.ListActivity(u.ID, e.ID, 2000), e.Media, u.Settings.WeekStart), "Lists": s.Store.Lists(u.ID), "InLists": inLists, "Sources": srcs, "Ratings": ratings,
+		"Missing": e.Media.MissingFields(), "Watched": e.WatchedMinutes(),
+		"Inventory": s.Store.Inventory(u.ID, e.ID), "Photos": s.Store.Attachments(u.ID, e.ID, 0), "Tab": r.URL.Query().Get("tab"),
+		"Seasons": e.Media.SeasonsProgress(e.Progress), "Providers": s.Reg.ForType(e.Media.Type), "EditMode": r.URL.Query().Get("edit") == "1"}
+	if e.Media.Type.Info().Unit != "" && u.Settings.EpisodeRatings {
+		total := e.Media.TotalUnits
+		if total == 0 || total > 2000 {
+			total = max(e.Progress, 12)
+			if total > 2000 {
+				total = 2000
+			}
+		}
+		data["EpRatings"] = s.Store.EpisodeRatings(u.ID, e.ID)
+		data["EpCount"] = total
+	}
+	if t := e.Media.Type; t == core.TV || t == core.Anime {
+		if eps := s.Store.MediaEpisodes(e.Media.ID); len(eps) > 0 {
+			data["Episodes"] = true
+			data["EpList"] = s.episodeListData(u, e, eps, "")
+		}
+	}
+	if id := e.Media.ExtID("playnite"); id != "" {
+		data["Launch"] = "playnite://playnite/start/" + id
+	} else if id := e.Media.ExtID("steam"); id != "" && e.Media.Type == core.Game {
+		data["Launch"] = "steam://rungameid/" + id
+	}
+	sn, ep := e.Media.SeasonOf(e.Progress)
+	data["CurSeason"], data["CurEp"] = sn, ep
 	data["Local"] = isLocalRequest(r)
 	if e.LocalPath != "" {
 		if !s.pathAllowed(u, e.LocalPath) {
@@ -610,8 +782,12 @@ func (s *Server) entryPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rs := core.GetRatingSystem(u.Settings.RatingSystem)
-	if st := core.Status(r.FormValue("status")); st != "" {
-		e.Status = st
+	if v := r.FormValue("status"); v != "" {
+		st, custom := splitStatus(v)
+		e.Status, e.CustomStatus = st, custom
+	}
+	if v := r.FormValue("priority"); v != "" {
+		e.Priority = formInt(r, "priority")
 	}
 	if v := strings.TrimSpace(r.FormValue("score")); v == "" || v == "0" {
 		e.Score = nil
@@ -641,6 +817,11 @@ func (s *Server) entryPost(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, ok := r.Form["tags"]; ok {
 		e.Tags = splitComma(r.FormValue("tags"))
+	}
+	if _, ok := r.Form["review"]; ok {
+		if !core.IsEncrypted(e.Review) || r.FormValue("review") != "" {
+			e.Review = strings.TrimSpace(r.FormValue("review"))
+		}
 	}
 	asJSON := r.Header.Get("Accept") == "application/json"
 	if err := s.Store.UpdateEntry(e); err != nil {
@@ -693,6 +874,20 @@ func (s *Server) entryQuick(w http.ResponseWriter, r *http.Request) {
 		e.Owned = !e.Owned
 	case "favorite":
 		e.Favorite = !e.Favorite
+	case "priority":
+		e.Priority = formInt(r, "value")
+	case "score_step":
+		cur := 0.0
+		if e.Score != nil {
+			cur = rs.ToUser(*e.Score)
+		}
+		v := cur + parseFloat(r.FormValue("value"))
+		if v <= 0 {
+			e.Score = nil
+		} else {
+			sc := rs.FromUser(v)
+			e.Score = &sc
+		}
 	case "playtime":
 		e.PlaytimeMin += int(parseFloat(r.FormValue("hours"))*60 + 0.5)
 	case "complete":
@@ -888,4 +1083,12 @@ func (s *Server) listDelete(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	s.Store.DeleteList(u.ID, pathID(r, "id"))
 	redirectMsg(w, r, "/lists", "List deleted", "")
+}
+
+// splitStatus turns "paused:might-continue" into (paused, "might-continue").
+func splitStatus(v string) (core.Status, string) {
+	if i := strings.Index(v, ":"); i > 0 {
+		return core.Status(v[:i]), v[i+1:]
+	}
+	return core.Status(v), ""
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gotracker/internal/core"
+	"gotracker/internal/meta"
 )
 
 func (s *Server) sameOrigin(r *http.Request) bool {
@@ -111,6 +112,10 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, "/login?next="+url.QueryEscape(next), "", err.Error())
 		return
 	}
+	if s.Store.TOTPEnabled(u.ID) {
+		s.begin2FA(w, r, u, r.FormValue("password"), next)
+		return
+	}
 	if err := s.setSession(w, r, u); err != nil {
 		http.Error(w, err.Error(), 500)
 		return
@@ -174,10 +179,12 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 	users, _ := s.Store.ListUsers()
+	type extra struct{ Key, Value string }
 	type prov struct {
-		Key, Name, KeySetting, Value string
-		Required, Disabled           bool
-		Types                        []core.MediaType
+		Key, Name, KeySetting, Value, Notice string
+		Required, Disabled                   bool
+		Types                                []core.MediaType
+		Extra                                []extra
 	}
 	var provs []prov
 	for _, p := range s.Reg.All() {
@@ -186,12 +193,19 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 		if pv.KeySetting != "" {
 			pv.Value = s.Store.GetSetting(pv.KeySetting)
 		}
+		pv.Disabled = !s.Reg.Enabled(p) && !(p.KeyRequired() && pv.Value == "")
+		pv.Notice = meta.Notice(p)
+		if x, ok := p.(interface{ ExtraKeys() []string }); ok {
+			for _, k := range x.ExtraKeys() {
+				pv.Extra = append(pv.Extra, extra{k, s.Store.GetSetting(k)})
+			}
+		}
 		provs = append(provs, pv)
 	}
 	cacheBytes, cacheFiles := s.CacheSize()
 	data := map[string]any{
 		"Users": users, "AllowRegister": s.Store.GetSetting("allow_registration") == "1",
-		"Info": s.Store.Info(), "Backups": s.Store.ListBackups(), "Providers": provs,
+		"Info": s.Store.Info(), "Backups": s.Store.ListBackups(), "Providers": provs, "Encrypted": s.Store.Encrypted(), "EncSaved": encSaved(s.Store), "EncErr": encErr(s.Store),
 		"SteamKey": s.Store.GetSetting("steam_api_key"), "TraktID": s.Store.GetSetting("trakt_client_id"),
 		"AutoBackup": s.Store.GetSetting("auto_backup_hours"),
 		"Check":      nil,
@@ -199,6 +213,11 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 		"MediaRoots": s.Store.GetSetting("media_roots"), "DataDir": s.Store.DataDir, "FromFlag": DataDirFromFlag, "Pointer": PointerFile,
 		"Update": updCache, "Version": Version, "Repo": UpdateRepo, "UpdateAuto": s.Store.GetSetting("update_check") != "0",
 		"Enrich": s.Store.GetSetting("enrich_ratings") != "0",
+		"AniList": map[string]string{"id": s.Store.GetSetting("anilist_client_id"), "secret": s.Store.GetSetting("anilist_client_secret"),
+			"name": s.Store.GetSetting("anilist_client_name"), "redirect": s.Store.GetSetting("anilist_redirect_url"), "default": s.anilistRedirect(r)},
+		"MALClient": s.Store.GetSetting("mal_client_id"),
+		"Backup2": map[string]string{"enabled": s.Store.GetSetting("backup2_enabled"), "dir": s.Store.GetSetting("backup2_dir"), "keep": s.Store.GetSetting("backup2_keep"),
+			"images": s.Store.GetSetting("backup2_images"), "last": s.Store.GetSetting("backup2_last"), "error": s.Store.GetSetting("backup2_last_error")},
 	}
 	if c := r.URL.Query().Get("check"); c != "" {
 		data["CheckText"] = strings.Split(c, "\n")
@@ -237,6 +256,10 @@ func (s *Server) adminUserUpdate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		redirectMsg(w, r, "/admin#users", msg, "")
+	case "reset2fa":
+		s.Store.DisableTOTP(id)
+		s.Store.LogHistory(core.HistoryEvent{UserID: me.ID, Action: "settings", Source: "admin", Detail: "reset two-factor login for user " + itoa(id)})
+		redirectMsg(w, r, "/admin#users", "Two-factor login turned off for that user. They can set it up again in Settings.", "")
 	case "admin":
 		if id == me.ID {
 			redirectMsg(w, r, "/admin#users", "", "You cannot change your own admin rights")
@@ -272,6 +295,16 @@ func (s *Server) adminProviders(w http.ResponseWriter, r *http.Request) {
 			v = "0"
 		}
 		s.Store.SetSetting("provider_disabled_"+p.Key(), v)
+	}
+	for _, p := range s.Reg.All() {
+		if x, ok := p.(interface{ ExtraKeys() []string }); ok {
+			for _, k := range x.ExtraKeys() {
+				s.Store.SetSetting(k, strings.TrimSpace(r.FormValue(k)))
+			}
+		}
+	}
+	for _, k := range []string{"anilist_client_id", "anilist_client_secret", "anilist_client_name", "anilist_redirect_url", "mal_client_id"} {
+		s.Store.SetSetting(k, strings.TrimSpace(r.FormValue(k)))
 	}
 	s.Store.SetSetting("steam_api_key", strings.TrimSpace(r.FormValue("steam_api_key")))
 	s.Store.SetSetting("trakt_client_id", strings.TrimSpace(r.FormValue("trakt_client_id")))

@@ -1,0 +1,36 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}{{$u := $p.User.Settings}}
+<div class="page-head">
+  <div><h1>{{icon "scan"}} Scan results</h1>
+  <p class="muted">Looked through {{$d.Scanned}} folders and files in your media folders ({{$d.Took}}). Tick the matches you want to link — nothing is changed until you press <b>Link selected</b>.</p></div>
+  <a class="btn ghost" href="/local">← Local files</a>
+</div>
+{{if $d.Matches}}
+<form method="post" action="/local/link" class="panel">{{template "csrf" $p}}
+  <div class="panel-head"><h2>{{icon "link"}} {{len $d.Matches}} matches</h2>
+    <label class="check small"><input type="checkbox" data-checkall="link" checked> Select all</label></div>
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th></th><th></th><th>Entry</th><th>Found</th><th class="num">Files</th><th>Match</th></tr></thead>
+    <tbody>{{range $d.Matches}}{{$e := .E}}<tr>
+      <td><input type="checkbox" name="link" value="{{$e.ID}}|{{.C.Path}}" {{if eq .Confidence "exact"}}checked{{else}}checked{{end}} aria-label="Link {{$e.Media.Title}}"></td>
+      <td class="thumb">{{if $e.Cover}}<img src="{{img $e.Cover}}" alt="">{{end}}</td>
+      <td><a class="strong" href="/entry/{{$e.ID}}?tab=files">{{titleOf $u $e.Media}}</a><div class="muted small">{{(typeInfo $e.Media.Type).Singular}}{{with $e.Media.Year}} · {{.}}{{end}}</div></td>
+      <td><code class="path small">{{.C.Path}}</code></td>
+      <td class="num">{{.C.Files}}</td>
+      <td>{{if eq .Confidence "exact"}}<span class="chip inline st-completed">{{icon "check"}} Title + year</span>{{else}}<span class="chip inline">Title only</span>{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  <div class="row gap"><button class="btn primary">{{icon "link"}} Link selected</button></div>
+</form>
+{{else}}{{template "empty" "No new matches — every entry that matches a folder is already linked."}}{{end}}
+
+{{with $d.Unmatched}}
+<section class="panel">
+  <div class="panel-head"><h2>{{icon "folder"}} Not in your library ({{len .}})</h2><span class="muted small">Folders with media that don't match any entry. Add the title, then scan again.</span></div>
+  <div class="table-wrap"><table class="table"><tbody>{{range .}}<tr>
+    <td><b>{{.Title}}</b>{{with .Year}} <span class="muted">({{.}})</span>{{end}}<div class="muted small"><code class="path">{{.Path}}</code></div></td>
+    <td class="num muted small">{{.Files}} {{.Kind}}</td>
+    <td class="nowrap"><a class="btn small" href="/search?type={{if eq .Kind "video"}}{{if gt .Files 1}}tv{{else}}movie{{end}}{{else}}book{{end}}&q={{.Title}}">{{icon "search"}} Search</a></td>
+  </tr>{{end}}</tbody></table></div>
+</section>
+{{end}}
+{{end}}

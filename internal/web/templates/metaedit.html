@@ -9,31 +9,33 @@
   <label>Type
     <select name="type">{{range types}}<option value="{{.Key}}" {{if eq .Key $m.Type}}selected{{end}}>{{.Singular}}</option>{{end}}</select>
   </label>
-  {{if .Data.New}}<label>Status<select name="status">{{template "statusOptions" (dict "T" $m.Type "S" "planned")}}</select></label>{{end}}
-  <label class="span2">Title<input name="title" value="{{$m.Title}}" required></label>
-  <label>Original title<input name="original_title" value="{{$m.OriginalTitle}}"></label>
+  {{if .Data.New}}<label>Status<select name="status">{{template "statusOptions" (dict "U" $p.User.Settings "T" $m.Type "S" "planned")}}</select></label>{{end}}
+  <label class="span2">Title{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="title" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="title" value="{{$m.Title}}" required></label>
+  <label>Original title{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="original_title" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="original_title" value="{{$m.OriginalTitle}}"></label>
   <label>Alternative titles <span class="muted small">(comma separated)</span><input name="alt_titles" value="{{join $m.AltTitles ", "}}"></label>
-  <label>Release date<input type="date" name="release_date" value="{{$m.ReleaseDate}}"></label>
-  <label>End date<input type="date" name="end_date" value="{{$m.EndDate}}"></label>
-  <label>Year<input type="number" name="year" value="{{if $m.Year}}{{$m.Year}}{{end}}"></label>
-  <label>Format<input name="format" value="{{$m.Format}}" placeholder="TV, OVA, Hardcover, LP, PC…"></label>
-  <label>Runtime (minutes {{if (typeInfo $m.Type).Unit}}per {{(typeInfo $m.Type).UnitShort}}{{else}}total{{end}})<input type="number" name="runtime" min="0" value="{{if $m.Runtime}}{{$m.Runtime}}{{end}}"></label>
-  <label>Total episodes / chapters / pages / tracks<input type="number" name="total_units" min="0" value="{{if $m.TotalUnits}}{{$m.TotalUnits}}{{end}}"></label>
-  <label>Seasons<input type="number" name="total_seasons" min="0" value="{{if $m.TotalSeasons}}{{$m.TotalSeasons}}{{end}}"></label>
-  <label>Status (airing/publishing)<input name="air_status" value="{{$m.AirStatus}}" placeholder="Finished, Releasing…"></label>
-  <label class="span2">Description<textarea name="description" rows="6">{{$m.Description}}</textarea></label>
-  <label>Cover image URL<input name="cover_url" value="{{$m.CoverURL}}" placeholder="https://…"></label>
+  <label>Release date{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="release_date" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input type="date" name="release_date" value="{{$m.ReleaseDate}}"></label>
+  <label>End date{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="end_date" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input type="date" name="end_date" value="{{$m.EndDate}}"></label>
+  <label>Year{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="year" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input type="number" name="year" value="{{if $m.Year}}{{$m.Year}}{{end}}"></label>
+  <label>Format{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="format" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="format" value="{{$m.Format}}" placeholder="TV, OVA, Hardcover, LP, PC…"></label>
+  <label>Runtime (minutes {{if (typeInfo $m.Type).Unit}}per {{(typeInfo $m.Type).UnitShort}}{{else}}total{{end}}){{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="runtime" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input type="number" name="runtime" min="0" value="{{if $m.Runtime}}{{$m.Runtime}}{{end}}"></label>
+  <label>Total episodes / chapters / pages / tracks{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="total_units" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input type="number" name="total_units" min="0" value="{{if $m.TotalUnits}}{{$m.TotalUnits}}{{end}}"></label>
+  <label>Seasons{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="total_seasons" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input type="number" name="total_seasons" min="0" value="{{if $m.TotalSeasons}}{{$m.TotalSeasons}}{{end}}"></label>
+  <label class="span2" id="seasons">{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="seasons" title="Restore from source">{{icon "refresh"}}</button>{{end}}Episodes per season <span class="muted small">(comma separated, e.g. “12, 12, 10” — used to show season progress)</span><input name="seasons" value="{{seasonsOf $m}}" placeholder="12, 12, 10"></label>
+  <label>Age rating <span class="muted small">(e.g. 13+, PG-13, M, 18+)</span><input name="age_rating" value="{{$m.AgeRating}}"></label>
+  <label>Status (airing/publishing){{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="air_status" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="air_status" value="{{$m.AirStatus}}" placeholder="Finished, Releasing…"></label>
+  <label class="span2">Description{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="description" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<textarea name="description" rows="6">{{$m.Description}}</textarea></label>
+  <label>Cover image URL{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="cover_url" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="cover_url" value="{{$m.CoverURL}}" placeholder="https://…"></label>
   <label>…or upload cover<input type="file" name="cover_file" accept="image/*"></label>
-  <label>Background image URL<input name="backdrop_url" value="{{$m.BackdropURL}}" placeholder="https://…"></label>
+  <label>Background image URL{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="backdrop_url" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="backdrop_url" value="{{$m.BackdropURL}}" placeholder="https://…"></label>
   <label>…or upload background<input type="file" name="backdrop_file" accept="image/*"></label>
   <label>Creators <span class="muted small">(e.g. “Jane Doe (Author), Studio X (Developer)”)</span><input name="creators" value="{{range $i, $c := $m.Creators}}{{if $i}}, {{end}}{{$c.Name}}{{with $c.Role}} ({{.}}){{end}}{{end}}"></label>
-  <label>Studios / publishers / networks<input name="studios" value="{{join $m.Studios ", "}}"></label>
-  <label>Genres<input name="genres" value="{{join $m.Genres ", "}}"></label>
-  <label>Platforms<input name="platforms" value="{{join $m.Platforms ", "}}"></label>
+  <label>Studios / publishers / networks{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="studios" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="studios" value="{{join $m.Studios ", "}}"></label>
+  <label>Genres{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="genres" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="genres" value="{{join $m.Genres ", "}}"></label>
+  <label>Platforms{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="platforms" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="platforms" value="{{join $m.Platforms ", "}}"></label>
   <label>Game (for mods)<input name="game" value="{{$m.Extra.game}}" placeholder="Skyrim, Minecraft…"></label>
-  <label>Average rating (0–100)<input type="number" name="rating" min="0" max="100" step="0.1" value="{{if $m.AvgRating}}{{fmtf $m.AvgRating}}{{end}}"></label>
-  <label>Country<input name="country" value="{{$m.Country}}"></label>
-  <label>Language<input name="language" value="{{$m.Language}}"></label>
+  <label>Average rating (0–100){{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="rating" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input type="number" name="rating" min="0" max="100" step="0.1" value="{{if $m.AvgRating}}{{fmtf $m.AvgRating}}{{end}}"></label>
+  <label>Country{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="country" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="country" value="{{$m.Country}}"></label>
+  <label>Language{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="language" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="language" value="{{$m.Language}}"></label>
   <label>Website<input name="homepage" value="{{$m.Extra.homepage}}" placeholder="https://…"></label>
   {{if .Data.New}}<label>Source link (Nexus, ModDB, store page…)<input name="source_url" placeholder="https://…"></label>{{end}}
   <label class="check span2"><input type="checkbox" name="is_adult" {{if $m.IsAdult}}checked{{end}}> 18+ content</label>

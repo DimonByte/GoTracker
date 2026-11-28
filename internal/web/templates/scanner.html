@@ -1,13 +1,14 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}
 <div class="page-head">
-  <div><h1>{{icon "scan"}} Metadata scanner</h1>
-  <p class="muted">Finds entries with missing covers, descriptions, ratings, runtimes… then proposes replacements. You review every change in a list before anything is written.</p></div>
+  <div><h1>{{icon "wand"}} Metadata manager</h1>
+  <p class="muted">See which entries have problems — missing images, descriptions, ratings, or no link to their usual source — fix them one by one, or let the scanner propose fixes in bulk. Nothing changes without your approval.</p></div>
 </div>
-<div class="tiles">
-  <div class="tile"><b>{{$d.Total}}</b><span>Entries</span></div>
-  <div class="tile"><b>{{$d.Incomplete}}</b><span>With missing metadata</span></div>
-  {{range $k, $v := $d.Counts}}<div class="tile small"><b>{{$v}}</b><span>missing {{$k}}</span></div>{{end}}
-</div>
+<nav class="tabs">
+  <a href="/metadata" class="{{if ne $d.Tab "scan"}}active{{end}}">{{icon "flag"}} Issues <em>{{$d.Total}}</em></a>
+  <a href="/metadata?tab=scan" class="{{if eq $d.Tab "scan"}}active{{end}}">{{icon "scan"}} Scan &amp; fix in bulk</a>
+</nav>
+
+{{if eq $d.Tab "scan"}}
 <form method="post" action="/scanner" class="panel form-grid">{{template "csrf" $p}}
   <label>Media type<select name="type"><option value="">All types</option>{{range types}}{{$n := index $d.ByType .Key}}<option value="{{.Key}}">{{.Name}}{{if $n}} ({{$n}} incomplete){{end}}</option>{{end}}</select></label>
   <label>Max titles per scan<input type="number" name="limit" value="200" min="1" max="5000"></label>
@@ -24,5 +25,26 @@
 {{with $d.Jobs}}
 <section class="section"><div class="section-head"><h2>Recent scans</h2></div>
 <div class="table-wrap"><table class="table"><tbody>{{range .}}<tr><td>{{ago .Started}}</td><td>{{.Status}}</td><td>{{.Done}}/{{.Total}}</td><td><a href="/scanner/{{.ID}}">Review →</a></td></tr>{{end}}</tbody></table></div></section>
+{{end}}
+{{else}}
+<form class="toolbar" method="get" data-autosubmit>
+  <select name="type" aria-label="Type"><option value="">All types</option>{{range types}}<option value="{{.Key}}" {{if eq .Key $d.Filter}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+  <select name="issue" aria-label="Issue"><option value="">Every issue</option>{{range $d.Kinds}}<option value="{{.Kind}}" {{if eq .Kind $d.Kind}}selected{{end}}>{{.Label}} ({{.N}})</option>{{end}}</select>
+  <a class="btn" href="/metadata?tab=scan">{{icon "scan"}} Fix in bulk…</a>
+</form>
+<div class="issue-kinds">{{range $d.Kinds}}<a class="chip inline{{if eq .Kind $d.Kind}} on{{end}}" href="?issue={{.Kind}}{{with $d.Filter}}&type={{.}}{{end}}">{{.Label}} <b>{{.N}}</b></a>{{end}}</div>
+{{if not $d.Rows}}{{template "empty" "No issues — your metadata looks complete. 🎉"}}{{else}}
+<div class="table-wrap"><table class="table">
+  <thead><tr><th></th><th>Title</th><th>Issues</th><th></th></tr></thead>
+  <tbody>{{range $d.Rows}}{{$e := .E}}<tr>
+    <td class="thumb">{{if $e.Cover}}<img src="{{img $e.Cover}}" alt="">{{end}}</td>
+    <td><a class="strong" href="/entry/{{$e.ID}}">{{$e.Media.Title}}</a><div class="muted small">{{(typeInfo $e.Media.Type).Singular}}{{if $e.Media.Year}} · {{$e.Media.Year}}{{end}}</div></td>
+    <td>{{range .Issues}}<span class="issue">{{.Text}}</span>{{end}}</td>
+    <td class="nowrap"><a class="btn small primary" href="/entry/{{$e.ID}}/enrich">{{icon "wand"}} Find</a>
+      <a class="btn small" href="/entry/{{$e.ID}}/edit">{{icon "edit"}} Edit</a>
+      <form method="post" action="/entry/{{$e.ID}}/refresh" class="inline">{{template "csrf" $p}}<button class="btn small" title="Refresh from linked sources">{{icon "refresh"}}</button></form></td>
+  </tr>{{end}}</tbody>
+</table></div>
+{{end}}
 {{end}}
 {{end}}

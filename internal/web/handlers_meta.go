@@ -18,13 +18,13 @@ import (
 	"gotracker/internal/meta"
 )
 
-// saveUpload stores an uploaded image in dir.
-func saveUpload(dir string, f io.Reader, filename string) (string, error) {
+// saveUpload stores an uploaded image in images/uploads/<user>/ and returns its relative path.
+func saveUpload(dir string, userID int64, f io.Reader, filename string) (string, error) {
 	ext := strings.ToLower(filepath.Ext(filename))
 	switch ext {
 	case ".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif":
 	default:
-		return "", errors.New("unsupported image type")
+		return "", errors.New("unsupported image type (use JPG, PNG, WebP, GIF or AVIF)")
 	}
 	data, err := io.ReadAll(io.LimitReader(f, 25<<20))
 	if err != nil || len(data) < 50 {
@@ -35,8 +35,10 @@ func saveUpload(dir string, f io.Reader, filename string) (string, error) {
 		return "", errors.New("not an image")
 	}
 	h := sha1.Sum(data)
-	name := "u-" + hex.EncodeToString(h[:8]) + ext
-	return name, os.WriteFile(filepath.Join(dir, name), data, 0o644)
+	rel := core.UploadRel(userID, "u-"+hex.EncodeToString(h[:8])+ext)
+	dst := filepath.Join(dir, filepath.FromSlash(rel))
+	os.MkdirAll(filepath.Dir(dst), 0o755)
+	return rel, os.WriteFile(dst, data, 0o644)
 }
 
 // ---------- manual metadata edit ----------
@@ -150,11 +152,26 @@ func (s *Server) enrichPage(w http.ResponseWriter, r *http.Request) {
 		} else {
 			data["Cand"] = cand
 			data["Prov"], data["CandID"] = prov, id
-			data["Diff"] = diffFields(e.Media, cand)
+			diff := diffFields(e.Media, cand)
+			if only := q.Get("field"); only != "" {
+				for i := range diff {
+					diff[i].Checked = diff[i].Key == only
+				}
+			}
+			data["Diff"] = diff
 		}
 	} else {
-		data["Results"] = s.Reg.SearchAll(ctx, data["Query"].(string), e.Media.Type, u.Settings.ShowAdult || e.Media.IsAdult, q.Get("only"))
+		// results load in the browser one provider at a time (see enrichResults)
+		var provs []meta.Provider
+		for _, pr := range s.Reg.ForType(e.Media.Type) {
+			if q.Get("only") == "" || q.Get("only") == pr.Key() {
+				provs = append(provs, pr)
+			}
+		}
+		data["SearchProviders"] = provs
+		_ = u
 	}
+	data["Field"] = q.Get("field")
 	p := s.page(r, "Find metadata", string(e.Media.Type), data)
 	p.Type = e.Media.Type
 	s.render(w, "enrich", p)
@@ -413,7 +430,13 @@ func (s *Server) statsPage(w http.ResponseWriter, r *http.Request) {
 		t = ""
 	}
 	st := s.Store.ComputeStats(u.ID, t)
-	weeks := s.Store.Heatmap(u.ID, t, 365, u.Settings.WeekStart)
+	year, _ := strconv.Atoi(r.URL.Query().Get("year"))
+	var weeks [][]core.HeatDay
+	if year > 1970 {
+		weeks = s.Store.HeatmapYear(u.ID, t, year, u.Settings.WeekStart)
+	} else {
+		weeks = s.Store.Heatmap(u.ID, t, 365, u.Settings.WeekStart)
+	}
 	var maxMonth int
 	for _, kv := range st.MinutesByMonth {
 		if kv.Value > maxMonth {
@@ -431,7 +454,7 @@ func (s *Server) statsPage(w http.ResponseWriter, r *http.Request) {
 		buckets = append(buckets, map[string]any{"Label": label, "Range": lo + "–" + hi, "N": n})
 	}
 	p := s.page(r, "Statistics", "stats", map[string]any{"S": st, "Weeks": weeks, "Filter": t, "MaxMonth": maxMonth, "Buckets": buckets,
-		"MeanFmt": rs.FormatShort(st.MeanScore)})
+		"MeanFmt": rs.FormatShort(st.MeanScore), "Year": year, "Years": s.Store.ActivityYears(u.ID)})
 	p.Type = t
 	s.render(w, "stats", p)
 }

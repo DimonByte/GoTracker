@@ -26,7 +26,7 @@ var syncProviders = []struct {
 	{"malonline", "MyAnimeList", "Username", "", "Your list must be public.", false},
 	{"vndb", "VNDB", "Username or user id (u12345)", "API token (optional, for private lists)", "", false},
 	{"steam", "Steam", "SteamID64 / vanity name / profile URL", "Web API key (optional, overrides the global one)", "", false},
-	{"psn", "PlayStation", "", "NPSSO token", "Get it from ca.account.sony.com/api/v1/ssocookie while signed in. Tokens expire after ~2 months.", false},
+	{"psn", "PlayStation", "", "NPSSO token", "Get it from ca.account.sony.com/api/v1/ssocookie while signed in. Tokens expire after ~2 months. ⚠ Unofficial Sony API (the same one Playnite uses) — use at your own risk.", false},
 	{"xbox", "Xbox", "", "OpenXBL API key", "", false},
 	{"kitsu", "Kitsu", "Username", "", "Public library.", false},
 	{"shikimori", "Shikimori", "Username", "", "Public list.", false},
@@ -290,8 +290,14 @@ func (s *Server) dbDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer os.Remove(tmp)
-	w.Header().Set("Content-Type", "application/vnd.sqlite3")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="gotracker-%s.db"`, time.Now().Format("2006-01-02-1504")))
+	name := fmt.Sprintf("gotracker-%s.db", time.Now().Format("2006-01-02-1504"))
+	if s.Store.Encrypted() {
+		name += ".enc" // an encrypted copy (open it with tools/decrypt_db.py)
+		w.Header().Set("Content-Type", "application/octet-stream")
+	} else {
+		w.Header().Set("Content-Type", "application/vnd.sqlite3")
+	}
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, name))
 	http.ServeFile(w, r, tmp)
 }
 

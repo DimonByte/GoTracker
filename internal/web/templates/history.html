@@ -14,7 +14,11 @@
   <select name="source"><option value="">Any source</option>{{range $k, $v := dict "web" "You (web)" "api" "API" "webhook" "Webhooks" "sync" "Sync" "import" "Import" "scanner" "Scanner"}}<option value="{{$k}}" {{if eq $k $f.Source}}selected{{end}}>{{$v}}</option>{{end}}</select>
   <button class="btn">Filter</button>
 </form>
-{{if not $d.Days}}{{template "empty" "Nothing recorded yet. Changes you make from now on will appear here."}}{{end}}
+{{with $f.Day}}<div class="flash info">{{icon "calendar"}} Showing <b>{{date .}}</b>. <a href="/history">Show all days</a> · <a href="/stats">Back to statistics</a></div>{{end}}
+{{with $d.DayActs}}<section class="panel"><div class="panel-head"><h2>{{icon "chart"}} Activity that day</h2></div>
+  <ul class="feed">{{range .}}<li>{{if .Cover}}<img loading="lazy" src="{{img .Cover}}" alt="">{{else}}<span class="ph"></span>{{end}}
+    <div><a href="/entry/{{.EntryID}}" class="strong">{{.Title}}</a> <span class="muted">{{if eq .Kind "progress"}}+{{.Amount}} {{(typeInfo .Type).UnitShort}}{{else if eq .Kind "status"}}→ {{.Detail}}{{else}}{{.Kind}}{{end}}{{if .Minutes}} · {{minutes .Minutes}}{{end}}</span></div></li>{{end}}</ul></section>{{end}}
+{{if not $d.Days}}{{if not $d.DayActs}}{{template "empty" "Nothing recorded for this selection."}}{{end}}{{end}}
 {{range $d.Days}}
 <section class="section">
   <div class="section-head"><h2>{{.Label}}</h2></div>

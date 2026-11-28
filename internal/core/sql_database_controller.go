@@ -5,10 +5,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +23,7 @@ type Store struct {
 	DB      *sql.DB
 	DataDir string
 	Path    string
+	enc     *dbCrypt // set when the whole database is encrypted (see db_encryption.go)
 }
 
 // ImagesDir is where downloaded covers/backdrops are kept.
@@ -58,11 +62,24 @@ func Open(dataDir string) (*Store, error) {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
 	s.loadAllVaults()
+	s.OrganizeImages()
 	return s, nil
 }
 
 // Close closes the database.
-func (s *Store) Close() error { return s.DB.Close() }
+func (s *Store) Close() error {
+	if s.enc != nil {
+		if err := s.Persist(); err != nil {
+			log.Printf("saving encrypted database: %v", err)
+		}
+		select {
+		case <-s.enc.stop:
+		default:
+			close(s.enc.stop)
+		}
+	}
+	return s.DB.Close()
+}
 
 // SchemaVersion returns the current schema version.
 func (s *Store) SchemaVersion() int {
@@ -119,16 +136,112 @@ func (s *Store) Backup(label string) (string, error) {
 		name += "-" + sanitizeName(label)
 	}
 	p := filepath.Join(s.BackupsDir(), name+".db")
+	if s.enc != nil {
+		p += ".enc"
+	}
 	if err := s.BackupTo(p); err != nil {
 		return "", err
 	}
 	s.pruneBackups(30)
+	if err := s.SecondaryBackup(p); err != nil {
+		log.Printf("secondary backup: %v", err)
+		s.SetSetting("backup2_last_error", Now()+" "+err.Error())
+	}
 	return p, nil
+}
+
+// SecondaryBackup copies a finished backup to the secondary location (an external
+// drive or a folder synced by Dropbox/OneDrive/Google Drive/Syncthing) when enabled,
+// keeps the newest N there, and optionally mirrors the images folder.
+func (s *Store) SecondaryBackup(backupFile string) error {
+	if s.GetSetting("backup2_enabled") != "1" {
+		return nil
+	}
+	dir := strings.TrimSpace(s.GetSetting("backup2_dir"))
+	if dir == "" {
+		return errors.New("no secondary backup folder set")
+	}
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		return fmt.Errorf("secondary backup folder %s is not available (drive unplugged?)", dir)
+	}
+	dst := filepath.Join(dir, "GoTracker-backups", filepath.Base(backupFile))
+	os.MkdirAll(filepath.Dir(dst), 0o755)
+	if err := copyFileAtomic(backupFile, dst); err != nil {
+		return err
+	}
+	keep, _ := strconv.Atoi(s.GetSetting("backup2_keep"))
+	if keep <= 0 {
+		keep = 10
+	}
+	ents, _ := os.ReadDir(filepath.Dir(dst))
+	var names []string
+	for _, e := range ents {
+		if strings.HasSuffix(e.Name(), ".db") {
+			names = append(names, e.Name())
+		}
+	}
+	sort.Sort(sort.Reverse(sort.StringSlice(names)))
+	for i := keep; i < len(names); i++ {
+		os.Remove(filepath.Join(filepath.Dir(dst), names[i]))
+	}
+	if s.GetSetting("backup2_images") == "1" {
+		mirrorDir(s.ImagesDir(), filepath.Join(dir, "GoTracker-backups", "images"))
+	}
+	s.SetSetting("backup2_last", Now()+" → "+dst)
+	s.SetSetting("backup2_last_error", "")
+	return nil
+}
+
+func copyFileAtomic(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	tmp := dst + ".partial"
+	out, err := os.Create(tmp)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		os.Remove(tmp)
+		return err
+	}
+	if err := out.Close(); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return os.Rename(tmp, dst)
+}
+
+// mirrorDir copies files from src that are missing (or a different size) in dst.
+func mirrorDir(src, dst string) {
+	filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		rel, _ := filepath.Rel(src, p)
+		target := filepath.Join(dst, rel)
+		si, _ := d.Info()
+		if ti, err := os.Stat(target); err == nil && si != nil && ti.Size() == si.Size() {
+			return nil
+		}
+		os.MkdirAll(filepath.Dir(target), 0o755)
+		copyFileAtomic(p, target)
+		return nil
+	})
 }
 
 // BackupTo writes a consistent copy of the database to path (VACUUM INTO).
 func (s *Store) BackupTo(path string) error {
 	_ = os.Remove(path)
+	if s.enc != nil {
+		// encrypted database: the copy is encrypted with the same key
+		s.enc.mu.Lock()
+		defer s.enc.mu.Unlock()
+		return s.writeEncrypted(path)
+	}
 	_, err := s.DB.Exec(`VACUUM INTO ?`, path)
 	return err
 }
@@ -157,7 +270,7 @@ func (s *Store) ListBackups() []BackupFile {
 	ents, _ := os.ReadDir(s.BackupsDir())
 	var out []BackupFile
 	for _, e := range ents {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".db") {
+		if e.IsDir() || !(strings.HasSuffix(e.Name(), ".db") || strings.HasSuffix(e.Name(), ".db.enc")) {
 			continue
 		}
 		fi, err := e.Info()
@@ -179,7 +292,7 @@ func (s *Store) pruneBackups(keep int) {
 
 // BackupPath resolves a backup name safely.
 func (s *Store) BackupPath(name string) (string, error) {
-	if name != filepath.Base(name) || !strings.HasSuffix(name, ".db") {
+	if name != filepath.Base(name) || !(strings.HasSuffix(name, ".db") || strings.HasSuffix(name, ".db.enc")) {
 		return "", errors.New("invalid backup name")
 	}
 	p := filepath.Join(s.BackupsDir(), name)
@@ -195,6 +308,22 @@ func (s *Store) pendingRestorePath() string { return filepath.Join(s.DataDir, "r
 // The current database is backed up first. Data is copied table by table so the
 // running server keeps working without a restart.
 func (s *Store) RestoreFrom(candidate string) error {
+	// An encrypted backup is decrypted to a temporary file for the restore.
+	if head, err := readHead(candidate, len(dbMagic)); err == nil && string(head) == string(dbMagic) {
+		if s.enc == nil {
+			return errors.New("this backup is encrypted: turn on database encryption with the same passphrase first, or decrypt it with tools/decrypt_db.py")
+		}
+		plain, err := DecryptDBFile(candidate, s.enc.pass)
+		if err != nil {
+			return fmt.Errorf("could not decrypt the backup with the current passphrase: %w", err)
+		}
+		tmp := filepath.Join(s.DataDir, "restore-tmp.db")
+		if err := os.WriteFile(tmp, plain, 0o600); err != nil {
+			return err
+		}
+		defer wipeFile(tmp)
+		candidate = tmp
+	}
 	// Validate and migrate the candidate in its own connection first.
 	cdb, err := sql.Open("sqlite", dsn(candidate))
 	if err != nil {
@@ -480,31 +609,6 @@ func (s *Store) Repair() CheckResult {
 	return r
 }
 
-// CleanImages deletes downloaded images not referenced by any media.
-func (s *Store) CleanImages() int {
-	used := map[string]bool{}
-	rows, err := s.DB.Query(`SELECT cover_local, backdrop_local FROM media`)
-	if err != nil {
-		return 0
-	}
-	for rows.Next() {
-		var a, b string
-		rows.Scan(&a, &b)
-		used[a], used[b] = true, true
-	}
-	rows.Close()
-	ents, _ := os.ReadDir(s.ImagesDir())
-	n := 0
-	for _, e := range ents {
-		if !used[e.Name()] {
-			if os.Remove(filepath.Join(s.ImagesDir(), e.Name())) == nil {
-				n++
-			}
-		}
-	}
-	return n
-}
-
 // ---------- global settings ----------
 
 // GetSetting returns a global (admin) setting.
@@ -518,4 +622,15 @@ func (s *Store) GetSetting(key string) string {
 func (s *Store) SetSetting(key, value string) error {
 	_, err := s.DB.Exec(`INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, key, value)
 	return err
+}
+
+func readHead(p string, n int) ([]byte, error) {
+	f, err := os.Open(p)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b := make([]byte, n)
+	_, err = io.ReadFull(f, b)
+	return b, err
 }

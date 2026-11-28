@@ -22,6 +22,11 @@ func (Steam) Types() []core.MediaType { return []core.MediaType{core.Game, core.
 func (Steam) KeySetting() string      { return "" }
 func (Steam) KeyRequired() bool       { return false }
 
+// Notice explains the terms situation in Admin → Providers.
+func (Steam) Notice() string {
+	return "Search and details use the Steam store's public JSON endpoints. Valve doesn't document them but tolerates light use; Playnite, Lutris and many other game trackers use the same endpoints. Library sync uses the official Steam Web API."
+}
+
 func steamCover(id string) string {
 	return "https://cdn.cloudflare.steamstatic.com/steam/apps/" + id + "/library_600x900_2x.jpg"
 }

@@ -20,7 +20,7 @@ func (s *Server) historyPage(w http.ResponseWriter, r *http.Request) {
 		page = 1
 	}
 	f := core.HistoryFilter{UserID: u.ID, Action: q.Get("action"), Source: q.Get("source"), Type: core.MediaType(q.Get("type")), Query: q.Get("q"),
-		Limit: 100, Offset: (page - 1) * 100}
+		Day: q.Get("day"), Limit: 100, Offset: (page - 1) * 100}
 	events, total := s.Store.ListHistory(f)
 	type day struct {
 		Label  string
@@ -38,8 +38,12 @@ func (s *Server) historyPage(w http.ResponseWriter, r *http.Request) {
 		}
 		days[len(days)-1].Events = append(days[len(days)-1].Events, ev)
 	}
+	var dayActs []core.Activity
+	if f.Day != "" {
+		dayActs = s.Store.ActivityOn(u.ID, f.Day)
+	}
 	s.render(w, "history", s.page(r, "History", "history", map[string]any{"Days": days, "Total": total, "F": f, "Page": page,
-		"Pages": (total + 99) / 100}))
+		"Pages": (total + 99) / 100, "DayActs": dayActs}))
 }
 
 func (s *Server) historyClear(w http.ResponseWriter, r *http.Request) {
@@ -145,6 +149,17 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	st.HideStatusChip = r.FormValue("show_status") != "on"
 	st.ShowBackdrops = r.FormValue("backdrops") == "on"
 	st.BlurAdult = r.FormValue("blur_adult") == "on"
+	switch v := r.FormValue("icon_set"); v {
+	case "mono", "colour", "retro", "corporate":
+		st.IconSet = v
+	}
+	st.Banner = r.FormValue("banner") == "on"
+	if v, err := strconv.Atoi(r.FormValue("banner_opacity")); err == nil {
+		st.BannerOpacity = clamp(v, 1, 100)
+	}
+	if v, err := strconv.Atoi(r.FormValue("banner_blur")); err == nil {
+		st.BannerBlur = clamp(v, 0, 40)
+	}
 	s.Store.SaveUserSettings(u.ID, st)
 	redirectMsg(w, r, "/settings#appearance", "Appearance saved", "")
 }

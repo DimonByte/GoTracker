@@ -143,6 +143,7 @@ func listMediaFiles(root string) ([]MediaFile, error) {
 		return nil, err
 	}
 	var out []MediaFile
+	cache := dirCache{}
 	add := func(p string, size int64) {
 		ext := strings.ToLower(filepath.Ext(p))
 		kind, ok := mediaKinds[ext]
@@ -156,12 +157,7 @@ func listMediaFiles(root string) ([]MediaFile, error) {
 		mf := MediaFile{Name: filepath.Base(p), Rel: rel, Path: p, Kind: kind, Size: size}
 		if kind == "video" {
 			mf.Episode = episodeOf(mf.Name)
-			base := strings.TrimSuffix(p, filepath.Ext(p))
-			for _, se := range []string{".vtt", ".srt", ".en.vtt", ".en.srt", ".eng.srt"} {
-				if _, err := os.Stat(base + se); err == nil {
-					mf.Subs = append(mf.Subs, base+se)
-				}
-			}
+			mf.Subs = subsFor(p, cache)
 		}
 		out = append(out, mf)
 	}
@@ -174,7 +170,7 @@ func listMediaFiles(root string) ([]MediaFile, error) {
 				return nil
 			}
 			if d.IsDir() {
-				if strings.Count(p, string(filepath.Separator))-depth0 > 3 || strings.HasPrefix(d.Name(), ".") && p != root {
+				if strings.Count(p, string(filepath.Separator))-depth0 > 3 || strings.HasPrefix(d.Name(), ".") && p != root || subDirNames[strings.ToLower(d.Name())] {
 					return filepath.SkipDir
 				}
 				return nil
@@ -377,6 +373,18 @@ func (s *Server) playerPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if cur.Index+1 < len(files) {
 		data["Next"] = cur.Index + 1
+	}
+	// other versions of the same episode (e.g. 1080p and 720p releases)
+	if cur.Kind == "video" && cur.Episode > 0 {
+		var versions []MediaFile
+		for _, f := range files {
+			if f.Kind == "video" && f.Episode == cur.Episode && filepath.Dir(f.Rel) == filepath.Dir(cur.Rel) || f.Index == cur.Index {
+				versions = append(versions, f)
+			}
+		}
+		if len(versions) > 1 {
+			data["Versions"] = versions
+		}
 	}
 	if cur.Kind == "epub" {
 		if ch, err := epubSpine(cur.Path); err == nil {

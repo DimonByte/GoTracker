@@ -92,19 +92,20 @@ func (s *Store) CreateUser(username, password string, admin bool) (*User, error)
 
 func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 	u := &User{}
-	var sj string
-	if err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.IsAdmin, &sj, &u.CreatedAt); err != nil {
+	var sj, pj string
+	if err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.IsAdmin, &sj, &u.CreatedAt, &pj); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
 	}
 	json.Unmarshal([]byte(sj), &u.Settings)
+	json.Unmarshal([]byte(pj), &u.Profile)
 	u.Settings.Normalize()
 	return u, nil
 }
 
-const userCols = `id,username,password_hash,is_admin,settings,created_at`
+const userCols = `id,username,password_hash,is_admin,settings,created_at,profile`
 
 // GetUser loads a user by id.
 func (s *Store) GetUser(id int64) (*User, error) {

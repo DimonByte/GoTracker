@@ -14,7 +14,7 @@
 
 {{with $d.Local}}
 <section class="section"><div class="section-head"><h2>In your library</h2></div>
-<div class="shelf">{{range .}}{{template "card" (dict "E" . "RS" $p.RS)}}{{end}}</div></section>
+<div class="shelf">{{range .}}{{template "card" (dict "U" $p.User.Settings "E" . "RS" $p.RS)}}{{end}}</div></section>
 {{end}}
 
 {{if $d.Query}}
@@ -49,7 +49,7 @@
         {{else}}
         <form method="post" action="/add" class="add-form">{{template "csrf" $p}}
           <input type="hidden" name="provider" value="{{.Provider}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="type" value="{{.Type}}">
-          <select name="status" aria-label="Status">{{template "statusOptions" (dict "T" .Type "S" "planned")}}</select>
+          <select name="status" aria-label="Status">{{template "statusOptions" (dict "U" $p.User.Settings "T" .Type "S" "planned")}}</select>
           <button class="btn primary small" title="Add">{{icon "plus"}}</button>
         </form>
         {{end}}

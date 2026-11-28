@@ -1,0 +1,741 @@
+package web
+
+import (
+	"context"
+	"fmt"
+	"math/rand"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	apis "gotracker/internal/APIs"
+	"gotracker/internal/core"
+	"gotracker/internal/meta"
+)
+
+// ---------- inventory ----------
+
+func (s *Server) inventorySave(w http.ResponseWriter, r *http.Request) {
+	u, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	it := &core.InventoryItem{ID: int64(formInt(r, "inv_id")), UserID: u.ID, EntryID: e.ID, Format: strings.TrimSpace(r.FormValue("format")),
+		Edition: strings.TrimSpace(r.FormValue("edition")), Location: strings.TrimSpace(r.FormValue("location")), Currency: strings.ToUpper(strings.TrimSpace(r.FormValue("currency"))),
+		PurchasedAt: core.NormDate(r.FormValue("purchased")), Store: strings.TrimSpace(r.FormValue("store")), Condition: r.FormValue("condition"),
+		Quantity: formInt(r, "quantity"), Notes: r.FormValue("notes")}
+	if v := strings.TrimSpace(r.FormValue("price")); v != "" {
+		if f, err := strconv.ParseFloat(strings.Replace(v, ",", ".", 1), 64); err == nil {
+			it.Price = &f
+		}
+	}
+	if it.Currency == "" {
+		it.Currency = u.Settings.Currency
+	}
+	if err := s.Store.SaveInventory(it); err != nil {
+		redirectMsg(w, r, fmt.Sprintf("/entry/%d?tab=owned", e.ID), "", err.Error())
+		return
+	}
+	if f, hdr, err := r.FormFile("photo"); err == nil {
+		defer f.Close()
+		if rel, err := saveUpload(s.Store.ImagesDir(), u.ID, f, hdr.Filename); err == nil {
+			s.Store.AddAttachment(&core.Attachment{UserID: u.ID, EntryID: e.ID, InventoryID: it.ID, File: rel, Kind: "photo", Caption: r.FormValue("caption")})
+		}
+	}
+	s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "update", Field: "inventory", EntryID: e.ID, MediaID: e.MediaID, Title: e.Media.Title, MediaType: e.Media.Type,
+		New: strings.TrimSpace(it.Format + " " + it.Edition), Detail: "copy saved"})
+	redirectMsg(w, r, fmt.Sprintf("/entry/%d?tab=owned", e.ID), "Copy saved", "")
+}
+
+func (s *Server) inventoryDelete(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	s.Store.DeleteInventory(u.ID, pathID(r, "id"))
+	redirect(w, r, r.Referer())
+}
+
+// ---------- uploads (custom cover/background, photos) ----------
+
+func (s *Server) entryUpload(w http.ResponseWriter, r *http.Request) {
+	u, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	back := fmt.Sprintf("/entry/%d", e.ID)
+	f, hdr, err := r.FormFile("file")
+	if err != nil {
+		redirectMsg(w, r, back, "", "Choose an image")
+		return
+	}
+	defer f.Close()
+	rel, err := saveUpload(s.Store.ImagesDir(), u.ID, f, hdr.Filename)
+	if err != nil {
+		redirectMsg(w, r, back, "", err.Error())
+		return
+	}
+	switch r.FormValue("kind") {
+	case "cover":
+		e.CustomCover = rel
+	case "backdrop":
+		e.CustomBackdrop = rel
+	default:
+		s.Store.AddAttachment(&core.Attachment{UserID: u.ID, EntryID: e.ID, InventoryID: int64(formInt(r, "inventory_id")), File: rel, Kind: "photo", Caption: r.FormValue("caption")})
+		redirectMsg(w, r, back+"?tab=owned", "Photo added", "")
+		return
+	}
+	s.Store.SaveEntry(e)
+	redirectMsg(w, r, back, "Image updated (only you see it)", "")
+}
+
+func (s *Server) entryImageClear(w http.ResponseWriter, r *http.Request) {
+	_, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	if r.FormValue("kind") == "backdrop" {
+		e.CustomBackdrop = ""
+	} else {
+		e.CustomCover = ""
+	}
+	s.Store.SaveEntry(e)
+	redirectMsg(w, r, fmt.Sprintf("/entry/%d", e.ID), "Back to the default image", "")
+}
+
+func (s *Server) attachmentDelete(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	s.Store.DeleteAttachment(u.ID, pathID(r, "id"))
+	redirect(w, r, r.Referer())
+}
+
+// ---------- move category & bulk editing ----------
+
+func (s *Server) entryMove(w http.ResponseWriter, r *http.Request) {
+	u, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	to := core.MediaType(r.FormValue("type"))
+	if err := s.Store.MoveEntryType(u.ID, e, to); err != nil {
+		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]string{"ok": "Moved to " + to.Info().Name, "type": string(to)})
+}
+
+func (s *Server) entriesBulk(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	r.ParseForm()
+	var ids []int64
+	for _, v := range strings.Split(r.FormValue("ids"), ",") {
+		if id, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil {
+			ids = append(ids, id)
+		}
+	}
+	var ch core.BulkChange
+	switch r.FormValue("op") {
+	case "status":
+		v := r.FormValue("value")
+		if i := strings.Index(v, ":"); i > 0 {
+			cs := v[i+1:]
+			ch.Status, ch.CustomStatus = core.Status(v[:i]), &cs
+		} else {
+			empty := ""
+			ch.Status, ch.CustomStatus = core.Status(v), &empty
+		}
+		if !validStatus(ch.Status) {
+			writeJSON(w, 400, map[string]string{"error": "invalid status"})
+			return
+		}
+	case "priority":
+		p := formInt(r, "value")
+		ch.Priority = &p
+	case "owned", "favorite":
+		b := r.FormValue("value") == "1"
+		if r.FormValue("op") == "owned" {
+			ch.Owned = &b
+		} else {
+			ch.Favorite = &b
+		}
+	case "move":
+		ch.MoveType = core.MediaType(r.FormValue("value"))
+	case "tag":
+		ch.AddTag = r.FormValue("value")
+	case "list":
+		ch.AddToList = int64(formInt(r, "value"))
+	case "score":
+		f := core.GetRatingSystem(u.Settings.RatingSystem).FromUser(parseFloat(r.FormValue("value")))
+		ch.Score = &f
+	case "delete":
+		ch.Delete = true
+	default:
+		writeJSON(w, 400, map[string]string{"error": "unknown action"})
+		return
+	}
+	n, err := s.Store.BulkApply(u.ID, ids, ch)
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": fmt.Sprintf("Updated %d entr%s", n, map[bool]string{true: "y", false: "ies"}[n == 1])})
+}
+
+// ---------- episode ratings ----------
+
+func (s *Server) episodeRate(w http.ResponseWriter, r *http.Request) {
+	u, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	rs := core.GetRatingSystem(u.Settings.RatingSystem)
+	var sc *float64
+	if v := strings.TrimSpace(r.FormValue("score")); v != "" && v != "0" {
+		f := rs.FromUser(parseFloat(v))
+		sc = &f
+	}
+	if err := s.Store.SetEpisodeRating(u.ID, e.ID, formInt(r, "episode"), sc, r.FormValue("note")); err != nil {
+		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]string{"ok": "saved"})
+}
+
+// ---------- per-field metadata refresh ----------
+
+// fieldValue returns the value a metadata field would get from a provider (used by
+// the ↻ buttons on Edit metadata, so a deleted field can be restored).
+func (s *Server) fieldValue(w http.ResponseWriter, r *http.Request) {
+	_, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
+	defer cancel()
+	var cand *core.Media
+	var err error
+	if prov := r.URL.Query().Get("provider"); prov != "" {
+		if id := e.Media.ExtID(providerIDKey(prov)); id != "" {
+			cand, err = s.Reg.Fetch(ctx, prov, id, e.Media.Type)
+		}
+	}
+	if cand == nil {
+		cand, err = s.Reg.FetchByIDs(ctx, e.Media)
+	}
+	if err != nil || cand == nil {
+		msg := "no linked source"
+		if err != nil {
+			msg = err.Error()
+		}
+		writeJSON(w, 404, map[string]string{"error": msg})
+		return
+	}
+	v := map[string]any{}
+	switch r.URL.Query().Get("field") {
+	case "title":
+		v["value"] = cand.Title
+	case "original_title":
+		v["value"] = cand.OriginalTitle
+	case "alt_titles":
+		v["value"] = strings.Join(cand.AltTitles, ", ")
+	case "description":
+		v["value"] = cand.Description
+	case "release_date":
+		v["value"] = cand.ReleaseDate
+	case "end_date":
+		v["value"] = cand.EndDate
+	case "year":
+		v["value"] = cand.Year
+	case "format":
+		v["value"] = cand.Format
+	case "runtime":
+		v["value"] = cand.Runtime
+	case "total_units":
+		v["value"] = cand.TotalUnits
+	case "total_seasons":
+		v["value"] = cand.TotalSeasons
+	case "seasons":
+		v["value"] = seasonsString(cand.Seasons)
+	case "air_status":
+		v["value"] = cand.AirStatus
+	case "cover_url":
+		v["value"] = cand.CoverURL
+	case "backdrop_url":
+		v["value"] = cand.BackdropURL
+	case "genres":
+		v["value"] = strings.Join(cand.Genres, ", ")
+	case "studios":
+		v["value"] = strings.Join(cand.Studios, ", ")
+	case "platforms":
+		v["value"] = strings.Join(cand.Platforms, ", ")
+	case "creators":
+		var parts []string
+		for _, c := range cand.Creators {
+			x := c.Name
+			if c.Role != "" {
+				x += " (" + c.Role + ")"
+			}
+			parts = append(parts, x)
+		}
+		v["value"] = strings.Join(parts, ", ")
+	case "country":
+		v["value"] = cand.Country
+	case "language":
+		v["value"] = cand.Language
+	case "rating":
+		v["value"] = cand.AvgRating
+	default:
+		writeJSON(w, 400, map[string]string{"error": "unknown field"})
+		return
+	}
+	src := cand.Sources["title"].Provider
+	v["source"] = src
+	writeJSON(w, 200, v)
+}
+
+func seasonsString(ss []core.Season) string {
+	var p []string
+	for _, s := range ss {
+		p = append(p, strconv.Itoa(s.Episodes))
+	}
+	return strings.Join(p, ", ")
+}
+
+func parseSeasons(s string) []core.Season {
+	var out []core.Season
+	n := 0
+	for _, part := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' || r == ' ' }) {
+		if v, err := strconv.Atoi(strings.TrimSpace(part)); err == nil && v > 0 {
+			n++
+			out = append(out, core.Season{Number: n, Episodes: v})
+		}
+	}
+	return out
+}
+
+// ---------- enrich: async provider results ----------
+
+func (s *Server) enrichResults(w http.ResponseWriter, r *http.Request) {
+	u, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	prov := s.Reg.Get(r.URL.Query().Get("provider"))
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if prov == nil || q == "" {
+		http.NotFound(w, r)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	defer cancel()
+	groups := s.Reg.SearchAll(ctx, q, e.Media.Type, u.Settings.ShowAdult || e.Media.IsAdult, prov.Key())
+	g := searchGroup{Provider: prov}
+	if len(groups) > 0 {
+		g.Results, g.Err = groups[0].Results, groups[0].Err
+	}
+	p := s.page(r, "", string(e.Media.Type), map[string]any{"G": g, "E": e, "Field": r.URL.Query().Get("field")})
+	p.Type = e.Media.Type
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	s.pages["enrich"].ExecuteTemplate(w, "enrichgroup", p)
+}
+
+// ---------- metadata manager ----------
+
+func (s *Server) metadataManager(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	t := core.MediaType(r.URL.Query().Get("type"))
+	if !t.Valid() {
+		t = ""
+	}
+	issues := s.Store.FindIssues(u.ID, t)
+	kind := r.URL.Query().Get("issue")
+	counts := map[string]int{}
+	var shown []core.Issue
+	for _, is := range issues {
+		counts[is.Kind]++
+		if kind == "" || is.Kind == kind {
+			shown = append(shown, is)
+		}
+	}
+	type kc struct {
+		Kind, Label string
+		N           int
+	}
+	var kinds []kc
+	for k, n := range counts {
+		kinds = append(kinds, kc{k, core.IssueLabels[k], n})
+	}
+	sort.Slice(kinds, func(i, j int) bool { return kinds[i].N > kinds[j].N })
+	// group issues per entry for display
+	type row struct {
+		E      *core.Entry
+		Issues []core.Issue
+	}
+	var rows []row
+	idx := map[int64]int{}
+	for _, is := range shown {
+		if i, ok := idx[is.Entry.ID]; ok {
+			rows[i].Issues = append(rows[i].Issues, is)
+		} else {
+			idx[is.Entry.ID] = len(rows)
+			rows = append(rows, row{is.Entry, []core.Issue{is}})
+		}
+	}
+	if len(rows) > 400 {
+		rows = rows[:400]
+	}
+	var jobs []core.JobSnapshot
+	for _, j := range s.Jobs.List(u.ID) {
+		if strings.HasPrefix(j.Name, "Metadata scan") {
+			jobs = append(jobs, j)
+		}
+	}
+	entries, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Sort: "title"})
+	byType := map[core.MediaType]int{}
+	for _, e := range entries {
+		if len(e.Media.MissingFields()) > 0 {
+			byType[e.Media.Type]++
+		}
+	}
+	p := s.page(r, "Metadata manager", "scanner", map[string]any{"Rows": rows, "Kinds": kinds, "Kind": kind, "Filter": t, "Total": len(issues),
+		"Entries": len(entries), "Jobs": jobs, "ByType": byType, "Tab": r.URL.Query().Get("tab")})
+	p.Type = t
+	s.render(w, "scanner", p)
+}
+
+// ---------- local files page ----------
+
+func (s *Server) localPage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	f := core.EntryFilter{UserID: u.ID, HasLocal: true, Sort: "title", NoAdult: !u.Settings.ShowAdult}
+	if t := core.MediaType(r.URL.Query().Get("type")); t.Valid() {
+		f.Type = t
+	}
+	entries, _, _ := s.Store.ListEntries(f)
+	type row struct {
+		E      *core.Entry
+		OK     bool
+		Files  int
+		Kind   string
+		Launch string
+	}
+	var rows []row
+	for _, e := range entries {
+		rw := row{E: e}
+		if s.pathAllowed(u, e.LocalPath) {
+			if files, err := listMediaFiles(e.LocalPath); err == nil {
+				rw.OK, rw.Files = true, len(files)
+				if len(files) > 0 {
+					rw.Kind = files[0].Kind
+				}
+			}
+		}
+		if id := e.Media.ExtID("playnite"); id != "" {
+			rw.Launch = "playnite://playnite/start/" + id
+		} else if id := e.Media.ExtID("steam"); id != "" && e.Media.Type == core.Game {
+			rw.Launch = "steam://rungameid/" + id
+		}
+		rows = append(rows, rw)
+	}
+	s.render(w, "local", s.page(r, "Local files", "local", map[string]any{"Rows": rows, "Roots": s.mediaRoots(), "Admin": u.IsAdmin}))
+}
+
+// ---------- profile ----------
+
+func (s *Server) profilePage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := s.Store.ComputeStats(u.ID, "")
+	favs, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Favorite: true, Limit: 12, Sort: "score", Desc: true, NoAdult: !u.Settings.ShowAdult})
+	s.render(w, "profile", s.page(r, u.DisplayName(), "profile", map[string]any{"P": u.Profile, "S": st, "Favs": favs,
+		"Weeks": s.Store.HeatmapYear(u.ID, "", time.Now().Year(), u.Settings.WeekStart)}))
+}
+
+func (s *Server) profileSave(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	p := u.Profile
+	p.DisplayName = strings.TrimSpace(r.FormValue("display_name"))
+	p.Bio = strings.TrimSpace(r.FormValue("bio"))
+	p.Location = strings.TrimSpace(r.FormValue("location"))
+	if v := strings.TrimSpace(r.FormValue("website")); v == "" || strings.HasPrefix(v, "http://") || strings.HasPrefix(v, "https://") {
+		p.Website = v
+	}
+	if f, hdr, err := r.FormFile("avatar"); err == nil {
+		defer f.Close()
+		if rel, err := saveUpload(s.Store.ImagesDir(), u.ID, f, hdr.Filename); err == nil {
+			p.Avatar = rel
+		} else {
+			redirectMsg(w, r, "/profile", "", err.Error())
+			return
+		}
+	}
+	if r.FormValue("remove_avatar") == "on" {
+		p.Avatar = ""
+	}
+	s.Store.SaveProfile(u.ID, p)
+	redirectMsg(w, r, "/profile", "Profile saved", "")
+}
+
+// ---------- AniList OAuth (authorization code flow) ----------
+
+func (s *Server) anilistRedirect(r *http.Request) string {
+	if v := strings.TrimSpace(s.Store.GetSetting("anilist_redirect_url")); v != "" {
+		return v
+	}
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host + "/oauth/anilist/callback"
+}
+
+func (s *Server) anilistStart(w http.ResponseWriter, r *http.Request) {
+	id := s.Store.GetSetting("anilist_client_id")
+	if id == "" || s.Store.GetSetting("anilist_client_secret") == "" {
+		redirectMsg(w, r, "/import#sync", "", "An admin needs to add the AniList API client (ID + secret) in Admin → Providers first.")
+		return
+	}
+	state := core.RandomToken(18)
+	http.SetCookie(w, &http.Cookie{Name: "gt_oauth_state", Value: state, Path: "/oauth/", MaxAge: 600, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	q := url.Values{"client_id": {id}, "redirect_uri": {s.anilistRedirect(r)}, "response_type": {"code"}, "state": {state}}
+	http.Redirect(w, r, "https://anilist.co/api/v2/oauth/authorize?"+q.Encode(), http.StatusSeeOther)
+}
+
+func (s *Server) anilistCallback(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	c, err := r.Cookie("gt_oauth_state")
+	if err != nil || c.Value == "" || c.Value != r.URL.Query().Get("state") {
+		redirectMsg(w, r, "/import#sync", "", "AniList login expired or was tampered with — try again.")
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: "gt_oauth_state", Value: "", Path: "/oauth/", MaxAge: -1})
+	if e := r.URL.Query().Get("error"); e != "" {
+		redirectMsg(w, r, "/import#sync", "", "AniList: "+e)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	tok, name, err := apis.AniListExchangeCode(ctx, s.Store.GetSetting("anilist_client_id"), s.Store.GetSetting("anilist_client_secret"), s.anilistRedirect(r), r.URL.Query().Get("code"))
+	if err != nil {
+		redirectMsg(w, r, "/import#sync", "", err.Error())
+		return
+	}
+	acc := &core.SyncAccount{UserID: u.ID, Provider: "anilist", Username: name, Token: tok, Push: true}
+	if old, err := s.Store.GetSyncAccount(u.ID, "anilist"); err == nil && name == "" {
+		acc.Username = old.Username
+	}
+	s.Store.SaveSyncAccount(acc)
+	s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "settings", Detail: "connected AniList account " + name})
+	redirectMsg(w, r, "/import#sync", "Connected to AniList as "+name+" — two-way sync is on.", "")
+}
+
+// ---------- secondary backup & DB update ----------
+
+func (s *Server) adminBackup2(w http.ResponseWriter, r *http.Request) {
+	dir := strings.Trim(strings.TrimSpace(r.FormValue("backup2_dir")), `"`)
+	on := "0"
+	if r.FormValue("backup2_enabled") == "on" {
+		on = "1"
+		if dir == "" {
+			redirectMsg(w, r, "/admin#database", "", "Choose a folder for the secondary backup")
+			return
+		}
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			redirectMsg(w, r, "/admin#database", "", "Cannot use that folder: "+err.Error())
+			return
+		}
+		if abs, _ := filepath.Abs(dir); strings.HasPrefix(strings.ToLower(abs), strings.ToLower(s.Store.DataDir)) {
+			redirectMsg(w, r, "/admin#database", "", "The secondary backup must be outside the data folder (another drive or a cloud-synced folder)")
+			return
+		}
+	}
+	s.Store.SetSetting("backup2_enabled", on)
+	s.Store.SetSetting("backup2_dir", dir)
+	s.Store.SetSetting("backup2_keep", strconv.Itoa(max(1, formInt(r, "backup2_keep"))))
+	img := "0"
+	if r.FormValue("backup2_images") == "on" {
+		img = "1"
+	}
+	s.Store.SetSetting("backup2_images", img)
+	if r.FormValue("now") == "1" && on == "1" {
+		if _, err := s.Store.Backup("manual"); err != nil {
+			redirectMsg(w, r, "/admin#database", "", err.Error())
+			return
+		}
+		if e := s.Store.GetSetting("backup2_last_error"); e != "" {
+			redirectMsg(w, r, "/admin#database", "", "Primary backup written, secondary failed: "+e)
+			return
+		}
+		redirectMsg(w, r, "/admin#database", "Backed up to both locations", "")
+		return
+	}
+	redirectMsg(w, r, "/admin#database", "Secondary backup settings saved", "")
+}
+
+func (s *Server) dbMigrate(w http.ResponseWriter, r *http.Request) {
+	if err := s.Store.Migrate(); err != nil {
+		redirectMsg(w, r, "/admin#database", "", "Update failed (your backup is in the list below): "+err.Error())
+		return
+	}
+	redirectMsg(w, r, "/admin#database", fmt.Sprintf("Database is on schema v%d (latest)", s.Store.SchemaVersion()), "")
+}
+
+// ---------- library banner ----------
+
+// bannerFor picks a random background from the user's library for a type.
+func (s *Server) bannerFor(u *core.User, t core.MediaType) string {
+	if !u.Settings.Banner {
+		return ""
+	}
+	allowAdult := u.Settings.ShowAdult && !u.Settings.BlurAdult
+	q := `SELECT CASE WHEN e.custom_backdrop<>'' THEN '/img/'||e.custom_backdrop WHEN m.backdrop_local<>'' THEN '/img/'||m.backdrop_local ELSE m.backdrop_url END
+		FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND (m.backdrop_local<>'' OR m.backdrop_url<>'' OR e.custom_backdrop<>'')`
+	args := []any{u.ID}
+	if t != "" {
+		q += ` AND m.type=?`
+		args = append(args, t)
+	}
+	if !allowAdult {
+		q += ` AND m.is_adult=0 AND m.age_min<18`
+	}
+	rows, err := s.Store.DB.Query(q+` LIMIT 200`, args...)
+	if err != nil {
+		return ""
+	}
+	defer rows.Close()
+	var list []string
+	for rows.Next() {
+		var v string
+		rows.Scan(&v)
+		list = append(list, v)
+	}
+	if len(list) == 0 {
+		return ""
+	}
+	return list[rand.Intn(len(list))]
+}
+
+var _ = meta.Notice
+
+// favPerson stars / un-stars a character or person (POST /people/favorite).
+func (s *Server) favPerson(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	name := strings.TrimSpace(r.FormValue("name"))
+	if name == "" || len(name) > 300 {
+		writeJSON(w, 400, map[string]string{"error": "missing name"})
+		return
+	}
+	mid, _ := strconv.ParseInt(r.FormValue("media"), 10, 64)
+	kind := r.FormValue("kind")
+	if kind != "character" {
+		kind = "person"
+	}
+	p := core.FavPerson{UserID: u.ID, Name: name, Native: r.FormValue("native"), Role: r.FormValue("role"), Kind: kind,
+		Image: r.FormValue("image"), URL: r.FormValue("url"), MediaID: mid}
+	if kind == "character" && mid == 0 {
+		writeJSON(w, 400, map[string]string{"error": "characters need a title"})
+		return
+	}
+	if p.URL != "" && !strings.HasPrefix(p.URL, "https://") && !strings.HasPrefix(p.URL, "http://") {
+		p.URL = ""
+	}
+	on, err := s.Store.ToggleFavPerson(p)
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": err.Error()})
+		return
+	}
+	msg := "Removed from favourites"
+	if on {
+		msg = name + " added to favourites"
+	}
+	writeJSON(w, 200, map[string]any{"on": on, "ok": msg})
+}
+
+// ---------- whole-database encryption (Admin → Database) ----------
+
+var (
+	pendingPassMu sync.Mutex
+	pendingPass   string
+)
+
+// PendingPassphrase is the passphrase of a database that was just encrypted, so the
+// automatic restart can unlock it without asking (it never touches the disk).
+func PendingPassphrase() string {
+	pendingPassMu.Lock()
+	defer pendingPassMu.Unlock()
+	p := pendingPass
+	pendingPass = ""
+	return p
+}
+
+func (s *Server) dbEncrypt(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	p1, p2 := r.FormValue("passphrase"), r.FormValue("passphrase2")
+	switch {
+	case s.Store.Encrypted():
+		redirectMsg(w, r, "/admin#encryption", "", "The database is already encrypted.")
+		return
+	case p1 != p2:
+		redirectMsg(w, r, "/admin#encryption", "", "The two passphrases don't match.")
+		return
+	case r.FormValue("understand") != "on":
+		redirectMsg(w, r, "/admin#encryption", "", "Tick the box to confirm you understand that a lost passphrase cannot be recovered.")
+		return
+	case s.Restart == nil:
+		redirectMsg(w, r, "/admin#encryption", "", "This build can't restart itself; encryption needs a restart.")
+		return
+	}
+	s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "settings", Source: "system", Detail: "turned on whole-database encryption"})
+	if err := s.Store.EncryptDatabase(p1, r.FormValue("delete_old") == "on"); err != nil {
+		redirectMsg(w, r, "/admin#encryption", "", "Encryption failed: "+err.Error())
+		return
+	}
+	pendingPassMu.Lock()
+	pendingPass = p1
+	pendingPassMu.Unlock()
+	s.restartPage(w, r, "The database is now encrypted. GoTracker restarts and unlocks it this once; from now on it asks for the passphrase every time it starts.")
+}
+
+func (s *Server) dbDecrypt(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	if s.Restart == nil {
+		redirectMsg(w, r, "/admin#encryption", "", "This build can't restart itself.")
+		return
+	}
+	s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "settings", Source: "system", Detail: "turned off whole-database encryption"})
+	if err := s.Store.DecryptDatabase(r.FormValue("passphrase")); err != nil {
+		redirectMsg(w, r, "/admin#encryption", "", err.Error())
+		return
+	}
+	s.restartPage(w, r, "The database is no longer encrypted. GoTracker restarts now.")
+}
+
+func (s *Server) dbPassphrase(w http.ResponseWriter, r *http.Request) {
+	if r.FormValue("new") != r.FormValue("new2") {
+		redirectMsg(w, r, "/admin#encryption", "", "The two new passphrases don't match.")
+		return
+	}
+	if err := s.Store.ChangeDatabasePassphrase(r.FormValue("old"), r.FormValue("new")); err != nil {
+		redirectMsg(w, r, "/admin#encryption", "", err.Error())
+		return
+	}
+	s.Store.LogHistory(core.HistoryEvent{UserID: s.currentUser(r).ID, Action: "settings", Source: "system", Detail: "changed the database passphrase"})
+	redirectMsg(w, r, "/admin#encryption", "Database passphrase changed. Encrypted backups were re-encrypted with it.", "")
+}
+
+func encSaved(st *core.Store) string {
+	t, _ := st.EncryptionStatus()
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339)
+}
+
+func encErr(st *core.Store) string {
+	if _, err := st.EncryptionStatus(); err != nil {
+		return err.Error()
+	}
+	return ""
+}

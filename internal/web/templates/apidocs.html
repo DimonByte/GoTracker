@@ -8,7 +8,7 @@ GET    /api/v1/entries/{id}
 POST   /api/v1/entries        add (by provider id, external ids, or manually)
 PATCH  /api/v1/entries/{id}   update any field
 DELETE /api/v1/entries/{id}</pre>
-<p>Add from a metadata provider (anilist, jikan, kitsu, mangadex, tvmaze, cinemeta, imdb, tmdb, openlibrary, googlebooks, comicvine, steam, vndb, modrinth, bgg, itunes, musicbrainz, podcasts):</p>
+<p>Add from a metadata provider (anilist, jikan, kitsu, mangadex, tvmaze, cinemeta, tmdb, tvdb, openlibrary, googlebooks, hardcover, comicvine, metron, audible, steam, igdb, giantbomb, vndb, modrinth, bgg, itunes, musicbrainz, spotify, podcasts, listennotes; "imdb" ids are looked up through Cinemeta):</p>
 <pre class="code">curl -X POST http://{{$h}}/api/v1/entries -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"type":"anime","provider":"anilist","provider_id":"154587","status":"current","progress":3}'</pre>
 <p>Add by external IDs (GoTracker finds the metadata):</p>

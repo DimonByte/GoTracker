@@ -9,11 +9,11 @@ import (
 )
 
 const entryCols = `e.id,e.user_id,e.media_id,e.status,e.score,e.progress,e.repeats,e.owned,e.owned_format,e.favorite,e.private,
-e.start_date,e.end_date,e.playtime_minutes,e.notes,e.tags,e.created_at,e.updated_at,e.local_path`
+e.start_date,e.end_date,e.playtime_minutes,e.notes,e.tags,e.created_at,e.updated_at,e.local_path,e.priority,e.custom_status,e.custom_cover,e.custom_backdrop,e.review`
 
 func entryDest(e *Entry, score *sql.NullFloat64, tags *string) []any {
 	return []any{&e.ID, &e.UserID, &e.MediaID, &e.Status, score, &e.Progress, &e.Repeats, &e.Owned, &e.OwnedFormat, &e.Favorite, &e.Private,
-		&e.StartDate, &e.EndDate, &e.PlaytimeMin, &e.Notes, tags, &e.CreatedAt, &e.UpdatedAt, &e.LocalPath}
+		&e.StartDate, &e.EndDate, &e.PlaytimeMin, &e.Notes, tags, &e.CreatedAt, &e.UpdatedAt, &e.LocalPath, &e.Priority, &e.CustomStatus, &e.CustomCover, &e.CustomBackdrop, &e.Review}
 }
 
 func scanEntryWithMedia(row interface{ Scan(...any) error }) (*Entry, error) {
@@ -35,6 +35,7 @@ func scanEntryWithMedia(row interface{ Scan(...any) error }) (*Entry, error) {
 		e.Score = &v
 	}
 	e.Notes = decField(e.UserID, e.Notes)
+	e.Review = decField(e.UserID, e.Review)
 	unjs(decField(e.UserID, tags), &e.Tags)
 	return e, nil
 }
@@ -76,6 +77,25 @@ type EntryFilter struct {
 	Offset   int
 	NoAdult  bool
 	Unrated  bool
+	// advanced filters (zero values = not set; *Set flags mark ranges in use)
+	Tag          string
+	CustomStatus string
+	Notes        string
+	AgeMax       int // only titles rated for this age or younger (-1 = off)
+	AgeMin       int // only titles with at least this minimum age (-1 = off)
+	ScoreMin     float64
+	ScoreMax     float64 // 0-100 scale, 0 = off
+	AvgMin       float64
+	AvgMax       float64
+	ProgMin      int
+	ProgMax      int
+	YearFrom     int
+	YearTo       int
+	Priority     int // -1 = any
+	HasLocal     bool
+	Provider     string // linked to this external source
+	NoProvider   string // NOT linked to this external source
+	Missing      string // missing metadata field
 }
 
 // ListEntries returns matching entries with media (no external ids).
@@ -127,6 +147,88 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 		where = append(where, "m.year=?")
 		args = append(args, f.Year)
 	}
+	if t := strings.TrimSpace(f.Tag); t != "" {
+		where = append(where, "(e.tags LIKE ? OR m.tags LIKE ? OR m.genres LIKE ?)")
+		l := `%"` + strings.ReplaceAll(t, `"`, ``) + `%`
+		args = append(args, l, l, l)
+	}
+	if f.CustomStatus != "" {
+		where = append(where, "e.custom_status=?")
+		args = append(args, f.CustomStatus)
+	}
+	if n := strings.TrimSpace(f.Notes); n != "" {
+		where = append(where, "e.notes LIKE ?")
+		args = append(args, "%"+n+"%")
+	}
+	if f.AgeMax > 0 {
+		where = append(where, "m.age_min BETWEEN 0 AND ?")
+		args = append(args, f.AgeMax)
+	}
+	if f.AgeMin > 0 {
+		where = append(where, "m.age_min>=?")
+		args = append(args, f.AgeMin)
+	}
+	if f.ScoreMin > 0 {
+		where = append(where, "e.score>=?")
+		args = append(args, f.ScoreMin)
+	}
+	if f.ScoreMax > 0 {
+		where = append(where, "e.score<=?")
+		args = append(args, f.ScoreMax)
+	}
+	if f.AvgMin > 0 {
+		where = append(where, "m.avg_rating>=?")
+		args = append(args, f.AvgMin)
+	}
+	if f.AvgMax > 0 {
+		where = append(where, "m.avg_rating<=? AND m.avg_rating>0")
+		args = append(args, f.AvgMax)
+	}
+	if f.ProgMin > 0 {
+		where = append(where, "e.progress>=?")
+		args = append(args, f.ProgMin)
+	}
+	if f.ProgMax > 0 {
+		where = append(where, "e.progress<=?")
+		args = append(args, f.ProgMax)
+	}
+	if f.YearFrom > 0 {
+		where = append(where, "m.year>=?")
+		args = append(args, f.YearFrom)
+	}
+	if f.YearTo > 0 {
+		where = append(where, "m.year<=? AND m.year>0")
+		args = append(args, f.YearTo)
+	}
+	if f.Priority > 0 {
+		where = append(where, "e.priority=?")
+		args = append(args, f.Priority)
+	}
+	if f.HasLocal {
+		where = append(where, "e.local_path<>''")
+	}
+	if f.Provider != "" {
+		where = append(where, "EXISTS (SELECT 1 FROM media_ids i WHERE i.media_id=m.id AND i.provider=?)")
+		args = append(args, f.Provider)
+	}
+	if f.NoProvider != "" {
+		where = append(where, "NOT EXISTS (SELECT 1 FROM media_ids i WHERE i.media_id=m.id AND i.provider=?)")
+		args = append(args, f.NoProvider)
+	}
+	switch f.Missing {
+	case "cover":
+		where = append(where, "m.cover_url='' AND m.cover_local='' AND e.custom_cover=''")
+	case "backdrop":
+		where = append(where, "m.backdrop_url='' AND m.backdrop_local='' AND e.custom_backdrop=''")
+	case "description":
+		where = append(where, "trim(m.description)=''")
+	case "rating":
+		where = append(where, "m.avg_rating=0")
+	case "age":
+		where = append(where, "m.age_rating=''")
+	case "total":
+		where = append(where, "m.total_units=0")
+	}
 	w := strings.Join(where, " AND ")
 	var total int
 	if err := s.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE `+w, args...).Scan(&total); err != nil {
@@ -146,6 +248,8 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 		"runtime":  "(m.runtime * max(m.total_units,1))",
 		"playtime": "e.playtime_minutes",
 		"age":      "m.age_min",
+		"priority": "e.priority",
+		"type":     "m.type",
 	}[f.Sort]
 	if order == "" {
 		order = "e.updated_at"
@@ -235,24 +339,25 @@ func (s *Store) SaveEntry(e *Entry) error {
 		score = *e.Score
 	}
 	notes := encField(e.UserID, e.Notes)
+	review := encField(e.UserID, e.Review)
 	tagsJ := js(e.Tags)
 	if tagsJ != "[]" {
 		tagsJ = encField(e.UserID, tagsJ)
 	}
 	if e.ID == 0 {
 		e.CreatedAt = now
-		res, err := s.DB.Exec(`INSERT INTO entries(user_id,media_id,status,score,progress,repeats,owned,owned_format,favorite,private,start_date,end_date,playtime_minutes,notes,tags,created_at,updated_at,local_path)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			e.UserID, e.MediaID, e.Status, score, e.Progress, e.Repeats, e.Owned, e.OwnedFormat, e.Favorite, e.Private, e.StartDate, e.EndDate, e.PlaytimeMin, notes, tagsJ, now, now, e.LocalPath)
+		res, err := s.DB.Exec(`INSERT INTO entries(user_id,media_id,status,score,progress,repeats,owned,owned_format,favorite,private,start_date,end_date,playtime_minutes,notes,tags,created_at,updated_at,local_path,priority,custom_status,custom_cover,custom_backdrop,review)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			e.UserID, e.MediaID, e.Status, score, e.Progress, e.Repeats, e.Owned, e.OwnedFormat, e.Favorite, e.Private, e.StartDate, e.EndDate, e.PlaytimeMin, notes, tagsJ, now, now, e.LocalPath, e.Priority, e.CustomStatus, e.CustomCover, e.CustomBackdrop, review)
 		if err != nil {
 			return err
 		}
 		e.ID, _ = res.LastInsertId()
 		return nil
 	}
-	_, err := s.DB.Exec(`UPDATE entries SET status=?,score=?,progress=?,repeats=?,owned=?,owned_format=?,favorite=?,private=?,start_date=?,end_date=?,playtime_minutes=?,notes=?,tags=?,updated_at=?,local_path=?
+	_, err := s.DB.Exec(`UPDATE entries SET status=?,score=?,progress=?,repeats=?,owned=?,owned_format=?,favorite=?,private=?,start_date=?,end_date=?,playtime_minutes=?,notes=?,tags=?,updated_at=?,local_path=?,priority=?,custom_status=?,custom_cover=?,custom_backdrop=?,review=?
 		WHERE id=? AND user_id=?`,
-		e.Status, score, e.Progress, e.Repeats, e.Owned, e.OwnedFormat, e.Favorite, e.Private, e.StartDate, e.EndDate, e.PlaytimeMin, notes, tagsJ, now, e.LocalPath, e.ID, e.UserID)
+		e.Status, score, e.Progress, e.Repeats, e.Owned, e.OwnedFormat, e.Favorite, e.Private, e.StartDate, e.EndDate, e.PlaytimeMin, notes, tagsJ, now, e.LocalPath, e.Priority, e.CustomStatus, e.CustomCover, e.CustomBackdrop, review, e.ID, e.UserID)
 	return err
 }
 
@@ -461,6 +566,18 @@ func (s *Store) ListActivity(userID, entryID int64, limit int) []Activity {
 	return out
 }
 
+// ActivityOn returns all activity of a user on one day.
+func (s *Store) ActivityOn(userID int64, day string) []Activity {
+	all := s.ListActivity(userID, 0, 2000)
+	var out []Activity
+	for _, a := range all {
+		if a.Day == day {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
 // DeleteActivity removes one activity row of the user.
 func (s *Store) DeleteActivity(userID, id int64) {
 	s.DB.Exec(`DELETE FROM activity WHERE id=? AND user_id=?`, id, userID)
@@ -650,9 +767,28 @@ func (s *Store) UpcomingEntries(userID int64, limit int) []*Entry {
 	return out
 }
 
+// MeanScore returns the average score (0-100) of the user's scored entries of a type
+// ("" = every type) and how many are scored.
+func (s *Store) MeanScore(userID int64, t MediaType) (float64, int) {
+	q, args := `SELECT coalesce(avg(e.score),0), count(e.score) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND e.score > 0`, []any{userID}
+	if t != "" {
+		q += ` AND m.type=?`
+		args = append(args, t)
+	}
+	var avg float64
+	var n int
+	s.DB.QueryRow(q, args...).Scan(&avg, &n)
+	return avg, n
+}
+
 // Genres returns the genres used in a user's library for a type (for filters).
 func (s *Store) Genres(userID int64, t MediaType) []string {
-	rows, err := s.DB.Query(`SELECT m.genres FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.type=?`, userID, t)
+	q, args := `SELECT m.genres FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=?`, []any{userID}
+	if t != "" {
+		q += ` AND m.type=?`
+		args = append(args, t)
+	}
+	rows, err := s.DB.Query(q, args...)
 	if err != nil {
 		return nil
 	}

@@ -197,6 +197,23 @@ var RatingSystems = []RatingSystem{
 	{"point3", "3 point smiley", 3, 1, false},
 }
 
+// GuideKeys lists the scores a rating guide describes, best first:
+// 10..1 for 10-point systems, 5..0.5 for half stars, 100..10 for 100-point, etc.
+func (r RatingSystem) GuideKeys() []string {
+	step := r.Step
+	switch {
+	case r.Max >= 100:
+		step = 10
+	case step < 1 && !r.Stars:
+		step = 1
+	}
+	var out []string
+	for v := r.Max; v >= step-1e-9; v -= step {
+		out = append(out, strconv.FormatFloat(v, 'f', -1, 64))
+	}
+	return out
+}
+
 // GetRatingSystem returns the system by key, defaulting to 10 point decimal.
 func GetRatingSystem(key string) RatingSystem {
 	for _, r := range RatingSystems {
@@ -283,9 +300,20 @@ func (r RatingSystem) FormatShort(score float64) string {
 
 // ---------- media & entries ----------
 
+// Season is one season of a TV show.
+type Season struct {
+	Number   int    `json:"number"`
+	Episodes int    `json:"episodes"`
+	Title    string `json:"title,omitempty"`
+	AirDate  string `json:"air_date,omitempty"`
+}
+
 // Person is a cast / staff / creator credit.
 type Person struct {
 	Name      string `json:"name"`
+	Native    string `json:"native,omitempty"` // name in the original script
+	First     string `json:"first,omitempty"`
+	Last      string `json:"last,omitempty"`
 	Role      string `json:"role,omitempty"`
 	Character string `json:"character,omitempty"`
 	Image     string `json:"image,omitempty"`
@@ -348,6 +376,7 @@ type Media struct {
 	IsAdult       bool                 `json:"is_adult,omitempty"`
 	AgeRating     string               `json:"age_rating,omitempty"`  // short label: "All", "13+", "M", "18+"
 	AgeMin        int                  `json:"age_min"`               // minimum age, -1 = unknown
+	Seasons       []Season             `json:"seasons,omitempty"`     // episode counts per season (TV)
 	NextAirAt     string               `json:"next_air_at,omitempty"` // RFC3339
 	NextEpisode   int                  `json:"next_episode,omitempty"`
 	Sources       map[string]SourceRef `json:"sources,omitempty"` // field -> where it came from
@@ -484,11 +513,17 @@ type Entry struct {
 	EndDate     string   `json:"end_date,omitempty"`
 	PlaytimeMin int      `json:"playtime_minutes,omitempty"`
 	Notes       string   `json:"notes,omitempty"`
+	Review      string   `json:"review,omitempty"` // the reasoning behind the score
 	Tags        []string `json:"tags,omitempty"`
 	LocalPath   string   `json:"local_path,omitempty"` // file or folder on the server with the media
-	CreatedAt   string   `json:"created_at"`
-	UpdatedAt   string   `json:"updated_at"`
-	Media       *Media   `json:"media,omitempty"`
+	Priority    int      `json:"priority"`             // 0 none, 1 low, 2 medium, 3 high
+	// CustomStatus is a user-defined sub-status ("might-continue") inside Status.
+	CustomStatus   string `json:"custom_status,omitempty"`
+	CustomCover    string `json:"custom_cover,omitempty"`    // uploaded image (overrides the shared cover for this user)
+	CustomBackdrop string `json:"custom_backdrop,omitempty"` // uploaded background
+	CreatedAt      string `json:"created_at"`
+	UpdatedAt      string `json:"updated_at"`
+	Media          *Media `json:"media,omitempty"`
 	// Source says who made the change being saved ("web", "api", "sync:anilist", "import", "webhook").
 	// It is written to the history log, not stored on the entry.
 	Source string `json:"-"`
@@ -546,12 +581,24 @@ type User struct {
 	IsAdmin      bool
 	CreatedAt    string
 	Settings     UserSettings
+	Profile      Profile
+}
+
+// DisplayName is the profile name or the username.
+func (u *User) DisplayName() string {
+	if u.Profile.DisplayName != "" {
+		return u.Profile.DisplayName
+	}
+	return u.Username
 }
 
 // HomeSection is one configurable block on the home page.
 type HomeSection struct {
-	Key     string `json:"key"`
-	Enabled bool   `json:"enabled"`
+	Key     string    `json:"key"`
+	Enabled bool      `json:"enabled"`
+	Type    MediaType `json:"type,omitempty"`  // only this media type ("" = all)
+	Limit   int       `json:"limit,omitempty"` // items shown
+	Title   string    `json:"title,omitempty"` // custom heading
 }
 
 // HomeSectionNames maps keys to display names.
@@ -574,34 +621,47 @@ func DefaultHomeSections() []HomeSection {
 	keys := []string{"continue", "upcoming", "heatmap", "summary", "recent", "planned", "favorites", "owned", "added", "activity", "typecounts"}
 	out := make([]HomeSection, len(keys))
 	for i, k := range keys {
-		out[i] = HomeSection{k, k != "added" && k != "typecounts"}
+		out[i] = HomeSection{Key: k, Enabled: k != "added" && k != "typecounts"}
 	}
 	return out
 }
 
 // UserSettings are per-user preferences stored as JSON.
 type UserSettings struct {
-	RatingSystem   string        `json:"rating_system"`
-	ShowAdult      bool          `json:"show_adult"`
-	BlurAdult      bool          `json:"blur_adult"`
-	TitleLanguage  string        `json:"title_language"` // english | romaji | native
-	DefaultView    string        `json:"default_view"`   // grid | list
-	CardSize       string        `json:"card_size"`      // s | m | l
-	Accent         string        `json:"accent"`
-	HiddenTypes    []string      `json:"hidden_types"`
-	Home           []HomeSection `json:"home"`
-	AutoSyncHours  int           `json:"auto_sync_hours"`
-	WeekStart      int           `json:"week_start"`  // 0 sunday, 1 monday
-	Theme          string        `json:"theme"`       // midnight, oled, slate, light, sepia, frost, forest, rose, auto
-	FontSize       string        `json:"font_size"`   // s, m, l
-	Corners        string        `json:"corners"`     // sharp, rounded, round
-	Compact        bool          `json:"compact"`     // tighter spacing
-	HideAgeBadge   bool          `json:"hide_age"`    // hide age rating on covers
-	HideScoreBadge bool          `json:"hide_score"`  // hide my score on covers
-	HideStatusChip bool          `json:"hide_status"` // hide status on covers
-	ShowBackdrops  bool          `json:"backdrops"`   // blurred backdrop behind library pages
-	PlayerApp      string        `json:"player_app"`  // external video/audio player (e.g. path to vlc)
-	ReaderApp      string        `json:"reader_app"`  // external book reader (e.g. calibre's ebook-viewer)
+	RatingSystem      string            `json:"rating_system"`
+	ShowAdult         bool              `json:"show_adult"`
+	BlurAdult         bool              `json:"blur_adult"`
+	TitleLanguage     string            `json:"title_language"`         // english | romaji | native
+	DefaultView       string            `json:"default_view"`           // grid | list
+	ViewByType        map[string]string `json:"view_by_type,omitempty"` // last view chosen per library
+	ScoreGuide        map[string]string `json:"score_guide,omitempty"`  // what each score means to you, keyed by the score in your rating system
+	CardSize          string            `json:"card_size"`              // s | m | l
+	Accent            string            `json:"accent"`
+	HiddenTypes       []string          `json:"hidden_types"`
+	Home              []HomeSection     `json:"home"`
+	AutoSyncHours     int               `json:"auto_sync_hours"`
+	WeekStart         int               `json:"week_start"`              // 0 sunday, 1 monday
+	Theme             string            `json:"theme"`                   // midnight, oled, slate, light, sepia, frost, forest, rose, auto
+	FontSize          string            `json:"font_size"`               // s, m, l
+	Corners           string            `json:"corners"`                 // sharp, rounded, round
+	Compact           bool              `json:"compact"`                 // tighter spacing
+	HideAgeBadge      bool              `json:"hide_age"`                // hide age rating on covers
+	HideScoreBadge    bool              `json:"hide_score"`              // hide my score on covers
+	HideStatusChip    bool              `json:"hide_status"`             // hide status on covers
+	ShowBackdrops     bool              `json:"backdrops"`               // blurred backdrop behind library pages
+	NameLanguage      string            `json:"name_language"`           // western (first last), romaji (family first), native
+	IconSet           string            `json:"icon_set"`                // mono, colour, retro, corporate
+	StatusLabels      map[string]string `json:"status_labels,omitempty"` // override labels per status
+	StatusColors      map[string]string `json:"status_colors,omitempty"`
+	CustomStatuses    []CustomStatus    `json:"custom_statuses,omitempty"`
+	Banner            bool              `json:"banner"`         // faint random backdrop behind library headers
+	BannerOpacity     int               `json:"banner_opacity"` // 0-100
+	BannerBlur        int               `json:"banner_blur"`    // px
+	AlwaysShowTracker bool              `json:"always_tracker"` // show the status/score editor on entry pages without clicking
+	EpisodeRatings    bool              `json:"episode_ratings"`
+	Currency          string            `json:"currency"`
+	PlayerApp         string            `json:"player_app"` // external video/audio player (e.g. path to vlc)
+	ReaderApp         string            `json:"reader_app"` // external book reader (e.g. calibre's ebook-viewer)
 }
 
 // Normalize fills defaults.
@@ -624,6 +684,18 @@ func (s *UserSettings) Normalize() {
 	if s.Theme == "" {
 		s.Theme = "midnight"
 	}
+	if s.NameLanguage == "" {
+		s.NameLanguage = "western"
+	}
+	if s.IconSet == "" {
+		s.IconSet = "colour"
+	}
+	if s.BannerOpacity == 0 && s.BannerBlur == 0 {
+		s.Banner, s.BannerOpacity, s.BannerBlur = true, 22, 6
+	}
+	if s.Currency == "" {
+		s.Currency = "USD"
+	}
 	if s.FontSize == "" {
 		s.FontSize = "m"
 	}
@@ -639,7 +711,7 @@ func (s *UserSettings) Normalize() {
 		}
 		for _, d := range DefaultHomeSections() {
 			if !have[d.Key] {
-				s.Home = append(s.Home, HomeSection{d.Key, false})
+				s.Home = append(s.Home, HomeSection{Key: d.Key})
 			}
 		}
 	}
@@ -800,3 +872,208 @@ func (m *Media) SetAge(raw, provider, url string) {
 		m.IsAdult = true
 	}
 }
+
+// CustomStatus is a user-defined status label that lives inside one of the
+// built-in statuses (so automatic rules keep working), e.g. "Might Continue"
+// inside Paused.
+type CustomStatus struct {
+	Key   string `json:"key"`
+	Label string `json:"label"`
+	Base  Status `json:"base"`
+	Color string `json:"color,omitempty"`
+}
+
+// Profile is a user's public-ish profile.
+type Profile struct {
+	DisplayName string `json:"display_name,omitempty"`
+	Bio         string `json:"bio,omitempty"`
+	Avatar      string `json:"avatar,omitempty"` // file under images/
+	Location    string `json:"location,omitempty"`
+	Website     string `json:"website,omitempty"`
+}
+
+// DefaultStatusColors are used when the user has not picked their own.
+var DefaultStatusColors = map[string]string{
+	"current": "#3ecf8e", "repeating": "#3ecf8e", "completed": "#8b9cff", "planned": "#c9cfdb", "paused": "#f4cd6b", "dropped": "#f06a6a",
+}
+
+// StatusLabelFor returns the user's label for a status (custom override or the type-aware default).
+func (s UserSettings) StatusLabelFor(st Status, t MediaType, custom string) string {
+	if custom != "" {
+		for _, c := range s.CustomStatuses {
+			if c.Key == custom {
+				return c.Label
+			}
+		}
+	}
+	if l := s.StatusLabels[string(st)]; l != "" {
+		return l
+	}
+	return st.Label(t)
+}
+
+// StatusColorFor returns the colour for a status / custom status.
+func (s UserSettings) StatusColorFor(st Status, custom string) string {
+	if custom != "" {
+		for _, c := range s.CustomStatuses {
+			if c.Key == custom && c.Color != "" {
+				return c.Color
+			}
+		}
+	}
+	if c := s.StatusColors[string(st)]; c != "" {
+		return c
+	}
+	return DefaultStatusColors[string(st)]
+}
+
+// PersonName renders a credit in the user's preferred order/script.
+func (s UserSettings) PersonName(p Person) string {
+	switch s.NameLanguage {
+	case "native":
+		if p.Native != "" {
+			return p.Native
+		}
+	case "romaji":
+		if p.Last != "" && p.First != "" {
+			return p.Last + " " + p.First
+		}
+	}
+	if p.First != "" && p.Last != "" {
+		return p.First + " " + p.Last
+	}
+	return p.Name
+}
+
+// DisplayTitle picks the title in the user's preferred language when known.
+func (s UserSettings) DisplayTitle(m *Media) string {
+	if m == nil {
+		return ""
+	}
+	switch s.TitleLanguage {
+	case "romaji":
+		if v := m.Extra["title_romaji"]; v != "" {
+			return v
+		}
+	case "native":
+		if v := m.Extra["title_native"]; v != "" {
+			return v
+		}
+	case "english":
+		if v := m.Extra["title_english"]; v != "" {
+			return v
+		}
+	}
+	return m.Title
+}
+
+// SeasonOf converts an absolute episode number to (season, episode in season).
+// Without season data it returns (0, ep).
+func (m *Media) SeasonOf(ep int) (int, int) {
+	if len(m.Seasons) == 0 || ep <= 0 {
+		return 0, ep
+	}
+	left := ep
+	for _, s := range m.Seasons {
+		if s.Episodes <= 0 {
+			continue
+		}
+		if left <= s.Episodes {
+			return s.Number, left
+		}
+		left -= s.Episodes
+	}
+	last := m.Seasons[len(m.Seasons)-1]
+	return last.Number, left + last.Episodes
+}
+
+// AbsoluteEpisode converts (season, episode) to an absolute number.
+func (m *Media) AbsoluteEpisode(season, ep int) int {
+	if len(m.Seasons) == 0 || season <= 0 {
+		return ep
+	}
+	n := 0
+	for _, s := range m.Seasons {
+		if s.Number < season {
+			n += s.Episodes
+		}
+	}
+	return n + ep
+}
+
+// SeasonProgress describes how far a user is in each season.
+type SeasonProgress struct {
+	Season
+	Watched int
+	Done    bool
+	Current bool
+}
+
+// SeasonsProgress splits absolute progress over the seasons.
+func (m *Media) SeasonsProgress(progress int) []SeasonProgress {
+	var out []SeasonProgress
+	left := progress
+	for _, s := range m.Seasons {
+		sp := SeasonProgress{Season: s}
+		switch {
+		case left >= s.Episodes && s.Episodes > 0:
+			sp.Watched, sp.Done = s.Episodes, true
+		case left > 0:
+			sp.Watched, sp.Current = left, true
+		}
+		left -= s.Episodes
+		if left < 0 {
+			left = 0
+		}
+		out = append(out, sp)
+	}
+	if len(out) > 0 && progress > 0 {
+		cur := false
+		for _, x := range out {
+			cur = cur || x.Current
+		}
+		if !cur {
+			for i := range out {
+				if !out[i].Done {
+					out[i].Current = true
+					break
+				}
+			}
+		}
+	}
+	return out
+}
+
+// TotalFromSeasons sums episode counts.
+func TotalFromSeasons(ss []Season) int {
+	n := 0
+	for _, s := range ss {
+		n += s.Episodes
+	}
+	return n
+}
+
+// Cover returns the user's custom cover or the shared one.
+func (e *Entry) Cover() string {
+	if e.CustomCover != "" {
+		return "/img/" + e.CustomCover
+	}
+	if e.Media != nil {
+		return e.Media.Cover()
+	}
+	return ""
+}
+
+// Backdrop returns the user's custom background or the shared one.
+func (e *Entry) Backdrop() string {
+	if e.CustomBackdrop != "" {
+		return "/img/" + e.CustomBackdrop
+	}
+	if e.Media != nil {
+		return e.Media.Backdrop()
+	}
+	return ""
+}
+
+// PriorityLabels for display.
+var PriorityLabels = []string{"None", "Low", "Medium", "High"}

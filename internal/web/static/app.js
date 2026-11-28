@@ -64,14 +64,6 @@
     if (f.dataset.confirm && !confirm(f.dataset.confirm)) ev.preventDefault();
   }, true);
 
-  // progress stepper on the detail page
-  $$(".stepper [data-step]").forEach((b) =>
-    b.addEventListener("click", () => {
-      const inp = $("#progressInput");
-      inp.value = Math.max(0, (parseInt(inp.value, 10) || 0) + parseInt(b.dataset.step, 10));
-    })
-  );
-
   // star rating widget (5 stars; half steps when step < 1)
   function wireStars(root) { $$(".stars", root).forEach((w) => {
     const input = $("input", w);
@@ -174,22 +166,12 @@
         else {
           const c = $(".job-cancel", job); if (c) c.remove();
           const d = $(".job-done", job); if (d) d.hidden = false;
-          if (job.dataset.reload) location.reload();
+          if (job.dataset.reload) reloadKeep();
         }
       } catch (e) { setTimeout(tick, 3000); }
     };
     tick();
   }
-
-  // import format help text
-  const helpFor = (sel, out) => {
-    const s = $(sel), o = $(out);
-    if (!s || !o) return;
-    const upd = () => (o.textContent = s.selectedOptions[0]?.dataset.help || "");
-    s.addEventListener("change", upd); upd();
-  };
-  helpFor("#fmtSel", "#fmtHelp");
-  helpFor("#onlineSel", "#onlineHelp");
 
   // copy token
   $$("[data-copy]").forEach((el) => el.addEventListener("click", () => {
@@ -268,7 +250,7 @@
         if (!r.ok) throw new Error(j.error || r.statusText);
         modal.close();
         toast(`Saved — ${j.status_label}`);
-        setTimeout(() => location.reload(), 350);
+        setTimeout(() => reloadKeep(), 350);
       } catch (e) { toast("Error: " + e.message); }
     });
   }
@@ -280,16 +262,32 @@
     openEditor(b.dataset.edit);
   });
   // drag a card onto a status tab
-  let dragId = null;
+  let dragId = null, dragIds = [];
+  const selected = () => $$(".sel:checked").map((c) => c.value).filter((v, i, a) => a.indexOf(v) === i);
   document.addEventListener("dragstart", (e) => {
-    const c = e.target.closest?.(".card[data-id]");
+    const c = e.target.closest?.(".card[data-id], tr[data-id]");
     if (!c) return;
     dragId = c.dataset.id;
-    c.classList.add("dragging");
+    // dragging one of several selected entries drags the whole selection
+    const sel = selected();
+    dragIds = sel.includes(dragId) && sel.length > 1 ? sel : [dragId];
+    (dragIds.length > 1 ? $$(".picked") : [c]).forEach((x) => x.classList.add("dragging"));
     e.dataTransfer.effectAllowed = "move";
     e.dataTransfer.setData("text/plain", dragId);
+    if (dragIds.length > 1) {
+      const ghost = document.createElement("div");
+      ghost.className = "drag-ghost";
+      ghost.textContent = `${dragIds.length} entries`;
+      document.body.appendChild(ghost);
+      e.dataTransfer.setDragImage(ghost, 20, 20);
+      setTimeout(() => ghost.parentNode && ghost.parentNode.removeChild(ghost), 0);
+    }
   });
-  document.addEventListener("dragend", () => { $$(".card.dragging").forEach((c) => c.classList.remove("dragging")); $$(".drop-ok").forEach((t) => t.classList.remove("drop-ok")); dragId = null; });
+  document.addEventListener("dragend", () => { $$(".dragging").forEach((c) => c.classList.remove("dragging")); $$(".drop-ok").forEach((t) => t.classList.remove("drop-ok")); dragId = null; dragIds = []; });
+  const bulkDrop = async (op, value) => {
+    try { const j = await post("/entries/bulk", { ids: dragIds.join(","), op, value }); toast(j.ok); setTimeout(() => reloadKeep(), 400); }
+    catch (err) { toast("Error: " + err.message); }
+  };
   $$("[data-drop]").forEach((tab) => {
     tab.addEventListener("dragover", (e) => { if (dragId) { e.preventDefault(); tab.classList.add("drop-ok"); } });
     tab.addEventListener("dragleave", () => tab.classList.remove("drop-ok"));
@@ -297,7 +295,9 @@
       e.preventDefault();
       tab.classList.remove("drop-ok");
       const id = e.dataTransfer.getData("text/plain") || dragId;
-      if (id && tab.dataset.drop) openEditor(id, tab.dataset.drop);
+      if (!tab.dataset.drop) return;
+      if (dragIds.length > 1) bulkDrop("status", tab.dataset.drop);
+      else if (id) openEditor(id, tab.dataset.drop);
     });
   });
 
@@ -364,6 +364,392 @@
       wait();
     };
     wait();
+  }
+
+
+  // ================= v3 UI =================
+
+  // ---------- collapsible sidebar ----------
+  $("#sideToggle")?.addEventListener("click", () => {
+    const on = document.body.classList.toggle("side-mini");
+    try { localStorage.setItem("sideMini", on ? "1" : "0"); } catch (e) {}
+  });
+  // collapsed sidebar: show the label as a tooltip
+  $$(".sidebar nav a").forEach((a) => { if (!a.title) a.title = a.querySelector("span")?.textContent || ""; });
+
+  // ---------- keep the scroll position when a form reloads the same page ----------
+  // (saving the tracker, quick actions, filters… used to jump back to the top)
+  try {
+    const saved = JSON.parse(sessionStorage.getItem("keepScroll") || "null");
+    sessionStorage.removeItem("keepScroll");
+    if (saved && saved.path === location.pathname && Date.now() - saved.t < 15000 && !location.pathname.startsWith("/settings")) {
+      history.scrollRestoration = "manual";
+      window.scrollTo(0, saved.y);
+      requestAnimationFrame(() => window.scrollTo(0, saved.y));
+    }
+  } catch (e) {}
+  const keepScroll = () => { try { sessionStorage.setItem("keepScroll", JSON.stringify({ path: location.pathname, y: window.scrollY, t: Date.now() })); } catch (e) {} };
+  document.addEventListener("submit", (e) => { if (!e.defaultPrevented && !e.target.matches("[data-noscroll]")) keepScroll(); });
+  window.addEventListener("gt:reload", keepScroll);
+  function reloadKeep() { keepScroll(); location.reload(); }
+
+  // ---------- user menu: close when clicking elsewhere ----------
+  document.addEventListener("click", (e) => {
+    $$("details.usermenu[open], details.pop[open]").forEach((d) => { if (!d.contains(e.target)) d.removeAttribute("open"); });
+  });
+
+  // ---------- generic toggles (filters panel, tracker form) ----------
+  $$("[data-toggle]").forEach((b) => b.addEventListener("click", () => {
+    const el = document.getElementById(b.dataset.toggle);
+    if (!el) return;
+    if (el.classList.contains("tracker")) el.classList.toggle("collapsed");
+    else el.hidden = !el.hidden;
+    b.classList.toggle("on");
+  }));
+
+  // ---------- lightbox: click a cover / photo / background to view it full screen ----------
+  const lb = $("#lightbox");
+  const openLB = (src) => { if (!lb) return; $("img", lb).src = src; lb.hidden = false; document.body.classList.add("lb-open"); };
+  const closeLB = () => { if (!lb) return; lb.hidden = true; document.body.classList.remove("lb-open"); };
+  document.addEventListener("click", (e) => {
+    const z = e.target.closest("img[data-zoom], [data-zoom-src]");
+    if (z) { e.preventDefault(); openLB(z.dataset.zoomSrc || z.currentSrc || z.src); return; }
+    if (lb && !lb.hidden && (e.target === lb || e.target.closest("#lightbox button") || e.target.closest("#lightbox img"))) closeLB();
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeLB(); });
+
+  // ---------- library filters apply themselves ----------
+  $$("form[data-autosubmit]").forEach((f) => {
+    let t;
+    f.addEventListener("change", (e) => { if (e.target.matches("select, input[type=checkbox], input[type=number]")) f.requestSubmit(); });
+    f.addEventListener("input", (e) => {
+      if (e.target.matches("input[type=text], input:not([type])")) { clearTimeout(t); t = setTimeout(() => f.requestSubmit(), 600); }
+    });
+    $$("[data-view]", f).forEach((b) => b.addEventListener("click", () => { f.querySelector("input[name=view]").value = b.dataset.view; f.requestSubmit(); }));
+  });
+  // keep focus in the filter box after the page reloads
+  const fq = $("#libFilters input[name=q]");
+  if (fq && fq.value) { fq.focus(); fq.setSelectionRange(fq.value.length, fq.value.length); }
+
+  // ---------- select mode + bulk actions ----------
+  const bulkbar = $("#bulkbar");
+  const updateBulk = () => {
+    const n = selected().length;
+    if (!bulkbar) return;
+    $("#bulkCount").textContent = n;
+    bulkbar.hidden = n === 0 && !document.body.classList.contains("selecting");
+  };
+  $("#selectMode")?.addEventListener("click", (e) => {
+    document.body.classList.toggle("selecting");
+    e.currentTarget.classList.toggle("on");
+    if (!document.body.classList.contains("selecting")) $$(".sel").forEach((c) => (c.checked = false));
+    updateBulk();
+  });
+  document.addEventListener("change", (e) => { if (e.target.matches(".sel")) { e.target.closest(".card,tr")?.classList.toggle("picked", e.target.checked); updateBulk(); } });
+  document.addEventListener("click", (e) => {
+    if (!document.body.classList.contains("selecting")) return;
+    const card = e.target.closest(".card[data-id]");
+    if (card && !e.target.closest(".card-check")) {
+      e.preventDefault();
+      const c = $(".sel", card);
+      c.checked = !c.checked;
+      card.classList.toggle("picked", c.checked);
+      updateBulk();
+    }
+  }, true);
+  $("#bulkClear")?.addEventListener("click", () => { $$(".sel").forEach((c) => (c.checked = false)); $$(".picked").forEach((c) => c.classList.remove("picked")); updateBulk(); });
+  $("#bulkApply")?.addEventListener("click", async () => {
+    const ids = selected();
+    const v = $("#bulkOp").value;
+    if (!ids.length) return toast("Select some entries first");
+    if (!v) return toast("Choose an action");
+    let [op, value] = v.split("|");
+    if (op === "tag") { value = prompt("Tag to add to " + ids.length + " entries:"); if (!value) return; }
+    if (op === "score") { value = prompt("Score for " + ids.length + " entries (0 clears):"); if (value === null) return; }
+    if (op === "delete" && !confirm(`Remove ${ids.length} entries and their history from your library?`)) return;
+    try { const j = await post("/entries/bulk", { ids: ids.join(","), op, value }); toast(j.ok); setTimeout(() => reloadKeep(), 500); }
+    catch (e) { toast("Error: " + e.message); }
+  });
+
+  // ---------- drag a card onto a sidebar category to move it ----------
+  $$("[data-movetype]").forEach((a) => {
+    a.addEventListener("dragover", (e) => { if (dragId) { e.preventDefault(); a.classList.add("drop-ok"); } });
+    a.addEventListener("dragleave", () => a.classList.remove("drop-ok"));
+    a.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      a.classList.remove("drop-ok");
+      const id = e.dataTransfer.getData("text/plain") || dragId;
+      if (!id) return;
+      if (dragIds.length > 1) return bulkDrop("move", a.dataset.movetype);
+      try { const j = await post(`/entry/${id}/move`, { type: a.dataset.movetype }); toast(j.ok); setTimeout(() => reloadKeep(), 500); }
+      catch (err) { toast("Error: " + err.message); }
+    });
+  });
+  $$("[data-move-form]").forEach((f) => f.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try { const j = await post(`/entry/${f.dataset.moveForm}/move`, { type: f.type.value }); toast(j.ok); setTimeout(() => reloadKeep(), 500); }
+    catch (err) { toast("Error: " + err.message); }
+  }));
+
+  // ---------- +/- steppers, scores coloured from red (0) to green (max) ----------
+  const colorScore = (inp) => {
+    const max = parseFloat(inp.dataset.max) || 10, v = parseFloat(inp.value);
+    inp.style.setProperty("--sc", isNaN(v) || v <= 0 ? "" : `hsl(${Math.round((v / max) * 120)},70%,50%)`);
+    inp.classList.toggle("scored", !isNaN(v) && v > 0);
+  };
+  $$(".score-input").forEach((i) => { colorScore(i); i.addEventListener("input", () => colorScore(i)); });
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-stepfor]");
+    if (!b) return;
+    const form = b.closest("form"), inp = form && form.querySelector(`input[name="${b.dataset.stepfor}"]`);
+    if (!inp) return;
+    const d = parseFloat(b.dataset.d), step = parseFloat(inp.step) || 1;
+    let v = (parseFloat(inp.value) || 0) + d;
+    const min = inp.min !== "" ? parseFloat(inp.min) : -Infinity, max = inp.max !== "" ? parseFloat(inp.max) : Infinity;
+    v = Math.min(max, Math.max(min, v));
+    inp.value = step < 1 ? (Math.round(v / step) * step).toFixed(1).replace(/\.0$/, "") : Math.round(v);
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  // season · episode ↔ absolute progress
+  $$("form[data-seasons]").forEach((f) => {
+    let seasons = [];
+    try { seasons = JSON.parse(f.dataset.seasons || "[]") || []; } catch (e) {}
+    const prog = f.querySelector("input[name=progress]"), sIn = f.querySelector("#seasonInput"), eIn = f.querySelector("#seasonEpInput");
+    if (!seasons.length || !prog || !sIn || !eIn) return;
+    const toSE = (abs) => { let left = abs; for (const s of seasons) { if (left <= s.episodes) return [s.number, left]; left -= s.episodes; } const l = seasons[seasons.length - 1]; return [l.number, left + l.episodes]; };
+    const toAbs = (sn, ep) => seasons.filter((s) => s.number < sn).reduce((a, s) => a + s.episodes, 0) + ep;
+    prog.addEventListener("input", () => { const [a, b] = toSE(parseInt(prog.value, 10) || 0); sIn.value = a; eIn.value = b; });
+    const back = () => { prog.value = toAbs(parseInt(sIn.value, 10) || 1, parseInt(eIn.value, 10) || 0); };
+    sIn.addEventListener("input", back); eIn.addEventListener("input", back);
+  });
+  // MAL list: -1 progress
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-step-prog]");
+    if (!b) return;
+    try { const j = await post(`/entry/${b.dataset.stepProg}/quick`, { action: "dec" }); $$(`[data-prog="${j.id}"]`).forEach((el) => (el.textContent = `${j.progress}${j.total ? "/" + j.total : ""}`)); }
+    catch (err) { toast(err.message); }
+  });
+
+  // ---------- rating guide: show what the chosen score means ----------
+  $$(".score-guide").forEach((out) => {
+    let guide = {};
+    try { guide = JSON.parse(out.dataset.guide || "{}") || {}; } catch (e) {}
+    if (!Object.keys(guide).length) return;
+    const form = out.closest("form");
+    const show = () => {
+      const v = parseFloat(form.querySelector("[name=score]")?.value);
+      if (isNaN(v) || v <= 0) { out.textContent = ""; return; }
+      // exact match first (8.5), then the whole number below it (8)
+      const k = [String(v), String(Math.floor(v))].find((x) => guide[x]);
+      out.textContent = k ? `${k} — ${guide[k]}` : "";
+    };
+    ["input", "change", "click"].forEach((ev) => form.addEventListener(ev, () => setTimeout(show, 0)));
+    show();
+  });
+
+  // ---------- "select all" boxes and busy buttons ----------
+  $$("[data-checkall]").forEach((all) => all.addEventListener("change", () => {
+    $$(`input[name="${all.dataset.checkall}"]`, all.closest("form")).forEach((c) => (c.checked = all.checked));
+  }));
+  $$("form[data-busy]").forEach((f) => f.addEventListener("submit", () => {
+    const b = f.querySelector("button");
+    if (b) { b.disabled = true; b.textContent = f.dataset.busy; }
+  }));
+
+  // ---------- favourite characters / people ----------
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-fav-person]");
+    if (!b) return;
+    e.preventDefault();
+    const d = b.dataset;
+    try {
+      const j = await post("/people/favorite", { kind: d.kind, name: d.name, native: d.native || "", role: d.role || "", image: d.image || "", url: d.url || "", media: d.media || "" });
+      // the same person can appear several times on a page
+      $$("[data-fav-person]").filter((x) => x.dataset.kind === d.kind && x.dataset.name === d.name && (d.kind !== "character" || x.dataset.media === d.media))
+        .forEach((x) => x.classList.toggle("on", j.on));
+      toast(j.ok);
+    } catch (err) { toast(err.message); }
+  });
+
+  // ---------- entry page tabs ----------
+  const tabs = $("[data-tabs]");
+  if (tabs) {
+    const show = (name) => {
+      if (!$(`[data-pane="${name}"]`)) name = "overview";
+      $$("[data-pane]").forEach((p) => (p.hidden = p.dataset.pane !== name));
+      $$("a[data-tab]", tabs).forEach((a) => a.classList.toggle("active", a.dataset.tab === name));
+    };
+    tabs.addEventListener("click", (e) => { const a = e.target.closest("a[data-tab]"); if (!a) return; e.preventDefault(); show(a.dataset.tab); history.replaceState(null, "", "#" + a.dataset.tab); });
+    show(new URLSearchParams(location.search).get("tab") || location.hash.slice(1) || "overview");
+  }
+
+  // ---------- per-episode ratings ----------
+  document.addEventListener("change", async (ev) => {
+    const inp = ev.target.closest?.("input[data-episode]");
+    if (!inp) return;
+    // the same episode can have an input in the list and in the grid: keep them in step
+    $$(`input[data-episode="${inp.dataset.episode}"]`).forEach((x) => { if (x !== inp) x.value = inp.value; });
+    try {
+      await post(`/entry/${inp.dataset.entry}/episode`, { episode: inp.dataset.episode, score: inp.value });
+      const bar = $(`#epChart i[data-ep="${inp.dataset.episode}"]`), max = parseFloat(inp.max) || 10, v = parseFloat(inp.value);
+      if (bar) { const pct = isNaN(v) || v <= 0 ? 0 : (v / max) * 100; bar.style.height = pct ? pct + "%" : "2px"; bar.style.setProperty("--sc", pct ? `hsl(${Math.round(pct * 1.2)},70%,50%)` : "var(--line2)"); bar.dataset.tip = `Episode ${inp.dataset.episode}: ${inp.value || "not rated"}`; }
+      inp.classList.add("saved"); setTimeout(() => inp.classList.remove("saved"), 800);
+    } catch (e) { toast(e.message); }
+  });
+
+  // ---------- episode list (thumbnails, synopses, play buttons) ----------
+  const epList = $("#epList");
+  const loadEpisodes = async (refresh) => {
+    if (!epList) return;
+    epList.classList.add("loading");
+    if (refresh || !epList.children.length || epList.dataset.load) epList.innerHTML = '<p class="muted">Loading episodes…</p>';
+    try {
+      const r = await fetch(`/entry/${epList.dataset.entry}/episodes${refresh ? "?refresh=1" : ""}`, { credentials: "same-origin" });
+      epList.innerHTML = await r.text();
+      delete epList.dataset.load;
+      if (epList.querySelector(".ep-row")) $$(".ep-grid").forEach((g) => (g.hidden = true));
+    } catch (e) { epList.innerHTML = `<p class="muted">Could not load episodes: ${e.message}</p>`; }
+    epList.classList.remove("loading");
+  };
+  if (epList?.dataset.load) {
+    // fetch when the Episodes tab is first opened (or right away if it's showing)
+    const pane = epList.closest("[data-pane]");
+    if (pane && !pane.hidden) loadEpisodes(false);
+    else $$('a[data-tab="episodes"]').forEach((a) => a.addEventListener("click", () => epList.dataset.load && loadEpisodes(false), { once: true }));
+  }
+  $("[data-ep-refresh]")?.addEventListener("click", () => loadEpisodes(true));
+  document.addEventListener("click", async (ev) => {
+    const b = ev.target.closest("[data-ep-progress]");
+    if (b) {
+      ev.preventDefault();
+      try {
+        const j = await post(`/entry/${b.dataset.entry}/quick`, { action: "progress", value: b.dataset.epProgress });
+        $$(".ep-row").forEach((row) => row.classList.toggle("seen", parseInt(row.dataset.abs, 10) <= j.progress));
+        toast(`Progress set to ${j.progress}`);
+      } catch (e) { toast(e.message); }
+      return;
+    }
+    const syn = ev.target.closest(".ep-syn");
+    if (syn) syn.classList.toggle("open");
+  });
+
+  // ---------- Edit metadata: restore one field from its source ----------
+  $$(".refetch").forEach((b) => b.addEventListener("click", async (e) => {
+    e.preventDefault();
+    const id = (location.pathname.match(/\/entry\/(\d+)/) || [])[1];
+    const input = b.closest("label")?.querySelector("input, textarea");
+    if (!id || !input) return;
+    b.disabled = true; b.classList.add("spin");
+    try {
+      const r = await fetch(`/entry/${id}/field?field=${encodeURIComponent(b.dataset.field)}`, { credentials: "same-origin" });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || r.statusText);
+      input.value = j.value ?? "";
+      input.classList.add("date-flash");
+      toast(`Restored from ${j.source || "the linked source"} — press Save to keep it`);
+    } catch (err) { toast("Could not fetch: " + err.message); }
+    finally { b.disabled = false; b.classList.remove("spin"); }
+  }));
+
+  // ---------- import page: source cards ----------
+  const wireCards = (form, out) => {
+    if (!form) return;
+    const upd = () => {
+      const r = form.querySelector(".source-card input:checked");
+      if (!r) return;
+      $$(".source-card", form).forEach((c) => c.classList.toggle("on", c.contains(r)));
+      if (out) out.textContent = r.dataset.help || "";
+      $$("[data-only]", form).forEach((el) => (el.hidden = el.dataset.only !== r.value));
+      const needs = r.dataset.needs;
+      if (needs) {
+        const u = form.querySelector('[data-field="user"]'), t = form.querySelector('[data-field="token"]');
+        if (u) u.hidden = needs === "token";
+        if (t) t.hidden = needs === "user" && !["anilist", "vndb"].includes(r.value);
+      }
+    };
+    form.addEventListener("change", (e) => { if (e.target.closest(".source-card")) upd(); });
+    upd();
+  };
+  wireCards($("#fileForm"), $("#fmtHelp"));
+  wireCards($("#onlineHelp")?.closest("form"), $("#onlineHelp"));
+
+  // ---------- settings: custom status rows, range read-outs ----------
+  $("#addCustomStatus")?.addEventListener("click", () => {
+    const t = $("#csTemplate"); $("#customStatuses").appendChild(t.content.cloneNode(true));
+  });
+  document.addEventListener("click", (e) => { const b = e.target.closest("[data-remove-row]"); if (b) b.closest(".cs-row")?.remove(); });
+  $$("input[data-show]").forEach((r) => r.addEventListener("input", () => { const o = $(`[data-out="${r.dataset.show}"]`); if (o) o.textContent = r.value + (r.dataset.suffix || ""); }));
+
+  // ---------- video player ----------
+  const vp = $("#vplayer"), v = $("#video");
+  if (vp && v) {
+    const key = vp.dataset.key;
+    // resume
+    try {
+      const saved = parseFloat(localStorage.getItem(key) || "0");
+      if (saved > 30) {
+        v.addEventListener("loadedmetadata", () => {
+          if (saved < v.duration - 30) { v.currentTime = saved; const r = $("#vResume"); r.hidden = false; r.textContent = `Resumed at ${Math.floor(saved / 60)}:${String(Math.floor(saved % 60)).padStart(2, "0")}`; }
+        }, { once: true });
+      }
+    } catch (e) {}
+    let lastSave = 0;
+    v.addEventListener("timeupdate", () => { if (Date.now() - lastSave > 5000) { lastSave = Date.now(); try { localStorage.setItem(key, String(v.currentTime)); } catch (e) {} } });
+    v.addEventListener("ended", () => { try { localStorage.removeItem(key); } catch (e) {} });
+    // speed
+    const sp = $("#vSpeed");
+    try { const s = localStorage.getItem("vspeed"); if (s) { sp.value = s; v.playbackRate = parseFloat(s); } } catch (e) {}
+    sp.addEventListener("change", () => { v.playbackRate = parseFloat(sp.value); try { localStorage.setItem("vspeed", sp.value); } catch (e) {} });
+    // subtitles
+    const subs = $("#vSubs");
+    const fillSubs = () => {
+      subs.innerHTML = '<option value="-1">Off</option>';
+      Array.from(v.textTracks).forEach((t, i) => { const o = document.createElement("option"); o.value = i; o.textContent = t.label || t.language || `Track ${i + 1}`; if (t.mode === "showing") o.selected = true; subs.appendChild(o); });
+    };
+    v.textTracks.addEventListener?.("addtrack", fillSubs);
+    setTimeout(fillSubs, 300);
+    subs.addEventListener("change", () => Array.from(v.textTracks).forEach((t, i) => (t.mode = String(i) === subs.value ? "showing" : "disabled")));
+    $("#vSubFile").addEventListener("change", async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      let txt = await f.text();
+      if (!/^WEBVTT/.test(txt)) txt = "WEBVTT\n\n" + txt.replace(/\r/g, "").replace(/(\d\d:\d\d:\d\d),(\d\d\d)/g, "$1.$2");
+      const tr = document.createElement("track");
+      tr.kind = "subtitles"; tr.label = f.name; tr.src = URL.createObjectURL(new Blob([txt], { type: "text/vtt" }));
+      v.appendChild(tr);
+      setTimeout(() => { Array.from(v.textTracks).forEach((t) => (t.mode = t.label === f.name ? "showing" : "disabled")); fillSubs(); }, 200);
+      toast("Subtitles loaded: " + f.name);
+    });
+    const sz = $("#vSubSize"), style = document.createElement("style");
+    document.head.appendChild(style);
+    sz.addEventListener("change", () => (style.textContent = `video::cue{font-size:${sz.value}%}`));
+    // subtitle offset: shift every cue of the showing track
+    let applied = 0;
+    $("#vSubShift").addEventListener("change", (e) => {
+      const want = parseFloat(e.target.value) || 0, d = want - applied;
+      Array.from(v.textTracks).forEach((t) => { if (t.cues) Array.from(t.cues).forEach((c) => { c.startTime = Math.max(0, c.startTime + d); c.endTime = Math.max(0, c.endTime + d); }); });
+      applied = want;
+    });
+    $("#vVersion")?.addEventListener("change", (e) => { try { localStorage.setItem(key, String(v.currentTime)); } catch (err) {} location.href = e.target.value; });
+    $("#vPip").addEventListener("click", () => { if (document.pictureInPictureElement) document.exitPictureInPicture(); else v.requestPictureInPicture?.(); });
+    const theater = () => document.body.classList.toggle("theater");
+    $("#vTheater").addEventListener("click", theater);
+    v.addEventListener("ended", (e) => { if (!$("#vAuto").checked) e.stopImmediatePropagation(); }, true);
+    document.addEventListener("keydown", (e) => {
+      if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+      const k = e.key.toLowerCase();
+      if (k === " " || k === "k") { e.preventDefault(); v.paused ? v.play() : v.pause(); }
+      else if (k === "arrowright" || k === "l") v.currentTime += 10;
+      else if (k === "arrowleft" || k === "j") v.currentTime -= 10;
+      else if (k === "arrowup") { e.preventDefault(); v.volume = Math.min(1, v.volume + 0.1); }
+      else if (k === "arrowdown") { e.preventDefault(); v.volume = Math.max(0, v.volume - 0.1); }
+      else if (k === "f") document.fullscreenElement ? document.exitFullscreen() : vp.requestFullscreen?.();
+      else if (k === "m") v.muted = !v.muted;
+      else if (k === "t") theater();
+      else if (k === "c") { const tt = Array.from(v.textTracks); const on = tt.findIndex((t) => t.mode === "showing"); tt.forEach((t, i) => (t.mode = i === (on + 1) % (tt.length + 1) ? "showing" : "disabled")); fillSubs(); }
+      else if (k === "]" || k === "[") { const opts = Array.from(sp.options).map((o) => o.value); let i = opts.indexOf(sp.value) + (k === "]" ? 1 : -1); i = Math.max(0, Math.min(opts.length - 1, i)); sp.value = opts[i]; sp.dispatchEvent(new Event("change")); toast(`${sp.value}×`); }
+      else if (k === "n") { const n = $("#nextLink"); if (n) location.href = n.href; }
+    });
   }
 
   // keyboard: "/" focuses search

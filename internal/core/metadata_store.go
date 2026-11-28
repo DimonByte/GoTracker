@@ -14,6 +14,8 @@ func js(v any) string {
 		switch v.(type) {
 		case map[string]SourceRef, map[string]string, map[string]Rating:
 			return "{}"
+		case []Season:
+			return "[]"
 		}
 		return "[]"
 	}
@@ -29,13 +31,13 @@ func unjs(s string, v any) {
 const mediaCols = `m.id,m.type,m.title,m.original_title,m.alt_titles,m.year,m.release_date,m.end_date,m.description,m.cover_url,m.cover_local,
 m.backdrop_url,m.backdrop_local,m.avg_rating,m.rating_count,m.ratings,m.runtime,m.total_units,m.total_seasons,m.volumes,m.format,m.air_status,
 m.genres,m.tags,m.studios,m.creators,m.cast_json,m.staff,m.platforms,m.country,m.language,m.is_adult,m.next_air_at,m.next_episode,
-m.sources,m.extra,m.manual,m.meta_updated_at,m.created_at,m.updated_at,m.age_rating,m.age_min`
+m.sources,m.extra,m.manual,m.meta_updated_at,m.created_at,m.updated_at,m.age_rating,m.age_min,m.seasons`
 
 func scanMediaInto(dest []any, m *Media) []any {
 	return append(dest, &m.ID, &m.Type, &m.Title, &m.OriginalTitle, new(string), &m.Year, &m.ReleaseDate, &m.EndDate, &m.Description, &m.CoverURL, &m.CoverLocal,
 		&m.BackdropURL, &m.BackdropLocal, &m.AvgRating, &m.RatingCount, new(string), &m.Runtime, &m.TotalUnits, &m.TotalSeasons, &m.Volumes, &m.Format, &m.AirStatus,
 		new(string), new(string), new(string), new(string), new(string), new(string), new(string), &m.Country, &m.Language, &m.IsAdult, &m.NextAirAt, &m.NextEpisode,
-		new(string), new(string), &m.Manual, &m.MetaUpdatedAt, &m.CreatedAt, &m.UpdatedAt, &m.AgeRating, &m.AgeMin)
+		new(string), new(string), &m.Manual, &m.MetaUpdatedAt, &m.CreatedAt, &m.UpdatedAt, &m.AgeRating, &m.AgeMin, new(string))
 }
 
 // finishMediaScan decodes the JSON columns captured by scanMediaInto (offset = index of first media column).
@@ -52,6 +54,7 @@ func finishMediaScan(dest []any, off int, m *Media) {
 	unjs(str(28), &m.Platforms)
 	unjs(str(34), &m.Sources)
 	unjs(str(35), &m.Extra)
+	unjs(str(42), &m.Seasons)
 }
 
 func (s *Store) loadIDs(m *Media) {
@@ -150,10 +153,10 @@ func (s *Store) SaveMedia(m *Media) error {
 	args := []any{m.Type, m.Title, m.OriginalTitle, js(m.AltTitles), m.Year, m.ReleaseDate, m.EndDate, m.Description, m.CoverURL, m.CoverLocal,
 		m.BackdropURL, m.BackdropLocal, m.AvgRating, m.RatingCount, js(m.Ratings), m.Runtime, m.TotalUnits, m.TotalSeasons, m.Volumes, m.Format, m.AirStatus,
 		js(m.Genres), js(m.Tags), js(m.Studios), js(m.Creators), js(m.Cast), js(m.Staff), js(m.Platforms), m.Country, m.Language, m.IsAdult, m.NextAirAt, m.NextEpisode,
-		js(m.Sources), js(m.Extra), m.Manual, m.MetaUpdatedAt, m.AgeRating, m.AgeMin, now}
+		js(m.Sources), js(m.Extra), m.Manual, m.MetaUpdatedAt, m.AgeRating, m.AgeMin, js(m.Seasons), now}
 	cols := `type,title,original_title,alt_titles,year,release_date,end_date,description,cover_url,cover_local,backdrop_url,backdrop_local,avg_rating,rating_count,ratings,
 runtime,total_units,total_seasons,volumes,format,air_status,genres,tags,studios,creators,cast_json,staff,platforms,country,language,is_adult,next_air_at,next_episode,
-sources,extra,manual,meta_updated_at,age_rating,age_min,updated_at`
+sources,extra,manual,meta_updated_at,age_rating,age_min,seasons,updated_at`
 	tx, err := s.DB.Begin()
 	if err != nil {
 		return err
@@ -202,7 +205,7 @@ func (s *Store) DeleteMediaIfUnused(id int64) {
 func (s *Store) MediaAiringIDs() []int64 {
 	rows, err := s.DB.Query(`SELECT DISTINCT m.id FROM media m JOIN entries e ON e.media_id=m.id
 		WHERE m.type IN ('anime','tv') AND e.status IN ('current','planned','paused','repeating')
-		AND (m.air_status IN ('Releasing','Running','RELEASING','Currently Airing','Not yet aired','NOT_YET_RELEASED','In Development','To Be Determined') OR m.next_air_at<>'')
+		AND (m.air_status IN ('Releasing','Running','RELEASING','Currently Airing','Not yet aired','NOT_YET_RELEASED','In Development','To Be Determined','Returning Series','In Production','Planned','Continuing','Upcoming','current','upcoming') OR m.next_air_at<>'')
 		AND (m.meta_updated_at='' OR m.meta_updated_at < datetime('now','-20 hours'))`)
 	if err != nil {
 		return nil

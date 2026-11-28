@@ -16,7 +16,7 @@ func Online(ctx context.Context, provider, username, token string, setting func(
 	case "anilist":
 		return AniListPull(ctx, username, token, job)
 	case "malonline", "mal":
-		return MALPull(ctx, username, job)
+		return MALPull(ctx, username, setting("mal_client_id"), job)
 	case "vndb":
 		return VNDBPull(ctx, username, token, job)
 	case "steam":

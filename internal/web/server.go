@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -63,6 +64,12 @@ func New(st *core.Store) (*Server, error) {
 		st.SetSetting("secret", sec)
 	}
 	s.secret = []byte(sec)
+	// Terms-of-service defaults (v3): providers using unofficial endpoints start switched off.
+	st.SetSetting("provider_disabled_imdb", "")
+	if st.GetSetting("tos_defaults_v3") == "" {
+		st.SetSetting("provider_disabled_imdb", "1")
+		st.SetSetting("tos_defaults_v3", "1")
+	}
 	if err := s.loadTemplates(); err != nil {
 		return nil, err
 	}
@@ -82,7 +89,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("X-Frame-Options", "SAMEORIGIN")
 	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+	h.Set("Cross-Origin-Opener-Policy", "same-origin")
 	h.Set("Content-Security-Policy", "default-src 'self'; img-src * data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; media-src 'self' blob:; connect-src 'self'")
+	if gw, ok := gzipWriter(w, r); ok {
+		defer gw.Close()
+		w = gw
+	}
 	s.mux.ServeHTTP(w, r)
 }
 
@@ -100,6 +113,8 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /setup", s.setupPost)
 	m.HandleFunc("GET /login", s.loginPage)
 	m.HandleFunc("POST /login", s.loginPost)
+	m.HandleFunc("GET /login/2fa", s.login2FAPage)
+	m.HandleFunc("POST /login/2fa", s.login2FAPost)
 	m.HandleFunc("GET /register", s.registerPage)
 	m.HandleFunc("POST /register", s.registerPost)
 	m.HandleFunc("POST /logout", s.logout)
@@ -109,7 +124,7 @@ func (s *Server) routes() {
 	ad := func(pattern string, h http.HandlerFunc) { m.Handle(pattern, s.requireUser(s.requireAdmin(h))) }
 
 	a("GET /{$}", s.homePage)
-	a("GET /img/{name}", s.serveImage)
+	a("GET /img/{name...}", s.serveImage)
 	a("GET /cache", s.serveCache)
 	a("GET /library/{type}", s.libraryPage)
 	a("GET /owned", s.ownedPage)
@@ -149,10 +164,36 @@ func (s *Server) routes() {
 	a("GET /wrapped", s.wrappedPage)
 	a("GET /entry/{id}/quickedit", s.quickEditPage)
 	a("POST /settings/appearance", s.settingsAppearance)
+	a("POST /settings/guide", s.settingsGuide)
+	a("POST /settings/2fa/start", s.settings2FAStart)
+	a("POST /settings/2fa/confirm", s.settings2FAConfirm)
+	a("POST /settings/2fa/disable", s.settings2FADisable)
+	a("POST /people/favorite", s.favPerson)
+	a("GET /entry/{id}/episodes", s.entryEpisodes)
+	a("GET /library/{type}/random", s.libraryRandom)
+	a("POST /local/scan", s.localScan)
+	a("POST /local/link", s.localLink)
 	a("POST /settings/apps", s.settingsApps)
 	a("GET /duplicates", s.duplicatesPage)
 	a("POST /duplicates", s.duplicatesPost)
-	a("GET /scanner", s.scannerPage)
+	a("GET /scanner", s.metadataManager)
+	a("GET /metadata", s.metadataManager)
+	a("POST /entry/{id}/inventory", s.inventorySave)
+	a("POST /inventory/{id}/delete", s.inventoryDelete)
+	a("POST /entry/{id}/upload", s.entryUpload)
+	a("POST /entry/{id}/image/clear", s.entryImageClear)
+	a("POST /attachment/{id}/delete", s.attachmentDelete)
+	a("POST /entry/{id}/move", s.entryMove)
+	a("POST /entries/bulk", s.entriesBulk)
+	a("POST /entry/{id}/episode", s.episodeRate)
+	a("GET /entry/{id}/field", s.fieldValue)
+	a("GET /entry/{id}/enrich/results", s.enrichResults)
+	a("GET /local", s.localPage)
+	a("GET /profile", s.profilePage)
+	a("POST /profile", s.profileSave)
+	a("POST /settings/statuses", s.settingsStatuses)
+	a("GET /oauth/anilist/start", s.anilistStart)
+	a("GET /oauth/anilist/callback", s.anilistCallback)
 	a("POST /scanner", s.scannerStart)
 	a("GET /scanner/{job}", s.scannerReview)
 	a("POST /scanner/{job}", s.scannerApply)
@@ -186,11 +227,16 @@ func (s *Server) routes() {
 	ad("POST /admin/db/backups/{name}/delete", s.dbBackupDelete)
 	ad("POST /admin/db/backups/{name}/restore", s.dbBackupRestore)
 	ad("POST /admin/db/restore", s.dbRestoreUpload)
+	ad("POST /admin/db/encrypt", s.dbEncrypt)
+	ad("POST /admin/db/decrypt", s.dbDecrypt)
+	ad("POST /admin/db/passphrase", s.dbPassphrase)
 	ad("POST /admin/db/check", s.dbCheck)
 	ad("POST /admin/db/repair", s.dbRepair)
 	ad("POST /admin/db/cleanimages", s.dbCleanImages)
 	ad("POST /admin/db/clearcache", s.clearCache)
 	ad("POST /admin/datadir", s.moveDataDir)
+	ad("POST /admin/backup2", s.adminBackup2)
+	ad("POST /admin/db/migrate", s.dbMigrate)
 	ad("POST /admin/restart", s.restartNow)
 	ad("POST /admin/update-check", s.updateCheck)
 	ad("POST /admin/media", s.adminMedia)
@@ -448,12 +494,12 @@ func (s *Server) loadTemplates() error {
 
 // serveImage serves a cached cover/backdrop.
 func (s *Server) serveImage(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("name")
-	if name != filepath.Base(name) || strings.HasPrefix(name, ".") {
+	name := path.Clean("/" + r.PathValue("name"))[1:]
+	if name == "" || strings.Contains(name, "..") || strings.HasPrefix(path.Base(name), ".") {
 		http.NotFound(w, r)
 		return
 	}
-	p := filepath.Join(s.Store.ImagesDir(), name)
+	p := filepath.Join(s.Store.ImagesDir(), filepath.FromSlash(name))
 	if _, err := os.Stat(p); err != nil {
 		http.NotFound(w, r)
 		return

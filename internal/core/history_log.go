@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // HistoryEvent is one line of the audit log ("rating 5.5 → 10 via web").
@@ -50,6 +51,7 @@ type HistoryFilter struct {
 	Type    MediaType
 	Query   string
 	EntryID int64
+	Day     string // YYYY-MM-DD (local)
 	Limit   int
 	Offset  int
 }
@@ -69,6 +71,10 @@ func (s *Store) ListHistory(f HistoryFilter) ([]HistoryEvent, int) {
 	if f.Type != "" {
 		where = append(where, "media_type=?")
 		args = append(args, f.Type)
+	}
+	if d, err := time.ParseInLocation("2006-01-02", f.Day, time.Local); err == nil {
+		where = append(where, "ts >= ? AND ts < ?")
+		args = append(args, d.UTC().Format(time.RFC3339), d.AddDate(0, 0, 1).UTC().Format(time.RFC3339))
 	}
 	if f.EntryID > 0 {
 		where = append(where, "entry_id=?")

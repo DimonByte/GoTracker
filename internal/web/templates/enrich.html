@@ -1,6 +1,6 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$ti := typeInfo $m.Type}}
 <div class="page-head">
-  <div><h1>Find metadata</h1><p class="muted">for <a href="/entry/{{$e.ID}}">{{$m.Title}}</a> — pick a source, then choose exactly which fields to replace.</p></div>
+  <div><h1>{{icon "wand"}} Find metadata</h1><p class="muted">for <a href="/entry/{{$e.ID}}">{{$m.Title}}</a> — pick a source, then choose exactly which fields to replace.{{with $d.Field}} Only <b>{{.}}</b> is pre-selected.{{end}}</p></div>
   <a class="btn" href="/entry/{{$e.ID}}">← Back</a>
 </div>
 {{with $d.Error}}<div class="flash err">{{.}}</div>{{end}}
@@ -17,30 +17,36 @@
       <tr class="{{if .Same}}same{{end}}"><td><input type="checkbox" name="field" value="{{.Key}}" {{if .Checked}}checked{{end}} aria-label="Use new {{.Label}}"></td>
         <td class="strong">{{.Label}}</td>
         <td>{{if .Image}}{{if .Old}}<img class="diff-img" src="{{img .Old}}" alt="">{{else}}<span class="muted">—</span>{{end}}{{else}}{{if .Old}}{{.Old}}{{else}}<span class="muted">—</span>{{end}}{{end}}</td>
-        <td>{{if .Image}}<img class="diff-img" src="{{img .New}}" alt="" referrerpolicy="no-referrer">{{else}}{{.New}}{{end}}{{if .Same}} <span class="muted small">(same)</span>{{end}}</td></tr>{{end}}
+        <td>{{if .Image}}<img class="diff-img" src="{{img .New}}" alt="">{{else}}{{.New}}{{end}}{{if .Same}} <span class="muted small">(same)</span>{{end}}</td></tr>{{end}}
     </tbody>
   </table>
   <p class="muted small">External IDs from this source are always linked so future refreshes work.</p>
-  <div class="row gap"><button class="btn primary">{{icon "check"}} Apply selected</button><a class="btn" href="/entry/{{$e.ID}}/enrich">Choose another source</a></div>
+  <div class="row gap"><button class="btn primary">{{icon "check"}} Apply selected</button><a class="btn" href="/entry/{{$e.ID}}/enrich{{with $d.Field}}?field={{.}}{{end}}">Choose another source</a></div>
 </form>
 {{else}}
 <form class="toolbar" method="get">
-  <input name="q" value="{{$d.Query}}" class="grow">
-  <select name="only"><option value="">All sources</option>{{range $d.Providers}}<option value="{{.Key}}">{{.Name}}</option>{{end}}</select>
+  <input name="q" value="{{$d.Query}}" class="grow" aria-label="Search">
+  {{with $d.Field}}<input type="hidden" name="field" value="{{.}}">{{end}}
+  <select name="only" aria-label="Source"><option value="">All sources</option>{{range $d.Providers}}<option value="{{.Key}}">{{.Name}}</option>{{end}}</select>
   <button class="btn primary">{{icon "search"}} Search</button>
 </form>
-{{range $d.Results}}
-<section class="section">
-  <div class="section-head"><h2>{{.Provider.Name}}</h2></div>
-  {{if .Err}}<div class="flash err small">{{.Err}}</div>{{end}}
-  <div class="grid results">{{range .Results}}
-    <a class="card result" href="/entry/{{$e.ID}}/enrich?provider={{.Provider}}&id={{.ID}}">
-      <span class="poster">{{if .Cover}}<img loading="lazy" src="{{img .Cover}}" alt="" referrerpolicy="no-referrer">{{else}}<span class="noimg">{{icon $ti.Icon}}</span>{{end}}
-        {{with avg10 .Rating}}<span class="badge score">{{icon "star"}}{{.}}</span>{{end}}</span>
-      <span class="card-body"><span class="card-title">{{.Title}}</span><span class="card-sub">{{if .Year}}<span>{{.Year}}</span>{{end}}{{with .Format}}<span>{{.}}</span>{{end}}</span></span>
-    </a>{{end}}
-  </div>
+{{range $d.SearchProviders}}
+<section class="section search-group" data-src="/entry/{{$e.ID}}/enrich/results?provider={{.Key}}&q={{$d.Query}}{{with $d.Field}}&field={{.}}{{end}}">
+  <div class="section-head"><h2>{{.Name}} <span class="spinner" aria-label="Searching"></span></h2></div>
+  <div class="grid results">{{range seq 5}}<div class="card skeleton"><div class="poster"></div><div class="card-body"><i></i><i></i></div></div>{{end}}</div>
 </section>
+{{else}}{{template "empty" "No sources are enabled for this type — check Admin → Providers."}}{{end}}
 {{end}}
 {{end}}
+
+{{define "enrichgroup"}}{{$d := .Data}}{{$g := $d.G}}{{$e := $d.E}}{{$ti := typeInfo $e.Media.Type}}
+  <div class="section-head"><h2>{{$g.Provider.Name}} <span class="muted small">{{len $g.Results}} results</span></h2></div>
+  {{if $g.Err}}<div class="flash err small">{{$g.Err}}</div>{{end}}
+  {{if $g.Results}}<div class="grid results">{{range $g.Results}}
+    <a class="card result" href="/entry/{{$e.ID}}/enrich?provider={{.Provider}}&id={{.ID}}{{with $d.Field}}&field={{.}}{{end}}">
+      <span class="poster">{{if .Cover}}<img loading="lazy" src="{{img .Cover}}" alt="">{{else}}<span class="noimg">{{icon $ti.Icon}}</span>{{end}}
+        {{with avg10 .Rating}}<span class="badge score">{{icon "star"}}{{.}}</span>{{end}}</span>
+      <span class="card-body"><span class="card-title">{{.Title}}</span><span class="card-sub">{{if .Year}}<span>{{.Year}}</span>{{end}}{{with .Format}}<span>{{.}}</span>{{end}}{{with .Creator}}<span class="clamp1">{{.}}</span>{{end}}</span></span>
+    </a>{{end}}</div>
+  {{else if not $g.Err}}<p class="muted">No results.</p>{{end}}
 {{end}}

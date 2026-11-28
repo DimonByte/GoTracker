@@ -1,0 +1,33 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}{{$s := $d.S}}{{$pr := $d.P}}
+<div class="profile-head panel">
+  {{if $pr.Avatar}}<img class="avatar-lg" src="/img/{{$pr.Avatar}}" alt="">{{else}}<span class="avatar-lg initials">{{slice $p.User.Username 0 1 | upper}}</span>{{end}}
+  <div class="grow">
+    <h1>{{$p.User.DisplayName}}</h1>
+    <p class="muted">@{{$p.User.Username}}{{with $pr.Location}} · {{icon "pin"}} {{.}}{{end}}{{with $pr.Website}} · <a href="{{safeURL .}}" target="_blank" rel="noopener">{{host .}}</a>{{end}} · member since {{date $p.User.CreatedAt}}</p>
+    {{with $pr.Bio}}<div class="prose">{{paragraphs .}}</div>{{end}}
+  </div>
+</div>
+<div class="tiles">
+  <div class="tile"><b>{{$s.TotalEntries}}</b><span>Entries</span></div>
+  <div class="tile"><b>{{$s.TotalCompleted}}</b><span>Completed</span></div>
+  <div class="tile"><b>{{days $s.TotalMinutes}}</b><span>Days spent</span></div>
+  <div class="tile"><b>{{if $s.MeanScore}}{{scoreF $p.RS $s.MeanScore}}{{else}}–{{end}}</b><span>Mean score</span></div>
+  <div class="tile"><b>{{$s.LongestStreak}}</b><span>Longest streak</span></div>
+</div>
+<section class="panel"><div class="panel-head"><h2>{{icon "calendar"}} This year</h2><a class="more" href="/wrapped">Wrapped →</a></div>{{template "heatmap" $d.Weeks}}</section>
+{{with $d.Favs}}<section class="section"><div class="section-head"><h2>{{icon "heart"}} Favorites</h2></div>
+<div class="shelf">{{range .}}{{template "card" (dict "U" $p.User.Settings "E" . "RS" $p.RS "ShowType" true)}}{{end}}</div></section>{{end}}
+
+<section class="panel" id="edit">
+  <div class="panel-head"><h2>{{icon "edit"}} Edit profile</h2></div>
+  <form method="post" action="/profile" enctype="multipart/form-data" class="form-grid">{{template "csrf" $p}}
+    <label>Display name<input name="display_name" value="{{$pr.DisplayName}}" maxlength="60" placeholder="{{$p.User.Username}}"></label>
+    <label>{{icon "photo"}} Avatar<input type="file" name="avatar" accept="image/*"></label>
+    <label>{{icon "pin"}} Location<input name="location" value="{{$pr.Location}}" maxlength="80"></label>
+    <label>{{icon "globe"}} Website<input name="website" value="{{$pr.Website}}" placeholder="https://…"></label>
+    <label class="span2">Bio<textarea name="bio" rows="3" maxlength="1000">{{$pr.Bio}}</textarea></label>
+    {{if $pr.Avatar}}<label class="check"><input type="checkbox" name="remove_avatar"> Remove avatar</label>{{end}}
+    <div class="span2 row gap"><button class="btn primary">{{icon "check"}} Save profile</button><a class="btn ghost" href="/settings#account">{{icon "key"}} Change password</a></div>
+  </form>
+</section>
+{{end}}

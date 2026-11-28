@@ -1,0 +1,8 @@
+{{define "content"}}{{$d := .Data}}
+<section class="panel">
+  <div class="panel-head"><h2>{{icon "shield"}} Two-factor login is on</h2></div>
+  <p>Save these <b>recovery codes</b> somewhere safe (a password manager, or printed). Each one signs you in once if you lose your phone. <b>They are shown only now.</b></p>
+  <ul class="recovery-codes" data-copy>{{range $d.Codes}}<li><code>{{.}}</code></li>{{end}}</ul>
+  <div class="row gap"><a class="btn primary" href="/settings#account">{{icon "check"}} I've saved them</a></div>
+</section>
+{{end}}

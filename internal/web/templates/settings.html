@@ -1,6 +1,6 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$s := $d.S}}
 <div class="page-head"><div><h1>{{icon "settings"}} Settings</h1></div></div>
-<nav class="tabs anchors"><a href="#prefs">Preferences</a><a href="#appearance">Appearance</a><a href="#home">Home page</a><a href="#privacy">Privacy</a><a href="#apps">External apps</a><a href="#api">API tokens</a><a href="#account">Account</a></nav>
+<nav class="tabs anchors"><a href="#prefs">{{icon "sliders"}} Preferences</a><a href="#appearance">{{icon "palette"}} Appearance</a><a href="#statuses">{{icon "flag"}} Statuses</a><a href="#home">{{icon "home"}} Home page</a><a href="#privacy">{{icon "lock"}} Privacy</a><a href="#apps">External apps</a><a href="#api">API tokens</a><a href="#account">Account</a></nav>
 
 <section class="panel" id="prefs">
   <div class="panel-head"><h2>Preferences</h2></div>
@@ -16,14 +16,20 @@
       <option value="12" {{if eq $s.AutoSyncHours 12}}selected{{end}}>12 hours</option>
       <option value="24" {{if eq $s.AutoSyncHours 24}}selected{{end}}>Day</option>
       <option value="168" {{if eq $s.AutoSyncHours 168}}selected{{end}}>Week</option></select></label>
-    <label>Preferred title language<select name="title_language">{{range $k, $v := dict "english" "English" "romaji" "Romaji" "native" "Native"}}<option value="{{$k}}" {{if eq $k $s.TitleLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+    <label>{{icon "globe"}} Title language <span class="muted small">(anime &amp; manga)</span><select name="title_language">{{range $k, $v := dict "english" "English (when available)" "romaji" "Romaji" "native" "Native (日本語…)"}}<option value="{{$k}}" {{if eq $k $s.TitleLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+    <label>{{icon "user"}} Staff &amp; character names<select name="name_language">{{range $k, $v := dict "western" "Romaji, Western order (Given Family)" "romaji" "Romaji (Family Given)" "native" "Native (日本語…)"}}<option value="{{$k}}" {{if eq $k $s.NameLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+    <label>{{icon "money"}} Currency for prices<input name="currency" value="{{$s.Currency}}" maxlength="3" placeholder="USD"></label>
+    <fieldset class="span2"><legend>{{icon "edit"}} Tracking</legend>
+      <label class="check"><input type="checkbox" name="episode_ratings" {{if $s.EpisodeRatings}}checked{{end}}> Rate every episode / chapter (adds an Episodes tab with a ratings graph)</label>
+      <label class="check"><input type="checkbox" name="always_tracker" {{if $s.AlwaysShowTracker}}checked{{end}}> Always show the status / score / progress editor on entry pages</label>
+    </fieldset>
     <fieldset class="span2"><legend>18+ content</legend>
       <label class="check"><input type="checkbox" name="show_adult" {{if $s.ShowAdult}}checked{{end}}> Show adult titles in my library and include them in searches by default</label>
     </fieldset>
     <fieldset class="span2"><legend>Media types shown in the sidebar</legend>
       <div class="row gap wrap">{{range types}}<label class="check"><input type="checkbox" name="types" value="{{.Key}}" {{if not ($s.TypeHidden .Key)}}checked{{end}}> {{.Name}}</label>{{end}}</div>
     </fieldset>
-    <div class="span2"><button class="btn primary">Save preferences</button></div>
+    <div class="span2"><button class="btn primary">{{icon "check"}} Save preferences</button></div>
   </form>
 </section>
 
@@ -44,7 +50,49 @@
     </div></fieldset>
     <label class="check"><input type="checkbox" name="compact" {{if $s.Compact}}checked{{end}}> Compact layout (tighter spacing)</label>
     <label class="check"><input type="checkbox" name="blur_adult" {{if $s.BlurAdult}}checked{{end}}> Blur 18+ covers until hovered</label>
-    <div><button class="btn primary">Save appearance</button></div>
+    <fieldset><legend>{{icon "palette"}} Icons &amp; style</legend>
+      <div class="theme-grid">{{range $k, $v := dict "mono" "Mono — single colour" "colour" "Colourful — every section its own colour" "retro" "Retro — chunky pixel vibes" "corporate" "Corporate 2005 — glossy, blue, very professional"}}<label class="theme-opt"><input type="radio" name="icon_set" value="{{$k}}" {{if eq $k $s.IconSet}}checked{{end}}><span class="sw iconset-{{$k}}"></span>{{$v}}</label>{{end}}</div>
+    </fieldset>
+    <fieldset><legend>{{icon "photo"}} Library banner</legend>
+      <label class="check"><input type="checkbox" name="banner" {{if $s.Banner}}checked{{end}}> Show a faint, random background from your library behind library headers (changes every visit; 18+ titles only when you show adult content and don't blur it)</label>
+      <div class="form-grid">
+        <label>Opacity <span class="muted small" data-out="bop">{{$s.BannerOpacity}}%</span><input type="range" name="banner_opacity" min="5" max="100" value="{{$s.BannerOpacity}}" data-show="bop" data-suffix="%"></label>
+        <label>Blur <span class="muted small" data-out="bbl">{{$s.BannerBlur}}px</span><input type="range" name="banner_blur" min="0" max="30" value="{{$s.BannerBlur}}" data-show="bbl" data-suffix="px"></label>
+      </div>
+    </fieldset>
+    <div><button class="btn primary">{{icon "check"}} Save appearance</button></div>
+  </form>
+</section>
+
+<section class="panel" id="statuses">
+  <div class="panel-head"><h2>{{icon "flag"}} Statuses</h2><span class="muted small">Rename, recolour, or add your own</span></div>
+  <form method="post" action="/settings/statuses" class="stack">{{template "csrf" $p}}
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Status</th><th>Your label <span class="muted small">(blank = default)</span></th><th>Colour</th></tr></thead>
+      <tbody>{{range statuses}}<tr><td><span class="chip inline" style="color:{{statusColor $s . ""}}">{{statusLabel . "anime"}}</span></td>
+        <td><input name="label_{{.}}" value="{{index $s.StatusLabels (printf "%s" .)}}" placeholder="{{statusLabel . "anime"}}"></td>
+        <td><input type="color" name="color_{{.}}" value="{{statusColor $s . ""}}"></td></tr>{{end}}</tbody>
+    </table></div>
+    <h3>Custom statuses</h3>
+    <p class="muted small">A custom status lives inside one of the built-in ones, so the automatic rules keep working. For example, <i>Might Continue</i> inside <i>Paused</i>. Custom statuses get their own tab in each library.</p>
+    <div class="custom-statuses" id="customStatuses">
+      {{range $s.CustomStatuses}}<div class="row gap wrap cs-row"><input name="cs_label" value="{{.Label}}" placeholder="Label"><input type="hidden" name="cs_key" value="{{.Key}}">
+        <select name="cs_base">{{$b := .Base}}{{range statuses}}<option value="{{.}}" {{if eq . $b}}selected{{end}}>inside {{statusLabel . "anime"}}</option>{{end}}</select>
+        <input type="color" name="cs_color" value="{{if .Color}}{{.Color}}{{else}}#ff8800{{end}}"><button type="button" class="mini" data-remove-row title="Remove">{{icon "x"}}</button></div>{{end}}
+    </div>
+    <template id="csTemplate"><div class="row gap wrap cs-row"><input name="cs_label" placeholder="e.g. Might Continue"><input type="hidden" name="cs_key" value="">
+      <select name="cs_base">{{range statuses}}<option value="{{.}}" {{if eq . "paused"}}selected{{end}}>inside {{statusLabel . "anime"}}</option>{{end}}</select>
+      <input type="color" name="cs_color" value="#ff8800"><button type="button" class="mini" data-remove-row title="Remove">{{icon "x"}}</button></div></template>
+    <div class="row gap"><button type="button" class="btn small" id="addCustomStatus">{{icon "plus"}} Add a custom status</button><button class="btn primary">{{icon "check"}} Save statuses</button></div>
+  </form>
+</section>
+
+<section class="panel" id="guide">
+  <div class="panel-head"><h2>{{icon "star"}} Rating guide</h2><span class="muted small">Shown next to the score while you rate, so your scores stay consistent</span></div>
+  <form method="post" action="/settings/guide" class="stack">{{template "csrf" $p}}
+    <p class="muted small">Describe what each score means to you in your rating system ({{$p.RS.Name}}). Leave a score blank to skip it. Example: <i>“10 — Masterpiece: absolutely amazing, unforgettable and hugely impactful.”</i></p>
+    <div class="guide-grid">{{range $p.RS.GuideKeys}}<label><span class="guide-key">{{.}}</span><textarea name="g_{{.}}" rows="2" placeholder="What does a {{.}} mean to you?">{{index $s.ScoreGuide .}}</textarea></label>{{end}}</div>
+    <div><button class="btn primary">{{icon "check"}} Save rating guide</button></div>
   </form>
 </section>
 
@@ -63,7 +111,17 @@
 <section class="panel" id="privacy">
   <div class="panel-head"><h2>{{icon "key"}} Privacy — encrypted vault</h2>
     {{if $d.VaultOn}}<span class="chip inline st-completed">{{if $d.VaultUnlocked}}On · unlocked{{else}}On · locked{{end}}</span>{{else}}<span class="chip inline">Off</span>{{end}}</div>
-  <p class="muted">The vault encrypts <b>your</b> notes, tags and linked-account tokens/API keys with a key made from your password (AES-256-GCM). Other users on this GoTracker are not affected. Titles, scores and progress stay readable so search, sorting and statistics keep working. For full-disk protection, use BitLocker, FileVault or LUKS.</p>
+  <p class="muted">The vault encrypts <b>your</b> private data with a key made from your password (AES-256-GCM, scrypt). Other users on this GoTracker are not affected.</p>
+  <div class="two-col vault-list">
+    <div><h3 class="ok-h">{{icon "lock"}} Encrypted when the vault is on</h3><ul class="checklist yes">
+      <li>Your notes and reviews on every entry</li><li>Your personal tags</li><li>Inventory: where each copy is, which store, and its notes</li>
+      <li>Linked-account tokens and keys you enter under Import → Linked accounts (AniList, Steam Web API key, PlayStation, Xbox, VNDB…)</li></ul></div>
+    <div><h3 class="no-h">{{icon "eye"}} Not encrypted (so search, sorting and stats keep working)</h3><ul class="checklist no">
+      <li>Which titles are in your library, their status, score, progress and dates</li><li>History, activity and statistics</li>
+      <li>Shared metadata: titles, descriptions, covers, cast (public information from the sources)</li><li>Prices and purchase dates (used for totals)</li>
+      <li>Photos and images you upload</li><li>Per-episode ratings</li><li>Your username, profile and settings</li><li>Server-wide provider keys an admin sets (TMDB, IGDB, MAL client ID…)</li></ul></div>
+  </div>
+  <p class="muted small">To encrypt the rest too (titles, statuses, scores, history… for every user), an admin can turn on <b>Encrypt the whole database</b> in Admin → Database. Images aren't covered by either — use full-disk encryption (BitLocker, FileVault, LUKS) for those.</p>
   <p class="warn-box small">{{icon "shield"}} If you lose your password, encrypted data <b>cannot be recovered</b>. If an admin resets your password, your encrypted notes and tokens are erased.</p>
   <form method="post" action="/settings/vault" class="row gap wrap">{{template "csrf" $p}}
     {{if not $d.VaultOn}}
@@ -111,5 +169,31 @@
     <label>Repeat new password<input type="password" name="password2" required minlength="8" autocomplete="new-password"></label>
     <div class="span2"><button class="btn primary">Change password</button></div>
   </form>
+  {{$t := $d.TwoFA}}
+  <h3 id="twofactor">{{icon "shield"}} Two-factor login</h3>
+  {{if $t.On}}
+    <p class="ok-text">{{icon "check"}} On — signing in asks for a code from your authenticator app. {{$t.Left}} recovery codes left.</p>
+    <form method="post" action="/settings/2fa/disable" class="row gap wrap">{{template "csrf" $p}}
+      <input type="password" name="password" placeholder="Your password" required autocomplete="current-password">
+      <input name="code" placeholder="Code or recovery code" required autocomplete="one-time-code" inputmode="numeric">
+      <button class="btn danger">Turn off</button>
+    </form>
+    <p class="muted small">To get new recovery codes, turn it off and on again.</p>
+  {{else if $t.Setup}}
+    <div class="sub-panel stack">
+      <ol class="steps">
+        <li>Open an authenticator app (Aegis, 2FAS, Google Authenticator, Microsoft Authenticator, 1Password, Bitwarden…).</li>
+        <li>Add an account and enter this key: <code class="totp-secret" data-copy>{{$t.Secret}}</code> (time-based, 6 digits) — or on your phone, open <a href="{{safeURL $t.URI}}">this setup link</a>.</li>
+        <li>Type the 6-digit code it shows:</li>
+      </ol>
+      <form method="post" action="/settings/2fa/confirm" class="row gap wrap">{{template "csrf" $p}}
+        <input name="code" placeholder="123456" required pattern="[0-9 ]{6,7}" inputmode="numeric" autocomplete="one-time-code" class="tiny">
+        <button class="btn primary">{{icon "check"}} Turn on</button>
+      </form>
+    </div>
+  {{else}}
+    <p class="muted small">Add a second step to signing in: a 6-digit code from an authenticator app on your phone, so a stolen password alone isn't enough.</p>
+    <form method="post" action="/settings/2fa/start">{{template "csrf" $p}}<button class="btn">{{icon "shield"}} Set up two-factor login</button></form>
+  {{end}}
 </section>
 {{end}}

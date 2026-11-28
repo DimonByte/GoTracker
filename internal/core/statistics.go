@@ -18,7 +18,35 @@ type HeatDay struct {
 // Heatmap returns weeks (columns) of 7 days ending today, like GitHub/AniList.
 func (s *Store) Heatmap(userID int64, t MediaType, days int, weekStart int) [][]HeatDay {
 	end := time.Now()
-	start := end.AddDate(0, 0, -days+1)
+	return s.heatmapRange(userID, t, end.AddDate(0, 0, -days+1), end, weekStart)
+}
+
+// HeatmapYear returns the grid for one calendar year (Jan 1 – Dec 31).
+func (s *Store) HeatmapYear(userID int64, t MediaType, year int, weekStart int) [][]HeatDay {
+	start := time.Date(year, 1, 1, 0, 0, 0, 0, time.Local)
+	end := time.Date(year, 12, 31, 0, 0, 0, 0, time.Local)
+	return s.heatmapRange(userID, t, start, end, weekStart)
+}
+
+// ActivityYears lists the years that have activity (newest first).
+func (s *Store) ActivityYears(userID int64) []int {
+	rows, err := s.DB.Query(`SELECT DISTINCT substr(day,1,4) FROM activity WHERE user_id=? ORDER BY 1 DESC`, userID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []int
+	for rows.Next() {
+		var y string
+		rows.Scan(&y)
+		if n := YearOf(y); n > 0 {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func (s *Store) heatmapRange(userID int64, t MediaType, start, end time.Time, weekStart int) [][]HeatDay {
 	// align start to week start
 	for int(start.Weekday()) != weekStart {
 		start = start.AddDate(0, 0, -1)
@@ -55,7 +83,8 @@ func (s *Store) Heatmap(userID int64, t MediaType, days int, weekStart int) [][]
 	t1, t2, t3 := q4(0.25), q4(0.5), q4(0.8)
 	var weeks [][]HeatDay
 	var week []HeatDay
-	today := end.Format("2006-01-02")
+	today := time.Now().Format("2006-01-02")
+	last := end.Format("2006-01-02")
 	for d := start; ; d = d.AddDate(0, 0, 1) {
 		ds := d.Format("2006-01-02")
 		c := counts[ds]
@@ -75,7 +104,7 @@ func (s *Store) Heatmap(userID int64, t MediaType, days int, weekStart int) [][]
 		if len(week) == 7 {
 			weeks = append(weeks, week)
 			week = nil
-			if ds >= today {
+			if ds >= last {
 				break
 			}
 		}

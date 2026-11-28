@@ -65,10 +65,12 @@ func NewRegistry(setting func(string) string) *Registry {
 	reg = r
 	for _, p := range []Provider{
 		&AniList{}, &Jikan{}, &Kitsu{}, &MangaDex{},
-		&TVMaze{}, &Cinemeta{}, &IMDb{}, &TMDB{},
+		&TVMaze{}, &Cinemeta{}, &TMDB{},
 		&OpenLibrary{}, &GoogleBooks{}, &ComicVine{},
 		&Steam{}, &VNDB{}, &Modrinth{}, &BGG{},
 		&ITunes{}, &MusicBrainz{}, &Podcasts{}, &MangaUpdates{},
+		&IGDB{}, &TVDB{}, &Hardcover{},
+		&Audible{}, &GiantBomb{}, &ListenNotes{}, &Metron{}, &Spotify{},
 	} {
 		r.providers = append(r.providers, p)
 		r.byKey[p.Key()] = p
@@ -84,7 +86,14 @@ func setting(key string) string {
 }
 
 // Get returns a provider by key.
-func (r *Registry) Get(key string) Provider { return r.byKey[key] }
+func (r *Registry) Get(key string) Provider {
+	if key == "imdb" {
+		// the direct IMDb provider was removed (IMDb's terms forbid automated access);
+		// IMDb ids are looked up through Cinemeta instead
+		key = "cinemeta"
+	}
+	return r.byKey[key]
+}
 
 // All returns every provider.
 func (r *Registry) All() []Provider { return r.providers }
@@ -94,7 +103,24 @@ func (r *Registry) Enabled(p Provider) bool {
 	if p.KeyRequired() && strings.TrimSpace(r.Setting(p.KeySetting())) == "" {
 		return false
 	}
-	return r.Setting("provider_disabled_"+p.Key()) != "1"
+	switch r.Setting("provider_disabled_" + p.Key()) {
+	case "1":
+		return false
+	case "0":
+		return true
+	}
+	if d, ok := p.(interface{ DefaultOff() bool }); ok && d.DefaultOff() {
+		return false
+	}
+	return true
+}
+
+// Notice returns a short warning shown next to providers that use unofficial endpoints.
+func Notice(p Provider) string {
+	if n, ok := p.(interface{ Notice() string }); ok {
+		return n.Notice()
+	}
+	return ""
 }
 
 // ForType returns enabled providers for a type, in preferred order.
@@ -201,6 +227,8 @@ var idProviders = map[string]string{
 	"openlibrary": "openlibrary", "googlebooks": "googlebooks", "comicvine": "comicvine",
 	"steam": "steam", "vndb": "vndb", "modrinth": "modrinth", "bgg": "bgg",
 	"itunes": "itunes", "musicbrainz": "musicbrainz", "podcast": "podcasts", "mangaupdates": "mangaupdates",
+	"igdb": "igdb", "tvdb": "tvdb", "hardcover": "hardcover",
+	"audible": "audible", "giantbomb": "giantbomb", "listennotes": "listennotes", "metron": "metron", "spotify": "spotify",
 }
 
 // FetchByIDs tries to fetch metadata using any external id on m (exact matches only).
@@ -385,12 +413,14 @@ func DownloadImage(ctx context.Context, rawURL, dir, prefix string) (string, err
 		}
 		return "", err
 	}
-	dst := filepath.Join(dir, name)
+	rel := core.ImageRel(name)
+	dst := filepath.Join(dir, filepath.FromSlash(rel))
+	os.MkdirAll(filepath.Dir(dst), 0o755)
 	if err := os.Rename(tmp.Name(), dst); err != nil {
 		os.Remove(tmp.Name())
 		return "", err
 	}
-	return name, nil
+	return rel, nil
 }
 
 // CacheImages downloads cover and backdrop for m into dir (best effort).

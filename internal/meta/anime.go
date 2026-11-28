@@ -72,6 +72,12 @@ func (d alDate) String() string {
 
 type alTitle struct{ Romaji, English, Native, UserPreferred string }
 
+type alName struct{ Full, Native, First, Last string }
+
+func (n alName) person(role, image, url string) core.Person {
+	return core.Person{Name: n.Full, Native: n.Native, First: n.First, Last: n.Last, Role: role, Image: image, URL: url}
+}
+
 type alMedia struct {
 	ID          int     `json:"id"`
 	IDMal       int     `json:"idMal"`
@@ -116,7 +122,7 @@ type alMedia struct {
 		Edges []struct {
 			Role string
 			Node struct {
-				Name    struct{ Full string }
+				Name    alName
 				Image   struct{ Medium string }
 				SiteURL string `json:"siteUrl"`
 			}
@@ -126,12 +132,12 @@ type alMedia struct {
 		Edges []struct {
 			Role string
 			Node struct {
-				Name    struct{ Full string }
+				Name    alName
 				Image   struct{ Medium string }
 				SiteURL string `json:"siteUrl"`
 			}
 			VoiceActors []struct {
-				Name    struct{ Full string }
+				Name    alName
 				Image   struct{ Medium string }
 				SiteURL string `json:"siteUrl"`
 			} `json:"voiceActors"`
@@ -180,8 +186,8 @@ id idMal type format status title{romaji english native} synonyms description(as
 startDate{year month day} endDate{year month day} season seasonYear episodes duration chapters volumes
 coverImage{extraLarge large} bannerImage genres tags{name rank isMediaSpoiler isAdult} averageScore meanScore popularity isAdult countryOfOrigin siteUrl
 studios{edges{isMain node{name}}}
-staff(perPage:16,sort:RELEVANCE){edges{role node{name{full} image{medium} siteUrl}}}
-characters(perPage:18,sort:[ROLE,RELEVANCE]){edges{role node{name{full} image{medium} siteUrl} voiceActors(language:JAPANESE,sort:RELEVANCE){name{full} image{medium} siteUrl}}}
+staff(perPage:16,sort:RELEVANCE){edges{role node{name{full native first last} image{medium} siteUrl}}}
+characters(perPage:18,sort:[ROLE,RELEVANCE]){edges{role node{name{full native first last} image{medium} siteUrl} voiceActors(language:JAPANESE,sort:RELEVANCE){name{full native first last} image{medium} siteUrl}}}
 nextAiringEpisode{airingAt episode}
 externalLinks{site url}
 `
@@ -290,7 +296,7 @@ func alToMedia(m alMedia) *core.Media {
 		}
 	}
 	for _, s := range m.Staff.Edges {
-		p := core.Person{Name: s.Node.Name.Full, Role: s.Role, Image: s.Node.Image.Medium, URL: s.Node.SiteURL}
+		p := s.Node.Name.person(s.Role, s.Node.Image.Medium, s.Node.SiteURL)
 		md.Staff = append(md.Staff, p)
 		if t == core.Manga && (strings.Contains(s.Role, "Story") || strings.Contains(s.Role, "Art")) && len(md.Creators) < 3 {
 			md.Creators = append(md.Creators, p)
@@ -299,17 +305,18 @@ func alToMedia(m alMedia) *core.Media {
 	if t == core.Anime {
 		for _, s := range m.Staff.Edges {
 			if strings.Contains(s.Role, "Director") && !strings.Contains(s.Role, "Assistant") && !strings.Contains(s.Role, "Episode") && len(md.Creators) < 2 {
-				md.Creators = append(md.Creators, core.Person{Name: s.Node.Name.Full, Role: s.Role, Image: s.Node.Image.Medium, URL: s.Node.SiteURL})
+				md.Creators = append(md.Creators, s.Node.Name.person(s.Role, s.Node.Image.Medium, s.Node.SiteURL))
 			}
 		}
 	}
 	for _, c := range m.Characters.Edges {
 		p := core.Person{Character: c.Node.Name.Full, Role: strings.Title(strings.ToLower(c.Role)), Image: c.Node.Image.Medium, URL: c.Node.SiteURL}
 		if len(c.VoiceActors) > 0 {
-			p.Name = c.VoiceActors[0].Name.Full
+			va := c.VoiceActors[0].Name
+			p.Name, p.Native, p.First, p.Last = va.Full, va.Native, va.First, va.Last
 			p.URL = c.VoiceActors[0].SiteURL
 		} else {
-			p.Name = c.Node.Name.Full
+			p.Name, p.Native, p.First, p.Last = c.Node.Name.Full, c.Node.Name.Native, c.Node.Name.First, c.Node.Name.Last
 			p.Character = ""
 		}
 		md.Cast = append(md.Cast, p)
@@ -369,6 +376,11 @@ func (Jikan) Name() string            { return "MyAnimeList" }
 func (Jikan) Types() []core.MediaType { return []core.MediaType{core.Anime, core.Manga} }
 func (Jikan) KeySetting() string      { return "" }
 func (Jikan) KeyRequired() bool       { return false }
+
+// Notice explains the terms situation in Admin → Providers.
+func (Jikan) Notice() string {
+	return "Jikan is an unofficial, open-source MyAnimeList API used by many anime trackers and apps. Account sync uses MAL's official API instead."
+}
 
 type jikanItem struct {
 	MalID    int    `json:"mal_id"`

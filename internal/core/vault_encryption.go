@@ -254,9 +254,13 @@ func (s *Store) ChangeVaultPassword(userID int64, newPassword string) error {
 // WipeVault is used when an admin resets a password: encrypted data is unrecoverable,
 // so it is removed and the vault turned off.
 func (s *Store) WipeVault(userID int64) int {
+	s.DB.Exec(`UPDATE entries SET review='' WHERE user_id=? AND review LIKE 'enc:v1:%'`, userID)
 	res, _ := s.DB.Exec(`UPDATE entries SET notes=CASE WHEN notes LIKE 'enc:v1:%' THEN '' ELSE notes END,
 		tags=CASE WHEN tags LIKE 'enc:v1:%' THEN '[]' ELSE tags END WHERE user_id=?`, userID)
 	s.DB.Exec(`UPDATE sync_accounts SET token='' WHERE user_id=? AND token LIKE 'enc:v1:%'`, userID)
+	s.DB.Exec(`UPDATE inventory SET location=CASE WHEN location LIKE 'enc:v1:%' THEN '' ELSE location END,
+		store=CASE WHEN store LIKE 'enc:v1:%' THEN '' ELSE store END,
+		notes=CASE WHEN notes LIKE 'enc:v1:%' THEN '' ELSE notes END WHERE user_id=?`, userID)
 	s.DB.Exec(`UPDATE users SET vault='' WHERE id=?`, userID)
 	vault.mu.Lock()
 	vault.enabled[userID] = false
@@ -294,28 +298,29 @@ func (s *Store) recryptUser(userID int64, on bool) error {
 		return err
 	}
 	defer tx.Rollback()
-	rows, err := tx.Query(`SELECT id, notes, tags FROM entries WHERE user_id=?`, userID)
+	rows, err := tx.Query(`SELECT id, notes, tags, review FROM entries WHERE user_id=?`, userID)
 	if err != nil {
 		return err
 	}
 	type row struct {
-		id          int64
-		notes, tags string
+		id                  int64
+		notes, tags, review string
 	}
 	var all []row
 	for rows.Next() {
 		var r row
-		rows.Scan(&r.id, &r.notes, &r.tags)
+		rows.Scan(&r.id, &r.notes, &r.tags, &r.review)
 		all = append(all, r)
 	}
 	rows.Close()
 	for _, r := range all {
 		n, err1 := conv(r.notes)
 		t, err2 := conv(r.tags)
-		if err1 != nil || err2 != nil {
+		rv, err3 := conv(r.review)
+		if err1 != nil || err2 != nil || err3 != nil {
 			return errors.New("could not convert an entry — nothing was changed")
 		}
-		if _, err := tx.Exec(`UPDATE entries SET notes=?, tags=? WHERE id=?`, n, t, r.id); err != nil {
+		if _, err := tx.Exec(`UPDATE entries SET notes=?, tags=?, review=? WHERE id=?`, n, t, rv, r.id); err != nil {
 			return err
 		}
 	}
@@ -336,6 +341,29 @@ func (s *Store) recryptUser(userID int64, on bool) error {
 			return err
 		}
 		tx.Exec(`UPDATE sync_accounts SET token=? WHERE id=?`, v, t[0])
+	}
+	// inventory: where a copy is kept, where it was bought, private notes
+	rows, err = tx.Query(`SELECT id, location, store, notes FROM inventory WHERE user_id=?`, userID)
+	if err != nil {
+		return err
+	}
+	var inv [][4]string
+	for rows.Next() {
+		var r [4]string
+		rows.Scan(&r[0], &r[1], &r[2], &r[3])
+		inv = append(inv, r)
+	}
+	rows.Close()
+	for _, r := range inv {
+		l, e1 := conv(r[1])
+		st, e2 := conv(r[2])
+		n, e3 := conv(r[3])
+		if e1 != nil || e2 != nil || e3 != nil {
+			return errors.New("could not convert an inventory item — nothing was changed")
+		}
+		if _, err := tx.Exec(`UPDATE inventory SET location=?, store=?, notes=? WHERE id=?`, l, st, n, r[0]); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

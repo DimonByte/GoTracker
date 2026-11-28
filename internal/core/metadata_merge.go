@@ -187,6 +187,9 @@ func ApplyFields(dst, src *Media, fields []string) (imagesChanged bool) {
 			if src.TotalSeasons > 0 {
 				dst.TotalSeasons = src.TotalSeasons
 			}
+			if len(src.Seasons) > 0 {
+				dst.Seasons = src.Seasons
+			}
 			if src.Volumes > 0 {
 				dst.Volumes = src.Volumes
 			}

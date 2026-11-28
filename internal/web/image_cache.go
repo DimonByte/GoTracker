@@ -30,7 +30,8 @@ func cacheKey(u string) string {
 }
 
 func (s *Server) cachedFile(u string) string {
-	matches, _ := filepath.Glob(filepath.Join(s.cacheDir(), "x-"+cacheKey(u)+".*"))
+	k := cacheKey(u)
+	matches, _ := filepath.Glob(filepath.Join(s.cacheDir(), k[:2], "x-"+k+".*"))
 	if len(matches) > 0 {
 		return matches[0]
 	}
@@ -87,7 +88,7 @@ func (s *Server) ensureCached(ctx context.Context, u string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(s.cacheDir(), name), nil
+	return filepath.Join(s.cacheDir(), filepath.FromSlash(name)), nil
 }
 
 const missingImageSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 60"><rect width="40" height="60" fill="#1d2330"/><path d="M14 26h12M14 32h8" stroke="#3d475c" stroke-width="2" stroke-linecap="round"/></svg>`

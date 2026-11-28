@@ -69,7 +69,7 @@ func (s *Server) moveDataDir(w http.ResponseWriter, r *http.Request) {
 		fail("Cannot create folder: " + err.Error())
 		return
 	}
-	if _, err := os.Stat(filepath.Join(abs, "gotracker.db")); err == nil {
+	if _, err := os.Stat(filepath.Join(abs, "gotracker.db")); err == nil || core.IsEncryptedDB(abs) {
 		fail("That folder already contains a GoTracker database — pick an empty folder")
 		return
 	}
@@ -77,7 +77,11 @@ func (s *Server) moveDataDir(w http.ResponseWriter, r *http.Request) {
 		fail("This build cannot remember a data folder")
 		return
 	}
-	if err := s.Store.BackupTo(filepath.Join(abs, "gotracker.db")); err != nil {
+	dbName := "gotracker.db"
+	if s.Store.Encrypted() {
+		dbName = core.EncryptedDBName
+	}
+	if err := s.Store.BackupTo(filepath.Join(abs, dbName)); err != nil {
 		fail("Copying the database failed: " + err.Error())
 		return
 	}
@@ -88,7 +92,12 @@ func (s *Server) moveDataDir(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// verify the copy before switching
-	test, err := core.Open(abs)
+	var test *core.Store
+	if s.Store.Encrypted() {
+		test, err = core.OpenEncrypted(abs, s.Store.Passphrase())
+	} else {
+		test, err = core.Open(abs)
+	}
 	if err != nil {
 		fail("The copied database could not be opened: " + err.Error())
 		return
@@ -147,7 +156,7 @@ func CleanupOldDataDir(dataDir string) {
 	if old == "" || strings.EqualFold(old, dataDir) {
 		return
 	}
-	for _, f := range []string{"gotracker.db", "gotracker.db-wal", "gotracker.db-shm"} {
+	for _, f := range []string{"gotracker.db", "gotracker.db-wal", "gotracker.db-shm", core.EncryptedDBName} {
 		os.Remove(filepath.Join(old, f))
 	}
 	for _, d := range []string{"images", "backups", "cache"} {

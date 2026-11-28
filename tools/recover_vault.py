@@ -21,7 +21,8 @@ Vault format (for writing your own tool):
     salt       = base64 (standard alphabet, no padding) in users.vault JSON {"salt": ...}
     check      = users.vault JSON {"check": ...} decrypts to "gotracker-vault"
     value      = "enc:v1:" + base64(nonce[12] || AES-256-GCM ciphertext || tag[16])
-    encrypted  = entries.notes, entries.tags (a JSON array), sync_accounts.token
+    encrypted  = entries.notes, entries.tags (a JSON array), entries.review (1.2+), sync_accounts.token,
+                 inventory.location / .store / .notes (GoTracker 1.2+)
 """
 import argparse
 import base64
@@ -87,19 +88,34 @@ def main():
     src.close()
 
     n_entries = n_tokens = 0
-    for entry_id, notes, tags in dst.execute("SELECT id, notes, tags FROM entries WHERE user_id = ?", (user_id,)).fetchall():
-        new_notes, new_tags = decrypt(key, notes), decrypt(key, tags)
-        if (new_notes, new_tags) != (notes, tags):
-            dst.execute("UPDATE entries SET notes = ?, tags = ? WHERE id = ?", (new_notes, new_tags, entry_id))
+    cols = [r[1] for r in dst.execute("PRAGMA table_info(entries)")]
+    has_review = "review" in cols
+    q = "SELECT id, notes, tags, " + ("review" if has_review else "''") + " FROM entries WHERE user_id = ?"
+    for entry_id, notes, tags, review in dst.execute(q, (user_id,)).fetchall():
+        new_notes, new_tags, new_review = decrypt(key, notes), decrypt(key, tags), decrypt(key, review)
+        if (new_notes, new_tags, new_review) != (notes, tags, review):
+            if has_review:
+                dst.execute("UPDATE entries SET notes = ?, tags = ?, review = ? WHERE id = ?", (new_notes, new_tags, new_review, entry_id))
+            else:
+                dst.execute("UPDATE entries SET notes = ?, tags = ? WHERE id = ?", (new_notes, new_tags, entry_id))
             n_entries += 1
     for acc_id, token in dst.execute("SELECT id, token FROM sync_accounts WHERE user_id = ?", (user_id,)).fetchall():
         new = decrypt(key, token)
         if new != token:
             dst.execute("UPDATE sync_accounts SET token = ? WHERE id = ?", (new, acc_id))
             n_tokens += 1
+    n_inv = 0
+    has_inv = dst.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'inventory'").fetchone()
+    if has_inv:
+        for inv_id, loc, store, notes in dst.execute(
+                "SELECT id, location, store, notes FROM inventory WHERE user_id = ?", (user_id,)).fetchall():
+            new = (decrypt(key, loc), decrypt(key, store), decrypt(key, notes))
+            if new != (loc, store, notes):
+                dst.execute("UPDATE inventory SET location = ?, store = ?, notes = ? WHERE id = ?", (*new, inv_id))
+                n_inv += 1
     dst.execute("UPDATE users SET vault = '' WHERE id = ?", (user_id,))
     dst.commit()
-    print(f"Decrypted {n_entries} entries and {n_tokens} account tokens -> {a.out}")
+    print(f"Decrypted {n_entries} entries, {n_inv} inventory items and {n_tokens} account tokens -> {a.out}")
 
     if a.csv:
         rows = dst.execute(
