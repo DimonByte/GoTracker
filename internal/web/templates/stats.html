@@ -1,0 +1,86 @@
+{{define "content"}}{{$p := .}}{{$s := .Data.S}}{{$d := .Data}}
+<div class="page-head">
+  <div><h1>{{icon "chart"}} Statistics</h1><p class="muted">{{if $d.Filter}}{{(typeInfo $d.Filter).Name}}{{else}}Everything you track{{end}}</p></div>
+</div>
+<nav class="tabs">
+  <a href="/stats" class="{{if not $d.Filter}}active{{end}}">All</a>
+  {{range $p.Types}}{{if index $p.Counts .Key}}<a href="/stats?type={{.Key}}" class="{{if eq $d.Filter .Key}}active{{end}}">{{.Name}}</a>{{end}}{{end}}
+</nav>
+
+<div class="tiles">
+  <div class="tile"><b>{{$s.TotalEntries}}</b><span>Entries</span></div>
+  <div class="tile"><b>{{$s.TotalCompleted}}</b><span>Completed</span></div>
+  <div class="tile"><b>{{days $s.TotalMinutes}}</b><span>Days spent ({{minutes $s.TotalMinutes}})</span></div>
+  <div class="tile"><b>{{if $s.MeanScore}}{{$d.MeanFmt}}{{else}}–{{end}}</b><span>Mean score</span></div>
+  <div class="tile"><b>{{$s.Streak}}</b><span>Current streak (days)</span></div>
+  <div class="tile"><b>{{$s.LongestStreak}}</b><span>Longest streak</span></div>
+  <div class="tile"><b>{{$s.ActiveDays}}</b><span>Active days</span></div>
+  <div class="tile"><b>{{$s.Owned}}</b><span>Owned</span></div>
+</div>
+
+<section class="panel">
+  <div class="panel-head"><h2>Activity</h2><span class="muted small">Each square is a day; darker = more updates</span></div>
+  {{template "heatmap" $d.Weeks}}
+</section>
+
+<div class="two-col">
+  <section class="panel">
+    <div class="panel-head"><h2>Time spent per month</h2><span class="muted small">last 12 months</span></div>
+    <div class="vbars" role="img" aria-label="Time spent per month">
+      {{range $s.MinutesByMonth}}<div class="vbar" data-tip="{{monthShort .Key}} {{.Key}}: {{minutes .Value}}">
+        <span class="vbar-val">{{if .Value}}{{hours .Value}}h{{end}}</span>
+        <i style="height:{{pct .Value $d.MaxMonth}}%"></i><span class="vbar-label">{{monthShort .Key}}</span></div>{{end}}
+    </div>
+  </section>
+  <section class="panel">
+    <div class="panel-head"><h2>Score distribution</h2><span class="muted small">{{$p.RS.Name}}</span></div>
+    {{$mx := maxArr $s.ScoreDist}}
+    <div class="vbars" role="img" aria-label="Score distribution">
+      {{range $d.Buckets}}<div class="vbar" data-tip="{{.N}} entries scored {{.Range}}"><span class="vbar-val">{{if .N}}{{.N}}{{end}}</span><i style="height:{{pct .N $mx}}%"></i><span class="vbar-label">{{.Label}}</span></div>{{end}}
+    </div>
+  </section>
+</div>
+
+<section class="panel">
+  <div class="panel-head"><h2>By type</h2></div>
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>Type</th><th class="num">Entries</th><th class="num">Completed</th><th class="num">Episodes / chapters / pages</th><th class="num">Time</th><th class="num">Mean score</th></tr></thead>
+    <tbody>{{range $s.ByType}}<tr><td><a href="/library/{{.Type}}">{{icon (typeInfo .Type).Icon}} {{(typeInfo .Type).Name}}</a></td><td class="num">{{.Count}}</td><td class="num">{{.Completed}}</td><td class="num">{{if (typeInfo .Type).Unit}}{{.Units}}{{else}}–{{end}}</td><td class="num">{{minutes .Minutes}}</td><td class="num">{{if .Scored}}{{scoreF $p.RS .MeanScore}}{{else}}–{{end}}</td></tr>{{end}}</tbody>
+  </table></div>
+</section>
+
+<div class="two-col">
+  <section class="panel">
+    <div class="panel-head"><h2>Status</h2></div>
+    {{$tot := $s.TotalEntries}}
+    <div class="hbars">{{range statuses}}{{$n := index $s.ByStatus .}}{{if $n}}
+      <div class="hbar" data-tip="{{$n}} entries"><span class="hbar-label">{{statusLabel . $d.Filter}}</span><span class="hbar-track"><i style="width:{{pct $n $tot}}%"></i></span><span class="hbar-val">{{$n}}</span></div>{{end}}{{end}}</div>
+  </section>
+  <section class="panel">
+    <div class="panel-head"><h2>Top genres</h2></div>
+    {{$mg := maxKV $s.TopGenres}}
+    <div class="hbars">{{range $s.TopGenres}}<a class="hbar" href="{{if $d.Filter}}/library/{{$d.Filter}}?genre={{.Key}}{{else}}#{{end}}" data-tip="{{.Value}} entries"><span class="hbar-label">{{.Key}}</span><span class="hbar-track"><i style="width:{{pct .Value $mg}}%"></i></span><span class="hbar-val">{{.Value}}</span></a>{{else}}<p class="muted">No genre data yet.</p>{{end}}</div>
+  </section>
+</div>
+
+<div class="two-col">
+  <section class="panel">
+    <div class="panel-head"><h2>Top creators</h2></div>
+    {{$mc := maxKV $s.TopCreators}}
+    <div class="hbars">{{range $s.TopCreators}}<div class="hbar" data-tip="{{.Value}} entries"><span class="hbar-label">{{.Key}}</span><span class="hbar-track"><i style="width:{{pct .Value $mc}}%"></i></span><span class="hbar-val">{{.Value}}</span></div>{{else}}<p class="muted">No data yet.</p>{{end}}</div>
+  </section>
+  <section class="panel">
+    <div class="panel-head"><h2>Top studios / publishers</h2></div>
+    {{$ms := maxKV $s.TopStudios}}
+    <div class="hbars">{{range $s.TopStudios}}<div class="hbar" data-tip="{{.Value}} entries"><span class="hbar-label">{{.Key}}</span><span class="hbar-track"><i style="width:{{pct .Value $ms}}%"></i></span><span class="hbar-val">{{.Value}}</span></div>{{else}}<p class="muted">No data yet.</p>{{end}}</div>
+  </section>
+</div>
+
+{{if $s.ByYearFinished}}
+<section class="panel">
+  <div class="panel-head"><h2>Completed per year</h2></div>
+  {{$my := maxKV $s.ByYearFinished}}
+  <div class="vbars" role="img" aria-label="Completed per year">{{range $s.ByYearFinished}}<div class="vbar" data-tip="{{.Key}}: {{.Value}} completed"><span class="vbar-val">{{.Value}}</span><i style="height:{{pct .Value $my}}%"></i><span class="vbar-label">{{.Key}}</span></div>{{end}}</div>
+</section>
+{{end}}
+{{end}}

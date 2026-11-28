@@ -1,0 +1,75 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}{{$i := $d.Info}}
+<div class="page-head"><div><h1>{{icon "shield"}} Administration</h1></div></div>
+<nav class="tabs anchors"><a href="#users">Users</a><a href="#providers">Providers &amp; keys</a><a href="#database">Database</a></nav>
+
+<section class="panel" id="users">
+  <div class="panel-head"><h2>{{icon "user"}} Users</h2></div>
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>User</th><th>Role</th><th>Created</th><th>Actions</th></tr></thead>
+    <tbody>{{range $d.Users}}<tr>
+      <td class="strong">{{.Username}}{{if eq .ID $p.User.ID}} <span class="muted small">(you)</span>{{end}}</td>
+      <td>{{if .IsAdmin}}Admin{{else}}User{{end}}</td><td class="small">{{date .CreatedAt}}</td>
+      <td><div class="row gap wrap">
+        <form method="post" action="/admin/users/{{.ID}}" class="row gap">{{template "csrf" $p}}<input type="hidden" name="action" value="password"><input type="password" name="password" placeholder="New password" minlength="8" required autocomplete="new-password"><button class="btn small">Set</button></form>
+        {{if ne .ID $p.User.ID}}
+        <form method="post" action="/admin/users/{{.ID}}">{{template "csrf" $p}}<input type="hidden" name="action" value="admin"><button class="btn small">{{if .IsAdmin}}Revoke admin{{else}}Make admin{{end}}</button></form>
+        <form method="post" action="/admin/users/{{.ID}}" data-confirm="Delete {{.Username}} and all of their data?">{{template "csrf" $p}}<input type="hidden" name="action" value="delete"><button class="btn small danger">Delete</button></form>
+        {{end}}</div></td></tr>{{end}}</tbody>
+  </table></div>
+  <form method="post" action="/admin/users" class="row gap wrap">{{template "csrf" $p}}
+    <input name="username" placeholder="Username" required><input type="password" name="password" placeholder="Password (8+)" required minlength="8" autocomplete="new-password">
+    <label class="check"><input type="checkbox" name="admin"> Admin</label><button class="btn primary">{{icon "plus"}} Add user</button>
+  </form>
+  <form method="post" action="/admin/settings" class="row gap wrap">{{template "csrf" $p}}
+    <label class="check"><input type="checkbox" name="allow_registration" {{if $d.AllowRegister}}checked{{end}}> Allow self-registration on the sign-in page</label>
+    <label class="row gap">Automatic database backup every <input type="number" name="auto_backup_hours" value="{{$d.AutoBackup}}" min="0" style="width:6em"> hours (0 = off)</label>
+    <button class="btn small">Save</button>
+  </form>
+</section>
+
+<section class="panel" id="providers">
+  <div class="panel-head"><h2>{{icon "key"}} Metadata providers</h2></div>
+  <p class="muted">Everything works without API keys. Optional keys unlock extra sources: TMDB (movies/TV, free key at themoviedb.org), Comic Vine (comics), BoardGameGeek (now requires an application token), a Google Books key (avoids shared rate limits).</p>
+  <form method="post" action="/admin/providers">{{template "csrf" $p}}
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>On</th><th>Provider</th><th>Types</th><th>API key</th></tr></thead>
+      <tbody>{{range $d.Providers}}<tr>
+        <td><input type="checkbox" name="enabled_{{.Key}}" {{if not .Disabled}}checked{{end}} aria-label="Enable {{.Name}}"></td>
+        <td class="strong">{{.Name}}</td><td class="small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}</td>
+        <td>{{if .KeySetting}}<input type="password" name="{{.KeySetting}}" value="{{.Value}}" placeholder="{{if .Required}}required{{else}}optional{{end}}" autocomplete="off">{{else}}<span class="muted small">no key needed</span>{{end}}</td></tr>{{end}}
+      <tr><td></td><td class="strong">Steam Web API</td><td class="small">Steam import (playtime)</td><td><input type="password" name="steam_api_key" value="{{$d.SteamKey}}" placeholder="optional" autocomplete="off"></td></tr>
+      <tr><td></td><td class="strong">Trakt client ID</td><td class="small">Trakt username import</td><td><input type="password" name="trakt_client_id" value="{{$d.TraktID}}" placeholder="optional" autocomplete="off"></td></tr>
+      </tbody></table></div>
+    <button class="btn primary">Save providers</button>
+  </form>
+</section>
+
+<section class="panel" id="database">
+  <div class="panel-head"><h2>{{icon "db"}} Database</h2></div>
+  <div class="tiles">
+    <div class="tile"><b>{{$i.SQLiteVersion}}</b><span>SQLite engine (built in)</span></div>
+    <div class="tile"><b>v{{$i.Schema}}{{if lt $i.Schema $i.LatestSchema}} → v{{$i.LatestSchema}}{{end}}</b><span>Schema {{if eq $i.Schema $i.LatestSchema}}(latest){{else}}(update pending){{end}}</span></div>
+    <div class="tile"><b>{{bytes $i.SizeBytes}}</b><span>Database size{{if $i.WALBytes}} + {{bytes $i.WALBytes}} WAL{{end}}</span></div>
+    <div class="tile"><b>{{index $i.Counts "entries"}}</b><span>Entries ({{index $i.Counts "media"}} titles)</span></div>
+  </div>
+  <p class="muted small">File: <code>{{$i.Path}}</code> · journal: {{$i.JournalMode}}. The SQLite engine ships inside GoTracker, so updating GoTracker updates SQLite. Schema upgrades run automatically on start — a backup is taken first.</p>
+  {{with $d.CheckText}}<div class="panel inset"><b>Result</b><ul class="checklist">{{range .}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+  <div class="row gap wrap">
+    <form method="post" action="/admin/db/backup">{{template "csrf" $p}}<button class="btn primary">{{icon "db"}} Back up now</button></form>
+    <a class="btn" href="/admin/db/download">{{icon "export"}} Download database</a>
+    <form method="post" action="/admin/db/check">{{template "csrf" $p}}<button class="btn">{{icon "check"}} Check integrity</button></form>
+    <form method="post" action="/admin/db/repair" data-confirm="Back up, migrate, repair and compact the database now?">{{template "csrf" $p}}<button class="btn">{{icon "refresh"}} Update &amp; repair</button></form>
+    <form method="post" action="/admin/db/cleanimages">{{template "csrf" $p}}<button class="btn ghost">Clean unused images</button></form>
+  </div>
+  <h3>Backups <span class="muted small">(newest 30 kept)</span></h3>
+  {{if $d.Backups}}<div class="table-wrap"><table class="table"><tbody>{{range $d.Backups}}<tr>
+    <td class="mono small">{{.Name}}</td><td class="small">{{bytes .Size}}</td><td class="small">{{.Time.Format "2006-01-02 15:04"}}</td>
+    <td><div class="row gap"><a class="btn small" href="/admin/db/backups/{{.Name}}">Download</a>
+      <form method="post" action="/admin/db/backups/{{.Name}}/restore" data-confirm="Restore this backup? The current database is backed up first, then replaced.">{{template "csrf" $p}}<button class="btn small">Restore</button></form>
+      <form method="post" action="/admin/db/backups/{{.Name}}/delete" data-confirm="Delete this backup file?">{{template "csrf" $p}}<button class="btn small danger">Delete</button></form></div></td></tr>{{end}}</tbody></table></div>
+  {{else}}<p class="muted">No backups yet.</p>{{end}}
+  <form method="post" action="/admin/db/restore" enctype="multipart/form-data" class="row gap wrap" data-confirm="Restore from this file? The current database is backed up first.">{{template "csrf" $p}}
+    <label>Restore from a .db file<input type="file" name="file" accept=".db,.sqlite,.sqlite3" required></label><button class="btn">{{icon "import"}} Upload &amp; restore</button>
+  </form>
+</section>
+{{end}}

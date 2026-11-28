@@ -1,0 +1,187 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$ti := typeInfo $m.Type}}
+<div class="detail{{if $m.IsAdult}} adult{{end}}">
+  <div class="backdrop" {{if $m.Backdrop}}style="background-image:url('{{$m.Backdrop}}')"{{end}}></div>
+  <div class="detail-top">
+    <div class="detail-cover">
+      {{if $m.Cover}}<img src="{{$m.Cover}}" alt="Cover of {{$m.Title}}">{{else}}<div class="noimg tall">{{icon $ti.Icon}}</div>{{end}}
+      {{with index $m.Sources "cover"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">Image: {{.Provider}}</a>{{else}}<span class="src">Image: {{.Provider}}</span>{{end}}{{end}}
+    </div>
+    <div class="detail-head">
+      <div class="muted small upper">{{$ti.Singular}}{{with $m.Format}} · {{.}}{{end}}{{with $m.AirStatus}} · {{.}}{{end}}{{if $m.IsAdult}} · <span class="adult-badge inline">18+</span>{{end}}</div>
+      <h1>{{$m.Title}}</h1>
+      {{if and $m.OriginalTitle (ne $m.OriginalTitle $m.Title)}}<div class="muted">{{$m.OriginalTitle}}</div>{{end}}
+      <div class="facts">
+        {{if $m.ReleaseDate}}<span>{{icon "calendar"}} {{date $m.ReleaseDate}}{{if $m.EndDate}} – {{date $m.EndDate}}{{end}}</span>{{else if $m.Year}}<span>{{icon "calendar"}} {{$m.Year}}</span>{{end}}
+        {{if $m.Runtime}}<span>{{icon "clock"}} {{minutes $m.Runtime}}{{if $ti.Unit}} / {{if eq $m.Type "music"}}track{{else}}{{$ti.UnitShort}}{{end}}{{end}}</span>{{end}}
+        {{if $m.TotalUnits}}{{if ne $m.Type "movie"}}<span>{{$m.TotalUnits}} {{lower $ti.Unit}}{{if $m.TotalSeasons}} · {{$m.TotalSeasons}} seasons{{end}}</span>{{end}}{{end}}
+        {{with $m.Extra.length}}<span>{{icon "clock"}} {{.}} total</span>{{end}}
+        {{with $m.Extra.players}}<span>{{icon "user"}} {{.}} players</span>{{end}}
+      </div>
+      {{if $d.Ratings}}
+      <div class="ratings">
+        {{range $d.Ratings}}<a class="rating" {{if .URL}}href="{{safeURL .URL}}" target="_blank" rel="noopener"{{end}} title="Average rating on {{.Provider}}{{if .Count}} ({{.Count}} votes){{end}}"><b>{{avg10 .Score}}</b><span>{{.Provider}}</span></a>{{end}}
+        {{if $e.Score}}<div class="rating mine"><b>{{score $p.RS $e.Score}}</b><span>You</span></div>{{end}}
+      </div>
+      {{end}}
+      {{if $m.NextAirAt}}<div class="next-air">{{icon "calendar"}} Episode {{$m.NextEpisode}}{{with $m.Extra.next_episode_label}} ({{.}}){{end}} airs {{localTime $m.NextAirAt}} · <b>{{until $m.NextAirAt}}</b></div>{{end}}
+      <div class="row gap wrap actions">
+        <form method="post" action="/entry/{{$e.ID}}/refresh">{{template "csrf" $p}}<button class="btn small" title="Re-fetch ratings, episode counts and anything missing from linked sources">{{icon "refresh"}} Refresh</button></form>
+        <a class="btn small" href="/entry/{{$e.ID}}/enrich">{{icon "scan"}} Find / replace metadata</a>
+        <a class="btn small" href="/entry/{{$e.ID}}/edit">{{icon "edit"}} Edit metadata</a>
+        {{with $m.Extra.homepage}}<a class="btn small ghost" href="{{safeURL .}}" target="_blank" rel="noopener">{{icon "external"}} Website</a>{{end}}
+      </div>
+    </div>
+  </div>
+
+  <div class="detail-grid">
+    <div class="detail-main">
+      <form class="panel tracker" method="post" action="/entry/{{$e.ID}}" id="trackForm">{{template "csrf" $p}}
+        <div class="tracker-grid">
+          <label>Status
+            <select name="status">{{template "statusOptions" (dict "T" $m.Type "S" $e.Status)}}</select>
+          </label>
+          <label>Score <span class="muted small">({{$p.RS.Name}})</span>
+            {{if $p.RS.Stars}}
+              <div class="stars" data-step="{{$p.RS.Step}}" data-max="{{$p.RS.Max}}">
+                <input type="hidden" name="score" value="{{scoreInput $p.RS $e.Score}}">
+                {{range seq 5}}<span class="star" data-i="{{.}}"></span>{{end}}
+                <button type="button" class="mini clear-score" title="Clear score">{{icon "x"}}</button>
+              </div>
+            {{else if eq $p.RS.Key "point3"}}
+              <div class="smileys"><input type="hidden" name="score" value="{{scoreInput $p.RS $e.Score}}">
+                <button type="button" data-v="1">☹</button><button type="button" data-v="2">😐</button><button type="button" data-v="3">🙂</button><button type="button" data-v="0" class="mini" title="Clear">{{icon "x"}}</button></div>
+            {{else}}
+              <input type="number" name="score" min="0" max="{{$p.RS.Max}}" step="{{$p.RS.Step}}" value="{{scoreInput $p.RS $e.Score}}" placeholder="–">
+            {{end}}
+          </label>
+          {{if $ti.Unit}}
+          <label>{{$ti.Unit}}
+            <div class="stepper">
+              <button type="button" class="mini" data-step="-1" aria-label="Decrease">{{icon "minus"}}</button>
+              <input type="number" name="progress" min="0" value="{{$e.Progress}}" id="progressInput">
+              <span class="muted">/ {{if $m.TotalUnits}}{{$m.TotalUnits}}{{else}}?{{end}}</span>
+              <button type="button" class="mini" data-step="1" aria-label="Increase">{{icon "plus"}}</button>
+            </div>
+          </label>
+          {{else}}<input type="hidden" name="progress" value="{{$e.Progress}}">{{end}}
+          {{if or $ti.Playtime (eq $m.Type "boardgame")}}
+          <label>Hours played<input type="number" name="playtime_hours" min="0" step="0.1" value="{{if $e.PlaytimeMin}}{{hours $e.PlaytimeMin}}{{end}}"></label>
+          {{else}}<input type="hidden" name="playtime_hours" value="{{if $e.PlaytimeMin}}{{hours $e.PlaytimeMin}}{{end}}">{{end}}
+          <label>Started<input type="date" name="start_date" value="{{$e.StartDate}}"></label>
+          <label>Finished<input type="date" name="end_date" value="{{$e.EndDate}}"></label>
+          <label>Times {{if eq $ti.ConsumeWord "watch"}}rewatched{{else if eq $ti.ConsumeWord "read"}}reread{{else if eq $ti.ConsumeWord "listen"}}relistened{{else}}replayed{{end}}<input type="number" name="repeats" min="0" value="{{$e.Repeats}}"></label>
+          <label>Owned format<input name="owned_format" value="{{$e.OwnedFormat}}" placeholder="Blu-ray, Steam, Hardcover…" list="formats"></label>
+        </div>
+        <datalist id="formats"><option>Blu-ray</option><option>DVD</option><option>4K UHD</option><option>Digital</option><option>Steam</option><option>PlayStation</option><option>Xbox</option><option>Nintendo Switch</option><option>GOG</option><option>Hardcover</option><option>Paperback</option><option>eBook</option><option>Audiobook</option><option>Vinyl</option><option>CD</option><option>Physical</option></datalist>
+        <div class="row gap wrap toggles">
+          <label class="check"><input type="checkbox" name="owned" {{if $e.Owned}}checked{{end}}> {{icon "owned"}} I own it</label>
+          <label class="check"><input type="checkbox" name="favorite" {{if $e.Favorite}}checked{{end}}> {{icon "heart"}} Favorite</label>
+          <label class="check"><input type="checkbox" name="private" {{if $e.Private}}checked{{end}}> {{icon "eye-off"}} Private</label>
+        </div>
+        <label>Notes<textarea name="notes" rows="3" placeholder="Thoughts, where you left off…">{{$e.Notes}}</textarea></label>
+        <label>Tags <span class="muted small">(comma separated)</span><input name="tags" value="{{join $e.Tags ", "}}"></label>
+        <div class="row gap between wrap">
+          <button class="btn primary">{{icon "check"}} Save</button>
+          <span class="muted small">{{if $d.Watched}}Time spent: {{minutes $d.Watched}} · {{end}}Added {{date $e.CreatedAt}}{{if $d.AniListPush}} · syncs to AniList{{end}}</span>
+        </div>
+      </form>
+
+      {{if $m.Description}}
+      <section class="panel">
+        <div class="panel-head"><h2>Description</h2>{{with index $m.Sources "description"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{else}}<span class="src">{{.Provider}}</span>{{end}}{{end}}</div>
+        <div class="prose clamp-lines" id="desc">{{paragraphs $m.Description}}</div>
+        <button type="button" class="link-btn" data-expand="desc">Show more</button>
+        {{with $m.Extra.background}}<details><summary class="muted small">Background</summary><div class="prose">{{paragraphs .}}</div></details>{{end}}
+      </section>
+      {{end}}
+
+      {{if $m.Cast}}
+      <section class="panel">
+        <div class="panel-head"><h2>{{if or (eq $m.Type "anime") (eq $m.Type "manga") (eq $m.Type "vn")}}Characters &amp; voice actors{{else}}Cast{{end}}</h2>{{with index $m.Sources "cast"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{end}}{{end}}</div>
+        <div class="people">{{range $m.Cast}}
+          <a class="person" {{with .URL}}href="{{safeURL .}}" target="_blank" rel="noopener"{{end}}>
+            {{if .Image}}<img loading="lazy" src="{{.Image}}" alt="" referrerpolicy="no-referrer">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}
+            <span><b>{{.Name}}</b>{{with .Character}}<small>{{.}}</small>{{end}}{{with .Role}}<small class="muted">{{.}}</small>{{end}}</span></a>{{end}}
+        </div>
+      </section>
+      {{end}}
+
+      {{if $m.Staff}}
+      <section class="panel">
+        <div class="panel-head"><h2>{{with $m.Extra.staff_label}}{{.}}{{else}}Staff &amp; crew{{end}}</h2>{{with index $m.Sources "staff"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{end}}{{end}}</div>
+        {{if $m.Extra.staff_label}}
+          <ol class="tracks">{{range $m.Staff}}<li><span>{{.Name}}</span><span class="muted">{{.Role}}</span></li>{{end}}</ol>
+        {{else}}
+          <div class="people">{{range $m.Staff}}<a class="person" {{with .URL}}href="{{safeURL .}}" target="_blank" rel="noopener"{{end}}>{{if .Image}}<img loading="lazy" src="{{.Image}}" alt="" referrerpolicy="no-referrer">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}<span><b>{{.Name}}</b><small class="muted">{{.Role}}</small></span></a>{{end}}</div>
+        {{end}}
+      </section>
+      {{end}}
+
+      {{with $m.Extra.trailer}}
+      <section class="panel"><div class="panel-head"><h2>Trailer</h2></div>
+        <div class="video"><iframe src="{{safeURL .}}" title="Trailer" loading="lazy" allowfullscreen referrerpolicy="strict-origin"></iframe></div></section>
+      {{end}}
+
+      <section class="panel">
+        <div class="panel-head"><h2>History</h2></div>
+        {{if $d.Acts}}
+        <ul class="history">{{range $d.Acts}}
+          <li><time>{{date .Day}}</time>
+            <span>{{if eq .Kind "progress"}}+{{.Amount}} {{$ti.UnitShort}} <span class="muted">({{.Detail}})</span>{{else if eq .Kind "status"}}Status → {{statusLabel (toStatus .Detail) $m.Type}}{{else if eq .Kind "add"}}Added as {{statusLabel (toStatus .Detail) $m.Type}}{{else if eq .Kind "score"}}Scored{{else if eq .Kind "playtime"}}+{{minutes .Minutes}} played{{else}}{{title .Kind}}{{with .Detail}} <span class="muted">{{.}}</span>{{end}}{{end}}
+            {{if .Minutes}}<span class="muted small">· {{minutes .Minutes}}</span>{{end}}</span>
+            <form method="post" action="/activity/{{.ID}}/delete">{{template "csrf" $p}}<button class="mini" title="Remove from history">{{icon "x"}}</button></form></li>{{end}}
+        </ul>
+        {{else}}<p class="muted">No history yet.</p>{{end}}
+      </section>
+    </div>
+
+    <aside class="detail-side">
+      <section class="panel">
+        <h3>Details</h3>
+        <dl class="kv">
+          {{with $m.Studios}}<dt>{{if or (eq $m.Type "book") (eq $m.Type "comic") (eq $m.Type "manga")}}Publisher{{else if eq $m.Type "tv"}}Network{{else if or (eq $m.Type "game") (eq $m.Type "vn")}}Developer{{else if eq $m.Type "music"}}Label{{else}}Studio{{end}}</dt><dd>{{join . ", "}}</dd>{{end}}
+          {{range $m.Creators}}<dt>{{with .Role}}{{.}}{{else}}Creator{{end}}</dt><dd>{{if .URL}}<a href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Name}}</a>{{else}}{{.Name}}{{end}}</dd>{{end}}
+          {{with $m.Platforms}}<dt>Platforms</dt><dd>{{join . ", "}}</dd>{{end}}
+          {{with $m.Extra.season}}<dt>Season</dt><dd>{{.}}</dd>{{end}}
+          {{with $m.Extra.game}}<dt>Game</dt><dd>{{.}}</dd>{{end}}
+          {{with $m.Extra.versions}}<dt>Versions</dt><dd>{{.}}</dd>{{end}}
+          {{with $m.Extra.age_rating}}<dt>Age rating</dt><dd>{{.}}</dd>{{end}}
+          {{with $m.Extra.min_age}}<dt>Age</dt><dd>{{.}}</dd>{{end}}
+          {{with $m.Extra.weight}}<dt>Weight</dt><dd>{{.}}</dd>{{end}}
+          {{with $m.Extra.awards}}<dt>Awards</dt><dd>{{.}}</dd>{{end}}
+          {{with $m.Extra.latest_episode}}<dt>Latest episode</dt><dd>{{.}}</dd>{{end}}
+          {{with $m.Extra.steam_reviews}}<dt>Steam reviews</dt><dd>{{.}}</dd>{{end}}
+          {{with $m.Country}}<dt>Country</dt><dd>{{.}}</dd>{{end}}
+          {{with $m.Language}}<dt>Language</dt><dd>{{.}}</dd>{{end}}
+          {{with $m.AltTitles}}<dt>Also known as</dt><dd>{{join . " · "}}</dd>{{end}}
+        </dl>
+        {{if or $m.Genres $m.Tags}}<div class="tags">{{range $m.Genres}}<a class="tag" href="/library/{{$m.Type}}?genre={{.}}">{{.}}</a>{{end}}{{range $m.Tags}}<span class="tag subtle">{{.}}</span>{{end}}</div>{{end}}
+      </section>
+
+      <section class="panel">
+        <h3>Sources</h3>
+        {{if $m.IDs}}<div class="links">{{range $m.IDs}}{{if .URL}}<a class="extlink" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{icon "external"}} {{idLabel .Provider}}</a>{{else}}<span class="extlink muted" title="{{.ID}}">{{idLabel .Provider}}: {{.ID}}</span>{{end}}{{end}}</div>{{end}}
+        {{if $d.Sources}}<dl class="kv small">{{range $d.Sources}}<dt>{{.Field}}</dt><dd>{{if .URL}}<a href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}}</a>{{else}}{{.Provider}}{{end}}</dd>{{end}}</dl>{{end}}
+        {{if $d.Missing}}<p class="warn small">Missing: {{join $d.Missing ", "}} — <a href="/entry/{{$e.ID}}/enrich">find metadata</a></p>{{end}}
+        {{with $m.MetaUpdatedAt}}<p class="muted small">Metadata updated {{.}} UTC</p>{{end}}
+      </section>
+
+      <section class="panel" id="lists">
+        <h3>Lists</h3>
+        <form method="post" action="/entry/{{$e.ID}}/lists" class="stack">{{template "csrf" $p}}
+          {{range $d.Lists}}<label class="check"><input type="checkbox" name="list" value="{{.ID}}" {{if index $d.InLists .ID}}checked{{end}}> {{.Name}}</label>{{end}}
+          <input name="new_list" placeholder="New list…" aria-label="New list name">
+          <button class="btn small">Save lists</button>
+        </form>
+      </section>
+
+      <section class="panel danger-zone">
+        <form method="post" action="/entry/{{$e.ID}}/delete" data-confirm="Remove “{{$m.Title}}” and its history from your library?">{{template "csrf" $p}}
+          {{if $d.AniListPush}}<label class="check small"><input type="checkbox" name="remote"> Also remove from AniList</label>{{end}}
+          <button class="btn danger wide">{{icon "trash"}} Remove from library</button>
+        </form>
+      </section>
+    </aside>
+  </div>
+</div>
+{{end}}

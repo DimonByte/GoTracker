@@ -1,0 +1,23 @@
+{{define "content"}}{{$p := .}}
+<div class="page-head"><div><h1>{{icon "copy"}} Duplicates</h1>
+<p class="muted">Entries of the same type with the same title (and a compatible year). Merging keeps the chosen entry and folds in the others’ progress, scores, dates, notes, history, lists and external IDs.</p></div></div>
+{{if not .Data.Groups}}{{template "empty" "No duplicates found."}}{{end}}
+{{range $gi, $g := .Data.Groups}}
+<form method="post" action="/duplicates" class="panel dup">{{template "csrf" $p}}
+  <div class="dup-items">
+    {{range $i, $e := $g.Entries}}
+    <label class="dup-item">
+      <input type="hidden" name="ids" value="{{$e.ID}}">
+      <input type="radio" name="keep" value="{{$e.ID}}" {{if eq $i 0}}checked{{end}}>
+      {{if $e.Media.Cover}}<img src="{{$e.Media.Cover}}" alt="">{{end}}
+      <span><b>{{$e.Media.Title}}</b>
+        <small>{{(typeInfo $e.Media.Type).Singular}}{{if $e.Media.Year}} · {{$e.Media.Year}}{{end}} · {{statusLabel $e.Status $e.Media.Type}} · {{$e.Progress}} {{(typeInfo $e.Media.Type).UnitShort}}{{with score $p.RS $e.Score}} · {{.}}{{end}}</small>
+        <small class="muted">{{range $e.Media.IDs}}{{idLabel .Provider}} {{end}}{{if not $e.Media.IDs}}no linked source{{end}}</small>
+        <a class="small" href="/entry/{{$e.ID}}" target="_blank">open</a></span>
+    </label>
+    {{end}}
+  </div>
+  <div class="row gap"><button class="btn primary" name="action" value="merge">Merge into selected</button><button class="btn" name="action" value="ignore">Not duplicates</button></div>
+</form>
+{{end}}
+{{end}}

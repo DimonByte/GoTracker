@@ -1,0 +1,74 @@
+{{define "base"}}<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{if .Title}}{{.Title}} · {{end}}GoTracker</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css?v={{.Version}}">
+{{if .User}}<style>:root{--accent:{{.User.Settings.Accent}}}</style>{{end}}
+</head>
+{{if .Bare}}
+<body class="bare">
+<main class="auth-wrap">
+  <div class="auth-card">
+    <div class="brand big">{{icon "play" "brand-icon"}}<span>GoTracker</span></div>
+    {{if .Flash}}<div class="flash ok">{{.Flash}}</div>{{end}}
+    {{if .Error}}<div class="flash err">{{.Error}}</div>{{end}}
+    {{template "content" .}}
+  </div>
+</main>
+</body>
+{{else}}
+<body class="cards-{{.User.Settings.CardSize}}{{if .User.Settings.BlurAdult}} blur-adult{{end}}" data-csrf="{{.CSRF}}">
+<aside class="sidebar" id="sidebar">
+  <a class="brand" href="/">{{icon "play" "brand-icon"}}<span>GoTracker</span></a>
+  <nav>
+    <a href="/" class="{{if eq .Nav "home"}}active{{end}}">{{icon "home"}}<span>Home</span></a>
+    <div class="nav-label">Library</div>
+    {{range .Types}}
+      <a href="/library/{{.Key}}" class="{{if eq $.Nav (printf "%s" .Key)}}active{{end}}">{{icon .Icon}}<span>{{.Name}}</span>{{with index $.Counts .Key}}<em>{{.}}</em>{{end}}</a>
+    {{end}}
+    <div class="nav-label">Collections</div>
+    <a href="/owned" class="{{if eq .Nav "owned"}}active{{end}}">{{icon "owned"}}<span>Owned</span></a>
+    <a href="/favorites" class="{{if eq .Nav "favorites"}}active{{end}}">{{icon "heart"}}<span>Favorites</span></a>
+    <a href="/lists" class="{{if eq .Nav "lists"}}active{{end}}">{{icon "list"}}<span>Lists</span></a>
+    <a href="/upcoming" class="{{if eq .Nav "upcoming"}}active{{end}}">{{icon "calendar"}}<span>Upcoming</span></a>
+    <a href="/stats" class="{{if eq .Nav "stats"}}active{{end}}">{{icon "chart"}}<span>Statistics</span></a>
+    <div class="nav-label">Tools</div>
+    <a href="/import" class="{{if eq .Nav "import"}}active{{end}}">{{icon "sync"}}<span>Import &amp; Sync</span></a>
+    <a href="/scanner" class="{{if eq .Nav "scanner"}}active{{end}}">{{icon "scan"}}<span>Metadata scanner</span></a>
+    <a href="/duplicates" class="{{if eq .Nav "duplicates"}}active{{end}}">{{icon "copy"}}<span>Duplicates</span></a>
+    <a href="/settings" class="{{if eq .Nav "settings"}}active{{end}}">{{icon "settings"}}<span>Settings</span></a>
+    {{if .User.IsAdmin}}<a href="/admin" class="{{if eq .Nav "admin"}}active{{end}}">{{icon "shield"}}<span>Admin</span></a>{{end}}
+  </nav>
+  <div class="sidebar-foot">
+    <span class="who">{{icon "user"}} {{.User.Username}}</span>
+    <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="icon-btn" title="Sign out">{{icon "logout"}}</button></form>
+  </div>
+</aside>
+<div class="scrim" id="scrim"></div>
+<div class="main">
+  <header class="topbar">
+    <button class="icon-btn menu-btn" id="menuBtn" aria-label="Menu">{{icon "menu"}}</button>
+    <form class="search" action="/search" method="get">
+      <select name="type" aria-label="Search in">
+        {{range .Types}}<option value="{{.Key}}" {{if eq $.Type .Key}}selected{{end}}>{{.Name}}</option>{{end}}
+      </select>
+      <input name="q" value="{{.Q}}" placeholder="Search {{if .Type}}{{(typeInfo .Type).Name}}{{else}}anime, movies, books…{{end}} online" autocomplete="off">
+      <button class="icon-btn" aria-label="Search">{{icon "search"}}</button>
+    </form>
+    <a class="btn ghost" href="/manual{{if .Type}}?type={{.Type}}{{end}}" title="Add an entry manually">{{icon "plus"}}<span class="hide-sm">Manual</span></a>
+  </header>
+  <div class="content">
+    {{if .Flash}}<div class="flash ok">{{icon "check"}} {{.Flash}}</div>{{end}}
+    {{if .Error}}<div class="flash err">{{icon "x"}} {{.Error}}</div>{{end}}
+    {{template "content" .}}
+  </div>
+  <footer class="foot">GoTracker {{.Version}} · your data stays on this machine</footer>
+</div>
+<div class="toast" id="toast"></div>
+<script src="/static/app.js?v={{.Version}}"></script>
+</body>
+{{end}}
+</html>{{end}}

@@ -1,0 +1,48 @@
+{{define "content"}}{{$p := .}}{{$m := .Data.Media}}
+<div class="page-head">
+  <div><h1>{{if .Data.New}}Add manually{{else}}Edit metadata{{end}}</h1>
+  <p class="muted">{{if .Data.New}}For anything the online sources don’t have — game mods, rare shows, fan translations, zines…{{else}}Manual edits are kept until you replace them from a source.{{end}}</p></div>
+  {{if not .Data.New}}<a class="btn" href="/entry/{{.Data.Entry.ID}}">← Back</a>{{end}}
+</div>
+<form method="post" enctype="multipart/form-data" action="{{if .Data.New}}/manual{{else}}/entry/{{.Data.Entry.ID}}/edit{{end}}" class="panel form-grid">
+  {{template "csrf" $p}}
+  <label>Type
+    <select name="type">{{range types}}<option value="{{.Key}}" {{if eq .Key $m.Type}}selected{{end}}>{{.Singular}}</option>{{end}}</select>
+  </label>
+  {{if .Data.New}}<label>Status<select name="status">{{template "statusOptions" (dict "T" $m.Type "S" "planned")}}</select></label>{{end}}
+  <label class="span2">Title<input name="title" value="{{$m.Title}}" required></label>
+  <label>Original title<input name="original_title" value="{{$m.OriginalTitle}}"></label>
+  <label>Alternative titles <span class="muted small">(comma separated)</span><input name="alt_titles" value="{{join $m.AltTitles ", "}}"></label>
+  <label>Release date<input type="date" name="release_date" value="{{$m.ReleaseDate}}"></label>
+  <label>End date<input type="date" name="end_date" value="{{$m.EndDate}}"></label>
+  <label>Year<input type="number" name="year" value="{{if $m.Year}}{{$m.Year}}{{end}}"></label>
+  <label>Format<input name="format" value="{{$m.Format}}" placeholder="TV, OVA, Hardcover, LP, PC…"></label>
+  <label>Runtime (minutes {{if (typeInfo $m.Type).Unit}}per {{(typeInfo $m.Type).UnitShort}}{{else}}total{{end}})<input type="number" name="runtime" min="0" value="{{if $m.Runtime}}{{$m.Runtime}}{{end}}"></label>
+  <label>Total episodes / chapters / pages / tracks<input type="number" name="total_units" min="0" value="{{if $m.TotalUnits}}{{$m.TotalUnits}}{{end}}"></label>
+  <label>Seasons<input type="number" name="total_seasons" min="0" value="{{if $m.TotalSeasons}}{{$m.TotalSeasons}}{{end}}"></label>
+  <label>Status (airing/publishing)<input name="air_status" value="{{$m.AirStatus}}" placeholder="Finished, Releasing…"></label>
+  <label class="span2">Description<textarea name="description" rows="6">{{$m.Description}}</textarea></label>
+  <label>Cover image URL<input name="cover_url" value="{{$m.CoverURL}}" placeholder="https://…"></label>
+  <label>…or upload cover<input type="file" name="cover_file" accept="image/*"></label>
+  <label>Background image URL<input name="backdrop_url" value="{{$m.BackdropURL}}" placeholder="https://…"></label>
+  <label>…or upload background<input type="file" name="backdrop_file" accept="image/*"></label>
+  <label>Creators <span class="muted small">(e.g. “Jane Doe (Author), Studio X (Developer)”)</span><input name="creators" value="{{range $i, $c := $m.Creators}}{{if $i}}, {{end}}{{$c.Name}}{{with $c.Role}} ({{.}}){{end}}{{end}}"></label>
+  <label>Studios / publishers / networks<input name="studios" value="{{join $m.Studios ", "}}"></label>
+  <label>Genres<input name="genres" value="{{join $m.Genres ", "}}"></label>
+  <label>Platforms<input name="platforms" value="{{join $m.Platforms ", "}}"></label>
+  <label>Game (for mods)<input name="game" value="{{$m.Extra.game}}" placeholder="Skyrim, Minecraft…"></label>
+  <label>Average rating (0–100)<input type="number" name="rating" min="0" max="100" step="0.1" value="{{if $m.AvgRating}}{{fmtf $m.AvgRating}}{{end}}"></label>
+  <label>Country<input name="country" value="{{$m.Country}}"></label>
+  <label>Language<input name="language" value="{{$m.Language}}"></label>
+  <label>Website<input name="homepage" value="{{$m.Extra.homepage}}" placeholder="https://…"></label>
+  {{if .Data.New}}<label>Source link (Nexus, ModDB, store page…)<input name="source_url" placeholder="https://…"></label>{{end}}
+  <label class="check span2"><input type="checkbox" name="is_adult" {{if $m.IsAdult}}checked{{end}}> 18+ content</label>
+  {{if not .Data.New}}
+  <label class="span2">External IDs <span class="muted small">(one per line, provider:id — e.g. anilist:21, imdb:tt0111161, tmdb:movie:278, steam:620)</span>
+    <input type="hidden" name="ids_present" value="1">
+    <textarea name="ids" rows="4" class="mono">{{range $m.IDs}}{{.Provider}}:{{.ID}}
+{{end}}</textarea></label>
+  {{end}}
+  <div class="span2 row gap"><button class="btn primary">{{icon "check"}} {{if .Data.New}}Add to library{{else}}Save metadata{{end}}</button></div>
+</form>
+{{end}}

@@ -1,0 +1,800 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"gotracker/internal/core"
+	"gotracker/internal/imports"
+	"gotracker/internal/meta"
+)
+
+// ---------- home ----------
+
+type homeSection struct {
+	Key     string
+	Name    string
+	Entries []*core.Entry
+	Weeks   [][]core.HeatDay
+	Stats   *core.Stats
+	Acts    []core.Activity
+	Counts  map[core.MediaType]int
+}
+
+func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	noAdult := !u.Settings.ShowAdult
+	var secs []homeSection
+	for _, h := range u.Settings.Home {
+		if !h.Enabled {
+			continue
+		}
+		sec := homeSection{Key: h.Key, Name: core.HomeSectionNames[h.Key]}
+		f := core.EntryFilter{UserID: u.ID, Limit: 18, NoAdult: noAdult, Desc: true}
+		switch h.Key {
+		case "continue":
+			list := []*core.Entry{}
+			for _, st := range []core.Status{core.Current, core.Repeating} {
+				f.Status, f.Sort = st, "updated"
+				e, _, _ := s.Store.ListEntries(f)
+				list = append(list, e...)
+			}
+			sort.SliceStable(list, func(i, j int) bool { return list[i].UpdatedAt > list[j].UpdatedAt })
+			if len(list) > 18 {
+				list = list[:18]
+			}
+			sec.Entries = list
+		case "upcoming":
+			sec.Entries = s.Store.UpcomingEntries(u.ID, 12)
+		case "heatmap":
+			sec.Weeks = s.Store.Heatmap(u.ID, "", 365, u.Settings.WeekStart)
+		case "summary":
+			st := s.Store.ComputeStats(u.ID, "")
+			sec.Stats = &st
+		case "recent":
+			f.Sort = "updated"
+			sec.Entries, _, _ = s.Store.ListEntries(f)
+		case "added":
+			f.Sort = "added"
+			sec.Entries, _, _ = s.Store.ListEntries(f)
+		case "planned":
+			f.Status, f.Sort = core.Planned, "added"
+			sec.Entries, _, _ = s.Store.ListEntries(f)
+		case "favorites":
+			f.Favorite, f.Sort = true, "score"
+			sec.Entries, _, _ = s.Store.ListEntries(f)
+		case "owned":
+			f.Owned, f.Status, f.Sort = true, core.Planned, "added"
+			sec.Entries, _, _ = s.Store.ListEntries(f)
+		case "activity":
+			sec.Acts = s.Store.ListActivity(u.ID, 0, 15)
+		case "typecounts":
+			sec.Counts = s.Store.TypeCounts(u.ID)
+		}
+		if sec.Entries == nil && sec.Weeks == nil && sec.Stats == nil && sec.Acts == nil && sec.Counts == nil {
+			continue
+		}
+		switch h.Key {
+		case "continue", "upcoming", "recent", "added", "planned", "favorites", "owned":
+			if len(sec.Entries) == 0 {
+				continue
+			}
+		case "activity":
+			if len(sec.Acts) == 0 {
+				continue
+			}
+		}
+		secs = append(secs, sec)
+	}
+	total := 0
+	for _, n := range s.Store.TypeCounts(u.ID) {
+		total += n
+	}
+	s.render(w, "home", s.page(r, "Home", "home", map[string]any{"Sections": secs, "Total": total}))
+}
+
+// ---------- library ----------
+
+type libData struct {
+	Entries  []*core.Entry
+	Total    int
+	Counts   map[string]int
+	Status   string
+	Sort     string
+	Desc     bool
+	View     string
+	Query    string
+	Genre    string
+	Genres   []string
+	Page     int
+	Pages    int
+	BaseURL  string
+	Heading  string
+	ShowType bool
+	List     *core.List
+}
+
+func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter, *libData) {
+	q := r.URL.Query()
+	d := &libData{Status: q.Get("status"), Sort: q.Get("sort"), View: q.Get("view"), Query: q.Get("q"), Genre: q.Get("genre")}
+	if d.View == "" {
+		d.View = u.Settings.DefaultView
+	}
+	if d.Sort == "" {
+		d.Sort = "updated"
+		d.Desc = true
+	} else {
+		d.Desc = q.Get("dir") != "asc"
+		if d.Sort == "title" && q.Get("dir") == "" {
+			d.Desc = false
+		}
+	}
+	d.Page, _ = strconv.Atoi(q.Get("page"))
+	if d.Page < 1 {
+		d.Page = 1
+	}
+	per := 120
+	f := core.EntryFilter{UserID: u.ID, Status: core.Status(d.Status), Sort: d.Sort, Desc: d.Desc, Query: d.Query, Genre: d.Genre,
+		Limit: per, Offset: (d.Page - 1) * per, NoAdult: !u.Settings.ShowAdult}
+	if d.Status == "unrated" {
+		f.Status, f.Unrated = "", true
+	}
+	return f, d
+}
+
+func (s *Server) finishLib(d *libData, f core.EntryFilter) {
+	var err error
+	d.Entries, d.Total, err = s.Store.ListEntries(f)
+	if err != nil {
+		log.Printf("list entries: %v", err)
+	}
+	d.Pages = (d.Total + f.Limit - 1) / f.Limit
+}
+
+func (s *Server) libraryPage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	t := core.MediaType(r.PathValue("type"))
+	if !t.Valid() {
+		http.NotFound(w, r)
+		return
+	}
+	f, d := s.libraryFilter(r, u)
+	f.Type = t
+	s.finishLib(d, f)
+	d.Counts = s.Store.StatusCounts(u.ID, t)
+	d.Genres = s.Store.Genres(u.ID, t)
+	d.BaseURL = "/library/" + string(t)
+	d.Heading = t.Info().Name
+	p := s.page(r, t.Info().Name, string(t), d)
+	p.Type = t
+	p.Q = d.Query
+	s.render(w, "library", p)
+}
+
+func (s *Server) ownedPage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	f, d := s.libraryFilter(r, u)
+	f.Owned = true
+	if t := core.MediaType(r.URL.Query().Get("type")); t.Valid() {
+		f.Type = t
+	}
+	s.finishLib(d, f)
+	d.Counts = map[string]int{}
+	d.BaseURL, d.Heading, d.ShowType = "/owned", "Owned", true
+	s.render(w, "library", s.page(r, "Owned", "owned", d))
+}
+
+func (s *Server) favoritesPage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	f, d := s.libraryFilter(r, u)
+	f.Favorite = true
+	s.finishLib(d, f)
+	d.BaseURL, d.Heading, d.ShowType = "/favorites", "Favorites", true
+	s.render(w, "library", s.page(r, "Favorites", "favorites", d))
+}
+
+func (s *Server) upcomingPage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	entries := s.Store.UpcomingEntries(u.ID, 200)
+	type day struct {
+		Label   string
+		Entries []*core.Entry
+	}
+	var days []day
+	idx := map[string]int{}
+	for _, e := range entries {
+		t, err := time.Parse(time.RFC3339, e.Media.NextAirAt)
+		if err != nil {
+			continue
+		}
+		k := t.Local().Format("Monday, Jan 2")
+		if i, ok := idx[k]; ok {
+			days[i].Entries = append(days[i].Entries, e)
+		} else {
+			idx[k] = len(days)
+			days = append(days, day{k, []*core.Entry{e}})
+		}
+	}
+	s.render(w, "upcoming", s.page(r, "Upcoming", "upcoming", map[string]any{"Days": days}))
+}
+
+// ---------- search & add ----------
+
+func (s *Server) searchPage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	t := core.MediaType(r.URL.Query().Get("type"))
+	if !t.Valid() {
+		t = core.Anime
+		if len(p0(s, r).Types) > 0 {
+			t = p0(s, r).Types[0].Key
+		}
+	}
+	adult := u.Settings.ShowAdult
+	if v := r.URL.Query().Get("adult"); v != "" {
+		adult = v == "1"
+	}
+	only := r.URL.Query().Get("provider")
+	data := map[string]any{"Query": q, "Adult": adult, "Provider": only, "Providers": s.Reg.ForType(t)}
+	if q != "" {
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		groups := s.Reg.SearchAll(ctx, q, t, adult, only)
+		// mark items already in library
+		for gi := range groups {
+			for ri := range groups[gi].Results {
+				res := &groups[gi].Results[ri]
+				pk := providerIDKey(res.Provider)
+				if m, err := s.Store.FindMediaByExternal(pk, res.ID); err == nil {
+					if e, err := s.Store.GetEntryByMedia(u.ID, m.ID); err == nil {
+						res.LocalEntryID = e.ID
+					}
+				}
+			}
+		}
+		data["Groups"] = groups
+		local, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: t, Query: q, Limit: 12, Sort: "title"})
+		data["Local"] = local
+	}
+	p := s.page(r, "Search "+t.Info().Name, string(t), data)
+	p.Type, p.Q = t, q
+	s.render(w, "search", p)
+}
+
+func p0(s *Server, r *http.Request) *Page { return s.page(r, "", "", nil) }
+
+// providerIDKey maps a metadata provider key to the external-id key stored on media.
+func providerIDKey(provider string) string {
+	switch provider {
+	case "jikan":
+		return "mal"
+	case "cinemeta":
+		return "imdb"
+	case "podcasts":
+		return "podcast"
+	}
+	return provider
+}
+
+// AddFromProvider fetches metadata (or reuses existing media) and creates the user's entry.
+func (s *Server) AddFromProvider(ctx context.Context, u *core.User, provider, id string, t core.MediaType, status core.Status) (*core.Entry, error) {
+	media, err := s.Store.FindMediaByExternal(providerIDKey(provider), id)
+	if err != nil && provider == "imdb" {
+		media, err = s.Store.FindMediaByExternal("imdb", id)
+	}
+	if err != nil {
+		m, ferr := s.Reg.Fetch(ctx, provider, id, t)
+		if ferr != nil {
+			return nil, ferr
+		}
+		if found, err2 := s.Store.FindMediaAny(m); err2 == nil {
+			media = found
+		} else {
+			meta.CacheImages(ctx, m, s.Store.ImagesDir())
+			if err := s.Store.SaveMedia(m); err != nil {
+				return nil, err
+			}
+			media = m
+		}
+	}
+	if e, err := s.Store.GetEntryByMedia(u.ID, media.ID); err == nil {
+		return e, nil
+	}
+	if status == "" {
+		status = core.Planned
+	}
+	e := &core.Entry{UserID: u.ID, MediaID: media.ID, Status: status, Media: media}
+	if err := s.Store.UpdateEntry(e); err != nil {
+		return nil, err
+	}
+	s.afterUpdate(u, e)
+	return e, nil
+}
+
+func (s *Server) addPost(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	t := core.MediaType(r.FormValue("type"))
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	e, err := s.AddFromProvider(ctx, u, r.FormValue("provider"), r.FormValue("id"), t, core.Status(r.FormValue("status")))
+	if r.Header.Get("Accept") == "application/json" {
+		if err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"id": e.ID, "url": fmt.Sprintf("/entry/%d", e.ID)})
+		return
+	}
+	if err != nil {
+		redirectMsg(w, r, r.Referer(), "", "Could not add: "+err.Error())
+		return
+	}
+	redirect(w, r, fmt.Sprintf("/entry/%d", e.ID))
+}
+
+// ---------- manual add ----------
+
+func (s *Server) manualPage(w http.ResponseWriter, r *http.Request) {
+	t := core.MediaType(r.URL.Query().Get("type"))
+	if !t.Valid() {
+		t = core.Mod
+	}
+	m := &core.Media{Type: t, Title: r.URL.Query().Get("title")}
+	p := s.page(r, "Add manually", string(t), map[string]any{"Media": m, "New": true})
+	p.Type = t
+	s.render(w, "metaedit", p)
+}
+
+func mediaFromForm(r *http.Request, m *core.Media) {
+	m.Type = core.MediaType(r.FormValue("type"))
+	m.Title = strings.TrimSpace(r.FormValue("title"))
+	m.OriginalTitle = strings.TrimSpace(r.FormValue("original_title"))
+	m.AltTitles = splitComma(r.FormValue("alt_titles"))
+	m.ReleaseDate = core.NormDate(r.FormValue("release_date"))
+	m.EndDate = core.NormDate(r.FormValue("end_date"))
+	m.Year = formInt(r, "year")
+	if m.Year == 0 {
+		m.Year = core.YearOf(m.ReleaseDate)
+	}
+	m.Description = strings.TrimSpace(r.FormValue("description"))
+	if v := strings.TrimSpace(r.FormValue("cover_url")); v != m.CoverURL {
+		m.CoverURL, m.CoverLocal = v, ""
+		m.SetSource("cover", "Manual", v)
+	}
+	if v := strings.TrimSpace(r.FormValue("backdrop_url")); v != m.BackdropURL {
+		m.BackdropURL, m.BackdropLocal = v, ""
+		m.SetSource("backdrop", "Manual", v)
+	}
+	m.Runtime = formInt(r, "runtime")
+	m.TotalUnits = formInt(r, "total_units")
+	m.TotalSeasons = formInt(r, "total_seasons")
+	m.Format = strings.TrimSpace(r.FormValue("format"))
+	m.AirStatus = strings.TrimSpace(r.FormValue("air_status"))
+	m.Genres = splitComma(r.FormValue("genres"))
+	m.Studios = splitComma(r.FormValue("studios"))
+	m.Platforms = splitComma(r.FormValue("platforms"))
+	m.Country = strings.TrimSpace(r.FormValue("country"))
+	m.Language = strings.TrimSpace(r.FormValue("language"))
+	m.IsAdult = r.FormValue("is_adult") == "on"
+	var creators []core.Person
+	for _, c := range splitComma(r.FormValue("creators")) {
+		p := core.Person{Name: c}
+		if i := strings.Index(c, "("); i > 0 && strings.HasSuffix(c, ")") {
+			p.Name, p.Role = strings.TrimSpace(c[:i]), strings.TrimSuffix(c[i+1:], ")")
+		}
+		creators = append(creators, p)
+	}
+	m.Creators = creators
+	if v := strings.TrimSpace(r.FormValue("homepage")); v != "" {
+		if m.Extra == nil {
+			m.Extra = map[string]string{}
+		}
+		m.Extra["homepage"] = v
+	}
+	if v := strings.TrimSpace(r.FormValue("game")); v != "" {
+		if m.Extra == nil {
+			m.Extra = map[string]string{}
+		}
+		m.Extra["game"] = v
+	}
+	if v := strings.TrimSpace(r.FormValue("rating")); v != "" {
+		if f, err := strconv.ParseFloat(v, 64); err == nil && f > 0 {
+			m.AvgRating = f
+			m.SetSource("rating", "Manual", "")
+		}
+	}
+	for _, f := range []string{"title", "description"} {
+		if _, ok := m.Sources[f]; !ok {
+			m.SetSource(f, "Manual", "")
+		}
+	}
+}
+
+func splitComma(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func (s *Server) saveUploadedImage(r *http.Request, field string, m *core.Media, isCover bool) {
+	f, hdr, err := r.FormFile(field)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	name, err := saveUpload(s.Store.ImagesDir(), f, hdr.Filename)
+	if err != nil {
+		return
+	}
+	if isCover {
+		m.CoverLocal, m.CoverURL = name, ""
+		m.SetSource("cover", "Uploaded", "")
+	} else {
+		m.BackdropLocal, m.BackdropURL = name, ""
+		m.SetSource("backdrop", "Uploaded", "")
+	}
+}
+
+func (s *Server) manualPost(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	m := &core.Media{Manual: true}
+	mediaFromForm(r, m)
+	if !m.Type.Valid() || m.Title == "" {
+		redirectMsg(w, r, "/manual?type="+string(m.Type), "", "Type and title are required")
+		return
+	}
+	if v := strings.TrimSpace(r.FormValue("source_url")); v != "" {
+		m.AddID("link", core.RandomToken(6), v)
+		if m.Extra == nil {
+			m.Extra = map[string]string{}
+		}
+		m.Extra["homepage"] = v
+	}
+	s.saveUploadedImage(r, "cover_file", m, true)
+	s.saveUploadedImage(r, "backdrop_file", m, false)
+	meta.CacheImages(r.Context(), m, s.Store.ImagesDir())
+	if err := s.Store.SaveMedia(m); err != nil {
+		redirectMsg(w, r, "/manual", "", err.Error())
+		return
+	}
+	e := &core.Entry{UserID: u.ID, MediaID: m.ID, Status: core.Status(r.FormValue("status")), Media: m}
+	if e.Status == "" {
+		e.Status = core.Planned
+	}
+	if err := s.Store.UpdateEntry(e); err != nil {
+		redirectMsg(w, r, "/manual", "", err.Error())
+		return
+	}
+	redirect(w, r, fmt.Sprintf("/entry/%d", e.ID))
+}
+
+// ---------- entry ----------
+
+func (s *Server) loadEntry(w http.ResponseWriter, r *http.Request) (*core.User, *core.Entry, bool) {
+	u := s.currentUser(r)
+	e, err := s.Store.GetEntry(u.ID, pathID(r, "id"))
+	if err != nil {
+		http.NotFound(w, r)
+		return u, nil, false
+	}
+	return u, e, true
+}
+
+func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
+	u, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	acts := s.Store.ListActivity(u.ID, e.ID, 100)
+	inLists := s.Store.EntryListIDs(e.ID)
+	type srcLink struct{ Field, Provider, URL string }
+	var srcs []srcLink
+	order := []string{"title", "description", "cover", "backdrop", "rating", "cast", "staff", "genres", "year", "total", "runtime"}
+	labels := map[string]string{"title": "Title", "description": "Description", "cover": "Cover", "backdrop": "Background", "rating": "Average rating",
+		"cast": "Cast", "staff": "Staff", "genres": "Genres", "year": "Release date", "total": "Episodes/chapters", "runtime": "Runtime"}
+	for _, k := range order {
+		if ref, ok := e.Media.Sources[k]; ok {
+			srcs = append(srcs, srcLink{labels[k], ref.Provider, ref.URL})
+		}
+	}
+	type rating struct {
+		Provider string
+		core.Rating
+	}
+	var ratings []rating
+	for k, v := range e.Media.Ratings {
+		ratings = append(ratings, rating{k, v})
+	}
+	sort.Slice(ratings, func(i, j int) bool {
+		return ratings[i].Count > ratings[j].Count || ratings[i].Provider < ratings[j].Provider && ratings[i].Count == ratings[j].Count
+	})
+	data := map[string]any{"E": e, "M": e.Media, "Acts": acts, "Lists": s.Store.Lists(u.ID), "InLists": inLists, "Sources": srcs, "Ratings": ratings,
+		"Missing": e.Media.MissingFields(), "Watched": e.WatchedMinutes()}
+	if acc, err := s.Store.GetSyncAccount(u.ID, "anilist"); err == nil && acc.Token != "" && acc.Push && e.Media.ExtID("anilist") != "" {
+		data["AniListPush"] = true
+	}
+	p := s.page(r, e.Media.Title, string(e.Media.Type), data)
+	p.Type = e.Media.Type
+	s.render(w, "entry", p)
+}
+
+func (s *Server) entryPost(w http.ResponseWriter, r *http.Request) {
+	u, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	rs := core.GetRatingSystem(u.Settings.RatingSystem)
+	if st := core.Status(r.FormValue("status")); st != "" {
+		e.Status = st
+	}
+	if v := strings.TrimSpace(r.FormValue("score")); v == "" || v == "0" {
+		e.Score = nil
+	} else if f, err := strconv.ParseFloat(strings.Replace(v, ",", ".", 1), 64); err == nil {
+		sc := rs.FromUser(f)
+		e.Score = &sc
+	}
+	e.Progress = formInt(r, "progress")
+	e.Repeats = formInt(r, "repeats")
+	e.Owned = r.FormValue("owned") == "on"
+	e.OwnedFormat = strings.TrimSpace(r.FormValue("owned_format"))
+	e.Favorite = r.FormValue("favorite") == "on"
+	e.Private = r.FormValue("private") == "on"
+	e.StartDate = core.NormDate(r.FormValue("start_date"))
+	e.EndDate = core.NormDate(r.FormValue("end_date"))
+	if v := strings.TrimSpace(r.FormValue("playtime_hours")); v != "" {
+		if f, err := strconv.ParseFloat(strings.Replace(v, ",", ".", 1), 64); err == nil {
+			e.PlaytimeMin = int(f*60 + 0.5)
+		}
+	} else {
+		e.PlaytimeMin = 0
+	}
+	e.Notes = r.FormValue("notes")
+	e.Tags = splitComma(r.FormValue("tags"))
+	if err := s.Store.UpdateEntry(e); err != nil {
+		redirectMsg(w, r, fmt.Sprintf("/entry/%d", e.ID), "", err.Error())
+		return
+	}
+	s.afterUpdate(u, e)
+	redirectMsg(w, r, fmt.Sprintf("/entry/%d", e.ID), "Saved", "")
+}
+
+// entryQuick handles AJAX actions from cards and the detail page.
+func (s *Server) entryQuick(w http.ResponseWriter, r *http.Request) {
+	u, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	rs := core.GetRatingSystem(u.Settings.RatingSystem)
+	switch r.FormValue("action") {
+	case "inc":
+		n := formInt(r, "n")
+		if n == 0 {
+			n = 1
+		}
+		e.Progress += n
+	case "dec":
+		if e.Progress > 0 {
+			e.Progress--
+		}
+	case "progress":
+		e.Progress = formInt(r, "value")
+	case "status":
+		e.Status = core.Status(r.FormValue("value"))
+	case "score":
+		v := strings.TrimSpace(r.FormValue("value"))
+		if f, err := strconv.ParseFloat(v, 64); err == nil && f > 0 {
+			sc := rs.FromUser(f)
+			e.Score = &sc
+		} else {
+			e.Score = nil
+		}
+	case "owned":
+		e.Owned = !e.Owned
+	case "favorite":
+		e.Favorite = !e.Favorite
+	case "playtime":
+		e.PlaytimeMin += int(parseFloat(r.FormValue("hours"))*60 + 0.5)
+	case "complete":
+		e.Status = core.Completed
+	case "plays":
+		e.Progress++
+		if e.Status == core.Planned {
+			e.Status = core.Current
+		}
+	default:
+		writeJSON(w, 400, map[string]string{"error": "unknown action"})
+		return
+	}
+	if !validStatus(e.Status) {
+		writeJSON(w, 400, map[string]string{"error": "invalid status"})
+		return
+	}
+	if err := s.Store.UpdateEntry(e); err != nil {
+		writeJSON(w, 500, map[string]string{"error": err.Error()})
+		return
+	}
+	s.afterUpdate(u, e)
+	writeJSON(w, 200, entrySummary(e, rs))
+}
+
+func validStatus(st core.Status) bool {
+	for _, x := range core.Statuses {
+		if x == st {
+			return true
+		}
+	}
+	return false
+}
+
+func parseFloat(s string) float64 {
+	f, _ := strconv.ParseFloat(strings.Replace(strings.TrimSpace(s), ",", ".", 1), 64)
+	return f
+}
+
+func entrySummary(e *core.Entry, rs core.RatingSystem) map[string]any {
+	out := map[string]any{"id": e.ID, "status": e.Status, "status_label": e.Status.Label(e.Media.Type), "progress": e.Progress, "total": e.Media.TotalUnits,
+		"pct": e.ProgressPct(), "owned": e.Owned, "favorite": e.Favorite, "repeats": e.Repeats, "playtime_minutes": e.PlaytimeMin,
+		"start_date": e.StartDate, "end_date": e.EndDate, "watched": core.FormatMinutes(e.WatchedMinutes())}
+	if e.Score != nil {
+		out["score"] = *e.Score
+		out["score_display"] = rs.Format(*e.Score)
+	}
+	return out
+}
+
+// afterUpdate pushes changes to linked services (AniList) in the background.
+func (s *Server) afterUpdate(u *core.User, e *core.Entry) {
+	if e.Media == nil || e.Media.ExtID("anilist") == "" {
+		return
+	}
+	acc, err := s.Store.GetSyncAccount(u.ID, "anilist")
+	if err != nil || acc.Token == "" || !acc.Push {
+		return
+	}
+	cp := *e
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := imports.AniListPush(ctx, acc.Token, &cp); err != nil {
+			log.Printf("AniList push %s: %v", cp.Media.Title, err)
+			s.Store.MarkSynced(u.ID, "anilist", "push failed: "+err.Error())
+		}
+	}()
+}
+
+func (s *Server) entryDelete(w http.ResponseWriter, r *http.Request) {
+	u, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	if r.FormValue("remote") == "on" {
+		if acc, err := s.Store.GetSyncAccount(u.ID, "anilist"); err == nil && acc.Token != "" {
+			ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+			imports.AniListDelete(ctx, acc.Token, e.Media)
+			cancel()
+		}
+	}
+	s.Store.DeleteEntry(u.ID, e.ID)
+	redirectMsg(w, r, "/library/"+string(e.Media.Type), "Removed “"+e.Media.Title+"”", "")
+}
+
+func (s *Server) entryRefresh(w http.ResponseWriter, r *http.Request) {
+	_, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	if err := s.refreshMedia(ctx, e.Media); err != nil {
+		redirectMsg(w, r, fmt.Sprintf("/entry/%d", e.ID), "", "Refresh failed: "+err.Error()+" — try “Find metadata” to pick a source.")
+		return
+	}
+	redirectMsg(w, r, fmt.Sprintf("/entry/%d", e.ID), "Metadata refreshed", "")
+}
+
+// refreshMedia re-fetches metadata by external ids and applies non-destructive updates.
+func (s *Server) refreshMedia(ctx context.Context, m *core.Media) error {
+	if len(m.IDs) == 0 {
+		return errors.New("no linked source")
+	}
+	src, err := s.Reg.FetchByIDs(ctx, m)
+	if err != nil {
+		return err
+	}
+	if core.ApplyFields(m, src, core.RefreshFields(m, src)) {
+		meta.CacheImages(ctx, m, s.Store.ImagesDir())
+	}
+	m.MetaUpdatedAt = time.Now().UTC().Format("2006-01-02 15:04:05")
+	return s.Store.SaveMedia(m)
+}
+
+func (s *Server) entryLists(w http.ResponseWriter, r *http.Request) {
+	u, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	if name := strings.TrimSpace(r.FormValue("new_list")); name != "" {
+		l := &core.List{UserID: u.ID, Name: name}
+		if s.Store.SaveList(l) == nil {
+			s.Store.SetListMembership(u.ID, l.ID, e.ID, true)
+		}
+	}
+	r.ParseForm()
+	chosen := map[string]bool{}
+	for _, v := range r.Form["list"] {
+		chosen[v] = true
+	}
+	for _, l := range s.Store.Lists(u.ID) {
+		if r.FormValue("new_list") != "" && l.Name == strings.TrimSpace(r.FormValue("new_list")) {
+			continue
+		}
+		s.Store.SetListMembership(u.ID, l.ID, e.ID, chosen[strconv.FormatInt(l.ID, 10)])
+	}
+	redirectMsg(w, r, fmt.Sprintf("/entry/%d#lists", e.ID), "Lists updated", "")
+}
+
+func (s *Server) activityDelete(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	s.Store.DeleteActivity(u.ID, pathID(r, "id"))
+	redirect(w, r, r.Referer())
+}
+
+// ---------- lists ----------
+
+func (s *Server) listsPage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	s.render(w, "lists", s.page(r, "Lists", "lists", map[string]any{"Lists": s.Store.Lists(u.ID)}))
+}
+
+func (s *Server) listsPost(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	l := &core.List{UserID: u.ID, Name: strings.TrimSpace(r.FormValue("name")), Description: r.FormValue("description")}
+	if err := s.Store.SaveList(l); err != nil {
+		redirectMsg(w, r, "/lists", "", err.Error())
+		return
+	}
+	redirect(w, r, fmt.Sprintf("/lists/%d", l.ID))
+}
+
+func (s *Server) listPage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	l, err := s.Store.GetList(u.ID, pathID(r, "id"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	f, d := s.libraryFilter(r, u)
+	f.ListID = l.ID
+	s.finishLib(d, f)
+	d.BaseURL, d.Heading, d.ShowType, d.List = fmt.Sprintf("/lists/%d", l.ID), l.Name, true, l
+	s.render(w, "library", s.page(r, l.Name, "lists", d))
+}
+
+func (s *Server) listUpdate(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	l, err := s.Store.GetList(u.ID, pathID(r, "id"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	l.Name, l.Description = strings.TrimSpace(r.FormValue("name")), r.FormValue("description")
+	s.Store.SaveList(l)
+	redirect(w, r, fmt.Sprintf("/lists/%d", l.ID))
+}
+
+func (s *Server) listDelete(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	s.Store.DeleteList(u.ID, pathID(r, "id"))
+	redirectMsg(w, r, "/lists", "List deleted", "")
+}

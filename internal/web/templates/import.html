@@ -1,0 +1,74 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head"><div><h1>{{icon "sync"}} Import, export &amp; sync</h1>
+<p class="muted">Bring your history from other trackers. Imports merge into your library: existing entries keep the furthest progress and your scores.</p></div></div>
+
+<div class="two-col">
+<section class="panel">
+  <div class="panel-head"><h2>{{icon "import"}} Import a file</h2></div>
+  <form method="post" action="/import/file" enctype="multipart/form-data" class="stack">{{template "csrf" $p}}
+    <label>File(s)<input type="file" name="file" multiple required accept=".csv,.xml,.gz,.zip,.json,.txt"></label>
+    <label>Format<select name="format" id="fmtSel">{{range $d.Formats}}{{if eq .Kind "file"}}<option value="{{.Key}}" data-help="{{.Help}}">{{.Name}} — {{.Types}}</option>{{end}}{{end}}</select></label>
+    <p class="muted small" id="fmtHelp"></p>
+    <label>Type for rows without one (generic CSV)<select name="default_type">{{range types}}<option value="{{.Key}}">{{.Singular}}</option>{{end}}</select></label>
+    <label>When an entry already exists
+      <select name="mode"><option value="merge">Merge (keep furthest progress, fill gaps)</option><option value="overwrite">Overwrite with imported data</option><option value="skip">Skip it</option></select></label>
+    <label class="check"><input type="checkbox" name="fetch" checked> Download full metadata (covers, cast, descriptions) for new titles with a known ID — slower but complete</label>
+    <button class="btn primary">{{icon "import"}} Import</button>
+  </form>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>{{icon "user"}} Import from an online profile</h2></div>
+  <form method="post" action="/import/online" class="stack" id="onlineForm">{{template "csrf" $p}}
+    <label>Service<select name="provider" id="onlineSel">{{range $d.Formats}}{{if eq .Kind "online"}}<option value="{{.Key}}" data-help="{{.Help}}">{{.Name}} — {{.Types}}</option>{{end}}{{end}}</select></label>
+    <p class="muted small" id="onlineHelp"></p>
+    <label>Username / profile<input name="username" autocomplete="off"></label>
+    <label>Token / API key <span class="muted small">(only where needed)</span><input name="token" type="password" autocomplete="off"></label>
+    <label>When an entry already exists
+      <select name="mode"><option value="merge">Merge</option><option value="overwrite">Overwrite</option><option value="skip">Skip</option></select></label>
+    <label class="check"><input type="checkbox" name="fetch" checked> Download full metadata for new titles</label>
+    <label class="check"><input type="checkbox" name="save" checked> Remember for sync</label>
+    <button class="btn primary">{{icon "sync"}} Import now</button>
+  </form>
+</section>
+</div>
+
+<section class="panel" id="sync">
+  <div class="panel-head"><h2>{{icon "sync"}} Linked accounts (sync)</h2><span class="muted small">Pull runs on demand, or automatically every N hours (Settings → Preferences)</span></div>
+  <div class="sync-grid">
+  {{range $d.SyncProviders}}{{$a := index $d.Accounts .Key}}
+    <form method="post" action="/sync" class="sync-card {{if $a.Provider}}linked{{end}}">{{template "csrf" $p}}
+      <input type="hidden" name="provider" value="{{.Key}}">
+      <div class="row between"><b>{{.Name}}</b>{{if $a.Provider}}<span class="chip inline st-completed">Linked</span>{{end}}</div>
+      {{if .UserLabel}}<label>{{.UserLabel}}<input name="username" value="{{$a.Username}}" autocomplete="off"></label>{{end}}
+      {{if .TokenLabel}}<label>{{.TokenLabel}}<input name="token" type="password" placeholder="{{if $a.Token}}•••••• saved (leave blank to keep){{end}}" autocomplete="off"></label>{{end}}
+      {{if .Push}}<label class="check"><input type="checkbox" name="push" {{if $a.Push}}checked{{end}}> Push my changes to {{.Name}} (two-way)</label>{{end}}
+      {{with .Help}}<p class="muted small">{{.}}</p>{{end}}
+      {{if $a.LastSync}}<p class="muted small">Last sync {{ago $a.LastSync}}: {{$a.LastResult}}</p>{{end}}
+      <div class="row gap wrap">
+        <button class="btn small">Save</button>
+        {{if $a.Provider}}
+        <button class="btn small primary" formaction="/sync/{{.Key}}/run">{{icon "sync"}} Sync now</button>
+        <button class="btn small danger" formaction="/sync/{{.Key}}/delete">Unlink</button>
+        {{end}}
+      </div>
+    </form>
+  {{end}}
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>{{icon "export"}} Export / backup</h2></div>
+  <p class="muted">CSV exports contain everything (scores are 0–100, plus your display scale). The zip is a full backup you can re-import here at any time. Admins can also download the raw SQLite database from Admin → Database.</p>
+  <div class="row gap wrap">
+    <a class="btn primary" href="/export/zip">{{icon "export"}} Full backup (.zip)</a>
+    <a class="btn" href="/export/csv">Entries (.csv)</a>
+    <a class="btn" href="/export/activity">History (.csv)</a>
+  </div>
+</section>
+
+{{with $d.Jobs}}
+<section class="section"><div class="section-head"><h2>Recent jobs</h2></div>
+<div class="table-wrap"><table class="table"><tbody>{{range .}}<tr><td><a href="/jobs/{{.ID}}">{{.Name}}</a></td><td><span class="chip inline st-{{if eq .Status "done"}}completed{{else if eq .Status "running"}}current{{else}}dropped{{end}}">{{.Status}}</span></td><td class="num">{{.Done}}/{{.Total}}</td><td class="muted small">{{ago .Started}}</td></tr>{{end}}</tbody></table></div></section>
+{{end}}
+{{end}}

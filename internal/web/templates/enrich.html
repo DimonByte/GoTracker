@@ -1,0 +1,46 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$ti := typeInfo $m.Type}}
+<div class="page-head">
+  <div><h1>Find metadata</h1><p class="muted">for <a href="/entry/{{$e.ID}}">{{$m.Title}}</a> — pick a source, then choose exactly which fields to replace.</p></div>
+  <a class="btn" href="/entry/{{$e.ID}}">← Back</a>
+</div>
+{{with $d.Error}}<div class="flash err">{{.}}</div>{{end}}
+
+{{if $d.Diff}}
+<form method="post" action="/entry/{{$e.ID}}/enrich" class="panel">{{template "csrf" $p}}
+  <input type="hidden" name="provider" value="{{$d.Prov}}"><input type="hidden" name="id" value="{{$d.CandID}}">
+  <div class="panel-head"><h2>Replace with data from {{(index $d.Cand.Sources "title").Provider}}: “{{$d.Cand.Title}}”{{if $d.Cand.Year}} ({{$d.Cand.Year}}){{end}}</h2>
+    <div class="row gap"><button type="button" class="btn small" data-checkall="field">All</button><button type="button" class="btn small" data-checknone="field">None</button></div></div>
+  <p class="muted small">Missing fields are pre-selected. Nothing is changed until you press Apply.</p>
+  <table class="table diff">
+    <thead><tr><th></th><th>Field</th><th>Current</th><th>New</th></tr></thead>
+    <tbody>{{range $d.Diff}}
+      <tr class="{{if .Same}}same{{end}}"><td><input type="checkbox" name="field" value="{{.Key}}" {{if .Checked}}checked{{end}} aria-label="Use new {{.Label}}"></td>
+        <td class="strong">{{.Label}}</td>
+        <td>{{if .Image}}{{if .Old}}<img class="diff-img" src="{{.Old}}" alt="">{{else}}<span class="muted">—</span>{{end}}{{else}}{{if .Old}}{{.Old}}{{else}}<span class="muted">—</span>{{end}}{{end}}</td>
+        <td>{{if .Image}}<img class="diff-img" src="{{.New}}" alt="" referrerpolicy="no-referrer">{{else}}{{.New}}{{end}}{{if .Same}} <span class="muted small">(same)</span>{{end}}</td></tr>{{end}}
+    </tbody>
+  </table>
+  <p class="muted small">External IDs from this source are always linked so future refreshes work.</p>
+  <div class="row gap"><button class="btn primary">{{icon "check"}} Apply selected</button><a class="btn" href="/entry/{{$e.ID}}/enrich">Choose another source</a></div>
+</form>
+{{else}}
+<form class="toolbar" method="get">
+  <input name="q" value="{{$d.Query}}" class="grow">
+  <select name="only"><option value="">All sources</option>{{range $d.Providers}}<option value="{{.Key}}">{{.Name}}</option>{{end}}</select>
+  <button class="btn primary">{{icon "search"}} Search</button>
+</form>
+{{range $d.Results}}
+<section class="section">
+  <div class="section-head"><h2>{{.Provider.Name}}</h2></div>
+  {{if .Err}}<div class="flash err small">{{.Err}}</div>{{end}}
+  <div class="grid results">{{range .Results}}
+    <a class="card result" href="/entry/{{$e.ID}}/enrich?provider={{.Provider}}&id={{.ID}}">
+      <span class="poster">{{if .Cover}}<img loading="lazy" src="{{.Cover}}" alt="" referrerpolicy="no-referrer">{{else}}<span class="noimg">{{icon $ti.Icon}}</span>{{end}}
+        {{with avg10 .Rating}}<span class="badge score">{{icon "star"}}{{.}}</span>{{end}}</span>
+      <span class="card-body"><span class="card-title">{{.Title}}</span><span class="card-sub">{{if .Year}}<span>{{.Year}}</span>{{end}}{{with .Format}}<span>{{.}}</span>{{end}}</span></span>
+    </a>{{end}}
+  </div>
+</section>
+{{end}}
+{{end}}
+{{end}}

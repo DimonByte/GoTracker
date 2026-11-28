@@ -1,0 +1,212 @@
+package core
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"strings"
+)
+
+func js(v any) string {
+	b, _ := json.Marshal(v)
+	s := string(b)
+	if s == "null" {
+		switch v.(type) {
+		case map[string]SourceRef, map[string]string, map[string]Rating:
+			return "{}"
+		}
+		return "[]"
+	}
+	return s
+}
+
+func unjs(s string, v any) {
+	if s != "" {
+		json.Unmarshal([]byte(s), v)
+	}
+}
+
+const mediaCols = `m.id,m.type,m.title,m.original_title,m.alt_titles,m.year,m.release_date,m.end_date,m.description,m.cover_url,m.cover_local,
+m.backdrop_url,m.backdrop_local,m.avg_rating,m.rating_count,m.ratings,m.runtime,m.total_units,m.total_seasons,m.volumes,m.format,m.air_status,
+m.genres,m.tags,m.studios,m.creators,m.cast_json,m.staff,m.platforms,m.country,m.language,m.is_adult,m.next_air_at,m.next_episode,
+m.sources,m.extra,m.manual,m.meta_updated_at,m.created_at,m.updated_at`
+
+func scanMediaInto(dest []any, m *Media) []any {
+	return append(dest, &m.ID, &m.Type, &m.Title, &m.OriginalTitle, new(string), &m.Year, &m.ReleaseDate, &m.EndDate, &m.Description, &m.CoverURL, &m.CoverLocal,
+		&m.BackdropURL, &m.BackdropLocal, &m.AvgRating, &m.RatingCount, new(string), &m.Runtime, &m.TotalUnits, &m.TotalSeasons, &m.Volumes, &m.Format, &m.AirStatus,
+		new(string), new(string), new(string), new(string), new(string), new(string), new(string), &m.Country, &m.Language, &m.IsAdult, &m.NextAirAt, &m.NextEpisode,
+		new(string), new(string), &m.Manual, &m.MetaUpdatedAt, &m.CreatedAt, &m.UpdatedAt)
+}
+
+// finishMediaScan decodes the JSON columns captured by scanMediaInto (offset = index of first media column).
+func finishMediaScan(dest []any, off int, m *Media) {
+	str := func(i int) string { return *(dest[off+i].(*string)) }
+	unjs(str(4), &m.AltTitles)
+	unjs(str(15), &m.Ratings)
+	unjs(str(22), &m.Genres)
+	unjs(str(23), &m.Tags)
+	unjs(str(24), &m.Studios)
+	unjs(str(25), &m.Creators)
+	unjs(str(26), &m.Cast)
+	unjs(str(27), &m.Staff)
+	unjs(str(28), &m.Platforms)
+	unjs(str(34), &m.Sources)
+	unjs(str(35), &m.Extra)
+}
+
+func (s *Store) loadIDs(m *Media) {
+	rows, err := s.DB.Query(`SELECT provider,external_id,url FROM media_ids WHERE media_id=? ORDER BY provider`, m.ID)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	m.IDs = nil
+	for rows.Next() {
+		var e ExternalID
+		rows.Scan(&e.Provider, &e.ID, &e.URL)
+		m.IDs = append(m.IDs, e)
+	}
+}
+
+// GetMedia loads media by id including external ids.
+func (s *Store) GetMedia(id int64) (*Media, error) {
+	m := &Media{}
+	dest := scanMediaInto(nil, m)
+	if err := s.DB.QueryRow(`SELECT `+mediaCols+` FROM media m WHERE m.id=?`, id).Scan(dest...); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	finishMediaScan(dest, 0, m)
+	s.loadIDs(m)
+	return m, nil
+}
+
+// FindMediaByExternal finds media by an external id.
+func (s *Store) FindMediaByExternal(provider, id string) (*Media, error) {
+	if provider == "" || id == "" {
+		return nil, ErrNotFound
+	}
+	var mid int64
+	if err := s.DB.QueryRow(`SELECT media_id FROM media_ids WHERE provider=? AND external_id=?`, provider, id).Scan(&mid); err != nil {
+		return nil, ErrNotFound
+	}
+	return s.GetMedia(mid)
+}
+
+// FindMediaAny tries each of the media's external ids.
+func (s *Store) FindMediaAny(m *Media) (*Media, error) {
+	for _, e := range m.IDs {
+		if found, err := s.FindMediaByExternal(e.Provider, e.ID); err == nil {
+			if found.Type == m.Type || !m.Type.Valid() {
+				return found, nil
+			}
+		}
+	}
+	return nil, ErrNotFound
+}
+
+// FindMediaByTitle finds media of a type with an equal normalised title (and year if given).
+func (s *Store) FindMediaByTitle(t MediaType, title string, year int) (*Media, error) {
+	rows, err := s.DB.Query(`SELECT id,title,original_title,year FROM media WHERE type=? AND (title=? COLLATE NOCASE OR original_title=? COLLATE NOCASE)`, t, title, title)
+	if err != nil {
+		return nil, err
+	}
+	var id int64
+	for rows.Next() {
+		var mid int64
+		var ti, ot string
+		var y int
+		rows.Scan(&mid, &ti, &ot, &y)
+		if year == 0 || y == 0 || y == year {
+			id = mid
+			break
+		}
+	}
+	rows.Close()
+	if id == 0 {
+		return nil, ErrNotFound
+	}
+	return s.GetMedia(id)
+}
+
+// SaveMedia inserts or updates media and its external ids.
+func (s *Store) SaveMedia(m *Media) error {
+	if strings.TrimSpace(m.Title) == "" {
+		return errors.New("title is required")
+	}
+	if m.Year == 0 {
+		m.Year = YearOf(m.ReleaseDate)
+	}
+	now := Now()
+	m.UpdatedAt = now
+	args := []any{m.Type, m.Title, m.OriginalTitle, js(m.AltTitles), m.Year, m.ReleaseDate, m.EndDate, m.Description, m.CoverURL, m.CoverLocal,
+		m.BackdropURL, m.BackdropLocal, m.AvgRating, m.RatingCount, js(m.Ratings), m.Runtime, m.TotalUnits, m.TotalSeasons, m.Volumes, m.Format, m.AirStatus,
+		js(m.Genres), js(m.Tags), js(m.Studios), js(m.Creators), js(m.Cast), js(m.Staff), js(m.Platforms), m.Country, m.Language, m.IsAdult, m.NextAirAt, m.NextEpisode,
+		js(m.Sources), js(m.Extra), m.Manual, m.MetaUpdatedAt, now}
+	cols := `type,title,original_title,alt_titles,year,release_date,end_date,description,cover_url,cover_local,backdrop_url,backdrop_local,avg_rating,rating_count,ratings,
+runtime,total_units,total_seasons,volumes,format,air_status,genres,tags,studios,creators,cast_json,staff,platforms,country,language,is_adult,next_air_at,next_episode,
+sources,extra,manual,meta_updated_at,updated_at`
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if m.ID == 0 {
+		m.CreatedAt = now
+		ph := strings.TrimSuffix(strings.Repeat("?,", len(args)+1), ",")
+		res, err := tx.Exec(`INSERT INTO media(`+cols+`,created_at) VALUES(`+ph+`)`, append(args, now)...)
+		if err != nil {
+			return err
+		}
+		m.ID, _ = res.LastInsertId()
+	} else {
+		set := ""
+		for i, c := range strings.Split(cols, ",") {
+			if i > 0 {
+				set += ","
+			}
+			set += strings.TrimSpace(c) + "=?"
+		}
+		if _, err := tx.Exec(`UPDATE media SET `+set+` WHERE id=?`, append(args, m.ID)...); err != nil {
+			return err
+		}
+	}
+	for _, e := range m.IDs {
+		if e.ID == "" {
+			continue
+		}
+		// An id may already point at another media row (e.g. a duplicate); leave that link alone.
+		if _, err := tx.Exec(`INSERT INTO media_ids(media_id,provider,external_id,url) VALUES(?,?,?,?)
+			ON CONFLICT(provider,external_id) DO UPDATE SET url=CASE WHEN excluded.url<>'' THEN excluded.url ELSE url END WHERE media_id=excluded.media_id`,
+			m.ID, e.Provider, e.ID, e.URL); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// DeleteMediaIfUnused removes media with no entries.
+func (s *Store) DeleteMediaIfUnused(id int64) {
+	s.DB.Exec(`DELETE FROM media WHERE id=? AND NOT EXISTS (SELECT 1 FROM entries WHERE media_id=?)`, id, id)
+}
+
+// MediaNeedingRefresh lists media currently airing that users are tracking (for upcoming refresh).
+func (s *Store) MediaAiringIDs() []int64 {
+	rows, err := s.DB.Query(`SELECT DISTINCT m.id FROM media m JOIN entries e ON e.media_id=m.id
+		WHERE m.type IN ('anime','tv') AND e.status IN ('current','planned','paused','repeating')
+		AND (m.air_status IN ('Releasing','Running','RELEASING','Currently Airing','Not yet aired','NOT_YET_RELEASED','In Development','To Be Determined') OR m.next_air_at<>'')
+		AND (m.meta_updated_at='' OR m.meta_updated_at < datetime('now','-20 hours'))`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		rows.Scan(&id)
+		out = append(out, id)
+	}
+	return out
+}

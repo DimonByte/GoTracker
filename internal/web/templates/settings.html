@@ -1,0 +1,65 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}{{$s := $d.S}}
+<div class="page-head"><div><h1>{{icon "settings"}} Settings</h1></div></div>
+<nav class="tabs anchors"><a href="#prefs">Preferences</a><a href="#home">Home page</a><a href="#api">API tokens</a><a href="#account">Account</a></nav>
+
+<section class="panel" id="prefs">
+  <div class="panel-head"><h2>Preferences</h2></div>
+  <form method="post" action="/settings" class="form-grid">{{template "csrf" $p}}
+    <label>Rating system
+      <select name="rating_system">{{range $d.RatingSystems}}<option value="{{.Key}}" {{if eq .Key $s.RatingSystem}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+      <span class="muted small">Scores are stored precisely (0–100), so switching never loses data.</span></label>
+    <label>Default library view<select name="default_view"><option value="grid" {{if eq $s.DefaultView "grid"}}selected{{end}}>Grid</option><option value="list" {{if eq $s.DefaultView "list"}}selected{{end}}>List</option></select></label>
+    <label>Card size<select name="card_size">{{range $k, $v := dict "s" "Small" "m" "Medium" "l" "Large"}}<option value="{{$k}}" {{if eq $k $s.CardSize}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+    <label>Accent colour<input type="color" name="accent" value="{{$s.Accent}}"></label>
+    <label>Week starts on<select name="week_start"><option value="0" {{if eq $s.WeekStart 0}}selected{{end}}>Sunday</option><option value="1" {{if eq $s.WeekStart 1}}selected{{end}}>Monday</option></select></label>
+    <label>Auto-sync linked accounts every<select name="auto_sync_hours">
+      <option value="0" {{if eq $s.AutoSyncHours 0}}selected{{end}}>Never (manual)</option>
+      <option value="6" {{if eq $s.AutoSyncHours 6}}selected{{end}}>6 hours</option>
+      <option value="12" {{if eq $s.AutoSyncHours 12}}selected{{end}}>12 hours</option>
+      <option value="24" {{if eq $s.AutoSyncHours 24}}selected{{end}}>Day</option>
+      <option value="168" {{if eq $s.AutoSyncHours 168}}selected{{end}}>Week</option></select></label>
+    <label>Preferred title language<select name="title_language">{{range $k, $v := dict "english" "English" "romaji" "Romaji" "native" "Native"}}<option value="{{$k}}" {{if eq $k $s.TitleLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+    <fieldset class="span2"><legend>18+ content</legend>
+      <label class="check"><input type="checkbox" name="show_adult" {{if $s.ShowAdult}}checked{{end}}> Show adult titles in my library and include them in searches by default</label>
+      <label class="check"><input type="checkbox" name="blur_adult" {{if $s.BlurAdult}}checked{{end}}> Blur adult covers until hovered</label>
+    </fieldset>
+    <fieldset class="span2"><legend>Media types shown in the sidebar</legend>
+      <div class="row gap wrap">{{range types}}<label class="check"><input type="checkbox" name="types" value="{{.Key}}" {{if not ($s.TypeHidden .Key)}}checked{{end}}> {{.Name}}</label>{{end}}</div>
+    </fieldset>
+    <div class="span2"><button class="btn primary">Save preferences</button></div>
+  </form>
+</section>
+
+<section class="panel" id="home">
+  <div class="panel-head"><h2>Home page</h2><span class="muted small">Drag (or use the arrows) to reorder; untick to hide</span></div>
+  <form method="post" action="/settings/home">{{template "csrf" $p}}
+    <ul class="sortable" id="homeSort">
+      {{range $s.Home}}<li draggable="true"><input type="hidden" name="order" value="{{.Key}}">
+        <label class="check"><input type="checkbox" name="enabled" value="{{.Key}}" {{if .Enabled}}checked{{end}}> {{homeName .Key}}</label>
+        <span class="row gap"><button type="button" class="mini" data-move="-1" aria-label="Move up">↑</button><button type="button" class="mini" data-move="1" aria-label="Move down">↓</button><span class="grip">⋮⋮</span></span></li>{{end}}
+    </ul>
+    <div class="row gap"><button class="btn primary">Save layout</button><button class="btn" name="reset" value="1">Reset to default</button></div>
+  </form>
+</section>
+
+<section class="panel" id="api">
+  <div class="panel-head"><h2>{{icon "api"}} API tokens</h2><a href="/api-docs" class="more">API documentation →</a></div>
+  <p class="muted">Use tokens to add or update entries from scripts, browser extensions, Plex/Jellyfin/Emby webhooks, or other apps.</p>
+  {{with $d.NewToken}}<div class="flash ok">New token (copy it now — it won’t be shown again):<br><code class="token" data-copy>{{.}}</code></div>{{end}}
+  {{if $d.Tokens}}<div class="table-wrap"><table class="table"><thead><tr><th>Name</th><th>Token</th><th>Created</th><th>Last used</th><th></th></tr></thead><tbody>
+  {{range $d.Tokens}}<tr><td>{{.Name}}</td><td><code>{{.Prefix}}…</code></td><td class="small">{{ago .CreatedAt}}</td><td class="small">{{if .LastUsed}}{{ago .LastUsed}}{{else}}never{{end}}</td>
+  <td><form method="post" action="/settings/tokens/{{.ID}}/delete" data-confirm="Revoke this token?">{{template "csrf" $p}}<button class="btn small danger">Revoke</button></form></td></tr>{{end}}
+  </tbody></table></div>{{end}}
+  <form method="post" action="/settings/tokens" class="row gap">{{template "csrf" $p}}<input name="name" placeholder="Token name (e.g. Jellyfin)" class="grow"><button class="btn primary">{{icon "key"}} Create token</button></form>
+</section>
+
+<section class="panel" id="account">
+  <div class="panel-head"><h2>Account</h2></div>
+  <form method="post" action="/settings/password" class="form-grid">{{template "csrf" $p}}
+    <label>Current password<input type="password" name="current" required autocomplete="current-password"></label><span></span>
+    <label>New password<input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
+    <label>Repeat new password<input type="password" name="password2" required minlength="8" autocomplete="new-password"></label>
+    <div class="span2"><button class="btn primary">Change password</button></div>
+  </form>
+</section>
+{{end}}

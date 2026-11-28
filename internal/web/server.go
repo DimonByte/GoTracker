@@ -1,0 +1,425 @@
+// Package web serves GoTracker's HTML interface and JSON API.
+package web
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"embed"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"html/template"
+	"io/fs"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"gotracker/internal/core"
+	"gotracker/internal/meta"
+)
+
+//go:embed templates/*.html
+var templateFS embed.FS
+
+//go:embed static
+var staticFS embed.FS
+
+// Version is shown in the UI.
+var Version = "1.0.0"
+
+// Server is the HTTP application.
+type Server struct {
+	Store      *core.Store
+	Reg        *meta.Registry
+	Jobs       *core.Jobs
+	pages      map[string]*template.Template
+	secret     []byte
+	mux        *http.ServeMux
+	loginMu    sync.Mutex
+	loginFails map[string][]time.Time
+	scanMu     sync.Mutex
+}
+
+type ctxKey int
+
+const userKey ctxKey = 1
+
+// New builds the server.
+func New(st *core.Store) (*Server, error) {
+	s := &Server{Store: st, Jobs: core.NewJobs(), loginFails: map[string][]time.Time{}}
+	s.Reg = meta.NewRegistry(st.GetSetting)
+	sec := st.GetSetting("secret")
+	if sec == "" {
+		sec = core.RandomToken(32)
+		st.SetSetting("secret", sec)
+	}
+	s.secret = []byte(sec)
+	if err := s.loadTemplates(); err != nil {
+		return nil, err
+	}
+	s.routes()
+	return s, nil
+}
+
+// ServeHTTP implements http.Handler with security headers and panic recovery.
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			log.Printf("panic %s %s: %v", r.Method, r.URL.Path, rec)
+			http.Error(w, "internal error", 500)
+		}
+	}()
+	h := w.Header()
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("X-Frame-Options", "SAMEORIGIN")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Content-Security-Policy", "default-src 'self'; img-src * data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src https://www.youtube.com https://www.youtube-nocookie.com; connect-src 'self'")
+	s.mux.ServeHTTP(w, r)
+}
+
+func (s *Server) routes() {
+	m := http.NewServeMux()
+	s.mux = m
+	static, _ := fs.Sub(staticFS, "static")
+	m.Handle("GET /static/", http.StripPrefix("/static/", cacheFor(http.FileServer(http.FS(static)), 3600)))
+	m.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/static/icon.svg", http.StatusMovedPermanently)
+	})
+
+	// public
+	m.HandleFunc("GET /setup", s.setupPage)
+	m.HandleFunc("POST /setup", s.setupPost)
+	m.HandleFunc("GET /login", s.loginPage)
+	m.HandleFunc("POST /login", s.loginPost)
+	m.HandleFunc("GET /register", s.registerPage)
+	m.HandleFunc("POST /register", s.registerPost)
+	m.HandleFunc("POST /logout", s.logout)
+
+	// app (session auth)
+	a := func(pattern string, h http.HandlerFunc) { m.Handle(pattern, s.requireUser(h)) }
+	ad := func(pattern string, h http.HandlerFunc) { m.Handle(pattern, s.requireUser(s.requireAdmin(h))) }
+
+	a("GET /{$}", s.homePage)
+	a("GET /img/{name}", s.serveImage)
+	a("GET /library/{type}", s.libraryPage)
+	a("GET /owned", s.ownedPage)
+	a("GET /favorites", s.favoritesPage)
+	a("GET /upcoming", s.upcomingPage)
+	a("GET /search", s.searchPage)
+	a("POST /add", s.addPost)
+	a("GET /manual", s.manualPage)
+	a("POST /manual", s.manualPost)
+	a("GET /entry/{id}", s.entryPage)
+	a("POST /entry/{id}", s.entryPost)
+	a("POST /entry/{id}/quick", s.entryQuick)
+	a("POST /entry/{id}/delete", s.entryDelete)
+	a("POST /entry/{id}/refresh", s.entryRefresh)
+	a("GET /entry/{id}/edit", s.metaEditPage)
+	a("POST /entry/{id}/edit", s.metaEditPost)
+	a("GET /entry/{id}/enrich", s.enrichPage)
+	a("POST /entry/{id}/enrich", s.enrichPost)
+	a("POST /entry/{id}/lists", s.entryLists)
+	a("POST /activity/{id}/delete", s.activityDelete)
+	a("GET /lists", s.listsPage)
+	a("POST /lists", s.listsPost)
+	a("GET /lists/{id}", s.listPage)
+	a("POST /lists/{id}", s.listUpdate)
+	a("POST /lists/{id}/delete", s.listDelete)
+	a("GET /stats", s.statsPage)
+	a("GET /duplicates", s.duplicatesPage)
+	a("POST /duplicates", s.duplicatesPost)
+	a("GET /scanner", s.scannerPage)
+	a("POST /scanner", s.scannerStart)
+	a("GET /scanner/{job}", s.scannerReview)
+	a("POST /scanner/{job}", s.scannerApply)
+	a("GET /import", s.importPage)
+	a("POST /import/file", s.importFile)
+	a("POST /import/online", s.importOnline)
+	a("GET /export/{kind}", s.exportData)
+	a("GET /jobs/{id}", s.jobPage)
+	a("GET /jobs/{id}/status", s.jobJSON)
+	a("POST /jobs/{id}/cancel", s.jobCancel)
+	a("POST /sync", s.syncSave)
+	a("POST /sync/{provider}/run", s.syncRun)
+	a("POST /sync/{provider}/delete", s.syncDelete)
+	a("GET /settings", s.settingsPage)
+	a("POST /settings", s.settingsPost)
+	a("POST /settings/home", s.settingsHome)
+	a("POST /settings/password", s.settingsPassword)
+	a("POST /settings/tokens", s.tokenCreate)
+	a("POST /settings/tokens/{id}/delete", s.tokenDelete)
+	a("GET /api-docs", s.apiDocsPage)
+
+	ad("GET /admin", s.adminPage)
+	ad("POST /admin/users", s.adminUserCreate)
+	ad("POST /admin/users/{id}", s.adminUserUpdate)
+	ad("POST /admin/settings", s.adminSettings)
+	ad("POST /admin/providers", s.adminProviders)
+	ad("POST /admin/db/backup", s.dbBackup)
+	ad("GET /admin/db/download", s.dbDownload)
+	ad("GET /admin/db/backups/{name}", s.dbBackupDownload)
+	ad("POST /admin/db/backups/{name}/delete", s.dbBackupDelete)
+	ad("POST /admin/db/backups/{name}/restore", s.dbBackupRestore)
+	ad("POST /admin/db/restore", s.dbRestoreUpload)
+	ad("POST /admin/db/check", s.dbCheck)
+	ad("POST /admin/db/repair", s.dbRepair)
+	ad("POST /admin/db/cleanimages", s.dbCleanImages)
+
+	// JSON API (bearer token)
+	api := func(pattern string, h http.HandlerFunc) { m.Handle(pattern, s.requireAPI(h)) }
+	api("GET /api/v1/me", s.apiMe)
+	api("GET /api/v1/entries", s.apiEntries)
+	api("POST /api/v1/entries", s.apiCreate)
+	api("GET /api/v1/entries/{id}", s.apiEntry)
+	api("PATCH /api/v1/entries/{id}", s.apiPatch)
+	api("DELETE /api/v1/entries/{id}", s.apiDelete)
+	api("GET /api/v1/search", s.apiSearch)
+	api("GET /api/v1/stats", s.apiStats)
+	api("POST /api/v1/scrobble", s.apiScrobble)
+	m.HandleFunc("POST /api/v1/webhooks/{kind}", s.webhook)
+}
+
+func cacheFor(h http.Handler, secs int) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age="+strconv.Itoa(secs))
+		h.ServeHTTP(w, r)
+	})
+}
+
+// ---------- auth middleware ----------
+
+const cookieName = "gotracker_session"
+
+func (s *Server) currentUser(r *http.Request) *core.User {
+	if u, ok := r.Context().Value(userKey).(*core.User); ok {
+		return u
+	}
+	return nil
+}
+
+func (s *Server) sessionToken(r *http.Request) string {
+	c, err := r.Cookie(cookieName)
+	if err != nil {
+		return ""
+	}
+	return c.Value
+}
+
+func (s *Server) csrfFor(r *http.Request) string {
+	tok := s.sessionToken(r)
+	mac := hmac.New(sha256.New, s.secret)
+	mac.Write([]byte("csrf:" + tok))
+	return hex.EncodeToString(mac.Sum(nil))[:32]
+}
+
+func (s *Server) checkCSRF(r *http.Request) bool {
+	if o := r.Header.Get("Origin"); o != "" && o != "null" {
+		if u, err := url.Parse(o); err != nil || !strings.EqualFold(u.Host, r.Host) {
+			return false
+		}
+	}
+	got := r.Header.Get("X-CSRF-Token")
+	if got == "" {
+		got = r.FormValue("csrf")
+	}
+	return hmac.Equal([]byte(got), []byte(s.csrfFor(r)))
+}
+
+func (s *Server) requireUser(next http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.Store.UserCount() == 0 {
+			http.Redirect(w, r, "/setup", http.StatusSeeOther)
+			return
+		}
+		tok := s.sessionToken(r)
+		u, err := s.Store.SessionUser(tok)
+		if tok == "" || err != nil {
+			if r.Method == "GET" {
+				http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
+			} else {
+				http.Error(w, "not logged in", http.StatusUnauthorized)
+			}
+			return
+		}
+		if r.Method != "GET" && r.Method != "HEAD" {
+			r.Body = http.MaxBytesReader(w, r.Body, 512<<20)
+			if !s.checkCSRF(r) {
+				http.Error(w, "invalid or missing CSRF token — reload the page and try again", http.StatusForbidden)
+				return
+			}
+		}
+		next(w, r.WithContext(context.WithValue(r.Context(), userKey, u)))
+	})
+}
+
+func (s *Server) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if u := s.currentUser(r); u == nil || !u.IsAdmin {
+			http.Error(w, "admins only", http.StatusForbidden)
+			return
+		}
+		next(w, r)
+	}
+}
+
+func (s *Server) requireAPI(next http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if tok == "" {
+			tok = r.Header.Get("X-API-Key")
+		}
+		u, err := s.Store.APITokenUser(strings.TrimSpace(tok))
+		if tok == "" || err != nil {
+			// allow session cookie use from the web UI as well (with CSRF for writes)
+			if st := s.sessionToken(r); st != "" {
+				if su, err := s.Store.SessionUser(st); err == nil && (r.Method == "GET" || s.checkCSRF(r)) {
+					next(w, r.WithContext(context.WithValue(r.Context(), userKey, su)))
+					return
+				}
+			}
+			writeJSON(w, 401, map[string]string{"error": "missing or invalid API token (Authorization: Bearer gt_...)"})
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
+		next(w, r.WithContext(context.WithValue(r.Context(), userKey, u)))
+	})
+}
+
+func (s *Server) setSession(w http.ResponseWriter, r *http.Request, u *core.User) error {
+	tok, err := s.Store.CreateSession(u.ID, r.UserAgent())
+	if err != nil {
+		return err
+	}
+	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: tok, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode,
+		Secure: r.TLS != nil, Expires: time.Now().Add(core.SessionTTL)})
+	return nil
+}
+
+// ---------- rendering ----------
+
+// Page is the data passed to every template.
+type Page struct {
+	Title   string
+	User    *core.User
+	CSRF    string
+	Nav     string
+	Type    core.MediaType
+	Flash   string
+	Error   string
+	RS      core.RatingSystem
+	Q       string
+	Types   []core.TypeInfo
+	Version string
+	Bare    bool
+	Counts  map[core.MediaType]int
+	Data    any
+	Req     *http.Request
+}
+
+func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
+	p := &Page{Title: title, Nav: nav, Data: data, Version: Version, Req: r, CSRF: s.csrfFor(r)}
+	p.User = s.currentUser(r)
+	if p.User != nil {
+		p.RS = core.GetRatingSystem(p.User.Settings.RatingSystem)
+		for _, t := range core.Types {
+			if !p.User.Settings.TypeHidden(t.Key) {
+				p.Types = append(p.Types, t)
+			}
+		}
+		p.Counts = s.Store.TypeCounts(p.User.ID)
+	}
+	p.Flash = r.URL.Query().Get("ok")
+	p.Error = r.URL.Query().Get("err")
+	return p
+}
+
+func (s *Server) render(w http.ResponseWriter, name string, p *Page) {
+	t := s.pages[name]
+	if t == nil {
+		http.Error(w, "template "+name+" missing", 500)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := t.ExecuteTemplate(w, "base", p); err != nil {
+		log.Printf("render %s: %v", name, err)
+	}
+}
+
+func redirect(w http.ResponseWriter, r *http.Request, to string) {
+	http.Redirect(w, r, to, http.StatusSeeOther)
+}
+
+func redirectMsg(w http.ResponseWriter, r *http.Request, to, ok, errMsg string) {
+	u, _ := url.Parse(to)
+	q := u.Query()
+	if ok != "" {
+		q.Set("ok", ok)
+	}
+	if errMsg != "" {
+		q.Set("err", errMsg)
+	}
+	u.RawQuery = q.Encode()
+	redirect(w, r, u.String())
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	enc.Encode(v)
+}
+
+func pathID(r *http.Request, name string) int64 {
+	id, _ := strconv.ParseInt(r.PathValue(name), 10, 64)
+	return id
+}
+
+func formInt(r *http.Request, k string) int {
+	n, _ := strconv.Atoi(strings.TrimSpace(r.FormValue(k)))
+	return n
+}
+
+func (s *Server) loadTemplates() error {
+	s.pages = map[string]*template.Template{}
+	entries, err := templateFS.ReadDir("templates")
+	if err != nil {
+		return err
+	}
+	shared := []string{"templates/base.html", "templates/partials.html"}
+	for _, e := range entries {
+		n := e.Name()
+		if n == "base.html" || n == "partials.html" {
+			continue
+		}
+		t := template.New(n).Funcs(funcs)
+		if _, err := t.ParseFS(templateFS, append(shared, "templates/"+n)...); err != nil {
+			return fmt.Errorf("template %s: %w", n, err)
+		}
+		s.pages[strings.TrimSuffix(n, ".html")] = t
+	}
+	return nil
+}
+
+// serveImage serves a cached cover/backdrop.
+func (s *Server) serveImage(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if name != filepath.Base(name) || strings.HasPrefix(name, ".") {
+		http.NotFound(w, r)
+		return
+	}
+	p := filepath.Join(s.Store.ImagesDir(), name)
+	if _, err := os.Stat(p); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, max-age=2592000, immutable")
+	http.ServeFile(w, r, p)
+}

@@ -1,0 +1,20 @@
+# Cross-compiles GoTracker for Windows, macOS and Linux into .\dist
+# Usage:  .\build.ps1            (all platforms)
+#         .\build.ps1 -Version 1.1.0
+param([string]$Version = "1.0.0")
+$ErrorActionPreference = "Stop"
+$env:CGO_ENABLED = "0"   # pure-Go SQLite: no C compiler needed
+New-Item -ItemType Directory -Force dist | Out-Null
+$targets = @(
+  @("windows","amd64",".exe"), @("windows","arm64",".exe"),
+  @("linux","amd64",""), @("linux","arm64",""),
+  @("darwin","amd64",""), @("darwin","arm64","")
+)
+foreach ($t in $targets) {
+  $env:GOOS = $t[0]; $env:GOARCH = $t[1]
+  $out = "dist/gotracker-$($t[0])-$($t[1])$($t[2])"
+  Write-Host "building $out"
+  go build -trimpath -ldflags "-s -w -X main.version=$Version" -o $out .
+}
+Remove-Item Env:GOOS, Env:GOARCH
+Write-Host "done -> dist\"

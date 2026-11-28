@@ -1,0 +1,64 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head">
+  <div>
+    <h1>{{if .Type}}{{icon (typeInfo .Type).Icon}} {{end}}{{$d.Heading}}</h1>
+    {{with $d.List}}{{if .Description}}<p class="muted">{{.Description}}</p>{{end}}{{end}}
+    <p class="muted small">{{$d.Total}} {{if eq $d.Total 1}}entry{{else}}entries{{end}}</p>
+  </div>
+  <div class="row gap">
+    {{if .Type}}<a class="btn primary" href="/search?type={{.Type}}">{{icon "search"}} Add {{(typeInfo .Type).Singular}}</a>{{end}}
+    {{with $d.List}}
+      <details class="pop"><summary class="btn ghost">{{icon "edit"}} Edit list</summary>
+        <div class="pop-body"><form method="post" action="/lists/{{.ID}}" class="stack">{{template "csrf" $p}}
+          <label>Name<input name="name" value="{{.Name}}"></label><label>Description<textarea name="description" rows="2">{{.Description}}</textarea></label>
+          <button class="btn primary">Save</button></form>
+          <form method="post" action="/lists/{{.ID}}/delete" data-confirm="Delete this list? Entries stay in your library.">{{template "csrf" $p}}<button class="btn danger wide">{{icon "trash"}} Delete list</button></form>
+        </div></details>
+    {{end}}
+  </div>
+</div>
+
+{{if .Type}}
+<nav class="tabs">
+  <a href="?" class="{{if eq $d.Status ""}}active{{end}}">All <em>{{index $d.Counts "all"}}</em></a>
+  {{range statuses}}{{$n := index $d.Counts (printf "%s" .)}}{{if or $n (eq . "current") (eq . "planned") (eq . "completed")}}
+  <a href="?status={{.}}" class="{{if eq $d.Status (printf "%s" .)}}active{{end}}">{{statusLabel . $p.Type}} <em>{{$n}}</em></a>{{end}}{{end}}
+  <a href="?status=unrated" class="{{if eq $d.Status "unrated"}}active{{end}}">Unrated</a>
+</nav>
+{{end}}
+
+<form class="toolbar" method="get">
+  {{if $d.Status}}<input type="hidden" name="status" value="{{$d.Status}}">{{end}}
+  <input name="q" value="{{$d.Query}}" placeholder="Filter library…" class="grow">
+  {{if $d.Genres}}<select name="genre"><option value="">All genres</option>{{range $d.Genres}}<option {{if eq . $d.Genre}}selected{{end}}>{{.}}</option>{{end}}</select>{{end}}
+  <select name="sort">
+    {{range $k, $v := dict "updated" "Last updated" "added" "Date added" "title" "Title" "score" "My score" "rating" "Average rating" "year" "Release year" "progress" "Progress" "finished" "Date finished" "started" "Date started" "playtime" "Playtime"}}
+    <option value="{{$k}}" {{if eq $k $d.Sort}}selected{{end}}>{{$v}}</option>{{end}}
+  </select>
+  <select name="dir"><option value="desc" {{if $d.Desc}}selected{{end}}>↓</option><option value="asc" {{if not $d.Desc}}selected{{end}}>↑</option></select>
+  <div class="seg">
+    <button name="view" value="grid" class="{{if ne $d.View "list"}}on{{end}}" title="Grid">{{icon "grid"}}</button>
+    <button name="view" value="list" class="{{if eq $d.View "list"}}on{{end}}" title="List">{{icon "list"}}</button>
+  </div>
+  <button class="btn">Apply</button>
+</form>
+
+{{if not $d.Entries}}
+  {{template "empty" "Nothing here yet."}}
+{{else if eq $d.View "list"}}
+<div class="table-wrap"><table class="table">
+  <thead><tr><th></th><th>Title</th><th>Status</th><th class="num">Score</th><th class="num">Progress</th><th class="num hide-sm">Year</th><th class="hide-sm">Updated</th></tr></thead>
+  <tbody>{{range $d.Entries}}{{template "row" (dict "E" . "RS" $p.RS "ShowType" $d.ShowType)}}{{end}}</tbody>
+</table></div>
+{{else}}
+<div class="grid">{{range $d.Entries}}{{template "card" (dict "E" . "RS" $p.RS "ShowType" $d.ShowType)}}{{end}}</div>
+{{end}}
+
+{{if gt $d.Pages 1}}
+<div class="pager">
+  {{if gt $d.Page 1}}<a class="btn" href="?{{pageQuery $p.Req (sub $d.Page 1)}}">← Prev</a>{{end}}
+  <span class="muted">Page {{$d.Page}} of {{$d.Pages}}</span>
+  {{if lt $d.Page $d.Pages}}<a class="btn" href="?{{pageQuery $p.Req (add $d.Page 1)}}">Next →</a>{{end}}
+</div>
+{{end}}
+{{end}}

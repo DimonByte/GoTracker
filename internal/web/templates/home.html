@@ -1,0 +1,56 @@
+{{define "content"}}{{$p := .}}
+{{if eq .Data.Total 0}}
+<section class="hero-empty">
+  <h1>Let’s build your library</h1>
+  <p class="muted">Search with the bar above (pick a category first), or bring your history from another tracker.</p>
+  <div class="row gap">
+    <a class="btn primary" href="/import">{{icon "import"}} Import from MAL, AniList, Trakt, Yamtrack…</a>
+    <a class="btn" href="/search?type=anime">{{icon "search"}} Search anime</a>
+    <a class="btn" href="/manual">{{icon "plus"}} Add manually</a>
+  </div>
+</section>
+{{end}}
+{{range .Data.Sections}}
+<section class="section">
+  <div class="section-head"><h2>{{.Name}}</h2>
+    {{if eq .Key "upcoming"}}<a href="/upcoming" class="more">Calendar →</a>{{end}}
+    {{if eq .Key "summary"}}<a href="/stats" class="more">All statistics →</a>{{end}}
+    {{if eq .Key "favorites"}}<a href="/favorites" class="more">All →</a>{{end}}
+    {{if eq .Key "owned"}}<a href="/owned" class="more">All owned →</a>{{end}}
+  </div>
+  {{if .Entries}}
+    {{if eq .Key "upcoming"}}
+    <div class="upcoming-row">
+      {{range .Entries}}<a class="up-item" href="/entry/{{.ID}}">
+        {{if .Media.Cover}}<img loading="lazy" src="{{.Media.Cover}}" alt="">{{end}}
+        <div><div class="strong clamp1">{{.Media.Title}}</div>
+        <div class="muted small">Ep {{.Media.NextEpisode}} · {{localTime .Media.NextAirAt}}</div>
+        <div class="accent small">{{until .Media.NextAirAt}}</div></div></a>{{end}}
+    </div>
+    {{else}}
+    <div class="shelf">{{range .Entries}}{{template "card" (dict "E" . "RS" $p.RS "ShowType" true)}}{{end}}</div>
+    {{end}}
+  {{end}}
+  {{with .Weeks}}<div class="panel">{{template "heatmap" .}}</div>{{end}}
+  {{with .Stats}}
+  <div class="tiles">
+    <div class="tile"><b>{{.TotalEntries}}</b><span>Entries</span></div>
+    <div class="tile"><b>{{.TotalCompleted}}</b><span>Completed</span></div>
+    <div class="tile"><b>{{days .TotalMinutes}}</b><span>Days watched / played</span></div>
+    <div class="tile"><b>{{.Streak}}</b><span>Day streak (best {{.LongestStreak}})</span></div>
+    <div class="tile"><b>{{if .MeanScore}}{{scoreF $p.RS .MeanScore}}{{else}}–{{end}}</b><span>Mean score</span></div>
+  </div>
+  {{end}}
+  {{with .Acts}}<ul class="feed">{{range .}}{{template "actItem" (dict "A" . "Link" true)}}{{end}}</ul>{{end}}
+  {{with .Counts}}<div class="typegrid">
+    {{range types}}{{$n := index $.Counts .Key}}{{if $n}}<a class="typecard" href="/library/{{.Key}}">{{icon .Icon}}<b>{{$n}}</b><span>{{.Name}}</span></a>{{end}}{{end}}</div>{{end}}
+</section>
+{{end}}
+{{end}}
+
+{{define "actItem"}}{{$a := .A}}
+<li>{{if $a.Cover}}<img loading="lazy" src="{{$a.Cover}}" alt="">{{else}}<span class="ph"></span>{{end}}
+  <div><a href="/entry/{{$a.EntryID}}" class="strong">{{$a.Title}}</a>
+  <span class="muted">{{if eq $a.Kind "progress"}}+{{$a.Amount}} {{(typeInfo $a.Type).UnitShort}} ({{$a.Detail}}){{else if eq $a.Kind "status"}}→ {{statusLabel (printf "%s" $a.Detail | toStatus) $a.Type}}{{else if eq $a.Kind "add"}}added{{else if eq $a.Kind "playtime"}}+{{minutes $a.Minutes}} played{{else if eq $a.Kind "import"}}imported{{if $a.Amount}} ({{$a.Amount}}){{end}}{{else}}{{$a.Kind}} {{$a.Detail}}{{end}}</span></div>
+  <time>{{date $a.Day}}</time></li>
+{{end}}

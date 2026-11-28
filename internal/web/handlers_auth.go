@@ -1,0 +1,258 @@
+package web
+
+import (
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"gotracker/internal/core"
+)
+
+func (s *Server) sameOrigin(r *http.Request) bool {
+	o := r.Header.Get("Origin")
+	if o == "" || o == "null" {
+		return true
+	}
+	u, err := url.Parse(o)
+	return err == nil && strings.EqualFold(u.Host, r.Host)
+}
+
+func (s *Server) setupPage(w http.ResponseWriter, r *http.Request) {
+	if s.Store.UserCount() > 0 {
+		redirect(w, r, "/login")
+		return
+	}
+	p := s.page(r, "Welcome to GoTracker", "", nil)
+	p.Bare = true
+	s.render(w, "setup", p)
+}
+
+func (s *Server) setupPost(w http.ResponseWriter, r *http.Request) {
+	if s.Store.UserCount() > 0 || !s.sameOrigin(r) {
+		redirect(w, r, "/login")
+		return
+	}
+	if r.FormValue("password") != r.FormValue("password2") {
+		redirectMsg(w, r, "/setup", "", "Passwords do not match")
+		return
+	}
+	u, err := s.Store.CreateUser(r.FormValue("username"), r.FormValue("password"), true)
+	if err != nil {
+		redirectMsg(w, r, "/setup", "", err.Error())
+		return
+	}
+	if r.FormValue("allow_register") == "on" {
+		s.Store.SetSetting("allow_registration", "1")
+	}
+	s.setSession(w, r, u)
+	redirectMsg(w, r, "/", "Account created — search for something to add, or import your lists.", "")
+}
+
+func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
+	if s.Store.UserCount() == 0 {
+		redirect(w, r, "/setup")
+		return
+	}
+	p := s.page(r, "Sign in", "", map[string]any{"Next": r.URL.Query().Get("next"), "AllowRegister": s.Store.GetSetting("allow_registration") == "1"})
+	p.Bare = true
+	s.render(w, "login", p)
+}
+
+func (s *Server) tooManyFails(key string) bool {
+	s.loginMu.Lock()
+	defer s.loginMu.Unlock()
+	cut := time.Now().Add(-15 * time.Minute)
+	var keep []time.Time
+	for _, t := range s.loginFails[key] {
+		if t.After(cut) {
+			keep = append(keep, t)
+		}
+	}
+	s.loginFails[key] = keep
+	return len(keep) >= 10
+}
+
+func (s *Server) recordFail(key string) {
+	s.loginMu.Lock()
+	s.loginFails[key] = append(s.loginFails[key], time.Now())
+	s.loginMu.Unlock()
+}
+
+func clientIP(r *http.Request) string {
+	h := r.RemoteAddr
+	if i := strings.LastIndex(h, ":"); i > 0 {
+		h = h[:i]
+	}
+	return h
+}
+
+func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
+	next := r.FormValue("next")
+	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") {
+		next = "/"
+	}
+	if !s.sameOrigin(r) {
+		http.Error(w, "bad origin", 403)
+		return
+	}
+	key := clientIP(r) + "|" + strings.ToLower(r.FormValue("username"))
+	if s.tooManyFails(key) {
+		redirectMsg(w, r, "/login?next="+url.QueryEscape(next), "", "Too many failed attempts — wait 15 minutes.")
+		return
+	}
+	u, err := s.Store.Authenticate(r.FormValue("username"), r.FormValue("password"))
+	if err != nil {
+		s.recordFail(key)
+		redirectMsg(w, r, "/login?next="+url.QueryEscape(next), "", err.Error())
+		return
+	}
+	if err := s.setSession(w, r, u); err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	redirect(w, r, next)
+}
+
+func (s *Server) registerPage(w http.ResponseWriter, r *http.Request) {
+	if s.Store.GetSetting("allow_registration") != "1" {
+		redirectMsg(w, r, "/login", "", "Registration is disabled — ask an admin to create an account for you.")
+		return
+	}
+	p := s.page(r, "Create account", "", nil)
+	p.Bare = true
+	s.render(w, "register", p)
+}
+
+func (s *Server) registerPost(w http.ResponseWriter, r *http.Request) {
+	if s.Store.GetSetting("allow_registration") != "1" || !s.sameOrigin(r) {
+		redirect(w, r, "/login")
+		return
+	}
+	if s.tooManyFails("register|" + clientIP(r)) {
+		redirectMsg(w, r, "/register", "", "Too many attempts — try later.")
+		return
+	}
+	if r.FormValue("password") != r.FormValue("password2") {
+		redirectMsg(w, r, "/register", "", "Passwords do not match")
+		return
+	}
+	u, err := s.Store.CreateUser(r.FormValue("username"), r.FormValue("password"), false)
+	if err != nil {
+		s.recordFail("register|" + clientIP(r))
+		redirectMsg(w, r, "/register", "", err.Error())
+		return
+	}
+	s.setSession(w, r, u)
+	redirect(w, r, "/")
+}
+
+func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	if tok := s.sessionToken(r); tok != "" {
+		if !s.checkCSRF(r) {
+			http.Error(w, "bad csrf", 403)
+			return
+		}
+		s.Store.DeleteSession(tok)
+	}
+	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true})
+	redirect(w, r, "/login")
+}
+
+// ---------- admin: users ----------
+
+func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
+	users, _ := s.Store.ListUsers()
+	type prov struct {
+		Key, Name, KeySetting, Value string
+		Required, Disabled           bool
+		Types                        []core.MediaType
+	}
+	var provs []prov
+	for _, p := range s.Reg.All() {
+		pv := prov{Key: p.Key(), Name: p.Name(), KeySetting: p.KeySetting(), Required: p.KeyRequired(), Types: p.Types(),
+			Disabled: s.Store.GetSetting("provider_disabled_"+p.Key()) == "1"}
+		if pv.KeySetting != "" {
+			pv.Value = s.Store.GetSetting(pv.KeySetting)
+		}
+		provs = append(provs, pv)
+	}
+	data := map[string]any{
+		"Users": users, "AllowRegister": s.Store.GetSetting("allow_registration") == "1",
+		"Info": s.Store.Info(), "Backups": s.Store.ListBackups(), "Providers": provs,
+		"SteamKey": s.Store.GetSetting("steam_api_key"), "TraktID": s.Store.GetSetting("trakt_client_id"),
+		"AutoBackup": s.Store.GetSetting("auto_backup_hours"),
+		"Check":      nil,
+	}
+	if c := r.URL.Query().Get("check"); c != "" {
+		data["CheckText"] = strings.Split(c, "\n")
+	}
+	s.render(w, "admin", s.page(r, "Administration", "admin", data))
+}
+
+func (s *Server) adminUserCreate(w http.ResponseWriter, r *http.Request) {
+	_, err := s.Store.CreateUser(r.FormValue("username"), r.FormValue("password"), r.FormValue("admin") == "on")
+	if err != nil {
+		redirectMsg(w, r, "/admin#users", "", err.Error())
+		return
+	}
+	redirectMsg(w, r, "/admin#users", "User created", "")
+}
+
+func (s *Server) adminUserUpdate(w http.ResponseWriter, r *http.Request) {
+	me := s.currentUser(r)
+	id := pathID(r, "id")
+	switch r.FormValue("action") {
+	case "delete":
+		if id == me.ID {
+			redirectMsg(w, r, "/admin#users", "", "You cannot delete yourself")
+			return
+		}
+		s.Store.DeleteUser(id)
+		redirectMsg(w, r, "/admin#users", "User deleted", "")
+	case "password":
+		if err := s.Store.SetPassword(id, r.FormValue("password")); err != nil {
+			redirectMsg(w, r, "/admin#users", "", err.Error())
+			return
+		}
+		redirectMsg(w, r, "/admin#users", "Password changed", "")
+	case "admin":
+		if id == me.ID {
+			redirectMsg(w, r, "/admin#users", "", "You cannot change your own admin rights")
+			return
+		}
+		u, err := s.Store.GetUser(id)
+		if err == nil {
+			s.Store.SetAdmin(id, !u.IsAdmin)
+		}
+		redirectMsg(w, r, "/admin#users", "Updated", "")
+	default:
+		redirect(w, r, "/admin")
+	}
+}
+
+func (s *Server) adminSettings(w http.ResponseWriter, r *http.Request) {
+	v := "0"
+	if r.FormValue("allow_registration") == "on" {
+		v = "1"
+	}
+	s.Store.SetSetting("allow_registration", v)
+	s.Store.SetSetting("auto_backup_hours", strings.TrimSpace(r.FormValue("auto_backup_hours")))
+	redirectMsg(w, r, "/admin", "Settings saved", "")
+}
+
+func (s *Server) adminProviders(w http.ResponseWriter, r *http.Request) {
+	for _, p := range s.Reg.All() {
+		if k := p.KeySetting(); k != "" {
+			s.Store.SetSetting(k, strings.TrimSpace(r.FormValue(k)))
+		}
+		v := "1"
+		if r.FormValue("enabled_"+p.Key()) == "on" {
+			v = "0"
+		}
+		s.Store.SetSetting("provider_disabled_"+p.Key(), v)
+	}
+	s.Store.SetSetting("steam_api_key", strings.TrimSpace(r.FormValue("steam_api_key")))
+	s.Store.SetSetting("trakt_client_id", strings.TrimSpace(r.FormValue("trakt_client_id")))
+	redirectMsg(w, r, "/admin#providers", "Providers saved", "")
+}

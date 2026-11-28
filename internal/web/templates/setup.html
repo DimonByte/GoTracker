@@ -1,0 +1,11 @@
+{{define "content"}}
+<h1>Welcome</h1>
+<p class="muted">Create the administrator account. You can add more users later.</p>
+<form method="post" action="/setup" class="stack">
+  <label>Username<input name="username" required minlength="2" maxlength="32" autocomplete="username" autofocus></label>
+  <label>Password<input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
+  <label>Repeat password<input type="password" name="password2" required minlength="8" autocomplete="new-password"></label>
+  <label class="check"><input type="checkbox" name="allow_register"> Allow others to register their own accounts</label>
+  <button class="btn primary wide">Create account</button>
+</form>
+{{end}}

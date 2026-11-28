@@ -1,0 +1,12 @@
+{{define "content"}}{{$p := .}}
+<div class="page-head"><div><h1>{{icon "list"}} Lists</h1><p class="muted">Your own collections — “Comfort shows”, “2025 backlog”, “Mods for my Skyrim build”…</p></div></div>
+<form method="post" action="/lists" class="panel row gap wrap">{{template "csrf" $p}}
+  <input name="name" placeholder="New list name" required class="grow"><input name="description" placeholder="Description (optional)" class="grow"><button class="btn primary">{{icon "plus"}} Create list</button>
+</form>
+{{if not .Data.Lists}}{{template "empty" "No lists yet. Add titles to lists from their detail page."}}{{end}}
+<div class="list-grid">
+{{range .Data.Lists}}<a class="list-card" href="/lists/{{.ID}}">
+  <div class="list-covers">{{range .Covers}}{{if .}}<img loading="lazy" src="{{.}}" alt="">{{end}}{{end}}</div>
+  <b>{{.Name}}</b><span class="muted small">{{.Count}} entries{{with .Description}} · {{truncate . 60}}{{end}}</span></a>{{end}}
+</div>
+{{end}}

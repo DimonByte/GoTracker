@@ -1,0 +1,41 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}{{$j := $d.Job}}
+<div class="page-head">
+  <div><h1>Review metadata changes</h1><p class="muted">Tick the titles and fields you want to update. Unticked items are left alone.</p></div>
+  <a class="btn" href="/scanner">← Scanner</a>
+</div>
+{{if eq $j.Status "running"}}
+<div class="panel job" data-job="{{$j.ID}}" data-reload="1">
+  <div class="row between"><b>Scanning…</b><span class="job-count">{{$j.Done}}/{{$j.Total}}</span></div>
+  <div class="pbar big"><i style="width:{{pct $j.Done $j.Total}}%"></i></div>
+  <pre class="log">{{range $j.Log}}{{.}}
+{{end}}</pre>
+</div>
+{{else if not $d.Props}}
+  {{template "empty" "No changes to review — either everything is complete, nothing matched, or these proposals were already applied."}}
+  <details class="panel"><summary>Scan log</summary><pre class="log">{{range $j.Log}}{{.}}
+{{end}}</pre></details>
+{{else}}
+<form method="post" action="/scanner/{{$j.ID}}">{{template "csrf" $p}}
+  <div class="row gap sticky-bar"><button class="btn primary">{{icon "check"}} Apply selected</button>
+    <button type="button" class="btn" data-checkall="use">Select all titles</button><button type="button" class="btn" data-checknone="use">Select none</button>
+    <span class="muted small">{{len $d.Props}} proposals</span></div>
+  {{range $i, $pr := $d.Props}}
+  <div class="panel proposal">
+    <div class="proposal-head">
+      <label class="check"><input type="checkbox" name="use_{{$i}}" data-group="use" {{if eq $pr.Match "exact"}}checked{{end}}>
+        <b>{{$pr.Media.Title}}</b>{{if $pr.Media.Year}} ({{$pr.Media.Year}}){{end}}</label>
+      <span class="chip inline {{if eq $pr.Match "exact"}}st-completed{{else}}st-paused{{end}}">{{if eq $pr.Match "exact"}}Exact ID match{{else}}Title match — check it{{end}}</span>
+      <span class="muted small">→ “{{$pr.Cand.Title}}”{{if $pr.Cand.Year}} ({{$pr.Cand.Year}}){{end}} from {{(index $pr.Cand.Sources "title").Provider}}</span>
+      <a class="small" href="/entry/{{$pr.EntryID}}" target="_blank">open</a>
+    </div>
+    <table class="table diff compact"><tbody>{{range $pr.Diff}}
+      <tr class="{{if .Same}}same{{end}}"><td><input type="checkbox" name="f_{{$i}}" value="{{.Key}}" {{if .Checked}}checked{{end}} aria-label="{{.Label}}"></td><td class="strong">{{.Label}}</td>
+      <td>{{if .Image}}{{if .Old}}<img class="diff-img sm" src="{{.Old}}" alt="">{{else}}<span class="muted">—</span>{{end}}{{else}}{{if .Old}}{{truncate .Old 140}}{{else}}<span class="muted">—</span>{{end}}{{end}}</td>
+      <td>{{if .Image}}<img class="diff-img sm" src="{{.New}}" alt="" referrerpolicy="no-referrer">{{else}}{{truncate .New 140}}{{end}}</td></tr>{{end}}
+    </tbody></table>
+  </div>
+  {{end}}
+  <div class="row gap"><button class="btn primary">{{icon "check"}} Apply selected</button></div>
+</form>
+{{end}}
+{{end}}

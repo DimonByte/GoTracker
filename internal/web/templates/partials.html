@@ -1,0 +1,58 @@
+{{define "card"}}{{$e := .E}}{{$m := $e.Media}}{{$ti := typeInfo $m.Type}}
+<div class="card{{if $m.IsAdult}} adult{{end}}" data-id="{{$e.ID}}">
+  <a class="poster" href="/entry/{{$e.ID}}">
+    {{if $m.Cover}}<img loading="lazy" src="{{$m.Cover}}" alt="">{{else}}<div class="noimg">{{icon $ti.Icon}}<span>{{$m.Title}}</span></div>{{end}}
+    {{with scoreShort .RS $e.Score}}<span class="badge score">{{icon "star"}}{{.}}</span>{{end}}
+    {{if $e.Favorite}}<span class="badge fav">{{icon "heart"}}</span>{{end}}
+    {{if $e.Owned}}<span class="badge own" title="Owned{{with $e.OwnedFormat}} · {{.}}{{end}}">{{icon "owned"}}</span>{{end}}
+    <span class="chip st-{{$e.Status}}">{{statusLabel $e.Status $m.Type}}</span>
+    {{if $m.TotalUnits}}{{if ne $m.Type "movie"}}<span class="pbar"><i style="width:{{$e.ProgressPct}}%"></i></span>{{end}}{{end}}
+  </a>
+  {{if $ti.Unit}}{{if or (eq $e.Status "current") (eq $e.Status "repeating") (eq $e.Status "planned")}}
+  <button class="quick-inc" data-entry="{{$e.ID}}" data-action="inc" title="+1 {{$ti.UnitShort}}">{{icon "plus"}}</button>
+  {{end}}{{end}}
+  <div class="card-body">
+    <a class="card-title" href="/entry/{{$e.ID}}" title="{{$m.Title}}">{{$m.Title}}</a>
+    <div class="card-sub">
+      {{if .ShowType}}<span>{{$ti.Singular}}</span>{{end}}
+      {{if $ti.Unit}}<span class="prog" data-prog="{{$e.ID}}">{{$e.Progress}}{{if $m.TotalUnits}}/{{$m.TotalUnits}}{{end}} {{$ti.UnitShort}}</span>
+      {{else if $e.PlaytimeMin}}<span>{{minutes $e.PlaytimeMin}}</span>
+      {{else if $m.Year}}<span>{{$m.Year}}</span>{{end}}
+    </div>
+  </div>
+</div>
+{{end}}
+
+{{define "row"}}{{$e := .E}}{{$m := $e.Media}}{{$ti := typeInfo $m.Type}}
+<tr class="{{if $m.IsAdult}}adult{{end}}">
+  <td class="thumb"><a href="/entry/{{$e.ID}}">{{if $m.Cover}}<img loading="lazy" src="{{$m.Cover}}" alt="">{{end}}</a></td>
+  <td><a href="/entry/{{$e.ID}}" class="strong">{{$m.Title}}</a>{{if .ShowType}}<div class="muted small">{{$ti.Singular}}</div>{{end}}</td>
+  <td><span class="chip st-{{$e.Status}} inline">{{statusLabel $e.Status $m.Type}}</span></td>
+  <td class="num">{{score .RS $e.Score}}</td>
+  <td class="num">{{if $ti.Unit}}<span data-prog="{{$e.ID}}">{{$e.Progress}}{{if $m.TotalUnits}}/{{$m.TotalUnits}}{{end}}</span>
+    {{if or (eq $e.Status "current") (eq $e.Status "repeating") (eq $e.Status "planned")}}<button class="mini quick-inc" data-entry="{{$e.ID}}" data-action="inc" title="+1">{{icon "plus"}}</button>{{end}}
+    {{else if $e.PlaytimeMin}}{{minutes $e.PlaytimeMin}}{{end}}</td>
+  <td class="num hide-sm">{{if $m.Year}}{{$m.Year}}{{end}}</td>
+  <td class="hide-sm muted small">{{ago $e.UpdatedAt}}</td>
+</tr>
+{{end}}
+
+{{define "heatmap"}}
+<div class="heatmap-wrap">
+  <div class="heatmap" role="img" aria-label="Activity over the last year">
+    <div class="hm-months">{{range monthLabels .}}<span>{{.}}</span>{{end}}</div>
+    <div class="hm-grid">
+      {{range .}}<div class="hm-col">{{range .}}<i class="hm l{{.Level}}{{if .Future}} future{{end}}" data-tip="{{heatTitle .}}"></i>{{end}}</div>{{end}}
+    </div>
+  </div>
+  <div class="hm-legend"><span>Less</span><i class="hm l0"></i><i class="hm l1"></i><i class="hm l2"></i><i class="hm l3"></i><i class="hm l4"></i><span>More</span></div>
+</div>
+{{end}}
+
+{{define "statusOptions"}}{{$t := .T}}{{$cur := .S}}
+{{range statuses}}<option value="{{.}}" {{if eq . $cur}}selected{{end}}>{{statusLabel . $t}}</option>{{end}}
+{{end}}
+
+{{define "csrf"}}<input type="hidden" name="csrf" value="{{.CSRF}}">{{end}}
+
+{{define "empty"}}<div class="empty">{{icon "box" "big"}}<p>{{.}}</p></div>{{end}}

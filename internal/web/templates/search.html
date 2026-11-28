@@ -1,0 +1,54 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}{{$ti := typeInfo .Type}}
+<div class="page-head">
+  <div><h1>{{icon $ti.Icon}} Search {{$ti.Name}}</h1>
+  <p class="muted small">Sources: {{range $i, $pr := $d.Providers}}{{if $i}}, {{end}}{{$pr.Name}}{{end}}{{if not $d.Providers}}none enabled — configure providers in Admin{{end}}</p></div>
+  <a class="btn" href="/manual?type={{.Type}}&title={{$d.Query}}">{{icon "plus"}} Can’t find it? Add manually</a>
+</div>
+<form class="toolbar" method="get" action="/search">
+  <input type="hidden" name="type" value="{{.Type}}">
+  <input name="q" value="{{$d.Query}}" class="grow" placeholder="Title…" autofocus>
+  <select name="provider"><option value="">All sources</option>{{range $d.Providers}}<option value="{{.Key}}" {{if eq .Key $d.Provider}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+  <label class="check"><input type="checkbox" name="adult" value="1" {{if $d.Adult}}checked{{end}}> Include 18+</label>
+  <button class="btn primary">{{icon "search"}} Search</button>
+</form>
+
+{{with $d.Local}}
+<section class="section"><div class="section-head"><h2>In your library</h2></div>
+<div class="shelf">{{range .}}{{template "card" (dict "E" . "RS" $p.RS)}}{{end}}</div></section>
+{{end}}
+
+{{range $d.Groups}}{{$g := .}}
+<section class="section">
+  <div class="section-head"><h2>{{.Provider.Name}} <span class="muted small">{{len .Results}} results</span></h2></div>
+  {{if .Err}}<div class="flash err small">{{.Err}}</div>{{end}}
+  {{if .Results}}
+  <div class="grid results">
+    {{range .Results}}
+    <div class="card result{{if .IsAdult}} adult{{end}}">
+      <a class="poster" href="{{safeURL .URL}}" target="_blank" rel="noopener" title="Open on {{.ProviderName}}">
+        {{if .Cover}}<img loading="lazy" src="{{.Cover}}" alt="" referrerpolicy="no-referrer">{{else}}<div class="noimg">{{icon $ti.Icon}}<span>{{.Title}}</span></div>{{end}}
+        {{with avg10 .Rating}}<span class="badge score">{{icon "star"}}{{.}}</span>{{end}}
+        {{if .IsAdult}}<span class="badge adult-badge">18+</span>{{end}}
+        {{with .Format}}<span class="chip">{{.}}</span>{{end}}
+      </a>
+      <div class="card-body">
+        <div class="card-title" title="{{.Title}}">{{.Title}}</div>
+        <div class="card-sub">{{if .Year}}<span>{{.Year}}</span>{{end}}{{with .Creator}}<span class="clamp1">{{.}}</span>{{end}}{{if .Units}}<span>{{.Units}} {{$ti.UnitShort}}</span>{{end}}</div>
+        {{if .LocalEntryID}}
+          <a class="btn small wide" href="/entry/{{.LocalEntryID}}">{{icon "check"}} In library</a>
+        {{else}}
+        <form method="post" action="/add" class="add-form">{{template "csrf" $p}}
+          <input type="hidden" name="provider" value="{{.Provider}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="type" value="{{.Type}}">
+          <select name="status" aria-label="Status">{{template "statusOptions" (dict "T" .Type "S" "planned")}}</select>
+          <button class="btn primary small">{{icon "plus"}}</button>
+        </form>
+        {{end}}
+      </div>
+    </div>
+    {{end}}
+  </div>
+  {{end}}
+</section>
+{{end}}
+{{if and $d.Query (not $d.Groups)}}{{template "empty" "No sources available for this type."}}{{end}}
+{{end}}

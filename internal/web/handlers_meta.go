@@ -1,0 +1,431 @@
+package web
+
+import (
+	"context"
+	"crypto/sha1"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"gotracker/internal/core"
+	"gotracker/internal/meta"
+)
+
+// saveUpload stores an uploaded image in dir.
+func saveUpload(dir string, f io.Reader, filename string) (string, error) {
+	ext := strings.ToLower(filepath.Ext(filename))
+	switch ext {
+	case ".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif":
+	default:
+		return "", errors.New("unsupported image type")
+	}
+	data, err := io.ReadAll(io.LimitReader(f, 25<<20))
+	if err != nil || len(data) < 50 {
+		return "", errors.New("bad image")
+	}
+	ct := http.DetectContentType(data)
+	if !strings.HasPrefix(ct, "image/") && ext != ".avif" {
+		return "", errors.New("not an image")
+	}
+	h := sha1.Sum(data)
+	name := "u-" + hex.EncodeToString(h[:8]) + ext
+	return name, os.WriteFile(filepath.Join(dir, name), data, 0o644)
+}
+
+// ---------- manual metadata edit ----------
+
+func (s *Server) metaEditPage(w http.ResponseWriter, r *http.Request) {
+	_, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	p := s.page(r, "Edit "+e.Media.Title, string(e.Media.Type), map[string]any{"Media": e.Media, "Entry": e})
+	p.Type = e.Media.Type
+	s.render(w, "metaedit", p)
+}
+
+func (s *Server) metaEditPost(w http.ResponseWriter, r *http.Request) {
+	_, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	m := e.Media
+	oldType := m.Type
+	mediaFromForm(r, m)
+	if !m.Type.Valid() {
+		m.Type = oldType
+	}
+	s.saveUploadedImage(r, "cover_file", m, true)
+	s.saveUploadedImage(r, "backdrop_file", m, false)
+	meta.CacheImages(r.Context(), m, s.Store.ImagesDir())
+	// external ids edited as provider:id lines
+	if raw := r.FormValue("ids"); raw != "" || r.FormValue("ids_present") == "1" {
+		var ids []core.ExternalID
+		for _, line := range strings.Split(raw, "\n") {
+			line = strings.TrimSpace(line)
+			if i := strings.Index(line, ":"); i > 0 {
+				p, id := strings.TrimSpace(line[:i]), strings.TrimSpace(line[i+1:])
+				url := ""
+				for _, old := range m.IDs {
+					if old.Provider == p && old.ID == id {
+						url = old.URL
+					}
+				}
+				ids = append(ids, core.ExternalID{Provider: p, ID: id, URL: url})
+			}
+		}
+		s.Store.DB.Exec(`DELETE FROM media_ids WHERE media_id=?`, m.ID)
+		m.IDs = ids
+	}
+	if err := s.Store.SaveMedia(m); err != nil {
+		redirectMsg(w, r, fmt.Sprintf("/entry/%d/edit", e.ID), "", err.Error())
+		return
+	}
+	redirectMsg(w, r, fmt.Sprintf("/entry/%d", e.ID), "Metadata saved", "")
+}
+
+// ---------- enrich: pick a source and choose which fields to replace ----------
+
+type fieldDiff struct {
+	Key, Label, Old, New string
+	Image                bool
+	Checked              bool
+	Same                 bool
+}
+
+func diffFields(cur, cand *core.Media) []fieldDiff {
+	missing := map[string]bool{}
+	for _, f := range cur.MissingFields() {
+		missing[f] = true
+	}
+	if len(cur.Cast) == 0 {
+		missing["cast"] = true
+	}
+	if len(cur.Staff) == 0 {
+		missing["staff"] = true
+	}
+	if len(cur.Creators) == 0 {
+		missing["creators"] = true
+	}
+	var out []fieldDiff
+	for _, f := range core.MetaFields {
+		nv := core.FieldPreview(cand, f.Key)
+		if nv == "" {
+			continue
+		}
+		ov := core.FieldPreview(cur, f.Key)
+		d := fieldDiff{Key: f.Key, Label: f.Label, Old: ov, New: nv, Image: f.Key == "cover" || f.Key == "backdrop"}
+		if f.Key == "cover" && cur.CoverURL == cand.CoverURL || f.Key == "backdrop" && cur.BackdropURL == cand.BackdropURL {
+			d.Same = true
+		} else {
+			d.Same = ov == nv
+		}
+		d.Checked = !d.Same && (missing[f.Key] || ov == "" || f.Key == "rating" || f.Key == "status")
+		out = append(out, d)
+	}
+	return out
+}
+
+func (s *Server) enrichPage(w http.ResponseWriter, r *http.Request) {
+	u, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	data := map[string]any{"E": e, "M": e.Media, "Query": firstNonEmptyStr(q.Get("q"), e.Media.Title), "Providers": s.Reg.ForType(e.Media.Type)}
+	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+	defer cancel()
+	if prov, id := q.Get("provider"), q.Get("id"); prov != "" && id != "" {
+		cand, err := s.Reg.Fetch(ctx, prov, id, e.Media.Type)
+		if err != nil {
+			data["Error"] = err.Error()
+		} else {
+			data["Cand"] = cand
+			data["Prov"], data["CandID"] = prov, id
+			data["Diff"] = diffFields(e.Media, cand)
+		}
+	} else {
+		data["Results"] = s.Reg.SearchAll(ctx, data["Query"].(string), e.Media.Type, u.Settings.ShowAdult || e.Media.IsAdult, q.Get("only"))
+	}
+	p := s.page(r, "Find metadata", string(e.Media.Type), data)
+	p.Type = e.Media.Type
+	s.render(w, "enrich", p)
+}
+
+func firstNonEmptyStr(v ...string) string {
+	for _, s := range v {
+		if strings.TrimSpace(s) != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+func (s *Server) enrichPost(w http.ResponseWriter, r *http.Request) {
+	_, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	cand, err := s.Reg.Fetch(ctx, r.FormValue("provider"), r.FormValue("id"), e.Media.Type)
+	if err != nil {
+		redirectMsg(w, r, fmt.Sprintf("/entry/%d/enrich", e.ID), "", err.Error())
+		return
+	}
+	r.ParseForm()
+	fields := r.Form["field"]
+	// If the candidate's ids already belong to another media row, merge-link carefully: only ids not taken are added.
+	if core.ApplyFields(e.Media, cand, fields) {
+		meta.CacheImages(ctx, e.Media, s.Store.ImagesDir())
+	}
+	if err := s.Store.SaveMedia(e.Media); err != nil {
+		redirectMsg(w, r, fmt.Sprintf("/entry/%d", e.ID), "", err.Error())
+		return
+	}
+	redirectMsg(w, r, fmt.Sprintf("/entry/%d", e.ID), fmt.Sprintf("Updated %d field(s) from %s", len(fields), s.Reg.Get(r.FormValue("provider")).Name()), "")
+}
+
+// ---------- metadata scanner ----------
+
+type scanProposal struct {
+	EntryID int64
+	Media   *core.Media
+	Cand    *core.Media
+	Prov    string
+	Match   string // exact | title
+	Diff    []fieldDiff
+}
+
+func (s *Server) scannerPage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	entries, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Sort: "title"})
+	counts := map[string]int{}
+	byType := map[core.MediaType]int{}
+	n := 0
+	for _, e := range entries {
+		miss := e.Media.MissingFields()
+		if len(miss) > 0 {
+			n++
+			byType[e.Media.Type]++
+		}
+		for _, f := range miss {
+			counts[f]++
+		}
+	}
+	var jobs []core.JobSnapshot
+	for _, j := range s.Jobs.List(u.ID) {
+		if strings.HasPrefix(j.Name, "Metadata scan") {
+			jobs = append(jobs, j)
+		}
+	}
+	s.render(w, "scanner", s.page(r, "Metadata scanner", "scanner", map[string]any{"Total": len(entries), "Incomplete": n, "Counts": counts, "ByType": byType, "Jobs": jobs}))
+}
+
+func (s *Server) scannerStart(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	r.ParseForm()
+	wantFields := map[string]bool{}
+	for _, f := range r.Form["missing"] {
+		wantFields[f] = true
+	}
+	t := core.MediaType(r.FormValue("type"))
+	fuzzy := r.FormValue("fuzzy") == "on"
+	all := r.FormValue("scope") == "all"
+	limit := formInt(r, "limit")
+	if limit <= 0 {
+		limit = 200
+	}
+	entries, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: t, Sort: "title"})
+	var todo []*core.Entry
+	for _, e := range entries {
+		miss := e.Media.MissingFields()
+		hit := all
+		for _, f := range miss {
+			if len(wantFields) == 0 || wantFields[f] {
+				hit = true
+			}
+		}
+		if hit && (len(miss) > 0 || all) {
+			todo = append(todo, e)
+		}
+		if len(todo) >= limit {
+			break
+		}
+	}
+	adult := u.Settings.ShowAdult
+	job := s.Jobs.Start(u.ID, "Metadata scan", func(ctx context.Context, j *core.Job) error {
+		j.SetProgress(0, len(todo))
+		var props []*scanProposal
+		for _, e := range todo {
+			if ctx.Err() != nil {
+				break
+			}
+			j.Step()
+			m, _ := s.Store.GetMedia(e.MediaID)
+			if m == nil {
+				continue
+			}
+			c, cancel := context.WithTimeout(ctx, 45*time.Second)
+			cand, err := s.Reg.FetchByIDs(c, m)
+			match, prov := "exact", ""
+			if err == nil {
+				for _, id := range cand.IDs {
+					if m.ExtID(id.Provider) == id.ID {
+						prov = id.Provider
+						break
+					}
+				}
+			}
+			if err != nil && fuzzy {
+				res := s.Reg.BestMatch(c, m.Title, m.Year, m.Type, adult || m.IsAdult)
+				if len(res) > 0 && meta.MatchScore(m.Title, m.Year, res[0]) >= 70 {
+					cand, err = s.Reg.Fetch(c, res[0].Provider, res[0].ID, m.Type)
+					match, prov = "title", res[0].Provider
+				}
+			}
+			cancel()
+			if err != nil || cand == nil {
+				j.Logf("– %s: no match", m.Title)
+				continue
+			}
+			diff := diffFields(m, cand)
+			useful := false
+			for _, d := range diff {
+				if d.Checked {
+					useful = true
+				}
+			}
+			if !useful && !all {
+				j.Logf("= %s: nothing new", m.Title)
+				continue
+			}
+			props = append(props, &scanProposal{EntryID: e.ID, Media: m, Cand: cand, Prov: prov, Match: match, Diff: diff})
+			j.Logf("✓ %s: %s match", m.Title, match)
+		}
+		j.Result = props
+		j.Logf("Scan finished: %d proposals — review them to apply.", len(props))
+		return nil
+	})
+	redirect(w, r, "/scanner/"+job.ID)
+}
+
+func (s *Server) scannerReview(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	j := s.Jobs.Get(u.ID, r.PathValue("job"))
+	if j == nil {
+		redirectMsg(w, r, "/scanner", "", "Scan not found (it may have expired)")
+		return
+	}
+	snap := j.Snapshot()
+	var props []*scanProposal
+	if snap.Status != "running" {
+		props, _ = j.Result.([]*scanProposal)
+	}
+	s.render(w, "scanreview", s.page(r, "Review metadata", "scanner", map[string]any{"Job": snap, "Props": props}))
+}
+
+func (s *Server) scannerApply(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	j := s.Jobs.Get(u.ID, r.PathValue("job"))
+	if j == nil {
+		redirectMsg(w, r, "/scanner", "", "Scan expired")
+		return
+	}
+	props, _ := j.Result.([]*scanProposal)
+	r.ParseForm()
+	applied := 0
+	ctx := r.Context()
+	for i, p := range props {
+		if r.FormValue(fmt.Sprintf("use_%d", i)) != "on" {
+			continue
+		}
+		fields := r.Form[fmt.Sprintf("f_%d", i)]
+		if len(fields) == 0 {
+			continue
+		}
+		m, err := s.Store.GetMedia(p.Media.ID)
+		if err != nil {
+			continue
+		}
+		if core.ApplyFields(m, p.Cand, fields) {
+			meta.CacheImages(ctx, m, s.Store.ImagesDir())
+		}
+		if s.Store.SaveMedia(m) == nil {
+			applied++
+		}
+	}
+	j.Result = nil
+	redirectMsg(w, r, "/scanner", fmt.Sprintf("Updated metadata for %d title(s)", applied), "")
+}
+
+// ---------- duplicates ----------
+
+func (s *Server) duplicatesPage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	s.render(w, "duplicates", s.page(r, "Duplicates", "duplicates", map[string]any{"Groups": s.Store.FindDuplicates(u.ID)}))
+}
+
+func (s *Server) duplicatesPost(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	r.ParseForm()
+	var ids []int64
+	for _, v := range r.Form["ids"] {
+		if id, err := strconv.ParseInt(v, 10, 64); err == nil {
+			ids = append(ids, id)
+		}
+	}
+	switch r.FormValue("action") {
+	case "ignore":
+		s.Store.IgnoreDuplicate(u.ID, ids)
+		redirectMsg(w, r, "/duplicates", "Marked as not duplicates", "")
+	case "merge":
+		keep, _ := strconv.ParseInt(r.FormValue("keep"), 10, 64)
+		if err := s.Store.MergeEntries(u.ID, keep, ids); err != nil {
+			redirectMsg(w, r, "/duplicates", "", err.Error())
+			return
+		}
+		redirectMsg(w, r, "/duplicates", "Merged", "")
+	default:
+		redirect(w, r, "/duplicates")
+	}
+}
+
+// ---------- stats ----------
+
+func (s *Server) statsPage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	t := core.MediaType(r.URL.Query().Get("type"))
+	if !t.Valid() {
+		t = ""
+	}
+	st := s.Store.ComputeStats(u.ID, t)
+	weeks := s.Store.Heatmap(u.ID, t, 365, u.Settings.WeekStart)
+	var maxMonth int
+	for _, kv := range st.MinutesByMonth {
+		if kv.Value > maxMonth {
+			maxMonth = kv.Value
+		}
+	}
+	rs := core.GetRatingSystem(u.Settings.RatingSystem)
+	var buckets []map[string]any
+	for i, n := range st.ScoreDist {
+		lo, hi := rs.FormatShort(float64(i*10)), rs.FormatShort(float64(i*10+10))
+		label := lo
+		if rs.Key == "point100" || rs.Max <= 5 {
+			label = lo + "–" + hi
+		}
+		buckets = append(buckets, map[string]any{"Label": label, "Range": lo + "–" + hi, "N": n})
+	}
+	p := s.page(r, "Statistics", "stats", map[string]any{"S": st, "Weeks": weeks, "Filter": t, "MaxMonth": maxMonth, "Buckets": buckets,
+		"MeanFmt": rs.FormatShort(st.MeanScore)})
+	p.Type = t
+	s.render(w, "stats", p)
+}

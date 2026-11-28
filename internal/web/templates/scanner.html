@@ -1,0 +1,28 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head">
+  <div><h1>{{icon "scan"}} Metadata scanner</h1>
+  <p class="muted">Finds entries with missing covers, descriptions, ratings, runtimes… then proposes replacements. You review every change in a list before anything is written.</p></div>
+</div>
+<div class="tiles">
+  <div class="tile"><b>{{$d.Total}}</b><span>Entries</span></div>
+  <div class="tile"><b>{{$d.Incomplete}}</b><span>With missing metadata</span></div>
+  {{range $k, $v := $d.Counts}}<div class="tile small"><b>{{$v}}</b><span>missing {{$k}}</span></div>{{end}}
+</div>
+<form method="post" action="/scanner" class="panel form-grid">{{template "csrf" $p}}
+  <label>Media type<select name="type"><option value="">All types</option>{{range types}}{{$n := index $d.ByType .Key}}<option value="{{.Key}}">{{.Name}}{{if $n}} ({{$n}} incomplete){{end}}</option>{{end}}</select></label>
+  <label>Max titles per scan<input type="number" name="limit" value="200" min="1" max="5000"></label>
+  <fieldset class="span2"><legend>Look for entries missing</legend>
+    <div class="row gap wrap">
+      {{range $k, $v := dict "cover" "Cover" "backdrop" "Background" "description" "Description" "rating" "Rating" "year" "Release date" "genres" "Genres" "runtime" "Runtime" "total" "Episode/chapter count"}}
+      <label class="check"><input type="checkbox" name="missing" value="{{$k}}" checked> {{$v}}</label>{{end}}
+    </div>
+  </fieldset>
+  <label class="check span2"><input type="checkbox" name="fuzzy" checked> Also match by title + year when an entry has no linked source (you still approve each one)</label>
+  <label class="check span2"><input type="checkbox" name="scope" value="all"> Scan every entry, not only incomplete ones (to refresh ratings/cast/etc.)</label>
+  <div class="span2"><button class="btn primary">{{icon "scan"}} Start scan</button></div>
+</form>
+{{with $d.Jobs}}
+<section class="section"><div class="section-head"><h2>Recent scans</h2></div>
+<div class="table-wrap"><table class="table"><tbody>{{range .}}<tr><td>{{ago .Started}}</td><td>{{.Status}}</td><td>{{.Done}}/{{.Total}}</td><td><a href="/scanner/{{.ID}}">Review →</a></td></tr>{{end}}</tbody></table></div></section>
+{{end}}
+{{end}}

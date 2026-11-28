@@ -1,0 +1,659 @@
+package core
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
+const entryCols = `e.id,e.user_id,e.media_id,e.status,e.score,e.progress,e.repeats,e.owned,e.owned_format,e.favorite,e.private,
+e.start_date,e.end_date,e.playtime_minutes,e.notes,e.tags,e.created_at,e.updated_at`
+
+func entryDest(e *Entry, score *sql.NullFloat64, tags *string) []any {
+	return []any{&e.ID, &e.UserID, &e.MediaID, &e.Status, score, &e.Progress, &e.Repeats, &e.Owned, &e.OwnedFormat, &e.Favorite, &e.Private,
+		&e.StartDate, &e.EndDate, &e.PlaytimeMin, &e.Notes, tags, &e.CreatedAt, &e.UpdatedAt}
+}
+
+func scanEntryWithMedia(row interface{ Scan(...any) error }) (*Entry, error) {
+	e := &Entry{Media: &Media{}}
+	var score sql.NullFloat64
+	var tags string
+	dest := entryDest(e, &score, &tags)
+	off := len(dest)
+	dest = scanMediaInto(dest, e.Media)
+	if err := row.Scan(dest...); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	finishMediaScan(dest, off, e.Media)
+	if score.Valid {
+		v := score.Float64
+		e.Score = &v
+	}
+	unjs(tags, &e.Tags)
+	return e, nil
+}
+
+// GetEntry loads one of the user's entries with media and ids.
+func (s *Store) GetEntry(userID, id int64) (*Entry, error) {
+	e, err := scanEntryWithMedia(s.DB.QueryRow(`SELECT `+entryCols+`,`+mediaCols+` FROM entries e JOIN media m ON m.id=e.media_id WHERE e.id=? AND e.user_id=?`, id, userID))
+	if err != nil {
+		return nil, err
+	}
+	s.loadIDs(e.Media)
+	return e, nil
+}
+
+// GetEntryByMedia loads the user's entry for media.
+func (s *Store) GetEntryByMedia(userID, mediaID int64) (*Entry, error) {
+	var id int64
+	if err := s.DB.QueryRow(`SELECT id FROM entries WHERE user_id=? AND media_id=?`, userID, mediaID).Scan(&id); err != nil {
+		return nil, ErrNotFound
+	}
+	return s.GetEntry(userID, id)
+}
+
+// EntryFilter selects entries for library pages.
+type EntryFilter struct {
+	UserID   int64
+	Type     MediaType
+	Types    []MediaType
+	Status   Status
+	Owned    bool
+	Favorite bool
+	ListID   int64
+	Query    string
+	Genre    string
+	Year     int
+	Sort     string // title, score, updated, added, year, progress, rating, release
+	Desc     bool
+	Limit    int
+	Offset   int
+	NoAdult  bool
+	Unrated  bool
+}
+
+// ListEntries returns matching entries with media (no external ids).
+func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
+	where := []string{"e.user_id=?"}
+	args := []any{f.UserID}
+	if f.Type != "" {
+		where = append(where, "m.type=?")
+		args = append(args, f.Type)
+	}
+	if len(f.Types) > 0 {
+		ph := strings.TrimSuffix(strings.Repeat("?,", len(f.Types)), ",")
+		where = append(where, "m.type IN ("+ph+")")
+		for _, t := range f.Types {
+			args = append(args, t)
+		}
+	}
+	if f.Status != "" {
+		where = append(where, "e.status=?")
+		args = append(args, f.Status)
+	}
+	if f.Owned {
+		where = append(where, "e.owned=1")
+	}
+	if f.Favorite {
+		where = append(where, "e.favorite=1")
+	}
+	if f.Unrated {
+		where = append(where, "e.score IS NULL")
+	}
+	if f.NoAdult {
+		where = append(where, "m.is_adult=0")
+	}
+	if f.ListID > 0 {
+		where = append(where, "e.id IN (SELECT entry_id FROM list_items WHERE list_id=?)")
+		args = append(args, f.ListID)
+	}
+	if q := strings.TrimSpace(f.Query); q != "" {
+		where = append(where, "(m.title LIKE ? OR m.original_title LIKE ? OR m.alt_titles LIKE ? OR e.notes LIKE ? OR m.creators LIKE ?)")
+		l := "%" + q + "%"
+		args = append(args, l, l, l, l, l)
+	}
+	if f.Genre != "" {
+		where = append(where, "(m.genres LIKE ? OR m.tags LIKE ?)")
+		g := `%"` + strings.ReplaceAll(f.Genre, `"`, ``) + `"%`
+		args = append(args, g, g)
+	}
+	if f.Year > 0 {
+		where = append(where, "m.year=?")
+		args = append(args, f.Year)
+	}
+	w := strings.Join(where, " AND ")
+	var total int
+	if err := s.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE `+w, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	order := map[string]string{
+		"title":    "m.title COLLATE NOCASE",
+		"score":    "e.score IS NULL, e.score",
+		"updated":  "e.updated_at",
+		"added":    "e.created_at",
+		"year":     "m.year",
+		"progress": "e.progress",
+		"rating":   "m.avg_rating",
+		"release":  "m.release_date",
+		"started":  "e.start_date",
+		"finished": "e.end_date",
+		"runtime":  "(m.runtime * max(m.total_units,1))",
+		"playtime": "e.playtime_minutes",
+	}[f.Sort]
+	if order == "" {
+		order = "e.updated_at"
+		f.Desc = true
+	}
+	dir := " ASC"
+	if f.Desc {
+		dir = " DESC"
+		if f.Sort == "score" {
+			order = "e.score IS NULL, e.score"
+		}
+	}
+	q := `SELECT ` + entryCols + `,` + mediaCols + ` FROM entries e JOIN media m ON m.id=e.media_id WHERE ` + w + ` ORDER BY ` + order + dir + `, m.title COLLATE NOCASE`
+	if f.Limit > 0 {
+		q += fmt.Sprintf(" LIMIT %d OFFSET %d", f.Limit, f.Offset)
+	}
+	rows, err := s.DB.Query(q, args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	var out []*Entry
+	for rows.Next() {
+		e, err := scanEntryWithMedia(rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		out = append(out, e)
+	}
+	return out, total, rows.Err()
+}
+
+// StatusCounts returns counts per status (and "all", "owned") for a type.
+func (s *Store) StatusCounts(userID int64, t MediaType) map[string]int {
+	out := map[string]int{}
+	q := `SELECT e.status, count(*), sum(e.owned) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=?`
+	args := []any{userID}
+	if t != "" {
+		q += ` AND m.type=?`
+		args = append(args, t)
+	}
+	rows, err := s.DB.Query(q+` GROUP BY e.status`, args...)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var st string
+		var n, o int
+		rows.Scan(&st, &n, &o)
+		out[st] = n
+		out["all"] += n
+		out["owned"] += o
+	}
+	return out
+}
+
+// TypeCounts returns the number of entries per type for a user.
+func (s *Store) TypeCounts(userID int64) map[MediaType]int {
+	out := map[MediaType]int{}
+	rows, err := s.DB.Query(`SELECT m.type, count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? GROUP BY m.type`, userID)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var t MediaType
+		var n int
+		rows.Scan(&t, &n)
+		out[t] = n
+	}
+	return out
+}
+
+// SaveEntry inserts or updates an entry (no activity logging; see UpdateEntry).
+func (s *Store) SaveEntry(e *Entry) error {
+	if e.Status == "" {
+		e.Status = Planned
+	}
+	if e.Progress < 0 {
+		e.Progress = 0
+	}
+	now := Now()
+	e.UpdatedAt = now
+	var score any
+	if e.Score != nil {
+		score = *e.Score
+	}
+	if e.ID == 0 {
+		e.CreatedAt = now
+		res, err := s.DB.Exec(`INSERT INTO entries(user_id,media_id,status,score,progress,repeats,owned,owned_format,favorite,private,start_date,end_date,playtime_minutes,notes,tags,created_at,updated_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			e.UserID, e.MediaID, e.Status, score, e.Progress, e.Repeats, e.Owned, e.OwnedFormat, e.Favorite, e.Private, e.StartDate, e.EndDate, e.PlaytimeMin, e.Notes, js(e.Tags), now, now)
+		if err != nil {
+			return err
+		}
+		e.ID, _ = res.LastInsertId()
+		return nil
+	}
+	_, err := s.DB.Exec(`UPDATE entries SET status=?,score=?,progress=?,repeats=?,owned=?,owned_format=?,favorite=?,private=?,start_date=?,end_date=?,playtime_minutes=?,notes=?,tags=?,updated_at=?
+		WHERE id=? AND user_id=?`,
+		e.Status, score, e.Progress, e.Repeats, e.Owned, e.OwnedFormat, e.Favorite, e.Private, e.StartDate, e.EndDate, e.PlaytimeMin, e.Notes, js(e.Tags), now, e.ID, e.UserID)
+	return err
+}
+
+// SetCreatedAt overrides the created timestamp (used by importers).
+func (s *Store) SetCreatedAt(entryID int64, ts string) {
+	if ts != "" {
+		s.DB.Exec(`UPDATE entries SET created_at=? WHERE id=?`, ts, entryID)
+	}
+}
+
+// DeleteEntry removes an entry and media that is no longer used.
+func (s *Store) DeleteEntry(userID, id int64) error {
+	var mid int64
+	if err := s.DB.QueryRow(`SELECT media_id FROM entries WHERE id=? AND user_id=?`, id, userID).Scan(&mid); err != nil {
+		return ErrNotFound
+	}
+	if _, err := s.DB.Exec(`DELETE FROM entries WHERE id=? AND user_id=?`, id, userID); err != nil {
+		return err
+	}
+	s.DeleteMediaIfUnused(mid)
+	return nil
+}
+
+// ApplyRules applies automatic status/progress/date rules after a change from old to e.
+// It returns the activity rows that should be logged.
+func ApplyRules(old, e *Entry) []Activity {
+	m := e.Media
+	today := Today()
+	var acts []Activity
+	total := 0
+	runtime := 0
+	if m != nil {
+		total = m.TotalUnits
+		runtime = m.Runtime
+	}
+	if total > 0 && e.Progress > total && m.AirStatus != "Releasing" {
+		e.Progress = total
+	}
+	oldProg, oldStatus := 0, Status("")
+	if old != nil {
+		oldProg, oldStatus = old.Progress, old.Status
+	}
+	// Progress drives status.
+	if e.Progress > oldProg && (e.Status == Planned || e.Status == Paused) && e.Status == oldStatus {
+		e.Status = Current
+	}
+	if total > 0 && e.Progress >= total && (e.Status == Current || e.Status == Repeating) && e.Progress > oldProg {
+		if e.Status == Repeating {
+			e.Repeats++
+		}
+		e.Status = Completed
+	}
+	// Status drives progress and dates.
+	if e.Status == Completed && oldStatus != Completed {
+		if total > 0 && e.Progress < total {
+			e.Progress = total
+		}
+		if e.EndDate == "" {
+			e.EndDate = today
+		}
+		if e.StartDate == "" && old != nil && old.StartDate == "" && oldStatus == Current {
+			e.StartDate = today
+		}
+	}
+	if (e.Status == Current || e.Status == Repeating) && e.StartDate == "" {
+		e.StartDate = today
+	}
+	if e.Status == Repeating && oldStatus == Completed && e.Progress == oldProg && total > 0 {
+		e.Progress = 0
+	}
+	// Activity
+	delta := e.Progress - oldProg
+	if e.Status == Repeating && oldStatus == Repeating && delta < 0 {
+		delta = 0
+	}
+	if delta > 0 {
+		mins := delta * runtime
+		acts = append(acts, Activity{Kind: "progress", Amount: delta, Minutes: mins, Detail: fmt.Sprintf("%d → %d", oldProg, e.Progress)})
+	}
+	if e.Status != oldStatus {
+		a := Activity{Kind: "status", Detail: string(e.Status)}
+		// Completing a title without a progress counter (or whose counter didn't move)
+		// counts as one consumption; titles with progress already logged minutes above.
+		if e.Status == Completed && m != nil && delta == 0 && (m.TotalUnits <= 1 || m.Type.Info().Unit == "") {
+			a.Amount = 1
+			if m.Type.Info().Unit == "" && e.PlaytimeMin == 0 {
+				a.Minutes = runtime
+			}
+		}
+		if old == nil {
+			a.Kind = "add"
+		}
+		acts = append(acts, a)
+	}
+	if old != nil && e.PlaytimeMin > old.PlaytimeMin {
+		acts = append(acts, Activity{Kind: "playtime", Amount: 1, Minutes: e.PlaytimeMin - old.PlaytimeMin})
+	}
+	if old != nil && e.Score != nil && (old.Score == nil || *old.Score != *e.Score) {
+		acts = append(acts, Activity{Kind: "score", Detail: fmt.Sprintf("%.1f", *e.Score)})
+	}
+	return acts
+}
+
+// UpdateEntry saves e after applying rules relative to its stored version and logs activity.
+func (s *Store) UpdateEntry(e *Entry) error {
+	var old *Entry
+	if e.ID != 0 {
+		o, err := s.GetEntry(e.UserID, e.ID)
+		if err != nil {
+			return err
+		}
+		old = o
+		if e.Media == nil {
+			e.Media = o.Media
+		}
+	} else if e.Media == nil {
+		m, err := s.GetMedia(e.MediaID)
+		if err != nil {
+			return err
+		}
+		e.Media = m
+	}
+	acts := ApplyRules(old, e)
+	if err := s.SaveEntry(e); err != nil {
+		return err
+	}
+	for _, a := range acts {
+		a.UserID, a.EntryID, a.MediaID = e.UserID, e.ID, e.MediaID
+		s.AddActivity(a)
+	}
+	return nil
+}
+
+// Activity is a dated event used for history and the heatmap.
+type Activity struct {
+	ID        int64
+	UserID    int64
+	EntryID   int64
+	MediaID   int64
+	Day       string
+	Kind      string
+	Amount    int
+	Minutes   int
+	Detail    string
+	CreatedAt string
+	// joined
+	Title string
+	Type  MediaType
+	Cover string
+}
+
+// AddActivity inserts an activity row (Day defaults to today).
+func (s *Store) AddActivity(a Activity) {
+	if a.Day == "" {
+		a.Day = Today()
+	}
+	if a.CreatedAt == "" {
+		a.CreatedAt = Now()
+	}
+	var eid any
+	if a.EntryID > 0 {
+		eid = a.EntryID
+	}
+	s.DB.Exec(`INSERT INTO activity(user_id,entry_id,media_id,day,kind,amount,minutes,detail,created_at) VALUES(?,?,?,?,?,?,?,?,?)`,
+		a.UserID, eid, a.MediaID, a.Day, a.Kind, a.Amount, a.Minutes, a.Detail, a.CreatedAt)
+}
+
+// ListActivity returns recent activity (optionally for one entry).
+func (s *Store) ListActivity(userID, entryID int64, limit int) []Activity {
+	q := `SELECT a.id,a.entry_id,a.media_id,a.day,a.kind,a.amount,a.minutes,a.detail,a.created_at,coalesce(m.title,''),coalesce(m.type,''),coalesce(m.cover_local,''),coalesce(m.cover_url,'')
+		FROM activity a LEFT JOIN media m ON m.id=a.media_id WHERE a.user_id=?`
+	args := []any{userID}
+	if entryID > 0 {
+		q += ` AND a.entry_id=?`
+		args = append(args, entryID)
+	} else {
+		q += ` AND a.kind<>'score'`
+	}
+	q += fmt.Sprintf(` ORDER BY a.day DESC, a.id DESC LIMIT %d`, limit)
+	rows, err := s.DB.Query(q, args...)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []Activity
+	for rows.Next() {
+		var a Activity
+		var eid sql.NullInt64
+		var cl, cu string
+		rows.Scan(&a.ID, &eid, &a.MediaID, &a.Day, &a.Kind, &a.Amount, &a.Minutes, &a.Detail, &a.CreatedAt, &a.Title, &a.Type, &cl, &cu)
+		a.EntryID = eid.Int64
+		a.Cover = cu
+		if cl != "" {
+			a.Cover = "/img/" + cl
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+// DeleteActivity removes one activity row of the user.
+func (s *Store) DeleteActivity(userID, id int64) {
+	s.DB.Exec(`DELETE FROM activity WHERE id=? AND user_id=?`, id, userID)
+}
+
+// ---------- lists ----------
+
+// List is a user-defined collection.
+type List struct {
+	ID          int64
+	UserID      int64
+	Name        string
+	Description string
+	CreatedAt   string
+	Count       int
+	Covers      []string
+}
+
+// Lists returns the user's lists with counts.
+func (s *Store) Lists(userID int64) []List {
+	rows, err := s.DB.Query(`SELECT l.id,l.name,l.description,l.created_at,(SELECT count(*) FROM list_items i WHERE i.list_id=l.id) FROM lists l WHERE l.user_id=? ORDER BY l.name COLLATE NOCASE`, userID)
+	if err != nil {
+		return nil
+	}
+	var out []List
+	for rows.Next() {
+		l := List{UserID: userID}
+		rows.Scan(&l.ID, &l.Name, &l.Description, &l.CreatedAt, &l.Count)
+		out = append(out, l)
+	}
+	rows.Close()
+	for i := range out {
+		r, err := s.DB.Query(`SELECT CASE WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END FROM list_items i JOIN entries e ON e.id=i.entry_id JOIN media m ON m.id=e.media_id WHERE i.list_id=? ORDER BY i.added_at DESC LIMIT 4`, out[i].ID)
+		if err == nil {
+			for r.Next() {
+				var c string
+				r.Scan(&c)
+				out[i].Covers = append(out[i].Covers, c)
+			}
+			r.Close()
+		}
+	}
+	return out
+}
+
+// GetList loads a list.
+func (s *Store) GetList(userID, id int64) (*List, error) {
+	l := &List{UserID: userID}
+	err := s.DB.QueryRow(`SELECT id,name,description,created_at FROM lists WHERE id=? AND user_id=?`, id, userID).Scan(&l.ID, &l.Name, &l.Description, &l.CreatedAt)
+	if err != nil {
+		return nil, ErrNotFound
+	}
+	return l, nil
+}
+
+// SaveList creates/updates a list.
+func (s *Store) SaveList(l *List) error {
+	if strings.TrimSpace(l.Name) == "" {
+		return errors.New("name is required")
+	}
+	if l.ID == 0 {
+		res, err := s.DB.Exec(`INSERT INTO lists(user_id,name,description,created_at) VALUES(?,?,?,?)`, l.UserID, l.Name, l.Description, Now())
+		if err != nil {
+			return err
+		}
+		l.ID, _ = res.LastInsertId()
+		return nil
+	}
+	_, err := s.DB.Exec(`UPDATE lists SET name=?,description=? WHERE id=? AND user_id=?`, l.Name, l.Description, l.ID, l.UserID)
+	return err
+}
+
+// DeleteList deletes a list.
+func (s *Store) DeleteList(userID, id int64) {
+	s.DB.Exec(`DELETE FROM lists WHERE id=? AND user_id=?`, id, userID)
+}
+
+// SetListMembership adds/removes an entry from a list.
+func (s *Store) SetListMembership(userID, listID, entryID int64, in bool) error {
+	if _, err := s.GetList(userID, listID); err != nil {
+		return err
+	}
+	if in {
+		_, err := s.DB.Exec(`INSERT OR IGNORE INTO list_items(list_id,entry_id,added_at) SELECT ?,id,? FROM entries WHERE id=? AND user_id=?`, listID, Now(), entryID, userID)
+		return err
+	}
+	_, err := s.DB.Exec(`DELETE FROM list_items WHERE list_id=? AND entry_id=?`, listID, entryID)
+	return err
+}
+
+// EntryListIDs returns the lists an entry belongs to.
+func (s *Store) EntryListIDs(entryID int64) map[int64]bool {
+	out := map[int64]bool{}
+	rows, err := s.DB.Query(`SELECT list_id FROM list_items WHERE entry_id=?`, entryID)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		rows.Scan(&id)
+		out[id] = true
+	}
+	return out
+}
+
+// ---------- sync accounts ----------
+
+// SyncAccount stores credentials for a linked service.
+type SyncAccount struct {
+	ID         int64
+	UserID     int64
+	Provider   string
+	Username   string
+	Token      string
+	Push       bool
+	LastSync   string
+	LastResult string
+}
+
+// SyncAccounts lists a user's linked services (userID 0 = all users).
+func (s *Store) SyncAccounts(userID int64) []SyncAccount {
+	q := `SELECT id,user_id,provider,username,token,push,last_sync,last_result FROM sync_accounts`
+	var args []any
+	if userID > 0 {
+		q += ` WHERE user_id=?`
+		args = append(args, userID)
+	}
+	rows, err := s.DB.Query(q+` ORDER BY provider`, args...)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []SyncAccount
+	for rows.Next() {
+		var a SyncAccount
+		rows.Scan(&a.ID, &a.UserID, &a.Provider, &a.Username, &a.Token, &a.Push, &a.LastSync, &a.LastResult)
+		out = append(out, a)
+	}
+	return out
+}
+
+// GetSyncAccount returns the user's account for provider.
+func (s *Store) GetSyncAccount(userID int64, provider string) (*SyncAccount, error) {
+	for _, a := range s.SyncAccounts(userID) {
+		if a.Provider == provider {
+			return &a, nil
+		}
+	}
+	return nil, ErrNotFound
+}
+
+// SaveSyncAccount upserts a linked service.
+func (s *Store) SaveSyncAccount(a *SyncAccount) error {
+	_, err := s.DB.Exec(`INSERT INTO sync_accounts(user_id,provider,username,token,push) VALUES(?,?,?,?,?)
+		ON CONFLICT(user_id,provider) DO UPDATE SET username=excluded.username, token=excluded.token, push=excluded.push`,
+		a.UserID, a.Provider, a.Username, a.Token, a.Push)
+	return err
+}
+
+// MarkSynced records a sync result.
+func (s *Store) MarkSynced(userID int64, provider, result string) {
+	s.DB.Exec(`UPDATE sync_accounts SET last_sync=?, last_result=? WHERE user_id=? AND provider=?`, Now(), result, userID, provider)
+}
+
+// DeleteSyncAccount unlinks a service.
+func (s *Store) DeleteSyncAccount(userID int64, provider string) {
+	s.DB.Exec(`DELETE FROM sync_accounts WHERE user_id=? AND provider=?`, userID, provider)
+}
+
+// UpcomingEntries returns tracked titles with a known next airing time in the future.
+func (s *Store) UpcomingEntries(userID int64, limit int) []*Entry {
+	rows, err := s.DB.Query(`SELECT `+entryCols+`,`+mediaCols+` FROM entries e JOIN media m ON m.id=e.media_id
+		WHERE e.user_id=? AND m.next_air_at<>'' AND m.next_air_at > ? AND e.status IN ('current','planned','paused','repeating')
+		ORDER BY m.next_air_at LIMIT ?`, userID, time.Now().UTC().Add(-6*time.Hour).Format(time.RFC3339), limit)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []*Entry
+	for rows.Next() {
+		if e, err := scanEntryWithMedia(rows); err == nil {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// Genres returns the genres used in a user's library for a type (for filters).
+func (s *Store) Genres(userID int64, t MediaType) []string {
+	rows, err := s.DB.Query(`SELECT m.genres FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.type=?`, userID, t)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	count := map[string]int{}
+	for rows.Next() {
+		var g string
+		rows.Scan(&g)
+		var list []string
+		unjs(g, &list)
+		for _, x := range list {
+			count[x]++
+		}
+	}
+	var out []string
+	for _, kv := range topN(count, 40) {
+		out = append(out, kv.Key)
+	}
+	return out
+}

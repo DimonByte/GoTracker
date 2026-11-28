@@ -1,0 +1,331 @@
+// Package meta talks to metadata providers (AniList, MyAnimeList via Jikan,
+// TVmaze, Cinemeta/IMDb, Open Library, Steam, VNDB, MusicBrainz, iTunes ...).
+// Every provider works without an API key unless noted as optional.
+package meta
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+)
+
+// UserAgent identifies GoTracker to providers (MusicBrainz etc. require one).
+const UserAgent = "GoTracker/1.0 (self-hosted media tracker; +https://github.com/gotracker)"
+
+// HTTP is the shared client.
+var HTTP = &http.Client{Timeout: 25 * time.Second}
+
+var (
+	limMu    sync.Mutex
+	limNext  = map[string]time.Time{}
+	limDelay = map[string]time.Duration{
+		"api.jikan.moe":          450 * time.Millisecond,
+		"musicbrainz.org":        1100 * time.Millisecond,
+		"graphql.anilist.co":     700 * time.Millisecond,
+		"api.vndb.org":           250 * time.Millisecond,
+		"boardgamegeek.com":      1500 * time.Millisecond,
+		"comicvine.gamespot.com": 1000 * time.Millisecond,
+		"kitsu.io":               200 * time.Millisecond,
+		"api.mangadex.org":       250 * time.Millisecond,
+		"myanimelist.net":        1500 * time.Millisecond,
+		"store.steampowered.com": 300 * time.Millisecond,
+	}
+)
+
+// wait enforces a minimum spacing between requests to the same host.
+func wait(ctx context.Context, host string) error {
+	d, ok := limDelay[host]
+	if !ok {
+		d = 120 * time.Millisecond
+	}
+	limMu.Lock()
+	now := time.Now()
+	next := limNext[host]
+	if next.Before(now) {
+		next = now
+	}
+	limNext[host] = next.Add(d)
+	limMu.Unlock()
+	if sleep := time.Until(next); sleep > 0 {
+		select {
+		case <-time.After(sleep):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return nil
+}
+
+var (
+	downMu sync.Mutex
+	down   = map[string]time.Time{}
+)
+
+func markDown(host string) {
+	downMu.Lock()
+	down[host] = time.Now().Add(3 * time.Minute)
+	downMu.Unlock()
+}
+
+func isDown(host string) bool {
+	downMu.Lock()
+	defer downMu.Unlock()
+	return time.Now().Before(down[host])
+}
+
+// HTTPError is a non-2xx response.
+type HTTPError struct {
+	Status int
+	URL    string
+	Body   string
+}
+
+func (e *HTTPError) Error() string {
+	b := e.Body
+	if len(b) > 200 {
+		b = b[:200]
+	}
+	return fmt.Sprintf("HTTP %d from %s %s", e.Status, hostOf(e.URL), strings.TrimSpace(b))
+}
+
+func hostOf(u string) string {
+	p, err := url.Parse(u)
+	if err != nil {
+		return u
+	}
+	return p.Host
+}
+
+// Do performs a request with rate limiting and retries on 429/5xx.
+func Do(ctx context.Context, method, u string, body []byte, headers map[string]string) ([]byte, error) {
+	host := hostOf(u)
+	if isDown(host) {
+		return nil, fmt.Errorf("%s is unreachable (skipping for a few minutes)", host)
+	}
+	var lastErr error
+	for attempt := 0; attempt < 4; attempt++ {
+		if err := wait(ctx, host); err != nil {
+			return nil, err
+		}
+		var rd io.Reader
+		if body != nil {
+			rd = bytes.NewReader(body)
+		}
+		req, err := http.NewRequestWithContext(ctx, method, u, rd)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("User-Agent", UserAgent)
+		req.Header.Set("Accept", "application/json")
+		if body != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		resp, err := HTTP.Do(req)
+		if err != nil {
+			lastErr = err
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			// Unreachable hosts (DNS failure, refused, timeout) won't recover by retrying;
+			// mark the host down briefly so other requests fail fast too.
+			var ne net.Error
+			var de *net.DNSError
+			var oe *net.OpError
+			if errors.As(err, &de) || (errors.As(err, &ne) && ne.Timeout()) || (errors.As(err, &oe) && oe.Op == "dial") {
+				markDown(host)
+				return nil, fmt.Errorf("%s is unreachable: %w", host, err)
+			}
+			if attempt >= 1 {
+				return nil, err
+			}
+			time.Sleep(700 * time.Millisecond)
+			continue
+		}
+		data, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+		resp.Body.Close()
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if resp.StatusCode == 429 || resp.StatusCode >= 500 || resp.StatusCode == 202 && strings.Contains(host, "boardgamegeek") {
+			lastErr = &HTTPError{resp.StatusCode, u, string(data)}
+			d := time.Duration(attempt+1) * 1500 * time.Millisecond
+			if ra := resp.Header.Get("Retry-After"); ra != "" {
+				var s int
+				fmt.Sscan(ra, &s)
+				if s > 0 && s < 60 {
+					d = time.Duration(s) * time.Second
+				}
+			}
+			select {
+			case <-time.After(d):
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+			continue
+		}
+		if resp.StatusCode >= 300 {
+			return data, &HTTPError{resp.StatusCode, u, string(data)}
+		}
+		return data, nil
+	}
+	return nil, lastErr
+}
+
+// GetJSON GETs u and decodes JSON into v.
+func GetJSON(ctx context.Context, u string, v any, headers map[string]string) error {
+	data, err := Do(ctx, "GET", u, nil, headers)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, v)
+}
+
+// PostJSON POSTs payload as JSON and decodes the response.
+func PostJSON(ctx context.Context, u string, payload any, v any, headers map[string]string) error {
+	b, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	data, err := Do(ctx, "POST", u, b, headers)
+	if err != nil {
+		return err
+	}
+	if v == nil {
+		return nil
+	}
+	return json.Unmarshal(data, v)
+}
+
+var (
+	reTags   = regexp.MustCompile(`(?s)<[^>]*>`)
+	reBr     = regexp.MustCompile(`(?i)<br\s*/?>|</p>\s*<p[^>]*>`)
+	reSpaces = regexp.MustCompile(`\n{3,}`)
+	reBB     = regexp.MustCompile(`\[/?(url|b|i|u|s|spoiler|quote|raw|code)[^\]]*\]`)
+	reMalSrc = regexp.MustCompile(`(?s)\s*\[Written by MAL Rewrite\]\s*$`)
+)
+
+// CleanText converts HTML/BBCode descriptions into plain text with paragraphs.
+func CleanText(s string) string {
+	if s == "" {
+		return ""
+	}
+	s = reBr.ReplaceAllString(s, "\n")
+	s = reTags.ReplaceAllString(s, "")
+	s = reBB.ReplaceAllString(s, "")
+	s = html.UnescapeString(s)
+	s = reMalSrc.ReplaceAllString(s, "")
+	s = strings.ReplaceAll(s, "\r", "")
+	s = reSpaces.ReplaceAllString(s, "\n\n")
+	return strings.TrimSpace(s)
+}
+
+// Q escapes a query string component.
+func Q(s string) string { return url.QueryEscape(s) }
+
+// ErrNeedsKey means the provider is not configured.
+var ErrNeedsKey = errors.New("this provider needs an API key (add it in Settings → Providers)")
+
+func firstNonEmpty(v ...string) string {
+	for _, s := range v {
+		if strings.TrimSpace(s) != "" {
+			return strings.TrimSpace(s)
+		}
+	}
+	return ""
+}
+
+func atoiSafe(s string) int {
+	n := 0
+	for _, r := range strings.TrimSpace(s) {
+		if r < '0' || r > '9' {
+			break
+		}
+		n = n*10 + int(r-'0')
+	}
+	return n
+}
+
+// ParseRuntime parses "142 min", "1h 30m", "24 min per ep", "PT1H2M", "01:02:03" into minutes.
+func ParseRuntime(s string) int {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if s == "" {
+		return 0
+	}
+	if strings.HasPrefix(s, "pt") {
+		var h, m, sec float64
+		rest := s[2:]
+		num := ""
+		for _, r := range rest {
+			switch {
+			case r >= '0' && r <= '9' || r == '.':
+				num += string(r)
+			case r == 'h':
+				fmt.Sscan(num, &h)
+				num = ""
+			case r == 'm':
+				fmt.Sscan(num, &m)
+				num = ""
+			case r == 's':
+				fmt.Sscan(num, &sec)
+				num = ""
+			}
+		}
+		return int(h*60 + m + sec/60 + 0.5)
+	}
+	if strings.Count(s, ":") >= 1 && !strings.ContainsAny(s, "hm ") {
+		parts := strings.Split(s, ":")
+		var nums []int
+		for _, p := range parts {
+			nums = append(nums, atoiSafe(p))
+		}
+		switch len(nums) {
+		case 3:
+			return nums[0]*60 + nums[1] + (nums[2]+30)/60
+		case 2:
+			return nums[0] + (nums[1]+30)/60
+		}
+	}
+	total := 0
+	num := 0
+	have := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= '0' && c <= '9' {
+			num = num*10 + int(c-'0')
+			have = true
+			continue
+		}
+		if have {
+			rest := s[i:]
+			rest = strings.TrimLeft(rest, " ")
+			switch {
+			case strings.HasPrefix(rest, "hr"), strings.HasPrefix(rest, "hour"), strings.HasPrefix(rest, "h"):
+				total += num * 60
+			case strings.HasPrefix(rest, "sec"):
+				total += num / 60
+			default:
+				total += num
+			}
+			num, have = 0, false
+		}
+	}
+	if have {
+		total += num
+	}
+	return total
+}

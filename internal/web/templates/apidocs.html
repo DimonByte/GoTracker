@@ -1,0 +1,33 @@
+{{define "content"}}{{$h := .Data.Host}}
+<div class="page-head"><div><h1>{{icon "api"}} API</h1><p class="muted">JSON over HTTP. Authenticate with a token from Settings → API tokens: <code>Authorization: Bearer gt_…</code></p></div>
+<a class="btn" href="/settings#api">Manage tokens</a></div>
+<section class="panel prose">
+<h2>Entries</h2>
+<pre class="code">GET    /api/v1/entries?type=anime&amp;status=current&amp;q=&amp;limit=100&amp;offset=0
+GET    /api/v1/entries/{id}
+POST   /api/v1/entries        add (by provider id, external ids, or manually)
+PATCH  /api/v1/entries/{id}   update any field
+DELETE /api/v1/entries/{id}</pre>
+<p>Add from a metadata provider (anilist, jikan, kitsu, mangadex, tvmaze, cinemeta, imdb, tmdb, openlibrary, googlebooks, comicvine, steam, vndb, modrinth, bgg, itunes, musicbrainz, podcasts):</p>
+<pre class="code">curl -X POST http://{{$h}}/api/v1/entries -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"type":"anime","provider":"anilist","provider_id":"154587","status":"current","progress":3}'</pre>
+<p>Add by external IDs (GoTracker finds the metadata):</p>
+<pre class="code">{"type":"movie","ids":{"imdb":"tt0111161"},"status":"completed","score":95}</pre>
+<p>Add something no database has:</p>
+<pre class="code">{"type":"mod","title":"Immersive Armors","creators":["Hothtrooper44"],"status":"current"}</pre>
+<p>Update fields — <code>score</code> is 0–100, <code>score_user</code> uses your rating system; <code>progress_delta</code> increments:</p>
+<pre class="code">curl -X PATCH http://{{$h}}/api/v1/entries/42 -H "Authorization: Bearer $TOKEN" -d '{"progress_delta":1}'</pre>
+<p>Fields: <code>status</code> (planned, current, completed, paused, dropped, repeating), <code>score</code>, <code>score_user</code>, <code>progress</code>, <code>progress_delta</code>, <code>repeats</code>, <code>owned</code>, <code>owned_format</code>, <code>favorite</code>, <code>start_date</code>, <code>end_date</code>, <code>playtime_minutes</code>, <code>notes</code>, <code>tags</code>.</p>
+<h2>Search &amp; stats</h2>
+<pre class="code">GET /api/v1/search?type=manga&amp;q=berserk&amp;adult=1&amp;provider=anilist
+GET /api/v1/stats?type=tv
+GET /api/v1/me</pre>
+<h2>Scrobbling</h2>
+<pre class="code">POST /api/v1/scrobble  {"type":"tv","title":"Severance","ids":{"imdb":"tt11280740"},"season":1,"episode":4}</pre>
+<h2>Media server webhooks</h2>
+<p>Mark things watched automatically when playback finishes:</p>
+<pre class="code">Plex:     http://{{$h}}/api/v1/webhooks/plex?token=YOUR_TOKEN        (Settings → Webhooks)
+Jellyfin: http://{{$h}}/api/v1/webhooks/jellyfin?token=YOUR_TOKEN    (Webhook plugin, "Playback Stop", send all properties)
+Emby:     http://{{$h}}/api/v1/webhooks/emby?token=YOUR_TOKEN</pre>
+</section>
+{{end}}
