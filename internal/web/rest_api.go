@@ -502,7 +502,7 @@ func (s *Server) webhook(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	e, err := s.scrobble(ctx, u, in, "webhook:"+r.PathValue("kind"))
 	if err != nil {
-		log.Printf("webhook scrobble %q: %v", core.LogSafe(in.Title), err)
+		log.Printf("webhook scrobble %q: %s", core.LogSafe(in.Title), core.LogSafe(err.Error())) // #nosec G706 -- both values pass through core.LogSafe (line breaks removed)
 		apiErr(w, 400, err.Error())
 		return
 	}

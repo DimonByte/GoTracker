@@ -23,10 +23,11 @@
   const escapeHTML = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   async function post(url, data) {
-    url = sameSite(url);
+    // rebuild the path from encoded segments: only ever "/a/b/c" on this site
+    const path = "/" + sameSite(url).split("/").filter(Boolean).map((seg) => encodeURIComponent(decodeURIComponent(seg))).join("/");
     const body = new URLSearchParams(data);
     body.set("csrf", csrf);
-    const r = await fetch(url, { method: "POST", body, headers: { "X-CSRF-Token": csrf, Accept: "application/json" }, credentials: "same-origin" });
+    const r = await fetch(path, { method: "POST", body, headers: { "X-CSRF-Token": csrf, Accept: "application/json" }, credentials: "same-origin" });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || r.statusText);
     return j;

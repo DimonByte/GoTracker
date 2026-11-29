@@ -52,7 +52,7 @@ func (s *Server) moveDataDir(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	abs, err := core.CleanAbs(newDir)
-	if err != nil || !filepath.IsAbs(strings.Trim(newDir, `"`)) {
+	if err != nil || !filepath.IsAbs(strings.Trim(newDir, `"`)) || strings.Contains(abs, "..") {
 		fail("Enter a full folder path, e.g. D:\\GoTracker or /srv/gotracker")
 		return
 	}

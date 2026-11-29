@@ -3,17 +3,14 @@ package web
 import (
 	"net/http"
 	"strings"
+	"time"
 
 	"gotracker/internal/core"
 )
 
 func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
-	newTok := ""
-	if c, err := r.Cookie("gt_newtoken"); err == nil {
-		newTok = c.Value
-		http.SetCookie(w, &http.Cookie{Name: "gt_newtoken", Value: "", Path: "/settings", MaxAge: -1, HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteStrictMode}) // #nosec G124 -- Secure is set whenever the site is served over HTTPS; a local http:// install would never get a Secure cookie back
-	}
+	newTok := takeOnce("token|" + sessionKey(r))
 	vOn, vUnlocked := s.Store.VaultState(u.ID)
 	data := map[string]any{"TwoFA": s.settings2FAData(u, r), "VaultOn": vOn, "VaultUnlocked": vUnlocked, "S": u.Settings, "RatingSystems": core.RatingSystems, "Tokens": s.Store.ListAPITokens(u.ID), "NewToken": newTok,
 		"Sections": core.HomeSectionNames}
@@ -131,8 +128,9 @@ func (s *Server) tokenCreate(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, "/settings#api", "", err.Error())
 		return
 	}
-	// Shown once via a short-lived HttpOnly cookie (kept out of URLs/history).
-	http.SetCookie(w, &http.Cookie{Name: "gt_newtoken", Value: tok, Path: "/settings", MaxAge: 120, HttpOnly: true, SameSite: http.SameSiteStrictMode}) // #nosec G124 -- Secure is set whenever the site is served over HTTPS; a local http:// install would never get a Secure cookie back
+	// shown once on the next page load, kept in memory for this session only
+	// (never in a URL, the history or a cookie)
+	putOnce("token|"+sessionKey(r), tok, 2*time.Minute)
 	redirect(w, r, "/settings#api")
 }
 

@@ -727,8 +727,8 @@ func splitList(s string, seps string) []string {
 // can't make GoTracker copy some other file from the computer into images/.
 func copyCover(src, dir string) (string, error) {
 	src, err := core.CleanAbs(src)
-	if err != nil {
-		return "", err
+	if err != nil || strings.Contains(src, "..") {
+		return "", core.ErrUnsafePath
 	}
 	ext := strings.ToLower(filepath.Ext(src))
 	switch ext {

@@ -447,7 +447,13 @@ func (s *Server) render(w http.ResponseWriter, name string, p *Page) {
 }
 
 func redirect(w http.ResponseWriter, r *http.Request, to string) {
-	http.Redirect(w, r, localPath(to), http.StatusSeeOther) // #nosec G710 -- localPath only allows paths on this site
+	target := localPath(to)
+	// redirect only to a path on this site (no host), otherwise to the home page
+	if t, err := url.Parse(target); err == nil && t.Hostname() == "" && isLocalRedirect(target) {
+		http.Redirect(w, r, target, http.StatusSeeOther) // #nosec G710 -- checked above: a path on this site
+		return
+	}
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 // localPath turns any redirect target (a form's "next", the Referer…) into a
@@ -464,7 +470,9 @@ func localPath(to string) string {
 	}
 	p := u.EscapedPath()
 	// "//evil.com" and "/\evil.com" are treated as other sites by browsers
-	if p == "" || !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.ContainsAny(p, "\\") {
+	// a path on this site: starts with exactly one "/" (a second "/" or "\" would
+	// make browsers treat it as another host)
+	if !isLocalRedirect(p) {
 		return "/"
 	}
 	out := p
@@ -553,4 +561,14 @@ func (s *Server) serveImage(w http.ResponseWriter, r *http.Request) {
 // HTTP (the default for a local install) a Secure cookie would never be sent back.
 func isHTTPS(r *http.Request) bool {
 	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+}
+
+// isLocalRedirect reports whether p is a path on this site: it starts with
+// exactly one "/" and the next character is neither "/" nor a backslash
+// (browsers read "//host" and "/\host" as another website).
+func isLocalRedirect(p string) bool {
+	if len(p) == 0 || p[0] != '/' {
+		return false
+	}
+	return len(p) == 1 || (p[1] != '/' && p[1] != '\\')
 }

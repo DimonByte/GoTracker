@@ -516,19 +516,18 @@ func (s *Server) anilistStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	state := core.RandomToken(18)
-	http.SetCookie(w, &http.Cookie{Name: "gt_oauth_state", Value: state, Path: "/oauth/", MaxAge: 600, HttpOnly: true, SameSite: http.SameSiteLaxMode}) // #nosec G124 -- Secure is set whenever the site is served over HTTPS; a local http:// install would never get a Secure cookie back
+	// the state ties the AniList reply to this signed-in user (CSRF protection)
+	putOnce("oauth|"+state, itoa(s.currentUser(r).ID), 10*time.Minute)
 	q := url.Values{"client_id": {id}, "redirect_uri": {s.anilistRedirect(r)}, "response_type": {"code"}, "state": {state}}
 	http.Redirect(w, r, "https://anilist.co/api/v2/oauth/authorize?"+q.Encode(), http.StatusSeeOther)
 }
 
 func (s *Server) anilistCallback(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
-	c, err := r.Cookie("gt_oauth_state")
-	if err != nil || c.Value == "" || c.Value != r.URL.Query().Get("state") {
+	if st := r.URL.Query().Get("state"); st == "" || takeOnce("oauth|"+st) != itoa(u.ID) {
 		redirectMsg(w, r, "/import#sync", "", "AniList login expired or was tampered with — try again.")
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: "gt_oauth_state", Value: "", Path: "/oauth/", MaxAge: -1, HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode}) // #nosec G124 -- Secure is set whenever the site is served over HTTPS; a local http:// install would never get a Secure cookie back
 	if e := r.URL.Query().Get("error"); e != "" {
 		redirectMsg(w, r, "/import#sync", "", "AniList: "+e)
 		return
@@ -555,7 +554,7 @@ func (s *Server) adminBackup2(w http.ResponseWriter, r *http.Request) {
 	dir := strings.Trim(strings.TrimSpace(r.FormValue("backup2_dir")), `"`)
 	if dir != "" {
 		abs, err := core.CleanAbs(dir)
-		if err != nil {
+		if err != nil || strings.Contains(abs, "..") {
 			redirectMsg(w, r, "/admin#database", "", "Enter a full folder path for the secondary backup")
 			return
 		}
@@ -566,6 +565,10 @@ func (s *Server) adminBackup2(w http.ResponseWriter, r *http.Request) {
 		on = "1"
 		if dir == "" {
 			redirectMsg(w, r, "/admin#database", "", "Choose a folder for the secondary backup")
+			return
+		}
+		if strings.Contains(dir, "..") {
+			redirectMsg(w, r, "/admin#database", "", "Enter a full folder path for the secondary backup")
 			return
 		}
 		if err := os.MkdirAll(dir, 0o750); err != nil {

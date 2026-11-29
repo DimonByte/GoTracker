@@ -1,6 +1,8 @@
 package web
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -181,3 +183,49 @@ func (s *Server) settings2FAData(u *core.User, r *http.Request) map[string]any {
 }
 
 func itoa(v int64) string { return strconv.FormatInt(v, 10) }
+
+// ---------- short-lived server-side values (instead of cookies) ----------
+
+type onceVal struct {
+	v   string
+	exp time.Time
+}
+
+var (
+	onceMu sync.Mutex
+	once   = map[string]onceVal{}
+)
+
+// putOnce stores a value that can be read once within ttl.
+func putOnce(key, v string, ttl time.Duration) {
+	onceMu.Lock()
+	defer onceMu.Unlock()
+	for k, x := range once {
+		if time.Now().After(x.exp) {
+			delete(once, k)
+		}
+	}
+	once[key] = onceVal{v, time.Now().Add(ttl)}
+}
+
+// takeOnce returns and forgets a value stored with putOnce ("" if missing/expired).
+func takeOnce(key string) string {
+	onceMu.Lock()
+	defer onceMu.Unlock()
+	x, ok := once[key]
+	delete(once, key)
+	if !ok || time.Now().After(x.exp) {
+		return ""
+	}
+	return x.v
+}
+
+// sessionKey identifies the browser session (a hash, never the token itself).
+func sessionKey(r *http.Request) string {
+	c, err := r.Cookie(cookieName)
+	if err != nil {
+		return ""
+	}
+	h := sha256.Sum256([]byte(c.Value))
+	return hex.EncodeToString(h[:])
+}

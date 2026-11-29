@@ -171,10 +171,11 @@ func (s *Server) startOnlineJob(userID int64, provider, username, token string, 
 		var err error
 		if provider == "calibre" {
 			u, uerr := s.Store.GetUser(userID)
-			if uerr != nil || !s.pathAllowed(u, username) {
+			lib, perr := core.CleanAbs(username)
+			if uerr != nil || perr != nil || strings.Contains(lib, "..") || !s.pathAllowed(u, lib) {
 				return fmt.Errorf("that folder is outside the media folders an admin allowed (Admin → Media)")
 			}
-			items, err = imports.ParseCalibre(username)
+			items, err = imports.ParseCalibre(lib)
 			j.Logf("Calibre: %d books", len(items))
 		} else {
 			items, err = apis.Online(ctx, provider, username, token, s.Store.GetSetting, j)
@@ -302,7 +303,7 @@ func (s *Server) dbDownload(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) dbBackupDownload(w http.ResponseWriter, r *http.Request) {
-	p, err := s.Store.BackupPath(r.PathValue("name"))
+	p, err := s.Store.BackupPath(filepath.Base(r.PathValue("name")))
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -312,14 +313,14 @@ func (s *Server) dbBackupDownload(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) dbBackupDelete(w http.ResponseWriter, r *http.Request) {
-	if p, err := s.Store.BackupPath(r.PathValue("name")); err == nil {
+	if p, err := s.Store.BackupPath(filepath.Base(r.PathValue("name"))); err == nil {
 		_ = os.Remove(p)
 	}
 	redirectMsg(w, r, "/admin#database", "Backup deleted", "")
 }
 
 func (s *Server) dbBackupRestore(w http.ResponseWriter, r *http.Request) {
-	p, err := s.Store.BackupPath(r.PathValue("name"))
+	p, err := s.Store.BackupPath(filepath.Base(r.PathValue("name")))
 	if err != nil {
 		http.NotFound(w, r)
 		return

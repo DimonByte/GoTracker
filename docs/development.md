@@ -1,0 +1,65 @@
+[← Back to the README](../README.md)
+
+# Development & releases
+
+## Build & test
+
+```powershell
+go build -o gotracker.exe .       # this machine
+.\build.ps1                        # every platform → dist\   (or ./build.sh)
+go test ./...                      # tests
+```
+No C compiler is needed, because the SQLite engine is pure Go.
+
+## Project layout
+
+```
+main.go                         start-up, flags, data folder, restart
+internal/core/                  domain model + SQLite
+  sql_database_controller.go    open, migrations, backups, restore, check & repair
+  entry_manager.go              entries, status rules (auto dates), advanced filters, lists, sync accounts
+  inventory_manager.go          inventory, photos, episode ratings, bulk edit, category moves, metadata issues
+  image_store.go                image folder layout, reorganising, clean-up
+  db_encryption.go              whole-database encryption (in-memory, encrypted on disk)
+  totp.go                       two-factor login (TOTP + recovery codes)
+  people_favorites.go episodes.go  favourite people, episode lists
+  metadata_store.go             media rows & external ids
+  metadata_merge.go             field-by-field metadata replacement
+  history_log.go                audit log
+  vault_encryption.go           per-user encryption
+  statistics.go / wrapped.go    stats, heatmap, duplicates, year in review
+internal/meta/                  metadata providers
+  metadata_manager.go           provider registry, search, fetch by id, images, terms-of-use notices
+  keyed_providers.go            IGDB, TheTVDB, Hardcover (optional keys)
+  more_providers.go             Audible, Giant Bomb, Listen Notes, Metron, Spotify
+  episodes.go                   episode lists (TVmaze, TMDB, TheTVDB, Kitsu, AniList)
+  mal_official.go               MyAnimeList official API v2
+  netguard.go imgcompress.go    SSRF-safe HTTP client + offline mode, image compression
+  ratings.go                    multi-site ratings & age ratings, MangaUpdates
+  anime.go video.go books.go games.go audio.go
+internal/APIs/                  online sync (API sync controllers)
+  api_sync_controller.go        dispatcher
+  anilist_sync.go myanimelist_sync.go vndb_sync.go steam_sync.go
+  playstation_sync.go xbox_sync.go trakt_sync.go more_sync.go (Kitsu, Shikimori, Open Library)
+internal/imports/               files & local libraries
+  data_controller.go            merge engine (parallel metadata prefetch)
+  file_formats.go               Yamtrack, MAL, Trakt, TV Time, Simkl, IMDb, Letterboxd, Goodreads, StoryGraph, CSV
+  local_libraries.go            Yamtrack database, Calibre
+  playnite.go                   Playnite JSON / CSV
+  backup_export.go              GoTracker CSV/zip export
+tools/recover_vault.py          decrypt a vault without GoTracker (emergency recovery)
+tools/decrypt_db.py             decrypt an encrypted database / backup without GoTracker
+tools/playnite-export.ps1       export a Playnite library for import
+tray_windows.go                 Windows system tray icon (console hide/show, stop)
+.github/workflows/security.yml  CodeQL, govulncheck, gosec, tests, dependency review
+internal/web/                   HTTP server, templates, static assets (embedded)
+  unlock.go twofactor.go        encrypted-database unlock page, two-factor login
+  netsettings.go i18n.go        offline mode / image settings, translations (locales/*.json)
+  local_scan.go subtitles.go    media-folder scan, subtitle discovery
+```
+
+## Releases
+
+Every push to `main` builds all six platforms and publishes a release through GitHub Actions (`.github/workflows/release.yml`):
+- The version comes from **`version.txt`**. If you raise it, that exact version is released. If you leave it alone, the patch number goes up by one (1.1.0 → 1.1.1).
+- Each release is created as a draft, all binaries and `SHA256SUMS.txt` are attached, and only then is it published.

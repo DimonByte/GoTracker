@@ -239,7 +239,7 @@ func (s *Server) entryLocalSave(w http.ResponseWriter, r *http.Request) {
 	p := strings.Trim(strings.TrimSpace(r.FormValue("local_path")), `"`)
 	if p != "" {
 		abs, err := core.CleanAbs(p)
-		if err != nil {
+		if err != nil || strings.Contains(abs, "..") {
 			redirectMsg(w, r, fmt.Sprintf("/entry/%d#files", e.ID), "", "Enter a full path to a file or folder.")
 			return
 		}

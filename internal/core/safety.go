@@ -2,6 +2,7 @@ package core
 
 import (
 	"errors"
+	"path"
 	"path/filepath"
 	"strings"
 	"unicode"
@@ -13,8 +14,10 @@ var ErrUnsafePath = errors.New("invalid file name or path")
 // SafeJoin joins an untrusted relative name onto base and guarantees the result
 // stays inside base (no "..", no absolute paths, no drive letters, no NUL bytes).
 func SafeJoin(base, name string) (string, error) {
-	if name == "" || strings.ContainsRune(name, 0) || filepath.IsAbs(name) || filepath.VolumeName(name) != "" ||
-		strings.HasPrefix(name, "/") || strings.HasPrefix(name, "\\") {
+	// Names inside GoTracker's folders always use "/" — a backslash, a leading
+	// slash, a drive letter or ".." is never legitimate, on any OS.
+	if name == "" || strings.ContainsRune(name, 0) || strings.Contains(name, "\\") || strings.Contains(name, "..") ||
+		path.IsAbs(name) || filepath.IsAbs(name) || filepath.VolumeName(name) != "" || strings.Contains(name, ":") {
 		return "", ErrUnsafePath
 	}
 	cleanBase := filepath.Clean(base)
@@ -43,6 +46,8 @@ func CleanAbs(p string) (string, error) {
 // LogSafe makes user-supplied text safe to log: control characters (including
 // line breaks, which could forge log lines) are replaced and long values cut.
 func LogSafe(s string) string {
+	s = strings.ReplaceAll(s, "\n", " ")
+	s = strings.ReplaceAll(s, "\r", " ")
 	s = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
 			return ' '

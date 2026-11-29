@@ -1,0 +1,42 @@
+[← Back to the README](../README.md)
+
+# Install, build & configure
+
+## Install
+
+1. Download the file for your system from **[Releases](https://github.com/DimonByte/GoTracker/releases/latest)**. Windows users get `gotracker-…-windows-amd64.exe`.
+2. Run it. Your browser opens at `http://127.0.0.1:8085`. On Windows GoTracker sits in the **system tray** (bottom-right): its menu opens the app, shows or hides the log window, opens the data folder, or stops the server.
+3. Create your account. You can choose to encrypt your private data at this point.
+4. Search for something, or go to **Import & Sync** and bring your lists over.
+
+## Build it yourself
+```powershell
+go build -o gotracker.exe .       # this machine
+.\build.ps1                        # every platform → dist\   (or ./build.sh)
+go test ./...                      # tests
+```
+No C compiler is needed, because the SQLite engine is pure Go.
+
+## Command-line options
+| Flag | Meaning |
+|---|---|
+| `-addr 0.0.0.0:8085` | let phones and other PCs on your network connect. The default `127.0.0.1:8085` allows this computer only. |
+| `-data <dir>` | use a specific data folder; this overrides the one chosen in Admin |
+| `-no-browser` | don't open a browser tab |
+| `-backup` / `-repair` | back up, or back up + repair the database, then exit |
+| `-reset-password <user>` | reset a forgotten password from the terminal |
+| `-reset-2fa <user>` | turn off two-factor login for someone who lost their phone and recovery codes |
+| `-no-tray` | Windows: no tray icon, keep the console window visible |
+| `-version` | print the version |
+
+## Environment variables
+
+| Variable | Meaning |
+|---|---|
+| `GOTRACKER_ADDR` | same as `-addr` |
+| `GOTRACKER_DATA` | same as `-data` |
+| `GOTRACKER_NO_BROWSER` | same as `-no-browser` |
+| `GOTRACKER_NO_TRAY` | same as `-no-tray` |
+| `GOTRACKER_SHOW_CONSOLE` | tray icon, but keep the console window visible |
+| `GOTRACKER_ALLOW_PRIVATE_FETCH=1` | let GoTracker fetch from private/LAN addresses, e.g. when your only way out is a proxy on your network. Off by default as SSRF protection |
+| `GOTRACKER_DB_PASSPHRASE` | unlock an [encrypted database](encryption.md#whole-database-encryption) without the unlock page, e.g. when running as a service. It is removed from the environment as soon as it is read |
