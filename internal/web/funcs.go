@@ -574,7 +574,7 @@ var idLabels = map[string]string{
 	"openlibrary": "Open Library", "googlebooks": "Google Books", "comicvine": "Comic Vine", "steam": "Steam", "vndb": "VNDB", "modrinth": "Modrinth",
 	"bgg": "BoardGameGeek", "itunes": "Apple Music", "musicbrainz": "MusicBrainz", "podcast": "Apple Podcasts", "trakt": "Trakt", "simkl": "Simkl",
 	"letterboxd": "Letterboxd", "goodreads": "Goodreads", "isbn": "ISBN", "psn": "PlayStation", "xbox": "Xbox", "igdb": "IGDB", "hardcover": "Hardcover",
-	"mangaupdates": "MangaUpdates", "audible": "Audible", "giantbomb": "Giant Bomb", "listennotes": "Listen Notes", "metron": "Metron", "spotify": "Spotify",
+	"mangaupdates": "MangaUpdates", "audible": "Audible", "giantbomb": "Giant Bomb", "listennotes": "Listen Notes", "metron": "Metron", "spotify": "Spotify", "anidb": "AniDB",
 }
 
 var reColor = regexp.MustCompile(`^(#[0-9a-fA-F]{3,8}|(rgb|hsl)a?\([0-9., %]+\))$`)

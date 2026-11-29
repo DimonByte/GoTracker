@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"io"
 	"io/fs"
 	"log"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -91,7 +93,7 @@ func New(st *core.Store) (*Server, error) {
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		if rec := recover(); rec != nil {
-			log.Printf("panic %s %s: %v", core.LogSafe(r.Method), core.LogSafe(r.URL.Path), rec)
+			log.Printf("panic %s %s: %v\n%s", core.LogSafe(r.Method), core.LogSafe(r.URL.Path), rec, debug.Stack())
 			http.Error(w, "internal error", 500)
 		}
 	}()
@@ -237,6 +239,7 @@ func (s *Server) routes() {
 	ad("POST /admin/providers", s.adminProviders)
 	ad("POST /admin/db/backup", s.dbBackup)
 	ad("GET /admin/db/download", s.dbDownload)
+	ad("GET /admin/errlog", s.adminErrLog)
 	ad("GET /admin/db/backups/{name}", s.dbBackupDownload)
 	ad("POST /admin/db/backups/{name}/delete", s.dbBackupDelete)
 	ad("POST /admin/db/backups/{name}/restore", s.dbBackupRestore)
@@ -630,4 +633,23 @@ func isLocalRedirect(p string) bool {
 func userCtx(ctx context.Context, u *core.User) context.Context {
 	ctx = context.WithValue(ctx, userKey, u)
 	return meta.WithUser(ctx, u.Settings.ProviderKeys, u.Settings.ProviderOff)
+}
+
+// ErrLogPath is the error log in the data folder (set by main).
+var ErrLogPath string
+
+// adminErrLog shows the end of err.log (the last 256 KB) as plain text.
+func (s *Server) adminErrLog(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	f, err := os.Open(ErrLogPath) // #nosec G304 -- the path is set by GoTracker itself
+	if ErrLogPath == "" || err != nil {
+		_, _ = io.WriteString(w, "No errors have been logged.\n")
+		return
+	}
+	defer f.Close()
+	if fi, err := f.Stat(); err == nil && fi.Size() > 256<<10 {
+		_, _ = f.Seek(-256<<10, io.SeekEnd)
+	}
+	_, _ = io.Copy(w, f)
 }

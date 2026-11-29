@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"sort"
+	"strings"
 
 	"gotracker/internal/core"
 )
@@ -119,6 +120,7 @@ func buildBadges(t core.MediaType, completedBy map[core.MediaType]int, units, ho
 		name, desc, icon string
 		have             int
 		steps            []int
+		one              string // name for a step of 1 ("1 TV Show watched")
 	}
 	var tracks []track
 	for _, ti := range core.Types {
@@ -129,28 +131,32 @@ func buildBadges(t core.MediaType, completedBy map[core.MediaType]int, units, ho
 		if n == 0 && t == "" {
 			continue
 		}
-		tracks = append(tracks, track{"%d " + ti.Name + " " + doneWord(ti), "Finish %d " + ti.Name, ti.Icon, n, []int{1, 10, 25, 50, 100, 250, 500, 1000}})
+		tracks = append(tracks, track{"%d " + ti.Name + " " + doneWord(ti), "Finish %d " + ti.Name, ti.Icon, n, []int{1, 10, 25, 50, 100, 250, 500, 1000},
+			"First " + ti.Singular + " " + doneWord(ti)})
 	}
 	unit := "episodes & chapters"
 	if t != "" && t.Info().Unit != "" {
 		unit = t.Info().Unit
 	}
 	tracks = append(tracks,
-		track{"%d " + unit, "Get through %d " + unit, "layers", units, []int{100, 500, 1000, 5000, 10000, 25000}},
-		track{"%d hours", "Spend %d hours on what you track", "clock", hours, []int{24, 100, 250, 500, 1000, 2500, 5000}},
-		track{"Rewatcher ×%d", "Watch, read or play things again %d times", "refresh", rewatches, []int{1, 10, 50, 100}},
-		track{"Critic: %d scores", "Score %d titles", "star", scored, []int{10, 50, 100, 500, 1000}},
+		track{"%d " + unit, "Get through %d " + unit, "layers", units, []int{100, 500, 1000, 5000, 10000, 25000}, ""},
+		track{"%d hours", "Spend %d hours on what you track", "clock", hours, []int{24, 100, 250, 500, 1000, 2500, 5000}, ""},
+		track{"Rewatcher ×%d", "Watch, read or play things again %d times", "refresh", rewatches, []int{1, 10, 50, 100}, ""},
+		track{"Critic: %d scores", "Score %d titles", "star", scored, []int{10, 50, 100, 500, 1000}, ""},
 	)
 	if t == "" {
 		tracks = append(tracks,
-			track{"Collector: %d owned", "Own %d titles", "owned", owned, []int{10, 50, 100, 250, 500}},
-			track{"%d-day streak", "Track something %d days in a row", "flame", streak, []int{7, 30, 100, 365}},
+			track{"Collector: %d owned", "Own %d titles", "owned", owned, []int{10, 50, 100, 250, 500}, ""},
+			track{"%d-day streak", "Track something %d days in a row", "flame", streak, []int{7, 30, 100, 365}, ""},
 		)
 	}
 	for _, tr := range tracks {
 		var best *badge
 		for _, st := range tr.steps {
 			b := badge{Name: fmt.Sprintf(tr.name, st), Desc: fmt.Sprintf(tr.desc, st), Icon: tr.icon, Have: tr.have, Need: st}
+			if st == 1 && tr.one != "" {
+				b.Name, b.Desc = tr.one, "Finish your first "+strings.ToLower(tr.one[len("First "):])
+			}
 			if tr.have >= st {
 				b.Earned, b.Pct = true, 100
 				best = &b

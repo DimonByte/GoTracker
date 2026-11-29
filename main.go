@@ -105,6 +105,8 @@ func main() {
 	web.CleanupOldDataDir(*dataDir)
 	log.SetFlags(log.LstdFlags | log.Lmsgprefix)
 	log.SetPrefix("gotracker: ")
+	// errors and crashes are also written to <data folder>/err.log
+	web.ErrLogPath, _ = core.SetupErrLog(*dataDir) // stays open while GoTracker runs
 
 	encrypted := core.IsEncryptedDB(*dataDir)
 	// the passphrase can come from the environment (services, or a restart of

@@ -3,6 +3,8 @@ package core
 import (
 	"context"
 	"fmt"
+	"log"
+	"runtime/debug"
 	"sort"
 	"sync"
 	"time"
@@ -134,6 +136,7 @@ func (js *Jobs) Start(userID int64, name string, fn func(ctx context.Context, j 
 		defer func() {
 			if r := recover(); r != nil {
 				j.Logf("crashed: %v", r)
+				log.Printf("job %q crashed: %v\n%s", j.Name, r, debug.Stack())
 				j.mu.Lock()
 				j.Status = "failed"
 				j.Finished = time.Now()
