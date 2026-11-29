@@ -28,7 +28,7 @@ func psnToken(ctx context.Context, npsso string) (string, error) {
 		var v struct {
 			NPSSO string `json:"npsso"`
 		}
-		json.Unmarshal([]byte(npsso), &v)
+		_ = json.Unmarshal([]byte(npsso), &v)
 		npsso = v.NPSSO
 	}
 	if len(npsso) < 20 {
@@ -37,12 +37,12 @@ func psnToken(ctx context.Context, npsso string) (string, error) {
 	q := url.Values{"access_type": {"offline"}, "client_id": {psnClientID}, "redirect_uri": {psnRedirect}, "response_type": {"code"}, "scope": {"psn:mobile.v2.core psn:clientapp"}}
 	req, _ := http.NewRequestWithContext(ctx, "GET", "https://ca.account.sony.com/api/authz/v3/oauth/authorize?"+q.Encode(), nil)
 	req.Header.Set("Cookie", "npsso="+npsso)
-	client := &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := &http.Client{Timeout: 20 * time.Second, Transport: meta.HTTP.Transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", err
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	loc := resp.Header.Get("Location")
 	lu, _ := url.Parse(loc)
 	code := ""
@@ -64,7 +64,7 @@ func psnToken(ctx context.Context, npsso string) (string, error) {
 	var tok struct {
 		AccessToken string `json:"access_token"`
 	}
-	json.NewDecoder(resp.Body).Decode(&tok)
+	_ = json.NewDecoder(resp.Body).Decode(&tok)
 	if tok.AccessToken == "" {
 		return "", fmt.Errorf("PlayStation token exchange failed (HTTP %d)", resp.StatusCode)
 	}

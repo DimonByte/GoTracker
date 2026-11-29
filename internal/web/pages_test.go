@@ -48,12 +48,16 @@ func TestEveryPageRenders(t *testing.T) {
 	st.SaveMedia(m)
 	e := &core.Entry{UserID: u.ID, MediaID: m.ID, Status: core.Current, Progress: 13, Score: &score, Priority: 3, Notes: "note", Tags: []string{"comfort"},
 		Review: "Great show.\n\nSecond paragraph."}
+	e.SubScores = map[string]float64{"Story": 90, "Visuals": 70}
 	st.UpdateEntry(e)
 	st.SaveMediaEpisodes(m.ID, []core.Episode{{Abs: 1, Season: 1, Number: 1, Title: "Pilot", Synopsis: "It begins.", Thumb: "https://example.com/t.jpg", Aired: "2020-01-01", Runtime: 24, Source: "TVmaze"},
 		{Abs: 13, Season: 2, Number: 1, Title: "Back"}})
 	st.ToggleFavPerson(core.FavPerson{UserID: u.ID, Name: "Jane Actor", Kind: "person", Role: "Actor", MediaID: m.ID})
 	st.ToggleFavPerson(core.FavPerson{UserID: u.ID, Name: "Hero", Kind: "character", MediaID: m.ID})
 	set.ScoreGuide = map[string]string{"8.5": "Great", "8": "Very good"}
+	set.AdvancedScoring, set.AutoOverall = true, true
+	set.InvTemplates = []core.InvTemplate{{Name: "Game · Bedroom", Format: "Steam", Location: "Bedroom"}}
+	set.Theme = "y2k"
 	st.SaveUserSettings(u.ID, set)
 	st.AddActivity(core.Activity{UserID: u.ID, EntryID: e.ID, MediaID: m.ID, Day: core.Today(), Kind: "progress", Amount: 1, Detail: "12 → 13"})
 	st.AddActivity(core.Activity{UserID: u.ID, EntryID: e.ID, MediaID: m.ID, Day: "2026-01-02", Kind: "status", Detail: "current"})
@@ -84,6 +88,7 @@ func TestEveryPageRenders(t *testing.T) {
 		fmt.Sprintf("/entry/%d", e.ID), fmt.Sprintf("/entry/%d?tab=owned", e.ID), fmt.Sprintf("/entry/%d/quickedit", e.ID),
 		fmt.Sprintf("/entry/%d/quickedit?status=completed", e.ID), fmt.Sprintf("/entry/%d/edit", e.ID), fmt.Sprintf("/entry/%d/enrich", e.ID),
 		"/metadata", "/metadata?issue=missing-backdrop", "/duplicates", "/import", "/settings", "/admin", "/api-docs", "/profile",
+		fmt.Sprintf("/entry/%d/preview", e.ID), "/library/tv?sort=age", "/search?type=mod&q=test&all=1", fmt.Sprintf("/entry/%d/enrich?all=1", e.ID),
 		fmt.Sprintf("/entry/%d?tab=episodes", e.ID), fmt.Sprintf("/entry/%d/episodes", e.ID), "/library/all", "/library/all?q=test",
 		fmt.Sprintf("/entry/%d", 999999)}
 	for _, p := range pages {

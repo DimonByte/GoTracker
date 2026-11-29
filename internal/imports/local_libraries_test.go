@@ -48,8 +48,8 @@ func TestCalibre(t *testing.T) {
 		`INSERT INTO custom_columns VALUES(1,'read','bool')`, `INSERT INTO custom_column_1 VALUES(1,1,1)`,
 	)
 	bookDir := filepath.Join(dir, "Frank Herbert", "Dune (1)")
-	os.MkdirAll(bookDir, 0o755)
-	os.WriteFile(filepath.Join(bookDir, "cover.jpg"), make([]byte, 500), 0o644)
+	os.MkdirAll(bookDir, 0o750)
+	os.WriteFile(filepath.Join(bookDir, "cover.jpg"), append([]byte{0xFF, 0xD8, 0xFF, 0xE0}, make([]byte, 500)...), 0o600) // JPEG magic: covers must really be images
 	items, err := ParseCalibre(dir)
 	if err != nil || len(items) != 1 {
 		t.Fatalf("parse: %v %d", err, len(items))

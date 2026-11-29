@@ -5,7 +5,7 @@
   <a class="btn ghost" href="/local">← Local files</a>
 </div>
 {{if $d.Matches}}
-<form method="post" action="/local/link" class="panel">{{template "csrf" $p}}
+<form method="post" action="/local/link" class="panel" data-need-one="link">{{template "csrf" $p}}
   <div class="panel-head"><h2>{{icon "link"}} {{len $d.Matches}} matches</h2>
     <label class="check small"><input type="checkbox" data-checkall="link" checked> Select all</label></div>
   <div class="table-wrap"><table class="table">

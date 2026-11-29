@@ -1,6 +1,6 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$s := $d.S}}
-<div class="page-head"><div><h1>{{icon "settings"}} Settings</h1></div></div>
-<nav class="tabs anchors"><a href="#prefs">{{icon "sliders"}} Preferences</a><a href="#appearance">{{icon "palette"}} Appearance</a><a href="#statuses">{{icon "flag"}} Statuses</a><a href="#home">{{icon "home"}} Home page</a><a href="#privacy">{{icon "lock"}} Privacy</a><a href="#apps">External apps</a><a href="#api">API tokens</a><a href="#account">Account</a></nav>
+<div class="page-head"><div><h1>{{icon "settings"}} {{t $p "settings.title"}}</h1></div></div>
+<nav class="tabs anchors" data-section-tabs><a href="#prefs">{{icon "sliders"}} {{t $p "settings.tab.prefs"}}</a><a href="#appearance">{{icon "palette"}} {{t $p "settings.tab.appearance"}}</a><a href="#statuses">{{icon "flag"}} {{t $p "settings.tab.statuses"}}</a><a href="#home">{{icon "home"}} {{t $p "settings.tab.home"}}</a><a href="#invtemplates">{{icon "owned"}} {{t $p "settings.tab.inventory"}}</a><a href="#privacy">{{icon "lock"}} {{t $p "settings.tab.privacy"}}</a><a href="#apps">{{icon "external"}} {{t $p "settings.tab.apps"}}</a><a href="#api">{{icon "api"}} {{t $p "settings.tab.api"}}</a><a href="#account">{{icon "user"}} {{t $p "settings.tab.account"}}</a></nav>
 
 <section class="panel" id="prefs">
   <div class="panel-head"><h2>Preferences</h2></div>
@@ -17,11 +17,17 @@
       <option value="24" {{if eq $s.AutoSyncHours 24}}selected{{end}}>Day</option>
       <option value="168" {{if eq $s.AutoSyncHours 168}}selected{{end}}>Week</option></select></label>
     <label>{{icon "globe"}} Title language <span class="muted small">(anime &amp; manga)</span><select name="title_language">{{range $k, $v := dict "english" "English (when available)" "romaji" "Romaji" "native" "Native (日本語…)"}}<option value="{{$k}}" {{if eq $k $s.TitleLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+    <label>{{icon "globe"}} {{t $p "settings.language"}}<select name="ui_language">{{range languages}}<option value="{{if ne .Code "en"}}{{.Code}}{{end}}" {{if or (eq .Code $s.Language) (and (eq .Code "en") (not $s.Language))}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+      <span class="muted small">Want GoTracker in your language? See “Translating” in the README.</span></label>
     <label>{{icon "user"}} Staff &amp; character names<select name="name_language">{{range $k, $v := dict "western" "Romaji, Western order (Given Family)" "romaji" "Romaji (Family Given)" "native" "Native (日本語…)"}}<option value="{{$k}}" {{if eq $k $s.NameLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
     <label>{{icon "money"}} Currency for prices<input name="currency" value="{{$s.Currency}}" maxlength="3" placeholder="USD"></label>
     <fieldset class="span2"><legend>{{icon "edit"}} Tracking</legend>
       <label class="check"><input type="checkbox" name="episode_ratings" {{if $s.EpisodeRatings}}checked{{end}}> Rate every episode / chapter (adds an Episodes tab with a ratings graph)</label>
       <label class="check"><input type="checkbox" name="always_tracker" {{if $s.AlwaysShowTracker}}checked{{end}}> Always show the status / score / progress editor on entry pages</label>
+      <label class="check"><input type="checkbox" name="advanced_scoring" {{if $s.AdvancedScoring}}checked{{end}}> Advanced scoring: also score separate categories (like AniList)</label>
+      <label class="check"><input type="checkbox" name="auto_overall" {{if $s.AutoOverall}}checked{{end}}> Set the overall score to the average of the categories</label>
+      <label>Categories <span class="muted small">(one per line, up to 10)</span><textarea name="score_categories" rows="5">{{range $s.Categories}}{{.}}
+{{end}}</textarea></label>
     </fieldset>
     <fieldset class="span2"><legend>18+ content</legend>
       <label class="check"><input type="checkbox" name="show_adult" {{if $s.ShowAdult}}checked{{end}}> Show adult titles in my library and include them in searches by default</label>
@@ -60,6 +66,17 @@
         <label>Blur <span class="muted small" data-out="bbl">{{$s.BannerBlur}}px</span><input type="range" name="banner_blur" min="0" max="30" value="{{$s.BannerBlur}}" data-show="bbl" data-suffix="px"></label>
       </div>
     </fieldset>
+    <fieldset><legend>{{icon "eye"}} Accessibility &amp; motion</legend>
+      <label class="check"><input type="checkbox" name="high_contrast" {{if $s.HighContrast}}checked{{end}}> High contrast (stronger text, borders and focus outlines)</label>
+      <label class="check"><input type="checkbox" name="reduce_motion" {{if $s.ReduceMotion}}checked{{end}}> Disable all animations</label>
+      <div class="row gap wrap sub-checks">
+        <label class="check"><input type="checkbox" name="no_anim_hover" {{if $s.NoAnimHover}}checked{{end}}> Disable card hover animations</label>
+        <label class="check"><input type="checkbox" name="no_anim_progress" {{if $s.NoAnimProgress}}checked{{end}}> Disable progress bar animations</label>
+        <label class="check"><input type="checkbox" name="no_anim_page" {{if $s.NoAnimPage}}checked{{end}}> Disable page &amp; card fade-ins</label>
+      </div>
+      <label class="check"><input type="checkbox" name="hover_preview" {{if not $s.HoverPreviewOff}}checked{{end}}> Show a preview (background, description, ratings) when you rest the mouse on a cover or row</label>
+      <p class="muted small">Your system's “reduce motion” setting is respected automatically.</p>
+    </fieldset>
     <div><button class="btn primary">{{icon "check"}} Save appearance</button></div>
   </form>
 </section>
@@ -87,7 +104,15 @@
   </form>
 </section>
 
-<section class="panel" id="guide">
+<section class="panel" id="invtemplates">
+  <div class="panel-head"><h2>{{icon "owned"}} Templates for adding owned copies</h2><span class="muted small">Create one by ticking “Save these values as a template” when you add a copy</span></div>
+  {{if $s.InvTemplates}}<div class="table-wrap"><table class="table"><thead><tr><th>Name</th><th>Format</th><th>Edition</th><th>Where</th><th>Store</th><th></th></tr></thead><tbody>
+  {{range $s.InvTemplates}}<tr><td class="strong">{{.Name}}</td><td>{{.Format}}</td><td>{{.Edition}}</td><td>{{.Location}}</td><td>{{.Store}}</td>
+    <td><form method="post" action="/settings/invtemplate/delete">{{template "csrf" $p}}<input type="hidden" name="name" value="{{.Name}}"><button class="btn small ghost">{{icon "trash"}} Remove</button></form></td></tr>{{end}}
+  </tbody></table></div>{{else}}<p class="muted">No templates yet.</p>{{end}}
+</section>
+
+<section class="panel" id="guide" data-tab-group="prefs">
   <div class="panel-head"><h2>{{icon "star"}} Rating guide</h2><span class="muted small">Shown next to the score while you rate, so your scores stay consistent</span></div>
   <form method="post" action="/settings/guide" class="stack">{{template "csrf" $p}}
     <p class="muted small">Describe what each score means to you in your rating system ({{$p.RS.Name}}). Leave a score blank to skip it. Example: <i>“10 — Masterpiece: absolutely amazing, unforgettable and hugely impactful.”</i></p>
@@ -121,7 +146,8 @@
       <li>Shared metadata: titles, descriptions, covers, cast (public information from the sources)</li><li>Prices and purchase dates (used for totals)</li>
       <li>Photos and images you upload</li><li>Per-episode ratings</li><li>Your username, profile and settings</li><li>Server-wide provider keys an admin sets (TMDB, IGDB, MAL client ID…)</li></ul></div>
   </div>
-  <p class="muted small">To encrypt the rest too (titles, statuses, scores, history… for every user), an admin can turn on <b>Encrypt the whole database</b> in Admin → Database. Images aren't covered by either — use full-disk encryption (BitLocker, FileVault, LUKS) for those.</p>
+  <div class="callout">{{icon "lock"}} <div><b>Want to encrypt everything — including which titles you have, statuses, scores, dates and history?</b><br>
+    That's the <b>whole-database encryption</b> in {{if $p.User.IsAdmin}}<a href="/admin#encryption">Admin → Database &amp; storage → Encrypt the whole database</a>{{else}}Admin → Database (ask your GoTracker admin){{end}}. It covers every user and keeps search and statistics working. Images aren't covered by either — use full-disk encryption (BitLocker, FileVault, LUKS) for those.</div></div>
   <p class="warn-box small">{{icon "shield"}} If you lose your password, encrypted data <b>cannot be recovered</b>. If an admin resets your password, your encrypted notes and tokens are erased.</p>
   <form method="post" action="/settings/vault" class="row gap wrap">{{template "csrf" $p}}
     {{if not $d.VaultOn}}

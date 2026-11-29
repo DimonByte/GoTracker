@@ -91,12 +91,14 @@ func (s *Server) wrappedPage(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		for rows.Next() {
 			var y string
-			rows.Scan(&y)
+			if err := rows.Scan(&y); err != nil {
+				continue
+			}
 			if n, err := strconv.Atoi(y); err == nil {
 				years = append(years, n)
 			}
 		}
-		rows.Close()
+		_ = rows.Close()
 	}
 	maxMonth := 0
 	for _, kv := range wr.MonthMinutes {
@@ -149,6 +151,12 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	st.HideStatusChip = r.FormValue("show_status") != "on"
 	st.ShowBackdrops = r.FormValue("backdrops") == "on"
 	st.BlurAdult = r.FormValue("blur_adult") == "on"
+	st.ReduceMotion = r.FormValue("reduce_motion") == "on"
+	st.NoAnimHover = r.FormValue("no_anim_hover") == "on"
+	st.NoAnimProgress = r.FormValue("no_anim_progress") == "on"
+	st.NoAnimPage = r.FormValue("no_anim_page") == "on"
+	st.HighContrast = r.FormValue("high_contrast") == "on"
+	st.HoverPreviewOff = r.FormValue("hover_preview") != "on"
 	switch v := r.FormValue("icon_set"); v {
 	case "mono", "colour", "retro", "corporate":
 		st.IconSet = v
@@ -160,7 +168,7 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	if v, err := strconv.Atoi(r.FormValue("banner_blur")); err == nil {
 		st.BannerBlur = clamp(v, 0, 40)
 	}
-	s.Store.SaveUserSettings(u.ID, st)
+	_ = s.Store.SaveUserSettings(u.ID, st)
 	redirectMsg(w, r, "/settings#appearance", "Appearance saved", "")
 }
 
@@ -169,7 +177,7 @@ func (s *Server) settingsApps(w http.ResponseWriter, r *http.Request) {
 	st := u.Settings
 	st.PlayerApp = strings.Trim(strings.TrimSpace(r.FormValue("player_app")), `"`)
 	st.ReaderApp = strings.Trim(strings.TrimSpace(r.FormValue("reader_app")), `"`)
-	s.Store.SaveUserSettings(u.ID, st)
+	_ = s.Store.SaveUserSettings(u.ID, st)
 	redirectMsg(w, r, "/settings#apps", "Saved", "")
 }
 
@@ -178,4 +186,5 @@ var Themes = []struct{ Key, Name, Swatch string }{
 	{"midnight", "Midnight (default)", "#0d1017"}, {"oled", "OLED black", "#000000"}, {"slate", "Slate", "#1b2230"},
 	{"frost", "Frost", "#232a37"}, {"forest", "Forest", "#0f1713"}, {"rose", "Rosé", "#1a1216"},
 	{"light", "Light", "#f4f5f8"}, {"sepia", "Sepia", "#f3ecdf"}, {"auto", "Follow system (light/dark)", "#888888"},
+	{"y2k", "2000's", "#3b6fc4"}, {"classic", "Classic", "#2e51a2"},
 }

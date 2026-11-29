@@ -45,7 +45,7 @@ func defaultDataDir() string {
 	}
 	// A data folder chosen in Admin → Database is remembered in location.txt.
 	if pf := pointerFile(); pf != "" {
-		if b, err := os.ReadFile(pf); err == nil {
+		if b, err := os.ReadFile(pf); err == nil { // #nosec G304 -- GoTracker's own location file in the user config folder
 			if p := strings.TrimSpace(string(b)); p != "" {
 				return p
 			}
@@ -68,11 +68,11 @@ func openBrowser(url string) {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url) // #nosec G204 -- opens GoTracker's own local address
 	case "darwin":
-		cmd = exec.Command("open", url)
+		cmd = exec.Command("open", url) // #nosec G204 -- opens GoTracker's own local address
 	default:
-		cmd = exec.Command("xdg-open", url)
+		cmd = exec.Command("xdg-open", url) // #nosec G204 -- opens GoTracker's own local address
 	}
 	_ = cmd.Start()
 }
@@ -120,7 +120,7 @@ func main() {
 			pass := envPass
 			if pass == "" {
 				fmt.Print("Database passphrase: ")
-				fmt.Scanln(&pass)
+				_, _ = fmt.Scanln(&pass)
 			}
 			st, err = core.OpenEncrypted(*dataDir, strings.TrimSpace(pass))
 		} else {
@@ -143,7 +143,7 @@ func main() {
 				fmt.Println(" -", m)
 			}
 			if !res.OK {
-				st.Close()
+				_ = st.Close()
 				os.Exit(1)
 			}
 		case *reset2FA != "":
@@ -162,7 +162,7 @@ func main() {
 			}
 			fmt.Print("New password (8+ characters): ")
 			var pw string
-			fmt.Scanln(&pw)
+			_, _ = fmt.Scanln(&pw)
 			if err := st.SetPassword(u.ID, strings.TrimSpace(pw)); err != nil {
 				log.Fatal(err)
 			}
@@ -267,10 +267,12 @@ func main() {
 	log.Println("shutting down…")
 	sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	httpSrv.Shutdown(sctx)
+	_ = httpSrv.Shutdown(sctx)
 	stMu.Lock()
 	if st != nil {
-		st.Close() // writes the encrypted database one last time
+		if err := st.Close(); err != nil { // writes the encrypted database one last time
+			log.Printf("closing the database: %v", err)
+		}
 	}
 	stMu.Unlock()
 	stopTray()
@@ -282,13 +284,15 @@ func restartSelf(httpSrv *http.Server, st *core.Store) {
 	go func() {
 		time.Sleep(700 * time.Millisecond)
 		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		httpSrv.Shutdown(sctx)
+		_ = httpSrv.Shutdown(sctx)
 		cancel()
 		pass := st.Passphrase()
 		if pass == "" {
 			pass = web.PendingPassphrase() // just turned encryption on
 		}
-		st.Close()
+		if err := st.Close(); err != nil {
+			log.Printf("closing the database: %v", err)
+		}
 		exe, err := os.Executable()
 		if err != nil {
 			log.Fatal(err)
@@ -314,7 +318,7 @@ func restartSelf(httpSrv *http.Server, st *core.Store) {
 			}
 		}
 		args = append(args, "-no-browser")
-		cmd := exec.Command(exe, args...)
+		cmd := exec.Command(exe, args...) // #nosec G204 G702 -- restarts this same executable with its own arguments
 		cmd.Stdout, cmd.Stderr, cmd.Stdin = os.Stdout, os.Stderr, os.Stdin
 		cmd.Env = os.Environ()
 		if pass != "" {
@@ -325,7 +329,7 @@ func restartSelf(httpSrv *http.Server, st *core.Store) {
 		if err := cmd.Start(); err != nil {
 			log.Fatalf("restart failed: %v", err)
 		}
-		log.Printf("restarted as pid %d", cmd.Process.Pid)
+		log.Printf("restarted as pid %d", cmd.Process.Pid) // #nosec G706 -- an integer
 		stopTray()
 		os.Exit(0)
 	}()

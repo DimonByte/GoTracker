@@ -54,7 +54,7 @@ func (s *Store) OrganizeImages() {
 			return ""
 		}
 		dst := filepath.Join(base, filepath.FromSlash(rel))
-		os.MkdirAll(filepath.Dir(dst), 0o755)
+		_ = os.MkdirAll(filepath.Dir(dst), 0o750)
 		if err := os.Rename(filepath.Join(base, name), dst); err != nil {
 			return ""
 		}
@@ -68,8 +68,8 @@ func (s *Store) OrganizeImages() {
 		}
 		name := e.Name()
 		if rel := move(s.ImagesDir(), name); rel != "" {
-			s.DB.Exec(`UPDATE media SET cover_local=? WHERE cover_local=?`, rel, name)
-			s.DB.Exec(`UPDATE media SET backdrop_local=? WHERE backdrop_local=?`, rel, name)
+			_, _ = s.DB.Exec(`UPDATE media SET cover_local=? WHERE cover_local=?`, rel, name)
+			_, _ = s.DB.Exec(`UPDATE media SET backdrop_local=? WHERE backdrop_local=?`, rel, name)
 			moved++
 		}
 	}
@@ -98,7 +98,9 @@ func (s *Store) CleanImages() int {
 		defer rows.Close()
 		for rows.Next() {
 			var a, b string
-			rows.Scan(&a, &b)
+			if err := rows.Scan(&a, &b); err != nil {
+				continue
+			}
 			used[a], used[b] = true, true
 		}
 	}
@@ -107,14 +109,19 @@ func (s *Store) CleanImages() int {
 	add(`SELECT file, file FROM attachments`)
 	add(`SELECT json_extract(profile,'$.avatar'), '' FROM users`)
 	n := 0
-	root := s.ImagesDir()
-	filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+	root, err := os.OpenRoot(s.ImagesDir())
+	if err != nil {
+		return 0
+	}
+	defer root.Close()
+	// walk the folder through the root, and delete through it too: neither can
+	// leave images/ even if something inside is a symlink
+	_ = fs.WalkDir(root.FS(), ".", func(rel string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return nil
 		}
-		rel, _ := filepath.Rel(root, p)
-		if !used[filepath.ToSlash(rel)] && !used[d.Name()] {
-			if os.Remove(p) == nil {
+		if !used[rel] && !used[d.Name()] {
+			if root.Remove(rel) == nil {
 				n++
 			}
 		}

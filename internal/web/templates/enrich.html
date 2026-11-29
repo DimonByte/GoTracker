@@ -7,7 +7,7 @@
 
 {{if $d.Diff}}
 <form method="post" action="/entry/{{$e.ID}}/enrich" class="panel">{{template "csrf" $p}}
-  <input type="hidden" name="provider" value="{{$d.Prov}}"><input type="hidden" name="id" value="{{$d.CandID}}">
+  <input type="hidden" name="provider" value="{{$d.Prov}}"><input type="hidden" name="id" value="{{$d.CandID}}">{{with $d.CoverHint}}<input type="hidden" name="cover" value="{{.}}">{{end}}
   <div class="panel-head"><h2>Replace with data from {{(index $d.Cand.Sources "title").Provider}}: “{{$d.Cand.Title}}”{{if $d.Cand.Year}} ({{$d.Cand.Year}}){{end}}</h2>
     <div class="row gap"><button type="button" class="btn small" data-checkall="field">All</button><button type="button" class="btn small" data-checknone="field">None</button></div></div>
   <p class="muted small">Missing fields are pre-selected. Nothing is changed until you press Apply.</p>
@@ -28,6 +28,7 @@
   <input name="q" value="{{$d.Query}}" class="grow" aria-label="Search">
   {{with $d.Field}}<input type="hidden" name="field" value="{{.}}">{{end}}
   <select name="only" aria-label="Source"><option value="">All sources</option>{{range $d.Providers}}<option value="{{.Key}}">{{.Name}}</option>{{end}}</select>
+  <label class="check" title="Also search sources made for other types"><input type="checkbox" name="all" value="1" {{if $d.All}}checked{{end}}> Show all providers</label>
   <button class="btn primary">{{icon "search"}} Search</button>
 </form>
 {{range $d.SearchProviders}}
@@ -43,7 +44,7 @@
   <div class="section-head"><h2>{{$g.Provider.Name}} <span class="muted small">{{len $g.Results}} results</span></h2></div>
   {{if $g.Err}}<div class="flash err small">{{$g.Err}}</div>{{end}}
   {{if $g.Results}}<div class="grid results">{{range $g.Results}}
-    <a class="card result" href="/entry/{{$e.ID}}/enrich?provider={{.Provider}}&id={{.ID}}{{with $d.Field}}&field={{.}}{{end}}">
+    <a class="card result" href="/entry/{{$e.ID}}/enrich?provider={{.Provider}}&id={{.ID}}{{with .Cover}}&cover={{.}}{{end}}{{with $d.Field}}&field={{.}}{{end}}">
       <span class="poster">{{if .Cover}}<img loading="lazy" src="{{img .Cover}}" alt="">{{else}}<span class="noimg">{{icon $ti.Icon}}</span>{{end}}
         {{with avg10 .Rating}}<span class="badge score">{{icon "star"}}{{.}}</span>{{end}}</span>
       <span class="card-body"><span class="card-title">{{.Title}}</span><span class="card-sub">{{if .Year}}<span>{{.Year}}</span>{{end}}{{with .Format}}<span>{{.}}</span>{{end}}{{with .Creator}}<span class="clamp1">{{.}}</span>{{end}}</span></span>

@@ -60,8 +60,8 @@ func takePending(tok string, remove bool) *pending2FA {
 // begin2FA is called by loginPost when the account has two-factor login on.
 func (s *Server) begin2FA(w http.ResponseWriter, r *http.Request, u *core.User, password, next string) {
 	tok := addPending(&pending2FA{userID: u.ID, password: password, next: next, expires: time.Now().Add(5 * time.Minute)})
-	http.SetCookie(w, &http.Cookie{Name: twoFACookie, Value: tok, Path: "/login", HttpOnly: true, SameSite: http.SameSiteStrictMode,
-		Secure: r.TLS != nil, MaxAge: 300})
+	http.SetCookie(w, &http.Cookie{Name: twoFACookie, Value: tok, Path: "/login", HttpOnly: true, SameSite: http.SameSiteStrictMode, // #nosec G124 -- Secure is set whenever the site is served over HTTPS; a local http:// install would never get a Secure cookie back
+		Secure: isHTTPS(r), MaxAge: 300})
 	redirect(w, r, "/login/2fa")
 }
 
@@ -103,7 +103,7 @@ func (s *Server) login2FAPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	takePending(c.Value, true)
-	http.SetCookie(w, &http.Cookie{Name: twoFACookie, Value: "", Path: "/login", MaxAge: -1, HttpOnly: true})
+	http.SetCookie(w, &http.Cookie{Name: twoFACookie, Value: "", Path: "/login", MaxAge: -1, HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteStrictMode}) // #nosec G124 -- Secure is set whenever the site is served over HTTPS; a local http:// install would never get a Secure cookie back
 	u, err := s.Store.GetUser(p.userID)
 	if err != nil {
 		redirect(w, r, "/login")
@@ -113,7 +113,7 @@ func (s *Server) login2FAPost(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	s.Store.UnlockVault(u.ID, p.password)
+	_ = s.Store.UnlockVault(u.ID, p.password)
 	if left := s.Store.RecoveryCodesLeft(u.ID); left <= 2 {
 		redirectMsg(w, r, "/settings#account", "", "You have only "+itoa(int64(left))+" recovery codes left — create new ones in Settings → Account.")
 		return
@@ -154,7 +154,7 @@ func (s *Server) settings2FADisable(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, "/settings#account", "", "That code didn't work.")
 		return
 	}
-	s.Store.DisableTOTP(u.ID)
+	_ = s.Store.DisableTOTP(u.ID)
 	s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "settings", Source: "web", Detail: "turned off two-factor login"})
 	redirectMsg(w, r, "/settings#account", "Two-factor login is off.", "")
 }

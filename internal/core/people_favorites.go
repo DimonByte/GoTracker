@@ -43,7 +43,9 @@ func (s *Store) FavPeopleKeys(userID int64) map[string]bool {
 	defer rows.Close()
 	for rows.Next() {
 		var k string
-		rows.Scan(&k)
+		if err := rows.Scan(&k); err != nil {
+			continue
+		}
 		out[k] = true
 	}
 	return out

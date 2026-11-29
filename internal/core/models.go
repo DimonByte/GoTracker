@@ -493,27 +493,60 @@ func (m *Media) MissingFields() []string {
 			out = append(out, "backdrop")
 		}
 	}
+	if HasAgeRatings(m.Type) && strings.TrimSpace(m.AgeRating) == "" {
+		out = append(out, "age")
+	}
 	return out
+}
+
+// HasAgeRatings says whether titles of a type normally carry an age rating.
+func HasAgeRatings(t MediaType) bool {
+	return t == Movie || t == TV || t == Anime || t == Game || t == VN || t == Manga
+}
+
+// AgeOptions are the age ratings offered when editing (label → minimum age).
+var AgeOptions = []struct {
+	Label string
+	Min   int
+}{{"All", 0}, {"PG", 7}, {"10+", 10}, {"12+", 12}, {"13+", 13}, {"T", 13}, {"14+", 14}, {"16+", 16}, {"M", 17}, {"17+", 17}, {"18+", 18}, {"Explicit", 16}}
+
+// AgeClass groups an age rating into a colour band for badges.
+func AgeClass(min int, label string) string {
+	switch {
+	case label == "":
+		return ""
+	case min >= 18:
+		return "age-adult"
+	case min >= 16:
+		return "age-mature"
+	case min >= 12:
+		return "age-teen"
+	case min >= 0:
+		return "age-all"
+	}
+	return ""
 }
 
 // Entry is one user's tracking record for a media item.
 type Entry struct {
-	ID          int64    `json:"id"`
-	UserID      int64    `json:"user_id"`
-	MediaID     int64    `json:"media_id"`
-	Status      Status   `json:"status"`
-	Score       *float64 `json:"score"` // 0-100, nil = unrated
-	Progress    int      `json:"progress"`
-	Repeats     int      `json:"repeats"`
-	Owned       bool     `json:"owned"`
-	OwnedFormat string   `json:"owned_format,omitempty"`
-	Favorite    bool     `json:"favorite"`
-	Private     bool     `json:"private"`
-	StartDate   string   `json:"start_date,omitempty"`
-	EndDate     string   `json:"end_date,omitempty"`
-	PlaytimeMin int      `json:"playtime_minutes,omitempty"`
-	Notes       string   `json:"notes,omitempty"`
-	Review      string   `json:"review,omitempty"` // the reasoning behind the score
+	ID          int64              `json:"id"`
+	UserID      int64              `json:"user_id"`
+	MediaID     int64              `json:"media_id"`
+	Status      Status             `json:"status"`
+	Score       *float64           `json:"score"` // 0-100, nil = unrated
+	Progress    int                `json:"progress"`
+	Repeats     int                `json:"repeats"`
+	Owned       bool               `json:"owned"`
+	OwnedFormat string             `json:"owned_format,omitempty"`
+	Favorite    bool               `json:"favorite"`
+	Private     bool               `json:"private"`
+	StartDate   string             `json:"start_date,omitempty"`
+	EndDate     string             `json:"end_date,omitempty"`
+	PlaytimeMin int                `json:"playtime_minutes,omitempty"`
+	Notes       string             `json:"notes,omitempty"`
+	Review      string             `json:"review,omitempty"`     // the reasoning behind the score
+	SubScores   map[string]float64 `json:"sub_scores,omitempty"` // advanced scoring: category → 0-100
+	subRaw      string
 	Tags        []string `json:"tags,omitempty"`
 	LocalPath   string   `json:"local_path,omitempty"` // file or folder on the server with the media
 	Priority    int      `json:"priority"`             // 0 none, 1 low, 2 medium, 3 high
@@ -618,12 +651,28 @@ var HomeSectionNames = map[string]string{
 
 // DefaultHomeSections is the default home layout.
 func DefaultHomeSections() []HomeSection {
-	keys := []string{"continue", "upcoming", "heatmap", "summary", "recent", "planned", "favorites", "owned", "added", "activity", "typecounts"}
+	keys := []string{"typecounts", "summary", "heatmap", "continue", "upcoming", "added", "planned", "favorites", "owned", "activity", "recent"}
 	out := make([]HomeSection, len(keys))
 	for i, k := range keys {
-		out[i] = HomeSection{Key: k, Enabled: k != "added" && k != "typecounts"}
+		out[i] = HomeSection{Key: k, Enabled: k != "recent"}
 	}
 	return out
+}
+
+// oldDefaultHome is the layout GoTracker used before 1.2; a home page that was
+// never customised is moved to the new default automatically.
+var oldDefaultHome = []string{"continue", "upcoming", "heatmap", "summary", "recent", "planned", "favorites", "owned", "added", "activity", "typecounts"}
+
+func isOldDefaultHome(h []HomeSection) bool {
+	if len(h) != len(oldDefaultHome) {
+		return false
+	}
+	for i, s := range h {
+		if s.Key != oldDefaultHome[i] || s.Title != "" || s.Type != "" || s.Limit != 0 || s.Enabled != (s.Key != "added" && s.Key != "typecounts") {
+			return false
+		}
+	}
+	return true
 }
 
 // UserSettings are per-user preferences stored as JSON.
@@ -640,18 +689,25 @@ type UserSettings struct {
 	HiddenTypes       []string          `json:"hidden_types"`
 	Home              []HomeSection     `json:"home"`
 	AutoSyncHours     int               `json:"auto_sync_hours"`
-	WeekStart         int               `json:"week_start"`              // 0 sunday, 1 monday
-	Theme             string            `json:"theme"`                   // midnight, oled, slate, light, sepia, frost, forest, rose, auto
-	FontSize          string            `json:"font_size"`               // s, m, l
-	Corners           string            `json:"corners"`                 // sharp, rounded, round
-	Compact           bool              `json:"compact"`                 // tighter spacing
-	HideAgeBadge      bool              `json:"hide_age"`                // hide age rating on covers
-	HideScoreBadge    bool              `json:"hide_score"`              // hide my score on covers
-	HideStatusChip    bool              `json:"hide_status"`             // hide status on covers
-	ShowBackdrops     bool              `json:"backdrops"`               // blurred backdrop behind library pages
-	NameLanguage      string            `json:"name_language"`           // western (first last), romaji (family first), native
-	IconSet           string            `json:"icon_set"`                // mono, colour, retro, corporate
-	StatusLabels      map[string]string `json:"status_labels,omitempty"` // override labels per status
+	WeekStart         int               `json:"week_start"`                  // 0 sunday, 1 monday
+	Theme             string            `json:"theme"`                       // midnight, oled, slate, light, sepia, frost, forest, rose, auto
+	FontSize          string            `json:"font_size"`                   // s, m, l
+	Corners           string            `json:"corners"`                     // sharp, rounded, round
+	Compact           bool              `json:"compact"`                     // tighter spacing
+	ReduceMotion      bool              `json:"reduce_motion,omitempty"`     // turn off every animation
+	NoAnimHover       bool              `json:"no_anim_hover,omitempty"`     // no card hover / lift animations
+	NoAnimProgress    bool              `json:"no_anim_progress,omitempty"`  // progress bars don't animate
+	NoAnimPage        bool              `json:"no_anim_page,omitempty"`      // pages and cards don't fade in
+	HighContrast      bool              `json:"high_contrast,omitempty"`     // stronger text, borders and focus rings
+	HoverPreviewOff   bool              `json:"hover_preview_off,omitempty"` // no preview when hovering a card
+	HideAgeBadge      bool              `json:"hide_age"`                    // hide age rating on covers
+	HideScoreBadge    bool              `json:"hide_score"`                  // hide my score on covers
+	HideStatusChip    bool              `json:"hide_status"`                 // hide status on covers
+	ShowBackdrops     bool              `json:"backdrops"`                   // blurred backdrop behind library pages
+	Language          string            `json:"ui_language,omitempty"`       // interface language (locale code, "" = English)
+	NameLanguage      string            `json:"name_language"`               // western (first last), romaji (family first), native
+	IconSet           string            `json:"icon_set"`                    // mono, colour, retro, corporate
+	StatusLabels      map[string]string `json:"status_labels,omitempty"`     // override labels per status
 	StatusColors      map[string]string `json:"status_colors,omitempty"`
 	CustomStatuses    []CustomStatus    `json:"custom_statuses,omitempty"`
 	Banner            bool              `json:"banner"`         // faint random backdrop behind library headers
@@ -660,8 +716,13 @@ type UserSettings struct {
 	AlwaysShowTracker bool              `json:"always_tracker"` // show the status/score editor on entry pages without clicking
 	EpisodeRatings    bool              `json:"episode_ratings"`
 	Currency          string            `json:"currency"`
-	PlayerApp         string            `json:"player_app"` // external video/audio player (e.g. path to vlc)
-	ReaderApp         string            `json:"reader_app"` // external book reader (e.g. calibre's ebook-viewer)
+	InvLast           map[string]string `json:"inv_last,omitempty"`         // last values used when adding a copy
+	AdvancedScoring   bool              `json:"advanced_scoring,omitempty"` // score separate categories (Story, Visuals…)
+	ScoreCategories   []string          `json:"score_categories,omitempty"` // the categories
+	AutoOverall       bool              `json:"auto_overall,omitempty"`     // overall score = average of the categories
+	InvTemplates      []InvTemplate     `json:"inv_templates,omitempty"`    // saved presets for adding copies
+	PlayerApp         string            `json:"player_app"`                 // external video/audio player (e.g. path to vlc)
+	ReaderApp         string            `json:"reader_app"`                 // external book reader (e.g. calibre's ebook-viewer)
 }
 
 // Normalize fills defaults.
@@ -702,7 +763,7 @@ func (s *UserSettings) Normalize() {
 	if s.Corners == "" {
 		s.Corners = "rounded"
 	}
-	if len(s.Home) == 0 {
+	if len(s.Home) == 0 || isOldDefaultHome(s.Home) {
 		s.Home = DefaultHomeSections()
 	} else {
 		have := map[string]bool{}
@@ -1077,3 +1138,14 @@ func (e *Entry) Backdrop() string {
 
 // PriorityLabels for display.
 var PriorityLabels = []string{"None", "Low", "Medium", "High"}
+
+// DefaultScoreCategories are AniList's advanced-scoring categories.
+var DefaultScoreCategories = []string{"Story", "Characters", "Visuals", "Audio", "Enjoyment"}
+
+// Categories returns the user's score categories (or the defaults).
+func (s UserSettings) Categories() []string {
+	if len(s.ScoreCategories) > 0 {
+		return s.ScoreCategories
+	}
+	return DefaultScoreCategories
+}

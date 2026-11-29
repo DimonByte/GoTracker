@@ -568,7 +568,7 @@ func (Hardcover) Search(ctx context.Context, q string, t core.MediaType, adult b
 			} `json:"document"`
 		} `json:"hits"`
 	}
-	json.Unmarshal(out.Search.Results, &r)
+	_ = json.Unmarshal(out.Search.Results, &r)
 	var res []Result
 	for _, h := range r.Hits {
 		d := h.Document

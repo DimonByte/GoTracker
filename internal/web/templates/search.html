@@ -4,11 +4,13 @@
   <p class="muted small">Sources: {{range $i, $pr := $d.Providers}}{{if $i}}, {{end}}{{$pr.Name}}{{end}}{{if not $d.Providers}}none enabled — configure providers in Admin{{end}}</p></div>
   <a class="btn" href="/manual?type={{.Type}}&title={{$d.Query}}">{{icon "plus"}} Can’t find it? Add manually</a>
 </div>
+{{if $p.Offline}}<div class="flash info">{{icon "globe"}} Offline mode is on, so online sources aren't searched. Your own libraries are: choose “My libraries (offline)” in the search bar.</div>{{end}}
 <form class="toolbar" method="get" action="/search">
   <input type="hidden" name="type" value="{{.Type}}">
   <input name="q" value="{{$d.Query}}" class="grow" placeholder="Title…" autofocus>
   <select name="provider"><option value="">All sources</option>{{range $d.Providers}}<option value="{{.Key}}" {{if eq .Key $d.Provider}}selected{{end}}>{{.Name}}</option>{{end}}</select>
   <label class="check"><input type="checkbox" name="adult" value="1" {{if $d.Adult}}checked{{end}}> Include 18+</label>
+  <label class="check" title="Also search sources made for other types — e.g. VNDB from Game Mods. Results are added to {{$ti.Name}}."><input type="checkbox" name="all" value="1" {{if $d.All}}checked{{end}}> Show all providers</label>
   <button class="btn primary">{{icon "search"}} Search</button>
 </form>
 
@@ -19,7 +21,7 @@
 
 {{if $d.Query}}
 {{range $d.Providers}}{{if or (not $d.Provider) (eq $d.Provider .Key)}}
-<section class="section search-group" data-src="/search/results?type={{$p.Type}}&q={{$d.Query}}&provider={{.Key}}{{if $d.Adult}}&adult=1{{else}}&adult=0{{end}}">
+<section class="section search-group" data-src="/search/results?type={{$p.Type}}&q={{$d.Query}}&provider={{.Key}}{{if $d.Adult}}&adult=1{{else}}&adult=0{{end}}{{if $d.All}}&all=1{{end}}">
   <div class="section-head"><h2>{{.Name}} <span class="spinner" aria-label="Loading"></span></h2></div>
   <div class="grid results">{{range seq 6}}<div class="card skeleton"><div class="poster"></div><div class="card-body"><i></i><i></i></div></div>{{end}}</div>
 </section>

@@ -61,7 +61,9 @@ func tableNames(db *sql.DB) map[string]bool {
 	defer rows.Close()
 	for rows.Next() {
 		var n string
-		rows.Scan(&n)
+		if err := rows.Scan(&n); err != nil {
+			continue
+		}
 		out[n] = true
 	}
 	return out

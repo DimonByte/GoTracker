@@ -6,7 +6,7 @@
     {{with scoreShort .RS $e.Score}}<span class="badge score" style="--sc:{{scoreColor $e.Score}}">{{icon "star"}}{{.}}</span>{{end}}
     <span class="badge-stack">{{if $e.Favorite}}<span class="badge fav" title="Favorite">{{icon "heart"}}</span>{{end}}{{if $e.Owned}}<span class="badge own" title="Owned{{with $e.OwnedFormat}} · {{.}}{{end}}">{{icon "owned"}}</span>{{end}}{{if $e.LocalPath}}<span class="badge local" title="Files on this computer">{{icon "play"}}</span>{{end}}{{if gt $e.Priority 0}}<span class="badge prio p{{$e.Priority}}" title="Priority: {{priority $e.Priority}}">{{icon "flag"}}</span>{{end}}</span>
     <span class="chip st-{{$e.Status}}" {{if $u}}style="color:{{statusColor $u $e.Status $e.CustomStatus}}"{{end}}>{{statusIcon $e.Status $e.CustomStatus}}{{if $u}}{{statusText $u $e.Status $m.Type $e.CustomStatus}}{{else}}{{statusLabel $e.Status $m.Type}}{{end}}</span>
-    {{with $m.AgeRating}}<span class="age-badge{{if ge $m.AgeMin 18}} adult18{{end}}" title="Age rating">{{.}}</span>{{end}}
+    {{with $m.AgeRating}}<span class="age-badge {{ageClass $m.AgeMin .}}{{if ge $m.AgeMin 18}} adult18{{end}}" title="Age rating: {{.}}">{{.}}</span>{{end}}
     {{if $m.TotalUnits}}{{if ne $m.Type "movie"}}<span class="pbar"><i style="width:{{$e.ProgressPct}}%"></i></span>{{end}}{{end}}
   </a>
   <button class="card-edit" data-edit="{{$e.ID}}" title="Edit entry" aria-label="Edit {{$m.Title}}">{{icon "edit"}}</button>
@@ -30,7 +30,7 @@
   <td class="selcell"><input type="checkbox" class="sel" value="{{$e.ID}}" aria-label="Select"></td>
   <td class="thumb"><a href="/entry/{{$e.ID}}">{{if $e.Cover}}<img loading="lazy" src="{{img $e.Cover}}" alt="">{{end}}</a></td>
   <td><a href="/entry/{{$e.ID}}" class="strong">{{if $u}}{{titleOf $u $m}}{{else}}{{$m.Title}}{{end}}</a> <button class="mini" data-edit="{{$e.ID}}" title="Edit">{{icon "edit"}}</button>{{if .ShowType}}<div class="muted small">{{$ti.Singular}}</div>{{end}}</td>
-  <td class="hide-sm">{{with $m.AgeRating}}<span class="age-badge inline{{if ge $m.AgeMin 18}} adult18{{end}}">{{.}}</span>{{end}}</td>
+  <td class="hide-sm">{{with $m.AgeRating}}<span class="age-badge inline {{ageClass $m.AgeMin .}}{{if ge $m.AgeMin 18}} adult18{{end}}">{{.}}</span>{{end}}</td>
   <td><span class="chip st-{{$e.Status}} inline" {{if $u}}style="color:{{statusColor $u $e.Status $e.CustomStatus}}"{{end}}>{{statusIcon $e.Status $e.CustomStatus}}{{if $u}}{{statusText $u $e.Status $m.Type $e.CustomStatus}}{{else}}{{statusLabel $e.Status $m.Type}}{{end}}</span></td>
   <td class="num"><span class="scorepill" style="--sc:{{scoreColor $e.Score}}">{{score .RS $e.Score}}</span></td>
   <td class="num">{{if $ti.Unit}}<span data-prog="{{$e.ID}}">{{$e.Progress}}{{if $m.TotalUnits}}/{{$m.TotalUnits}}{{end}}</span>

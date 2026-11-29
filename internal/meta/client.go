@@ -1,5 +1,5 @@
-// Package meta talks to metadata providers (AniList, MyAnimeList via Jikan,
-// TVmaze, Cinemeta/IMDb, Open Library, Steam, VNDB, MusicBrainz, iTunes ...).
+// Package meta talks to metadata providers (AniList, MyAnimeList, TVmaze, TMDB,
+// Open Library, Steam, VNDB, MusicBrainz, iTunes ...).
 // Every provider works without an API key unless noted as optional.
 package meta
 
@@ -26,7 +26,8 @@ import (
 var UserAgent = "GoTracker/1.x (self-hosted personal media tracker; +https://github.com/DimonByte/GoTracker)"
 
 // HTTP is the shared client.
-var HTTP = &http.Client{Timeout: 5 * time.Minute} // per-request deadlines come from the context (DefaultTimeout)
+// It refuses private/local addresses and honours offline mode (see netguard.go).
+var HTTP = newClient()
 
 var (
 	limMu    sync.Mutex
@@ -188,7 +189,7 @@ func Do(ctx context.Context, method, u string, body []byte, headers map[string]s
 			continue
 		}
 		data, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if err != nil {
 			lastErr = err
 			continue
@@ -198,7 +199,7 @@ func Do(ctx context.Context, method, u string, body []byte, headers map[string]s
 			d := time.Duration(attempt+1) * 1500 * time.Millisecond
 			if ra := resp.Header.Get("Retry-After"); ra != "" {
 				var s int
-				fmt.Sscan(ra, &s)
+				_, _ = fmt.Sscan(ra, &s)
 				if s > 0 && s < 60 {
 					d = time.Duration(s) * time.Second
 				}
@@ -307,13 +308,13 @@ func ParseRuntime(s string) int {
 			case r >= '0' && r <= '9' || r == '.':
 				num += string(r)
 			case r == 'h':
-				fmt.Sscan(num, &h)
+				_, _ = fmt.Sscan(num, &h)
 				num = ""
 			case r == 'm':
-				fmt.Sscan(num, &m)
+				_, _ = fmt.Sscan(num, &m)
 				num = ""
 			case r == 's':
-				fmt.Sscan(num, &sec)
+				_, _ = fmt.Sscan(num, &sec)
 				num = ""
 			}
 		}

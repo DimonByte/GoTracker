@@ -117,9 +117,9 @@ func decField(userID int64, v string) string {
 
 func (s *Store) loadVault(userID int64) vaultInfo {
 	var raw string
-	s.DB.QueryRow(`SELECT vault FROM users WHERE id=?`, userID).Scan(&raw)
+	_ = s.DB.QueryRow(`SELECT vault FROM users WHERE id=?`, userID).Scan(&raw)
 	var vi vaultInfo
-	json.Unmarshal([]byte(raw), &vi)
+	_ = json.Unmarshal([]byte(raw), &vi)
 	vault.mu.Lock()
 	vault.enabled[userID] = vi.Enabled
 	vault.mu.Unlock()
@@ -135,10 +135,12 @@ func (s *Store) loadAllVaults() {
 	var ids []int64
 	for rows.Next() {
 		var id int64
-		rows.Scan(&id)
+		if err := rows.Scan(&id); err != nil {
+			continue
+		}
 		ids = append(ids, id)
 	}
-	rows.Close()
+	_ = rows.Close()
 	for _, id := range ids {
 		s.loadVault(id)
 	}
@@ -216,7 +218,7 @@ func (s *Store) DisableVault(userID int64, password string) error {
 	if err := s.recryptUser(userID, false); err != nil {
 		return err
 	}
-	s.DB.Exec(`UPDATE users SET vault='' WHERE id=?`, userID)
+	_, _ = s.DB.Exec(`UPDATE users SET vault='' WHERE id=?`, userID)
 	vault.mu.Lock()
 	vault.enabled[userID] = false
 	delete(vault.keys, userID)
@@ -244,7 +246,7 @@ func (s *Store) ChangeVaultPassword(userID int64, newPassword string) error {
 	}
 	check, _ := seal(key, "gotracker-vault")
 	b, _ := json.Marshal(vaultInfo{Enabled: true, Salt: base64.RawStdEncoding.EncodeToString(salt), Check: check})
-	s.DB.Exec(`UPDATE users SET vault=? WHERE id=?`, string(b), userID)
+	_, _ = s.DB.Exec(`UPDATE users SET vault=? WHERE id=?`, string(b), userID)
 	vault.mu.Lock()
 	vault.keys[userID] = key
 	vault.mu.Unlock()
@@ -254,14 +256,14 @@ func (s *Store) ChangeVaultPassword(userID int64, newPassword string) error {
 // WipeVault is used when an admin resets a password: encrypted data is unrecoverable,
 // so it is removed and the vault turned off.
 func (s *Store) WipeVault(userID int64) int {
-	s.DB.Exec(`UPDATE entries SET review='' WHERE user_id=? AND review LIKE 'enc:v1:%'`, userID)
+	_, _ = s.DB.Exec(`UPDATE entries SET review='' WHERE user_id=? AND review LIKE 'enc:v1:%'`, userID)
 	res, _ := s.DB.Exec(`UPDATE entries SET notes=CASE WHEN notes LIKE 'enc:v1:%' THEN '' ELSE notes END,
 		tags=CASE WHEN tags LIKE 'enc:v1:%' THEN '[]' ELSE tags END WHERE user_id=?`, userID)
-	s.DB.Exec(`UPDATE sync_accounts SET token='' WHERE user_id=? AND token LIKE 'enc:v1:%'`, userID)
-	s.DB.Exec(`UPDATE inventory SET location=CASE WHEN location LIKE 'enc:v1:%' THEN '' ELSE location END,
+	_, _ = s.DB.Exec(`UPDATE sync_accounts SET token='' WHERE user_id=? AND token LIKE 'enc:v1:%'`, userID)
+	_, _ = s.DB.Exec(`UPDATE inventory SET location=CASE WHEN location LIKE 'enc:v1:%' THEN '' ELSE location END,
 		store=CASE WHEN store LIKE 'enc:v1:%' THEN '' ELSE store END,
 		notes=CASE WHEN notes LIKE 'enc:v1:%' THEN '' ELSE notes END WHERE user_id=?`, userID)
-	s.DB.Exec(`UPDATE users SET vault='' WHERE id=?`, userID)
+	_, _ = s.DB.Exec(`UPDATE users SET vault='' WHERE id=?`, userID)
 	vault.mu.Lock()
 	vault.enabled[userID] = false
 	delete(vault.keys, userID)
@@ -309,10 +311,12 @@ func (s *Store) recryptUser(userID int64, on bool) error {
 	var all []row
 	for rows.Next() {
 		var r row
-		rows.Scan(&r.id, &r.notes, &r.tags, &r.review)
+		if err := rows.Scan(&r.id, &r.notes, &r.tags, &r.review); err != nil {
+			continue
+		}
 		all = append(all, r)
 	}
-	rows.Close()
+	_ = rows.Close()
 	for _, r := range all {
 		n, err1 := conv(r.notes)
 		t, err2 := conv(r.tags)
@@ -331,16 +335,18 @@ func (s *Store) recryptUser(userID int64, on bool) error {
 	var toks [][2]string
 	for rows.Next() {
 		var id, tok string
-		rows.Scan(&id, &tok)
+		if err := rows.Scan(&id, &tok); err != nil {
+			continue
+		}
 		toks = append(toks, [2]string{id, tok})
 	}
-	rows.Close()
+	_ = rows.Close()
 	for _, t := range toks {
 		v, err := conv(t[1])
 		if err != nil {
 			return err
 		}
-		tx.Exec(`UPDATE sync_accounts SET token=? WHERE id=?`, v, t[0])
+		_, _ = tx.Exec(`UPDATE sync_accounts SET token=? WHERE id=?`, v, t[0])
 	}
 	// inventory: where a copy is kept, where it was bought, private notes
 	rows, err = tx.Query(`SELECT id, location, store, notes FROM inventory WHERE user_id=?`, userID)
@@ -350,10 +356,12 @@ func (s *Store) recryptUser(userID int64, on bool) error {
 	var inv [][4]string
 	for rows.Next() {
 		var r [4]string
-		rows.Scan(&r[0], &r[1], &r[2], &r[3])
+		if err := rows.Scan(&r[0], &r[1], &r[2], &r[3]); err != nil {
+			continue
+		}
 		inv = append(inv, r)
 	}
-	rows.Close()
+	_ = rows.Close()
 	for _, r := range inv {
 		l, e1 := conv(r[1])
 		st, e2 := conv(r[2])

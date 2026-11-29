@@ -24,7 +24,7 @@ func js(v any) string {
 
 func unjs(s string, v any) {
 	if s != "" {
-		json.Unmarshal([]byte(s), v)
+		_ = json.Unmarshal([]byte(s), v)
 	}
 }
 
@@ -66,7 +66,9 @@ func (s *Store) loadIDs(m *Media) {
 	m.IDs = nil
 	for rows.Next() {
 		var e ExternalID
-		rows.Scan(&e.Provider, &e.ID, &e.URL)
+		if err := rows.Scan(&e.Provider, &e.ID, &e.URL); err != nil {
+			continue
+		}
 		m.IDs = append(m.IDs, e)
 	}
 }
@@ -121,13 +123,15 @@ func (s *Store) FindMediaByTitle(t MediaType, title string, year int) (*Media, e
 		var mid int64
 		var ti, ot string
 		var y int
-		rows.Scan(&mid, &ti, &ot, &y)
+		if err := rows.Scan(&mid, &ti, &ot, &y); err != nil {
+			continue
+		}
 		if year == 0 || y == 0 || y == year {
 			id = mid
 			break
 		}
 	}
-	rows.Close()
+	_ = rows.Close()
 	if id == 0 {
 		return nil, ErrNotFound
 	}
@@ -165,7 +169,7 @@ sources,extra,manual,meta_updated_at,age_rating,age_min,seasons,updated_at`
 	if m.ID == 0 {
 		m.CreatedAt = now
 		ph := strings.TrimSuffix(strings.Repeat("?,", len(args)+1), ",")
-		res, err := tx.Exec(`INSERT INTO media(`+cols+`,created_at) VALUES(`+ph+`)`, append(args, now)...)
+		res, err := tx.Exec(`INSERT INTO media(`+cols+`,created_at) VALUES(`+ph+`)`, append(args, now)...) // #nosec G202 -- column list is a constant
 		if err != nil {
 			return err
 		}
@@ -198,7 +202,7 @@ sources,extra,manual,meta_updated_at,age_rating,age_min,seasons,updated_at`
 
 // DeleteMediaIfUnused removes media with no entries.
 func (s *Store) DeleteMediaIfUnused(id int64) {
-	s.DB.Exec(`DELETE FROM media WHERE id=? AND NOT EXISTS (SELECT 1 FROM entries WHERE media_id=?)`, id, id)
+	_, _ = s.DB.Exec(`DELETE FROM media WHERE id=? AND NOT EXISTS (SELECT 1 FROM entries WHERE media_id=?)`, id, id)
 }
 
 // MediaNeedingRefresh lists media currently airing that users are tracking (for upcoming refresh).
@@ -214,7 +218,9 @@ func (s *Store) MediaAiringIDs() []int64 {
 	var out []int64
 	for rows.Next() {
 		var id int64
-		rows.Scan(&id)
+		if err := rows.Scan(&id); err != nil {
+			continue
+		}
 		out = append(out, id)
 	}
 	return out

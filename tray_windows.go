@@ -53,7 +53,7 @@ func ownsConsole() bool {
 		return false
 	}
 	var pids [4]uint32
-	n, _, _ := procGetConsoleProcess.Call(uintptr(unsafe.Pointer(&pids[0])), 4)
+	n, _, _ := procGetConsoleProcess.Call(uintptr(unsafe.Pointer(&pids[0])), 4) // #nosec G103 -- Windows API call with a fixed-size local buffer
 	return n == 1
 }
 
@@ -63,7 +63,7 @@ func setConsoleVisible(show bool) {
 		if show {
 			cmd = swShow
 		}
-		procShowWindow.Call(h, uintptr(cmd))
+		_, _, _ = procShowWindow.Call(h, uintptr(cmd))
 	}
 }
 
@@ -118,7 +118,7 @@ func startTray(url, dataDir string, onQuit func()) {
 							mConsole.SetTitle("Show console")
 						}
 					case <-mFolder.ClickedCh:
-						exec.Command("explorer", dataDir).Start()
+						_ = exec.Command("explorer", dataDir).Start() // #nosec G204 -- opens GoTracker's own data folder
 					case <-mQuit.ClickedCh:
 						mQuit.Disable()
 						systray.SetTooltip("GoTracker — stopping…")
@@ -214,10 +214,10 @@ func inPoly(x, y float64, p [][2]float64) bool {
 func encodeICO(img *image.NRGBA) []byte {
 	w, h := img.Rect.Dx(), img.Rect.Dy()
 	var dib bytes.Buffer
-	le := func(v any) { binary.Write(&dib, binary.LittleEndian, v) }
+	le := func(v any) { _ = binary.Write(&dib, binary.LittleEndian, v) }
 	le(uint32(40))
-	le(int32(w))
-	le(int32(h * 2)) // colour + mask
+	le(int32(w))     // #nosec G115 -- icon is 32 px
+	le(int32(h * 2)) // #nosec G115 -- colour + mask, icon is 32 px
 	le(uint16(1))
 	le(uint16(32))
 	le(uint32(0))
@@ -234,17 +234,17 @@ func encodeICO(img *image.NRGBA) []byte {
 	}
 	dib.Write(make([]byte, ((w+31)/32)*4*h)) // AND mask: alpha does the work
 	var out bytes.Buffer
-	o := func(v any) { binary.Write(&out, binary.LittleEndian, v) }
+	o := func(v any) { _ = binary.Write(&out, binary.LittleEndian, v) }
 	o(uint16(0))
 	o(uint16(1))
 	o(uint16(1))
-	out.WriteByte(byte(w))
-	out.WriteByte(byte(h))
+	out.WriteByte(byte(w)) // #nosec G115 -- 32
+	out.WriteByte(byte(h)) // #nosec G115 -- 32
 	out.WriteByte(0)
 	out.WriteByte(0)
 	o(uint16(1))
 	o(uint16(32))
-	o(uint32(dib.Len()))
+	o(uint32(dib.Len())) // #nosec G115 -- a few KB
 	o(uint32(6 + 16))
 	out.Write(dib.Bytes())
 	return out.Bytes()

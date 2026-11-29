@@ -269,4 +269,12 @@ CREATE INDEX IF NOT EXISTS entries_user_status ON entries(user_id, status);
 	`
 ALTER TABLE users ADD COLUMN totp TEXT NOT NULL DEFAULT '';
 `,
+	// v6: advanced scoring
+	`
+ALTER TABLE entries ADD COLUMN subscores TEXT NOT NULL DEFAULT '';
+`,
+	// v7: a second thumbnail per episode (used when the first can't be loaded)
+	`
+ALTER TABLE media_episodes ADD COLUMN thumb_alt TEXT NOT NULL DEFAULT '';
+`,
 }

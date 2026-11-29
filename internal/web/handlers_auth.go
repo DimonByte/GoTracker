@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -45,12 +46,12 @@ func (s *Server) setupPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.FormValue("vault") == "on" {
-		s.Store.EnableVault(u.ID, r.FormValue("password"))
+		_ = s.Store.EnableVault(u.ID, r.FormValue("password"))
 	}
 	if r.FormValue("allow_register") == "on" {
-		s.Store.SetSetting("allow_registration", "1")
+		_ = s.Store.SetSetting("allow_registration", "1")
 	}
-	s.setSession(w, r, u)
+	_ = s.setSession(w, r, u)
 	redirectMsg(w, r, "/", "Account created — search for something to add, or import your lists.", "")
 }
 
@@ -93,10 +94,7 @@ func clientIP(r *http.Request) string {
 }
 
 func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
-	next := r.FormValue("next")
-	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") {
-		next = "/"
-	}
+	next := localPath(r.FormValue("next"))
 	if !s.sameOrigin(r) {
 		http.Error(w, "bad origin", 403)
 		return
@@ -120,7 +118,7 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	s.Store.UnlockVault(u.ID, r.FormValue("password"))
+	_ = s.Store.UnlockVault(u.ID, r.FormValue("password"))
 	redirect(w, r, next)
 }
 
@@ -154,9 +152,9 @@ func (s *Server) registerPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.FormValue("vault") == "on" {
-		s.Store.EnableVault(u.ID, r.FormValue("password"))
+		_ = s.Store.EnableVault(u.ID, r.FormValue("password"))
 	}
-	s.setSession(w, r, u)
+	_ = s.setSession(w, r, u)
 	redirect(w, r, "/")
 }
 
@@ -171,7 +169,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		}
 		s.Store.DeleteSession(tok)
 	}
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true})
+	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode}) // #nosec G124 -- Secure is set whenever the site is served over HTTPS; a local http:// install would never get a Secure cookie back
 	redirect(w, r, "/login")
 }
 
@@ -205,7 +203,7 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 	cacheBytes, cacheFiles := s.CacheSize()
 	data := map[string]any{
 		"Users": users, "AllowRegister": s.Store.GetSetting("allow_registration") == "1",
-		"Info": s.Store.Info(), "Backups": s.Store.ListBackups(), "Providers": provs, "Encrypted": s.Store.Encrypted(), "EncSaved": encSaved(s.Store), "EncErr": encErr(s.Store),
+		"Info": s.Store.Info(), "Backups": s.Store.ListBackups(), "Providers": provs, "Encrypted": s.Store.Encrypted(), "ImgCompress": s.Store.GetSetting("image_compress") == "1", "ImgCache": s.Store.GetSetting("image_cache") != "0", "ImgQuality": imageQuality(s.Store.GetSetting("image_quality")), "EncSaved": encSaved(s.Store), "EncErr": encErr(s.Store),
 		"SteamKey": s.Store.GetSetting("steam_api_key"), "TraktID": s.Store.GetSetting("trakt_client_id"),
 		"AutoBackup": s.Store.GetSetting("auto_backup_hours"),
 		"Check":      nil,
@@ -243,7 +241,7 @@ func (s *Server) adminUserUpdate(w http.ResponseWriter, r *http.Request) {
 			redirectMsg(w, r, "/admin#users", "", "You cannot delete yourself")
 			return
 		}
-		s.Store.DeleteUser(id)
+		_ = s.Store.DeleteUser(id)
 		redirectMsg(w, r, "/admin#users", "User deleted", "")
 	case "password":
 		msg := "Password changed"
@@ -257,7 +255,7 @@ func (s *Server) adminUserUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 		redirectMsg(w, r, "/admin#users", msg, "")
 	case "reset2fa":
-		s.Store.DisableTOTP(id)
+		_ = s.Store.DisableTOTP(id)
 		s.Store.LogHistory(core.HistoryEvent{UserID: me.ID, Action: "settings", Source: "admin", Detail: "reset two-factor login for user " + itoa(id)})
 		redirectMsg(w, r, "/admin#users", "Two-factor login turned off for that user. They can set it up again in Settings.", "")
 	case "admin":
@@ -267,7 +265,7 @@ func (s *Server) adminUserUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 		u, err := s.Store.GetUser(id)
 		if err == nil {
-			s.Store.SetAdmin(id, !u.IsAdmin)
+			_ = s.Store.SetAdmin(id, !u.IsAdmin)
 		}
 		redirectMsg(w, r, "/admin#users", "Updated", "")
 	default:
@@ -280,34 +278,34 @@ func (s *Server) adminSettings(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("allow_registration") == "on" {
 		v = "1"
 	}
-	s.Store.SetSetting("allow_registration", v)
-	s.Store.SetSetting("auto_backup_hours", strings.TrimSpace(r.FormValue("auto_backup_hours")))
+	_ = s.Store.SetSetting("allow_registration", v)
+	_ = s.Store.SetSetting("auto_backup_hours", strings.TrimSpace(r.FormValue("auto_backup_hours")))
 	redirectMsg(w, r, "/admin", "Settings saved", "")
 }
 
 func (s *Server) adminProviders(w http.ResponseWriter, r *http.Request) {
 	for _, p := range s.Reg.All() {
 		if k := p.KeySetting(); k != "" {
-			s.Store.SetSetting(k, strings.TrimSpace(r.FormValue(k)))
+			_ = s.Store.SetSetting(k, strings.TrimSpace(r.FormValue(k)))
 		}
 		v := "1"
 		if r.FormValue("enabled_"+p.Key()) == "on" {
 			v = "0"
 		}
-		s.Store.SetSetting("provider_disabled_"+p.Key(), v)
+		_ = s.Store.SetSetting("provider_disabled_"+p.Key(), v)
 	}
 	for _, p := range s.Reg.All() {
 		if x, ok := p.(interface{ ExtraKeys() []string }); ok {
 			for _, k := range x.ExtraKeys() {
-				s.Store.SetSetting(k, strings.TrimSpace(r.FormValue(k)))
+				_ = s.Store.SetSetting(k, strings.TrimSpace(r.FormValue(k)))
 			}
 		}
 	}
-	for _, k := range []string{"anilist_client_id", "anilist_client_secret", "anilist_client_name", "anilist_redirect_url", "mal_client_id"} {
-		s.Store.SetSetting(k, strings.TrimSpace(r.FormValue(k)))
+	for _, k := range []string{"anilist_client_id", "anilist_client_secret", "anilist_client_name", "anilist_redirect_url"} {
+		_ = s.Store.SetSetting(k, strings.TrimSpace(r.FormValue(k)))
 	}
-	s.Store.SetSetting("steam_api_key", strings.TrimSpace(r.FormValue("steam_api_key")))
-	s.Store.SetSetting("trakt_client_id", strings.TrimSpace(r.FormValue("trakt_client_id")))
+	_ = s.Store.SetSetting("steam_api_key", strings.TrimSpace(r.FormValue("steam_api_key")))
+	_ = s.Store.SetSetting("trakt_client_id", strings.TrimSpace(r.FormValue("trakt_client_id")))
 	redirectMsg(w, r, "/admin#providers", "Providers saved", "")
 }
 
@@ -315,19 +313,29 @@ func (s *Server) adminMedia(w http.ResponseWriter, r *http.Request) {
 	var roots []string
 	for _, l := range strings.Split(r.FormValue("media_roots"), "\n") {
 		if l = strings.TrimSpace(l); l != "" {
-			roots = append(roots, l)
+			if abs, err := core.CleanAbs(l); err == nil {
+				roots = append(roots, abs)
+			}
 		}
 	}
-	s.Store.SetSetting("media_roots", strings.Join(roots, "\n"))
+	_ = s.Store.SetSetting("media_roots", strings.Join(roots, "\n"))
 	v := "1"
 	if r.FormValue("update_check") != "on" {
 		v = "0"
 	}
-	s.Store.SetSetting("update_check", v)
+	_ = s.Store.SetSetting("update_check", v)
 	v = "1"
 	if r.FormValue("enrich_ratings") != "on" {
 		v = "0"
 	}
-	s.Store.SetSetting("enrich_ratings", v)
+	_ = s.Store.SetSetting("enrich_ratings", v)
 	redirectMsg(w, r, "/admin#media", "Saved", "")
+}
+
+func imageQuality(v string) int {
+	q, err := strconv.Atoi(v)
+	if err != nil || q < 40 || q > 95 {
+		return 82
+	}
+	return q
 }

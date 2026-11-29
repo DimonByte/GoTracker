@@ -7,7 +7,7 @@
       {{if $e.CustomCover}}<span class="src">Your own image</span>{{else}}{{with index $m.Sources "cover"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">Image: {{.Provider}}</a>{{else}}<span class="src">Image: {{.Provider}}</span>{{end}}{{end}}{{end}}
     </div>
     <div class="detail-head">
-      <div class="muted small upper">{{$ti.Singular}}{{with $m.Format}} · {{.}}{{end}}{{with $m.AirStatus}} · {{.}}{{end}}{{with $m.AgeRating}} · <span class="age-badge inline{{if ge $m.AgeMin 18}} adult18{{end}}">{{.}}</span>{{end}}</div>
+      <div class="muted small upper">{{$ti.Singular}}{{with $m.Format}} · {{.}}{{end}}{{with $m.AirStatus}} · {{.}}{{end}}</div>
       <h1>{{titleOf $u $m}}</h1>
       {{if and $m.OriginalTitle (ne $m.OriginalTitle (titleOf $u $m))}}<div class="muted">{{$m.OriginalTitle}}</div>{{end}}
       <div class="facts">
@@ -15,6 +15,7 @@
         {{if $m.Runtime}}<span>{{icon "clock"}} {{minutes $m.Runtime}}{{if $ti.Unit}} / {{if eq $m.Type "music"}}track{{else}}{{$ti.UnitShort}}{{end}}{{end}}</span>{{end}}
         {{if $m.TotalUnits}}{{if ne $m.Type "movie"}}<span>{{icon "layers"}} {{$m.TotalUnits}} {{lower $ti.Unit}}{{if $m.TotalSeasons}} · {{$m.TotalSeasons}} seasons{{end}}</span>{{end}}{{end}}
         {{with $m.Extra.length}}<span>{{icon "clock"}} {{.}} total</span>{{end}}
+        <span class="age-chip {{ageClass $m.AgeMin $m.AgeRating}}" title="Age rating{{with index $m.Sources "age"}} · from {{.Provider}}{{end}}">{{icon "shield"}} {{if $m.AgeRating}}{{$m.AgeRating}}{{if and (ge $m.AgeMin 0) (ne $m.AgeRating "All")}}{{if ne (printf "%d+" $m.AgeMin) $m.AgeRating}} · {{$m.AgeMin}}+{{end}}{{end}}{{else}}Age rating unknown{{end}}</span>
         {{with $m.Extra.players}}<span>{{icon "user"}} {{.}} players</span>{{end}}
       </div>
       {{if $d.Ratings}}
@@ -29,12 +30,16 @@
         {{if gt $e.Priority 0}}<span class="chip inline big prio-text p{{$e.Priority}}">{{icon "flag"}} {{priority $e.Priority}} priority</span>{{end}}
         {{if $e.StartDate}}<span class="chip inline big">{{icon "play"}} {{date $e.StartDate}}{{if $e.EndDate}} → {{date $e.EndDate}}{{end}}</span>{{end}}
       </div>
+      {{if and $ti.Unit (gt $m.TotalUnits 0) (ne $m.Type "movie")}}<div class="entry-progress" title="{{$e.Progress}} of {{$m.TotalUnits}}">
+        <div class="ep-bar"><i style="width:{{$e.ProgressPct}}%"></i></div>
+        <span class="small"><b>{{$e.Progress}}</b> / {{$m.TotalUnits}} {{lower $ti.Unit}} · {{$e.ProgressPct}}%</span></div>{{end}}
       {{if $m.NextAirAt}}<div class="next-air">{{icon "calendar"}} Episode {{$m.NextEpisode}}{{with $m.Extra.next_episode_label}} ({{.}}){{end}} airs {{localTime $m.NextAirAt}} · <b>{{until $m.NextAirAt}}</b></div>{{end}}
       <div class="row gap wrap actions">
         <button type="button" class="btn primary small" data-toggle="tracker">{{icon "edit"}} Edit score &amp; progress</button>
         <a class="btn small" href="/entry/{{$e.ID}}/edit">{{icon "sliders"}} Edit metadata</a>
         <a class="btn small" href="/entry/{{$e.ID}}/enrich">{{icon "wand"}} Find / replace metadata</a>
         <form method="post" action="/entry/{{$e.ID}}/refresh">{{template "csrf" $p}}<button class="btn small" title="Re-fetch ratings, episode counts and anything missing from linked sources">{{icon "refresh"}} Refresh</button></form>
+        {{with $d.PlayNow}}{{if .URL}}<a class="btn small play-now" href="{{.URL}}">{{icon .Icon}} {{.Label}}</a>{{else}}<button type="button" class="btn small play-now" data-open="{{$e.ID}}">{{icon .Icon}} {{.Label}}</button>{{end}}{{end}}
         <details class="pop"><summary class="btn small ghost">{{icon "photo"}} Images</summary>
           <div class="pop-body">
             <form method="post" action="/entry/{{$e.ID}}/upload" enctype="multipart/form-data" class="stack">{{template "csrf" $p}}
@@ -100,6 +105,10 @@
         <div class="stepper"><button type="button" class="mini" data-stepfor="repeats" data-d="-1" aria-label="Fewer">{{icon "minus"}}</button>
         <input type="number" name="repeats" min="0" value="{{$e.Repeats}}"><button type="button" class="mini" data-stepfor="repeats" data-d="1" aria-label="More">{{icon "plus"}}</button></div></label>
       <label>{{icon "flag"}} Priority<select name="priority">{{range $i, $l := (list4)}}<option value="{{$i}}" {{if eq $i $e.Priority}}selected{{end}}>{{$l}}</option>{{end}}</select></label>
+      <div class="quick-save"><button class="btn primary">{{icon "check"}} Save</button></div>
+      {{if $u.AdvancedScoring}}<fieldset class="span-all subscores"><legend>{{icon "star"}} Category scores{{if $u.AutoOverall}} <span class="muted small">(overall = average)</span>{{end}}</legend>
+        {{range $i, $c := $u.Categories}}<label>{{$c}}<input type="number" name="sub_{{$i}}" min="0" max="{{$p.RS.Max}}" step="{{$p.RS.Step}}" value="{{subScore $p.RS $e.SubScores $c}}" placeholder="–" class="score-input" data-max="{{$p.RS.Max}}"></label>{{end}}
+      </fieldset>{{end}}
     </div>
     <div class="row gap wrap toggles">
       <label class="check"><input type="checkbox" name="owned" {{if $e.Owned}}checked{{end}}> {{icon "owned"}} I own it</label>
@@ -110,7 +119,7 @@
     {{if encrypted $e.Notes}}<p class="muted small">{{icon "lock"}} Notes and tags are encrypted — <a href="/settings#privacy">unlock your vault</a> to view or edit them.</p>
     {{else}}<label>Notes <span class="muted small">(general: where you left off, reminders…)</span><textarea name="notes" rows="3" placeholder="Where you left off, things to remember…">{{$e.Notes}}</textarea></label>
     <label>{{icon "message"}} Review <span class="muted small">(why you gave it this score)</span><textarea name="review" rows="5" placeholder="What worked, what didn't, and why it earned its score…">{{$e.Review}}</textarea></label>
-    <label>{{icon "tag"}} Tags <span class="muted small">(comma separated)</span><input name="tags" value="{{join $e.Tags ", "}}"></label>{{end}}
+    <label>{{icon "tag"}} Your tags <span class="muted small">(Enter or comma to add · drag to reorder · × to remove)</span><input name="tags" value="{{join $e.Tags ", "}}" data-chips></label>{{end}}
     <div class="row gap between wrap">
       <button class="btn primary">{{icon "check"}} Save</button>
       <span class="muted small">{{if $d.Watched}}Time spent: {{minutes $d.Watched}} · {{end}}Added {{date $e.CreatedAt}}{{if $d.AniListPush}} · syncs to AniList{{end}}</span>
@@ -132,6 +141,7 @@
         {{if $e.Review}}{{if not (encrypted $e.Review)}}<section class="panel review">
           <div class="panel-head"><h2>{{icon "message"}} Your review</h2>{{if $e.Score}}<span class="scorepill" style="--sc:{{scoreColor $e.Score}}">{{score $p.RS $e.Score}}</span>{{end}}</div>
           <div class="prose">{{range splitLines $e.Review}}<p>{{.}}</p>{{end}}</div>
+          {{if $e.SubScores}}<div class="hbars sub-bars">{{range $c := $u.Categories}}{{with index $e.SubScores $c}}<div class="hbar"><span class="hbar-label">{{$c}}</span><span class="hbar-track"><i style="width:{{round .}}%;background:{{scoreColorF .}}"></i></span><span class="hbar-val">{{scoreF $p.RS .}}</span></div>{{end}}{{end}}</div>{{end}}
           {{with index $u.ScoreGuide (scoreInput $p.RS $e.Score)}}<p class="muted small guide-quote">{{icon "info"}} Your guide for this score: {{.}}</p>{{end}}
         </section>{{end}}{{end}}
         {{if $m.Description}}
@@ -214,16 +224,17 @@
       <div class="tabpane" data-pane="owned" hidden>
         <section class="panel">
           <div class="panel-head"><h2>{{icon "owned"}} Your copies</h2><span class="muted small">Where it is, what it cost, when you bought it</span></div>
+          {{with $d.Prices}}<p class="price-links small">{{icon "money"}} Check what it's worth: {{range $i, $l := .}}{{if $i}} · {{end}}<a href="{{safeURL $l.URL}}" target="_blank" rel="noopener noreferrer">{{$l.Name}} {{icon "external"}}</a>{{end}}</p>{{end}}
           {{range $d.Inventory}}
           <details class="inv">
             <summary><b>{{with .Format}}{{.}}{{else}}Copy{{end}}</b>{{with .Edition}} · {{.}}{{end}}{{if gt .Quantity 1}} ×{{.Quantity}}{{end}}
               <span class="muted small">{{with .Location}}{{icon "pin"}} {{if encrypted .}}🔒{{else}}{{.}}{{end}}{{end}} {{with money .Price .Currency}}· {{.}}{{end}} {{with .PurchasedAt}}· bought {{date .}}{{end}}</span></summary>
             {{if .Photos}}<div class="photos">{{range .Photos}}<figure><img src="/img/{{.File}}" alt="{{.Caption}}" data-zoom><figcaption>{{.Caption}}<form method="post" action="/attachment/{{.ID}}/delete" data-confirm="Delete this photo?">{{template "csrf" $p}}<button class="mini" title="Delete photo">{{icon "trash"}}</button></form></figcaption></figure>{{end}}</div>{{end}}
-            {{template "invform" (dict "P" $p "E" $e "I" .)}}
+            {{template "invform" (dict "P" $p "E" $e "I" . "K" $d.InvKit)}}
             <form method="post" action="/inventory/{{.ID}}/delete" data-confirm="Remove this copy from your inventory?">{{template "csrf" $p}}<button class="btn small danger">{{icon "trash"}} Remove copy</button></form>
           </details>
           {{else}}<p class="muted">No copies recorded yet. Add one below — Blu-ray, Steam, hardcover, vinyl…</p>{{end}}
-          <details class="inv add" {{if not $d.Inventory}}open{{end}}><summary>{{icon "plus"}} Add a copy</summary>{{template "invform" (dict "P" $p "E" $e "I" nil)}}</details>
+          <details class="inv add" {{if not $d.Inventory}}open{{end}}><summary>{{icon "plus"}} Add a copy</summary>{{template "invform" (dict "P" $p "E" $e "I" nil "K" $d.InvKit)}}</details>
         </section>
         <section class="panel">
           <div class="panel-head"><h2>{{icon "photo"}} Photos</h2></div>
@@ -333,7 +344,7 @@ Darling in the FranXX E08.mp4</pre>
           {{with $m.Language}}<dt>Language</dt><dd>{{.}}</dd>{{end}}
           {{with $m.AltTitles}}<dt>Also known as</dt><dd>{{join . " · "}}</dd>{{end}}
         </dl>
-        {{if or $m.Genres $m.Tags}}<div class="tags">{{range $m.Genres}}<a class="tag" href="/library/{{$m.Type}}?genre={{.}}">{{.}}</a>{{end}}{{range $m.Tags}}<a class="tag subtle" href="/library/{{$m.Type}}?genre={{.}}">{{.}}</a>{{end}}</div>{{end}}
+        {{if or $m.Genres $m.Tags}}<div class="tags">{{range $m.Genres}}<a class="tag" href="/library/{{$m.Type}}?genre={{.}}">{{.}}</a>{{end}}{{range $m.Tags}}<a class="tag subtle" href="/library/{{$m.Type}}?genre={{.}}">{{.}}</a>{{end}}<a class="tag edit-tags" href="/entry/{{$e.ID}}/edit#genres" title="Add, remove or reorder genres and tags">{{icon "edit"}} Edit</a></div>{{end}}
         {{if $e.Tags}}{{if not (encrypted (index $e.Tags 0))}}<div class="tags mine"><span class="muted small">Your tags</span>{{range $e.Tags}}<a class="tag" href="/library/{{$m.Type}}?tag={{.}}">{{icon "tag"}} {{.}}</a>{{end}}</div>{{end}}{{end}}
       </section>
 
@@ -381,23 +392,28 @@ Darling in the FranXX E08.mp4</pre>
 </div>
 {{end}}
 
-{{define "invform"}}{{$p := .P}}{{$e := .E}}{{$i := .I}}
-<form method="post" action="/entry/{{$e.ID}}/inventory" enctype="multipart/form-data" class="form-grid inv-form">{{template "csrf" $p}}
-  {{if $i}}<input type="hidden" name="inv_id" value="{{$i.ID}}">{{end}}
-  <label>Format<input name="format" value="{{if $i}}{{$i.Format}}{{end}}" placeholder="Blu-ray, Steam, Hardcover, Vinyl…" list="formats"></label>
-  <label>Edition<input name="edition" value="{{if $i}}{{$i.Edition}}{{end}}" placeholder="Collector's, Steelbook, 1st print…"></label>
-  <label>{{icon "pin"}} Where is it?<input name="location" value="{{if $i}}{{if not (encrypted $i.Location)}}{{$i.Location}}{{end}}{{end}}" placeholder="Living room shelf B, box 3, D:\Games…"></label>
-  <label>Store<input name="store" value="{{if $i}}{{if not (encrypted $i.Store)}}{{$i.Store}}{{end}}{{end}}" placeholder="Amazon, Steam, local shop…"></label>
-  <label>{{icon "money"}} Price<span class="pair"><input name="price" type="number" step="0.01" min="0" value="{{if $i}}{{with $i.Price}}{{fmtf (deref .)}}{{end}}{{end}}"><input name="currency" value="{{if $i}}{{$i.Currency}}{{else}}{{$p.User.Settings.Currency}}{{end}}" maxlength="3" class="tiny" aria-label="Currency"></span></label>
-  <label>{{icon "calendar"}} Bought on<input name="purchased" type="date" value="{{if $i}}{{$i.PurchasedAt}}{{end}}"></label>
-  <label>Condition<select name="condition">{{range (list5)}}<option {{if $i}}{{if eq . $i.Condition}}selected{{end}}{{end}}>{{.}}</option>{{end}}</select></label>
+{{define "invform"}}{{$p := .P}}{{$e := .E}}{{$i := .I}}{{$k := .K}}{{$last := $k.Last}}{{$sg := $k.Suggest}}
+<form method="post" action="/entry/{{$e.ID}}/inventory" enctype="multipart/form-data" class="form-grid inv-form" data-inv-form>{{template "csrf" $p}}
+  {{if $i}}<input type="hidden" name="inv_id" value="{{$i.ID}}">{{else if $k.Templates}}
+  <label class="span2">{{icon "copy"}} Use a template<select data-inv-template aria-label="Template"><option value="">— none —</option>{{range $k.Templates}}<option value="{{jsonAttr .}}">{{.Name}}</option>{{end}}</select></label>{{end}}
+  <label>Format<input name="format" value="{{if $i}}{{$i.Format}}{{else}}{{index $last "format"}}{{end}}" placeholder="Blu-ray, Steam, Hardcover, Vinyl…" list="formats"></label>
+  <label>Edition<input name="edition" value="{{if $i}}{{$i.Edition}}{{else}}{{index $last "edition"}}{{end}}" placeholder="Pick or type…" list="inv-edition"></label>
+  <label>{{icon "pin"}} Where is it?<input name="location" value="{{if $i}}{{if not (encrypted $i.Location)}}{{$i.Location}}{{end}}{{else}}{{index $last "location"}}{{end}}" placeholder="Pick or type…" list="inv-location"></label>
+  <label>Store<input name="store" value="{{if $i}}{{if not (encrypted $i.Store)}}{{$i.Store}}{{end}}{{else}}{{index $last "store"}}{{end}}" placeholder="Pick or type…" list="inv-store"></label>
+  <label>{{icon "money"}} Price<span class="pair"><input name="price" type="number" step="0.01" min="0" value="{{if $i}}{{with $i.Price}}{{fmtf (deref .)}}{{end}}{{end}}"><input name="currency" value="{{if $i}}{{$i.Currency}}{{else}}{{with index $last "currency"}}{{.}}{{else}}{{$p.User.Settings.Currency}}{{end}}{{end}}" maxlength="3" class="tiny" aria-label="Currency"></span></label>
+  <label>{{icon "calendar"}} Bought on<input name="purchased" type="date" value="{{if $i}}{{$i.PurchasedAt}}{{else}}{{$k.Today}}{{end}}"></label>
+  <label>Condition<select name="condition">{{$cond := ""}}{{if $i}}{{$cond = $i.Condition}}{{else}}{{$cond = index $last "condition"}}{{end}}{{range (list5)}}<option {{if eq . $cond}}selected{{end}}>{{.}}</option>{{end}}</select></label>
   <label>Quantity<input name="quantity" type="number" min="1" value="{{if $i}}{{$i.Quantity}}{{else}}1{{end}}"></label>
   <label class="span2">Notes<textarea name="notes" rows="2">{{if $i}}{{if not (encrypted $i.Notes)}}{{$i.Notes}}{{end}}{{end}}</textarea></label>
   <label>{{icon "photo"}} Photo of this copy<input type="file" name="photo" accept="image/*"></label>
   <label>Caption<input name="caption"></label>
-  <div class="span2"><button class="btn primary small">{{icon "check"}} {{if $i}}Save copy{{else}}Add copy{{end}}</button></div>
+  {{if not $i}}<div class="span2 row gap wrap inv-save-tpl"><label class="check"><input type="checkbox" name="save_template"> Save these values as a template</label><input name="template_name" placeholder="e.g. Game · Bedroom" class="grow"></div>{{end}}
+  <div class="span2"><button class="btn primary small">{{icon "check"}} {{if $i}}Save copy{{else}}Add copy{{end}}</button>{{if not $i}} <span class="muted small">Format, place, store and condition are remembered for next time.</span>{{end}}</div>
 </form>
-<datalist id="formats"><option>Blu-ray</option><option>4K UHD</option><option>DVD</option><option>Digital</option><option>Steam</option><option>GOG</option><option>Epic</option><option>PlayStation</option><option>Xbox</option><option>Nintendo Switch</option><option>Hardcover</option><option>Paperback</option><option>eBook</option><option>Audiobook</option><option>Vinyl</option><option>CD</option></datalist>
+<datalist id="formats"><option>Blu-ray</option><option>4K UHD</option><option>DVD</option><option>Digital</option><option>Steam</option><option>GOG</option><option>Epic</option><option>PlayStation</option><option>Xbox</option><option>Nintendo Switch</option><option>Hardcover</option><option>Paperback</option><option>eBook</option><option>Audiobook</option><option>Vinyl</option><option>CD</option>{{range index $sg "format"}}<option>{{.}}</option>{{end}}</datalist>
+<datalist id="inv-location">{{range index $sg "location"}}<option>{{.}}</option>{{end}}</datalist>
+<datalist id="inv-store">{{range index $sg "store"}}<option>{{.}}</option>{{end}}</datalist>
+<datalist id="inv-edition">{{range index $sg "edition"}}<option>{{.}}</option>{{end}}</datalist>
 {{end}}
 
 {{define "quickedit"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$ti := typeInfo $m.Type}}{{$u := $p.User.Settings}}
@@ -437,7 +453,7 @@ Darling in the FranXX E08.mp4</pre>
 {{define "eplist"}}{{$e := .E}}{{$rs := .RS}}{{$rate := .Rate}}{{$r := .Ratings}}{{$files := .Files}}
 {{if .Eps}}
 {{range .Eps}}<div class="ep-row{{if le .Abs $e.Progress}} seen{{end}}" data-abs="{{.Abs}}">
-  <div class="ep-thumb">{{if .Thumb}}<img loading="lazy" src="{{img .Thumb}}" alt="">{{else}}<span class="ep-num">{{.Number}}</span>{{end}}
+  <div class="ep-thumb" data-num="{{.Number}}">{{if .Thumb}}<img loading="lazy" class="ep-img" src="{{imgStrict .Thumb}}" {{with .ThumbAlt}}data-alt="{{imgStrict .}}"{{end}} alt="">{{else}}<span class="ep-num">{{.Number}}</span>{{end}}
     {{with index $files .Abs}}<a class="ep-play" href="{{.}}" title="Play">{{icon "play"}}</a>{{end}}</div>
   <div class="ep-body">
     <div class="ep-head"><b>{{if .Season}}S{{.Season}} · E{{.Number}}{{else}}E{{.Number}}{{end}}</b>{{with .Title}} <span class="ep-title">{{.}}</span>{{end}}</div>

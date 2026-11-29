@@ -78,13 +78,16 @@ jobs:
       - name: Run gosec
         run: |
           go install github.com/securego/gosec/v2/cmd/gosec@latest
-          # Report everything to Code scanning; the job itself doesn't fail on findings,
-          # they are triaged in the Security tab instead.
+          # Report everything to Code scanning…
           gosec -no-fail -fmt sarif -out gosec.sarif ./...
       - uses: github/codeql-action/upload-sarif@v3
         with:
           sarif_file: gosec.sarif
           category: gosec
+      - name: Fail on new gosec findings
+        # …and fail the build if anything new appears. Deliberate exceptions are
+        # marked in the code with "#nosec <rule> -- reason".
+        run: gosec -quiet ./...
 
   tests:
     name: vet & test

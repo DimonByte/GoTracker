@@ -9,11 +9,11 @@ import (
 )
 
 const entryCols = `e.id,e.user_id,e.media_id,e.status,e.score,e.progress,e.repeats,e.owned,e.owned_format,e.favorite,e.private,
-e.start_date,e.end_date,e.playtime_minutes,e.notes,e.tags,e.created_at,e.updated_at,e.local_path,e.priority,e.custom_status,e.custom_cover,e.custom_backdrop,e.review`
+e.start_date,e.end_date,e.playtime_minutes,e.notes,e.tags,e.created_at,e.updated_at,e.local_path,e.priority,e.custom_status,e.custom_cover,e.custom_backdrop,e.review,e.subscores`
 
 func entryDest(e *Entry, score *sql.NullFloat64, tags *string) []any {
 	return []any{&e.ID, &e.UserID, &e.MediaID, &e.Status, score, &e.Progress, &e.Repeats, &e.Owned, &e.OwnedFormat, &e.Favorite, &e.Private,
-		&e.StartDate, &e.EndDate, &e.PlaytimeMin, &e.Notes, tags, &e.CreatedAt, &e.UpdatedAt, &e.LocalPath, &e.Priority, &e.CustomStatus, &e.CustomCover, &e.CustomBackdrop, &e.Review}
+		&e.StartDate, &e.EndDate, &e.PlaytimeMin, &e.Notes, tags, &e.CreatedAt, &e.UpdatedAt, &e.LocalPath, &e.Priority, &e.CustomStatus, &e.CustomCover, &e.CustomBackdrop, &e.Review, &e.subRaw}
 }
 
 func scanEntryWithMedia(row interface{ Scan(...any) error }) (*Entry, error) {
@@ -36,6 +36,9 @@ func scanEntryWithMedia(row interface{ Scan(...any) error }) (*Entry, error) {
 	}
 	e.Notes = decField(e.UserID, e.Notes)
 	e.Review = decField(e.UserID, e.Review)
+	if e.subRaw != "" {
+		unjs(e.subRaw, &e.SubScores)
+	}
 	unjs(decField(e.UserID, tags), &e.Tags)
 	return e, nil
 }
@@ -247,7 +250,7 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 		"finished": "e.end_date",
 		"runtime":  "(m.runtime * max(m.total_units,1))",
 		"playtime": "e.playtime_minutes",
-		"age":      "m.age_min",
+		"age":      "(m.age_min < 0) ASC, m.age_min",
 		"priority": "e.priority",
 		"type":     "m.type",
 	}[f.Sort]
@@ -262,7 +265,7 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 			order = "e.score IS NULL, e.score"
 		}
 	}
-	q := `SELECT ` + entryCols + `,` + mediaCols + ` FROM entries e JOIN media m ON m.id=e.media_id WHERE ` + w + ` ORDER BY ` + order + dir + `, m.title COLLATE NOCASE`
+	q := `SELECT ` + entryCols + `,` + mediaCols + ` FROM entries e JOIN media m ON m.id=e.media_id WHERE ` + w + ` ORDER BY ` + order + dir + `, m.title COLLATE NOCASE` // #nosec G202 -- WHERE parts use ? placeholders; ORDER BY comes from a fixed whitelist
 	if f.Limit > 0 {
 		q += fmt.Sprintf(" LIMIT %d OFFSET %d", f.Limit, f.Offset)
 	}
@@ -299,7 +302,9 @@ func (s *Store) StatusCounts(userID int64, t MediaType) map[string]int {
 	for rows.Next() {
 		var st string
 		var n, o int
-		rows.Scan(&st, &n, &o)
+		if err := rows.Scan(&st, &n, &o); err != nil {
+			continue
+		}
 		out[st] = n
 		out["all"] += n
 		out["owned"] += o
@@ -318,7 +323,9 @@ func (s *Store) TypeCounts(userID int64) map[MediaType]int {
 	for rows.Next() {
 		var t MediaType
 		var n int
-		rows.Scan(&t, &n)
+		if err := rows.Scan(&t, &n); err != nil {
+			continue
+		}
 		out[t] = n
 	}
 	return out
@@ -346,25 +353,25 @@ func (s *Store) SaveEntry(e *Entry) error {
 	}
 	if e.ID == 0 {
 		e.CreatedAt = now
-		res, err := s.DB.Exec(`INSERT INTO entries(user_id,media_id,status,score,progress,repeats,owned,owned_format,favorite,private,start_date,end_date,playtime_minutes,notes,tags,created_at,updated_at,local_path,priority,custom_status,custom_cover,custom_backdrop,review)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			e.UserID, e.MediaID, e.Status, score, e.Progress, e.Repeats, e.Owned, e.OwnedFormat, e.Favorite, e.Private, e.StartDate, e.EndDate, e.PlaytimeMin, notes, tagsJ, now, now, e.LocalPath, e.Priority, e.CustomStatus, e.CustomCover, e.CustomBackdrop, review)
+		res, err := s.DB.Exec(`INSERT INTO entries(user_id,media_id,status,score,progress,repeats,owned,owned_format,favorite,private,start_date,end_date,playtime_minutes,notes,tags,created_at,updated_at,local_path,priority,custom_status,custom_cover,custom_backdrop,review,subscores)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			e.UserID, e.MediaID, e.Status, score, e.Progress, e.Repeats, e.Owned, e.OwnedFormat, e.Favorite, e.Private, e.StartDate, e.EndDate, e.PlaytimeMin, notes, tagsJ, now, now, e.LocalPath, e.Priority, e.CustomStatus, e.CustomCover, e.CustomBackdrop, review, subJSON(e.SubScores))
 		if err != nil {
 			return err
 		}
 		e.ID, _ = res.LastInsertId()
 		return nil
 	}
-	_, err := s.DB.Exec(`UPDATE entries SET status=?,score=?,progress=?,repeats=?,owned=?,owned_format=?,favorite=?,private=?,start_date=?,end_date=?,playtime_minutes=?,notes=?,tags=?,updated_at=?,local_path=?,priority=?,custom_status=?,custom_cover=?,custom_backdrop=?,review=?
+	_, err := s.DB.Exec(`UPDATE entries SET status=?,score=?,progress=?,repeats=?,owned=?,owned_format=?,favorite=?,private=?,start_date=?,end_date=?,playtime_minutes=?,notes=?,tags=?,updated_at=?,local_path=?,priority=?,custom_status=?,custom_cover=?,custom_backdrop=?,review=?,subscores=?
 		WHERE id=? AND user_id=?`,
-		e.Status, score, e.Progress, e.Repeats, e.Owned, e.OwnedFormat, e.Favorite, e.Private, e.StartDate, e.EndDate, e.PlaytimeMin, notes, tagsJ, now, e.LocalPath, e.Priority, e.CustomStatus, e.CustomCover, e.CustomBackdrop, review, e.ID, e.UserID)
+		e.Status, score, e.Progress, e.Repeats, e.Owned, e.OwnedFormat, e.Favorite, e.Private, e.StartDate, e.EndDate, e.PlaytimeMin, notes, tagsJ, now, e.LocalPath, e.Priority, e.CustomStatus, e.CustomCover, e.CustomBackdrop, review, subJSON(e.SubScores), e.ID, e.UserID)
 	return err
 }
 
 // SetCreatedAt overrides the created timestamp (used by importers).
 func (s *Store) SetCreatedAt(entryID int64, ts string) {
 	if ts != "" {
-		s.DB.Exec(`UPDATE entries SET created_at=? WHERE id=?`, ts, entryID)
+		_, _ = s.DB.Exec(`UPDATE entries SET created_at=? WHERE id=?`, ts, entryID)
 	}
 }
 
@@ -529,7 +536,7 @@ func (s *Store) AddActivity(a Activity) {
 	if a.EntryID > 0 {
 		eid = a.EntryID
 	}
-	s.DB.Exec(`INSERT INTO activity(user_id,entry_id,media_id,day,kind,amount,minutes,detail,created_at) VALUES(?,?,?,?,?,?,?,?,?)`,
+	_, _ = s.DB.Exec(`INSERT INTO activity(user_id,entry_id,media_id,day,kind,amount,minutes,detail,created_at) VALUES(?,?,?,?,?,?,?,?,?)`,
 		a.UserID, eid, a.MediaID, a.Day, a.Kind, a.Amount, a.Minutes, a.Detail, a.CreatedAt)
 }
 
@@ -544,7 +551,7 @@ func (s *Store) ListActivity(userID, entryID int64, limit int) []Activity {
 	} else {
 		q += ` AND a.kind<>'score'`
 	}
-	q += fmt.Sprintf(` ORDER BY a.day DESC, a.id DESC LIMIT %d`, limit)
+	q += fmt.Sprintf(` ORDER BY a.day DESC, a.id DESC LIMIT %d`, limit) // #nosec G202 -- limit is an int
 	rows, err := s.DB.Query(q, args...)
 	if err != nil {
 		return nil
@@ -555,7 +562,9 @@ func (s *Store) ListActivity(userID, entryID int64, limit int) []Activity {
 		var a Activity
 		var eid sql.NullInt64
 		var cl, cu string
-		rows.Scan(&a.ID, &eid, &a.MediaID, &a.Day, &a.Kind, &a.Amount, &a.Minutes, &a.Detail, &a.CreatedAt, &a.Title, &a.Type, &cl, &cu)
+		if err := rows.Scan(&a.ID, &eid, &a.MediaID, &a.Day, &a.Kind, &a.Amount, &a.Minutes, &a.Detail, &a.CreatedAt, &a.Title, &a.Type, &cl, &cu); err != nil {
+			continue
+		}
 		a.EntryID = eid.Int64
 		a.Cover = cu
 		if cl != "" {
@@ -580,7 +589,7 @@ func (s *Store) ActivityOn(userID int64, day string) []Activity {
 
 // DeleteActivity removes one activity row of the user.
 func (s *Store) DeleteActivity(userID, id int64) {
-	s.DB.Exec(`DELETE FROM activity WHERE id=? AND user_id=?`, id, userID)
+	_, _ = s.DB.Exec(`DELETE FROM activity WHERE id=? AND user_id=?`, id, userID)
 }
 
 // ---------- lists ----------
@@ -605,19 +614,21 @@ func (s *Store) Lists(userID int64) []List {
 	var out []List
 	for rows.Next() {
 		l := List{UserID: userID}
-		rows.Scan(&l.ID, &l.Name, &l.Description, &l.CreatedAt, &l.Count)
+		if err := rows.Scan(&l.ID, &l.Name, &l.Description, &l.CreatedAt, &l.Count); err != nil {
+			continue
+		}
 		out = append(out, l)
 	}
-	rows.Close()
+	_ = rows.Close()
 	for i := range out {
 		r, err := s.DB.Query(`SELECT CASE WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END FROM list_items i JOIN entries e ON e.id=i.entry_id JOIN media m ON m.id=e.media_id WHERE i.list_id=? ORDER BY i.added_at DESC LIMIT 4`, out[i].ID)
 		if err == nil {
 			for r.Next() {
 				var c string
-				r.Scan(&c)
+				_ = r.Scan(&c)
 				out[i].Covers = append(out[i].Covers, c)
 			}
-			r.Close()
+			_ = r.Close()
 		}
 	}
 	return out
@@ -652,7 +663,7 @@ func (s *Store) SaveList(l *List) error {
 
 // DeleteList deletes a list.
 func (s *Store) DeleteList(userID, id int64) {
-	s.DB.Exec(`DELETE FROM lists WHERE id=? AND user_id=?`, id, userID)
+	_, _ = s.DB.Exec(`DELETE FROM lists WHERE id=? AND user_id=?`, id, userID)
 }
 
 // SetListMembership adds/removes an entry from a list.
@@ -678,7 +689,9 @@ func (s *Store) EntryListIDs(entryID int64) map[int64]bool {
 	defer rows.Close()
 	for rows.Next() {
 		var id int64
-		rows.Scan(&id)
+		if err := rows.Scan(&id); err != nil {
+			continue
+		}
 		out[id] = true
 	}
 	return out
@@ -714,7 +727,9 @@ func (s *Store) SyncAccounts(userID int64) []SyncAccount {
 	var out []SyncAccount
 	for rows.Next() {
 		var a SyncAccount
-		rows.Scan(&a.ID, &a.UserID, &a.Provider, &a.Username, &a.Token, &a.Push, &a.LastSync, &a.LastResult)
+		if err := rows.Scan(&a.ID, &a.UserID, &a.Provider, &a.Username, &a.Token, &a.Push, &a.LastSync, &a.LastResult); err != nil {
+			continue
+		}
 		a.Token = decField(a.UserID, a.Token)
 		out = append(out, a)
 	}
@@ -741,12 +756,12 @@ func (s *Store) SaveSyncAccount(a *SyncAccount) error {
 
 // MarkSynced records a sync result.
 func (s *Store) MarkSynced(userID int64, provider, result string) {
-	s.DB.Exec(`UPDATE sync_accounts SET last_sync=?, last_result=? WHERE user_id=? AND provider=?`, Now(), result, userID, provider)
+	_, _ = s.DB.Exec(`UPDATE sync_accounts SET last_sync=?, last_result=? WHERE user_id=? AND provider=?`, Now(), result, userID, provider)
 }
 
 // DeleteSyncAccount unlinks a service.
 func (s *Store) DeleteSyncAccount(userID int64, provider string) {
-	s.DB.Exec(`DELETE FROM sync_accounts WHERE user_id=? AND provider=?`, userID, provider)
+	_, _ = s.DB.Exec(`DELETE FROM sync_accounts WHERE user_id=? AND provider=?`, userID, provider)
 }
 
 // UpcomingEntries returns tracked titles with a known next airing time in the future.
@@ -777,7 +792,7 @@ func (s *Store) MeanScore(userID int64, t MediaType) (float64, int) {
 	}
 	var avg float64
 	var n int
-	s.DB.QueryRow(q, args...).Scan(&avg, &n)
+	_ = s.DB.QueryRow(q, args...).Scan(&avg, &n)
 	return avg, n
 }
 
@@ -796,7 +811,9 @@ func (s *Store) Genres(userID int64, t MediaType) []string {
 	count := map[string]int{}
 	for rows.Next() {
 		var g string
-		rows.Scan(&g)
+		if err := rows.Scan(&g); err != nil {
+			continue
+		}
 		var list []string
 		unjs(g, &list)
 		for _, x := range list {
@@ -808,4 +825,31 @@ func (s *Store) Genres(userID int64, t MediaType) []string {
 		out = append(out, kv.Key)
 	}
 	return out
+}
+
+// SideCounts are the numbers next to Owned, Local files, Favorites, Lists and
+// Upcoming in the sidebar ("owned" counts copies, or owned titles without any).
+func (s *Store) SideCounts(userID int64) map[string]int {
+	out := map[string]int{}
+	var owned, local, fav int
+	_ = s.DB.QueryRow(`SELECT coalesce(sum(owned),0), coalesce(sum(local_path<>''),0), coalesce(sum(favorite),0) FROM entries WHERE user_id=?`, userID).Scan(&owned, &local, &fav)
+	var copies int
+	_ = s.DB.QueryRow(`SELECT coalesce(sum(quantity),0) FROM inventory WHERE user_id=?`, userID).Scan(&copies)
+	if copies > owned {
+		owned = copies
+	}
+	var lists int
+	_ = s.DB.QueryRow(`SELECT count(*) FROM lists WHERE user_id=?`, userID).Scan(&lists)
+	var up int
+	_ = s.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.next_air_at<>'' AND m.next_air_at > ?
+		AND e.status IN ('current','planned','paused','repeating')`, userID, time.Now().UTC().Add(-6*time.Hour).Format(time.RFC3339)).Scan(&up)
+	out["owned"], out["local"], out["favorites"], out["lists"], out["upcoming"] = owned, local, fav, lists, up
+	return out
+}
+
+func subJSON(m map[string]float64) string {
+	if len(m) == 0 {
+		return ""
+	}
+	return js(m)
 }

@@ -36,7 +36,7 @@ func copyTree(src, dst string) error {
 		rel, _ := filepath.Rel(src, p)
 		target := filepath.Join(dst, rel)
 		if d.IsDir() {
-			return os.MkdirAll(target, 0o755)
+			return os.MkdirAll(target, 0o750)
 		}
 		return copyFile(p, target)
 	})
@@ -51,9 +51,9 @@ func (s *Server) moveDataDir(w http.ResponseWriter, r *http.Request) {
 		fail("Enter a folder")
 		return
 	}
-	abs, err := filepath.Abs(newDir)
-	if err != nil {
-		fail(err.Error())
+	abs, err := core.CleanAbs(newDir)
+	if err != nil || !filepath.IsAbs(strings.Trim(newDir, `"`)) {
+		fail("Enter a full folder path, e.g. D:\\GoTracker or /srv/gotracker")
 		return
 	}
 	oldAbs, _ := filepath.Abs(s.Store.DataDir)
@@ -65,7 +65,7 @@ func (s *Server) moveDataDir(w http.ResponseWriter, r *http.Request) {
 		fail("The new folder cannot be inside the current data folder")
 		return
 	}
-	if err := os.MkdirAll(abs, 0o755); err != nil {
+	if err := os.MkdirAll(abs, 0o750); err != nil {
 		fail("Cannot create folder: " + err.Error())
 		return
 	}
@@ -103,18 +103,18 @@ func (s *Server) moveDataDir(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ok := test.Check().OK
-	test.Close()
+	_ = test.Close()
 	if !ok {
 		fail("The copied database failed its integrity check — nothing was switched")
 		return
 	}
-	os.MkdirAll(filepath.Dir(PointerFile), 0o755)
-	if err := os.WriteFile(PointerFile, []byte(abs+"\n"), 0o644); err != nil {
+	_ = os.MkdirAll(filepath.Dir(PointerFile), 0o750)
+	if err := os.WriteFile(PointerFile, []byte(abs+"\n"), 0o600); err != nil {
 		fail("Could not save the new location: " + err.Error())
 		return
 	}
 	if r.FormValue("delete_old") == "on" {
-		os.WriteFile(filepath.Join(abs, ".cleanup-old"), []byte(oldAbs), 0o644)
+		_ = os.WriteFile(filepath.Join(abs, ".cleanup-old"), []byte(oldAbs), 0o600)
 	}
 	s.Store.LogHistory(core.HistoryEvent{UserID: s.currentUser(r).ID, Action: "settings", Source: "system", Detail: "data folder moved from " + oldAbs + " to " + abs})
 	msg := "Data copied to " + abs + "."
@@ -142,27 +142,31 @@ func (s *Server) restartNow(w http.ResponseWriter, r *http.Request) {
 	s.restartPage(w, r, "Restarting GoTracker.")
 }
 
-func (s *Server) ping(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) }
+func (s *Server) ping(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok")) }
 
 // CleanupOldDataDir removes a previous data folder after a move (called at start).
 func CleanupOldDataDir(dataDir string) {
 	marker := filepath.Join(dataDir, ".cleanup-old")
-	b, err := os.ReadFile(marker)
+	b, err := os.ReadFile(marker) // #nosec G304 -- fixed file name inside the data folder
 	if err != nil {
 		return
 	}
-	old := strings.TrimSpace(string(b))
-	os.Remove(marker)
-	if old == "" || strings.EqualFold(old, dataDir) {
+	_ = os.Remove(marker)
+	old, err := core.CleanAbs(strings.TrimSpace(string(b)))
+	if err != nil || strings.EqualFold(old, filepath.Clean(dataDir)) {
+		return
+	}
+	// only ever clean a folder that really is an old GoTracker data folder
+	if _, e1 := os.Stat(filepath.Join(old, "gotracker.db")); e1 != nil && !core.IsEncryptedDB(old) { // #nosec G703 -- checking that the old folder is a GoTracker data folder
 		return
 	}
 	for _, f := range []string{"gotracker.db", "gotracker.db-wal", "gotracker.db-shm", core.EncryptedDBName} {
-		os.Remove(filepath.Join(old, f))
+		_ = os.Remove(filepath.Join(old, f)) // #nosec G703 -- validated GoTracker data folder chosen by the admin
 	}
 	for _, d := range []string{"images", "backups", "cache"} {
-		os.RemoveAll(filepath.Join(old, d))
+		_ = os.RemoveAll(filepath.Join(old, d)) // #nosec G703 -- validated GoTracker data folder chosen by the admin
 	}
-	os.Remove(old) // only succeeds when empty
+	_ = os.Remove(old) // #nosec G703 -- only succeeds when empty
 }
 
 // ---------- update check (GitHub releases) ----------

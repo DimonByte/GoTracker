@@ -14,7 +14,7 @@
   <label>Max titles per scan<input type="number" name="limit" value="200" min="1" max="5000"></label>
   <fieldset class="span2"><legend>Look for entries missing</legend>
     <div class="row gap wrap">
-      {{range $k, $v := dict "cover" "Cover" "backdrop" "Background" "description" "Description" "rating" "Rating" "year" "Release date" "genres" "Genres" "runtime" "Runtime" "total" "Episode/chapter count"}}
+      {{range $k, $v := dict "cover" "Cover" "backdrop" "Background" "description" "Description" "rating" "Rating" "year" "Release date" "genres" "Genres" "runtime" "Runtime" "total" "Episode/chapter count" "age" "Age rating"}}
       <label class="check"><input type="checkbox" name="missing" value="{{$k}}" checked> {{$v}}</label>{{end}}
     </div>
   </fieldset>

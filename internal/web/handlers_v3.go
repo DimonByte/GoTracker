@@ -42,10 +42,26 @@ func (s *Server) inventorySave(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, fmt.Sprintf("/entry/%d?tab=owned", e.ID), "", err.Error())
 		return
 	}
+	// remember these values for the next copy, and save a template if asked
+	st := u.Settings
+	st.InvLast = map[string]string{"format": it.Format, "edition": it.Edition, "location": r.FormValue("location"), "store": r.FormValue("store"),
+		"condition": it.Condition, "currency": it.Currency}
+	if name := strings.TrimSpace(r.FormValue("template_name")); name != "" && r.FormValue("save_template") == "on" {
+		t := core.InvTemplate{Name: name, Format: it.Format, Edition: it.Edition, Location: r.FormValue("location"), Store: r.FormValue("store"),
+			Condition: it.Condition, Currency: it.Currency}
+		var keep []core.InvTemplate
+		for _, x := range st.InvTemplates {
+			if !strings.EqualFold(x.Name, name) {
+				keep = append(keep, x)
+			}
+		}
+		st.InvTemplates = append(keep, t)
+	}
+	_ = s.Store.SaveUserSettings(u.ID, st)
 	if f, hdr, err := r.FormFile("photo"); err == nil {
 		defer f.Close()
 		if rel, err := saveUpload(s.Store.ImagesDir(), u.ID, f, hdr.Filename); err == nil {
-			s.Store.AddAttachment(&core.Attachment{UserID: u.ID, EntryID: e.ID, InventoryID: it.ID, File: rel, Kind: "photo", Caption: r.FormValue("caption")})
+			_ = s.Store.AddAttachment(&core.Attachment{UserID: u.ID, EntryID: e.ID, InventoryID: it.ID, File: rel, Kind: "photo", Caption: r.FormValue("caption")})
 		}
 	}
 	s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "update", Field: "inventory", EntryID: e.ID, MediaID: e.MediaID, Title: e.Media.Title, MediaType: e.Media.Type,
@@ -84,11 +100,11 @@ func (s *Server) entryUpload(w http.ResponseWriter, r *http.Request) {
 	case "backdrop":
 		e.CustomBackdrop = rel
 	default:
-		s.Store.AddAttachment(&core.Attachment{UserID: u.ID, EntryID: e.ID, InventoryID: int64(formInt(r, "inventory_id")), File: rel, Kind: "photo", Caption: r.FormValue("caption")})
+		_ = s.Store.AddAttachment(&core.Attachment{UserID: u.ID, EntryID: e.ID, InventoryID: int64(formInt(r, "inventory_id")), File: rel, Kind: "photo", Caption: r.FormValue("caption")})
 		redirectMsg(w, r, back+"?tab=owned", "Photo added", "")
 		return
 	}
-	s.Store.SaveEntry(e)
+	_ = s.Store.SaveEntry(e)
 	redirectMsg(w, r, back, "Image updated (only you see it)", "")
 }
 
@@ -102,7 +118,7 @@ func (s *Server) entryImageClear(w http.ResponseWriter, r *http.Request) {
 	} else {
 		e.CustomCover = ""
 	}
-	s.Store.SaveEntry(e)
+	_ = s.Store.SaveEntry(e)
 	redirectMsg(w, r, fmt.Sprintf("/entry/%d", e.ID), "Back to the default image", "")
 }
 
@@ -129,7 +145,7 @@ func (s *Server) entryMove(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) entriesBulk(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
-	r.ParseForm()
+	_ = r.ParseForm()
 	var ids []int64
 	for _, v := range strings.Split(r.FormValue("ids"), ",") {
 		if id, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil {
@@ -287,6 +303,8 @@ func (s *Server) fieldValue(w http.ResponseWriter, r *http.Request) {
 		v["value"] = cand.Language
 	case "rating":
 		v["value"] = cand.AvgRating
+	case "age":
+		v["value"] = cand.AgeRating
 	default:
 		writeJSON(w, 400, map[string]string{"error": "unknown field"})
 		return
@@ -339,7 +357,7 @@ func (s *Server) enrichResults(w http.ResponseWriter, r *http.Request) {
 	p := s.page(r, "", string(e.Media.Type), map[string]any{"G": g, "E": e, "Field": r.URL.Query().Get("field")})
 	p.Type = e.Media.Type
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	s.pages["enrich"].ExecuteTemplate(w, "enrichgroup", p)
+	_ = s.pages["enrich"].ExecuteTemplate(w, "enrichgroup", p)
 }
 
 // ---------- metadata manager ----------
@@ -474,7 +492,7 @@ func (s *Server) profileSave(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("remove_avatar") == "on" {
 		p.Avatar = ""
 	}
-	s.Store.SaveProfile(u.ID, p)
+	_ = s.Store.SaveProfile(u.ID, p)
 	redirectMsg(w, r, "/profile", "Profile saved", "")
 }
 
@@ -498,7 +516,7 @@ func (s *Server) anilistStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	state := core.RandomToken(18)
-	http.SetCookie(w, &http.Cookie{Name: "gt_oauth_state", Value: state, Path: "/oauth/", MaxAge: 600, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: "gt_oauth_state", Value: state, Path: "/oauth/", MaxAge: 600, HttpOnly: true, SameSite: http.SameSiteLaxMode}) // #nosec G124 -- Secure is set whenever the site is served over HTTPS; a local http:// install would never get a Secure cookie back
 	q := url.Values{"client_id": {id}, "redirect_uri": {s.anilistRedirect(r)}, "response_type": {"code"}, "state": {state}}
 	http.Redirect(w, r, "https://anilist.co/api/v2/oauth/authorize?"+q.Encode(), http.StatusSeeOther)
 }
@@ -510,7 +528,7 @@ func (s *Server) anilistCallback(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, "/import#sync", "", "AniList login expired or was tampered with — try again.")
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: "gt_oauth_state", Value: "", Path: "/oauth/", MaxAge: -1})
+	http.SetCookie(w, &http.Cookie{Name: "gt_oauth_state", Value: "", Path: "/oauth/", MaxAge: -1, HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode}) // #nosec G124 -- Secure is set whenever the site is served over HTTPS; a local http:// install would never get a Secure cookie back
 	if e := r.URL.Query().Get("error"); e != "" {
 		redirectMsg(w, r, "/import#sync", "", "AniList: "+e)
 		return
@@ -526,7 +544,7 @@ func (s *Server) anilistCallback(w http.ResponseWriter, r *http.Request) {
 	if old, err := s.Store.GetSyncAccount(u.ID, "anilist"); err == nil && name == "" {
 		acc.Username = old.Username
 	}
-	s.Store.SaveSyncAccount(acc)
+	_ = s.Store.SaveSyncAccount(acc)
 	s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "settings", Detail: "connected AniList account " + name})
 	redirectMsg(w, r, "/import#sync", "Connected to AniList as "+name+" — two-way sync is on.", "")
 }
@@ -535,6 +553,14 @@ func (s *Server) anilistCallback(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) adminBackup2(w http.ResponseWriter, r *http.Request) {
 	dir := strings.Trim(strings.TrimSpace(r.FormValue("backup2_dir")), `"`)
+	if dir != "" {
+		abs, err := core.CleanAbs(dir)
+		if err != nil {
+			redirectMsg(w, r, "/admin#database", "", "Enter a full folder path for the secondary backup")
+			return
+		}
+		dir = abs
+	}
 	on := "0"
 	if r.FormValue("backup2_enabled") == "on" {
 		on = "1"
@@ -542,7 +568,7 @@ func (s *Server) adminBackup2(w http.ResponseWriter, r *http.Request) {
 			redirectMsg(w, r, "/admin#database", "", "Choose a folder for the secondary backup")
 			return
 		}
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
 			redirectMsg(w, r, "/admin#database", "", "Cannot use that folder: "+err.Error())
 			return
 		}
@@ -551,14 +577,14 @@ func (s *Server) adminBackup2(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.Store.SetSetting("backup2_enabled", on)
-	s.Store.SetSetting("backup2_dir", dir)
-	s.Store.SetSetting("backup2_keep", strconv.Itoa(max(1, formInt(r, "backup2_keep"))))
+	_ = s.Store.SetSetting("backup2_enabled", on)
+	_ = s.Store.SetSetting("backup2_dir", dir)
+	_ = s.Store.SetSetting("backup2_keep", strconv.Itoa(max(1, formInt(r, "backup2_keep"))))
 	img := "0"
 	if r.FormValue("backup2_images") == "on" {
 		img = "1"
 	}
-	s.Store.SetSetting("backup2_images", img)
+	_ = s.Store.SetSetting("backup2_images", img)
 	if r.FormValue("now") == "1" && on == "1" {
 		if _, err := s.Store.Backup("manual"); err != nil {
 			redirectMsg(w, r, "/admin#database", "", err.Error())
@@ -608,13 +634,15 @@ func (s *Server) bannerFor(u *core.User, t core.MediaType) string {
 	var list []string
 	for rows.Next() {
 		var v string
-		rows.Scan(&v)
+		if err := rows.Scan(&v); err != nil {
+			continue
+		}
 		list = append(list, v)
 	}
 	if len(list) == 0 {
 		return ""
 	}
-	return list[rand.Intn(len(list))]
+	return list[rand.Intn(len(list))] // #nosec G404 -- picking a random banner image, not security
 }
 
 var _ = meta.Notice
@@ -738,4 +766,71 @@ func encErr(st *core.Store) string {
 		return err.Error()
 	}
 	return ""
+}
+
+// invTemplateDelete removes a saved "add a copy" template.
+func (s *Server) invTemplateDelete(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := u.Settings
+	name := r.FormValue("name")
+	var keep []core.InvTemplate
+	for _, x := range st.InvTemplates {
+		if x.Name != name {
+			keep = append(keep, x)
+		}
+	}
+	st.InvTemplates = keep
+	_ = s.Store.SaveUserSettings(u.ID, st)
+	redirectMsg(w, r, "/settings#invtemplates", "Template removed", "")
+}
+
+// priceLinks are searches on price sites for a title (opened by the user; no scraping).
+func priceLinks(m *core.Media, format string) []struct{ Name, URL string } {
+	q := strings.TrimSpace(m.Title + " " + format)
+	out := []struct{ Name, URL string }{
+		{"Amazon", "https://www.amazon.com/s?k=" + url.QueryEscape(q)},
+		{"eBay", "https://www.ebay.com/sch/i.html?_nkw=" + url.QueryEscape(q)},
+		{"eBay sold", "https://www.ebay.com/sch/i.html?LH_Sold=1&LH_Complete=1&_nkw=" + url.QueryEscape(q)},
+	}
+	switch m.Type {
+	case core.Game:
+		out = append(out, struct{ Name, URL string }{"PriceCharting", "https://www.pricecharting.com/search-products?type=prices&q=" + url.QueryEscape(m.Title)})
+	case core.Book, core.Comic, core.Manga:
+		out = append(out, struct{ Name, URL string }{"BookFinder", "https://www.bookfinder.com/search/?keywords=" + url.QueryEscape(m.Title) + "&mode=basic&st=sr&ac=qr"})
+	case core.Music:
+		out = append(out, struct{ Name, URL string }{"Discogs", "https://www.discogs.com/search/?q=" + url.QueryEscape(m.Title)})
+	case core.Movie, core.TV, core.Anime:
+		out = append(out, struct{ Name, URL string }{"Blu-ray.com", "https://www.blu-ray.com/search/?quicksearch=1&section=bluraymovies&keyword=" + url.QueryEscape(m.Title)})
+	}
+	return out
+}
+
+// entryPreview is the small JSON behind the hover preview of a card or row.
+func (s *Server) entryPreview(w http.ResponseWriter, r *http.Request) {
+	u, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	m := e.Media
+	rs := core.GetRatingSystem(u.Settings.RatingSystem)
+	desc := []rune(strings.TrimSpace(m.Description))
+	if len(desc) > 360 {
+		desc = append(desc[:360], []rune("…")...)
+	}
+	genres := m.Genres
+	if len(genres) > 5 {
+		genres = genres[:5]
+	}
+	out := map[string]any{"title": u.Settings.DisplayTitle(m), "type": m.Type.Info().Singular, "year": m.Year, "format": m.Format,
+		"backdrop": cacheImageURL(m.Backdrop()), "cover": cacheImageURL(e.Cover()), "description": string(desc), "genres": genres,
+		"age": m.AgeRating, "ageClass": core.AgeClass(m.AgeMin, m.AgeRating), "status": u.Settings.StatusLabelFor(e.Status, m.Type, e.CustomStatus),
+		"progress": e.Progress, "total": m.TotalUnits, "unit": m.Type.Info().UnitShort, "pct": e.ProgressPct()}
+	if e.Score != nil {
+		out["score"] = rs.Format(*e.Score)
+	}
+	if m.AvgRating > 0 {
+		out["avg"] = fmt.Sprintf("%.1f", m.AvgRating/10)
+	}
+	w.Header().Set("Cache-Control", "private, max-age=60")
+	writeJSON(w, 200, out)
 }

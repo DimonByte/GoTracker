@@ -14,7 +14,16 @@
     t._h = setTimeout(() => t.classList.remove("show"), 2200);
   }
 
+  // requests only ever go to this site: a path like "/entry/12/quick"
+  const sameSite = (url) => {
+    const u = String(url);
+    if (!u.startsWith("/") || u.startsWith("//") || u.includes("\\")) throw new Error("blocked request to " + u);
+    return u;
+  };
+  const escapeHTML = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
   async function post(url, data) {
+    url = sameSite(url);
     const body = new URLSearchParams(data);
     body.set("csrf", csrf);
     const r = await fetch(url, { method: "POST", body, headers: { "X-CSRF-Token": csrf, Accept: "application/json" }, credentials: "same-origin" });
@@ -111,7 +120,7 @@
   });
 
   // select all / none helpers
-  $$("[data-checkall],[data-checknone]").forEach((b) =>
+  $$("button[data-checkall],button[data-checknone]").forEach((b) =>
     b.addEventListener("click", () => {
       const name = b.dataset.checkall || b.dataset.checknone;
       const on = !!b.dataset.checkall;
@@ -234,9 +243,10 @@
     body.innerHTML = '<div class="spinner big"></div>';
     modal.showModal();
     try {
-      const r = await fetch(`/entry/${id}/quickedit${status ? "?status=" + encodeURIComponent(status) : ""}`, { credentials: "same-origin" });
+      if (!/^\d+$/.test(String(id))) throw new Error("bad entry id");
+      const r = await fetch(`/entry/${encodeURIComponent(id)}/quickedit${status ? "?status=" + encodeURIComponent(status) : ""}`, { credentials: "same-origin" });
       body.innerHTML = await r.text();
-    } catch (e) { body.innerHTML = `<div class="flash err">${e.message}</div>`; return; }
+    } catch (e) { body.innerHTML = `<div class="flash err">${escapeHTML(e.message)}</div>`; return; }
     wireAutoDates(body);
     wireStars(body);
     const form = $("form[data-quickedit]", body);
@@ -548,13 +558,215 @@
   });
 
   // ---------- "select all" boxes and busy buttons ----------
-  $$("[data-checkall]").forEach((all) => all.addEventListener("change", () => {
+  $$("input[data-checkall]").forEach((all) => all.addEventListener("change", () => {
     $$(`input[name="${all.dataset.checkall}"]`, all.closest("form")).forEach((c) => (c.checked = all.checked));
   }));
   $$("form[data-busy]").forEach((f) => f.addEventListener("submit", () => {
     const b = f.querySelector("button");
     if (b) { b.disabled = true; b.textContent = f.dataset.busy; }
   }));
+
+  // ---------- selects with an "Other…" choice ----------
+  $$("select[data-custom-select]").forEach((sel) => {
+    const box = sel.parentElement.querySelector('input[name="' + sel.name + '_custom"]');
+    const upd = () => { if (box) { box.hidden = sel.value !== "__custom"; if (!box.hidden) box.focus(); } };
+    sel.addEventListener("change", upd);
+    upd();
+  });
+
+  // ---------- episode thumbnails that can't be loaded: show the episode number ----------
+  document.addEventListener("error", (e) => {
+    const img = e.target;
+    if (!(img instanceof HTMLImageElement) || !img.classList.contains("ep-img")) return;
+    if (img.dataset.alt) { const alt = img.dataset.alt; delete img.dataset.alt; img.src = alt; return; }
+    const box = img.parentElement;
+    img.remove();
+    if (box && !box.querySelector(".ep-num")) {
+      const n = document.createElement("span");
+      n.className = "ep-num";
+      n.textContent = box.dataset.num || "";
+      box.prepend(n);
+    }
+  }, true);
+
+  // ---------- never submit a review with nothing ticked ----------
+  $$("form[data-need-one]").forEach((f) => f.addEventListener("submit", (e) => {
+    const g = f.dataset.needOne;
+    const any = $$('input[type=checkbox]', f).some((c) => c.checked && (c.dataset.group === g || c.name === g));
+    if (!any) {
+      e.preventDefault();
+      toast("Nothing is selected: tick at least one title first.");
+    }
+  }));
+
+  // ---------- chip editor for comma lists (tags, genres) ----------
+  // add with Enter/comma, remove with ×, drag to reorder, double-click to rename
+  $$("input[data-chips]").forEach((input) => {
+    const box = document.createElement("div");
+    box.className = "chips-editor";
+    const typer = document.createElement("input");
+    typer.className = "chips-input";
+    typer.placeholder = "Add…";
+    typer.setAttribute("aria-label", "Add a tag");
+    input.type = "hidden";
+    input.after(box);
+    let items = input.value.split(",").map((x) => x.trim()).filter(Boolean);
+    let dragFrom = -1;
+    const sync = () => { input.value = items.join(", "); };
+    const render = () => {
+      box.textContent = "";
+      items.forEach((t, i) => {
+        const c = document.createElement("span");
+        c.className = "chip-item";
+        c.draggable = true;
+        const label = document.createElement("span");
+        label.textContent = t;
+        const x = document.createElement("button");
+        x.type = "button";
+        x.className = "chip-x";
+        x.textContent = "×";
+        x.title = "Remove " + t;
+        x.addEventListener("click", () => { items.splice(i, 1); sync(); render(); });
+        c.append(label, x);
+        c.addEventListener("dragstart", (e) => { dragFrom = i; c.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", t); });
+        c.addEventListener("dragend", () => { dragFrom = -1; c.classList.remove("dragging"); });
+        c.addEventListener("dragover", (e) => { if (dragFrom >= 0) { e.preventDefault(); c.classList.add("drop-ok"); } });
+        c.addEventListener("dragleave", () => c.classList.remove("drop-ok"));
+        c.addEventListener("drop", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (dragFrom < 0 || dragFrom === i) return;
+          const [m] = items.splice(dragFrom, 1);
+          items.splice(i, 0, m);
+          sync(); render();
+        });
+        label.addEventListener("dblclick", () => {
+          const v = prompt("Rename", t);
+          if (v && v.trim()) { items[i] = v.trim(); sync(); render(); }
+        });
+        box.append(c);
+      });
+      box.append(typer);
+    };
+    const add = () => {
+      typer.value.split(",").map((x) => x.trim()).filter(Boolean).forEach((v) => {
+        if (!items.some((x) => x.toLowerCase() === v.toLowerCase())) items.push(v);
+      });
+      typer.value = "";
+      sync(); render(); typer.focus();
+    };
+    typer.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === ",") { e.preventDefault(); add(); }
+      else if (e.key === "Backspace" && !typer.value && items.length) { items.pop(); sync(); render(); typer.focus(); }
+    });
+    typer.addEventListener("blur", () => { if (typer.value.trim()) add(); });
+    box.addEventListener("click", (e) => { if (e.target === box) typer.focus(); });
+    render();
+  });
+
+  // ---------- owned copies: fill the form from a template ----------
+  $$("select[data-inv-template]").forEach((sel) => sel.addEventListener("change", () => {
+    if (!sel.value) return;
+    let t = {};
+    try { t = JSON.parse(sel.value); } catch (e) { return; }
+    const f = sel.closest("form");
+    ["format", "edition", "location", "store", "currency"].forEach((k) => { if (t[k] !== undefined && f.elements[k]) f.elements[k].value = t[k] || ""; });
+    if (t.condition && f.elements.condition) f.elements.condition.value = t.condition;
+    toast("Filled in from “" + t.name + "”");
+  }));
+
+  // ---------- stagger the fade-in of the first cards ----------
+  $$(".grid .card, .shelf .card").slice(0, 40).forEach((c, i) => c.style.setProperty("--i", i));
+
+  // ---------- hover preview ----------
+  if (document.body.classList.contains("hover-preview") && matchMedia("(hover: hover)").matches) {
+    const cache = new Map();
+    let timer = null, pop = null, current = null;
+    const hide = () => { clearTimeout(timer); timer = null; current = null; if (pop) pop.hidden = true; };
+    const place = (el) => {
+      const r = el.getBoundingClientRect(), w = 340, gap = 12;
+      let left = r.right + gap;
+      if (left + w > window.innerWidth - 8) left = Math.max(8, r.left - w - gap);
+      let top = Math.min(Math.max(8, r.top), window.innerHeight - pop.offsetHeight - 8);
+      pop.style.left = left + "px";
+      pop.style.top = Math.max(8, top) + "px";
+    };
+    const show = async (el, id) => {
+      let d = cache.get(id);
+      if (!d) {
+        try {
+          const r = await fetch(`/entry/${encodeURIComponent(id)}/preview`, { credentials: "same-origin" });
+          if (!r.ok) return;
+          d = await r.json();
+          cache.set(id, d);
+        } catch (e) { return; }
+      }
+      if (current !== el) return;
+      if (!pop) { pop = document.createElement("div"); pop.className = "hover-pop"; pop.setAttribute("role", "tooltip"); document.body.appendChild(pop); }
+      pop.textContent = "";
+      const bg = d.backdrop || d.cover;
+      if (bg && bg.startsWith("/")) { const im = document.createElement("div"); im.className = "hp-img"; im.style.backgroundImage = `url("${bg.replace(/"/g, "%22")}")`; pop.append(im); }
+      const body = document.createElement("div"); body.className = "hp-body";
+      const h = document.createElement("b"); h.textContent = d.title; body.append(h);
+      const meta = document.createElement("div"); meta.className = "hp-meta";
+      meta.textContent = [d.type, d.format, d.year || ""].filter(Boolean).join(" · ");
+      if (d.age) { const a = document.createElement("span"); a.className = "age-badge inline " + (d.ageClass || ""); a.textContent = d.age; meta.append(" ", a); }
+      body.append(meta);
+      const chips = document.createElement("div"); chips.className = "hp-chips";
+      const chip = (t) => { const c = document.createElement("span"); c.className = "chip inline"; c.textContent = t; chips.append(c); };
+      chip(d.status);
+      if (d.total) chip(`${d.progress}/${d.total} ${d.unit || ""}`.trim());
+      if (d.score) chip("★ " + d.score);
+      if (d.avg) chip("Avg " + d.avg);
+      body.append(chips);
+      if (d.total) { const b = document.createElement("div"); b.className = "ep-bar small"; const i = document.createElement("i"); i.style.width = (d.pct || 0) + "%"; b.append(i); body.append(b); }
+      if (d.description) { const p = document.createElement("p"); p.textContent = d.description; body.append(p); }
+      if (d.genres && d.genres.length) { const g = document.createElement("div"); g.className = "hp-genres"; g.textContent = d.genres.join(" · "); body.append(g); }
+      pop.append(body);
+      pop.hidden = false;
+      place(el);
+    };
+    document.addEventListener("mouseover", (e) => {
+      const el = e.target.closest(".card[data-id], tr[data-id]");
+      if (!el || document.body.classList.contains("selecting") || el === current) return;
+      hide();
+      current = el;
+      timer = setTimeout(() => show(el, el.dataset.id), 900);
+    });
+    document.addEventListener("mouseout", (e) => {
+      const el = e.target.closest(".card[data-id], tr[data-id]");
+      if (el && (!e.relatedTarget || !el.contains(e.relatedTarget))) hide();
+    });
+    ["scroll", "mousedown", "keydown", "dragstart"].forEach((ev) => window.addEventListener(ev, hide, { passive: true, capture: true }));
+  }
+
+  // ---------- Settings / Admin: one tab at a time ----------
+  const secNav = $("nav[data-section-tabs]");
+  if (secNav) {
+    const links = $$("a[href^='#']", secNav);
+    const groups = links.map((a) => a.getAttribute("href").slice(1));
+    const sections = $$("section.panel[id]").filter((s) => !secNav.contains(s));
+    const groupOf = (sec) => sec.dataset.tabGroup || sec.id;
+    const show = (hash, scroll) => {
+      const target = hash ? document.getElementById(hash) : null;
+      const sec = target ? target.closest("section.panel[id]") : null;
+      let g = sec ? groupOf(sec) : groups[0];
+      if (!groups.includes(g)) g = groups[0];
+      sections.forEach((s) => (s.hidden = groupOf(s) !== g));
+      links.forEach((a) => a.classList.toggle("active", a.getAttribute("href") === "#" + g));
+      if (scroll && target && target !== sec) target.scrollIntoView({ block: "start" });
+      else if (scroll) window.scrollTo(0, 0);
+    };
+    secNav.addEventListener("click", (e) => {
+      const a = e.target.closest("a[href^='#']");
+      if (!a) return;
+      e.preventDefault();
+      history.replaceState(null, "", a.getAttribute("href"));
+      show(a.getAttribute("href").slice(1), true);
+    });
+    window.addEventListener("hashchange", () => show(location.hash.slice(1), true));
+    show(location.hash.slice(1), !!location.hash);
+  }
 
   // ---------- favourite characters / people ----------
   document.addEventListener("click", async (e) => {
@@ -608,7 +820,7 @@
       epList.innerHTML = await r.text();
       delete epList.dataset.load;
       if (epList.querySelector(".ep-row")) $$(".ep-grid").forEach((g) => (g.hidden = true));
-    } catch (e) { epList.innerHTML = `<p class="muted">Could not load episodes: ${e.message}</p>`; }
+    } catch (e) { epList.innerHTML = `<p class="muted">Could not load episodes: ${escapeHTML(e.message)}</p>`; }
     epList.classList.remove("loading");
   };
   if (epList?.dataset.load) {
@@ -637,14 +849,18 @@
   $$(".refetch").forEach((b) => b.addEventListener("click", async (e) => {
     e.preventDefault();
     const id = (location.pathname.match(/\/entry\/(\d+)/) || [])[1];
-    const input = b.closest("label")?.querySelector("input, textarea");
+    const input = b.closest("label")?.querySelector("select, input:not([hidden]), textarea");
     if (!id || !input) return;
     b.disabled = true; b.classList.add("spin");
     try {
       const r = await fetch(`/entry/${id}/field?field=${encodeURIComponent(b.dataset.field)}`, { credentials: "same-origin" });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || r.statusText);
-      input.value = j.value ?? "";
+      if (input.tagName === "SELECT" && j.value && ![...input.options].some((o) => o.value === j.value)) {
+        input.value = "__custom";
+        const box = input.parentElement.querySelector('input[name="' + input.name + '_custom"]');
+        if (box) { box.hidden = false; box.value = j.value; }
+      } else input.value = j.value ?? "";
       input.classList.add("date-flash");
       toast(`Restored from ${j.source || "the linked source"} — press Save to keep it`);
     } catch (err) { toast("Could not fetch: " + err.message); }
@@ -730,7 +946,7 @@
       Array.from(v.textTracks).forEach((t) => { if (t.cues) Array.from(t.cues).forEach((c) => { c.startTime = Math.max(0, c.startTime + d); c.endTime = Math.max(0, c.endTime + d); }); });
       applied = want;
     });
-    $("#vVersion")?.addEventListener("change", (e) => { try { localStorage.setItem(key, String(v.currentTime)); } catch (err) {} location.href = e.target.value; });
+    $("#vVersion")?.addEventListener("change", (e) => { try { localStorage.setItem(key, String(v.currentTime)); } catch (err) {} const to = String(e.target.value); if (/^\/play\/\d+\?f=\d+$/.test(to)) location.href = to; });
     $("#vPip").addEventListener("click", () => { if (document.pictureInPictureElement) document.exitPictureInPicture(); else v.requestPictureInPicture?.(); });
     const theater = () => document.body.classList.toggle("theater");
     $("#vTheater").addEventListener("click", theater);

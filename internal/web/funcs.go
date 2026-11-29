@@ -117,12 +117,14 @@ func iconHTML(name string, class ...string) template.HTML {
 	if len(class) > 0 {
 		c += " " + strings.Join(class, " ")
 	}
+	// #nosec G203 -- static SVG paths from the icons map; class names come from templates
 	return template.HTML(`<svg class="` + c + `" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">` + p + `</svg>`)
 }
 
 var funcs = template.FuncMap{
 	"icon":        iconHTML,
 	"img":         cacheImageURL,
+	"imgStrict":   cacheImageURLStrict,
 	"typeInfo":    func(t core.MediaType) core.TypeInfo { return t.Info() },
 	"statusLabel": func(s core.Status, t core.MediaType) string { return s.Label(t) },
 	"statuses":    func() []core.Status { return core.Statuses },
@@ -226,11 +228,11 @@ var funcs = template.FuncMap{
 				b.WriteString("<p>" + template.HTMLEscapeString(p) + "</p>")
 			}
 		}
-		return template.HTML(b.String())
+		return template.HTML(b.String()) // #nosec G203 -- every paragraph is escaped with HTMLEscapeString above
 	},
 	"json": func(v any) template.JS {
 		b, _ := json.Marshal(v)
-		return template.JS(b)
+		return template.JS(b) // #nosec G203 -- encoding/json escapes <, > and & for safe embedding
 	},
 	"dict": func(kv ...any) map[string]any {
 		m := map[string]any{}
@@ -325,8 +327,9 @@ var funcs = template.FuncMap{
 		return strings.TrimPrefix(u.Host, "www.")
 	},
 	"safeURL": func(s string) template.URL {
-		if strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://") || strings.HasPrefix(s, "/") {
-			return template.URL(s)
+		// http(s) links and paths on this site only ("//host" would be another site)
+		if strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://") || strings.HasPrefix(s, "/") && !strings.HasPrefix(s, "//") && !strings.HasPrefix(s, "/\\") {
+			return template.URL(s) // #nosec G203 -- scheme checked above
 		}
 		return ""
 	},
@@ -425,13 +428,13 @@ var funcs = template.FuncMap{
 			return ""
 		}
 		// 0 = red, 50 = amber, 100 = green
-		return template.CSS(fmt.Sprintf("hsl(%d, 70%%, 50%%)", int(*v*1.2)))
+		return template.CSS(fmt.Sprintf("hsl(%d, 70%%, 50%%)", int(*v*1.2))) // #nosec G203 -- built from a number
 	},
 	"scoreColorF": func(v float64) template.CSS {
 		if v <= 0 {
 			return ""
 		}
-		return template.CSS(fmt.Sprintf("hsl(%d, 70%%, 50%%)", int(v*1.2)))
+		return template.CSS(fmt.Sprintf("hsl(%d, 70%%, 50%%)", int(v*1.2))) // #nosec G203 -- built from a number
 	},
 	"money": func(v *float64, cur string) string {
 		if v == nil {
@@ -503,7 +506,17 @@ var funcs = template.FuncMap{
 	"themes":    func() any { return Themes },
 	"encrypted": core.IsEncrypted,
 	"favKey":    core.FavKey,
-	"subLabel":  subLabel,
+	"t":         func(p *Page, key string) string { return T(pageLang(p), key) },
+	"languages": Languages,
+	"subScore": func(rs core.RatingSystem, m map[string]float64, k string) string {
+		if v, ok := m[k]; ok && v > 0 {
+			return rs.FormatShort(v)
+		}
+		return ""
+	},
+	"ageClass":   core.AgeClass,
+	"ageOptions": func() any { return core.AgeOptions },
+	"subLabel":   subLabel,
 	"splitLines": func(s string) []string {
 		var out []string
 		for _, l := range strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n\n") {
@@ -555,7 +568,7 @@ var reColor = regexp.MustCompile(`^(#[0-9a-fA-F]{3,8}|(rgb|hsl)a?\([0-9., %]+\))
 func safeColor(c string) template.CSS {
 	c = strings.TrimSpace(c)
 	if reColor.MatchString(c) {
-		return template.CSS(c)
+		return template.CSS(c) // #nosec G203 -- validated against reColor above
 	}
 	return ""
 }

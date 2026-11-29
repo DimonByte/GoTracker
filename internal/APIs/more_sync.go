@@ -96,7 +96,7 @@ func KitsuPull(ctx context.Context, username string, job *core.Job) ([]imports.I
 		mappingsOf := map[string][]string{}
 		for _, inc := range page.Included {
 			var mi mediaInfo
-			json.Unmarshal(inc.Attributes, &mi)
+			_ = json.Unmarshal(inc.Attributes, &mi)
 			if inc.Type == "mappings" {
 				if strings.HasPrefix(mi.ExternalSite, "myanimelist/") {
 					malByMapping[inc.ID] = mi.ExternalID

@@ -65,7 +65,7 @@ No C compiler is needed, because the SQLite engine is pure Go.
 | `-no-tray` | Windows: no tray icon, keep the console window visible |
 | `-version` | print the version |
 
-Environment variables: `GOTRACKER_ADDR`, `GOTRACKER_DATA`, `GOTRACKER_NO_BROWSER`, `GOTRACKER_NO_TRAY`, `GOTRACKER_SHOW_CONSOLE` (tray icon but keep the console), `GOTRACKER_DB_PASSPHRASE` (unlock an encrypted database without the unlock page, e.g. when running as a service; it is removed from the environment as soon as it's read).
+Environment variables: `GOTRACKER_ADDR`, `GOTRACKER_DATA`, `GOTRACKER_NO_BROWSER`, `GOTRACKER_NO_TRAY`, `GOTRACKER_SHOW_CONSOLE` (tray icon but keep the console), `GOTRACKER_ALLOW_PRIVATE_FETCH=1` (let GoTracker fetch from private/LAN addresses, e.g. when your only way out is a proxy on your network — off by default as SSRF protection), `GOTRACKER_DB_PASSPHRASE` (unlock an encrypted database without the unlock page, e.g. when running as a service; it is removed from the environment as soon as it's read).
 </details>
 
 ## Screenshots
@@ -82,21 +82,26 @@ Environment variables: `GOTRACKER_ADDR`, `GOTRACKER_DATA`, `GOTRACKER_NO_BROWSER
 | **Themes**: 8 themes plus follow-system, accent colour, text size, corners | **Search** goes to the right sites for the tab you're on, and results stream in as each site answers |
 | ![Episodes](docs/screenshots/episodes.jpg) | ![Classic list](docs/screenshots/mal-list.jpg) |
 | **Episodes**: thumbnails, synopses, per-episode ratings and a ▶ play button when the file is on your computer | **Classic list view** in the MyAnimeList style, grouped by status, with your mean score |
-| ![Import](docs/screenshots/import.jpg) | |
-| **Import**: pick where your data comes from; files, accounts, Calibre and Playnite | |
+| ![Import](docs/screenshots/import.jpg) | ![Hover preview](docs/screenshots/hover-preview.jpg) |
+| **Import**: pick where your data comes from; files, accounts, Calibre and Playnite | **Hover preview**: rest the mouse on a cover for the background, description, ratings and progress |
+| ![2000's theme](docs/screenshots/theme-2000s.jpg) | ![Classic theme](docs/screenshots/theme-classic.jpg) |
+| **2000's** theme: glossy blue, bevelled buttons, Tahoma | **Classic** theme: the clean blue-and-white tracker look |
 
 ## Features
 
 ### Tracking
 - **Statuses**: Planning, Watching/Reading/Playing/Listening, Completed, Paused, Dropped, Rewatching. **Rename and recolour them** (Dropped in red, say) and **add your own**, such as *Might Continue*, in Settings → Statuses. Custom statuses get their own library tab.
 - **Priority** (Low / Medium / High) on any entry, shown on the cover and sortable.
-- **Seasons**: GoTracker splits a show into seasons (from TVmaze, TMDB, TheTVDB or Cinemeta) and works out *S2 · E1* from your total progress. Edit the split by hand if a source gets it wrong.
+- **Seasons**: GoTracker splits a show into seasons (from TVmaze, TMDB or TheTVDB) and works out *S2 · E1* from your total progress. Edit the split by hand if a source gets it wrong.
 - **Per-episode ratings** (turn on in Settings) with a bar chart of every episode's score.
-- **Episode list** on every show and anime: thumbnail, title, air date, synopsis, your rating and a ▶ play button when the episode is on your computer. Mark everything watched up to an episode with one click. (From TVmaze, TMDB, TheTVDB, Cinemeta or Kitsu, with AniList thumbnails.)
+- **Episode list** on every show and anime: thumbnail, title, air date, synopsis, your rating and a ▶ play button when the episode is on your computer. Mark everything watched up to an episode with one click. (From TVmaze, TMDB, TheTVDB or Kitsu; anime also get AniList and TVmaze thumbnails, and a second image is kept in case the first can't be loaded.)
+- **Advanced scoring** (like AniList): score categories such as Story, Characters, Visuals, Audio and Enjoyment (your own list), and optionally let the overall score be their average.
+- A **Play now / Read now / Open now** button next to Refresh whenever the entry has local files — it opens the next episode after your progress.
 - **Reviews**: besides general notes, write *why* you gave the score. It's shown on the entry's overview.
 - **Your rating guide**: describe what each score means to you (*“10 — Masterpiece: unforgettable…”*). The description appears right under the score while you rate, so your scores stay consistent.
 - **Favourite characters & people**: star any character, voice actor, actor or crew member in an entry's cast; they collect on the Favorites page.
 - **Your timeline** on each entry's Statistics tab: activity squares and milestones such as *“Finished episode 1 · 12 Nov”* and *“Completed — all 12 episodes · 23 Dec”*.
+- **Quick inventory entry**: places, stores and editions you've used before are suggested as you type (plus common ones like *Bedroom* or *Storage room*), the last values are remembered, *Bought on* starts at today, and you can save presets such as *Game · Bedroom* or *Blu-ray · Living room*. A copy's page links to price searches on Amazon, eBay (incl. sold listings), PriceCharting, BookFinder, Discogs or Blu-ray.com — opened by you, nothing is scraped.
 - **Inventory** for what you own: format, edition, where it's kept, price, purchase date, store, condition, quantity and notes, plus **photos** (the Blu-ray box, the signed copy…). The Owned page totals what you've spent.
 - **Your own images**: upload a cover or background for any entry. Click any cover, background or photo to view it full screen.
 - **Dates fill themselves in**: switching to *Watching* sets the start date and *Completed* sets the finish date, both right away in the form.
@@ -112,13 +117,19 @@ Environment variables: `GOTRACKER_ADDR`, `GOTRACKER_DATA`, `GOTRACKER_NO_BROWSER
 - The top search bar can search **My libraries (offline)**: every type at once, without going online.
 - **Pick one for me** opens a random entry from the current tab (Planning by default).
 - The view you choose (covers, list, classic) **sticks** when you switch status tabs, per library.
+- **Show all providers** in search and Find metadata: also search sources made for other types — e.g. look up a mod on VNDB from the Game Mods tab; the result is added where you searched.
+- Edit **tags and genres as chips**: add, remove, rename and drag to reorder.
+- The sidebar shows how many entries are in Owned, Local files, Favorites, Lists and Upcoming.
 - **Views**: covers, compact list, or the **classic MyAnimeList list** (#, image, title, score, type, progress, tags, priority), grouped by status in its colours.
 - Titles in **Romaji (Western order), Romaji or Native** script, and cast and staff names the same way.
 - Statistics: click a day on the heatmap to see exactly what you did that day, and browse the heatmap **year by year**.
 
 ### Make it yours
-- **Customisable home**: choose, reorder and size the sections, or limit one to a single type.
-- **Icon sets**: Mono, Colourful, Retro and *Corporate 2005*, on top of 8 themes and an accent colour.
+- **Customisable home**: choose, reorder and size the sections, or limit one to a single type. The default is: library by type, statistics summary, activity heatmap, continue, upcoming episodes, recently added, up next, favourites, owned but not started, activity feed.
+- **Themes**: Midnight, OLED, Slate, Frost, Forest, Rosé, Light, Sepia, follow-system, plus two that restyle the whole interface — **2000's** and **Classic**. **Icon sets**: Mono, Colourful, Retro and *Corporate 2005*.
+- **Hover previews**: rest the mouse on a cover or row to see the background, description, ratings and progress (can be turned off).
+- **Accessibility & motion**: high contrast, turn off all animations, or only card hover / progress bar / page fade-in animations. Your system's *reduce motion* setting is respected. Uses the full width of large (1440p, 4K) screens.
+- **Translatable**: the interface reads its text from language files — see [Translating GoTracker](#translating-gotracker).
 - A faint **random banner** from your library behind the library header, with opacity and blur sliders. 18+ titles are left out unless you turned blur-18+ off.
 - A **profile** (avatar, display name, bio) in the user menu at the top right.
 - **Status icons** everywhere (Planning, Watching, Completed, Paused, Dropped, Rewatching) and a **collapsible sidebar** (icons only).
@@ -126,17 +137,17 @@ Environment variables: `GOTRACKER_ADDR`, `GOTRACKER_DATA`, `GOTRACKER_NO_BROWSER
 ### Metadata, with a link to every source
 - Covers, backgrounds, descriptions, cast with voice actors, staff, studios, genres, runtimes, episode counts and trailers. **Each field links to the site it came from.**
 - **Ratings from several sites side by side**: AniList, MyAnimeList, Kitsu, Shikimori, IMDb, TVmaze, TMDB, Steam, Metacritic, Open Library, Google Books, VNDB, MangaUpdates, BoardGameGeek…
-- **Age ratings** (All, PG, 13+, M, 17+, 18+…) shown on every cover; you can sort by them.
+- **Age ratings** (All, PG, 13+, M, 17+, 18+…) as colour-coded badges on every cover and a chip on the entry page; sort and filter by them (unknown ratings sort last). Edit them from a list (or type your own), and let the Metadata manager or a scan fill in missing ones.
 - **Works offline**: covers and backgrounds are stored locally, and every other image (cast, characters, search results) is cached the first time you see it.
 - **Metadata manager**: lists every entry with a problem (no background, no description, no rating, not linked to its usual source such as TMDB) so you can fix them one by one, or scan and approve fixes in bulk.
 - **Per-field sources**: from an entry's *Sources* panel, replace everything from another site or only one field (just the description from AniList, say). In Edit metadata, **↻** next to a field restores it from the linked source if you deleted it by accident.
 - **Duplicate finder** with merge, and **manual entries** (with image upload) for anything no database has.
 
-### Search sources — no API keys needed
+### Search sources — most need no API key
 | Tab | Sources |
 |---|---|
-| Anime / Manga | AniList, MyAnimeList (Jikan), Kitsu, MangaDex, MangaUpdates |
-| TV / Movies | TVmaze, Cinemeta (IMDb data), *TMDB and TheTVDB with an optional free key* |
+| Anime / Manga | AniList, Kitsu, MangaDex, MangaUpdates, *MyAnimeList (free client ID)* |
+| TV / Movies | TVmaze, *TMDB and TheTVDB with a free key* — **movies need TMDB** |
 | Books / Audiobooks / Comics | Open Library, Google Books, Audible, *Hardcover, Comic Vine and Metron (optional key)* |
 | Games / VNs / Mods | Steam, VNDB, Modrinth, *IGDB (optional free Twitch key)*, *Giant Bomb (optional key)* |
 | Board games | BoardGameGeek (*BGG now requires an application token*) |
@@ -181,10 +192,14 @@ Link a file or folder to an entry (for example *D:\Anime\Darling in the FranXX*)
 - **Encrypt the whole database** (Admin → Database): covers everything in the right-hand column too, for every user — which titles you have, statuses, scores, dates, history, activity, episode ratings, favourites, profiles and settings. The database is stored as `gotracker.db.enc` (AES-256-GCM, scrypt key) and GoTracker unlocks it into memory when it starts, so search and statistics keep working. You enter the passphrase on an unlock page in the browser, or set `GOTRACKER_DB_PASSPHRASE`. Backups are encrypted as well; changes are saved within about 2 seconds. Images are not encrypted. ⚠️ A lost passphrase can't be recovered.
 - **Two-factor login**: a 6-digit code from an authenticator app (Aegis, 2FAS, Google/Microsoft Authenticator, 1Password, Bitwarden…), plus 8 one-time recovery codes. Settings → Account.
 - Pages are served compressed, with strict security headers (CSP, no framing, no referrer, permissions policy).
+- **Offline mode**: the Online/Offline switch in the top bar (admins) stops every request to the internet — metadata, sync, update checks and image downloads. Pages show only what's stored.
+- **No requests to your network**: GoTracker refuses to fetch from private or local addresses (a cover URL typed into Edit metadata can't be used to probe your LAN), only redirects within itself, and checks every imported cover file really is an image.
+- Checked on every push by CodeQL, govulncheck and gosec (0 findings; deliberate exceptions are annotated in the code with the reason).
 - Automated security checks on every push: CodeQL, govulncheck, gosec and Dependabot. See [SECURITY.md](SECURITY.md).
 
 ### Database & maintenance (Admin)
 - **Database updates**: when a new GoTracker version changes the database, it upgrades it automatically on start, **after taking a backup**. Admin → Database shows the schema version and whether an update is waiting, with an *Apply database update now* button.
+- **Images**: optional compression of downloaded covers, backgrounds and cached images (scaled to a sensible size, saved at the JPEG quality you choose, only kept when smaller), a one-click *Compress existing images*, and a switch to turn the offline image cache off.
 - **Second backup location** (an external drive, or a synced cloud folder such as OneDrive, Dropbox or Google Drive), with its own retention and an optional copy of the images.
 - Backup, download, restore, integrity check, and **Update & repair** (migrate, remove orphans, reindex, vacuum).
 - **Move the data folder**: GoTracker copies everything, verifies the copy, switches over and restarts itself.
@@ -223,20 +238,30 @@ Older flat image folders are reorganised automatically the first time 1.2 starts
 
 ## Metadata sources and their terms
 
-GoTracker only contacts a site when you search, add, sync or refresh. It sends an honest User-Agent, stays under each site's published rate limit, and never sends personal details. Sources whose terms forbid this kind of use are not included (the direct IMDb lookup was removed in 1.2; IMDb ids are still read through Cinemeta, TMDB and TVmaze). Grey-area sources stay only where well-known trackers such as Ryot, Yamtrack, MediaTracker or Playnite use the same API, and they show a notice in Admin → Providers. Where each source stands:
+GoTracker only contacts a site when you search, add, sync or refresh. It sends an honest User-Agent, stays under each site's published rate limit, and never sends personal details. Every source is either an **official API** or one that well-known trackers — Ryot, Yamtrack, MediaTracker, Playnite — use the same way; the unofficial ones show a notice in Admin → Providers. Removed in 1.2: the direct IMDb lookup (IMDb's terms forbid it), Cinemeta (no tracker uses it) and Jikan (a MyAnimeList scraper, replaced by MAL's official API). IMDb ids are still understood — they're looked up through TMDB and TVmaze. Where each source stands:
 
 | Source | Status |
 |---|---|
 | AniList, Kitsu, Shikimori, MangaDex, MangaUpdates, VNDB, TVmaze, Open Library, MusicBrainz, Cover Art Archive, Modrinth, Google Books | ✅ Public APIs meant for apps like this, used within their limits |
 | TMDB, TheTVDB, IGDB, Hardcover, Comic Vine, BoardGameGeek, Giant Bomb, Listen Notes, Metron, Spotify | ✅ Official APIs with your own free key. Every field links back to the site it came from |
 | Audible | ⚠️ Public but undocumented catalogue API — the same one Ryot, MediaTracker and Audiobookshelf use. Read-only, slow requests |
-| MyAnimeList | ✅ Sync uses the **official MAL API** (an admin adds a free client ID). Search goes through Jikan, a third-party API that scrapes MAL; that's Jikan's arrangement with MAL, not GoTracker's |
+| MyAnimeList | ✅ Search, details, ratings and sync all use the **official MAL API** with a free client ID (myanimelist.net/apiconfig), as Yamtrack and Ryot do |
 | Steam | ✅ Library sync uses the **official Steam Web API** with your key. ⚠️ Search uses the store's public JSON endpoints, which Valve doesn't document but tolerates (Playnite and Lutris use them too) |
 | Apple Music / Podcasts | ⚠️ iTunes Search API: public and meant for this, but limited to about 20 calls a minute, which GoTracker respects |
-| Cinemeta | ⚠️ A free community service built on IMDb data, not IMDb's own API. It stays on, with a notice in Admin → Providers |
-| IMDb (direct) | ❌ **Removed.** IMDb's conditions of use don't allow automated access and no well-known tracker uses it. IMDb **CSV import** still works (it's your own export) |
+| Cinemeta, Jikan | ❌ **Removed** — no well-known tracker relies on them (Cinemeta is Stremio's IMDb-derived service; Jikan scrapes MyAnimeList) |
+| IMDb (direct) | ❌ **Not supported.** IMDb's conditions of use don't allow automated access and no well-known tracker uses it. IMDb **CSV import** still works (it's your own export) |
 | PlayStation | ⚠️ Uses Sony's unofficial app API with your own NPSSO token — the same approach as Playnite's PlayStation plugin. There is no official alternative; use at your own risk |
 | Xbox | ⚠️ Uses the third-party OpenXBL service with your own key |
+
+## Translating GoTracker
+
+All interface text that has been moved into the catalog lives in [`internal/web/locales/en.json`](internal/web/locales/en.json) — a flat list of `"key": "text"`. To add a language:
+
+1. Copy `en.json` to `<code>.json` (for example `de.json`) and translate the values. Set `"_name"` to the language's own name (`"Deutsch"`).
+2. Either put the file in **`<data folder>/locales/`** and restart GoTracker (no rebuild needed), or add it to `internal/web/locales/` and build — then it's included for everyone.
+3. Pick it under **Settings → Preferences → Interface language**.
+
+Keys you don't translate fall back to English. In templates, text is written as `{{t . "nav.home"}}`; moving more strings into the catalog is a welcome contribution.
 
 ## Recovering an encrypted database without GoTracker
 
@@ -298,7 +323,9 @@ internal/meta/                  metadata providers
   metadata_manager.go           provider registry, search, fetch by id, images, terms-of-use notices
   keyed_providers.go            IGDB, TheTVDB, Hardcover (optional keys)
   more_providers.go             Audible, Giant Bomb, Listen Notes, Metron, Spotify
-  episodes.go                   episode lists (TVmaze, TMDB, TheTVDB, Cinemeta, Kitsu, AniList, Jikan)
+  episodes.go                   episode lists (TVmaze, TMDB, TheTVDB, Kitsu, AniList)
+  mal_official.go               MyAnimeList official API v2
+  netguard.go imgcompress.go    SSRF-safe HTTP client + offline mode, image compression
   ratings.go                    multi-site ratings & age ratings, MangaUpdates
   anime.go video.go books.go games.go audio.go
 internal/APIs/                  online sync (API sync controllers)
@@ -318,6 +345,7 @@ tray_windows.go                 Windows system tray icon (console hide/show, sto
 .github/workflows/security.yml  CodeQL, govulncheck, gosec, tests, dependency review
 internal/web/                   HTTP server, templates, static assets (embedded)
   unlock.go twofactor.go        encrypted-database unlock page, two-factor login
+  netsettings.go i18n.go        offline mode / image settings, translations (locales/*.json)
   local_scan.go subtitles.go    media-folder scan, subtitle discovery
 ```
 

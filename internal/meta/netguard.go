@@ -1,0 +1,119 @@
+package meta
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"sync/atomic"
+	"time"
+)
+
+// Outgoing-request safety.
+//
+// GoTracker fetches URLs that partly come from users (a cover URL typed into
+// Edit metadata, image URLs from search results, the image cache proxy). To stop
+// those being used to reach the computer itself or the local network (server-side
+// request forgery), every connection is checked after DNS resolution: loopback,
+// private, link-local, multicast and unspecified addresses are refused, and the
+// connection is made to the exact address that was checked (no DNS rebinding).
+// Set GOTRACKER_ALLOW_PRIVATE_FETCH=1 to allow private addresses (e.g. when the
+// only way out is through a proxy on your LAN).
+
+// ErrOffline is returned while offline mode is on.
+var ErrOffline = errors.New("GoTracker is in offline mode — nothing is fetched from the internet")
+
+var offline atomic.Bool
+
+// SetOffline turns offline mode on or off (no request leaves the machine while on).
+func SetOffline(on bool) {
+	offline.Store(on)
+	if on && HTTP != nil {
+		HTTP.CloseIdleConnections() // pooled keep-alive connections must not be reused either
+	}
+}
+
+// offlineRT refuses every request while offline mode is on — checked per
+// request, so reused keep-alive connections are covered too.
+type offlineRT struct{ base http.RoundTripper }
+
+func (o offlineRT) RoundTrip(r *http.Request) (*http.Response, error) {
+	if offline.Load() {
+		return nil, ErrOffline
+	}
+	return o.base.RoundTrip(r)
+}
+
+// Offline reports whether offline mode is on.
+func Offline() bool { return offline.Load() }
+
+var allowPrivate = os.Getenv("GOTRACKER_ALLOW_PRIVATE_FETCH") == "1"
+
+// publicIP is true for addresses on the public internet.
+func publicIP(ip net.IP) bool {
+	return !(ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
+		ip.IsInterfaceLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified())
+}
+
+func guardedDial(ctx context.Context, network, addr string) (net.Conn, error) {
+	if offline.Load() {
+		return nil, ErrOffline
+	}
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	d := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
+	var lastErr error = fmt.Errorf("no usable address for %s", host)
+	for _, ip := range ips {
+		if !allowPrivate && !publicIP(ip.IP) {
+			lastErr = fmt.Errorf("refusing to connect to %s (%s): private or local address", host, ip.IP)
+			continue
+		}
+		c, err := d.DialContext(ctx, network, net.JoinHostPort(ip.IP.String(), port))
+		if err == nil {
+			return c, nil
+		}
+		lastErr = err
+	}
+	return nil, lastErr
+}
+
+func newClient() *http.Client {
+	tr := &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           guardedDial,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          50,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   15 * time.Second,
+		ExpectContinueTimeout: time.Second,
+	}
+	return &http.Client{Timeout: 5 * time.Minute, Transport: offlineRT{tr},
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 5 {
+				return errors.New("too many redirects")
+			}
+			return CheckURL(req.URL.String())
+		}}
+}
+
+// CheckURL accepts only http(s) URLs with a host name (the address itself is
+// checked when connecting).
+func CheckURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil {
+		return errors.New("only plain http(s) links can be fetched")
+	}
+	if ip := net.ParseIP(u.Hostname()); ip != nil && !allowPrivate && !publicIP(ip) {
+		return errors.New("refusing to fetch from a private or local address")
+	}
+	return nil
+}

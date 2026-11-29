@@ -86,7 +86,7 @@ func (g *gzipResponse) Write(b []byte) (int, error) {
 // Flush keeps streaming pages (job logs, the restart page) working.
 func (g *gzipResponse) Flush() {
 	if g.gz != nil {
-		g.gz.Flush()
+		_ = g.gz.Flush()
 	}
 	if f, ok := g.ResponseWriter.(http.Flusher); ok {
 		f.Flush()
@@ -95,7 +95,7 @@ func (g *gzipResponse) Flush() {
 
 func (g *gzipResponse) Close() {
 	if g.gz != nil {
-		g.gz.Close()
+		_ = g.gz.Close()
 		gzPool.Put(g.gz)
 		g.gz = nil
 	}

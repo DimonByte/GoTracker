@@ -75,7 +75,7 @@ func (s *Store) Inventory(userID, entryID int64) []*InventoryItem {
 			out = append(out, it)
 		}
 	}
-	rows.Close()
+	_ = rows.Close()
 	for _, it := range out {
 		it.Photos = s.Attachments(userID, entryID, it.ID)
 	}
@@ -122,7 +122,7 @@ func InventoryTotals(items []*InventoryItem) map[string]float64 {
 // SaveInventory creates/updates a copy (location, store and notes are vault-encrypted when enabled).
 func (s *Store) SaveInventory(it *InventoryItem) error {
 	var n int
-	s.DB.QueryRow(`SELECT count(*) FROM entries WHERE id=? AND user_id=?`, it.EntryID, it.UserID).Scan(&n)
+	_ = s.DB.QueryRow(`SELECT count(*) FROM entries WHERE id=? AND user_id=?`, it.EntryID, it.UserID).Scan(&n)
 	if n == 0 {
 		return ErrNotFound
 	}
@@ -143,7 +143,7 @@ func (s *Store) SaveInventory(it *InventoryItem) error {
 		}
 		it.ID, _ = res.LastInsertId()
 		// owning a copy marks the entry owned
-		s.DB.Exec(`UPDATE entries SET owned=1, owned_format=CASE WHEN owned_format='' THEN ? ELSE owned_format END WHERE id=?`, it.Format, it.EntryID)
+		_, _ = s.DB.Exec(`UPDATE entries SET owned=1, owned_format=CASE WHEN owned_format='' THEN ? ELSE owned_format END WHERE id=?`, it.Format, it.EntryID)
 		return nil
 	}
 	_, err := s.DB.Exec(`UPDATE inventory SET format=?,edition=?,location=?,price=?,currency=?,purchased_at=?,store=?,condition=?,quantity=?,notes=?,updated_at=? WHERE id=? AND user_id=?`,
@@ -153,7 +153,7 @@ func (s *Store) SaveInventory(it *InventoryItem) error {
 
 // DeleteInventory removes a copy (and its photos' rows; files are cleaned by image maintenance).
 func (s *Store) DeleteInventory(userID, id int64) {
-	s.DB.Exec(`DELETE FROM inventory WHERE id=? AND user_id=?`, id, userID)
+	_, _ = s.DB.Exec(`DELETE FROM inventory WHERE id=? AND user_id=?`, id, userID)
 }
 
 // ---------- attachments ----------
@@ -177,7 +177,9 @@ func (s *Store) Attachments(userID, entryID, inventoryID int64) []Attachment {
 	var out []Attachment
 	for rows.Next() {
 		var a Attachment
-		rows.Scan(&a.ID, &a.UserID, &a.EntryID, &a.InventoryID, &a.File, &a.Caption, &a.Kind, &a.CreatedAt)
+		if err := rows.Scan(&a.ID, &a.UserID, &a.EntryID, &a.InventoryID, &a.File, &a.Caption, &a.Kind, &a.CreatedAt); err != nil {
+			continue
+		}
 		out = append(out, a)
 	}
 	return out
@@ -201,8 +203,8 @@ func (s *Store) AddAttachment(a *Attachment) error {
 // DeleteAttachment removes one of the user's attachments and returns its file name.
 func (s *Store) DeleteAttachment(userID, id int64) string {
 	var f string
-	s.DB.QueryRow(`SELECT file FROM attachments WHERE id=? AND user_id=?`, id, userID).Scan(&f)
-	s.DB.Exec(`DELETE FROM attachments WHERE id=? AND user_id=?`, id, userID)
+	_ = s.DB.QueryRow(`SELECT file FROM attachments WHERE id=? AND user_id=?`, id, userID).Scan(&f)
+	_, _ = s.DB.Exec(`DELETE FROM attachments WHERE id=? AND user_id=?`, id, userID)
 	return f
 }
 
@@ -227,7 +229,9 @@ func (s *Store) EpisodeRatings(userID, entryID int64) map[int]EpisodeRating {
 	for rows.Next() {
 		var r EpisodeRating
 		var sc sql.NullFloat64
-		rows.Scan(&r.Episode, &sc, &r.Note, &r.RatedAt)
+		if err := rows.Scan(&r.Episode, &sc, &r.Note, &r.RatedAt); err != nil {
+			continue
+		}
 		if sc.Valid {
 			v := sc.Float64
 			r.Score = &v
@@ -240,7 +244,7 @@ func (s *Store) EpisodeRatings(userID, entryID int64) map[int]EpisodeRating {
 // SetEpisodeRating stores (or clears, when score is nil and note empty) one episode's rating.
 func (s *Store) SetEpisodeRating(userID, entryID int64, ep int, score *float64, note string) error {
 	var n int
-	s.DB.QueryRow(`SELECT count(*) FROM entries WHERE id=? AND user_id=?`, entryID, userID).Scan(&n)
+	_ = s.DB.QueryRow(`SELECT count(*) FROM entries WHERE id=? AND user_id=?`, entryID, userID).Scan(&n)
 	if n == 0 || ep <= 0 {
 		return ErrNotFound
 	}
@@ -262,9 +266,9 @@ func (s *Store) SetEpisodeRating(userID, entryID int64, ep int, score *float64, 
 // GetProfile loads a user's profile.
 func (s *Store) GetProfile(userID int64) Profile {
 	var raw string
-	s.DB.QueryRow(`SELECT profile FROM users WHERE id=?`, userID).Scan(&raw)
+	_ = s.DB.QueryRow(`SELECT profile FROM users WHERE id=?`, userID).Scan(&raw)
 	var p Profile
-	json.Unmarshal([]byte(raw), &p)
+	_ = json.Unmarshal([]byte(raw), &p)
 	return p
 }
 
@@ -347,7 +351,7 @@ func (s *Store) BulkApply(userID int64, ids []int64, ch BulkChange) (int, error)
 			return n, err
 		}
 		if ch.AddToList > 0 {
-			s.SetListMembership(userID, ch.AddToList, e.ID, true)
+			_ = s.SetListMembership(userID, ch.AddToList, e.ID, true)
 		}
 		n++
 	}
@@ -361,7 +365,7 @@ func (s *Store) MoveEntryType(userID int64, e *Entry, to MediaType) error {
 		return errors.New("unknown type")
 	}
 	var others int
-	s.DB.QueryRow(`SELECT count(*) FROM entries WHERE media_id=? AND user_id<>?`, e.MediaID, userID).Scan(&others)
+	_ = s.DB.QueryRow(`SELECT count(*) FROM entries WHERE media_id=? AND user_id<>?`, e.MediaID, userID).Scan(&others)
 	from := e.Media.Type
 	if others == 0 {
 		if _, err := s.DB.Exec(`UPDATE media SET type=?, updated_at=? WHERE id=?`, to, Now(), e.MediaID); err != nil {
@@ -377,7 +381,7 @@ func (s *Store) MoveEntryType(userID int64, e *Entry, to MediaType) error {
 		if _, err := s.DB.Exec(`UPDATE entries SET media_id=? WHERE id=? AND user_id=?`, cp.ID, e.ID, userID); err != nil {
 			return err
 		}
-		s.DB.Exec(`UPDATE activity SET media_id=? WHERE entry_id=?`, cp.ID, e.ID)
+		_, _ = s.DB.Exec(`UPDATE activity SET media_id=? WHERE entry_id=?`, cp.ID, e.ID)
 		e.MediaID, e.Media = cp.ID, &cp
 	}
 	s.LogHistory(HistoryEvent{UserID: userID, Action: "update", Field: "type", EntryID: e.ID, MediaID: e.MediaID, Title: e.Media.Title, MediaType: to,
@@ -419,9 +423,6 @@ func (s *Store) FindIssues(userID int64, t MediaType) []Issue {
 		for _, f := range m.MissingFields() {
 			out = append(out, Issue{Entry: e, Kind: "missing-" + f, Text: IssueLabels["missing-"+f]})
 		}
-		if m.AgeRating == "" && (m.Type == Movie || m.Type == TV || m.Type == Anime || m.Type == Game) {
-			out = append(out, Issue{Entry: e, Kind: "missing-age", Text: IssueLabels["missing-age"]})
-		}
 		real := 0
 		for _, id := range m.IDs {
 			if id.Provider != "link" && id.Provider != "calibre" && id.Provider != "psn" && id.Provider != "xbox" {
@@ -439,6 +440,52 @@ func (s *Store) FindIssues(userID int64, t MediaType) []Issue {
 			}
 			if !ok {
 				out = append(out, Issue{Entry: e, Kind: "no-main-source", Text: fmt.Sprintf("Not linked to %s", strings.Join(want, " / "))})
+			}
+		}
+	}
+	return out
+}
+
+// InvTemplate is a saved preset for adding an owned copy ("Game · Bedroom").
+type InvTemplate struct {
+	Name      string `json:"name"`
+	Format    string `json:"format,omitempty"`
+	Edition   string `json:"edition,omitempty"`
+	Location  string `json:"location,omitempty"`
+	Store     string `json:"store,omitempty"`
+	Condition string `json:"condition,omitempty"`
+	Currency  string `json:"currency,omitempty"`
+}
+
+// InvDefaults are suggested places, offered alongside the user's own.
+var InvDefaults = map[string][]string{
+	"location": {"Living room", "Bedroom", "Storage room", "Office", "Bookshelf", "Media shelf", "Garage", "Attic"},
+	"store":    {"Amazon", "eBay", "Steam", "GOG", "Epic Games", "PlayStation Store", "Nintendo eShop", "Local shop", "Gift"},
+	"edition":  {"Standard", "Collector's", "Limited", "Steelbook", "Deluxe", "Special", "1st print", "Signed"},
+}
+
+// InventorySuggestions returns the values a user has typed before (most used
+// first) merged with the defaults, for each field.
+func (s *Store) InventorySuggestions(userID int64) map[string][]string {
+	items := s.AllInventory(userID)
+	count := map[string]map[string]int{"location": {}, "store": {}, "edition": {}, "format": {}}
+	for _, it := range items {
+		for k, v := range map[string]string{"location": it.Location, "store": it.Store, "edition": it.Edition, "format": it.Format} {
+			if v = strings.TrimSpace(v); v != "" && !IsEncrypted(v) {
+				count[k][v]++
+			}
+		}
+	}
+	out := map[string][]string{}
+	for k, m := range count {
+		seen := map[string]bool{}
+		for _, kv := range topN(m, 30) {
+			out[k] = append(out[k], kv.Key)
+			seen[strings.ToLower(kv.Key)] = true
+		}
+		for _, d := range InvDefaults[k] {
+			if !seen[strings.ToLower(d)] {
+				out[k] = append(out[k], d)
 			}
 		}
 	}

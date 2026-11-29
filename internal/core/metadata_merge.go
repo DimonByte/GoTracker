@@ -11,6 +11,7 @@ var MetaFields = []struct{ Key, Label string }{
 	{"description", "Description"}, {"rating", "Average rating"}, {"year", "Release date"}, {"runtime", "Runtime"},
 	{"total", "Total episodes/chapters/pages"}, {"genres", "Genres & tags"}, {"creators", "Creators"}, {"cast", "Cast / characters"},
 	{"staff", "Staff / tracks"}, {"studios", "Studios / publishers"}, {"status", "Airing status & next episode"}, {"platforms", "Platforms"},
+	{"age", "Age rating"},
 }
 
 // FieldPreview renders a short human readable value of a field.
@@ -90,6 +91,8 @@ func FieldPreview(m *Media, field string) string {
 		return s
 	case "platforms":
 		return strings.Join(m.Platforms, ", ")
+	case "age":
+		return m.AgeRating
 	}
 	return ""
 }
@@ -109,8 +112,16 @@ func copySource(dst, src *Media, field string, srcField ...string) {
 func ApplyFields(dst, src *Media, fields []string) (imagesChanged bool) {
 	for _, f := range fields {
 		switch f {
+		case "age":
+			if src.AgeRating != "" {
+				dst.AgeRating, dst.AgeMin = src.AgeRating, src.AgeMin
+				if dst.AgeMin >= 18 {
+					dst.IsAdult = true
+				}
+				copySource(dst, src, "age")
+			}
 		case "cover":
-			if src.CoverURL != "" && src.CoverURL != dst.CoverURL {
+			if src.CoverURL != "" && (src.CoverURL != dst.CoverURL || dst.CoverLocal == "") {
 				dst.CoverURL, dst.CoverLocal = src.CoverURL, ""
 				imagesChanged = true
 				copySource(dst, src, "cover")
@@ -122,7 +133,7 @@ func ApplyFields(dst, src *Media, fields []string) (imagesChanged bool) {
 				}
 			}
 		case "backdrop":
-			if src.BackdropURL != "" && src.BackdropURL != dst.BackdropURL {
+			if src.BackdropURL != "" && (src.BackdropURL != dst.BackdropURL || dst.BackdropLocal == "") {
 				dst.BackdropURL, dst.BackdropLocal = src.BackdropURL, ""
 				imagesChanged = true
 				copySource(dst, src, "backdrop")

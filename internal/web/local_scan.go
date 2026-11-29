@@ -86,7 +86,7 @@ func (s *Server) scanMediaFolders(u *core.User, limit time.Duration) []scanCandi
 		}
 		root = filepath.Clean(root)
 		depth0 := strings.Count(root, string(filepath.Separator))
-		filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 			if err != nil || time.Now().After(deadline) {
 				return filepath.SkipDir
 			}
@@ -234,7 +234,7 @@ func (s *Server) localScan(w http.ResponseWriter, r *http.Request) {
 // localLink applies the approved matches (POST /local/link).
 func (s *Server) localLink(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
-	r.ParseForm()
+	_ = r.ParseForm() // errors surface as missing form values below
 	n := 0
 	var errs []string
 	for _, v := range r.Form["link"] {
@@ -290,6 +290,6 @@ func (s *Server) libraryRandom(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, "/library/"+r.PathValue("type"), "", "Nothing to pick from in that list.")
 		return
 	}
-	e := entries[rand.IntN(len(entries))]
+	e := entries[rand.IntN(len(entries))] // #nosec G404 -- "pick one for me", not security
 	redirect(w, r, fmt.Sprintf("/entry/%d", e.ID))
 }

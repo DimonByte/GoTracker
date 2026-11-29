@@ -41,7 +41,7 @@ func describeActivity(a core.Activity, ti core.TypeInfo, total int) (string, str
 	switch a.Kind {
 	case "progress":
 		var from, to int
-		fmt.Sscanf(a.Detail, "%d → %d", &from, &to)
+		_, _ = fmt.Sscanf(a.Detail, "%d → %d", &from, &to)
 		if a.Amount < 0 {
 			return fmt.Sprintf("Progress set back to %s %d", one, to), "other"
 		}

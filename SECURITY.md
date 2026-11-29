@@ -52,6 +52,10 @@ go install golang.org/x/vuln/cmd/govulncheck@latest && govulncheck ./...
   derived from your password (scrypt). See the README for exactly what's covered.
 - Optionally the whole database is encrypted at rest (AES-256-GCM, scrypt key) and
   only ever decrypted in memory; backups are encrypted with it.
+- Outgoing requests refuse private, loopback and link-local addresses (checked
+  after DNS resolution, so no rebinding) — user-supplied URLs can't reach your LAN.
+  Redirects only ever go to paths on GoTracker itself. Offline mode blocks every
+  outgoing request.
 - Files are only served from inside the data folder or admin-approved media
   folders; image paths are cleaned and checked before they're read.
 - GoTracker makes outgoing requests only to the metadata/sync services you enable,

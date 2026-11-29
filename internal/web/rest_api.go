@@ -502,7 +502,7 @@ func (s *Server) webhook(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	e, err := s.scrobble(ctx, u, in, "webhook:"+r.PathValue("kind"))
 	if err != nil {
-		log.Printf("webhook scrobble %q: %v", in.Title, err)
+		log.Printf("webhook scrobble %q: %v", core.LogSafe(in.Title), err)
 		apiErr(w, 400, err.Error())
 		return
 	}
@@ -527,7 +527,8 @@ func (s *Server) RunScheduler(ctx context.Context) {
 }
 
 func (s *Server) schedulerPass(ctx context.Context) {
-	if s.Store.GetSetting("update_check") != "0" {
+	offline := meta.Offline()
+	if !offline && s.Store.GetSetting("update_check") != "0" {
 		c, cancel := context.WithTimeout(ctx, 20*time.Second)
 		s.CheckUpdate(c, false)
 		cancel()
@@ -538,9 +539,12 @@ func (s *Server) schedulerPass(ctx context.Context) {
 		t, _ := time.Parse(time.RFC3339, last)
 		if time.Since(t) > time.Duration(h)*time.Hour {
 			if _, err := s.Store.Backup("auto"); err == nil {
-				s.Store.SetSetting("last_auto_backup", core.Now())
+				_ = s.Store.SetSetting("last_auto_backup", core.Now())
 			}
 		}
+	}
+	if offline {
+		return // sync and refreshing airing titles need the internet
 	}
 	// auto sync
 	users, _ := s.Store.ListUsers()
@@ -569,7 +573,7 @@ func (s *Server) schedulerPass(ctx context.Context) {
 		c, cancel := context.WithTimeout(ctx, 40*time.Second)
 		if err := s.refreshMedia(c, m); err != nil {
 			m.MetaUpdatedAt = time.Now().UTC().Format("2006-01-02 15:04:05")
-			s.Store.SaveMedia(m)
+			_ = s.Store.SaveMedia(m)
 		}
 		cancel()
 	}

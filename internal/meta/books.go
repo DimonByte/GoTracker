@@ -62,7 +62,7 @@ func olText(raw json.RawMessage) string {
 		return s
 	}
 	var o struct{ Value string }
-	json.Unmarshal(raw, &o)
+	_ = json.Unmarshal(raw, &o)
 	return o.Value
 }
 
@@ -109,6 +109,24 @@ func (OpenLibrary) Get(ctx context.Context, id string, t core.MediaType) (*core.
 		if c > 0 {
 			md.CoverURL = fmt.Sprintf("https://covers.openlibrary.org/b/id/%d-L.jpg", c)
 			break
+		}
+	}
+	if md.CoverURL == "" && strings.HasPrefix(path, "/works/") {
+		var eds struct {
+			Entries []struct {
+				Covers []int `json:"covers"`
+			} `json:"entries"`
+		}
+		if GetJSON(ctx, "https://openlibrary.org"+path+"/editions.json?limit=20", &eds, nil) == nil {
+		found:
+			for _, e := range eds.Entries {
+				for _, c := range e.Covers {
+					if c > 0 {
+						md.CoverURL = fmt.Sprintf("https://covers.openlibrary.org/b/id/%d-L.jpg", c)
+						break found
+					}
+				}
+			}
 		}
 	}
 	for i, s := range w.Subjects {

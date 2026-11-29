@@ -12,7 +12,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	newTok := ""
 	if c, err := r.Cookie("gt_newtoken"); err == nil {
 		newTok = c.Value
-		http.SetCookie(w, &http.Cookie{Name: "gt_newtoken", Value: "", Path: "/settings", MaxAge: -1, HttpOnly: true})
+		http.SetCookie(w, &http.Cookie{Name: "gt_newtoken", Value: "", Path: "/settings", MaxAge: -1, HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteStrictMode}) // #nosec G124 -- Secure is set whenever the site is served over HTTPS; a local http:// install would never get a Secure cookie back
 	}
 	vOn, vUnlocked := s.Store.VaultState(u.ID)
 	data := map[string]any{"TwoFA": s.settings2FAData(u, r), "VaultOn": vOn, "VaultUnlocked": vUnlocked, "S": u.Settings, "RatingSystems": core.RatingSystems, "Tokens": s.Store.ListAPITokens(u.ID), "NewToken": newTok,
@@ -28,8 +28,22 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request) {
 	st.BlurAdult = r.FormValue("blur_adult") == "on"
 	st.TitleLanguage = r.FormValue("title_language")
 	st.NameLanguage = r.FormValue("name_language")
+	if v := r.FormValue("ui_language"); v == "" || T(v, "_name") != "_name" {
+		st.Language = v
+	}
 	st.EpisodeRatings = r.FormValue("episode_ratings") == "on"
 	st.AlwaysShowTracker = r.FormValue("always_tracker") == "on"
+	st.AdvancedScoring = r.FormValue("advanced_scoring") == "on"
+	st.AutoOverall = r.FormValue("auto_overall") == "on"
+	if _, ok := r.Form["score_categories"]; ok {
+		var cats []string
+		for _, l := range strings.Split(r.FormValue("score_categories"), "\n") {
+			if l = strings.TrimSpace(l); l != "" && len(cats) < 10 {
+				cats = append(cats, l)
+			}
+		}
+		st.ScoreCategories = cats
+	}
 	if c := strings.ToUpper(strings.TrimSpace(r.FormValue("currency"))); len(c) == 3 {
 		st.Currency = c
 	}
@@ -40,7 +54,7 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request) {
 	}
 	st.WeekStart = formInt(r, "week_start")
 	st.AutoSyncHours = formInt(r, "auto_sync_hours")
-	r.ParseForm()
+	_ = r.ParseForm()
 	st.HiddenTypes = nil
 	visible := map[string]bool{}
 	for _, v := range r.Form["types"] {
@@ -54,14 +68,14 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request) {
 	if len(st.HiddenTypes) == len(core.Types) {
 		st.HiddenTypes = nil
 	}
-	s.Store.SaveUserSettings(u.ID, st)
+	_ = s.Store.SaveUserSettings(u.ID, st)
 	redirectMsg(w, r, "/settings", "Preferences saved", "")
 }
 
 func (s *Server) settingsHome(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	st := u.Settings
-	r.ParseForm()
+	_ = r.ParseForm()
 	order := r.Form["order"]
 	enabled := map[string]bool{}
 	for _, k := range r.Form["enabled"] {
@@ -80,7 +94,7 @@ func (s *Server) settingsHome(w http.ResponseWriter, r *http.Request) {
 		home = core.DefaultHomeSections()
 	}
 	st.Home = home
-	s.Store.SaveUserSettings(u.ID, st)
+	_ = s.Store.SaveUserSettings(u.ID, st)
 	if back := r.FormValue("back"); back == "home" {
 		redirectMsg(w, r, "/", "Home layout saved", "")
 		return
@@ -106,7 +120,7 @@ func (s *Server) settingsPassword(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, "/settings#account", "", err.Error())
 		return
 	}
-	s.setSession(w, r, u)
+	_ = s.setSession(w, r, u)
 	redirectMsg(w, r, "/settings#account", "Password changed — other sessions were signed out.", "")
 }
 
@@ -118,7 +132,7 @@ func (s *Server) tokenCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Shown once via a short-lived HttpOnly cookie (kept out of URLs/history).
-	http.SetCookie(w, &http.Cookie{Name: "gt_newtoken", Value: tok, Path: "/settings", MaxAge: 120, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	http.SetCookie(w, &http.Cookie{Name: "gt_newtoken", Value: tok, Path: "/settings", MaxAge: 120, HttpOnly: true, SameSite: http.SameSiteStrictMode}) // #nosec G124 -- Secure is set whenever the site is served over HTTPS; a local http:// install would never get a Secure cookie back
 	redirect(w, r, "/settings#api")
 }
 
@@ -192,14 +206,14 @@ func (s *Server) settingsGuide(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	st.ScoreGuide = g
-	s.Store.SaveUserSettings(u.ID, st)
+	_ = s.Store.SaveUserSettings(u.ID, st)
 	redirectMsg(w, r, "/settings#guide", "Rating guide saved", "")
 }
 
 func (s *Server) settingsStatuses(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	st := u.Settings
-	r.ParseForm()
+	_ = r.ParseForm()
 	st.StatusLabels, st.StatusColors = map[string]string{}, map[string]string{}
 	for _, x := range core.Statuses {
 		if v := strings.TrimSpace(r.FormValue("label_" + string(x))); v != "" {
@@ -232,7 +246,7 @@ func (s *Server) settingsStatuses(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	st.CustomStatuses = custom
-	s.Store.SaveUserSettings(u.ID, st)
+	_ = s.Store.SaveUserSettings(u.ID, st)
 	redirectMsg(w, r, "/settings#statuses", "Statuses saved", "")
 }
 

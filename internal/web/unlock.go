@@ -43,7 +43,7 @@ func UnlockServer(dataDir string, unlock func(pass string) error) http.Handler {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		unlockTpl.Execute(w, map[string]string{"Msg": msg, "Dir": dataDir, "Version": Version})
+		_ = unlockTpl.Execute(w, map[string]string{"Msg": msg, "Dir": dataDir, "Version": Version})
 	})
 	return m
 }

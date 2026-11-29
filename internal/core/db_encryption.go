@@ -112,7 +112,7 @@ func openDB(data []byte, pass string) (plain, salt, key []byte, err error) {
 
 // DecryptDBFile decrypts an encrypted database (or encrypted backup) file.
 func DecryptDBFile(path, pass string) ([]byte, error) {
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) // #nosec G304 -- the encrypted database or one of its backups
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +141,7 @@ func openMemory(plain []byte) (*sql.DB, error) {
 		}
 		conn, err := db.Conn(context.Background())
 		if err != nil {
-			db.Close()
+			_ = db.Close()
 			return nil, err
 		}
 		err = conn.Raw(func(dc any) error {
@@ -151,14 +151,14 @@ func openMemory(plain []byte) (*sql.DB, error) {
 			}
 			return d.Deserialize(plain)
 		})
-		conn.Close()
+		_ = conn.Close()
 		if err != nil {
-			db.Close()
+			_ = db.Close()
 			return nil, err
 		}
 	}
 	if _, err := db.Exec(`PRAGMA foreign_keys=ON`); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, err
 	}
 	return db, nil
@@ -186,12 +186,12 @@ func (s *Store) serialize() ([]byte, error) {
 // OpenEncrypted unlocks gotracker.db.enc with the passphrase and opens it in memory.
 func OpenEncrypted(dataDir, pass string) (*Store, error) {
 	for _, d := range []string{dataDir, filepath.Join(dataDir, "images"), filepath.Join(dataDir, "backups")} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
+		if err := os.MkdirAll(d, 0o750); err != nil {
 			return nil, err
 		}
 	}
 	path := filepath.Join(dataDir, EncryptedDBName)
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) // #nosec G304 -- gotracker.db.enc in the data folder
 	if err != nil {
 		return nil, err
 	}
@@ -208,11 +208,12 @@ func OpenEncrypted(dataDir, pass string) (*Store, error) {
 	}
 	s := &Store{DataDir: dataDir, Path: path, DB: db, enc: &dbCrypt{key: key, salt: salt, pass: pass, path: path, stop: make(chan struct{})}}
 	if err := s.Migrate(); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
 	s.loadAllVaults()
 	s.OrganizeImages()
+	s.NormalizeAges()
 	s.enc.last = s.totalChanges()
 	go s.autosave()
 	return s, nil
@@ -233,7 +234,7 @@ func (s *Store) EncryptionStatus() (saved time.Time, err error) {
 
 func (s *Store) totalChanges() int64 {
 	var n int64
-	s.DB.QueryRow(`SELECT total_changes()`).Scan(&n)
+	_ = s.DB.QueryRow(`SELECT total_changes()`).Scan(&n)
 	return n
 }
 
@@ -286,7 +287,7 @@ func (s *Store) writeEncrypted(path string) error {
 	}
 	tmp := path + ".partial"
 	if err := os.WriteFile(tmp, out, 0o600); err != nil {
-		os.Remove(tmp)
+		_ = os.Remove(tmp)
 		return err
 	}
 	return os.Rename(tmp, path)
@@ -310,7 +311,7 @@ func (s *Store) EncryptDatabase(pass string, deleteOldBackups bool) error {
 	if err != nil {
 		return err
 	}
-	s.DB.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	_, _ = s.DB.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
 	plain, err := s.serialize()
 	if err != nil {
 		return err
@@ -326,13 +327,13 @@ func (s *Store) EncryptDatabase(pass string, deleteOldBackups bool) error {
 	// verify before deleting anything
 	check, _, _, err := openDB(out, pass)
 	if err != nil || !bytes.Equal(check, plain) {
-		os.Remove(encPath + ".partial")
+		_ = os.Remove(encPath + ".partial")
 		return errors.New("verification of the encrypted copy failed — nothing was changed")
 	}
 	if err := os.Rename(encPath+".partial", encPath); err != nil {
 		return err
 	}
-	s.DB.Close()
+	_ = s.DB.Close()
 	for _, suf := range []string{"", "-wal", "-shm"} {
 		wipeFile(s.Path + suf)
 	}
@@ -363,12 +364,12 @@ func (s *Store) DecryptDatabase(pass string) error {
 		return err
 	}
 	plainPath := filepath.Join(s.DataDir, "gotracker.db")
-	os.Remove(plainPath)
+	_ = os.Remove(plainPath)
 	if _, err := s.DB.Exec(`VACUUM INTO ?`, plainPath); err != nil {
 		return err
 	}
 	close(s.enc.stop)
-	s.DB.Close()
+	_ = s.DB.Close()
 	return os.Rename(s.enc.path, s.enc.path+".disabled-"+time.Now().Format("20060102-150405"))
 }
 
@@ -433,7 +434,7 @@ func (s *Store) ChangeDatabasePassphrase(oldPass, newPass string) error {
 // wipeFile overwrites a file with zeros before deleting it (best effort: SSDs and
 // copy-on-write file systems may keep old blocks).
 func wipeFile(p string) {
-	f, err := os.OpenFile(p, os.O_WRONLY, 0)
+	f, err := os.OpenFile(p, os.O_WRONLY, 0) // #nosec G304 -- a GoTracker database file being wiped
 	if err == nil {
 		if fi, err := f.Stat(); err == nil {
 			zero := make([]byte, 64*1024)
@@ -442,13 +443,13 @@ func wipeFile(p string) {
 				if left < n {
 					n = left
 				}
-				f.Write(zero[:n])
+				_, _ = f.Write(zero[:n])
 			}
-			f.Sync()
+			_ = f.Sync()
 		}
-		f.Close()
+		_ = f.Close()
 	}
-	os.Remove(p)
+	_ = os.Remove(p)
 }
 
 // Passphrase returns the database passphrase held in memory ("" when not encrypted).

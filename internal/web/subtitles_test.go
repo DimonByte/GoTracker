@@ -10,8 +10,8 @@ func TestSubsFor(t *testing.T) {
 	root := t.TempDir()
 	touch := func(rel string) string {
 		p := filepath.Join(root, filepath.FromSlash(rel))
-		os.MkdirAll(filepath.Dir(p), 0o755)
-		os.WriteFile(p, []byte("1"), 0o644)
+		os.MkdirAll(filepath.Dir(p), 0o750)
+		os.WriteFile(p, []byte("1"), 0o600)
 		return p
 	}
 	v1 := touch("Show/Show S01E01.mkv")

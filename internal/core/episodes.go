@@ -13,6 +13,7 @@ type Episode struct {
 	Title    string `json:"title,omitempty"`
 	Synopsis string `json:"synopsis,omitempty"`
 	Thumb    string `json:"thumb,omitempty"`
+	ThumbAlt string `json:"thumb_alt,omitempty"` // fallback image from another source
 	Aired    string `json:"aired,omitempty"`
 	Runtime  int    `json:"runtime,omitempty"`
 	Source   string `json:"source,omitempty"`
@@ -20,7 +21,7 @@ type Episode struct {
 
 // MediaEpisodes returns the stored episode list of a media item.
 func (s *Store) MediaEpisodes(mediaID int64) []Episode {
-	rows, err := s.DB.Query(`SELECT abs,season,number,title,synopsis,thumb,aired,runtime,source FROM media_episodes WHERE media_id=? ORDER BY abs`, mediaID)
+	rows, err := s.DB.Query(`SELECT abs,season,number,title,synopsis,thumb,thumb_alt,aired,runtime,source FROM media_episodes WHERE media_id=? ORDER BY abs`, mediaID)
 	if err != nil {
 		return nil
 	}
@@ -28,7 +29,7 @@ func (s *Store) MediaEpisodes(mediaID int64) []Episode {
 	var out []Episode
 	for rows.Next() {
 		var e Episode
-		if rows.Scan(&e.Abs, &e.Season, &e.Number, &e.Title, &e.Synopsis, &e.Thumb, &e.Aired, &e.Runtime, &e.Source) == nil {
+		if rows.Scan(&e.Abs, &e.Season, &e.Number, &e.Title, &e.Synopsis, &e.Thumb, &e.ThumbAlt, &e.Aired, &e.Runtime, &e.Source) == nil {
 			out = append(out, e)
 		}
 	}
@@ -49,8 +50,8 @@ func (s *Store) SaveMediaEpisodes(mediaID int64, eps []Episode) error {
 		if e.Abs <= 0 {
 			continue
 		}
-		if _, err := tx.Exec(`INSERT OR REPLACE INTO media_episodes(media_id,abs,season,number,title,synopsis,thumb,aired,runtime,source) VALUES(?,?,?,?,?,?,?,?,?,?)`,
-			mediaID, e.Abs, e.Season, e.Number, e.Title, e.Synopsis, e.Thumb, e.Aired, e.Runtime, e.Source); err != nil {
+		if _, err := tx.Exec(`INSERT OR REPLACE INTO media_episodes(media_id,abs,season,number,title,synopsis,thumb,thumb_alt,aired,runtime,source) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+			mediaID, e.Abs, e.Season, e.Number, e.Title, e.Synopsis, e.Thumb, e.ThumbAlt, e.Aired, e.Runtime, e.Source); err != nil {
 			return err
 		}
 	}

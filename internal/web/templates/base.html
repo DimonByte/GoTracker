@@ -1,5 +1,5 @@
 {{define "base"}}<!doctype html>
-<html lang="en" {{if .User}}data-theme="{{.User.Settings.Theme}}" data-font="{{.User.Settings.FontSize}}" data-corners="{{.User.Settings.Corners}}"{{else}}data-theme="midnight"{{end}}>
+<html lang="{{if .User}}{{with .User.Settings.Language}}{{.}}{{else}}en{{end}}{{else}}en{{end}}" {{if .User}}data-theme="{{.User.Settings.Theme}}" data-font="{{.User.Settings.FontSize}}" data-corners="{{.User.Settings.Corners}}"{{else}}data-theme="midnight"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -20,32 +20,32 @@
 </main>
 </body>
 {{else}}{{$s := .User.Settings}}
-<body class="cards-{{$s.CardSize}} ic-{{$s.IconSet}}{{if $s.BlurAdult}} blur-adult{{end}}{{if $s.Compact}} compact{{end}}{{if $s.HideAgeBadge}} hide-age{{end}}{{if $s.HideScoreBadge}} hide-score{{end}}{{if $s.HideStatusChip}} hide-status{{end}}" data-csrf="{{.CSRF}}">
+<body class="cards-{{$s.CardSize}} ic-{{$s.IconSet}}{{if $s.BlurAdult}} blur-adult{{end}}{{if $s.Compact}} compact{{end}}{{if $s.HideAgeBadge}} hide-age{{end}}{{if $s.HideScoreBadge}} hide-score{{end}}{{if $s.HideStatusChip}} hide-status{{end}}{{if $s.ReduceMotion}} no-anim{{end}}{{if $s.NoAnimHover}} no-anim-hover{{end}}{{if $s.NoAnimProgress}} no-anim-progress{{end}}{{if $s.NoAnimPage}} no-anim-page{{end}}{{if $s.HighContrast}} high-contrast{{end}}{{if not $s.HoverPreviewOff}} hover-preview{{end}}" data-csrf="{{.CSRF}}">
 <script>try{if(localStorage.getItem("sideMini")==="1")document.body.classList.add("side-mini")}catch(e){}</script>
 <aside class="sidebar" id="sidebar">
   <div class="brand-row"><a class="brand" href="/"><img src="/static/logo.svg" alt="" class="brand-logo"><span>GoTracker</span></a>
     <button type="button" class="icon-btn side-toggle" id="sideToggle" title="Collapse / expand the sidebar" aria-label="Collapse sidebar">{{icon "sidebar"}}</button></div>
   <nav>
-    <a href="/" data-ic="home" class="{{if eq .Nav "home"}}active{{end}}">{{icon "home"}}<span>Home</span></a>
-    <div class="nav-label">Library</div>
+    <a href="/" data-ic="home" class="{{if eq .Nav "home"}}active{{end}}">{{icon "home"}}<span>{{t $ "nav.home"}}</span></a>
+    <div class="nav-label">{{t $ "nav.library"}}</div>
     {{range .Types}}
       <a href="/library/{{.Key}}" data-ic="{{.Key}}" data-movetype="{{.Key}}" class="{{if eq $.Nav (printf "%s" .Key)}}active{{end}}">{{icon .Icon}}<span>{{.Name}}</span>{{with index $.Counts .Key}}<em>{{.}}</em>{{end}}</a>
     {{end}}
-    <div class="nav-label">Collections</div>
-    <a href="/owned" data-ic="owned" class="{{if eq .Nav "owned"}}active{{end}}">{{icon "owned"}}<span>Owned &amp; inventory</span></a>
-    <a href="/local" data-ic="local" class="{{if eq .Nav "local"}}active{{end}}">{{icon "folder"}}<span>Local files</span></a>
-    <a href="/favorites" data-ic="favorites" class="{{if eq .Nav "favorites"}}active{{end}}">{{icon "heart"}}<span>Favorites</span></a>
-    <a href="/lists" data-ic="lists" class="{{if eq .Nav "lists"}}active{{end}}">{{icon "list"}}<span>Lists</span></a>
-    <a href="/upcoming" data-ic="upcoming" class="{{if eq .Nav "upcoming"}}active{{end}}">{{icon "calendar"}}<span>Upcoming</span></a>
-    <div class="nav-label">Insights</div>
-    <a href="/stats" data-ic="stats" class="{{if eq .Nav "stats"}}active{{end}}">{{icon "chart"}}<span>Statistics</span></a>
-    <a href="/history" data-ic="history" class="{{if eq .Nav "history"}}active{{end}}">{{icon "clock"}}<span>History</span></a>
-    <a href="/wrapped" data-ic="wrapped" class="{{if eq .Nav "wrapped"}}active{{end}}">{{icon "star"}}<span>Wrapped</span></a>
-    <div class="nav-label">Tools</div>
-    <a href="/import" data-ic="import" class="{{if eq .Nav "import"}}active{{end}}">{{icon "sync"}}<span>Import &amp; Sync</span></a>
-    <a href="/metadata" data-ic="scanner" class="{{if eq .Nav "scanner"}}active{{end}}">{{icon "wand"}}<span>Metadata manager</span></a>
-    <a href="/duplicates" data-ic="duplicates" class="{{if eq .Nav "duplicates"}}active{{end}}">{{icon "copy"}}<span>Duplicates</span></a>
-    {{if .User.IsAdmin}}<a href="/admin" data-ic="admin" class="{{if eq .Nav "admin"}}active{{end}}">{{icon "shield"}}<span>Admin</span>{{if .Update}}<em class="dot" title="Update available">1</em>{{end}}</a>{{end}}
+    <div class="nav-label">{{t $ "nav.collections"}}</div>
+    <a href="/owned" data-ic="owned" class="{{if eq .Nav "owned"}}active{{end}}">{{icon "owned"}}<span>{{t $ "nav.owned"}}</span>{{with index $.Side "owned"}}<em>{{.}}</em>{{end}}</a>
+    <a href="/local" data-ic="local" class="{{if eq .Nav "local"}}active{{end}}">{{icon "folder"}}<span>{{t $ "nav.local"}}</span>{{with index $.Side "local"}}<em>{{.}}</em>{{end}}</a>
+    <a href="/favorites" data-ic="favorites" class="{{if eq .Nav "favorites"}}active{{end}}">{{icon "heart"}}<span>{{t $ "nav.favorites"}}</span>{{with index $.Side "favorites"}}<em>{{.}}</em>{{end}}</a>
+    <a href="/lists" data-ic="lists" class="{{if eq .Nav "lists"}}active{{end}}">{{icon "list"}}<span>{{t $ "nav.lists"}}</span>{{with index $.Side "lists"}}<em>{{.}}</em>{{end}}</a>
+    <a href="/upcoming" data-ic="upcoming" class="{{if eq .Nav "upcoming"}}active{{end}}">{{icon "calendar"}}<span>{{t $ "nav.upcoming"}}</span>{{with index $.Side "upcoming"}}<em>{{.}}</em>{{end}}</a>
+    <div class="nav-label">{{t $ "nav.insights"}}</div>
+    <a href="/stats" data-ic="stats" class="{{if eq .Nav "stats"}}active{{end}}">{{icon "chart"}}<span>{{t $ "nav.stats"}}</span></a>
+    <a href="/history" data-ic="history" class="{{if eq .Nav "history"}}active{{end}}">{{icon "clock"}}<span>{{t $ "nav.history"}}</span></a>
+    <a href="/wrapped" data-ic="wrapped" class="{{if eq .Nav "wrapped"}}active{{end}}">{{icon "star"}}<span>{{t $ "nav.wrapped"}}</span></a>
+    <div class="nav-label">{{t $ "nav.tools"}}</div>
+    <a href="/import" data-ic="import" class="{{if eq .Nav "import"}}active{{end}}">{{icon "sync"}}<span>{{t $ "nav.import"}}</span></a>
+    <a href="/metadata" data-ic="scanner" class="{{if eq .Nav "scanner"}}active{{end}}">{{icon "wand"}}<span>{{t $ "nav.metadata"}}</span></a>
+    <a href="/duplicates" data-ic="duplicates" class="{{if eq .Nav "duplicates"}}active{{end}}">{{icon "copy"}}<span>{{t $ "nav.duplicates"}}</span></a>
+    {{if .User.IsAdmin}}<a href="/admin" data-ic="admin" class="{{if eq .Nav "admin"}}active{{end}}">{{icon "shield"}}<span>{{t $ "nav.admin"}}</span>{{if .Update}}<em class="dot" title="Update available">1</em>{{end}}</a>{{end}}
   </nav>
 </aside>
 <div class="scrim" id="scrim"></div>
@@ -55,12 +55,14 @@
     <form class="search" action="/search" method="get">
       <select name="type" aria-label="Search in">
         {{range .Types}}<option value="{{.Key}}" {{if eq $.Type .Key}}selected{{end}}>{{.Name}}</option>{{end}}
-        <option value="local" {{if eq .Nav "all"}}selected{{end}}>My libraries (offline)</option>
+        <option value="local" {{if eq .Nav "all"}}selected{{end}}>{{t $ "top.search_mine"}}</option>
       </select>
       <input name="q" value="{{.Q}}" placeholder="Search {{if .Type}}{{(typeInfo .Type).Name}}{{else}}anime, movies, books…{{end}} online" autocomplete="off">
       <button class="icon-btn" aria-label="Search">{{icon "search"}}</button>
     </form>
-    <a class="btn ghost" href="/manual{{if .Type}}?type={{.Type}}{{end}}" title="Add an entry manually">{{icon "plus"}}<span class="hide-sm">Manual</span></a>
+    <a class="btn ghost" href="/manual{{if .Type}}?type={{.Type}}{{end}}" title="Add an entry manually">{{icon "plus"}}<span class="hide-sm">{{t $ "top.manual"}}</span></a>
+    {{if .User.IsAdmin}}<form method="post" action="/offline/toggle" class="inline">{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}"><button class="btn ghost offline-toggle{{if .Offline}} on{{end}}" title="{{if .Offline}}Offline mode is ON: nothing goes to or comes from the internet. Click to go online.{{else}}Online. Click to switch to offline mode (no data leaves this computer).{{end}}">{{icon "globe"}}<span class="hide-sm">{{if .Offline}}{{t $ "top.offline"}}{{else}}{{t $ "top.online"}}{{end}}</span></button></form>
+    {{else if .Offline}}<span class="chip inline offline-pill" title="An admin turned on offline mode">{{icon "globe"}} Offline</span>{{end}}
     <details class="usermenu">
       <summary class="userbtn" title="{{.User.DisplayName}}">
         {{if .User.Profile.Avatar}}<img src="/img/{{.User.Profile.Avatar}}" alt="" class="avatar-sm">{{else}}<span class="avatar-sm initials">{{slice .User.Username 0 1 | upper}}</span>{{end}}
@@ -68,12 +70,12 @@
       </summary>
       <div class="menu">
         <div class="menu-head"><b>{{.User.DisplayName}}</b><span class="muted small">@{{.User.Username}}{{if .User.IsAdmin}} · admin{{end}}</span></div>
-        <a href="/profile">{{icon "user"}} Profile</a>
-        <a href="/settings">{{icon "settings"}} Settings</a>
-        <a href="/settings#appearance">{{icon "palette"}} Appearance</a>
-        <a href="/history">{{icon "clock"}} History</a>
-        {{if .User.IsAdmin}}<a href="/admin">{{icon "shield"}} Admin</a>{{end}}
-        <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>{{icon "logout"}} Sign out</button></form>
+        <a href="/profile">{{icon "user"}} {{t $ "menu.profile"}}</a>
+        <a href="/settings">{{icon "settings"}} {{t $ "menu.settings"}}</a>
+        <a href="/settings#appearance">{{icon "palette"}} {{t $ "menu.appearance"}}</a>
+        <a href="/history">{{icon "clock"}} {{t $ "menu.history"}}</a>
+        {{if .User.IsAdmin}}<a href="/admin">{{icon "shield"}} {{t $ "menu.admin"}}</a>{{end}}
+        <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>{{icon "logout"}} {{t $ "menu.signout"}}</button></form>
       </div>
     </details>
   </header>

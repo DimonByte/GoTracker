@@ -39,7 +39,7 @@ func (s *Store) LogHistory(ev HistoryEvent) {
 	if ev.MediaID > 0 {
 		mid = ev.MediaID
 	}
-	s.DB.Exec(`INSERT INTO history(user_id,ts,action,source,entry_id,media_id,title,media_type,field,old_value,new_value,detail) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+	_, _ = s.DB.Exec(`INSERT INTO history(user_id,ts,action,source,entry_id,media_id,title,media_type,field,old_value,new_value,detail) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
 		ev.UserID, ev.TS, ev.Action, ev.Source, eid, mid, ev.Title, ev.MediaType, ev.Field, ev.Old, ev.New, ev.Detail)
 }
 
@@ -86,12 +86,12 @@ func (s *Store) ListHistory(f HistoryFilter) ([]HistoryEvent, int) {
 	}
 	w := strings.Join(where, " AND ")
 	var total int
-	s.DB.QueryRow(`SELECT count(*) FROM history WHERE `+w, args...).Scan(&total)
+	_ = s.DB.QueryRow(`SELECT count(*) FROM history WHERE `+w, args...).Scan(&total)
 	if f.Limit <= 0 {
 		f.Limit = 100
 	}
 	rows, err := s.DB.Query(`SELECT id,user_id,ts,action,source,coalesce(entry_id,0),coalesce(media_id,0),title,media_type,field,old_value,new_value,detail
-		FROM history WHERE `+w+fmt.Sprintf(` ORDER BY ts DESC, id DESC LIMIT %d OFFSET %d`, f.Limit, f.Offset), args...)
+		FROM history WHERE `+w+fmt.Sprintf(` ORDER BY ts DESC, id DESC LIMIT %d OFFSET %d`, f.Limit, f.Offset), args...) // #nosec G202 -- filters use ? placeholders
 	if err != nil {
 		return nil, 0
 	}
@@ -99,7 +99,9 @@ func (s *Store) ListHistory(f HistoryFilter) ([]HistoryEvent, int) {
 	var out []HistoryEvent
 	for rows.Next() {
 		var e HistoryEvent
-		rows.Scan(&e.ID, &e.UserID, &e.TS, &e.Action, &e.Source, &e.EntryID, &e.MediaID, &e.Title, &e.MediaType, &e.Field, &e.Old, &e.New, &e.Detail)
+		if err := rows.Scan(&e.ID, &e.UserID, &e.TS, &e.Action, &e.Source, &e.EntryID, &e.MediaID, &e.Title, &e.MediaType, &e.Field, &e.Old, &e.New, &e.Detail); err != nil {
+			continue
+		}
 		out = append(out, e)
 	}
 	return out, total
@@ -107,7 +109,7 @@ func (s *Store) ListHistory(f HistoryFilter) ([]HistoryEvent, int) {
 
 // ClearHistory deletes a user's audit log.
 func (s *Store) ClearHistory(userID int64) {
-	s.DB.Exec(`DELETE FROM history WHERE user_id=?`, userID)
+	_, _ = s.DB.Exec(`DELETE FROM history WHERE user_id=?`, userID)
 }
 
 func fstr(f *float64) string {

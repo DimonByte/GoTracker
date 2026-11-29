@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -159,7 +160,7 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 			}
 			m[viewKey] = d.View
 			st.ViewByType = m
-			s.Store.SaveUserSettings(u.ID, st)
+			_ = s.Store.SaveUserSettings(u.ID, st)
 			u.Settings = st
 		}
 	} else if v := u.Settings.ViewByType[viewKey]; v != "" {
@@ -175,7 +176,7 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 		}
 	}
 	if enc := keep.Encode(); enc != "" {
-		d.Keep = template.URL("&" + enc)
+		d.Keep = template.URL("&" + enc) // #nosec G203 -- produced by url.Values.Encode, so every value is escaped
 	}
 	if d.Sort == "" {
 		d.Sort = "updated"
@@ -262,7 +263,7 @@ func (s *Server) libraryPage(w http.ResponseWriter, r *http.Request) {
 	d.Lists = s.Store.Lists(u.ID)
 	for _, c := range u.Settings.CustomStatuses {
 		var n int
-		s.Store.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.type=? AND e.custom_status=?`, u.ID, t, c.Key).Scan(&n)
+		_ = s.Store.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.type=? AND e.custom_status=?`, u.ID, t, c.Key).Scan(&n)
 		d.Counts[string(c.Base)+":"+c.Key] = n
 	}
 	p := s.page(r, t.Info().Name, string(t), d)
@@ -367,7 +368,12 @@ func (s *Server) searchPage(w http.ResponseWriter, r *http.Request) {
 	if v := r.URL.Query().Get("adult"); v != "" {
 		adult = v == "1"
 	}
-	data := map[string]any{"Query": q, "Adult": adult, "Provider": r.URL.Query().Get("provider"), "Providers": s.Reg.ForType(t)}
+	all := r.URL.Query().Get("all") == "1"
+	provs := s.Reg.ForType(t)
+	if all {
+		provs = s.Reg.AllEnabled()
+	}
+	data := map[string]any{"Query": q, "Adult": adult, "Provider": r.URL.Query().Get("provider"), "Providers": provs, "All": all}
 	if q != "" {
 		local, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: t, Query: q, Limit: 12, Sort: "title"})
 		data["Local"] = local
@@ -565,7 +571,11 @@ func mediaFromForm(r *http.Request, m *core.Media) {
 			}
 		}
 	}
-	if v := strings.TrimSpace(r.FormValue("age_rating")); v != m.AgeRating {
+	ageIn := strings.TrimSpace(r.FormValue("age_rating"))
+	if ageIn == "__custom" {
+		ageIn = strings.TrimSpace(r.FormValue("age_rating_custom"))
+	}
+	if v := ageIn; v != m.AgeRating {
 		if v == "" {
 			m.AgeRating, m.AgeMin = "", -1
 		} else {
@@ -580,6 +590,9 @@ func mediaFromForm(r *http.Request, m *core.Media) {
 	m.Format = strings.TrimSpace(r.FormValue("format"))
 	m.AirStatus = strings.TrimSpace(r.FormValue("air_status"))
 	m.Genres = splitComma(r.FormValue("genres"))
+	if _, ok := r.Form["media_tags"]; ok {
+		m.Tags = splitComma(r.FormValue("media_tags"))
+	}
 	m.Studios = splitComma(r.FormValue("studios"))
 	m.Platforms = splitComma(r.FormValue("platforms"))
 	m.Country = strings.TrimSpace(r.FormValue("country"))
@@ -723,7 +736,8 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 	})
 	data := map[string]any{"E": e, "M": e.Media, "Acts": acts, "FavPeople": s.Store.FavPeopleKeys(u.ID), "Calendar": buildEntryCalendar(s.Store.ListActivity(u.ID, e.ID, 2000), e.Media, u.Settings.WeekStart), "Lists": s.Store.Lists(u.ID), "InLists": inLists, "Sources": srcs, "Ratings": ratings,
 		"Missing": e.Media.MissingFields(), "Watched": e.WatchedMinutes(),
-		"Inventory": s.Store.Inventory(u.ID, e.ID), "Photos": s.Store.Attachments(u.ID, e.ID, 0), "Tab": r.URL.Query().Get("tab"),
+		"Inventory": s.Store.Inventory(u.ID, e.ID), "InvKit": map[string]any{"Suggest": s.Store.InventorySuggestions(u.ID), "Last": u.Settings.InvLast,
+			"Templates": u.Settings.InvTemplates, "Today": core.Today()}, "Prices": priceLinks(e.Media, ""), "Photos": s.Store.Attachments(u.ID, e.ID, 0), "Tab": r.URL.Query().Get("tab"),
 		"Seasons": e.Media.SeasonsProgress(e.Progress), "Providers": s.Reg.ForType(e.Media.Type), "EditMode": r.URL.Query().Get("edit") == "1"}
 	if e.Media.Type.Info().Unit != "" && u.Settings.EpisodeRatings {
 		total := e.Media.TotalUnits
@@ -741,6 +755,9 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 			data["Episodes"] = true
 			data["EpList"] = s.episodeListData(u, e, eps, "")
 		}
+	}
+	if pn := s.playNow(u, e); pn != nil {
+		data["PlayNow"] = pn
 	}
 	if id := e.Media.ExtID("playnite"); id != "" {
 		data["Launch"] = "playnite://playnite/start/" + id
@@ -817,6 +834,25 @@ func (s *Server) entryPost(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, ok := r.Form["tags"]; ok {
 		e.Tags = splitComma(r.FormValue("tags"))
+	}
+	if u.Settings.AdvancedScoring {
+		subs := map[string]float64{}
+		var sum float64
+		for i, c := range u.Settings.Categories() {
+			v := strings.TrimSpace(r.FormValue("sub_" + strconv.Itoa(i)))
+			if f, err := strconv.ParseFloat(v, 64); err == nil && f > 0 {
+				x := rs.FromUser(f)
+				subs[c] = x
+				sum += x
+			}
+		}
+		if _, sent := r.Form["sub_0"]; sent {
+			e.SubScores = subs
+			if u.Settings.AutoOverall && len(subs) > 0 {
+				avg := sum / float64(len(subs))
+				e.Score = &avg
+			}
+		}
 	}
 	if _, ok := r.Form["review"]; ok {
 		if !core.IsEncrypted(e.Review) || r.FormValue("review") != "" {
@@ -952,7 +988,7 @@ func (s *Server) afterUpdate(u *core.User, e *core.Entry) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if err := apis.AniListPush(ctx, acc.Token, &cp); err != nil {
-			log.Printf("AniList push %s: %v", cp.Media.Title, err)
+			log.Printf("AniList push %s: %v", core.LogSafe(cp.Media.Title), err) // #nosec G706 -- LogSafe strips control characters
 			s.Store.MarkSynced(u.ID, "anilist", "push failed: "+err.Error())
 		}
 	}()
@@ -966,11 +1002,11 @@ func (s *Server) entryDelete(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("remote") == "on" {
 		if acc, err := s.Store.GetSyncAccount(u.ID, "anilist"); err == nil && acc.Token != "" {
 			ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-			apis.AniListDelete(ctx, acc.Token, e.Media)
+			_ = apis.AniListDelete(ctx, acc.Token, e.Media)
 			cancel()
 		}
 	}
-	s.Store.DeleteEntryBy(u.ID, e.ID, "web")
+	_ = s.Store.DeleteEntryBy(u.ID, e.ID, "web")
 	redirectMsg(w, r, "/library/"+string(e.Media.Type), "Removed “"+e.Media.Title+"”", "")
 }
 
@@ -1013,10 +1049,10 @@ func (s *Server) entryLists(w http.ResponseWriter, r *http.Request) {
 	if name := strings.TrimSpace(r.FormValue("new_list")); name != "" {
 		l := &core.List{UserID: u.ID, Name: name}
 		if s.Store.SaveList(l) == nil {
-			s.Store.SetListMembership(u.ID, l.ID, e.ID, true)
+			_ = s.Store.SetListMembership(u.ID, l.ID, e.ID, true)
 		}
 	}
-	r.ParseForm()
+	_ = r.ParseForm()
 	chosen := map[string]bool{}
 	for _, v := range r.Form["list"] {
 		chosen[v] = true
@@ -1025,7 +1061,7 @@ func (s *Server) entryLists(w http.ResponseWriter, r *http.Request) {
 		if r.FormValue("new_list") != "" && l.Name == strings.TrimSpace(r.FormValue("new_list")) {
 			continue
 		}
-		s.Store.SetListMembership(u.ID, l.ID, e.ID, chosen[strconv.FormatInt(l.ID, 10)])
+		_ = s.Store.SetListMembership(u.ID, l.ID, e.ID, chosen[strconv.FormatInt(l.ID, 10)])
 	}
 	redirectMsg(w, r, fmt.Sprintf("/entry/%d#lists", e.ID), "Lists updated", "")
 }
@@ -1075,7 +1111,7 @@ func (s *Server) listUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	l.Name, l.Description = strings.TrimSpace(r.FormValue("name")), r.FormValue("description")
-	s.Store.SaveList(l)
+	_ = s.Store.SaveList(l)
 	redirect(w, r, fmt.Sprintf("/lists/%d", l.ID))
 }
 
@@ -1091,4 +1127,50 @@ func splitStatus(v string) (core.Status, string) {
 		return core.Status(v[:i]), v[i+1:]
 	}
 	return core.Status(v), ""
+}
+
+// playNowInfo is the "Play now / Read now / Open now" button on an entry.
+type playNowInfo struct {
+	URL   string // the built-in player/reader (empty = open externally)
+	Label string
+	Icon  string
+}
+
+// playNow picks what to open for an entry with local files: the next episode
+// after your progress, otherwise the first file. Games and other folders open
+// in their own app.
+func (s *Server) playNow(u *core.User, e *core.Entry) *playNowInfo {
+	if e.LocalPath == "" || !s.pathAllowed(u, e.LocalPath) {
+		return nil
+	}
+	files, err := listMediaFiles(e.LocalPath)
+	if err != nil {
+		return nil
+	}
+	if len(files) == 0 {
+		if fi, err := os.Stat(e.LocalPath); err == nil && fi.IsDir() {
+			return &playNowInfo{Label: "Open now", Icon: "external"}
+		}
+		return nil
+	}
+	pick := files[0]
+	for _, f := range files {
+		if f.Episode > 0 && f.Episode == e.Progress+1 {
+			pick = f
+			break
+		}
+	}
+	pn := &playNowInfo{URL: fmt.Sprintf("/play/%d?f=%d", e.ID, pick.Index), Icon: "play"}
+	switch pick.Kind {
+	case "video", "audio":
+		pn.Label = "Play now"
+		if pick.Episode > 0 && len(files) > 1 {
+			pn.Label = fmt.Sprintf("Play episode %d", pick.Episode)
+		}
+	case "epub", "pdf", "comic":
+		pn.Label, pn.Icon = "Read now", "book"
+	default:
+		pn.Label, pn.URL, pn.Icon = "Open now", "", "external"
+	}
+	return pn
 }

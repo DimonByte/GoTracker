@@ -3,7 +3,7 @@ package core
 import (
 	"crypto/hmac"
 	"crypto/rand"
-	"crypto/sha1"
+	"crypto/sha1" // #nosec G505 -- RFC 6238 TOTP is defined with HMAC-SHA1 (every authenticator app uses it); HMAC-SHA1 is not affected by SHA-1 collisions
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base32"
@@ -37,12 +37,15 @@ func NewTOTPSecret() string {
 }
 
 func totpAt(secret string, step int64) (string, error) {
+	if step < 0 {
+		return "", fmt.Errorf("invalid time step")
+	}
 	key, err := b32.DecodeString(strings.ToUpper(strings.ReplaceAll(secret, " ", "")))
 	if err != nil {
 		return "", err
 	}
 	var msg [8]byte
-	binary.BigEndian.PutUint64(msg[:], uint64(step))
+	binary.BigEndian.PutUint64(msg[:], uint64(step)) // #nosec G115 -- step is checked to be non-negative above
 	h := hmac.New(sha1.New, key)
 	h.Write(msg[:])
 	sum := h.Sum(nil)
@@ -86,16 +89,16 @@ func hashCode(c string) string {
 // GetTOTP loads a user's two-factor state.
 func (s *Store) GetTOTP(userID int64) TOTPState {
 	var raw string
-	s.DB.QueryRow(`SELECT totp FROM users WHERE id=?`, userID).Scan(&raw)
+	_ = s.DB.QueryRow(`SELECT totp FROM users WHERE id=?`, userID).Scan(&raw)
 	var st TOTPState
-	json.Unmarshal([]byte(raw), &st)
+	_ = json.Unmarshal([]byte(raw), &st)
 	return st
 }
 
 func (s *Store) saveTOTP(userID int64, st TOTPState) error {
 	raw := ""
 	if st.Secret != "" {
-		b, _ := json.Marshal(st)
+		b, _ := json.Marshal(st) // #nosec G117 -- the TOTP secret must be stored to verify codes; it lives in the (optionally encrypted) database only
 		raw = string(b)
 	}
 	_, err := s.DB.Exec(`UPDATE users SET totp=? WHERE id=?`, raw, userID)
@@ -150,14 +153,14 @@ func (s *Store) VerifyTOTP(userID int64, code string) bool {
 			return false // each code works once
 		}
 		st.LastStep = step
-		s.saveTOTP(userID, st)
+		_ = s.saveTOTP(userID, st)
 		return true
 	}
 	h := hashCode(code)
 	for i, r := range st.Recovery {
 		if subtle.ConstantTimeCompare([]byte(r), []byte(h)) == 1 {
 			st.Recovery = append(st.Recovery[:i], st.Recovery[i+1:]...)
-			s.saveTOTP(userID, st)
+			_ = s.saveTOTP(userID, st)
 			return true
 		}
 	}

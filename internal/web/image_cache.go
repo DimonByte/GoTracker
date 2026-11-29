@@ -2,7 +2,7 @@ package web
 
 import (
 	"context"
-	"crypto/sha1"
+	"crypto/sha1" // #nosec G505 -- cache keys only
 	"encoding/hex"
 	"errors"
 	"net"
@@ -25,7 +25,7 @@ import (
 func (s *Server) cacheDir() string { return filepath.Join(s.Store.DataDir, "cache") }
 
 func cacheKey(u string) string {
-	h := sha1.Sum([]byte(u))
+	h := sha1.Sum([]byte(u)) // #nosec G401 -- cache key, not security (changing it would orphan existing offline copies)
 	return hex.EncodeToString(h[:6])
 }
 
@@ -44,9 +44,24 @@ func cacheImageURL(u string) string {
 		return u
 	}
 	if strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://") {
+		// with the cache off the browser loads the image itself — except in
+		// offline mode, where only what's already cached may be shown
+		if imageCacheOff.Load() && !meta.Offline() {
+			return u
+		}
 		return "/cache?u=" + url.QueryEscape(u)
 	}
 	return ""
+}
+
+// cacheImageURLStrict is like cacheImageURL, but a missing image gives a 404
+// (so the page can show its own fallback) instead of the grey placeholder.
+func cacheImageURLStrict(u string) string {
+	v := cacheImageURL(u)
+	if strings.HasPrefix(v, "/cache?") {
+		v += "&strict=1"
+	}
+	return v
 }
 
 // publicHost refuses to fetch from loopback/private networks (SSRF protection).
@@ -80,10 +95,16 @@ func (s *Server) ensureCached(ctx context.Context, u string) (string, error) {
 	if p := s.cachedFile(u); p != "" {
 		return p, nil
 	}
+	if meta.Offline() {
+		return "", meta.ErrOffline
+	}
+	if err := meta.CheckURL(u); err != nil {
+		return "", err
+	}
 	if err := publicHost(ctx, u); err != nil {
 		return "", err
 	}
-	os.MkdirAll(s.cacheDir(), 0o755)
+	_ = os.MkdirAll(s.cacheDir(), 0o750)
 	name, err := meta.DownloadImage(ctx, u, s.cacheDir(), "x")
 	if err != nil {
 		return "", err
@@ -100,14 +121,18 @@ func (s *Server) serveCache(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	p, err := s.ensureCached(ctx, u)
 	if err != nil {
+		if r.URL.Query().Get("strict") == "1" {
+			http.Error(w, "image not available", http.StatusNotFound)
+			return
+		}
 		// offline and never cached: placeholder (short cache so it retries later)
 		w.Header().Set("Content-Type", "image/svg+xml")
 		w.Header().Set("Cache-Control", "private, max-age=300")
-		w.Write([]byte(missingImageSVG))
+		_, _ = w.Write([]byte(missingImageSVG))
 		return
 	}
 	w.Header().Set("Cache-Control", "private, max-age=2592000, immutable")
-	http.ServeFile(w, r, p)
+	http.ServeFile(w, r, p) // #nosec G703 -- p comes from cachedFile: a glob inside the cache folder for a hex key
 }
 
 // prefetchPeople caches cast/staff/creator images of m in the background.
@@ -134,7 +159,7 @@ func (s *Server) prefetchPeople(m *core.Media) {
 			go func(u string) {
 				defer wg.Done()
 				defer func() { <-sem }()
-				s.ensureCached(ctx, u)
+				_, _ = s.ensureCached(ctx, u)
 			}(u)
 		}
 		wg.Wait()
@@ -145,7 +170,7 @@ func (s *Server) prefetchPeople(m *core.Media) {
 func (s *Server) CacheSize() (int64, int) {
 	var total int64
 	n := 0
-	filepath.WalkDir(s.cacheDir(), func(_ string, d os.DirEntry, err error) error {
+	_ = filepath.WalkDir(s.cacheDir(), func(_ string, d os.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
 			if fi, err := d.Info(); err == nil {
 				total += fi.Size()
@@ -158,7 +183,7 @@ func (s *Server) CacheSize() (int64, int) {
 }
 
 func (s *Server) clearCache(w http.ResponseWriter, r *http.Request) {
-	os.RemoveAll(s.cacheDir())
-	os.MkdirAll(s.cacheDir(), 0o755)
+	_ = os.RemoveAll(s.cacheDir())
+	_ = os.MkdirAll(s.cacheDir(), 0o750)
 	redirectMsg(w, r, "/admin#database", "Image cache cleared", "")
 }

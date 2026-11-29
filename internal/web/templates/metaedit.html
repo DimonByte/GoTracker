@@ -21,7 +21,14 @@
   <label>Total episodes / chapters / pages / tracks{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="total_units" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input type="number" name="total_units" min="0" value="{{if $m.TotalUnits}}{{$m.TotalUnits}}{{end}}"></label>
   <label>Seasons{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="total_seasons" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input type="number" name="total_seasons" min="0" value="{{if $m.TotalSeasons}}{{$m.TotalSeasons}}{{end}}"></label>
   <label class="span2" id="seasons">{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="seasons" title="Restore from source">{{icon "refresh"}}</button>{{end}}Episodes per season <span class="muted small">(comma separated, e.g. “12, 12, 10” — used to show season progress)</span><input name="seasons" value="{{seasonsOf $m}}" placeholder="12, 12, 10"></label>
-  <label>Age rating <span class="muted small">(e.g. 13+, PG-13, M, 18+)</span><input name="age_rating" value="{{$m.AgeRating}}"></label>
+  <label>Age rating{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="age" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}
+    <select name="age_rating" data-custom-select>
+      <option value="" {{if not $m.AgeRating}}selected{{end}}>Unknown</option>
+      {{$found := false}}{{range ageOptions}}<option value="{{.Label}}" {{if eq .Label $m.AgeRating}}selected{{$found = true}}{{end}}>{{.Label}}{{if ne .Label "All"}} ({{.Min}}+){{end}}</option>{{end}}
+      {{if and $m.AgeRating (not $found)}}<option value="{{$m.AgeRating}}" selected>{{$m.AgeRating}}</option>{{end}}
+      <option value="__custom">Other…</option>
+    </select>
+    <input name="age_rating_custom" placeholder="Type a rating, e.g. PEGI 16 or TV-MA" hidden></label>
   <label>Status (airing/publishing){{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="air_status" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="air_status" value="{{$m.AirStatus}}" placeholder="Finished, Releasing…"></label>
   <label class="span2">Description{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="description" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<textarea name="description" rows="6">{{$m.Description}}</textarea></label>
   <label>Cover image URL{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="cover_url" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="cover_url" value="{{$m.CoverURL}}" placeholder="https://…"></label>
@@ -30,7 +37,8 @@
   <label>…or upload background<input type="file" name="backdrop_file" accept="image/*"></label>
   <label>Creators <span class="muted small">(e.g. “Jane Doe (Author), Studio X (Developer)”)</span><input name="creators" value="{{range $i, $c := $m.Creators}}{{if $i}}, {{end}}{{$c.Name}}{{with $c.Role}} ({{.}}){{end}}{{end}}"></label>
   <label>Studios / publishers / networks{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="studios" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="studios" value="{{join $m.Studios ", "}}"></label>
-  <label>Genres{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="genres" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="genres" value="{{join $m.Genres ", "}}"></label>
+  <label>Genres{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="genres" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="genres" id="genres" value="{{join $m.Genres ", "}}" data-chips></label>
+  <label>Tags <span class="muted small">(themes, keywords)</span><input name="media_tags" value="{{join $m.Tags ", "}}" data-chips></label>
   <label>Platforms{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="platforms" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="platforms" value="{{join $m.Platforms ", "}}"></label>
   <label>Game (for mods)<input name="game" value="{{$m.Extra.game}}" placeholder="Skyrim, Minecraft…"></label>
   <label>Average rating (0–100){{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="rating" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input type="number" name="rating" min="0" max="100" step="0.1" value="{{if $m.AvgRating}}{{fmtf $m.AvgRating}}{{end}}"></label>

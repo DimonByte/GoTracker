@@ -14,9 +14,9 @@ import (
 )
 
 // FetchEpisodes builds an episode list (titles, synopses, thumbnails, air dates)
-// from whichever linked source has one. Shows: TVmaze → TMDB → TheTVDB → Cinemeta.
+// from whichever linked source has one. Shows: TVmaze → TMDB → TheTVDB.
 // Anime: Kitsu (looked up from the MAL id when needed), with AniList thumbnails
-// and Jikan titles filling gaps.
+// filling gaps.
 func (r *Registry) FetchEpisodes(ctx context.Context, m *core.Media) ([]core.Episode, error) {
 	var eps []core.Episode
 	var err error
@@ -33,15 +33,14 @@ func (r *Registry) FetchEpisodes(ctx context.Context, m *core.Media) ([]core.Epi
 	case core.Anime:
 		try("kitsu", func() ([]core.Episode, error) { return kitsuEpisodes(ctx, m) })
 		try("tvmaze", func() ([]core.Episode, error) { return tvmazeEpisodesFor(ctx, m) })
-		try("jikan", func() ([]core.Episode, error) { return jikanEpisodes(ctx, m.ExtID("mal")) })
 		if len(eps) > 0 {
 			anilistThumbs(ctx, m, eps)
+			tvmazeFill(ctx, m, eps)
 		}
 	case core.TV:
 		try("tvmaze", func() ([]core.Episode, error) { return tvmazeEpisodesFor(ctx, m) })
 		try("tmdb", func() ([]core.Episode, error) { return tmdbEpisodes(ctx, m) })
 		try("tvdb", func() ([]core.Episode, error) { return tvdbEpisodes(ctx, m.ExtID("tvdb")) })
-		try("cinemeta", func() ([]core.Episode, error) { return cinemetaEpisodes(ctx, m.ExtID("imdb")) })
 	default:
 		return nil, errors.New("episode lists are only available for TV shows and anime")
 	}
@@ -220,56 +219,6 @@ func tvdbEpisodes(ctx context.Context, id string) ([]core.Episode, error) {
 	return eps, nil
 }
 
-// ---------- Cinemeta ----------
-
-func cinemetaEpisodes(ctx context.Context, imdb string) ([]core.Episode, error) {
-	if imdb == "" {
-		return nil, nil
-	}
-	var out struct {
-		Meta struct {
-			Videos []struct {
-				Season      int    `json:"season"`
-				Episode     int    `json:"episode"`
-				Number      int    `json:"number"`
-				Name        string `json:"name"`
-				Title       string `json:"title"`
-				Overview    string `json:"overview"`
-				Description string `json:"description"`
-				Thumbnail   string `json:"thumbnail"`
-				Released    string `json:"released"`
-			} `json:"videos"`
-		} `json:"meta"`
-	}
-	if err := GetJSON(ctx, "https://v3-cinemeta.strem.io/meta/series/"+url.PathEscape(imdb)+".json", &out, nil); err != nil {
-		return nil, err
-	}
-	var eps []core.Episode
-	for _, v := range out.Meta.Videos {
-		n := v.Episode
-		if n == 0 {
-			n = v.Number
-		}
-		if n == 0 {
-			continue
-		}
-		t := v.Name
-		if t == "" {
-			t = v.Title
-		}
-		syn := v.Overview
-		if syn == "" {
-			syn = v.Description
-		}
-		aired := v.Released
-		if len(aired) >= 10 {
-			aired = aired[:10]
-		}
-		eps = append(eps, core.Episode{Season: v.Season, Number: n, Title: t, Synopsis: syn, Thumb: v.Thumbnail, Aired: aired, Source: "Cinemeta"})
-	}
-	return eps, nil
-}
-
 // ---------- Kitsu (anime) ----------
 
 func kitsuIDFor(ctx context.Context, m *core.Media) string {
@@ -358,44 +307,6 @@ func kitsuEpisodes(ctx context.Context, m *core.Media) ([]core.Episode, error) {
 	return eps, nil
 }
 
-// ---------- Jikan (titles only) ----------
-
-func jikanEpisodes(ctx context.Context, mal string) ([]core.Episode, error) {
-	if mal == "" {
-		return nil, nil
-	}
-	var eps []core.Episode
-	for page := 1; page <= 20; page++ {
-		var out struct {
-			Data []struct {
-				ID    int    `json:"mal_id"`
-				Title string `json:"title"`
-				Aired string `json:"aired"`
-			} `json:"data"`
-			Pagination struct {
-				HasNext bool `json:"has_next_page"`
-			} `json:"pagination"`
-		}
-		if err := GetJSON(ctx, "https://api.jikan.moe/v4/anime/"+url.PathEscape(mal)+"/episodes?page="+strconv.Itoa(page), &out, nil); err != nil {
-			if len(eps) > 0 {
-				break
-			}
-			return nil, err
-		}
-		for _, d := range out.Data {
-			aired := d.Aired
-			if len(aired) >= 10 {
-				aired = aired[:10]
-			}
-			eps = append(eps, core.Episode{Season: 1, Number: d.ID, Title: d.Title, Aired: aired, Source: "MyAnimeList"})
-		}
-		if !out.Pagination.HasNext {
-			break
-		}
-	}
-	return eps, nil
-}
-
 // ---------- AniList thumbnails ----------
 
 var reEpisodeNum = regexp.MustCompile(`(?i)episode\s+(\d+)`)
@@ -442,6 +353,57 @@ func anilistThumbs(ctx context.Context, m *core.Media, eps []core.Episode) {
 			if t := strings.TrimSpace(strings.TrimLeft(s.Title[len(mm[0]):], " -:")); t != "" {
 				eps[i].Title = t
 			}
+		}
+	}
+}
+
+// tvmazeFill adds TVmaze thumbnails (as the image, or as a fallback image) and
+// fills missing synopses for an anime. TVmaze lists many popular anime; the show is
+// matched by title and year.
+func tvmazeFill(ctx context.Context, m *core.Media, eps []core.Episode) {
+	var show struct {
+		ID        int    `json:"id"`
+		Premiered string `json:"premiered"`
+	}
+	for _, q := range []string{m.Title, m.OriginalTitle} {
+		if q == "" {
+			continue
+		}
+		if GetJSON(ctx, "https://api.tvmaze.com/singlesearch/shows?q="+url.QueryEscape(q), &show, nil) == nil && show.ID > 0 {
+			break
+		}
+	}
+	if show.ID == 0 {
+		return
+	}
+	if y := core.YearOf(show.Premiered); m.Year > 0 && y > 0 && (y < m.Year-1 || y > m.Year+1) {
+		return // a different show with the same name
+	}
+	tv, err := tvmazeEpisodesFor(ctx, &core.Media{IDs: []core.ExternalID{{Provider: "tvmaze", ID: strconv.Itoa(show.ID)}}})
+	if err != nil || len(tv) == 0 {
+		return
+	}
+	numberAbs(tv)
+	byAbs := map[int]core.Episode{}
+	for _, e := range tv {
+		byAbs[e.Abs] = e
+	}
+	for i := range eps {
+		t, ok := byAbs[eps[i].Abs]
+		if !ok {
+			continue
+		}
+		switch {
+		case eps[i].Thumb == "":
+			eps[i].Thumb = t.Thumb
+		case t.Thumb != "" && t.Thumb != eps[i].Thumb:
+			eps[i].ThumbAlt = t.Thumb // used if the first image can't be loaded
+		}
+		if eps[i].Synopsis == "" {
+			eps[i].Synopsis = t.Synopsis
+		}
+		if eps[i].Title == "" {
+			eps[i].Title = t.Title
 		}
 	}
 }

@@ -1,6 +1,6 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$i := $d.Info}}
-<div class="page-head"><div><h1>{{icon "shield"}} Administration</h1></div></div>
-<nav class="tabs anchors"><a href="#users">Users</a><a href="#providers">Providers &amp; keys</a><a href="#media">Media folders</a><a href="#database">Database &amp; storage</a><a href="#updates">Updates</a></nav>
+<div class="page-head"><div><h1>{{icon "shield"}} {{t $p "admin.title"}}</h1></div></div>
+<nav class="tabs anchors" data-section-tabs><a href="#users">{{icon "user"}} {{t $p "admin.tab.users"}}</a><a href="#providers">{{icon "key"}} {{t $p "admin.tab.providers"}}</a><a href="#media">{{icon "folder"}} {{t $p "admin.tab.media"}}</a><a href="#images">{{icon "photo"}} {{t $p "admin.tab.images"}}</a><a href="#database">{{icon "db"}} {{t $p "admin.tab.database"}}</a><a href="#updates">{{icon "download"}} {{t $p "admin.tab.updates"}}</a></nav>
 
 <section class="panel" id="users">
   <div class="panel-head"><h2>{{icon "user"}} Users</h2></div>
@@ -30,7 +30,7 @@
 
 <section class="panel" id="providers">
   <div class="panel-head"><h2>{{icon "key"}} Metadata providers &amp; API clients</h2></div>
-  <p class="muted">Almost everything works without keys. Optional keys unlock extra sources. Providers marked ⚠ use unofficial endpoints — read the note before enabling them.</p>
+  <p class="muted">Most sources work without keys. Free keys unlock the rest — notably <b>TMDB for movies</b> (and richer TV data) and the <b>MyAnimeList client ID</b>, which is used both for MAL search and MAL import. Every source here is an official API or one that well-known trackers (Ryot, Yamtrack, MediaTracker, Playnite) also use; those marked ⚠ are unofficial — read the note.</p>
   <form method="post" action="/admin/providers" class="stack">{{template "csrf" $p}}
     <div class="table-wrap"><table class="table">
       <thead><tr><th>On</th><th>Provider</th><th>Types</th><th>Credentials</th></tr></thead>
@@ -55,7 +55,6 @@
     </div>
     <h3>{{icon "key"}} Other API keys</h3>
     <div class="form-grid">
-      <label>MyAnimeList Client ID <span class="muted small">(username import — myanimelist.net/apiconfig)</span><input type="password" name="mal_client_id" value="{{$d.MALClient}}" autocomplete="off"></label>
       <label>Steam Web API key <span class="muted small">(Steam import — steamcommunity.com/dev/apikey)</span><input type="password" name="steam_api_key" value="{{$d.SteamKey}}" autocomplete="off"></label>
       <label>Trakt client ID <span class="muted small">(Trakt username import)</span><input type="password" name="trakt_client_id" value="{{$d.TraktID}}" autocomplete="off"></label>
     </div>
@@ -72,6 +71,20 @@
     <label class="check"><input type="checkbox" name="update_check" {{if $d.UpdateAuto}}checked{{end}}> Check GitHub for new GoTracker versions automatically</label>
     <div><button class="btn primary">Save</button></div>
   </form>
+</section>
+
+<section class="panel" id="images">
+  <div class="panel-head"><h2>{{icon "photo"}} Images</h2></div>
+  <form method="post" action="/admin/images" class="stack">{{template "csrf" $p}}
+    <label class="check"><input type="checkbox" name="image_compress" {{if $d.ImgCompress}}checked{{end}}> <span><b>Compress downloaded images</b> — covers are scaled to at most 700 px wide, backgrounds to 1920 px and cached images to 500 px, then saved as JPEG/PNG at the quality below. Only kept when the result is smaller. WebP/GIF/AVIF are left as they are.</span></label>
+    <label>JPEG quality <span class="muted small">(<span data-out="iq">{{$d.ImgQuality}}</span>; 82 is visually lossless for covers)</span><input type="range" name="image_quality" min="40" max="95" value="{{$d.ImgQuality}}" data-show="iq"></label>
+    <label class="check"><input type="checkbox" name="image_cache" {{if $d.ImgCache}}checked{{end}}> <span><b>Keep an offline copy of every image</b> (cast, characters, search results, episode thumbnails). Turning this off saves disk space, but the browser then loads those images directly from the sites, which can see that request, and they won't show in offline mode. Covers and backgrounds of your own titles are always stored either way.</span></label>
+    <div class="row gap wrap"><button class="btn primary">{{icon "check"}} Save image settings</button></div>
+  </form>
+  <form method="post" action="/admin/images/compress" class="row gap wrap" data-confirm="Compress all existing covers, backgrounds and cached images now? Files are only replaced when the result is smaller.">{{template "csrf" $p}}
+    <button class="btn">{{icon "layers"}} Compress existing images</button><span class="muted small">Runs in the background; you can watch its progress.</span>
+  </form>
+  <p class="muted small">{{icon "globe"}} <b>Offline mode</b> (the Online/Offline switch in the top bar) stops every request to the internet — metadata, sync, update checks and image downloads.</p>
 </section>
 
 <section class="panel" id="database">

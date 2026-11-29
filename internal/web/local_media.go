@@ -43,7 +43,7 @@ func (s *Server) pathAllowed(u *core.User, p string) bool {
 	if p == "" {
 		return false
 	}
-	abs, err := filepath.Abs(p)
+	abs, err := core.CleanAbs(p)
 	if err != nil {
 		return false
 	}
@@ -51,7 +51,11 @@ func (s *Server) pathAllowed(u *core.User, p string) bool {
 		return true
 	}
 	for _, root := range s.mediaRoots() {
-		rel, err := filepath.Rel(root, abs)
+		cr, err := core.CleanAbs(root)
+		if err != nil {
+			continue
+		}
+		rel, err := filepath.Rel(cr, abs)
 		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
 			return true
 		}
@@ -165,7 +169,7 @@ func listMediaFiles(root string) ([]MediaFile, error) {
 		add(root, fi.Size())
 	} else {
 		depth0 := strings.Count(filepath.Clean(root), string(filepath.Separator))
-		filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return nil
 			}
@@ -234,6 +238,12 @@ func (s *Server) entryLocalSave(w http.ResponseWriter, r *http.Request) {
 	}
 	p := strings.Trim(strings.TrimSpace(r.FormValue("local_path")), `"`)
 	if p != "" {
+		abs, err := core.CleanAbs(p)
+		if err != nil {
+			redirectMsg(w, r, fmt.Sprintf("/entry/%d#files", e.ID), "", "Enter a full path to a file or folder.")
+			return
+		}
+		p = abs
 		if !s.pathAllowed(u, p) {
 			redirectMsg(w, r, fmt.Sprintf("/entry/%d#files", e.ID), "", "That path is outside the media folders an admin allowed.")
 			return
@@ -269,7 +279,7 @@ func (s *Server) entryLocalFind(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		depth0 := strings.Count(root, string(filepath.Separator))
-		filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 			if err != nil || len(hits) > 20 {
 				return filepath.SkipDir
 			}
@@ -347,7 +357,7 @@ func (s *Server) serveSubtitle(w http.ResponseWriter, r *http.Request) {
 		txt = regexp.MustCompile(`(\d\d:\d\d:\d\d),(\d\d\d)`).ReplaceAllString(txt, "$1.$2")
 		data = []byte("WEBVTT\n\n" + txt)
 	}
-	w.Write(data)
+	_, _ = w.Write(data)
 }
 
 // playerPage is the built-in video/audio player and book/comic reader.
@@ -524,7 +534,7 @@ func (s *Server) serveArchiveFile(w http.ResponseWriter, r *http.Request) {
 		// book HTML runs sandboxed: no scripts, same-origin styles/images only
 		w.Header().Set("Content-Security-Policy", "default-src 'self' data:; style-src 'self' 'unsafe-inline' data:; img-src 'self' data:; script-src 'none'")
 		w.Header().Set("Cache-Control", "private, max-age=3600")
-		io.Copy(w, io.LimitReader(rc, 64<<20))
+		_, _ = io.Copy(w, io.LimitReader(rc, 64<<20))
 		return
 	}
 	http.NotFound(w, r)
@@ -564,22 +574,34 @@ func (s *Server) openExternally(w http.ResponseWriter, r *http.Request) {
 			app = u.Settings.PlayerApp
 		}
 	}
+	if app != "" {
+		if abs, err := core.CleanAbs(app); err != nil {
+			app = ""
+		} else if fi, err := os.Stat(abs); err != nil || fi.IsDir() {
+			writeJSON(w, 400, map[string]string{"error": "the player/reader app in Settings → External apps doesn't exist: " + app})
+			return
+		} else {
+			app = abs
+		}
+	}
+	// no shell is involved: the program and the file are passed as separate
+	// arguments, and only to the computer GoTracker runs on (local requests only)
 	var cmd *exec.Cmd
 	switch {
 	case app != "":
-		cmd = exec.Command(app, target)
+		cmd = exec.Command(app, target) // #nosec G204 -- user's own configured player, validated above
 	case reveal && runtime.GOOS == "windows":
-		cmd = exec.Command("explorer", "/select,", target)
+		cmd = exec.Command("explorer", "/select,", target) // #nosec G204 -- fixed system opener; target is a linked media file in an allowed folder
 	case reveal && runtime.GOOS == "darwin":
-		cmd = exec.Command("open", "-R", target)
+		cmd = exec.Command("open", "-R", target) // #nosec G204 -- fixed system opener; target is a linked media file in an allowed folder
 	case reveal:
-		cmd = exec.Command("xdg-open", filepath.Dir(target))
+		cmd = exec.Command("xdg-open", filepath.Dir(target)) // #nosec G204 -- fixed system opener; target is a linked media file in an allowed folder
 	case runtime.GOOS == "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", target)
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", target) // #nosec G204 -- fixed system opener; target is a linked media file in an allowed folder
 	case runtime.GOOS == "darwin":
-		cmd = exec.Command("open", target)
+		cmd = exec.Command("open", target) // #nosec G204 -- fixed system opener; target is a linked media file in an allowed folder
 	default:
-		cmd = exec.Command("xdg-open", target)
+		cmd = exec.Command("xdg-open", target) // #nosec G204 -- fixed system opener; target is a linked media file in an allowed folder
 	}
 	if err := cmd.Start(); err != nil {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
