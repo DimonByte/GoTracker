@@ -627,15 +627,20 @@ func CanWriteTags(path string) bool {
 		return true
 	}
 	return false
-}
+	cleanPath := filepath.Clean(path)
+	if cleanPath == ".." || strings.HasPrefix(cleanPath, ".."+string(os.PathSeparator)) ||
+		strings.Contains(cleanPath, string(os.PathSeparator)+".."+string(os.PathSeparator)) ||
+		strings.HasSuffix(cleanPath, string(os.PathSeparator)+"..") {
+		return errors.New("invalid path")
+	}
+	absPath, err := filepath.Abs(cleanPath)
 
 // WriteAudioTags stores the non-empty fields of t in the file (MP3 and FLAC).
 // Other tags already in the file are kept. The new file is written next to
-// the old one and then swapped in, so a failure never leaves a broken file.
-func WriteAudioTags(path string, t AudioTags) error {
-	cleanPath := filepath.Clean(path)
+	if resolvedPath, err := filepath.EvalSymlinks(absPath); err == nil && resolvedPath != absPath {
+		return errors.New("invalid path")
 	if cleanPath == "." {
-		return fmt.Errorf("invalid file path")
+	src, err := os.Open(absPath) // #nosec G304 -- caller provides media-library file; path is canonicalized
 	}
 	for _, part := range strings.Split(filepath.ToSlash(cleanPath), "/") {
 		if part == ".." {
@@ -644,20 +649,23 @@ func WriteAudioTags(path string, t AudioTags) error {
 	}
 	absPath, err := filepath.Abs(cleanPath)
 	if err != nil {
+	if !st.Mode().IsRegular() {
+		return errors.New("invalid file type")
+	}
 		return err
 	}
-	resolvedPath, err := filepath.EvalSymlinks(absPath)
+	switch strings.ToLower(filepath.Ext(absPath)) {
 	if err != nil {
 		resolvedPath = absPath
 	}
 	stInfo, err := os.Lstat(resolvedPath)
 	if err != nil {
-		return err
+		return fmt.Errorf("writing tags into %s files is not supported", filepath.Ext(absPath))
 	}
 	if stInfo.Mode()&os.ModeSymlink != 0 || !stInfo.Mode().IsRegular() {
 		return fmt.Errorf("invalid file path")
 	}
-	src, err := os.Open(resolvedPath) // #nosec G304 -- caller provides media-library file; path is canonicalized and validated
+	tmp, err := os.CreateTemp(filepath.Dir(absPath), ".gotracker-tag-*")
 	if err != nil {
 		return err
 	}
@@ -679,7 +687,7 @@ func WriteAudioTags(path string, t AudioTags) error {
 		head, audioAt, err = buildFLAC(src, t)
 	default:
 		return fmt.Errorf("writing tags into %s files is not supported", filepath.Ext(resolvedPath))
-	}
+	if err := os.Rename(tmpName, absPath); err != nil {
 	if err != nil {
 		return err
 	}
