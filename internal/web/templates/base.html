@@ -20,7 +20,7 @@
 </main>
 </body>
 {{else}}{{$s := .User.Settings}}
-<body class="cards-{{$s.CardSize}} ic-{{$s.IconSet}}{{if $s.BlurAdult}} blur-adult{{end}}{{if $s.Compact}} compact{{end}}{{if $s.HideAgeBadge}} hide-age{{end}}{{if $s.HideScoreBadge}} hide-score{{end}}{{if $s.HideStatusChip}} hide-status{{end}}{{if $s.ReduceMotion}} no-anim{{end}}{{if $s.NoAnimHover}} no-anim-hover{{end}}{{if $s.NoAnimProgress}} no-anim-progress{{end}}{{if $s.NoAnimPage}} no-anim-page{{end}}{{if $s.HighContrast}} high-contrast{{end}}{{if not $s.HoverPreviewOff}} hover-preview{{end}}" data-csrf="{{.CSRF}}">
+<body class="cards-{{$s.CardSize}} ic-{{$s.IconSet}}{{if $s.BlurAdult}} blur-adult{{end}}{{if $s.Compact}} compact{{end}}{{if $s.HideAgeBadge}} hide-age{{end}}{{if $s.HideScoreBadge}} hide-score{{end}}{{if $s.HideStatusChip}} hide-status{{end}}{{if $s.ReduceMotion}} no-anim{{end}}{{if $s.ForceMotion}} force-motion{{end}}{{if $s.NoAnimHover}} no-anim-hover{{end}}{{if $s.NoAnimProgress}} no-anim-progress{{end}}{{if $s.NoAnimPage}} no-anim-page{{end}}{{if $s.HighContrast}} high-contrast{{end}}{{if not $s.HoverPreviewOff}} hover-preview{{end}}" data-csrf="{{.CSRF}}">
 <script>try{if(localStorage.getItem("sideMini")==="1")document.body.classList.add("side-mini")}catch(e){}</script>
 <aside class="sidebar" id="sidebar">
   <div class="brand-row"><a class="brand" href="/"><img src="/static/logo.svg" alt="" class="brand-logo"><span>GoTracker</span></a>

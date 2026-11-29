@@ -546,10 +546,13 @@ var funcs = template.FuncMap{
 		}
 		return fmt.Sprintf("%.1f TB", f)
 	},
-	"pageQuery": func(r *http.Request, page int) string {
+	// pageQuery is the current query string with another page number. It is
+	// returned as template.URL: as a plain string html/template escaped its "="
+	// ("?page%3d2"), so every page link opened page 1 again.
+	"pageQuery": func(r *http.Request, page int) template.URL {
 		q := r.URL.Query()
 		q.Set("page", fmt.Sprint(page))
-		return q.Encode()
+		return template.URL(q.Encode()) // #nosec G203 -- produced by url.Values.Encode, so every value is escaped
 	},
 }
 

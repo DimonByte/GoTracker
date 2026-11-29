@@ -1008,7 +1008,7 @@ body.no-anim-progress .pbar i, body.no-anim-progress .ep-bar i, body.no-anim-pro
 body.no-anim-hover .card .poster, body.no-anim-hover .card:hover .poster img { transition: none !important; transform: none !important; }
 body.no-anim *, body.no-anim *::before, body.no-anim *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  body:not(.force-motion), body:not(.force-motion) *, body:not(.force-motion) *::before, body:not(.force-motion) *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
 /* ================= high contrast ================= */
@@ -1087,3 +1087,11 @@ body.high-contrast .card .poster { border: 2px solid var(--line2); }
 .callout { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; background: var(--accent-soft); border: 1px solid var(--accent-line); margin: 12px 0; font-size: 13px; }
 .callout > .icon { flex: none; margin-top: 2px; color: var(--accent); }
 nav[data-section-tabs] { position: sticky; top: 62px; z-index: 5; background: var(--bg); }
+
+/* ================= entry quick bar: status, progress and score at a glance ================= */
+.quickbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 12px 0 4px; padding: 10px 12px; background: var(--panel2, var(--bg2)); border: 1px solid var(--line); border-radius: 12px; }
+.quickbar .qb-item { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; margin: 0; white-space: nowrap; }
+.quickbar select { min-width: 9rem; width: auto; }
+.quickbar input[type=number] { width: 4.8rem !important; flex: 0 0 auto; text-align: center; padding-left: 4px; padding-right: 4px; }
+.quickbar .qb-bar { flex: 1 1 220px; display: flex; align-items: center; gap: 10px; margin: 0; }
+.quickbar.busy { opacity: .7; }

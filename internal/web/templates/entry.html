@@ -30,12 +30,29 @@
         {{if gt $e.Priority 0}}<span class="chip inline big prio-text p{{$e.Priority}}">{{icon "flag"}} {{priority $e.Priority}} priority</span>{{end}}
         {{if $e.StartDate}}<span class="chip inline big">{{icon "play"}} {{date $e.StartDate}}{{if $e.EndDate}} → {{date $e.EndDate}}{{end}}</span>{{end}}
       </div>
-      {{if and $ti.Unit (gt $m.TotalUnits 0) (ne $m.Type "movie")}}<div class="entry-progress" title="{{$e.Progress}} of {{$m.TotalUnits}}">
-        <div class="ep-bar"><i style="width:{{$e.ProgressPct}}%"></i></div>
-        <span class="small"><b>{{$e.Progress}}</b> / {{$m.TotalUnits}} {{lower $ti.Unit}} · {{$e.ProgressPct}}%</span></div>{{end}}
+      <div class="quickbar" id="quickbar" data-entry="{{$e.ID}}" data-status="{{$e.Status}}">
+        <label class="qb-item">{{icon "flag"}}<select class="qb-status" aria-label="Status">{{template "statusOptions" (dict "U" $u "T" $m.Type "S" $e.Status "C" $e.CustomStatus)}}</select></label>
+        {{if and $ti.Unit (ne $m.Type "movie")}}
+        <div class="qb-item qb-prog">
+          <button type="button" class="mini" data-qb="dec" aria-label="One {{lower $ti.UnitShort}} less">{{icon "minus"}}</button>
+          <input type="number" class="qb-progress" min="0" value="{{$e.Progress}}" aria-label="{{$ti.Unit}}">
+          <span class="muted">/ {{if $m.TotalUnits}}{{$m.TotalUnits}}{{else}}?{{end}} {{lower $ti.UnitShort}}</span>
+          <button type="button" class="mini" data-qb="inc" aria-label="One {{lower $ti.UnitShort}} more">{{icon "plus"}}</button>
+        </div>
+        {{end}}
+        <div class="qb-item qb-score">{{icon "star"}}
+          <button type="button" class="mini" data-qb="score-" data-d="{{$p.RS.Step}}" aria-label="Lower score">{{icon "minus"}}</button>
+          <input type="number" class="qb-scoreval score-input" min="0" max="{{$p.RS.Max}}" step="{{$p.RS.Step}}" value="{{scoreInput $p.RS $e.Score}}" placeholder="–" aria-label="Score">
+          <span class="muted">/ {{$p.RS.Max}}</span>
+          <button type="button" class="mini" data-qb="score+" data-d="{{$p.RS.Step}}" aria-label="Raise score">{{icon "plus"}}</button>
+        </div>
+        {{if and $ti.Unit (gt $m.TotalUnits 0) (ne $m.Type "movie")}}<div class="entry-progress qb-bar" title="{{$e.Progress}} of {{$m.TotalUnits}}">
+          <div class="ep-bar"><i style="width:{{$e.ProgressPct}}%"></i></div>
+          <span class="small qb-pct">{{$e.ProgressPct}}%</span></div>{{end}}
+      </div>
       {{if $m.NextAirAt}}<div class="next-air">{{icon "calendar"}} Episode {{$m.NextEpisode}}{{with $m.Extra.next_episode_label}} ({{.}}){{end}} airs {{localTime $m.NextAirAt}} · <b>{{until $m.NextAirAt}}</b></div>{{end}}
       <div class="row gap wrap actions">
-        <button type="button" class="btn primary small" data-toggle="tracker">{{icon "edit"}} Edit score &amp; progress</button>
+        <button type="button" class="btn primary small" data-toggle="tracker">{{icon "edit"}} Notes, review &amp; dates</button>
         <a class="btn small" href="/entry/{{$e.ID}}/edit">{{icon "sliders"}} Edit metadata</a>
         <a class="btn small" href="/entry/{{$e.ID}}/enrich">{{icon "wand"}} Find / replace metadata</a>
         <form method="post" action="/entry/{{$e.ID}}/refresh">{{template "csrf" $p}}<button class="btn small" title="Re-fetch ratings, episode counts and anything missing from linked sources">{{icon "refresh"}} Refresh</button></form>

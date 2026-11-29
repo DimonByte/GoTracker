@@ -695,6 +695,8 @@ type UserSettings struct {
 	Corners           string            `json:"corners"`                     // sharp, rounded, round
 	Compact           bool              `json:"compact"`                     // tighter spacing
 	ReduceMotion      bool              `json:"reduce_motion,omitempty"`     // turn off every animation
+	ForceMotion       bool              `json:"force_motion,omitempty"`      // animate even when the system asks for reduced motion
+	PerPage           string            `json:"per_page,omitempty"`          // library entries per page: 25, 50, 100 or all ("" = 50)
 	NoAnimHover       bool              `json:"no_anim_hover,omitempty"`     // no card hover / lift animations
 	NoAnimProgress    bool              `json:"no_anim_progress,omitempty"`  // progress bars don't animate
 	NoAnimPage        bool              `json:"no_anim_page,omitempty"`      // pages and cards don't fade in

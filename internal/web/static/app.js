@@ -541,6 +541,51 @@
     catch (err) { toast(err.message); }
   });
 
+  // ---------- entry quick bar: status, progress and score saved instantly ----------
+  const qb = $("#quickbar");
+  if (qb) {
+    const id = qb.dataset.entry;
+    const prog = $(".qb-progress", qb), score = $(".qb-scoreval", qb), status = $(".qb-status", qb);
+    const tracker = $("#tracker");
+    const sync = (j) => {
+      if (prog) prog.value = j.progress;
+      if (score) score.value = j.score_user !== undefined ? Math.round(j.score_user * 100) / 100 : "";
+      const bar = $(".ep-bar i", qb);
+      if (bar) bar.style.width = j.pct + "%";
+      const pct = $(".qb-pct", qb);
+      if (pct) pct.textContent = j.pct + "%";
+      // keep the full form in step, so saving it later doesn't undo a quick change
+      if (tracker) {
+        const tp = tracker.querySelector("[name=progress]");
+        if (tp) tp.value = j.progress;
+        const ts = tracker.querySelector("input[name=score]");
+        if (ts && score) ts.value = score.value;
+      }
+      if (j.status !== qb.dataset.status) { toast(`Now: ${j.status_label}`); setTimeout(reloadKeep, 700); }
+    };
+    const send = async (data) => {
+      qb.classList.add("busy");
+      try { sync(await post(`/entry/${id}/quick`, data)); }
+      catch (err) { toast(err.message); }
+      finally { qb.classList.remove("busy"); }
+    };
+    qb.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-qb]");
+      if (!b) return;
+      const k = b.dataset.qb;
+      if (k === "inc" || k === "dec") send({ action: k });
+      else {
+        // whole points on 10-point scales (5 on the 100-point one); typing still allows decimals
+        const max = parseFloat(score?.max) || 10;
+        const step = max >= 100 ? 5 : max >= 10 ? 1 : parseFloat(b.dataset.d) || 1;
+        send({ action: "score_step", value: String(k === "score-" ? -step : step) });
+      }
+    });
+    prog?.addEventListener("change", () => send({ action: "progress", value: prog.value || "0" }));
+    score?.addEventListener("change", () => send({ action: "score", value: score.value || "0" }));
+    status?.addEventListener("change", () => send({ action: "status", value: status.value }));
+  }
+
   // ---------- rating guide: show what the chosen score means ----------
   $$(".score-guide").forEach((out) => {
     let guide = {};

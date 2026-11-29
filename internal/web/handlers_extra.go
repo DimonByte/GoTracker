@@ -152,6 +152,7 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	st.ShowBackdrops = r.FormValue("backdrops") == "on"
 	st.BlurAdult = r.FormValue("blur_adult") == "on"
 	st.ReduceMotion = r.FormValue("reduce_motion") == "on"
+	st.ForceMotion = r.FormValue("force_motion") == "on"
 	st.NoAnimHover = r.FormValue("no_anim_hover") == "on"
 	st.NoAnimProgress = r.FormValue("no_anim_progress") == "on"
 	st.NoAnimPage = r.FormValue("no_anim_page") == "on"

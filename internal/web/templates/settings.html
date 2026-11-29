@@ -75,7 +75,8 @@
         <label class="check"><input type="checkbox" name="no_anim_page" {{if $s.NoAnimPage}}checked{{end}}> Disable page &amp; card fade-ins</label>
       </div>
       <label class="check"><input type="checkbox" name="hover_preview" {{if not $s.HoverPreviewOff}}checked{{end}}> Show a preview (background, description, ratings) when you rest the mouse on a cover or row</label>
-      <p class="muted small">Your system's “reduce motion” setting is respected automatically.</p>
+      <label class="check"><input type="checkbox" name="force_motion" {{if $s.ForceMotion}}checked{{end}}> Show animations even when my system's “reduce motion” setting is on</label>
+      <p class="muted small">By default your system's “reduce motion” setting is respected; the options above still turn animations off.</p>
     </fieldset>
     <div><button class="btn primary">{{icon "check"}} Save appearance</button></div>
   </form>
