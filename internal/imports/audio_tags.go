@@ -633,7 +633,16 @@ func CanWriteTags(path string) bool {
 // Other tags already in the file are kept. The new file is written next to
 // the old one and then swapped in, so a failure never leaves a broken file.
 func WriteAudioTags(path string, t AudioTags) error {
-	absPath, err := filepath.Abs(path)
+	cleanPath := filepath.Clean(path)
+	if cleanPath == "." {
+		return fmt.Errorf("invalid file path")
+	}
+	for _, part := range strings.Split(filepath.ToSlash(cleanPath), "/") {
+		if part == ".." {
+			return fmt.Errorf("invalid file path")
+		}
+	}
+	absPath, err := filepath.Abs(cleanPath)
 	if err != nil {
 		return err
 	}
@@ -641,7 +650,14 @@ func WriteAudioTags(path string, t AudioTags) error {
 	if err != nil {
 		resolvedPath = absPath
 	}
-	src, err := os.Open(resolvedPath) // #nosec G304 -- caller provides media-library file; path is canonicalized
+	stInfo, err := os.Lstat(resolvedPath)
+	if err != nil {
+		return err
+	}
+	if stInfo.Mode()&os.ModeSymlink != 0 || !stInfo.Mode().IsRegular() {
+		return fmt.Errorf("invalid file path")
+	}
+	src, err := os.Open(resolvedPath) // #nosec G304 -- caller provides media-library file; path is canonicalized and validated
 	if err != nil {
 		return err
 	}
