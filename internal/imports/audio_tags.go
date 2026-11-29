@@ -666,6 +666,10 @@ func WriteAudioTags(path string, t AudioTags) error {
 	if err != nil {
 		return err
 	}
+	tmpDir := filepath.Dir(st.Name())
+	if tmpDir == "." || tmpDir == "" {
+		return fmt.Errorf("could not determine temp directory for %q", st.Name())
+	}
 	var head []byte
 	var audioAt int64
 	switch strings.ToLower(filepath.Ext(resolvedPath)) {
@@ -679,7 +683,7 @@ func WriteAudioTags(path string, t AudioTags) error {
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(resolvedPath), ".gotracker-tag-*")
+	tmp, err := os.CreateTemp(tmpDir, ".gotracker-tag-*")
 	if err != nil {
 		return err
 	}
