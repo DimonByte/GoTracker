@@ -49,7 +49,7 @@ func readAlbum(dir string, allowed func(string) bool) albumInfo {
 		if de.IsDir() {
 			continue
 		}
-		p := filepath.Join(dir, de.Name())
+		p := filepath.Join(cleanDir, de.Name())
 		name := strings.ToLower(de.Name())
 		switch {
 		case mediaKinds[filepath.Ext(name)] == "audio":
