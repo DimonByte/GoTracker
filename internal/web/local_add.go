@@ -27,16 +27,14 @@ type albumInfo struct {
 	Files                []string
 }
 
-func readAlbum(dir string) albumInfo {
+func readAlbum(dir string, allowed func(string) bool) albumInfo {
 	var a albumInfo
 
-	cleanDir := filepath.Clean(dir)
-	if cleanDir == "" || !filepath.IsAbs(cleanDir) {
+	cleanDir, err := filepath.Abs(filepath.Clean(dir))
+	if err != nil || cleanDir == "" || !filepath.IsAbs(cleanDir) {
 		return a
 	}
-	if cleanDir == ".." || strings.HasPrefix(cleanDir, ".."+string(os.PathSeparator)) ||
-		strings.Contains(cleanDir, string(os.PathSeparator)+".."+string(os.PathSeparator)) ||
-		strings.HasSuffix(cleanDir, string(os.PathSeparator)+"..") {
+	if allowed == nil || !allowed(cleanDir) {
 		return a
 	}
 
@@ -169,7 +167,7 @@ func (s *Server) addLocalItems(ctx context.Context, u *core.User, t core.MediaTy
 		it := imports.Item{Type: t, Title: title, Year: year, LocalPath: absP, Owned: true, OwnedFormat: "Digital", Status: core.Planned}
 		var album albumInfo
 		if t == core.Music && st.IsDir() {
-			album = readAlbum(absP)
+			album = readAlbum(absP, func(p string) bool { return s.pathAllowed(u, p) })
 			if album.Album != "" {
 				it.Title = album.Album
 			}
