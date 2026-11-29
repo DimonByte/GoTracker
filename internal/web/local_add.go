@@ -29,7 +29,18 @@ type albumInfo struct {
 
 func readAlbum(dir string) albumInfo {
 	var a albumInfo
-	entries, err := os.ReadDir(dir)
+
+	cleanDir := filepath.Clean(dir)
+	if cleanDir == "" || !filepath.IsAbs(cleanDir) {
+		return a
+	}
+	if cleanDir == ".." || strings.HasPrefix(cleanDir, ".."+string(os.PathSeparator)) ||
+		strings.Contains(cleanDir, string(os.PathSeparator)+".."+string(os.PathSeparator)) ||
+		strings.HasSuffix(cleanDir, string(os.PathSeparator)+"..") {
+		return a
+	}
+
+	entries, err := os.ReadDir(cleanDir)
 	if err != nil {
 		return a
 	}
