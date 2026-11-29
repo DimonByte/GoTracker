@@ -106,8 +106,13 @@ func (s *Server) localAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	var paths []string
 	for _, p := range r.Form["add"] {
-		if s.pathAllowed(u, p) {
-			paths = append(paths, p)
+		clean := filepath.Clean(p)
+		absP, err := filepath.Abs(clean)
+		if err != nil {
+			continue
+		}
+		if s.pathAllowed(u, absP) {
+			paths = append(paths, absP)
 		}
 	}
 	if len(paths) == 0 {
