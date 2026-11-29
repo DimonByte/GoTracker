@@ -1,6 +1,6 @@
 {{define "content"}}{{$p := .}}{{$j := .Data.Job}}
 <div class="page-head"><div><h1>{{$j.Name}}</h1><p class="muted">Started {{ago $j.Started}} — you can leave this page; the job keeps running.</p></div>
-<a class="btn" href="/import">← Import &amp; Sync</a></div>
+<a class="btn" href="/data#activity">← Data Providers</a></div>
 <div class="panel job" data-job="{{$j.ID}}">
   <div class="row between"><b class="job-status">{{$j.Status}}</b><span class="job-count">{{$j.Done}}/{{$j.Total}}</span></div>
   <div class="job-current muted small">{{$j.Current}}</div>

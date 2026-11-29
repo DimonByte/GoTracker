@@ -543,6 +543,8 @@ func (s *Server) schedulerPass(ctx context.Context) {
 			}
 		}
 	}
+	s.cleanupPass()     // once a day: unused titles, images and cached pictures
+	s.autoScanPass(ctx) // installed games and media folders, at startup and/or every few hours
 	if offline {
 		return // sync and refreshing airing titles need the internet
 	}
@@ -551,6 +553,9 @@ func (s *Server) schedulerPass(ctx context.Context) {
 	for _, u := range users {
 		if u.Settings.AutoSyncHours <= 0 {
 			continue
+		}
+		if on, unlocked := s.Store.VaultState(u.ID); on && !unlocked {
+			continue // imported notes couldn't be encrypted while the vault is locked
 		}
 		for _, a := range s.Store.SyncAccounts(u.ID) {
 			last, _ := time.Parse(time.RFC3339, a.LastSync)

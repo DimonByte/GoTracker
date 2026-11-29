@@ -9,9 +9,11 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
+	apis "gotracker/internal/APIs"
 	"gotracker/internal/core"
 	"gotracker/internal/meta"
 )
@@ -125,6 +127,13 @@ var funcs = template.FuncMap{
 	"icon":        iconHTML,
 	"img":         cacheImageURL,
 	"imgStrict":   cacheImageURLStrict,
+	"localServer": apis.LocalServer,
+	"brand":       brandOf,
+	// sameDay: was the record made on its own day (so its time of day is real)?
+	"sameDay": func(ts, day string) bool {
+		t, err := time.Parse(time.RFC3339, ts)
+		return err == nil && t.Local().Format("2006-01-02") == day
+	},
 	"typeInfo":    func(t core.MediaType) core.TypeInfo { return t.Info() },
 	"statusLabel": func(s core.Status, t core.MediaType) string { return s.Label(t) },
 	"statuses":    func() []core.Status { return core.Statuses },
@@ -256,14 +265,17 @@ var funcs = template.FuncMap{
 		}
 		return false
 	},
-	"date": func(s string) string {
+	// date shows a date; the page re-formats it in the user's date format.
+	"date": func(s string) template.HTML {
 		d := core.NormDate(s)
 		if d == "" {
-			return s
+			return template.HTML(template.HTMLEscapeString(s)) // #nosec G203 -- escaped above
 		}
 		t, _ := time.Parse("2006-01-02", d)
-		return t.Format("Jan 2, 2006")
+		return template.HTML(`<time data-d="` + d + `">` + t.Format("Jan 2, 2006") + `</time>`) // #nosec G203 -- built from a parsed date only
 	},
+	// dateText is date for attribute values (plain text, default format).
+	"dateText": fmtDate,
 	"ago": func(s string) string {
 		t, err := time.Parse(time.RFC3339, s)
 		if err != nil {
@@ -325,6 +337,18 @@ var funcs = template.FuncMap{
 			return s
 		}
 		return strings.TrimPrefix(u.Host, "www.")
+	},
+	// launchURL allows the game launchers' own links (and anything safeURL allows)
+	"launchURL": func(s string) template.URL {
+		for _, p := range []string{"steam://", "playnite://", "com.epicgames.launcher://", "goggalaxy://"} {
+			if strings.HasPrefix(s, p) && !strings.ContainsAny(s, "\"<>' ") {
+				return template.URL(s) // #nosec G203 -- one of the launcher schemes above, no quotes or spaces
+			}
+		}
+		if strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://") || strings.HasPrefix(s, "/") && !strings.HasPrefix(s, "//") {
+			return template.URL(s) // #nosec G203 -- scheme checked
+		}
+		return ""
 	},
 	"safeURL": func(s string) template.URL {
 		// http(s) links and paths on this site only ("//host" would be another site)
@@ -508,6 +532,13 @@ var funcs = template.FuncMap{
 	"favKey":    core.FavKey,
 	"t":         func(p *Page, key string) string { return T(pageLang(p), key) },
 	"languages": Languages,
+	// scoreDetail formats a score stored in an activity's detail (0-100)
+	"scoreDetail": func(rs core.RatingSystem, s string) string {
+		if v, err := strconv.ParseFloat(strings.TrimSpace(s), 64); err == nil && v > 0 {
+			return rs.Format(v)
+		}
+		return s
+	},
 	// statusMenu lists the statuses (and custom ones) for the right-click menu
 	"statusMenu": func(st core.UserSettings, t core.MediaType) []map[string]string {
 		var out []map[string]string

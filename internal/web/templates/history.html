@@ -25,6 +25,7 @@
   <ul class="timeline">{{range .Events}}{{$ev := .}}
     <li class="ev ev-{{.Action}}">
       <span class="ev-dot"></span>
+      {{with .Cover}}<img class="ev-cover" loading="lazy" src="{{img .}}" alt="">{{end}}
       <div class="ev-body">
         <div>{{if .EntryID}}<a class="strong" href="/entry/{{.EntryID}}">{{.Title}}</a>{{else if .Title}}<span class="strong">{{.Title}}</span>{{end}}
           {{if eq .Action "update"}} — <span class="muted">{{fieldLabel .Field}}</span>
@@ -33,7 +34,7 @@
           {{else if eq .Action "delete"}} — <span class="warn">removed from library</span>{{if $ev.Old}} (was {{histValue $p.RS $ev.MediaType "status" $ev.Old}}){{end}}
           {{else}} {{.Detail}}{{end}}
         </div>
-        <div class="muted small"><time>{{localTime .TS}}</time> · {{.Source}}{{with .MediaType}} · {{(typeInfo .).Singular}}{{end}}</div>
+        <div class="muted small"><time data-dt="{{.TS}}">{{localTime .TS}}</time> · {{.Source}}{{with .MediaType}} · {{(typeInfo .).Singular}}{{end}}</div>
       </div>
     </li>{{end}}
   </ul>

@@ -275,6 +275,9 @@ func tmdbURL(ctx context.Context, path string, params string) string {
 	if params != "" {
 		u += "&" + params
 	}
+	if !strings.Contains(u, "language=") {
+		u += "&language=" + url.QueryEscape(Lang(ctx)+"-"+Region(ctx))
+	}
 	return u
 }
 
@@ -478,6 +481,7 @@ func (TMDB) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, 
 	}
 	if len(recs) > 0 {
 		md.Extra["recs"] = string(mustJSON(recs))
+		md.SetSource("recs", "TMDB", page)
 	}
 
 	if mt == core.Movie {
@@ -539,19 +543,28 @@ func (TMDB) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, 
 		md.SetSource(f, "TMDB", page)
 	}
 	md.SetRating("TMDB", d.VoteAverage*10, d.VoteCount, page)
-	for _, rr := range d.ReleaseDates.Results {
-		if rr.ISO == "US" {
-			for _, x := range rr.ReleaseDates {
-				if x.Certification != "" {
-					md.SetAge(x.Certification, "TMDB (US)", page)
-					break
+	// the age rating of your region, or the US one when your region has none
+	for _, want := range []string{Region(ctx), "US"} {
+		found := false
+		for _, rr := range d.ReleaseDates.Results {
+			if rr.ISO == want {
+				for _, x := range rr.ReleaseDates {
+					if x.Certification != "" {
+						md.SetAge(x.Certification, "TMDB ("+want+")", page)
+						found = true
+						break
+					}
 				}
 			}
 		}
-	}
-	for _, cr := range d.ContentRatings.Results {
-		if cr.ISO == "US" && cr.Rating != "" {
-			md.SetAge(cr.Rating, "TMDB (US)", page)
+		for _, cr := range d.ContentRatings.Results {
+			if cr.ISO == want && cr.Rating != "" {
+				md.SetAge(cr.Rating, "TMDB ("+want+")", page)
+				found = true
+			}
+		}
+		if found {
+			break
 		}
 	}
 	if d.Adult {

@@ -1,6 +1,6 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}
 <div class="page-head">
-  <div><h1>{{icon "wand"}} Metadata manager</h1>
+  <div><h1>{{icon "wand"}} Metadata Scanner</h1>
   <p class="muted">See which entries have problems — missing images, descriptions, ratings, or no link to their usual source — fix them one by one, or let the scanner propose fixes in bulk. Nothing changes without your approval.</p></div>
 </div>
 <nav class="tabs">
@@ -28,6 +28,7 @@
     <input type="hidden" name="only_count" value="{{$n}}">
     <div class="row gap"><button type="button" class="btn small ghost" data-check-all=".scan-sources" data-v="1">Tick all</button><button type="button" class="btn small ghost" data-check-all=".scan-sources" data-v="0">Untick all</button></div>
   </fieldset>
+  <label class="check span2"><input type="checkbox" name="verbose"> Verbose log: list what each source returned and what would change</label>
   <label class="check span2"><input type="checkbox" name="fuzzy" checked> Also match by title + year when an entry has no linked source (you still approve each one)</label>
   <label class="check span2"><input type="checkbox" name="scope" value="all"> Scan every entry, not only incomplete ones (to refresh ratings/cast/etc.)</label>
   <div class="span2"><button class="btn primary">{{icon "scan"}} Start scan</button></div>

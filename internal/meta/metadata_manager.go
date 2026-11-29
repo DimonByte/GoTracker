@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -72,6 +73,13 @@ func NewRegistry(setting func(string) string) *Registry {
 		&IGDB{}, &TVDB{}, &Hardcover{},
 		&Audible{}, &GiantBomb{}, &ListenNotes{}, &Metron{}, &Spotify{}, &AniDB{},
 	} {
+		r.providers = append(r.providers, p)
+		r.byKey[p.Key()] = p
+	}
+	for _, p := range registeredProviders() { // internal/providers/<name>
+		if r.byKey[p.Key()] != nil {
+			continue
+		}
 		r.providers = append(r.providers, p)
 		r.byKey[p.Key()] = p
 	}
@@ -181,6 +189,9 @@ func (r *Registry) SearchAll(ctx context.Context, q string, t core.MediaType, ad
 			g := SearchGroup{Provider: p}
 			if err != nil {
 				g.Err = err.Error()
+				if !errors.Is(err, context.Canceled) && !errors.Is(err, ErrNeedsKey) {
+					log.Printf("search on %s failed: %s", p.Name(), core.LogSafe(err.Error()))
+				}
 			}
 			for _, x := range res {
 				if !adult && x.IsAdult {

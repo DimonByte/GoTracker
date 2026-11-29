@@ -33,6 +33,18 @@ func Online(ctx context.Context, provider, username, token string, setting func(
 		return OpenLibraryPull(ctx, username, job)
 	case "traktonline", "trakt":
 		return TraktPull(ctx, username, setting("trakt_client_id"), job)
+	case "plex":
+		return PlexPull(ctx, username, token, job)
+	case "jellyfin", "emby":
+		return JellyfinPull(ctx, username, token, job)
+	case "kodi":
+		return KodiPull(ctx, username, token, job)
+	case "audiobookshelf":
+		return AudiobookshelfPull(ctx, username, token, job)
+	case "lastfm":
+		return LastFMPull(ctx, username, firstNonEmpty(token, setting("lastfm_api_key")), job)
+	case "listenbrainz":
+		return ListenBrainzPull(ctx, username, token, job)
 	}
 	return nil, fmt.Errorf("unknown online source %q", provider)
 }

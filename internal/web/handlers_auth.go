@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"sort"
 	"strings"
 	"time"
 
@@ -177,19 +178,20 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 
 // ---------- admin: users ----------
 
-func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
-	users, _ := s.Store.ListUsers()
-	type extra struct{ Key, Value string }
-	type prov struct {
-		Key, Name, KeySetting, Value, Notice string
-		Required, Disabled                   bool
-		Types                                []core.MediaType
-		Extra                                []extra
-	}
-	var provs []prov
+type adminProvExtra struct{ Key, Value string }
+
+type adminProv struct {
+	Key, Name, KeySetting, Value, Notice string
+	Required, Disabled                   bool
+	Types                                []core.MediaType
+	Extra                                []adminProvExtra
+}
+
+// adminProviderRows lists every metadata provider with the server's keys.
+func (s *Server) adminProviderRows() []adminProv {
+	var provs []adminProv
 	for _, p := range s.Reg.All() {
-		pv := prov{Key: p.Key(), Name: p.Name(), KeySetting: p.KeySetting(), Required: p.KeyRequired(), Types: p.Types(),
-			Disabled: s.Store.GetSetting("provider_disabled_"+p.Key()) == "1"}
+		pv := adminProv{Key: p.Key(), Name: p.Name(), KeySetting: p.KeySetting(), Required: p.KeyRequired(), Types: p.Types()}
 		if pv.KeySetting != "" {
 			pv.Value = s.Store.GetSetting(pv.KeySetting)
 		}
@@ -197,22 +199,30 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 		pv.Notice = meta.Notice(p)
 		if x, ok := p.(interface{ ExtraKeys() []string }); ok {
 			for _, k := range x.ExtraKeys() {
-				pv.Extra = append(pv.Extra, extra{k, s.Store.GetSetting(k)})
+				pv.Extra = append(pv.Extra, adminProvExtra{k, s.Store.GetSetting(k)})
 			}
 		}
 		provs = append(provs, pv)
 	}
+	sort.SliceStable(provs, func(i, j int) bool { return provs[i].Name < provs[j].Name })
+	return provs
+}
+
+func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
+	users, _ := s.Store.ListUsers()
+	provs := s.adminProviderRows()
 	cacheBytes, cacheFiles := s.CacheSize()
 	data := map[string]any{
 		"Users": users, "AllowRegister": s.Store.GetSetting("allow_registration") == "1",
 		"Info": s.Store.Info(), "Backups": s.Store.ListBackups(), "Providers": provs, "Encrypted": s.Store.Encrypted(), "ImgCompress": s.Store.GetSetting("image_compress") == "1", "ImgCache": s.Store.GetSetting("image_cache") != "0", "ImgQuality": imageQuality(s.Store.GetSetting("image_quality")), "EncSaved": encSaved(s.Store), "EncErr": encErr(s.Store),
-		"SteamKey": s.Store.GetSetting("steam_api_key"), "TraktID": s.Store.GetSetting("trakt_client_id"),
+		"SteamKey": s.Store.GetSetting("steam_api_key"), "LastFMKey": s.Store.GetSetting("lastfm_api_key"), "MediaServersUsers": s.Store.GetSetting("media_servers_users") == "1",
 		"AutoBackup": s.Store.GetSetting("auto_backup_hours"),
 		"Check":      nil,
 		"CacheBytes": cacheBytes, "CacheFiles": cacheFiles,
 		"MediaRoots": s.Store.GetSetting("media_roots"), "DataDir": s.Store.DataDir, "FromFlag": DataDirFromFlag, "Pointer": PointerFile,
 		"Update": updCache, "Version": Version, "Repo": UpdateRepo, "UpdateAuto": s.Store.GetSetting("update_check") != "0",
 		"Enrich": s.Store.GetSetting("enrich_ratings") != "0",
+		"AutoCleanup": s.Store.GetSetting("auto_cleanup") != "0", "LastCleanup": s.Store.GetSetting("last_cleanup_result"),
 		"AniList": map[string]string{"id": s.Store.GetSetting("anilist_client_id"), "secret": s.Store.GetSetting("anilist_client_secret"),
 			"name": s.Store.GetSetting("anilist_client_name"), "redirect": s.Store.GetSetting("anilist_redirect_url"), "default": s.anilistRedirect(r)},
 		"MALClient": s.Store.GetSetting("mal_client_id"),
@@ -307,8 +317,9 @@ func (s *Server) adminProviders(w http.ResponseWriter, r *http.Request) {
 		_ = s.Store.SetSetting(k, strings.TrimSpace(r.FormValue(k)))
 	}
 	_ = s.Store.SetSetting("steam_api_key", strings.TrimSpace(r.FormValue("steam_api_key")))
-	_ = s.Store.SetSetting("trakt_client_id", strings.TrimSpace(r.FormValue("trakt_client_id")))
-	redirectMsg(w, r, "/admin#providers", "Providers saved", "")
+	_ = s.Store.SetSetting("lastfm_api_key", strings.TrimSpace(r.FormValue("lastfm_api_key")))
+	_ = s.Store.SetSetting("media_servers_users", boolSetting(r.FormValue("media_servers_users") == "on"))
+	redirectMsg(w, r, "/data#globalmeta", "Providers saved", "")
 }
 
 func (s *Server) adminMedia(w http.ResponseWriter, r *http.Request) {
@@ -340,4 +351,11 @@ func imageQuality(v string) int {
 		return 82
 	}
 	return q
+}
+
+func boolSetting(on bool) string {
+	if on {
+		return "1"
+	}
+	return "0"
 }

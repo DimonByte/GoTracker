@@ -21,9 +21,20 @@ type moreStats struct {
 	Dropped        int
 	Scored         int
 	CompletionRate int // % of finished-or-dropped entries that were finished
+	Shares         []statusShare
 	Higher, Lower  []disagree
-	Badges         []badge
-	NextBadges     []badge
+	Badges         []badge // the best badge earned in each group
+	NextBadges     []badge // the closest ones still locked
+	AllBadges      []badgeGroup
+	EarnedCount    int
+	TotalCount     int
+}
+
+// statusShare is the part of the library in one status ("Completed 62%").
+type statusShare struct {
+	Label  string
+	Status core.Status
+	N, Pct int
 }
 
 type disagree struct {
@@ -38,20 +49,37 @@ type badge struct {
 	Have, Need, Pct  int
 }
 
+// badgeGroup is every level of one kind of badge, earned or not.
+type badgeGroup struct {
+	Name   string
+	Badges []badge
+}
+
+// badgeCounts are the totals badges are earned from.
+type badgeCounts struct {
+	completedBy                                        map[core.MediaType]int
+	units, hours, rewatches, scored, owned, streak     int
+	activeDays, favorites, reviews, planned, dropped   int
+	perfect, genres, decades, classics, fresh, longOne int
+	typesDone, lists, current                          int
+}
+
 func (s *Server) moreStats(u *core.User, t core.MediaType, longestStreak int) moreStats {
 	entries, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: t})
 	rs := core.GetRatingSystem(u.Settings.RatingSystem)
 	var x moreStats
-	var finished, ended int
-	completedBy := map[core.MediaType]int{}
-	var owned, hours int
+	var finished, ended, mins int
+	c := badgeCounts{completedBy: map[core.MediaType]int{}, streak: longestStreak}
+	genres, decades := map[string]bool{}, map[int]bool{}
+	byStatus := map[core.Status]int{}
 	for _, e := range entries {
 		m := e.Media
 		if m == nil {
 			continue
 		}
-		mins := e.WatchedMinutes()
-		hours += mins
+		byStatus[e.Status]++
+		w := e.WatchedMinutes()
+		mins += w
 		if e.Repeats > 0 {
 			x.Rewatched++
 			x.Rewatches += e.Repeats
@@ -65,28 +93,54 @@ func (s *Server) moreStats(u *core.User, t core.MediaType, longestStreak int) mo
 		}
 		switch e.Status {
 		case core.Completed:
-			x.CompletedMins += mins
+			x.CompletedMins += w
 			finished++
 			ended++
-			completedBy[m.Type]++
+			c.completedBy[m.Type]++
+			for _, g := range m.Genres {
+				genres[strings.ToLower(g)] = true
+			}
+			if m.Year > 0 {
+				decades[m.Year/10] = true
+				if m.Year < 1990 {
+					c.classics++
+				}
+				if y := yearOf(e.EndDate); y > 0 && y == m.Year {
+					c.fresh++
+				}
+			}
+			if m.TotalUnits >= 100 && m.Type.Info().Unit != "" {
+				c.longOne++
+			}
 		case core.Dropped:
 			x.Dropped++
 			ended++
 		case core.Current, core.Repeating:
-			x.InProgressMins += mins
+			c.current++
+			x.InProgressMins += w
 			if m.TotalUnits > e.Progress && m.Runtime > 0 && m.Type.Info().Unit != "" {
 				x.LeftMins += (m.TotalUnits - e.Progress) * m.Runtime
 			}
 		case core.Planned:
+			c.planned++
 			if m.Runtime > 0 {
 				x.BacklogMins += max(m.TotalUnits, 1) * m.Runtime
 			}
 		}
 		if e.Owned {
-			owned++
+			c.owned++
+		}
+		if e.Favorite {
+			c.favorites++
+		}
+		if strings.TrimSpace(e.Review) != "" && !core.IsEncrypted(e.Review) {
+			c.reviews++
 		}
 		if e.Score != nil {
 			x.Scored++
+			if *e.Score >= 95 {
+				c.perfect++
+			}
 			if m.AvgRating > 0 {
 				d := disagree{E: e, You: rs.Format(*e.Score), Avg: rs.Format(m.AvgRating), Diff: *e.Score - m.AvgRating}
 				if d.Diff >= 10 {
@@ -100,6 +154,13 @@ func (s *Server) moreStats(u *core.User, t core.MediaType, longestStreak int) mo
 	if ended > 0 {
 		x.CompletionRate = finished * 100 / ended
 	}
+	if n := len(entries); n > 0 {
+		for _, st := range core.Statuses {
+			if byStatus[st] > 0 || st == core.Completed || st == core.Planned {
+				x.Shares = append(x.Shares, statusShare{Label: u.Settings.StatusLabelFor(st, t, ""), Status: st, N: byStatus[st], Pct: byStatus[st] * 100 / n})
+			}
+		}
+	}
 	sort.Slice(x.Higher, func(i, j int) bool { return x.Higher[i].Diff > x.Higher[j].Diff })
 	sort.Slice(x.Lower, func(i, j int) bool { return x.Lower[i].Diff < x.Lower[j].Diff })
 	if len(x.Higher) > 5 {
@@ -109,72 +170,120 @@ func (s *Server) moreStats(u *core.User, t core.MediaType, longestStreak int) mo
 		x.Lower = x.Lower[:5]
 	}
 	if !u.Settings.NoBadges {
-		x.Badges, x.NextBadges = buildBadges(t, completedBy, x.UnitsDone, hours/60, x.Rewatches, x.Scored, owned, longestStreak)
+		c.units, c.hours, c.rewatches, c.scored, c.dropped = x.UnitsDone, mins/60, x.Rewatches, x.Scored, x.Dropped
+		c.genres, c.decades = len(genres), len(decades)
+		for _, n := range c.completedBy {
+			if n > 0 {
+				c.typesDone++
+			}
+		}
+		c.activeDays = s.Store.ComputeStats(u.ID, t).ActiveDays
+		if t == "" {
+			c.lists = len(s.Store.Lists(u.ID))
+		}
+		x.Badges, x.NextBadges, x.AllBadges = buildBadges(t, c)
+		for _, g := range x.AllBadges {
+			for _, b := range g.Badges {
+				x.TotalCount++
+				if b.Earned {
+					x.EarnedCount++
+				}
+			}
+		}
 	}
 	return x
 }
 
-// buildBadges turns totals into earned badges and the next few to aim for.
-func buildBadges(t core.MediaType, completedBy map[core.MediaType]int, units, hours, rewatches, scored, owned, streak int) (earned, next []badge) {
+func yearOf(date string) int {
+	if len(date) >= 4 {
+		var y int
+		if _, err := fmt.Sscanf(date[:4], "%d", &y); err == nil {
+			return y
+		}
+	}
+	return 0
+}
+
+// buildBadges turns totals into badges: the best earned in each group, the
+// next few to aim for, and every level of every group (earned or locked).
+func buildBadges(t core.MediaType, c badgeCounts) (earned, next []badge, all []badgeGroup) {
 	type track struct {
-		name, desc, icon string
-		have             int
-		steps            []int
-		one              string // name for a step of 1 ("1 TV Show watched")
+		group, name, desc, icon string
+		have                    int
+		steps                   []int
+		one                     string // name for a step of 1 ("First TV Show watched")
 	}
 	var tracks []track
 	for _, ti := range core.Types {
 		if t != "" && ti.Key != t {
 			continue
 		}
-		n := completedBy[ti.Key]
-		if n == 0 && t == "" {
-			continue
-		}
-		tracks = append(tracks, track{"%d " + ti.Name + " " + doneWord(ti), "Finish %d " + ti.Name, ti.Icon, n, []int{1, 10, 25, 50, 100, 250, 500, 1000},
-			"First " + ti.Singular + " " + doneWord(ti)})
+		tracks = append(tracks, track{ti.Name + " " + doneWord(ti), "%d " + ti.Name + " " + doneWord(ti), "Finish %d " + ti.Name, ti.Icon,
+			c.completedBy[ti.Key], []int{1, 10, 25, 50, 100, 250, 500, 1000}, "First " + ti.Singular + " " + doneWord(ti)})
 	}
 	unit := "episodes & chapters"
 	if t != "" && t.Info().Unit != "" {
-		unit = t.Info().Unit
+		unit = strings.ToLower(t.Info().Unit)
 	}
 	tracks = append(tracks,
-		track{"%d " + unit, "Get through %d " + unit, "layers", units, []int{100, 500, 1000, 5000, 10000, 25000}, ""},
-		track{"%d hours", "Spend %d hours on what you track", "clock", hours, []int{24, 100, 250, 500, 1000, 2500, 5000}, ""},
-		track{"Rewatcher ×%d", "Watch, read or play things again %d times", "refresh", rewatches, []int{1, 10, 50, 100}, ""},
-		track{"Critic: %d scores", "Score %d titles", "star", scored, []int{10, 50, 100, 500, 1000}, ""},
+		track{"Progress", "%d " + unit, "Get through %d " + unit, "layers", c.units, []int{100, 500, 1000, 5000, 10000, 25000, 50000}, ""},
+		track{"Time", "%d hours", "Spend %d hours on what you track", "clock", c.hours, []int{24, 100, 250, 500, 1000, 2500, 5000}, ""},
+		track{"Marathons", "Marathoner ×%d", "Finish %d long series (100+ episodes or chapters)", "flame", c.longOne, []int{1, 5, 10, 25}, ""},
+		track{"Rewatches", "Rewatcher ×%d", "Watch, read or play things again %d times", "refresh", c.rewatches, []int{1, 10, 50, 100}, ""},
+		track{"Scores", "Critic: %d scores", "Score %d titles", "star", c.scored, []int{10, 50, 100, 250, 500, 1000}, ""},
+		track{"Perfect scores", "%d perfect scores", "Give %d titles a perfect (or near-perfect) score", "heart", c.perfect, []int{1, 10, 25, 50}, "First perfect score"},
+		track{"Reviews", "Reviewer: %d reviews", "Write %d reviews", "message", c.reviews, []int{1, 10, 25, 50, 100}, "First review"},
+		track{"Favourites", "%d favourites", "Mark %d titles as favourites", "heart", c.favorites, []int{5, 25, 50, 100}, ""},
+		track{"Genres", "Explorer: %d genres", "Finish titles from %d different genres", "globe", c.genres, []int{10, 25, 50, 75}, ""},
+		track{"Decades", "Time traveller: %d decades", "Finish titles from %d different decades", "calendar", c.decades, []int{3, 5, 7, 9}, ""},
+		track{"Classics", "Classic fan ×%d", "Finish %d titles released before 1990", "film", c.classics, []int{1, 10, 25, 50}, "First classic"},
+		track{"Fresh", "Up to date ×%d", "Finish %d titles in the year they came out", "rocket", c.fresh, []int{5, 25, 50, 100}, ""},
+		track{"Plans", "Planner: %d planned", "Have %d titles on your plan list", "list", c.planned, []int{10, 50, 100, 250}, ""},
+		track{"Multitasking", "Juggler: %d at once", "Be in the middle of %d titles at once", "layers", c.current, []int{5, 10, 25}, ""},
+		track{"Dropped", "Knows when to quit ×%d", "Drop %d titles (life's too short)", "x", c.dropped, []int{1, 10, 25}, "First drop"},
+		track{"Active days", "%d active days", "Track something on %d different days", "calendar", c.activeDays, []int{30, 100, 365, 730, 1000}, ""},
 	)
 	if t == "" {
 		tracks = append(tracks,
-			track{"Collector: %d owned", "Own %d titles", "owned", owned, []int{10, 50, 100, 250, 500}, ""},
-			track{"%d-day streak", "Track something %d days in a row", "flame", streak, []int{7, 30, 100, 365}, ""},
+			track{"Variety", "Omnivore: %d kinds", "Finish something in %d different categories", "grid", c.typesDone, []int{3, 5, 8, 12}, ""},
+			track{"Collection", "Collector: %d owned", "Own %d titles", "owned", c.owned, []int{10, 50, 100, 250, 500}, ""},
+			track{"Lists", "Curator: %d lists", "Make %d custom lists", "list", c.lists, []int{1, 5, 10}, "First list"},
+			track{"Streaks", "%d-day streak", "Track something %d days in a row", "flame", c.streak, []int{7, 30, 100, 365}, ""},
 		)
 	}
 	for _, tr := range tracks {
+		g := badgeGroup{Name: tr.group}
 		var best *badge
+		nextSet := false
 		for _, st := range tr.steps {
 			b := badge{Name: fmt.Sprintf(tr.name, st), Desc: fmt.Sprintf(tr.desc, st), Icon: tr.icon, Have: tr.have, Need: st}
 			if st == 1 && tr.one != "" {
-				b.Name, b.Desc = tr.one, "Finish your first "+strings.ToLower(tr.one[len("First "):])
+				b.Name = tr.one
+				b.Desc = strings.Replace(fmt.Sprintf(tr.desc, st), " 1 ", " your first ", 1)
 			}
 			if tr.have >= st {
 				b.Earned, b.Pct = true, 100
-				best = &b
-				continue
+				bb := b
+				best = &bb
+			} else {
+				b.Pct = tr.have * 100 / st
+				if !nextSet {
+					next = append(next, b)
+					nextSet = true
+				}
 			}
-			b.Pct = tr.have * 100 / st
-			next = append(next, b)
-			break
+			g.Badges = append(g.Badges, b)
 		}
 		if best != nil {
 			earned = append(earned, *best)
 		}
+		all = append(all, g)
 	}
 	sort.SliceStable(next, func(i, j int) bool { return next[i].Pct > next[j].Pct })
 	if len(next) > 6 {
 		next = next[:6]
 	}
-	return earned, next
+	return earned, next, all
 }
 
 func doneWord(ti core.TypeInfo) string {

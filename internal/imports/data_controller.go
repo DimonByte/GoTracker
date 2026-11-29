@@ -63,6 +63,16 @@ type Item struct {
 	Publisher     string
 }
 
+// ExtID returns the item's id on a provider ("" if none).
+func (it Item) ExtID(p string) string {
+	for _, id := range it.IDs {
+		if id.Provider == p {
+			return id.ID
+		}
+	}
+	return ""
+}
+
 // AddID appends an external id.
 func (it *Item) AddID(provider, id, url string) {
 	id = strings.TrimSpace(id)

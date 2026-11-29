@@ -166,6 +166,7 @@ func Do(ctx context.Context, method, u string, body []byte, headers map[string]s
 		}
 		resp, err := HTTP.Do(req)
 		if err != nil {
+			err = redactErr(err)
 			lastErr = err
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
@@ -272,7 +273,7 @@ func CleanText(s string) string {
 func Q(s string) string { return url.QueryEscape(s) }
 
 // ErrNeedsKey means the provider is not configured.
-var ErrNeedsKey = errors.New("this provider needs an API key (add it in Settings → Providers)")
+var ErrNeedsKey = errors.New("this provider needs an API key (add it in Data Providers)")
 
 func firstNonEmpty(v ...string) string {
 	for _, s := range v {
@@ -362,4 +363,43 @@ func ParseRuntime(s string) int {
 		total += num
 	}
 	return total
+}
+
+// secretParams are query parameters that carry API keys or tokens.
+var secretParams = []string{"api_key", "apikey", "key", "token", "access_token", "client_secret", "secret", "password", "steamid"}
+
+// RedactURL hides API keys and tokens in a URL so it can be shown or logged.
+func RedactURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "(url hidden)"
+	}
+	q := u.Query()
+	changed := false
+	for k := range q {
+		for _, sp := range secretParams {
+			if strings.EqualFold(k, sp) {
+				q.Set(k, "REDACTED")
+				changed = true
+			}
+		}
+	}
+	if u.User != nil {
+		u.User = url.User("REDACTED")
+		changed = true
+	}
+	if changed {
+		u.RawQuery = q.Encode()
+	}
+	return u.String()
+}
+
+// redactErr keeps keys out of error messages: Go's request errors quote the
+// whole URL, and those messages reach job logs, sync results and the Errors page.
+func redactErr(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		ue.URL = RedactURL(ue.URL)
+	}
+	return err
 }

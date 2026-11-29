@@ -53,7 +53,7 @@ func bigArt(u string) string {
 
 func (ITunes) Search(ctx context.Context, q string, t core.MediaType, adult bool) ([]Result, error) {
 	var out struct{ Results []itItem }
-	u := "https://itunes.apple.com/search?media=music&entity=album&limit=25&term=" + Q(q)
+	u := "https://itunes.apple.com/search?media=music&entity=album&limit=25&country=" + Region(ctx) + "&term=" + Q(q)
 	if !adult {
 		u += "&explicit=No"
 	}
@@ -268,7 +268,7 @@ func (Podcasts) KeyRequired() bool       { return false }
 
 func (Podcasts) Search(ctx context.Context, q string, t core.MediaType, adult bool) ([]Result, error) {
 	var out struct{ Results []itItem }
-	u := "https://itunes.apple.com/search?media=podcast&entity=podcast&limit=25&term=" + Q(q)
+	u := "https://itunes.apple.com/search?media=podcast&entity=podcast&limit=25&country=" + Region(ctx) + "&term=" + Q(q)
 	if !adult {
 		u += "&explicit=No"
 	}

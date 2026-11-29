@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -31,25 +32,22 @@ var syncProviders = []struct {
 	{"kitsu", "Kitsu", "Username", "", "Public library.", false},
 	{"shikimori", "Shikimori", "Username", "", "Public list.", false},
 	{"openlibrary", "Open Library", "Username", "", "Public reading log.", false},
+	{"playnite", "Playnite", "Path to playnite-export.json on this computer", "", "Re-imports the file tools/playnite-export.ps1 writes (run it in Playnite first). Remember it here and turn on automatic sync to keep games, playtime and status up to date.", false},
 	{"calibre", "Calibre library", "Library folder on this computer (contains metadata.db)", "", "Books become owned entries linked to their files, so you can read them in GoTracker or open them in Calibre. Re-sync any time.", false},
 	{"traktonline", "Trakt", "Username", "", "Needs a Trakt client ID set by the admin.", false},
-}
-
-func (s *Server) importPage(w http.ResponseWriter, r *http.Request) {
-	u := s.currentUser(r)
-	accounts := map[string]core.SyncAccount{}
-	for _, a := range s.Store.SyncAccounts(u.ID) {
-		accounts[a.Provider] = a
-	}
-	s.render(w, "import", s.page(r, "Import & Sync", "import", map[string]any{
-		"Formats": imports.Formats, "Jobs": s.Jobs.List(u.ID), "SyncProviders": syncProviders, "Accounts": accounts,
-	}))
+	{"plex", "Plex", "Server address (http://192.168.1.10:32400)", "Plex token", "Sign in with Plex on the Data Providers page, or copy X-Plex-Token from any item's “Get info → View XML”.", false},
+	{"jellyfin", "Jellyfin", "Server address, then optionally a user name (http://host:8096 Alice)", "API key", "Create one under Dashboard → API Keys.", false},
+	{"emby", "Emby", "Server address, then optionally a user name (http://host:8096 Alice)", "API key", "Create one under Settings → Advanced → API Keys.", false},
+	{"kodi", "Kodi", "Web interface address (http://host:8080)", "user:password (if Kodi asks for one)", "Turn on Settings → Services → Control → Allow remote control via HTTP.", false},
+	{"audiobookshelf", "Audiobookshelf", "Server address (http://host:13378)", "API token", "Audiobookshelf → Settings → Users → your user → API token.", false},
+	{"lastfm", "Last.fm", "Username", "API key (optional if the admin set one)", "Imports the albums you scrobbled.", false},
+	{"listenbrainz", "ListenBrainz", "Username", "User token (optional)", "Public listening history.", false},
 }
 
 func (s *Server) importFile(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	if err := r.ParseMultipartForm(64 << 20); err != nil {
-		redirectMsg(w, r, "/import", "", "Upload failed: "+err.Error())
+		redirectMsg(w, r, "/data#import", "", "Upload failed: "+err.Error())
 		return
 	}
 	var files []imports.File
@@ -63,7 +61,7 @@ func (s *Server) importFile(w http.ResponseWriter, r *http.Request) {
 		files = append(files, imports.Expand(fh.Filename, data)...)
 	}
 	if len(files) == 0 {
-		redirectMsg(w, r, "/import", "", "Choose a file to import")
+		redirectMsg(w, r, "/data#import", "", "Choose a file to import")
 		return
 	}
 	format := r.FormValue("format")
@@ -169,7 +167,19 @@ func (s *Server) startOnlineJob(userID int64, provider, username, token string, 
 		j.Logf("Fetching from %s…", imports.FormatName(provider))
 		var items []imports.Item
 		var err error
-		if provider == "calibre" {
+		if provider == "playnite" {
+			u, uerr := s.Store.GetUser(userID)
+			file, perr := core.CleanAbs(username)
+			if uerr != nil || perr != nil || strings.Contains(file, "..") || !s.pathAllowed(u, file) {
+				return fmt.Errorf("that file is outside the media folders an admin allowed (Admin → Media)")
+			}
+			data, rerr := os.ReadFile(file) // #nosec G304 G703 -- checked by pathAllowed above
+			if rerr != nil {
+				return rerr
+			}
+			items, err = imports.Parse("playnite", []imports.File{{Name: filepath.Base(file), Data: data}}, "")
+			j.Logf("Playnite: %d games", len(items))
+		} else if provider == "calibre" {
 			u, uerr := s.Store.GetUser(userID)
 			lib, perr := core.CleanAbs(username)
 			if uerr != nil || perr != nil || strings.Contains(lib, "..") || !s.pathAllowed(u, lib) {
@@ -178,6 +188,13 @@ func (s *Server) startOnlineJob(userID int64, provider, username, token string, 
 			items, err = imports.ParseCalibre(lib)
 			j.Logf("Calibre: %d books", len(items))
 		} else {
+			if apis.LocalServer(provider) {
+				u, uerr := s.Store.GetUser(userID)
+				if uerr != nil || !(u.IsAdmin || s.Store.GetSetting("media_servers_users") == "1") {
+					return fmt.Errorf("only admins can connect media servers on the local network (an admin can allow everyone under Data Providers → Global)")
+				}
+				ctx = meta.AllowLocal(ctx)
+			}
 			items, err = apis.Online(ctx, provider, username, token, s.Store.GetSetting, j)
 		}
 		if err != nil {
@@ -199,14 +216,14 @@ func (s *Server) syncSave(w http.ResponseWriter, r *http.Request) {
 		a.Token = old.Token
 	}
 	_ = s.Store.SaveSyncAccount(a)
-	redirectMsg(w, r, "/import#sync", "Linked "+imports.FormatName(a.Provider), "")
+	redirectMsg(w, r, "/data#sync", "Linked "+imports.FormatName(a.Provider), "")
 }
 
 func (s *Server) syncRun(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	a, err := s.Store.GetSyncAccount(u.ID, r.PathValue("provider"))
 	if err != nil {
-		redirectMsg(w, r, "/import#sync", "", "Not linked")
+		redirectMsg(w, r, "/data#sync", "", "Not linked")
 		return
 	}
 	job := s.startOnlineJob(u.ID, a.Provider, a.Username, a.Token, imports.Options{UserID: u.ID, Mode: "merge", FetchMeta: r.FormValue("fetch") != "off", ImagesDir: s.Store.ImagesDir()}, r.FormValue("verbose") == "on")
@@ -216,7 +233,7 @@ func (s *Server) syncRun(w http.ResponseWriter, r *http.Request) {
 func (s *Server) syncDelete(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	s.Store.DeleteSyncAccount(u.ID, r.PathValue("provider"))
-	redirectMsg(w, r, "/import#sync", "Unlinked", "")
+	redirectMsg(w, r, "/data#sync", "Unlinked", "")
 }
 
 func (s *Server) exportData(w http.ResponseWriter, r *http.Request) {
@@ -224,13 +241,53 @@ func (s *Server) exportData(w http.ResponseWriter, r *http.Request) {
 	stamp := time.Now().Format("2006-01-02")
 	switch r.PathValue("kind") {
 	case "csv":
+		t := core.MediaType(r.URL.Query().Get("type"))
+		if !t.Valid() {
+			t = ""
+		}
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="gotracker-%s-%s.csv"`, u.Username, stamp))
-		_ = imports.ExportEntriesCSV(s.Store, u, w)
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="gotracker-%s%s-%s.csv"`, u.Username, map[bool]string{true: "-" + string(t), false: ""}[t != ""], stamp))
+		_ = imports.ExportEntriesCSVType(s.Store, u, t, w)
+	case "yamtrack":
+		t := core.MediaType(r.URL.Query().Get("type"))
+		if !t.Valid() {
+			t = ""
+		}
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-yamtrack%s-%s.csv"`, u.Username, map[bool]string{true: "-" + string(t), false: ""}[t != ""], stamp))
+		if _, err := imports.ExportYamtrackCSV(s.Store, u, t, w); err != nil {
+			log.Printf("Yamtrack export failed: %v", err)
+		}
 	case "activity":
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="gotracker-activity-%s-%s.csv"`, u.Username, stamp))
 		_ = imports.ExportActivityCSV(s.Store, u.ID, w)
+	case "mal-anime", "mal-manga":
+		kind := strings.TrimPrefix(r.PathValue("kind"), "mal-")
+		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-myanimelist-%s-%s.xml"`, u.Username, kind, stamp))
+		if _, skipped, err := imports.ExportMALXML(s.Store, u, kind, w); err != nil {
+			log.Printf("MyAnimeList export failed: %v", err)
+		} else if skipped > 0 {
+			log.Printf("MyAnimeList export: %d %s entries have no MyAnimeList id and were left out", skipped, kind)
+		}
+	case "letterboxd", "letterboxd-watchlist":
+		wl := r.PathValue("kind") == "letterboxd-watchlist"
+		name := "letterboxd-watched"
+		if wl {
+			name = "letterboxd-watchlist"
+		}
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-%s-%s.csv"`, u.Username, name, stamp))
+		if _, err := imports.ExportLetterboxdCSV(s.Store, u, wl, w); err != nil {
+			log.Printf("Letterboxd export failed: %v", err)
+		}
+	case "goodreads":
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-goodreads-%s.csv"`, u.Username, stamp))
+		if _, err := imports.ExportGoodreadsCSV(s.Store, u, w); err != nil {
+			log.Printf("Goodreads export failed: %v", err)
+		}
 	case "zip":
 		w.Header().Set("Content-Type", "application/zip")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="gotracker-backup-%s-%s.zip"`, u.Username, stamp))
@@ -251,7 +308,7 @@ func (s *Server) jobPage(w http.ResponseWriter, r *http.Request) {
 	}
 	j := s.Jobs.Get(u.ID, id)
 	if j == nil {
-		redirectMsg(w, r, "/import", "", "Job not found")
+		redirectMsg(w, r, "/data#import", "", "Job not found")
 		return
 	}
 	s.render(w, "job", s.page(r, j.Name, "import", map[string]any{"Job": j.Snapshot()}))

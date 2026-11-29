@@ -39,6 +39,9 @@ func (Audible) Notice() string {
 
 func audibleBase(ctx context.Context) string {
 	region := strings.TrimPrefix(strings.TrimSpace(settingCtx(ctx, "audible_region")), ".")
+	if region == "" { // follow the user's region
+		region = map[string]string{"GB": "co.uk", "DE": "de", "FR": "fr", "IT": "it", "ES": "es", "CA": "ca", "AU": "com.au", "JP": "co.jp", "IN": "in"}[Region(ctx)]
+	}
 	switch region {
 	case "co.uk", "de", "fr", "it", "es", "ca", "com.au", "co.jp", "in":
 	default:

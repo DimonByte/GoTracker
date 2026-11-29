@@ -1,18 +1,153 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}
-<div class="page-head"><div><h1>{{icon "sync"}} Import, sync &amp; export</h1>
-<p class="muted">Bring your history in from other trackers. Imports <b>merge</b>: running one again never creates duplicates, existing entries keep the furthest progress, and dated history fills your heatmap.</p></div></div>
+<div class="page-head"><div><h1>{{icon "db"}} Data Providers</h1>
+<p class="muted">Every source GoTracker uses, in one place: metadata sites, your linked accounts and sync, imports and exports. Imports <b>merge</b>: running one again never creates duplicates, existing entries keep the furthest progress, and dated history fills your heatmap.</p></div><div class="setting-find" role="search"><input type="search" data-setting-find placeholder="Find a setting… (e.g. trailer)" aria-label="Find a setting" autocomplete="off"><div class="setting-find-results" hidden></div></div></div>
 
-<nav class="pillnav">
-  <a href="#file">{{icon "upload"}} From a file</a>
-  <a href="#account">{{icon "user"}} From an online account</a>
-  <a href="#computer">{{icon "folder"}} From this computer</a>
-  <a href="#sync">{{icon "sync"}} Linked accounts</a>
-  <a href="#export">{{icon "download"}} Export &amp; backup</a>
-  {{with $d.Jobs}}<a href="#jobs">{{icon "clock"}} Recent jobs</a>{{end}}
+<nav class="tabs anchors" data-section-tabs>
+  <a href="#overview">{{icon "db"}} Overview</a>
+  <a href="#mymeta">{{icon "user"}} My metadata</a>
+  {{if $p.User.IsAdmin}}<a href="#globalmeta">{{icon "shield"}} Global metadata</a>{{end}}
+  <a href="#sync">{{icon "sync"}} My sync &amp; accounts</a>
+  <a href="#import">{{icon "upload"}} Import data</a>
+  <a href="#export">{{icon "download"}} Export data</a>
+  <a href="#activity">{{icon "clock"}} Activity</a>
 </nav>
 
-<section class="panel" id="file">
-  <div class="panel-head"><h2>{{icon "upload"}} 1 · Import a file</h2><span class="muted small">Pick where the file came from, then choose it</span></div>
+<section class="panel" id="overview">
+  <div class="panel-head"><h2>{{icon "db"}} All data providers</h2><span class="muted small">What each source can do, and which libraries it fills</span></div>
+  <div class="table-wrap"><table class="table catalog">
+    <thead><tr><th>Provider</th><th>Libraries</th><th>Can do</th><th>Access</th><th>Status</th></tr></thead>
+    <tbody>{{range $d.Catalog}}<tr>
+      <td class="strong"><a href="#{{.Anchor}}">{{.Name}}</a></td>
+      <td class="small">{{.Libraries}}</td>
+      <td>{{range .Labels}}<span class="chip inline cap">{{.}}</span> {{end}}</td>
+      <td class="small muted">{{.Access}}</td>
+      <td><span class="chip inline {{if .Linked}}st-completed{{else if eq .Status "On"}}st-current{{else if eq .Status "Not linked"}}{{else}}st-dropped{{end}}">{{.Status}}</span></td></tr>{{end}}
+    </tbody></table></div>
+  <p class="muted small">{{icon "info"}} <b>Metadata</b> sources fill in titles, covers, cast and ratings when you search, add or refresh. <b>Import</b> sources bring your lists and history in. <b>Unofficial</b> ones read public pages or an app API the site doesn't document.</p>
+</section>
+
+<section class="panel" id="mymeta">
+  <div class="panel-head"><h2>{{icon "db"}} My metadata setup</h2><span class="muted small">Only for your account</span></div>
+  <p class="muted small">Choose which sites GoTracker asks when <b>you</b> search, add, refresh or scan, and add your own API keys. A key you enter here is used instead of the one an admin set; leave it blank to use theirs. Sites an admin turned off stay off.</p>
+  <form method="post" action="/settings/providers" class="stack">{{template "csrf" $p}}
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Use</th><th>Site</th><th>For</th><th>Your key <span class="muted small">(optional)</span></th></tr></thead>
+      <tbody>{{range $d.UserProvs}}<tr>
+        <td><input type="checkbox" name="on_{{.Key}}" {{if .On}}checked{{end}} {{if .AdminOff}}disabled title="Turned off by an admin"{{end}} aria-label="Use {{.Name}}"></td>
+        <td class="strong">{{.Name}}{{if .AdminOff}} <span class="muted small">(turned off by an admin)</span>{{end}}{{with .Notice}}<div class="warn small">⚠ {{.}}</div>{{end}}<div class="test-cell"><button type="button" class="btn small ghost" data-test-provider="{{.Key}}" data-test-url="/settings/providers/test" title="Check that this site answers (uses the saved keys)">{{icon "check"}} Test</button><span class="test-result small" aria-live="polite"></span></div></td>
+        <td class="small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}</td>
+        <td>{{range .Keys}}<input type="password" name="key_{{.Name}}" value="{{.Value}}" placeholder="{{.Name}}{{if .ServerHasIt}} (blank = the admin's key){{end}}" autocomplete="off">{{else}}<span class="muted small">no key needed</span>{{end}}</td></tr>{{end}}
+        {{range $d.Extra}}<tr><td><input type="checkbox" name="on_{{.Key}}" {{if not (index $d.S.ProviderOff .Key)}}checked{{end}} aria-label="Use {{.Name}}"></td>
+        <td class="strong">{{.Name}}<div class="test-cell"><button type="button" class="btn small ghost" data-test-provider="{{.Key}}" data-test-url="/settings/providers/test" title="Check that this site answers (uses the saved keys)">{{icon "check"}} Test</button><span class="test-result small" aria-live="polite"></span></div></td><td class="small muted">ratings &amp; age ratings</td><td><span class="muted small">no key needed</span></td></tr>{{end}}
+      </tbody></table></div>
+    <p class="muted small">{{icon "info"}} <b>Test</b> uses the keys that are saved — save first after changing one.</p>
+    <p class="muted small">{{icon "lock"}} Your keys are kept in your account settings. Turn on whole-database encryption (Admin → Database) to have them encrypted on disk.</p>
+    <div><button class="btn primary">{{icon "check"}} Save providers</button></div>
+  </form>
+</section>
+
+{{if $p.User.IsAdmin}}
+<section class="panel" id="globalmeta">
+  <div class="panel-head"><h2>{{icon "key"}} Global metadata setup <span class="muted small">(admins · used for everyone)</span></h2></div>
+  <p class="muted">Most sources work without keys. Free keys unlock the rest — notably <b>TMDB for movies</b> (and richer TV data) and the <b>MyAnimeList client ID</b>, which is used both for MAL search and MAL import. Every source here is an official API or one that well-known trackers (Ryot, Yamtrack, MediaTracker, Playnite) also use; those marked ⚠ are unofficial — read the note.</p>
+  <form method="post" action="/admin/providers" class="stack">{{template "csrf" $p}}
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>On</th><th>Provider</th><th>Types</th><th>Credentials</th></tr></thead>
+      <tbody>{{range $d.AdminProvs}}<tr>
+        <td><input type="checkbox" name="enabled_{{.Key}}" {{if not .Disabled}}checked{{end}} aria-label="Enable {{.Name}}"></td>
+        <td class="strong">{{.Name}}{{with .Notice}}<div class="warn small">⚠ {{.}}</div>{{end}}<div class="test-cell"><button type="button" class="btn small ghost" data-test-provider="{{.Key}}" data-test-url="/admin/providers/test" title="Check that this site answers (uses the saved keys)">{{icon "check"}} Test</button><span class="test-result small" aria-live="polite"></span></div></td>
+        <td class="small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}</td>
+        <td>{{if .KeySetting}}<input type="password" name="{{.KeySetting}}" value="{{.Value}}" placeholder="{{.KeySetting}} ({{if .Required}}required{{else}}optional{{end}})" autocomplete="off">
+          {{range .Extra}}<input type="password" name="{{.Key}}" value="{{.Value}}" placeholder="{{.Key}}" autocomplete="off">{{end}}{{else}}<span class="muted small">no key needed</span>
+          {{range .Extra}}<input type="text" name="{{.Key}}" value="{{.Value}}" placeholder="{{.Key}} (optional, e.g. co.uk)" autocomplete="off">{{end}}{{end}}</td></tr>{{end}}
+      </tbody></table></div>
+    <div class="help-box small">
+      <b>Where to get keys:</b> TMDB — themoviedb.org → Settings → API · IGDB — dev.twitch.tv → Your Console → Register application (client id + secret) · TheTVDB — thetvdb.com → Dashboard → API keys (+ PIN for subscriber keys) · Hardcover — hardcover.app → Settings → Hardcover API · Comic Vine — comicvine.gamespot.com/api · BoardGameGeek — boardgamegeek.com/applications · Giant Bomb — giantbomb.com/api · Listen Notes — listennotes.com/api (free plan) · Metron — your metron.cloud username + password · Spotify — developer.spotify.com → Dashboard → Create app (client id + secret) · Audible needs no key (optional region setting <code>audible_region</code>, e.g. co.uk).
+    </div>
+    <h3>{{icon "link"}} AniList API client <span class="muted small">(for “Connect with AniList” / two-way sync)</span></h3>
+    <p class="muted small">Create one at <a href="https://anilist.co/settings/developer" target="_blank" rel="noopener">anilist.co/settings/developer</a> → Create new client. Use this redirect URL there: <code>{{index $d.AniList "default"}}</code></p>
+    <div class="form-grid">
+      <label>Name<input name="anilist_client_name" value="{{index $d.AniList "name"}}" placeholder="GoTracker"></label>
+      <label>Client ID<input name="anilist_client_id" value="{{index $d.AniList "id"}}" autocomplete="off"></label>
+      <label>Client secret<input type="password" name="anilist_client_secret" value="{{index $d.AniList "secret"}}" autocomplete="off"></label>
+      <label>Redirect URL <span class="muted small">(blank = automatic)</span><input name="anilist_redirect_url" value="{{index $d.AniList "redirect"}}" placeholder="{{index $d.AniList "default"}}"></label>
+    </div>
+    <h3>{{icon "key"}} Other API keys</h3>
+    <div class="form-grid">
+      <label>Steam Web API key <span class="muted small">(Steam import — steamcommunity.com/dev/apikey)</span><input type="password" name="steam_api_key" value="{{$d.SteamKey}}" autocomplete="off"></label>
+      <label>Last.fm API key <span class="muted small">(Last.fm import — last.fm/api/account/create)</span><input type="password" name="lastfm_api_key" value="{{$d.LastFMKey}}" autocomplete="off"></label>
+    </div>
+    <label class="check"><input type="checkbox" name="media_servers_users" {{if $d.MediaServersUsers}}checked{{end}}> Let every user connect media servers on the local network (Plex, Jellyfin, Emby, Kodi, Audiobookshelf). When off, only admins can, because those addresses reach inside your network.</label>
+    
+    <div><button class="btn primary">{{icon "check"}} Save providers</button></div>
+  </form>
+</section>
+{{end}}
+
+<section class="panel" id="sync">
+  <div class="panel-head"><h2>{{icon "sync"}} My sync &amp; connected accounts</h2><span class="muted small">Sign in or paste a key once, then sync on demand or automatically</span></div>
+  <form method="post" action="/data/autosync" class="row gap wrap autosync">{{template "csrf" $p}}
+    <label class="row gap">{{icon "clock"}} Sync linked accounts automatically <select name="auto_sync_hours">
+      <option value="0" {{if eq $d.S.AutoSyncHours 0}}selected{{end}}>Never (manual)</option>
+      <option value="6" {{if eq $d.S.AutoSyncHours 6}}selected{{end}}>every 6 hours</option>
+      <option value="12" {{if eq $d.S.AutoSyncHours 12}}selected{{end}}>every 12 hours</option>
+      <option value="24" {{if eq $d.S.AutoSyncHours 24}}selected{{end}}>every day</option>
+      <option value="168" {{if eq $d.S.AutoSyncHours 168}}selected{{end}}>every week</option></select></label>
+    <button class="btn small">{{icon "check"}} Save</button>
+    {{with $d.LastImport}}<span class="muted small">Last import or sync {{ago .TS}}: {{.Detail}}</span>{{end}}
+  </form>
+  <div class="sync-grid">
+  {{range $d.SyncProviders}}{{$a := index $d.Accounts .Key}}
+    <form method="post" action="/sync" class="sync-card {{if $a.Provider}}linked{{end}}">{{template "csrf" $p}}
+      <input type="hidden" name="provider" value="{{.Key}}">
+      <div class="row between"><b>{{.Name}}</b>{{if $a.Provider}}<span class="chip inline st-completed">{{icon "check"}} Linked</span>{{end}}</div>
+      {{if .UserLabel}}<label>{{.UserLabel}}<input name="username" value="{{$a.Username}}" autocomplete="off"></label>{{end}}
+      {{if .TokenLabel}}<label>{{.TokenLabel}}<input name="token" type="password" placeholder="{{if $a.Token}}•••••• saved (leave blank to keep){{end}}" autocomplete="off"></label>{{end}}
+      {{if .Push}}<label class="check"><input type="checkbox" name="push" {{if $a.Push}}checked{{end}}> Push my changes to {{.Name}} (two-way)</label>{{end}}
+      {{with .Help}}<p class="muted small">{{.}}</p>{{end}}
+      {{if and (localServer .Key) (not $d.LocalOK)}}<p class="warn small">Only admins can connect servers on the local network (an admin can allow everyone under Global metadata).</p>{{end}}
+      {{if $a.LastSync}}<p class="muted small">Last sync {{ago $a.LastSync}}: {{$a.LastResult}}</p>{{end}}
+      <div class="row gap wrap">
+        <button class="btn small">{{icon "check"}} Save</button>
+        {{if $a.Provider}}
+        <label class="check small"><input type="checkbox" name="verbose"> Verbose</label>
+        <button class="btn small primary" formaction="/sync/{{.Key}}/run">{{icon "sync"}} Sync now</button>
+        <button class="btn small danger" formaction="/sync/{{.Key}}/delete">Unlink</button>
+        {{end}}
+        {{if eq .Key "anilist"}}<a class="btn small ghost" href="/oauth/anilist/start">{{icon "link"}} Sign in with AniList</a>{{end}}
+        {{if eq .Key "plex"}}<button type="button" class="btn small ghost" data-plex-signin>{{icon "link"}} Sign in with Plex</button>{{end}}
+      </div>
+    </form>
+  {{end}}
+  </div>
+</section>
+
+<section class="panel" id="autoscan" data-tab-group="sync">
+  <div class="panel-head"><h2>{{icon "clock"}} Automatic scans &amp; imports</h2><span class="muted small">Keep your library up to date by itself</span></div>
+  <form method="post" action="/data/autoscan" class="stack">{{template "csrf" $p}}
+    <div class="row gap wrap">
+      <label class="check"><input type="checkbox" name="auto_scan_startup" {{if $d.S.AutoScanStartup}}checked{{end}}> Run when GoTracker starts</label>
+      <label class="row gap">and every <select name="auto_scan_hours">
+        <option value="0" {{if eq $d.S.AutoScanHours 0}}selected{{end}}>— (only at startup)</option>
+        <option value="6" {{if eq $d.S.AutoScanHours 6}}selected{{end}}>6 hours</option>
+        <option value="12" {{if eq $d.S.AutoScanHours 12}}selected{{end}}>12 hours</option>
+        <option value="24" {{if eq $d.S.AutoScanHours 24}}selected{{end}}>day</option>
+        <option value="168" {{if eq $d.S.AutoScanHours 168}}selected{{end}}>week</option></select></label>
+    </div>
+    <fieldset><legend>What to scan</legend>
+      <label class="check"><input type="checkbox" name="auto_scan_games" {{if $d.S.AutoScanGames}}checked{{end}}> {{icon "game"}} Installed games: add new ones from Steam, the Epic Games Launcher and GOG Galaxy (<a href="/import/games">folders</a>)</label>
+      <div class="row gap wrap">{{icon "folder"}} New folders in the media folders for:
+        {{range types}}<label class="check"><input type="checkbox" name="auto_scan_types" value="{{.Key}}" {{if has $d.S.AutoScanTypes (printf "%s" .Key)}}checked{{end}}> {{.Name}}</label>{{end}}</div>
+      <p class="muted small">Folders that match an entry without files are linked to it; new ones are added and looked up online (music by its tags). Ebooks and comics go under Books, Comics or Manga.</p>
+      <label class="check"><input type="checkbox" name="auto_sync_startup" {{if $d.S.AutoSyncStartup}}checked{{end}}> {{icon "sync"}} Also sync every linked account when GoTracker starts (Calibre, Playnite, Plex, AniList… — remember them under “My sync &amp; accounts”)</label>
+    </fieldset>
+    <div class="row gap wrap"><button class="btn primary">{{icon "check"}} Save</button><button class="btn" name="run" value="1">{{icon "scan"}} Save &amp; run now</button>
+      {{with $d.S.LastAutoScan}}<span class="muted small">Last automatic scan {{ago .}}</span>{{end}}</div>
+  </form>
+</section>
+
+<section class="panel" id="import">
+  <div class="panel-head"><h2>{{icon "upload"}} Import a file</h2><span class="muted small">Pick where the file came from, then choose it</span></div>
   <form method="post" action="/import/file" enctype="multipart/form-data" class="stack" id="fileForm">{{template "csrf" $p}}
     <div class="source-grid" role="radiogroup" aria-label="File type">
       {{range $d.Formats}}{{if eq .Kind "file"}}
@@ -23,7 +158,7 @@
     <label class="filedrop">{{icon "upload"}} <span>Choose file(s) — CSV, XML, JSON, ZIP, GZ or a .sqlite3 database</span><input type="file" name="file" multiple required accept=".csv,.xml,.gz,.zip,.json,.txt,.sqlite3,.db,.sqlite"></label>
     <div class="form-grid">
       <label data-only="csv">If a row doesn't say what it is, treat it as
-        <select name="default_type">{{range types}}<option value="{{.Key}}">{{.Singular}}</option>{{end}}</select>
+        <select name="default_type">{{range types}}<option value="{{.Key}}" {{if eq (printf "%s" .Key) ($p.Req.URL.Query.Get "type")}}selected{{end}}>{{.Singular}}</option>{{end}}</select>
         <span class="muted small">Generic CSVs often have no “type” column. Everything in the file without one is imported as this.</span></label>
       <label data-only="yamtrackdb">Yamtrack user <span class="muted small">(only if the database has several)</span><input name="yamtrack_user" autocomplete="off"></label>
       <label>When an entry already exists
@@ -37,21 +172,21 @@
   </form>
 </section>
 
-<section class="panel" id="account">
-  <div class="panel-head"><h2>{{icon "user"}} 2 · Import from an online account</h2><span class="muted small">Public lists need only a username</span></div>
+<section class="panel" id="account" data-tab-group="import">
+  <div class="panel-head"><h2>{{icon "user"}} Import from an online account or server</h2><span class="muted small">Public lists need only a username</span></div>
   <div class="oauth-row">
     <a class="btn" href="/oauth/anilist/start">{{icon "link"}} Connect with AniList</a>
-    <span class="muted small">Signs you in on anilist.co and turns on two-way sync — no copying tokens. (An admin sets up the AniList API client once in Admin → Providers.)</span>
+    <span class="muted small">Signs you in on anilist.co and turns on two-way sync — no copying tokens. (An admin sets up the AniList API client once under Global metadata.)</span>
   </div>
   <form method="post" action="/import/online" class="stack">{{template "csrf" $p}}
     <div class="source-grid" role="radiogroup" aria-label="Service">
       {{range $i, $f := $d.Formats}}{{if and (eq .Kind "online") (ne .Key "calibre")}}
-      <label class="source-card"><input type="radio" name="provider" value="{{.Key}}" {{if eq .Key "anilist"}}checked{{end}} data-help="{{.Help}}" data-needs="{{if or (eq .Key "psn") (eq .Key "xbox")}}token{{else if eq .Key "steam"}}both{{else}}user{{end}}">
+      <label class="source-card"><input type="radio" name="provider" value="{{.Key}}" {{if eq .Key "anilist"}}checked{{end}} data-help="{{.Help}}" data-needs="{{if or (eq .Key "psn") (eq .Key "xbox")}}token{{else if or (eq .Key "steam") (localServer .Key) (eq .Key "lastfm") (eq .Key "listenbrainz")}}both{{else}}user{{end}}">
         <b>{{.Name}}</b><span class="muted small">{{.Types}}</span></label>{{end}}{{end}}
     </div>
     <p class="help-box small" id="onlineHelp"></p>
     <div class="form-grid">
-      <label data-field="user">Username / profile<input name="username" autocomplete="off"></label>
+      <label data-field="user">Username / profile / server address<input name="username" autocomplete="off"></label>
       <label data-field="token">Token / API key <span class="muted small">(only where needed)</span><input name="token" type="password" autocomplete="off"></label>
       <label>When an entry already exists
         <select name="mode"><option value="merge">Merge</option><option value="overwrite">Overwrite</option><option value="skip">Skip</option></select></label>
@@ -65,8 +200,8 @@
   </form>
 </section>
 
-<section class="panel" id="computer">
-  <div class="panel-head"><h2>{{icon "folder"}} 3 · From a folder on this computer</h2></div>
+<section class="panel" id="computer" data-tab-group="import">
+  <div class="panel-head"><h2>{{icon "folder"}} From a folder on this computer</h2></div>
   <div class="two-col">
     <form method="post" action="/import/online" class="stack sub-panel">{{template "csrf" $p}}
       <input type="hidden" name="provider" value="calibre">
@@ -77,6 +212,11 @@
       <input type="hidden" name="mode" value="merge">
       <div><button class="btn primary">{{icon "import"}} Import Calibre library</button></div>
     </form>
+    <div class="stack sub-panel">
+      <h3>{{icon "game"}} Steam &amp; Epic Games (installed)</h3>
+      <p class="muted small">Find the games installed on this computer through Steam and the Epic Games Launcher, and add them as owned, linked to their install folder. You can change where GoTracker looks.</p>
+      <div><a class="btn primary" href="/import/games">{{icon "scan"}} Scan installed games</a></div>
+    </div>
     <div class="stack sub-panel">
       <h3>{{icon "game"}} Playnite</h3>
       <p class="muted small">Playnite stores its library in a format other programs can't read directly, so export it once from inside Playnite:</p>
@@ -90,34 +230,22 @@
   </div>
 </section>
 
-<section class="panel" id="sync">
-  <div class="panel-head"><h2>{{icon "sync"}} Linked accounts (sync)</h2><span class="muted small">Pull on demand, or automatically every N hours (Settings → Preferences)</span></div>
-  <div class="sync-grid">
-  {{range $d.SyncProviders}}{{$a := index $d.Accounts .Key}}
-    <form method="post" action="/sync" class="sync-card {{if $a.Provider}}linked{{end}}">{{template "csrf" $p}}
-      <input type="hidden" name="provider" value="{{.Key}}">
-      <div class="row between"><b>{{.Name}}</b>{{if $a.Provider}}<span class="chip inline st-completed">{{icon "check"}} Linked</span>{{end}}</div>
-      {{if .UserLabel}}<label>{{.UserLabel}}<input name="username" value="{{$a.Username}}" autocomplete="off"></label>{{end}}
-      {{if .TokenLabel}}<label>{{.TokenLabel}}<input name="token" type="password" placeholder="{{if $a.Token}}•••••• saved (leave blank to keep){{end}}" autocomplete="off"></label>{{end}}
-      {{if .Push}}<label class="check"><input type="checkbox" name="push" {{if $a.Push}}checked{{end}}> Push my changes to {{.Name}} (two-way)</label>{{end}}
-      {{with .Help}}<p class="muted small">{{.}}</p>{{end}}
-      {{if $a.LastSync}}<p class="muted small">Last sync {{ago $a.LastSync}}: {{$a.LastResult}}</p>{{end}}
-      <div class="row gap wrap">
-        <button class="btn small">{{icon "check"}} Save</button>
-        {{if $a.Provider}}
-        <label class="check small"><input type="checkbox" name="verbose"> Verbose</label>
-        <button class="btn small primary" formaction="/sync/{{.Key}}/run">{{icon "sync"}} Sync now</button>
-        <button class="btn small danger" formaction="/sync/{{.Key}}/delete">Unlink</button>
-        {{end}}
-        {{if eq .Key "anilist"}}<a class="btn small ghost" href="/oauth/anilist/start">{{icon "link"}} Connect with AniList</a>{{end}}
-      </div>
-    </form>
-  {{end}}
-  </div>
-</section>
-
 <section class="panel" id="export">
-  <div class="panel-head"><h2>{{icon "download"}} Export &amp; backup</h2></div>
+  <div class="panel-head"><h2>{{icon "download"}} Export data</h2></div>
+  <h3>For other trackers</h3>
+  <p class="muted">Files in each site's own import format — download one, then use that site's import page.</p>
+  <div class="export-grid">
+    <div class="sub-panel stack"><b>{{icon "anime"}} MyAnimeList XML</b>
+      <span class="muted small">For MyAnimeList (Import list), <b>AniList</b> (Settings → Import), <b>Kitsu</b> and <b>Simkl</b>. Titles are matched by their MyAnimeList id; entries without one are left out.</span>
+      <div class="row gap wrap"><a class="btn small" href="/export/mal-anime">{{icon "download"}} Anime list</a><a class="btn small" href="/export/mal-manga">{{icon "download"}} Manga list</a></div></div>
+    <div class="sub-panel stack"><b>{{icon "film"}} Letterboxd CSV</b>
+      <span class="muted small">For letterboxd.com → Settings → Import &amp; export. Films you watched (with rating, date, rewatches, tags and review), or your plan-to-watch list for the watchlist importer.</span>
+      <div class="row gap wrap"><a class="btn small" href="/export/letterboxd">{{icon "download"}} Watched films</a><a class="btn small" href="/export/letterboxd-watchlist">{{icon "download"}} Watchlist</a></div></div>
+    <div class="sub-panel stack"><b>{{icon "book"}} Goodreads CSV</b>
+      <span class="muted small">For Goodreads (My Books → Import) and <b>StoryGraph</b>. Shelves read, currently-reading and to-read, with ratings out of 5.</span>
+      <div class="row gap wrap"><a class="btn small" href="/export/goodreads">{{icon "download"}} Books</a></div></div>
+  </div>
+  <h3>GoTracker</h3>
   <p class="muted">CSV exports contain everything (scores are 0–100, plus your display scale). The zip is a full backup you can re-import at any time. Admins can also download the raw database and set up a second backup location in Admin → Database.</p>
   <div class="row gap wrap">
     <a class="btn primary" href="/export/zip">{{icon "download"}} Full backup (.zip)</a>
@@ -126,8 +254,12 @@
   </div>
 </section>
 
-{{with $d.Jobs}}
-<section class="section" id="jobs"><div class="section-head"><h2>Recent jobs</h2></div>
-<div class="table-wrap"><table class="table"><tbody>{{range .}}<tr><td><a href="/jobs/{{.ID}}">{{.Name}}</a></td><td><span class="chip inline st-{{if eq .Status "done"}}completed{{else if eq .Status "running"}}current{{else}}dropped{{end}}">{{.Status}}</span></td><td class="num">{{.Done}}/{{.Total}}</td><td class="muted small">{{ago .Started}}</td></tr>{{end}}</tbody></table></div></section>
-{{end}}
+<section class="panel" id="activity">
+  <div class="panel-head"><h2>{{icon "clock"}} Import activity &amp; history</h2>{{with $d.LastImport}}<span class="muted small">Last one {{ago .TS}}</span>{{end}}</div>
+  {{with $d.Jobs}}<h3>Recent jobs</h3>
+  <div class="table-wrap"><table class="table"><tbody>{{range .}}<tr><td><a href="/jobs/{{.ID}}">{{.Name}}</a></td><td><span class="chip inline st-{{if eq .Status "done"}}completed{{else if eq .Status "running"}}current{{else}}dropped{{end}}">{{.Status}}</span></td><td class="num">{{.Done}}/{{.Total}}</td><td class="muted small">{{ago .Started}}</td></tr>{{end}}</tbody></table></div>{{end}}
+  <h3>History</h3>
+  {{if $d.History}}<div class="table-wrap"><table class="table"><thead><tr><th>When</th><th>What</th><th>Result</th></tr></thead><tbody>{{range $d.History}}<tr><td class="muted small">{{ago .TS}}</td><td>{{if eq .Action "sync"}}{{icon "sync"}} Sync{{else}}{{icon "import"}} Import{{end}}</td><td class="small">{{.Detail}}</td></tr>{{end}}</tbody></table></div>
+  {{else}}<p class="muted">Nothing imported yet.</p>{{end}}
+</section>
 {{end}}

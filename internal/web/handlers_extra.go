@@ -166,6 +166,14 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	}
 	st.HighContrast = r.FormValue("high_contrast") == "on"
 	st.HoverPreviewOff = r.FormValue("hover_preview") != "on"
+	st.HoverTrailer = r.FormValue("hover_trailer") == "on"
+	if v, err := strconv.Atoi(r.FormValue("trailer_volume")); err == nil {
+		st.TrailerVolume = clamp(v, 0, 100)
+	}
+	st.Sounds = r.FormValue("sounds") == "on"
+	if v, err := strconv.Atoi(r.FormValue("sound_volume")); err == nil {
+		st.SoundVolume = clamp(v, 1, 100)
+	}
 	switch v := r.FormValue("icon_set"); v {
 	case "mono", "colour", "retro", "corporate":
 		st.IconSet = v

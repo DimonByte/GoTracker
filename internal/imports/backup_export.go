@@ -43,7 +43,12 @@ func b2s(b bool) string {
 
 // ExportEntriesCSV writes all of a user's entries (with full metadata) as CSV.
 func ExportEntriesCSV(st *core.Store, user *core.User, w io.Writer) error {
-	entries, _, err := st.ListEntries(core.EntryFilter{UserID: user.ID, Sort: "title"})
+	return ExportEntriesCSVType(st, user, "", w)
+}
+
+// ExportEntriesCSVType is ExportEntriesCSV for one library ("" = all).
+func ExportEntriesCSVType(st *core.Store, user *core.User, t core.MediaType, w io.Writer) error {
+	entries, _, err := st.ListEntries(core.EntryFilter{UserID: user.ID, Type: t, Sort: "title", Limit: 1000000})
 	if err != nil {
 		return err
 	}

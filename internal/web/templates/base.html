@@ -20,7 +20,7 @@
 </main>
 </body>
 {{else}}{{$s := .User.Settings}}
-<body class="cards-{{$s.CardSize}} ic-{{$s.IconSet}}{{if $s.BlurAdult}} blur-adult{{end}}{{if $s.Compact}} compact{{end}}{{if $s.HideAgeBadge}} hide-age{{end}}{{if $s.HideScoreBadge}} hide-score{{end}}{{if $s.HideStatusChip}} hide-status{{end}}{{if $s.ReduceMotion}} no-anim{{end}}{{if $s.ForceMotion}} force-motion{{end}}{{if $s.NoAnimHover}} no-anim-hover{{end}}{{if $s.NoAnimProgress}} no-anim-progress{{end}}{{if $s.NoAnimPage}} no-anim-page{{end}}{{if $s.HighContrast}} high-contrast{{end}}{{if not $s.HoverPreviewOff}} hover-preview{{end}}{{if eq $s.SidebarPos "right"}} side-right{{else if eq $s.SidebarPos "top"}} side-top{{end}}{{if $s.AnimTilt}} anim-tilt{{end}}{{if not $s.NoAnimHoverProg}} anim-hover-prog{{end}}{{if not $s.NoAnimShine}} anim-shine{{end}}" data-csrf="{{.CSRF}}">
+<body data-datefmt="{{$s.DateFormat}}"{{if $s.Clock24}} data-clock24="1"{{end}} class="cards-{{$s.CardSize}} ic-{{$s.IconSet}}{{if $s.BlurAdult}} blur-adult{{end}}{{if $s.Compact}} compact{{end}}{{if $s.HideAgeBadge}} hide-age{{end}}{{if $s.HideScoreBadge}} hide-score{{end}}{{if $s.HideStatusChip}} hide-status{{end}}{{if $s.ReduceMotion}} no-anim{{end}}{{if $s.ForceMotion}} force-motion{{end}}{{if $s.NoAnimHover}} no-anim-hover{{end}}{{if $s.NoAnimProgress}} no-anim-progress{{end}}{{if $s.NoAnimPage}} no-anim-page{{end}}{{if $s.HighContrast}} high-contrast{{end}}{{if not $s.HoverPreviewOff}} hover-preview{{end}}{{if eq $s.SidebarPos "right"}} side-right{{else if eq $s.SidebarPos "top"}} side-top{{end}}{{if $s.AnimTilt}} anim-tilt{{end}}{{if not $s.NoAnimHoverProg}} anim-hover-prog{{end}}{{if not $s.NoAnimShine}} anim-shine{{end}}" data-csrf="{{.CSRF}}"{{if $s.HoverTrailer}} data-trailer="{{$s.TrailerVolume}}"{{end}}{{if $s.Sounds}} data-sounds="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}"{{end}}>
 <script type="application/json" id="gtStatuses">{{statusMenu $s .Type}}</script>
 <script>try{if(localStorage.getItem("sideMini")==="1")document.body.classList.add("side-mini")}catch(e){}</script>
 <aside class="sidebar" id="sidebar">
@@ -36,9 +36,12 @@
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "box"}}<span>{{t $ "nav.collections"}}</span></div><div class="nav-items">
     <a href="/owned" data-ic="owned" class="{{if eq .Nav "owned"}}active{{end}}">{{icon "owned"}}<span>{{t $ "nav.owned"}}</span>{{with index $.Side "owned"}}<em>{{.}}</em>{{end}}</a>
     <a href="/local" data-ic="local" class="{{if eq .Nav "local"}}active{{end}}">{{icon "folder"}}<span>{{t $ "nav.local"}}</span>{{with index $.Side "local"}}<em>{{.}}</em>{{end}}</a>
+    <a href="/music" data-ic="music" class="{{if eq .Nav "music"}}active{{end}}">{{icon "music"}}<span>{{t $ "nav.music"}}</span></a>
     <a href="/favorites" data-ic="favorites" class="{{if eq .Nav "favorites"}}active{{end}}">{{icon "heart"}}<span>{{t $ "nav.favorites"}}</span>{{with index $.Side "favorites"}}<em>{{.}}</em>{{end}}</a>
     <a href="/lists" data-ic="lists" class="{{if eq .Nav "lists"}}active{{end}}">{{icon "list"}}<span>{{t $ "nav.lists"}}</span>{{with index $.Side "lists"}}<em>{{.}}</em>{{end}}</a>
     <a href="/upcoming" data-ic="upcoming" class="{{if eq .Nav "upcoming"}}active{{end}}">{{icon "calendar"}}<span>{{t $ "nav.upcoming"}}</span>{{with index $.Side "upcoming"}}<em>{{.}}</em>{{end}}</a>
+    <a href="/calendar" data-ic="calendar" class="{{if eq .Nav "calendar"}}active{{end}}">{{icon "calendar"}}<span>{{t $ "nav.calendar"}}</span></a>
+    <a href="/tags" data-ic="tags" class="{{if eq .Nav "tags"}}active{{end}}">{{icon "tag"}}<span>{{t $ "nav.tags"}}</span></a>
     </div></div>
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "chart"}}<span>{{t $ "nav.insights"}}</span></div><div class="nav-items">
     <a href="/stats" data-ic="stats" class="{{if eq .Nav "stats"}}active{{end}}">{{icon "chart"}}<span>{{t $ "nav.stats"}}</span></a>
@@ -46,9 +49,10 @@
     <a href="/wrapped" data-ic="wrapped" class="{{if eq .Nav "wrapped"}}active{{end}}">{{icon "star"}}<span>{{t $ "nav.wrapped"}}</span></a>
     </div></div>
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "wrench"}}<span>{{t $ "nav.tools"}}</span></div><div class="nav-items">
-    <a href="/import" data-ic="import" class="{{if eq .Nav "import"}}active{{end}}">{{icon "sync"}}<span>{{t $ "nav.import"}}</span></a>
+    <a href="/data" data-ic="import" class="{{if eq .Nav "import"}}active{{end}}">{{icon "db"}}<span>{{t $ "nav.import"}}</span></a>
     <a href="/metadata" data-ic="scanner" class="{{if eq .Nav "scanner"}}active{{end}}">{{icon "wand"}}<span>{{t $ "nav.metadata"}}</span></a>
     <a href="/duplicates" data-ic="duplicates" class="{{if eq .Nav "duplicates"}}active{{end}}">{{icon "copy"}}<span>{{t $ "nav.duplicates"}}</span></a>
+    {{if .User.IsAdmin}}<a href="/errors" data-ic="errors" class="nav-errors{{if eq .Nav "errors"}} active{{end}}{{if .ErrNew}} has-new{{end}}" title="{{if .ErrNew}}{{.ErrNew}} new problem(s) — click to see them{{else}}Problems GoTracker ran into{{end}}">{{icon "info"}}<span>Errors</span>{{with .ErrNew}}<em class="dot err">{{.}}</em>{{end}}</a>{{end}}
     {{if .User.IsAdmin}}<a href="/admin" data-ic="admin" class="{{if eq .Nav "admin"}}active{{end}}">{{icon "shield"}}<span>{{t $ "nav.admin"}}</span>{{if .Update}}<em class="dot" title="Update available">1</em>{{end}}</a>{{end}}
     </div></div>
   </nav>

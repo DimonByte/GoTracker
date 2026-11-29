@@ -71,6 +71,32 @@ func (s *Server) entryEpisodes(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	eps, errMsg := s.loadEpisodes(r, e)
+	p := s.page(r, "", "", s.episodeListData(u, e, eps, errMsg))
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := s.pages["entry"].ExecuteTemplate(w, "eplist", p.Data); err != nil {
+		log.Printf("eplist: %v", err)
+	}
+}
+
+// entrySeasons returns the Seasons tab fragment, fetching the episode list
+// first when there is none yet.
+func (s *Server) entrySeasons(w http.ResponseWriter, r *http.Request) {
+	u, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	eps, errMsg := s.loadEpisodes(r, e)
+	d := map[string]any{"E": e, "Seasons": buildSeasons(u, e, eps, s.Store.EpisodeRatings(u.ID, e.ID)), "Err": errMsg}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := s.pages["entry"].ExecuteTemplate(w, "seasoncards", d); err != nil {
+		log.Printf("seasoncards: %v", err)
+	}
+}
+
+// loadEpisodes returns the stored episode list, fetching it from the linked
+// sources when there is none yet (or ?refresh=1, or it is old and still airing).
+func (s *Server) loadEpisodes(r *http.Request, e *core.Entry) ([]core.Episode, string) {
 	eps := s.Store.MediaEpisodes(e.Media.ID)
 	stale := time.Since(s.Store.EpisodesFetchedAt(e.Media.ID)) > 7*24*time.Hour && e.Media.NextAirAt != ""
 	errMsg := ""
@@ -80,17 +106,28 @@ func (s *Server) entryEpisodes(w http.ResponseWriter, r *http.Request) {
 		cancel()
 		if err != nil {
 			errMsg = err.Error()
-			log.Printf("episodes for %q: %v", e.Media.Title, err)
+			log.Printf("loading episodes for %q failed: %v", core.LogSafe(e.Media.Title), err)
 		} else if len(fresh) > 0 {
 			if err := s.Store.SaveMediaEpisodes(e.Media.ID, fresh); err != nil {
-				log.Printf("save episodes: %v", err)
+				log.Printf("saving episodes failed: %v", err)
 			}
 			eps = fresh
+			if !imageCacheOff.Load() {
+				var thumbs []string
+				for _, ep := range fresh {
+					for _, t := range []string{ep.Thumb, ep.ThumbAlt} {
+						if strings.HasPrefix(t, "http") {
+							thumbs = append(thumbs, t)
+						}
+					}
+				}
+				go func() { // #nosec G118 -- caching the thumbnails must outlive this request
+					c, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+					defer cancel()
+					s.cacheURLs(c, thumbs) // so the list still shows its pictures offline
+				}()
+			}
 		}
 	}
-	p := s.page(r, "", "", s.episodeListData(u, e, eps, errMsg))
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := s.pages["entry"].ExecuteTemplate(w, "eplist", p.Data); err != nil {
-		log.Printf("eplist: %v", err)
-	}
+	return eps, errMsg
 }

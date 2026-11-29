@@ -1,0 +1,40 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head">
+  <div><h1>{{icon "calendar"}} Calendar</h1>
+  <p class="muted">Episodes airing and new releases for everything you track — except what you've paused or dropped. Episode dates come from each show's episode list (open a show's Episodes tab once to load it).</p></div>
+  <form class="row gap" method="get" action="/calendar" data-autosubmit><input type="hidden" name="m" value="{{$d.M}}">
+    <select name="type" aria-label="Show only"><option value="">Everything</option>{{range types}}<option value="{{.Key}}" {{if eq (printf "%s" .Key) (printf "%s" $d.Filter)}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+  </form>
+</div>
+
+<div class="cal-nav row gap between">
+  <a class="btn ghost" href="/calendar?m={{$d.Prev}}{{with $d.Filter}}&type={{.}}{{end}}">← Previous</a>
+  <h2>{{$d.Month}} <span class="muted small">· {{$d.Count}} {{if eq $d.Count 1}}date{{else}}dates{{end}}</span></h2>
+  <div class="row gap">{{if ne $d.M $d.This}}<a class="btn ghost" href="/calendar{{with $d.Filter}}?type={{.}}{{end}}">Today</a>{{end}}
+  <a class="btn ghost" href="/calendar?m={{$d.Next}}{{with $d.Filter}}&type={{.}}{{end}}">Next →</a></div>
+</div>
+
+<div class="cal-grid" role="grid" aria-label="{{$d.Month}}">
+  {{range $d.DayNames}}<div class="cal-head" role="columnheader">{{.}}</div>{{end}}
+  {{range $d.Weeks}}{{range .}}
+  <div class="cal-day{{if not .InMonth}} out{{end}}{{if .Today}} today{{end}}" role="gridcell" aria-label="{{dateText .Date}}">
+    <span class="cal-num">{{.Num}}</span>
+    {{range $i, $ev := .Events}}{{if lt $i 4}}<a class="cal-ev t-{{$ev.Type}}{{if $ev.Watched}} seen{{end}}" href="/entry/{{$ev.EntryID}}" title="{{$ev.Title}} — {{$ev.Label}}{{if $ev.Watched}} (watched){{end}}">
+      {{if $ev.Cover}}<img loading="lazy" src="{{img $ev.Cover}}" alt="">{{end}}<span><b>{{$ev.Title}}</b><small>{{$ev.Label}}</small></span></a>{{end}}{{end}}
+    {{if gt (len .Events) 4}}<span class="muted small cal-more">+{{sub (len .Events) 4}} more</span>{{end}}
+  </div>{{end}}{{end}}
+</div>
+
+<section class="section">
+  <div class="section-head"><h2>{{icon "list"}} Agenda</h2></div>
+  {{range $d.Agenda}}
+  <div class="cal-agenda-day{{if .Today}} today{{end}}"><h3>{{if .Today}}Today · {{end}}{{date .Date}}</h3>
+    <div class="upcoming-row">{{range .Events}}<a class="up-item" href="/entry/{{.EntryID}}">
+      {{if .Cover}}<img loading="lazy" src="{{img .Cover}}" alt="">{{end}}
+      <div><div class="strong clamp1">{{.Title}}</div>
+      <div class="muted small">{{(typeInfo .Type).Singular}} · {{.Label}}{{if .Time}} · <time data-dt="{{.Time}}" data-only="time">{{localTime .Time}}</time>{{end}}</div>
+      {{if .Watched}}<div class="small muted">{{icon "check"}} watched</div>{{end}}</div></a>{{end}}</div>
+  </div>
+  {{else}}{{template "empty" "Nothing scheduled for the rest of this month."}}{{end}}
+</section>
+{{end}}

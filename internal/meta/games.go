@@ -22,7 +22,7 @@ func (Steam) Types() []core.MediaType { return []core.MediaType{core.Game, core.
 func (Steam) KeySetting() string      { return "" }
 func (Steam) KeyRequired() bool       { return false }
 
-// Notice explains the terms situation in Admin → Providers.
+// Notice explains the terms situation in Data Providers → Global metadata.
 func (Steam) Notice() string {
 	return "Search and details use the Steam store's public JSON endpoints. Valve doesn't document them but tolerates light use; Playnite, Lutris and many other game trackers use the same endpoints. Library sync uses the official Steam Web API."
 }
@@ -94,7 +94,7 @@ func (Steam) Get(ctx context.Context, id string, t core.MediaType) (*core.Media,
 			} `json:"screenshots"`
 		} `json:"data"`
 	}
-	if err := GetJSON(ctx, "https://store.steampowered.com/api/appdetails?l=english&appids="+Q(id), &out, nil); err != nil {
+	if err := GetJSON(ctx, "https://store.steampowered.com/api/appdetails?l=english&cc="+Region(ctx)+"&appids="+Q(id), &out, nil); err != nil {
 		return nil, err
 	}
 	r, ok := out[id]
@@ -147,18 +147,26 @@ func (Steam) Get(ctx context.Context, id string, t core.MediaType) (*core.Media,
 			md.IsAdult = true
 		}
 	}
-	if esrb, ok := d.Ratings["esrb"]; ok && esrb.Rating != "" {
-		md.SetAge(strings.ToUpper(esrb.Rating), "ESRB (Steam)", page)
-	} else if pegi, ok := d.Ratings["pegi"]; ok && pegi.Rating != "" {
-		md.SetAge(pegi.Rating, "PEGI (Steam)", page)
+	// the rating board of your region first, then the common ones
+	boards := []string{"esrb", "pegi", "usk", "oflc", "cero", "dejus", "kgrb", "csrr"}
+	if b := map[string]string{"GB": "pegi", "DE": "usk", "AT": "usk", "AU": "oflc", "NZ": "oflc", "JP": "cero", "BR": "dejus", "KR": "kgrb", "TW": "csrr"}[Region(ctx)]; b != "" {
+		boards = append([]string{b}, boards...)
+	} else if Region(ctx) != "US" && Region(ctx) != "CA" && Region(ctx) != "MX" {
+		boards = append([]string{"pegi"}, boards...) // the rest of Europe and most other places
+	}
+	for _, b := range boards {
+		if r, ok := d.Ratings[b]; ok && r.Rating != "" && r.Rating != "rp" {
+			md.SetAge(strings.ToUpper(r.Rating), strings.ToUpper(b)+" (Steam)", page)
+			break
+		}
 	}
 	switch v := d.RequiredAge.(type) {
 	case float64:
-		if v > 0 {
+		if v > 0 && md.AgeRating == "" {
 			md.SetAge(fmt.Sprint(int(v)), "Steam", page)
 		}
 	case string:
-		if v != "" && v != "0" {
+		if v != "" && v != "0" && md.AgeRating == "" {
 			md.SetAge(v, "Steam", page)
 		}
 	}
@@ -463,7 +471,7 @@ func (BGG) Search(ctx context.Context, q string, t core.MediaType, adult bool) (
 	data, err := Do(ctx, "GET", "https://boardgamegeek.com/xmlapi2/search?type=boardgame,boardgameexpansion&query="+Q(q), nil, bggHeaders(ctx))
 	if err != nil {
 		if he, ok := err.(*HTTPError); ok && (he.Status == 401 || he.Status == 403) {
-			return nil, fmt.Errorf("BoardGameGeek now requires an application token — add one in Settings → Providers")
+			return nil, fmt.Errorf("BoardGameGeek now requires an application token — add one in Data Providers")
 		}
 		return nil, err
 	}

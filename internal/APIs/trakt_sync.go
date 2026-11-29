@@ -16,7 +16,7 @@ import (
 // TraktPull reads a public Trakt profile using a Trakt API client id.
 func TraktPull(ctx context.Context, username, clientID string, job *core.Job) ([]imports.Item, error) {
 	if clientID == "" {
-		return nil, errors.New("add a Trakt API client ID in Settings → Providers (free at trakt.tv/oauth/applications)")
+		return nil, errors.New("add a Trakt API client ID in Data Providers (free at trakt.tv/oauth/applications)")
 	}
 	h := map[string]string{"trakt-api-key": clientID, "trakt-api-version": "2", "Content-Type": "application/json"}
 	groups := map[string][]imports.TraktRow{}

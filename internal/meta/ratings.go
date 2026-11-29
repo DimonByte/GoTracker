@@ -76,6 +76,7 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 								m.Extra = map[string]string{}
 							}
 							m.Extra["op"], m.Extra["ed"] = mi.Opening, mi.Ending
+							m.SetSource("themes", "MyAnimeList", mi.Page)
 						}
 					})
 				}
@@ -170,6 +171,9 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 									m.Extra = map[string]string{}
 								}
 								m.Extra[k] = v
+								if src, ok := al.Sources[k]; ok {
+									m.SetSource(k, src.Provider, src.URL)
+								}
 							}
 						}
 						if m.ExtID("anilist") == "" {

@@ -1,6 +1,6 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$i := $d.Info}}
-<div class="page-head"><div><h1>{{icon "shield"}} {{t $p "admin.title"}}</h1></div></div>
-<nav class="tabs anchors" data-section-tabs><a href="#users">{{icon "user"}} {{t $p "admin.tab.users"}}</a><a href="#providers">{{icon "key"}} {{t $p "admin.tab.providers"}}</a><a href="#media">{{icon "folder"}} {{t $p "admin.tab.media"}}</a><a href="#images">{{icon "photo"}} {{t $p "admin.tab.images"}}</a><a href="#database">{{icon "db"}} {{t $p "admin.tab.database"}}</a><a href="#updates">{{icon "download"}} {{t $p "admin.tab.updates"}}</a></nav>
+<div class="page-head"><div><h1>{{icon "shield"}} {{t $p "admin.title"}}</h1></div><div class="setting-find" role="search"><input type="search" data-setting-find placeholder="Find a setting… (e.g. trailer)" aria-label="Find a setting" autocomplete="off"><div class="setting-find-results" hidden></div></div></div>
+<nav class="tabs anchors" data-section-tabs><a href="#users">{{icon "user"}} {{t $p "admin.tab.users"}}</a><a href="/data#globalmeta">{{icon "key"}} {{t $p "admin.tab.providers"}}</a><a href="#media">{{icon "folder"}} {{t $p "admin.tab.media"}}</a><a href="#images">{{icon "photo"}} {{t $p "admin.tab.images"}}</a><a href="#database">{{icon "db"}} {{t $p "admin.tab.database"}}</a><a href="#updates">{{icon "download"}} {{t $p "admin.tab.updates"}}</a></nav>
 
 <section class="panel" id="users">
   <div class="panel-head"><h2>{{icon "user"}} Users</h2></div>
@@ -28,39 +28,6 @@
   </form>
 </section>
 
-<section class="panel" id="providers">
-  <div class="panel-head"><h2>{{icon "key"}} Metadata providers &amp; API clients</h2></div>
-  <p class="muted">Most sources work without keys. Free keys unlock the rest — notably <b>TMDB for movies</b> (and richer TV data) and the <b>MyAnimeList client ID</b>, which is used both for MAL search and MAL import. Every source here is an official API or one that well-known trackers (Ryot, Yamtrack, MediaTracker, Playnite) also use; those marked ⚠ are unofficial — read the note.</p>
-  <form method="post" action="/admin/providers" class="stack">{{template "csrf" $p}}
-    <div class="table-wrap"><table class="table">
-      <thead><tr><th>On</th><th>Provider</th><th>Types</th><th>Credentials</th></tr></thead>
-      <tbody>{{range $d.Providers}}<tr>
-        <td><input type="checkbox" name="enabled_{{.Key}}" {{if not .Disabled}}checked{{end}} aria-label="Enable {{.Name}}"></td>
-        <td class="strong">{{.Name}}{{with .Notice}}<div class="warn small">⚠ {{.}}</div>{{end}}</td>
-        <td class="small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}</td>
-        <td>{{if .KeySetting}}<input type="password" name="{{.KeySetting}}" value="{{.Value}}" placeholder="{{.KeySetting}} ({{if .Required}}required{{else}}optional{{end}})" autocomplete="off">
-          {{range .Extra}}<input type="password" name="{{.Key}}" value="{{.Value}}" placeholder="{{.Key}}" autocomplete="off">{{end}}{{else}}<span class="muted small">no key needed</span>
-          {{range .Extra}}<input type="text" name="{{.Key}}" value="{{.Value}}" placeholder="{{.Key}} (optional, e.g. co.uk)" autocomplete="off">{{end}}{{end}}</td></tr>{{end}}
-      </tbody></table></div>
-    <div class="help-box small">
-      <b>Where to get keys:</b> TMDB — themoviedb.org → Settings → API · IGDB — dev.twitch.tv → Your Console → Register application (client id + secret) · TheTVDB — thetvdb.com → Dashboard → API keys (+ PIN for subscriber keys) · Hardcover — hardcover.app → Settings → Hardcover API · Comic Vine — comicvine.gamespot.com/api · BoardGameGeek — boardgamegeek.com/applications · Giant Bomb — giantbomb.com/api · Listen Notes — listennotes.com/api (free plan) · Metron — your metron.cloud username + password · Spotify — developer.spotify.com → Dashboard → Create app (client id + secret) · Audible needs no key (optional region setting <code>audible_region</code>, e.g. co.uk).
-    </div>
-    <h3>{{icon "link"}} AniList API client <span class="muted small">(for “Connect with AniList” / two-way sync)</span></h3>
-    <p class="muted small">Create one at <a href="https://anilist.co/settings/developer" target="_blank" rel="noopener">anilist.co/settings/developer</a> → Create new client. Use this redirect URL there: <code>{{index $d.AniList "default"}}</code></p>
-    <div class="form-grid">
-      <label>Name<input name="anilist_client_name" value="{{index $d.AniList "name"}}" placeholder="GoTracker"></label>
-      <label>Client ID<input name="anilist_client_id" value="{{index $d.AniList "id"}}" autocomplete="off"></label>
-      <label>Client secret<input type="password" name="anilist_client_secret" value="{{index $d.AniList "secret"}}" autocomplete="off"></label>
-      <label>Redirect URL <span class="muted small">(blank = automatic)</span><input name="anilist_redirect_url" value="{{index $d.AniList "redirect"}}" placeholder="{{index $d.AniList "default"}}"></label>
-    </div>
-    <h3>{{icon "key"}} Other API keys</h3>
-    <div class="form-grid">
-      <label>Steam Web API key <span class="muted small">(Steam import — steamcommunity.com/dev/apikey)</span><input type="password" name="steam_api_key" value="{{$d.SteamKey}}" autocomplete="off"></label>
-      <label>Trakt client ID <span class="muted small">(Trakt username import)</span><input type="password" name="trakt_client_id" value="{{$d.TraktID}}" autocomplete="off"></label>
-    </div>
-    <div><button class="btn primary">{{icon "check"}} Save providers</button></div>
-  </form>
-</section>
 
 <section class="panel" id="media">
   <div class="panel-head"><h2>{{icon "play"}} Media folders &amp; metadata options</h2></div>
@@ -84,6 +51,13 @@
   <form method="post" action="/admin/images/compress" class="row gap wrap" data-confirm="Compress all existing covers, backgrounds and cached images now? Files are only replaced when the result is smaller.">{{template "csrf" $p}}
     <button class="btn">{{icon "layers"}} Compress existing images</button><span class="muted small">Runs in the background; you can watch its progress.</span>
   </form>
+  <h3 id="cleanup">{{icon "trash"}} Clean up unused data</h3>
+  <p class="muted small">Removes what deleted entries leave behind: titles no one tracks any more, their episode lists, downloaded covers and backgrounds, photos of removed copies and cached pictures nothing uses. Files saved in the last two days are kept. {{if $d.AutoCleanup}}Runs automatically once a day.{{else}}Automatic cleanup is off.{{end}}{{with $d.LastCleanup}} Last run: {{.}}.{{end}}</p>
+  <div class="row gap wrap">
+    <form method="post" action="/admin/cleanup">{{template "csrf" $p}}<input type="hidden" name="dry" value="1"><button class="btn">{{icon "search"}} See what would be removed</button></form>
+    <form method="post" action="/admin/cleanup" data-confirm="Remove unused titles, images and cached pictures now? A backup is a good idea first (Admin → Database).">{{template "csrf" $p}}<button class="btn">{{icon "trash"}} Clean up now</button></form>
+    <form method="post" action="/admin/cleanup">{{template "csrf" $p}}<input type="hidden" name="dry" value="1"><input type="hidden" name="auto" value="{{if $d.AutoCleanup}}off{{else}}on{{end}}"><button class="btn ghost">{{if $d.AutoCleanup}}Turn off daily cleanup{{else}}Turn on daily cleanup{{end}}</button></form>
+  </div>
   <p class="muted small">{{icon "globe"}} <b>Offline mode</b> (the Online/Offline switch in the top bar) stops every request to the internet — metadata, sync, update checks and image downloads.</p>
 </section>
 

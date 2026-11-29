@@ -52,8 +52,8 @@ Everything GoTracker does, grouped by area.
 ## Metadata, with a link to every source
 - Covers, backgrounds, descriptions, cast with voice actors, staff, studios, genres, runtimes, episode counts and trailers. **Each field links to the site it came from.**
 - **Ratings from several sites side by side**: AniList, MyAnimeList, Kitsu, Shikimori, IMDb, TVmaze, TMDB, Steam, Metacritic, Open Library, Google Books, VNDB, MangaUpdates, BoardGameGeek…
-- **Age ratings** (All, PG, 13+, M, 17+, 18+…) as colour-coded badges on every cover and a chip on the entry page; sort and filter by them (unknown ratings sort last). Edit them from a list (or type your own), and let the Metadata manager or a scan fill in missing ones.
+- **Age ratings** (All, PG, 13+, M, 17+, 18+…) as colour-coded badges on every cover and a chip on the entry page; sort and filter by them (unknown ratings sort last). Edit them from a list (or type your own), and let the Metadata Scanner or a scan fill in missing ones.
 - **Works offline**: covers and backgrounds are stored locally, and every other image (cast, characters, search results) is cached the first time you see it.
-- **Metadata manager**: lists every entry with a problem (no background, no description, no rating, not linked to its usual source such as TMDB) so you can fix them one by one, or scan and approve fixes in bulk.
+- **Metadata Scanner**: lists every entry with a problem (no background, no description, no rating, not linked to its usual source such as TMDB) so you can fix them one by one, or scan and approve fixes in bulk.
 - **Per-field sources**: from an entry's *Sources* panel, replace everything from another site or only one field (just the description from AniList, say). In Edit metadata, **↻** next to a field restores it from the linked source if you deleted it by accident.
 - **Duplicate finder** with merge, and **manual entries** (with image upload) for anything no database has.

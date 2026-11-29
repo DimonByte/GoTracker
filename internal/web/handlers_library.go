@@ -146,6 +146,7 @@ type libData struct {
 	Keep      template.URL // "&view=…&sort=…" carried over by the status tabs
 	Mean      float64      // mean score 0-100 (0 = nothing scored)
 	MeanN     int
+	TypeTabs  []libTab // Owned & Inventory: one tab per library
 }
 
 func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter, *libData) {
@@ -186,7 +187,7 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 		d.Desc = true
 	} else {
 		d.Desc = q.Get("dir") != "asc"
-		if d.Sort == "title" && q.Get("dir") == "" {
+		if (d.Sort == "title" || d.Sort == "status") && q.Get("dir") == "" {
 			d.Desc = false
 		}
 	}
@@ -252,6 +253,9 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	f.HasLocal = d.Adv["local"] == "1"
 	f.Owned = f.Owned || d.Adv["owned"] == "1"
 	f.Favorite = f.Favorite || d.Adv["fav"] == "1"
+	if d.View == "mal" { // grouped by status: show everything, not one page
+		f.Limit, f.Offset = 0, 0
+	}
 	return f, d
 }
 
@@ -336,7 +340,34 @@ func (s *Server) ownedPage(w http.ResponseWriter, r *http.Request) {
 	s.finishLib(d, f)
 	d.Counts = map[string]int{}
 	d.BaseURL, d.Heading, d.ShowType = "/owned", "Owned", true
-	d.Inventory = s.Store.AllInventory(u.ID)
+	inv := s.Store.AllInventory(u.ID)
+	// tabs by library: owned entries and copies per type
+	counts := map[core.MediaType]int{}
+	all, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Owned: true, Limit: 100000})
+	for _, e := range all {
+		counts[e.Media.Type]++
+	}
+	for _, i := range inv { // a type with copies but no owned flag still gets a tab
+		if _, ok := counts[i.Type]; !ok {
+			counts[i.Type] = 0
+		}
+	}
+	d.TypeTabs = append(d.TypeTabs, libTab{Label: "All", Href: template.URL("/owned"), Icon: "layers", Active: f.Type == "", Count: len(all)})
+	for _, ti := range core.Types {
+		if n, ok := counts[ti.Key]; ok {
+			d.TypeTabs = append(d.TypeTabs, libTab{Label: ti.Name, Href: template.URL("/owned?type=" + string(ti.Key)), /* #nosec G203 -- a built-in type key */ Icon: ti.Icon, Active: f.Type == ti.Key, Count: n})
+		}
+	}
+	if f.Type != "" {
+		var keep []*core.InventoryItem
+		for _, i := range inv {
+			if i.Type == f.Type {
+				keep = append(keep, i)
+			}
+		}
+		inv = keep
+	}
+	d.Inventory = inv
 	d.Totals = core.InventoryTotals(d.Inventory)
 	s.render(w, "library", s.page(r, "Owned", "owned", d))
 }
@@ -353,27 +384,51 @@ func (s *Server) favoritesPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) upcomingPage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
-	entries := s.Store.UpcomingEntries(u.ID, 200)
-	type day struct {
-		Label   string
-		Entries []*core.Entry
+	days := u.Settings.UpcomingDays
+	if v, err := strconv.Atoi(r.URL.Query().Get("days")); err == nil && v > 0 && v <= 730 {
+		if v != days { // remember the choice
+			st := u.Settings
+			st.UpcomingDays = v
+			_ = s.Store.SaveUserSettings(u.ID, st)
+		}
+		days = v
 	}
-	var days []day
+	if days <= 0 {
+		days = 30
+	}
+	now := time.Now()
+	events := s.Store.CalendarEvents(u.ID, now.Format("2006-01-02"), now.AddDate(0, 0, days+1).Format("2006-01-02"))
+	sort.SliceStable(events, func(i, j int) bool { return events[i].Day < events[j].Day })
+	type day struct {
+		Label, Date, Until string
+		Events             []core.CalendarEvent
+	}
+	var out []day
 	idx := map[string]int{}
-	for _, e := range entries {
-		t, err := time.Parse(time.RFC3339, e.Media.NextAirAt)
+	for _, ev := range events {
+		if ev.Watched {
+			continue
+		}
+		if i, ok := idx[ev.Day]; ok {
+			out[i].Events = append(out[i].Events, ev)
+			continue
+		}
+		t, err := time.ParseInLocation("2006-01-02", ev.Day, time.Local)
 		if err != nil {
 			continue
 		}
-		k := t.Local().Format("Monday, Jan 2")
-		if i, ok := idx[k]; ok {
-			days[i].Entries = append(days[i].Entries, e)
-		} else {
-			idx[k] = len(days)
-			days = append(days, day{k, []*core.Entry{e}})
+		n := int(t.Sub(time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)).Hours() / 24)
+		until := fmt.Sprintf("in %d days", n)
+		switch n {
+		case 0:
+			until = "today"
+		case 1:
+			until = "tomorrow"
 		}
+		idx[ev.Day] = len(out)
+		out = append(out, day{t.Format("Monday, Jan 2"), ev.Day, until, []core.CalendarEvent{ev}})
 	}
-	s.render(w, "upcoming", s.page(r, "Upcoming", "upcoming", map[string]any{"Days": days}))
+	s.render(w, "upcoming", s.page(r, "Upcoming", "upcoming", map[string]any{"Days": out, "Range": days, "Ranges": []int{7, 14, 30, 60, 90, 180, 365}}))
 }
 
 // ---------- search & add ----------
@@ -608,9 +663,12 @@ func mediaFromForm(r *http.Request, m *core.Media) {
 	if ageIn == "__custom" {
 		ageIn = strings.TrimSpace(r.FormValue("age_rating_custom"))
 	}
+	wasAdult, ageChanged := m.AgeMin >= 18 || m.AgeRating == "18+", false
 	if v := ageIn; v != m.AgeRating {
+		ageChanged = true
 		if v == "" {
 			m.AgeRating, m.AgeMin = "", -1
+			m.SetSource("age", "Manual", "")
 		} else {
 			lbl, mn := core.NormalizeAge(v)
 			if lbl == "" {
@@ -631,6 +689,11 @@ func mediaFromForm(r *http.Request, m *core.Media) {
 	m.Country = strings.TrimSpace(r.FormValue("country"))
 	m.Language = strings.TrimSpace(r.FormValue("language"))
 	m.IsAdult = r.FormValue("is_adult") == "on"
+	// lowering the age rating from 18+ also clears the 18+ flag, which would
+	// otherwise put "18+" straight back when the title is saved
+	if ageChanged && wasAdult && m.AgeMin < 18 {
+		m.IsAdult = false
+	}
 	var creators []core.Person
 	for _, c := range splitComma(r.FormValue("creators")) {
 		p := core.Person{Name: c}
@@ -748,14 +811,41 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 	inLists := s.Store.EntryListIDs(e.ID)
 	type srcLink struct{ Field, Provider, URL string }
 	var srcs []srcLink
-	order := []string{"title", "description", "cover", "backdrop", "rating", "cast", "staff", "genres", "year", "total", "runtime"}
-	labels := map[string]string{"title": "Title", "description": "Description", "cover": "Cover", "backdrop": "Background", "rating": "Average rating",
-		"cast": "Cast", "staff": "Staff", "genres": "Genres", "year": "Release date", "total": "Episodes/chapters", "runtime": "Runtime"}
-	for _, k := range order {
-		if ref, ok := e.Media.Sources[k]; ok {
-			srcs = append(srcs, srcLink{labels[k], ref.Provider, ref.URL})
+	order := []string{"title", "original_title", "description", "cover", "backdrop", "rating", "age", "cast", "staff", "creators", "studios", "genres",
+		"year", "total", "runtime", "status", "platforms", "links", "recs", "score_dist", "themes"}
+	labels := map[string]string{"title": "Title", "original_title": "Original title", "description": "Description", "cover": "Cover", "backdrop": "Background",
+		"rating": "Average rating", "age": "Age rating", "cast": "Cast", "staff": "Staff", "creators": "Creators", "studios": "Studios / publishers",
+		"genres": "Genres", "year": "Release date", "total": "Episodes/chapters", "runtime": "Runtime", "status": "Airing status", "platforms": "Platforms",
+		"links": "Streaming & links", "recs": "Recommendations", "score_dist": "Score distribution", "themes": "Theme songs"}
+	seen := map[string]bool{}
+	add := func(k string) {
+		if ref, ok := e.Media.Sources[k]; ok && !seen[k] && ref.Provider != "" {
+			seen[k] = true
+			l := labels[k]
+			if l == "" {
+				l = strings.ToUpper(k[:1]) + strings.ReplaceAll(k[1:], "_", " ")
+			}
+			srcs = append(srcs, srcLink{l, ref.Provider, ref.URL})
 		}
 	}
+	for _, k := range order {
+		add(k)
+	}
+	var rest []string
+	for k := range e.Media.Sources {
+		if !seen[k] {
+			rest = append(rest, k)
+		}
+	}
+	sort.Strings(rest)
+	for _, k := range rest {
+		add(k)
+	}
+	// each community rating links to the site it came from
+	for name, rt := range e.Media.Ratings {
+		srcs = append(srcs, srcLink{"Rating on " + name, name, rt.URL})
+	}
+	sort.SliceStable(srcs[len(seen):], func(i, j int) bool { return srcs[len(seen)+i].Provider < srcs[len(seen)+j].Provider })
 	type rating struct {
 		Provider string
 		core.Rating
@@ -784,18 +874,23 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 		data["EpCount"] = total
 	}
 	if t := e.Media.Type; t == core.TV || t == core.Anime {
-		if eps := s.Store.MediaEpisodes(e.Media.ID); len(eps) > 0 {
+		eps := s.Store.MediaEpisodes(e.Media.ID)
+		if len(eps) > 0 {
 			data["Episodes"] = true
 			data["EpList"] = s.episodeListData(u, e, eps, "")
+			data["EpTotal"] = len(eps)
 		}
+		data["SeasonInfo"] = buildSeasons(u, e, eps, s.Store.EpisodeRatings(u.ID, e.ID))
+		// TV shows always get the tab; it loads the episode list when opened
+		data["SeasonTab"] = t == core.TV || len(data["SeasonInfo"].([]seasonCard)) > 1
 	}
 	if pn := s.playNow(u, e); pn != nil {
 		data["PlayNow"] = pn
 	}
-	if id := e.Media.ExtID("playnite"); id != "" {
-		data["Launch"] = "playnite://playnite/start/" + id
-	} else if id := e.Media.ExtID("steam"); id != "" && e.Media.Type == core.Game {
-		data["Launch"] = "steam://rungameid/" + id
+	if l := gameLaunchURL(e.Media); l != "" {
+		data["Launch"] = l
+		// "Play now" starts the game through its launcher instead of opening the folder
+		data["PlayNow"] = &playNowInfo{Label: "Play now", URL: l, Icon: "rocket"}
 	}
 	sn, ep := e.Media.SeasonOf(e.Progress)
 	data["CurSeason"], data["CurEp"] = sn, ep
@@ -983,7 +1078,20 @@ func (s *Server) entryQuick(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.afterUpdate(u, e)
-	writeJSON(w, 200, entrySummary(e, rs))
+	out := entrySummary(e, rs)
+	out["status_text"] = u.Settings.StatusLabelFor(e.Status, e.Media.Type, e.CustomStatus)
+	out["status_color"] = u.Settings.StatusColorFor(e.Status, e.CustomStatus)
+	out["status_value"] = string(e.Status)
+	if e.CustomStatus != "" {
+		out["status_value"] = string(e.Status) + ":" + e.CustomStatus
+	}
+	if e.StartDate != "" {
+		out["start_text"] = fmtDate(e.StartDate)
+	}
+	if e.EndDate != "" {
+		out["end_text"] = fmtDate(e.EndDate)
+	}
+	writeJSON(w, 200, out)
 }
 
 func validStatus(st core.Status) bool {
@@ -1211,4 +1319,25 @@ func (s *Server) playNow(u *core.User, e *core.Entry) *playNowInfo {
 		pn.Label, pn.URL, pn.Icon = "Open now", "", "external"
 	}
 	return pn
+}
+
+// gameLaunchURL starts a game through the launcher it came from: Playnite,
+// Steam, the Epic Games Launcher or GOG Galaxy ("" when none is known).
+func gameLaunchURL(m *core.Media) string {
+	if m.Type != core.Game && m.Type != core.VN {
+		return ""
+	}
+	if id := m.ExtID("playnite"); id != "" {
+		return "playnite://playnite/start/" + url.PathEscape(id)
+	}
+	if id := m.ExtID("steam"); id != "" {
+		return "steam://rungameid/" + url.PathEscape(id)
+	}
+	if id := m.ExtID("epic"); id != "" {
+		return "com.epicgames.launcher://apps/" + url.PathEscape(id) + "?action=launch&silent=true"
+	}
+	if id := m.ExtID("gog"); id != "" {
+		return "goggalaxy://openGameView/" + url.PathEscape(id)
+	}
+	return ""
 }

@@ -1,0 +1,173 @@
+package web
+
+import (
+	"net/http"
+	"sort"
+	"strings"
+
+	"gotracker/internal/core"
+	"gotracker/internal/imports"
+	"gotracker/internal/meta"
+)
+
+// catalogRow is one data provider on the Data Providers overview: what it can
+// do and which libraries it serves.
+type catalogRow struct {
+	Key, Name, Libraries, Access, Status string
+	Labels                               []string
+	Linked, Off                          bool
+	Anchor                               string // where to set it up on the page
+}
+
+// syncOnly describes the import/sync sources that are not metadata providers.
+var syncOnly = map[string]struct {
+	caps meta.Caps
+	libs string
+}{
+	"malonline":      {meta.Caps{Import: true, KeyFree: true}, "Anime, Manga"},
+	"shikimori":      {meta.Caps{Import: true, KeyFree: true}, "Anime, Manga"},
+	"psn":            {meta.Caps{Import: true, SignIn: true, Scrape: true}, "Games"},
+	"xbox":           {meta.Caps{Import: true, APIKey: true}, "Games"},
+	"calibre":        {meta.Caps{Import: true, KeyFree: true}, "Books, Comics, Manga"},
+	"playnite":       {meta.Caps{Import: true, KeyFree: true}, "Games"},
+	"traktonline":    {meta.Caps{Import: true, APIKey: true}, "Movies, TV Shows"},
+	"plex":           {meta.Caps{Import: true, SignIn: true}, "Movies, TV Shows"},
+	"jellyfin":       {meta.Caps{Import: true, APIKey: true}, "Movies, TV Shows"},
+	"emby":           {meta.Caps{Import: true, APIKey: true}, "Movies, TV Shows"},
+	"kodi":           {meta.Caps{Import: true, KeyFree: true}, "Movies, TV Shows"},
+	"audiobookshelf": {meta.Caps{Import: true, APIKey: true}, "Books"},
+	"lastfm":         {meta.Caps{Import: true, APIKey: true}, "Music"},
+	"listenbrainz":   {meta.Caps{Import: true, KeyFree: true}, "Music"},
+}
+
+// sameService maps a sync key to the metadata provider it belongs to.
+var sameService = map[string]string{"malonline": "mal", "traktonline": "trakt"}
+
+func accessText(c meta.Caps) string {
+	var parts []string
+	if c.SignIn {
+		parts = append(parts, "sign in")
+	}
+	if c.APIKey {
+		parts = append(parts, "API key")
+	}
+	if c.KeyFree {
+		parts = append(parts, "no key")
+	}
+	if c.Scrape {
+		parts = append(parts, "unofficial")
+	}
+	return strings.Join(parts, " · ")
+}
+
+// dataCatalog lists every metadata and sync provider for the overview.
+func (s *Server) dataCatalog(r *http.Request, u *core.User, accounts map[string]core.SyncAccount) []catalogRow {
+	rows := map[string]*catalogRow{}
+	var order []string
+	for _, p := range s.Reg.All() {
+		c := meta.CapsOf(p)
+		row := &catalogRow{Key: p.Key(), Name: p.Name(), Libraries: meta.TypeNames(c.Libraries), Labels: c.Labels(), Access: accessText(c), Anchor: "mymeta"}
+		row.Off = !s.Reg.Enabled(r.Context(), p)
+		switch {
+		case row.Off && p.KeyRequired() && meta.Setting(r.Context(), p.KeySetting()) == "":
+			row.Status = "Needs a key"
+		case row.Off:
+			row.Status = "Off"
+		default:
+			row.Status = "On"
+		}
+		rows[p.Key()] = row
+		order = append(order, p.Key())
+	}
+	for _, sp := range syncProviders {
+		key := sp.Key
+		if k, ok := sameService[key]; ok {
+			key = k
+		}
+		row := rows[key]
+		if row == nil {
+			x := syncOnly[sp.Key]
+			row = &catalogRow{Key: key, Name: sp.Name, Libraries: x.libs, Labels: x.caps.Labels(), Access: accessText(x.caps), Anchor: "sync", Status: "Not linked"}
+			rows[key] = row
+			order = append(order, key)
+		} else if !containsStr(row.Labels, "Import") {
+			row.Labels = append(row.Labels, "Import")
+		}
+		if sp.Push && !containsStr(row.Labels, "Two-way sync") {
+			row.Labels = append(row.Labels, "Two-way sync")
+		}
+		if _, ok := accounts[sp.Key]; ok {
+			row.Linked, row.Status = true, "Linked"
+		}
+	}
+	out := make([]catalogRow, 0, len(order))
+	for _, k := range order {
+		out = append(out, *rows[k])
+	}
+	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
+	return out
+}
+
+func containsStr(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// dataPage is Data Providers: every source in one place — what each can do,
+// your metadata sources and keys, the server's (admins), linked accounts and
+// sync, import, export and the import history.
+func (s *Server) dataPage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	accounts := map[string]core.SyncAccount{}
+	for _, a := range s.Store.SyncAccounts(u.ID) {
+		accounts[a.Provider] = a
+	}
+	hist, _ := s.Store.ListHistory(core.HistoryFilter{UserID: u.ID, Action: "import", Limit: 30})
+	syncs, _ := s.Store.ListHistory(core.HistoryFilter{UserID: u.ID, Action: "sync", Limit: 30})
+	hist = append(hist, syncs...)
+	sort.Slice(hist, func(i, j int) bool { return hist[i].TS > hist[j].TS })
+	if len(hist) > 40 {
+		hist = hist[:40]
+	}
+	var jobs []core.JobSnapshot
+	for _, j := range s.Jobs.List(u.ID) {
+		if strings.HasPrefix(j.Name, "Import") || strings.HasPrefix(j.Name, "Sync") {
+			jobs = append(jobs, j)
+		}
+	}
+	data := map[string]any{
+		"Formats": imports.Formats, "Jobs": jobs, "SyncProviders": syncProviders, "Accounts": accounts,
+		"Catalog": s.dataCatalog(r, u, accounts), "History": hist, "S": u.Settings,
+		"UserProvs": s.userProviders(u), "Extra": meta.ExtraSources(""),
+		"LocalOK":    u.IsAdmin || s.Store.GetSetting("media_servers_users") == "1",
+		"PlexSignIn": true,
+	}
+	if len(hist) > 0 {
+		data["LastImport"] = hist[0]
+	}
+	if u.IsAdmin {
+		data["AdminProvs"] = s.adminProviderRows()
+		data["AniList"] = map[string]string{"id": s.Store.GetSetting("anilist_client_id"), "secret": s.Store.GetSetting("anilist_client_secret"),
+			"name": s.Store.GetSetting("anilist_client_name"), "redirect": s.Store.GetSetting("anilist_redirect_url"), "default": s.anilistRedirect(r)}
+		data["SteamKey"] = s.Store.GetSetting("steam_api_key")
+		data["LastFMKey"] = s.Store.GetSetting("lastfm_api_key")
+		data["MediaServersUsers"] = s.Store.GetSetting("media_servers_users") == "1"
+	}
+	s.render(w, "import", s.page(r, "Data Providers", "import", data))
+}
+
+// dataAutoSync saves how often linked accounts sync by themselves.
+func (s *Server) dataAutoSync(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := u.Settings
+	st.AutoSyncHours = formInt(r, "auto_sync_hours")
+	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
+		redirectMsg(w, r, "/data#sync", "", err.Error())
+		return
+	}
+	redirectMsg(w, r, "/data#sync", "Automatic sync saved", "")
+}

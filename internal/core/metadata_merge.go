@@ -296,6 +296,11 @@ func ApplyFields(dst, src *Media, fields []string) (imagesChanged bool) {
 			dst.Extra[k] = v
 		}
 	}
+	for _, k := range []string{"links", "recs", "score_dist", "themes"} {
+		if _, ok := src.Sources[k]; ok {
+			copySource(dst, src, k)
+		}
+	}
 	return imagesChanged
 }
 

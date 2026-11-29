@@ -7,7 +7,9 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime/debug"
+	"strings"
 	"sync"
+	"time"
 )
 
 // ErrLogName is the error log kept in the data folder.
@@ -26,11 +28,70 @@ type errFilter struct {
 
 func (e *errFilter) Write(p []byte) (int, error) {
 	if errLine.Match(p) {
-		e.mu.Lock()
-		_, _ = e.f.Write(p) // logging must never fail because of the error log
-		e.mu.Unlock()
+		RecordError(string(p))
+		if e.f != nil {
+			e.mu.Lock()
+			_, _ = e.f.Write(p) // logging must never fail because of the error log
+			e.mu.Unlock()
+		}
 	}
 	return len(p), nil
+}
+
+// ErrorEvent is one problem shown on the Errors page.
+type ErrorEvent struct {
+	Time time.Time
+	Text string
+}
+
+var (
+	recentMu   sync.Mutex
+	recentErrs []ErrorEvent
+)
+
+// RecordError remembers a problem for the Errors page (the last 200).
+func RecordError(text string) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return
+	}
+	recentMu.Lock()
+	defer recentMu.Unlock()
+	recentErrs = append(recentErrs, ErrorEvent{time.Now(), text})
+	if len(recentErrs) > 200 {
+		recentErrs = append([]ErrorEvent(nil), recentErrs[len(recentErrs)-200:]...)
+	}
+}
+
+// RecentErrors returns the remembered problems, newest first.
+func RecentErrors() []ErrorEvent {
+	recentMu.Lock()
+	defer recentMu.Unlock()
+	out := make([]ErrorEvent, len(recentErrs))
+	for i, e := range recentErrs {
+		out[len(recentErrs)-1-i] = e
+	}
+	return out
+}
+
+// ErrorsSince counts problems recorded after t.
+func ErrorsSince(t time.Time) int {
+	recentMu.Lock()
+	defer recentMu.Unlock()
+	n := 0
+	for _, e := range recentErrs {
+		if e.Time.After(t) {
+			n++
+		}
+	}
+	return n
+}
+
+// ClearErrors empties the list on the Errors page.
+func ClearErrors() {
+	recentMu.Lock()
+	recentErrs = nil
+	recentMu.Unlock()
 }
 
 // SetupErrLog keeps a record of errors and crashes in <dir>/err.log, next to

@@ -22,6 +22,7 @@ type HistoryEvent struct {
 	Old       string
 	New       string
 	Detail    string
+	Cover     string // the title's cover, when it is still in the library
 }
 
 // LogHistory appends an event.
@@ -90,7 +91,8 @@ func (s *Store) ListHistory(f HistoryFilter) ([]HistoryEvent, int) {
 	if f.Limit <= 0 {
 		f.Limit = 100
 	}
-	rows, err := s.DB.Query(`SELECT id,user_id,ts,action,source,coalesce(entry_id,0),coalesce(media_id,0),title,media_type,field,old_value,new_value,detail
+	rows, err := s.DB.Query(`SELECT id,user_id,ts,action,source,coalesce(entry_id,0),coalesce(media_id,0),title,media_type,field,old_value,new_value,detail,
+		coalesce((SELECT CASE WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END FROM media m WHERE m.id=history.media_id),'')
 		FROM history WHERE `+w+fmt.Sprintf(` ORDER BY ts DESC, id DESC LIMIT %d OFFSET %d`, f.Limit, f.Offset), args...) // #nosec G202 -- filters use ? placeholders
 	if err != nil {
 		return nil, 0
@@ -99,7 +101,7 @@ func (s *Store) ListHistory(f HistoryFilter) ([]HistoryEvent, int) {
 	var out []HistoryEvent
 	for rows.Next() {
 		var e HistoryEvent
-		if err := rows.Scan(&e.ID, &e.UserID, &e.TS, &e.Action, &e.Source, &e.EntryID, &e.MediaID, &e.Title, &e.MediaType, &e.Field, &e.Old, &e.New, &e.Detail); err != nil {
+		if err := rows.Scan(&e.ID, &e.UserID, &e.TS, &e.Action, &e.Source, &e.EntryID, &e.MediaID, &e.Title, &e.MediaType, &e.Field, &e.Old, &e.New, &e.Detail, &e.Cover); err != nil {
 			continue
 		}
 		out = append(out, e)

@@ -5,6 +5,40 @@
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
 
+  // ---------- dates and times in the user's format (Settings → Preferences) ----------
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const dateFmt = document.body.dataset.datefmt || "";
+  const pad = (n) => String(n).padStart(2, "0");
+  function fmtDay(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || "");
+    if (!m) return iso;
+    const [y, mo, d] = [m[1], +m[2], +m[3]];
+    switch (dateFmt) {
+      case "dmy": return `${d} ${MON[mo - 1]} ${y}`;
+      case "iso": return `${y}-${pad(mo)}-${pad(d)}`;
+      case "dmy-num": return `${pad(d)}/${pad(mo)}/${y}`;
+      case "mdy-num": return `${pad(mo)}/${pad(d)}/${y}`;
+      case "dmy-dot": return `${pad(d)}.${pad(mo)}.${y}`;
+      default: return `${MON[mo - 1]} ${d}, ${y}`;
+    }
+  }
+  function fmtTime(date) {
+    if (document.body.dataset.clock24) return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    const h = date.getHours() % 12 || 12;
+    return `${h}:${pad(date.getMinutes())} ${date.getHours() < 12 ? "AM" : "PM"}`;
+  }
+  window.gtFmtDay = fmtDay;
+  window.gtFmtTime = fmtTime;
+  const applyDates = (root) => {
+    $$("time[data-d]", root).forEach((t) => { if (dateFmt) t.textContent = fmtDay(t.dataset.d); });
+    $$("time[data-dt]", root).forEach((t) => {
+      const d = new Date(t.dataset.dt);
+      if (!isNaN(d)) t.textContent = (t.dataset.only === "time" ? "" : fmtDay(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`) + " ") + fmtTime(d);
+    });
+  };
+  applyDates(document);
+  new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => n.nodeType === 1 && applyDates(n)))).observe(document.body, { childList: true, subtree: true });
+
   function toast(msg) {
     const t = $("#toast");
     if (!t) return;
@@ -40,6 +74,72 @@
     $("#scrim").addEventListener("click", () => document.body.classList.remove("nav-open"));
   }
 
+  // card hover buttons: favourite, add to a list
+  let listMenu = null;
+  const closeListMenu = () => { listMenu?.remove(); listMenu = null; };
+  document.addEventListener("click", async (ev) => {
+    const fav = ev.target.closest(".card-fav");
+    if (fav) {
+      ev.preventDefault();
+      try {
+        await post(`/entry/${fav.dataset.entry}/quick`, { action: "favorite" });
+        const on = !fav.classList.contains("on");
+        fav.classList.toggle("on", on);
+        fav.title = on ? "Remove from favourites" : "Add to favourites";
+        sfx("tick");
+        toast(on ? "Added to favourites" : "Removed from favourites");
+      } catch (e) { toast(e.message); }
+      return;
+    }
+    const lb = ev.target.closest(".card-list");
+    if (lb) {
+      ev.preventDefault();
+      const again = listMenu && listMenu.dataset.entry === lb.dataset.entry;
+      closeListMenu();
+      if (again) return;
+      const id = lb.dataset.entry;
+      const menu = document.createElement("div");
+      menu.className = "card-list-menu";
+      menu.dataset.entry = id;
+      menu.setAttribute("role", "menu");
+      menu.innerHTML = '<p class="muted small">Loading lists…</p>';
+      document.body.append(menu);
+      const r = lb.getBoundingClientRect();
+      menu.style.top = Math.min(r.bottom + 6 + window.scrollY, window.scrollY + window.innerHeight - 260) + "px";
+      menu.style.left = Math.max(8, Math.min(r.left + window.scrollX - 80, window.scrollX + document.documentElement.clientWidth - 248)) + "px";
+      listMenu = menu;
+      const render = (j) => {
+        menu.textContent = "";
+        const h = document.createElement("b"); h.textContent = "Add to list"; menu.append(h);
+        (j.lists || []).forEach((l) => {
+          const lab = document.createElement("label"); lab.className = "check";
+          const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = l.in;
+          cb.addEventListener("change", async () => {
+            try { await post(`/entry/${id}/lists.json`, { list: l.id, in: cb.checked ? "1" : "0" }); toast(cb.checked ? `Added to “${l.name}”` : `Removed from “${l.name}”`); }
+            catch (e) { cb.checked = !cb.checked; toast(e.message); }
+          });
+          lab.append(cb, " " + l.name); menu.append(lab);
+        });
+        const nf = document.createElement("form"); nf.className = "row gap";
+        const ni = document.createElement("input"); ni.placeholder = "New list…"; ni.setAttribute("aria-label", "New list name");
+        const nb = document.createElement("button"); nb.className = "btn small"; nb.textContent = "Add";
+        nf.append(ni, nb);
+        nf.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          if (!ni.value.trim()) return;
+          try { render(await post(`/entry/${id}/lists.json`, { new_list: ni.value.trim(), in: "1" })); toast("Added to the new list"); }
+          catch (err) { toast(err.message); }
+        });
+        menu.append(nf);
+      };
+      try { render(await fetch(`/entry/${id}/lists.json`, { credentials: "same-origin" }).then((x) => x.json())); }
+      catch (e) { menu.textContent = e.message; }
+      return;
+    }
+    if (listMenu && !ev.target.closest(".card-list-menu")) closeListMenu();
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeListMenu(); });
+
   // quick +1 on cards and list rows
   document.addEventListener("click", async (ev) => {
     const b = ev.target.closest(".quick-inc");
@@ -60,6 +160,7 @@
         if (chip) { chip.textContent = j.status_label; chip.className = "chip st-" + j.status; }
         if (j.status === "completed") b.remove();
       }
+      sfx(j.status === "completed" ? "complete" : "plus");
       toast(`Progress ${j.progress}${j.total ? " / " + j.total : ""}${j.status === "completed" ? " — completed! 🎉" : ""}`);
     } catch (e) {
       toast("Error: " + e.message);
@@ -275,6 +376,95 @@
     }, { passive: true });
   }
 
+  // ---------- "Test" buttons next to metadata providers ----------
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-test-provider]");
+    if (!b) return;
+    const out = b.nextElementSibling;
+    b.disabled = true;
+    if (out) { out.className = "test-result small"; out.textContent = "Testing…"; }
+    try {
+      const j = await post(b.dataset.testUrl, { key: b.dataset.testProvider });
+      if (out) { out.classList.add(j.ok ? "ok" : "bad"); out.textContent = `${j.ok ? "✓" : "✗"} ${j.message}${j.ms ? ` · ${j.ms} ms` : ""}`; }
+    } catch (err) { if (out) { out.classList.add("bad"); out.textContent = "✗ " + err.message; } }
+    finally { b.disabled = false; }
+  });
+
+  // ---------- Owned & inventory: add a copy of something in your library ----------
+  const ownedFind = $("#ownedFind");
+  if (ownedFind) {
+    let t;
+    ownedFind.addEventListener("input", () => {
+      clearTimeout(t);
+      t = setTimeout(async () => {
+        const out = $("#ownedResults");
+        const q = ownedFind.value.trim();
+        out.textContent = "";
+        if (q.length < 2) return;
+        try {
+          const r = await fetch("/api/v1/entries?limit=8&q=" + encodeURIComponent(q), { credentials: "same-origin" });
+          const j = await r.json();
+          const list = Array.isArray(j) ? j : (j.entries || j.items || []);
+          if (!list.length) { out.textContent = "Nothing in your library matches."; return; }
+          list.forEach((e) => {
+            const a = document.createElement("a");
+            a.className = "owned-hit";
+            a.href = `/entry/${encodeURIComponent(e.id)}?tab=owned`;
+            a.textContent = (e.media && e.media.title) || e.title || "Entry";
+            const sm = document.createElement("small");
+            sm.className = "muted";
+            sm.textContent = " " + ((e.media && e.media.type) || "");
+            a.append(sm);
+            out.append(a);
+          });
+        } catch (err) { out.textContent = err.message; }
+      }, 250);
+    });
+  }
+
+  // ---------- sound effects (Settings → Appearance; made with Web Audio, no files) ----------
+  function sfx(kind, arg) {
+    const v = document.body.dataset.sounds;
+    if (v === undefined) return;
+    try {
+      const ac = sfx.ctx || (sfx.ctx = new (window.AudioContext || window.webkitAudioContext)());
+      if (ac.state === "suspended") ac.resume();
+      const master = ac.createGain();
+      master.gain.value = Math.max(0.01, Math.min(1, (parseInt(v, 10) || 40) / 100)) * 0.35;
+      master.connect(ac.destination);
+      const now = ac.currentTime;
+      const tone = (freq, start, dur, type = "sine", peak = 1) => {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = type; o.frequency.setValueAtTime(freq, now + start);
+        g.gain.setValueAtTime(0.0001, now + start);
+        g.gain.exponentialRampToValueAtTime(peak, now + start + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
+        o.connect(g); g.connect(master); o.start(now + start); o.stop(now + start + dur + 0.02);
+        return o;
+      };
+      switch (kind) {
+        case "complete": [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, i * 0.09, 0.35, "triangle", 0.8)); break;
+        case "score": { const f = 330 + (arg || 0) * 660; tone(f, 0, 0.16, "sine", 0.7); tone(f * 1.5, 0.05, 0.14, "sine", 0.3); break; }
+        case "plus": tone(880, 0, 0.08, "sine", 0.5); break;
+        case "open": { const o = tone(520, 0, 0.12, "triangle", 0.5); o.frequency.exponentialRampToValueAtTime(760, now + 0.1); break; }
+        case "close": { const o = tone(760, 0, 0.12, "triangle", 0.5); o.frequency.exponentialRampToValueAtTime(480, now + 0.1); break; }
+        case "tick": tone(1200, 0, 0.05, "square", 0.15); break;
+      }
+    } catch (e) {}
+  }
+  // clicking a cover to open it
+  if (document.body.dataset.sounds !== undefined) {
+    document.addEventListener("click", (e) => {
+      const a = e.target.closest(".card a.poster, .card a.card-title, .drow a.drow-cover, .rec");
+      if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+      e.preventDefault();
+      sfx("tick");
+      setTimeout(() => { location.href = a.href; }, 90);
+    });
+    // star / smiley / number ratings in the full form
+    document.addEventListener("change", (e) => { if (e.target.matches(".score-input:not(.qb-scoreval)")) sfx("score", (parseFloat(e.target.value) || 0) / (parseFloat(e.target.max) || 10)); });
+  }
+
   // copy token
   $$("[data-copy]").forEach((el) => el.addEventListener("click", () => {
     navigator.clipboard?.writeText(el.textContent.trim()).then(() => toast("Copied"));
@@ -474,6 +664,7 @@
   // ---------- collapsible sidebar ----------
   $("#sideToggle")?.addEventListener("click", () => {
     const on = document.body.classList.toggle("side-mini");
+    sfx(on ? "close" : "open");
     try { localStorage.setItem("sideMini", on ? "1" : "0"); } catch (e) {}
   });
   // collapsed sidebar: show the label as a tooltip
@@ -667,7 +858,26 @@
         const ts = tracker.querySelector("input[name=score]");
         if (ts && score) ts.value = score.value;
       }
-      if (j.status !== qb.dataset.status) { toast(`Now: ${j.status_label}`); setTimeout(reloadKeep, 700); }
+      if (j.status === "completed" && !String(qb.dataset.status).startsWith("completed")) sfx("complete");
+      if (j.status_value && j.status_value !== qb.dataset.status) {
+        // status changed (maybe by finishing the last episode): update the page in place
+        qb.dataset.status = j.status_value;
+        if (status) status.value = j.status_value;
+        const chip = $(".status-chip");
+        if (chip) { chip.style.color = j.status_color || ""; const ic = chip.querySelector("svg"); chip.textContent = " " + (j.status_text || j.status_label); if (ic) chip.prepend(ic); }
+        if (tracker) { const ts = tracker.querySelector("select[name=status]"); if (ts) ts.value = j.status_value; }
+        toast(`Now: ${j.status_text || j.status_label}`);
+      }
+      // dates the status change filled in
+      if (tracker) {
+        const sd = tracker.querySelector("[name=start_date]"), ed = tracker.querySelector("[name=end_date]");
+        if (sd && j.start_date) sd.value = j.start_date;
+        if (ed && j.end_date) ed.value = j.end_date;
+      }
+      const dc = $(".date-chip");
+      if (dc && j.start_text) { const ic = dc.querySelector("svg"); dc.textContent = " " + j.start_text + (j.end_text ? " → " + j.end_text : ""); if (ic) dc.prepend(ic); }
+      const warn = $(".qb-warn", qb);
+      if (warn) warn.hidden = !(j.status === "completed" && j.score === undefined);
     };
     const send = async (data) => {
       qb.classList.add("busy");
@@ -679,16 +889,18 @@
       const b = e.target.closest("[data-qb]");
       if (!b) return;
       const k = b.dataset.qb;
-      if (k === "inc" || k === "dec") send({ action: k });
+      if (k === "inc" || k === "dec") { sfx("plus"); send({ action: k }); }
       else {
         // whole points on 10-point scales (5 on the 100-point one); typing still allows decimals
         const max = parseFloat(score?.max) || 10;
         const step = max >= 100 ? 5 : max >= 10 ? 1 : parseFloat(b.dataset.d) || 1;
+        const cur = parseFloat(score?.value) || 0;
+        sfx("score", Math.max(0, Math.min(1, (cur + (k === "score-" ? -step : step)) / max)));
         send({ action: "score_step", value: String(k === "score-" ? -step : step) });
       }
     });
     prog?.addEventListener("change", () => send({ action: "progress", value: prog.value || "0" }));
-    score?.addEventListener("change", () => send({ action: "score", value: score.value || "0" }));
+    score?.addEventListener("change", () => { sfx("score", (parseFloat(score.value) || 0) / (parseFloat(score.max) || 10)); send({ action: "score", value: score.value || "0" }); });
     status?.addEventListener("change", () => send({ action: "status", value: status.value }));
   }
 
@@ -822,7 +1034,11 @@
     let t = {};
     try { t = JSON.parse(sel.value); } catch (e) { return; }
     const f = sel.closest("form");
-    ["format", "edition", "location", "store", "currency"].forEach((k) => { if (t[k] !== undefined && f.elements[k]) f.elements[k].value = t[k] || ""; });
+    ["format", "edition", "location", "store", "currency"].forEach((k) => {
+      if (t[k] === undefined || !f.elements[k]) return;
+      if (k === "currency" && f.elements[k].dataset.prefCurrency) return; // your currency setting wins
+      f.elements[k].value = t[k] || "";
+    });
     if (t.condition && f.elements.condition) f.elements.condition.value = t.condition;
     toast("Filled in from “" + t.name + "”");
   }));
@@ -836,7 +1052,7 @@
   if (document.body.classList.contains("hover-preview") && matchMedia("(hover: hover)").matches) {
     const cache = new Map();
     let timer = null, pop = null, current = null;
-    const hide = () => { clearTimeout(timer); timer = null; current = null; if (pop) pop.hidden = true; };
+    const hide = () => { clearTimeout(timer); timer = null; current = null; if (pop) { pop.hidden = true; const v = pop.querySelector(".hp-video"); if (v) { if (v.tagName === "VIDEO") { v.pause(); v.removeAttribute("src"); v.load(); } v.remove(); } pop.querySelector(".hp-video-wrap")?.remove(); } };
     const place = (el) => {
       const r = el.getBoundingClientRect(), w = 340, gap = 12;
       let left = r.right + gap;
@@ -859,8 +1075,50 @@
       if (!pop) { pop = document.createElement("div"); pop.className = "hover-pop"; pop.setAttribute("role", "tooltip"); document.body.appendChild(pop); }
       pop.textContent = "";
       const bg = d.backdrop || d.cover;
-      if (bg && bg.startsWith("/")) { const im = document.createElement("div"); im.className = "hp-img"; im.style.backgroundImage = `url("${bg.replace(/"/g, "%22")}")`; pop.append(im); }
+      const trailerVol = document.body.dataset.trailer;
       const body = document.createElement("div"); body.className = "hp-body";
+      if (d.local && trailerVol !== undefined && /^\/media\/\d+\/\d+$/.test(d.local)) {
+        // your own file: a silent clip from about a fifth of the way in
+        const v = document.createElement("video");
+        v.className = "hp-video";
+        v.muted = true; v.autoplay = true; v.loop = true; v.playsInline = true; v.preload = "metadata";
+        v.src = d.local;
+        const lvol = parseInt(trailerVol, 10) || 0;
+        v.addEventListener("loadedmetadata", () => {
+          if (isFinite(v.duration) && v.duration > 60) v.currentTime = Math.floor(v.duration * 0.2);
+          if (lvol > 0) { // with sound, at the trailer volume; browsers allow it once you've clicked the page
+            v.volume = Math.min(1, lvol / 100);
+            v.muted = false;
+            v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
+          } else v.play().catch(() => {});
+        }, { once: true });
+        v.addEventListener("error", () => v.remove(), { once: true });
+        pop.append(v);
+        if (bg && bg.startsWith("/")) { body.classList.add("with-bg"); body.style.setProperty("--hp-bg", `url("${bg.replace(/"/g, "%22")}")`); }
+      } else if (d.trailer && trailerVol !== undefined && /^https:\/\/www\.youtube(-nocookie)?\.com\/embed\/[\w-]+/.test(d.trailer)) {
+        // the trailer plays where the picture was; the picture moves behind the text, blurred and faint
+        const vid = d.trailer.split("?")[0].split("/").pop();
+        const f = document.createElement("iframe");
+        f.className = "hp-video";
+        f.allow = "autoplay; encrypted-media";
+        f.referrerPolicy = "strict-origin";
+        f.title = "Trailer";
+        f.src = `${d.trailer.split("?")[0]}?autoplay=1&mute=1&controls=0&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0&cc_load_policy=0&showinfo=0&loop=1&playlist=${encodeURIComponent(vid)}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+        f.tabIndex = -1;
+        const vol = parseInt(trailerVol, 10) || 0;
+        f.addEventListener("load", () => {
+          if (vol <= 0) return;
+          const cmd = (func, args) => f.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args: args || [] }), "https://www.youtube.com");
+          setTimeout(() => { cmd("unMute"); cmd("setVolume", [vol]); }, 600);
+        });
+        // YouTube always draws its title bar and logo: the frame is enlarged inside a
+        // clipped box so they fall outside it, and it can't be clicked
+        const wrap = document.createElement("div");
+        wrap.className = "hp-video-wrap";
+        wrap.append(f);
+        pop.append(wrap);
+        if (bg && bg.startsWith("/")) { body.classList.add("with-bg"); body.style.setProperty("--hp-bg", `url("${bg.replace(/"/g, "%22")}")`); }
+      } else if (bg && bg.startsWith("/")) { const im = document.createElement("div"); im.className = "hp-img"; im.style.backgroundImage = `url("${bg.replace(/"/g, "%22")}")`; pop.append(im); }
       const h = document.createElement("b"); h.textContent = d.title; body.append(h);
       const meta = document.createElement("div"); meta.className = "hp-meta";
       meta.textContent = [d.type, d.format, d.year || ""].filter(Boolean).join(" · ");
@@ -895,6 +1153,24 @@
   }
 
   // ---------- Settings / Admin: one tab at a time ----------
+  // library page: how much space this library takes
+  $$("[data-lib-storage]").forEach(async (el) => {
+    try {
+      const j = await fetch(`/library/${encodeURIComponent(el.dataset.libStorage)}/storage`, { credentials: "same-origin" }).then((r) => r.json());
+      if (j.error) throw new Error(j.error);
+      el.querySelector("span").textContent = `Storage: ${j.total} — metadata ${j.metadata} · images ${j.images} · image cache ${j.cache} · local files ${j.local}${j.files ? ` (${j.files} files${j.partial ? ", still counting" : ""})` : ""}`;
+    } catch (e) { el.remove(); }
+  });
+  // panels you can fold away remember whether they were open
+  $$("details[data-remember]").forEach((d) => {
+    const k = "gt-open-" + d.dataset.remember;
+    try { const v = localStorage.getItem(k); if (v !== null) d.open = v === "1"; } catch (e) {}
+    d.addEventListener("toggle", () => { try { localStorage.setItem(k, d.open ? "1" : "0"); } catch (e) {} });
+  });
+  // old links to the provider settings now live on Data Providers
+  if (location.hash === "#providers" && (location.pathname === "/settings" || location.pathname === "/admin")) {
+    location.replace(location.pathname === "/admin" ? "/data#globalmeta" : "/data#mymeta");
+  }
   const secNav = $("nav[data-section-tabs]");
   if (secNav) {
     const links = $$("a[href^='#']", secNav);
@@ -984,6 +1260,78 @@
     else $$('a[data-tab="episodes"]').forEach((a) => a.addEventListener("click", () => epList.dataset.load && loadEpisodes(false), { once: true }));
   }
   $("[data-ep-refresh]")?.addEventListener("click", () => loadEpisodes(true));
+  // ---------- Find a setting ----------
+  $$("input[data-setting-find]").forEach((inp) => {
+    const box = inp.parentElement.querySelector(".setting-find-results");
+    let t = null;
+    const run = async () => {
+      const q = inp.value.trim();
+      if (q.length < 2) { box.hidden = true; return; }
+      try {
+        const j = await fetch(`/settings/find?q=${encodeURIComponent(q)}`, { credentials: "same-origin" }).then((r) => r.json());
+        box.textContent = "";
+        if (!j.results.length) { const p = document.createElement("p"); p.className = "muted small"; p.textContent = "No setting matches “" + q + "”."; box.append(p); }
+        j.results.forEach((h) => {
+          const a = document.createElement("a"); a.href = h.url; a.className = "sf-hit";
+          const b = document.createElement("b"); b.textContent = h.label;
+          const w = document.createElement("small"); w.textContent = "Go to: " + h.where;
+          a.append(b, w); box.append(a);
+          a.addEventListener("click", () => { box.hidden = true; if (a.pathname === location.pathname) setTimeout(() => window.dispatchEvent(new HashChangeEvent("hashchange")), 0); });
+        });
+        box.hidden = false;
+      } catch (e) { box.hidden = true; }
+    };
+    inp.addEventListener("input", () => { clearTimeout(t); t = setTimeout(run, 150); });
+    inp.addEventListener("keydown", (e) => { if (e.key === "Escape") { box.hidden = true; inp.blur(); } if (e.key === "Enter") { e.preventDefault(); box.querySelector("a")?.click(); } });
+    document.addEventListener("click", (e) => { if (!inp.parentElement.contains(e.target)) box.hidden = true; });
+  });
+
+  // ---------- Sign in with Plex (PIN login on plex.tv) ----------
+  document.addEventListener("click", async (ev) => {
+    const b = ev.target.closest("[data-plex-signin]");
+    if (!b) return;
+    ev.preventDefault();
+    const win = window.open("about:blank", "plexauth", "width=600,height=720");
+    b.disabled = true;
+    const old = b.textContent;
+    b.textContent = "Waiting for Plex…";
+    try {
+      const start = await post("/data/plex/pin", {});
+      if (start.error) throw new Error(start.error);
+      if (win) win.location = start.url; else window.open(start.url, "_blank", "noopener");
+      for (let i = 0; i < 90; i++) {
+        await new Promise((r) => setTimeout(r, 2000));
+        const r = await fetch(`/data/plex/pin/${start.id}`, { credentials: "same-origin" }).then((x) => x.json());
+        if (r.error) throw new Error(r.error);
+        if (r.done) {
+          try { win?.close(); } catch (_) {}
+          toast(r.server ? `Signed in to Plex — server ${r.server}` : "Signed in to Plex — now enter your server address");
+          setTimeout(() => location.reload(), 900);
+          return;
+        }
+        if (win && win.closed && i > 3) break;
+      }
+      toast("Plex sign-in was not finished");
+    } catch (e) { toast(e.message); }
+    b.disabled = false;
+    b.textContent = old;
+  });
+
+  const seasonList = $("#seasonList");
+  if (seasonList?.dataset.load) {
+    const loadSeasons = async () => {
+      if (!seasonList.dataset.load) return;
+      delete seasonList.dataset.load;
+      seasonList.innerHTML = '<p class="muted">Loading seasons…</p>';
+      try {
+        const r = await fetch(`/entry/${seasonList.dataset.entry}/seasons`, { credentials: "same-origin" });
+        seasonList.innerHTML = await r.text();
+      } catch (e) { seasonList.innerHTML = `<p class="muted">Could not load seasons: ${escapeHTML(e.message)}</p>`; }
+    };
+    const pane = seasonList.closest("[data-pane]");
+    if (pane && !pane.hidden) loadSeasons();
+    else $$('a[data-tab="seasons"]').forEach((a) => a.addEventListener("click", loadSeasons, { once: true }));
+  }
   document.addEventListener("click", async (ev) => {
     const b = ev.target.closest("[data-ep-progress]");
     if (b) {
@@ -1007,7 +1355,8 @@
     if (!id || !input) return;
     b.disabled = true; b.classList.add("spin");
     try {
-      const r = await fetch(`/entry/${id}/field?field=${encodeURIComponent(b.dataset.field)}`, { credentials: "same-origin" });
+      const prov = $("#refetchProvider")?.value || "";
+      const r = await fetch(`/entry/${id}/field?field=${encodeURIComponent(b.dataset.field)}${prov ? "&provider=" + encodeURIComponent(prov) : ""}`, { credentials: "same-origin" });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || r.statusText);
       if (input.tagName === "SELECT" && j.value && ![...input.options].some((o) => o.value === j.value)) {

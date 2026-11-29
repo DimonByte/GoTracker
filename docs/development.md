@@ -7,7 +7,7 @@
 ```powershell
 go build -o gotracker.exe .       # this machine
 .\build.ps1                        # every platform → dist\   (or ./build.sh)
-go test ./...                      # tests
+go test ./test/...                 # tests (they live in test/<package>/)
 ```
 No C compiler is needed, because the SQLite engine is pure Go.
 

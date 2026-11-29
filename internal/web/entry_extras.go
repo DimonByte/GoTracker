@@ -6,7 +6,9 @@ import (
 	"math"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	"gotracker/internal/core"
 )
@@ -26,6 +28,7 @@ type entryExtras struct {
 
 type distBar struct {
 	Label string
+	Href  string // your entries of this type with about this score
 	N     int
 	Pct   int // bar height, relative to the tallest bar
 	Share float64
@@ -63,7 +66,9 @@ func (s *Server) buildExtras(u *core.User, e *core.Entry) entryExtras {
 			top = max(top, d.N)
 		}
 		for _, d := range dist {
-			b := distBar{Label: rs.FormatShort(float64(d.S)), N: d.N}
+			lo, hi := math.Max(float64(d.S)-5, 0.5), math.Min(float64(d.S)+4.9, 100)
+			b := distBar{Label: rs.FormatShort(float64(d.S)), N: d.N,
+				Href: fmt.Sprintf("/library/%s?score_min=%s&score_max=%s", m.Type, userScore(rs, lo), userScore(rs, hi))}
 			if top > 0 {
 				b.Pct = int(math.Round(float64(d.N) * 100 / float64(top)))
 			}
@@ -91,14 +96,8 @@ func (s *Server) buildExtras(u *core.User, e *core.Entry) entryExtras {
 	word := map[core.MediaType]string{core.Anime: " anime", core.Manga: " manga", core.Movie: " film", core.TV: " TV series", core.Book: " book", core.Game: " game", core.VN: " visual novel"}[m.Type]
 	qw := url.QueryEscape(m.Title + word)
 	x.Searches = append(x.Searches, extLink{"Google", "https://www.google.com/search?q=" + qw, "search"}, extLink{"DuckDuckGo", "https://duckduckgo.com/?q=" + qw, "search"})
-	switch m.Type {
-	case core.Anime:
-		x.Searches = append(x.Searches, extLink{"Crunchyroll", "https://www.crunchyroll.com/search?q=" + q, "search"},
-			extLink{"Bilibili TV", "https://www.bilibili.tv/en/search-result?q=" + q, "search"}, extLink{"Netflix", "https://www.netflix.com/search?q=" + q, "search"})
-	case core.Movie, core.TV:
-		x.Searches = append(x.Searches, extLink{"JustWatch", "https://www.justwatch.com/us/search?q=" + q, "search"}, extLink{"Netflix", "https://www.netflix.com/search?q=" + q, "search"})
-	case core.Manga:
-		x.Searches = append(x.Searches, extLink{"MangaDex", "https://mangadex.org/search?q=" + q, "search"})
+	for _, s := range searchSites[m.Type] {
+		x.Searches = append(x.Searches, extLink{s[0], regionalURL(s[1], u.Settings.Region) + q, "search"})
 	}
 
 	// recommendations, marked when they're already in your library
@@ -173,4 +172,113 @@ func compareRating(you, avg float64, rs core.RatingSystem) *ratingCompare {
 		c.Text, c.Kind = "You and everyone else agree on this one.", "same"
 	}
 	return c
+}
+
+// userScore writes a 0-100 score in the user's scale for a filter link.
+func userScore(rs core.RatingSystem, v float64) string {
+	return strconv.FormatFloat(math.Round(rs.ToUser(v)*100)/100, 'f', -1, 64)
+}
+
+// searchSites are searches the user can open for a title (GoTracker fetches
+// nothing from them): streaming services, stores and databases per type.
+var searchSites = map[core.MediaType][][2]string{
+	core.Anime: {{"Crunchyroll", "https://www.crunchyroll.com/search?q="}, {"HIDIVE", "https://www.hidive.com/search?q="},
+		{"Netflix", "https://www.netflix.com/search?q="}, {"Prime Video", "https://www.amazon.com/s?i=instant-video&k="},
+		{"Hulu", "https://www.hulu.com/search?q="}, {"Disney+", "https://www.disneyplus.com/search?q="},
+		{"Bilibili TV", "https://www.bilibili.tv/en/search-result?q="}, {"YouTube", "https://www.youtube.com/results?search_query="},
+		{"JustWatch", "https://www.justwatch.com/us/search?q="}},
+	core.Movie: {{"JustWatch", "https://www.justwatch.com/us/search?q="}, {"Netflix", "https://www.netflix.com/search?q="},
+		{"Prime Video", "https://www.amazon.com/s?i=instant-video&k="}, {"Hulu", "https://www.hulu.com/search?q="},
+		{"Disney+", "https://www.disneyplus.com/search?q="}, {"Apple TV", "https://tv.apple.com/search?term="},
+		{"Max", "https://play.max.com/search?q="}, {"Paramount+", "https://www.paramountplus.com/search/?q="},
+		{"YouTube", "https://www.youtube.com/results?search_query="}, {"Amazon (buy)", "https://www.amazon.com/s?i=movies-tv&k="},
+		{"Letterboxd", "https://letterboxd.com/search/"}},
+	core.TV: {{"JustWatch", "https://www.justwatch.com/us/search?q="}, {"Netflix", "https://www.netflix.com/search?q="},
+		{"Prime Video", "https://www.amazon.com/s?i=instant-video&k="}, {"Hulu", "https://www.hulu.com/search?q="},
+		{"Disney+", "https://www.disneyplus.com/search?q="}, {"Apple TV", "https://tv.apple.com/search?term="},
+		{"Max", "https://play.max.com/search?q="}, {"Paramount+", "https://www.paramountplus.com/search/?q="},
+		{"Crunchyroll", "https://www.crunchyroll.com/search?q="}, {"YouTube", "https://www.youtube.com/results?search_query="}},
+	core.Manga: {{"MangaDex", "https://mangadex.org/search?q="}, {"MangaPlus", "https://mangaplus.shueisha.co.jp/search_result?keyword="},
+		{"BookWalker", "https://global.bookwalker.jp/search/?word="}, {"Amazon", "https://www.amazon.com/s?i=stripbooks&k="},
+		{"Comixology / Kindle", "https://www.amazon.com/s?i=digital-text&k="}},
+	core.Comic: {{"Amazon", "https://www.amazon.com/s?i=stripbooks&k="}, {"Comixology / Kindle", "https://www.amazon.com/s?i=digital-text&k="},
+		{"Marvel Unlimited", "https://www.marvel.com/search?limit=20&query="}, {"DC Universe Infinite", "https://www.dcuniverseinfinite.com/search?q="}},
+	core.Book: {{"Amazon", "https://www.amazon.com/s?i=stripbooks&k="}, {"Kindle", "https://www.amazon.com/s?i=digital-text&k="},
+		{"Audible", "https://www.audible.com/search?keywords="}, {"Goodreads", "https://www.goodreads.com/search?q="},
+		{"Google Books", "https://www.google.com/search?tbm=bks&q="}, {"Libby / OverDrive", "https://www.overdrive.com/search?q="}},
+	core.Game: {{"Steam", "https://store.steampowered.com/search/?term="}, {"Epic Games", "https://store.epicgames.com/en-US/browse?q="},
+		{"GOG", "https://www.gog.com/en/games?query="}, {"PlayStation Store", "https://store.playstation.com/en-us/search/"},
+		{"Xbox", "https://www.xbox.com/en-US/search/results/games?q="}, {"Nintendo eShop", "https://www.nintendo.com/us/search/#q="},
+		{"HowLongToBeat", "https://howlongtobeat.com/?q="}},
+	core.VN: {{"Steam", "https://store.steampowered.com/search/?term="}, {"VNDB", "https://vndb.org/v?q="}},
+	core.Music: {{"Spotify", "https://open.spotify.com/search/"}, {"Apple Music", "https://music.apple.com/us/search?term="},
+		{"YouTube Music", "https://music.youtube.com/search?q="}, {"Bandcamp", "https://bandcamp.com/search?q="}, {"Amazon Music", "https://music.amazon.com/search/"}},
+	core.Podcast: {{"Spotify", "https://open.spotify.com/search/"}, {"Apple Podcasts", "https://podcasts.apple.com/us/search?term="},
+		{"YouTube", "https://www.youtube.com/results?search_query="}, {"Pocket Casts", "https://pocketcasts.com/search?q="}},
+	core.BoardGame: {{"BoardGameGeek", "https://boardgamegeek.com/geeksearch.php?action=search&objecttype=boardgame&q="}, {"Amazon", "https://www.amazon.com/s?k="}},
+}
+
+// fmtDate shows a stored date the way pages do ("May 24, 2026").
+func fmtDate(s string) string {
+	d := core.NormDate(s)
+	if d == "" {
+		return s
+	}
+	t, err := time.Parse("2006-01-02", d)
+	if err != nil {
+		return s
+	}
+	return t.Format("Jan 2, 2006")
+}
+
+// amazonDomains maps a region to its Amazon store.
+var amazonDomains = map[string]string{"GB": "amazon.co.uk", "DE": "amazon.de", "FR": "amazon.fr", "IT": "amazon.it", "ES": "amazon.es", "CA": "amazon.ca",
+	"AU": "amazon.com.au", "JP": "amazon.co.jp", "IN": "amazon.in", "BR": "amazon.com.br", "MX": "amazon.com.mx", "NL": "amazon.nl", "SE": "amazon.se", "PL": "amazon.pl"}
+
+// regionalURL points store and JustWatch searches at the user's country.
+func regionalURL(u, region string) string {
+	if region == "" || region == "US" {
+		return u
+	}
+	if d, ok := amazonDomains[region]; ok {
+		u = strings.Replace(u, "www.amazon.com/", "www."+d+"/", 1)
+	}
+	if region == "GB" {
+		region = "UK" // JustWatch's code for the United Kingdom
+	}
+	return strings.Replace(u, "justwatch.com/us/", "justwatch.com/"+strings.ToLower(region)+"/", 1)
+}
+
+// brandStyle is how a site's link button looks: the site's accent colour and
+// a short lettermark (letters only: no logos are copied).
+type brandStyle struct{ Color, Mark string }
+
+var brands = []struct{ match, color, mark string }{
+	{"netflix", "#e50914", "N"}, {"prime video", "#1399ff", "PV"}, {"amazon music", "#25d1da", "AM"}, {"amazon", "#ff9900", "a"}, {"kindle", "#ff9900", "K"},
+	{"comixology", "#ff9900", "K"}, {"hulu", "#1ce783", "H"}, {"disney", "#113ccf", "D+"}, {"max", "#002be7", "M"}, {"paramount", "#0064ff", "P+"},
+	{"apple tv", "#555555", "tv"}, {"apple music", "#fa243c", "♪"}, {"apple podcasts", "#9933cc", "P"}, {"crunchyroll", "#f47521", "CR"},
+	{"hidive", "#00aeef", "HI"}, {"bilibili", "#00a1d6", "B"}, {"youtube music", "#ff0000", "YM"}, {"youtube", "#ff0000", "▶"}, {"justwatch", "#f5c518", "JW"},
+	{"spotify", "#1db954", "S"}, {"bandcamp", "#1da0c3", "bc"}, {"audible", "#f8991c", "A"}, {"goodreads", "#553b08", "g"}, {"google books", "#4285f4", "GB"},
+	{"google", "#4285f4", "G"}, {"duckduckgo", "#de5833", "D"}, {"steam", "#1b2838", "S"}, {"epic", "#2a2a2a", "E"}, {"gog", "#86328a", "G"},
+	{"playstation", "#003791", "PS"}, {"xbox", "#107c10", "X"}, {"nintendo", "#e60012", "N"}, {"howlongtobeat", "#287fc2", "H"}, {"vndb", "#264b6b", "V"},
+	{"boardgamegeek", "#ff5100", "B"}, {"bookwalker", "#e60033", "BW"}, {"mangaplus", "#e60012", "M+"}, {"mangadex", "#ff6740", "MD"},
+	{"marvel", "#ec1d24", "M"}, {"dc universe", "#0476f2", "DC"}, {"libby", "#a61f69", "L"}, {"overdrive", "#a61f69", "L"}, {"letterboxd", "#00c030", "L"},
+	{"pocket casts", "#f43e37", "PC"}, {"anilist", "#02a9ff", "AL"}, {"myanimelist", "#2e51a2", "MAL"}, {"imdb", "#f5c518", "IMDb"}, {"tmdb", "#01b4e4", "T"},
+	{"tvmaze", "#3c948b", "TV"}, {"trakt", "#ed1c24", "t"}, {"kitsu", "#f75239", "K"}, {"wikipedia", "#666666", "W"}, {"official", "#7c5cff", "★"},
+	{"twitter", "#1d9bf0", "X"}, {"x.com", "#1d9bf0", "X"}, {"funimation", "#5b0bb5", "F"}, {"tubi", "#fa382f", "T"}, {"peacock", "#000000", "P"},
+}
+
+func brandOf(site string) brandStyle {
+	l := strings.ToLower(site)
+	for _, b := range brands {
+		if strings.Contains(l, b.match) {
+			return brandStyle{b.color, b.mark}
+		}
+	}
+	mark := ""
+	for _, r := range site {
+		mark = strings.ToUpper(string(r))
+		break
+	}
+	return brandStyle{"", mark}
 }

@@ -253,6 +253,8 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 		"age":      "(m.age_min < 0) ASC, m.age_min",
 		"priority": "e.priority",
 		"type":     "m.type",
+		// finished, in progress, paused, dropped, planned
+		"status": "CASE e.status WHEN 'completed' THEN 0 WHEN 'repeating' THEN 1 WHEN 'current' THEN 1 WHEN 'paused' THEN 2 WHEN 'dropped' THEN 3 WHEN 'planned' THEN 4 ELSE 5 END",
 	}[f.Sort]
 	if order == "" {
 		order = "e.updated_at"

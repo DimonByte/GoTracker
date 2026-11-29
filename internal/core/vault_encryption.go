@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"log"
 	"strings"
 	"sync"
 
@@ -170,6 +171,11 @@ func (s *Store) UnlockVault(userID int64, password string) error {
 	vault.mu.Lock()
 	vault.keys[userID] = key
 	vault.mu.Unlock()
+	// anything saved while the vault was locked (an import or sync running in
+	// the background) could only be stored as it came: encrypt it now
+	if err := s.recryptUser(userID, true); err != nil {
+		log.Printf("vault: encrypting data saved while locked failed: %v", err)
+	}
 	return nil
 }
 

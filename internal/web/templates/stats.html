@@ -29,6 +29,7 @@
   <div class="tile" title="Time it would take to get through everything you plan to watch or read"><b>{{days $x.BacklogMins}}</b><span>Days of backlog</span></div>
   <div class="tile" title="Of everything you finished or dropped, how much you finished"><b>{{$x.CompletionRate}}%</b><span>Completion rate ({{$x.Dropped}} dropped)</span></div>
 </div>
+{{with $x.Shares}}<div class="tiles shares">{{range .}}<a class="tile" href="/library/{{if $d.Filter}}{{$d.Filter}}{{else}}all{{end}}?status={{.Status}}" title="{{.N}} entries are {{.Label}}"><b style="color:{{statusColor $p.User.Settings .Status ""}}">{{.Pct}}%</b><span>{{.Label}} ({{.N}})</span></a>{{end}}</div>{{end}}
 <div class="row gap wrap"><a class="btn small" href="/wrapped">{{icon "star"}} See your Wrapped</a><a class="btn small ghost" href="/history">{{icon "clock"}} Full history</a></div>
 
 <section class="panel">
@@ -50,7 +51,7 @@
     <div class="panel-head"><h2>Score distribution</h2><span class="muted small">{{$p.RS.Name}}</span></div>
     {{$mx := maxArr $s.ScoreDist}}
     <div class="vbars" role="img" aria-label="Score distribution">
-      {{range $d.Buckets}}<div class="vbar" data-tip="{{.N}} entries scored {{.Range}}"><span class="vbar-val">{{if .N}}{{.N}}{{end}}</span><i style="height:{{pct .N $mx}}%"></i><span class="vbar-label">{{.Label}}</span></div>{{end}}
+      {{range $d.Buckets}}<a class="vbar" href="{{.Href}}" data-tip="{{.N}} entries scored {{.Range}} — click to see them"><span class="vbar-val">{{if .N}}{{.N}}{{end}}</span><i style="height:{{pct .N $mx}}%"></i><span class="vbar-label">{{.Label}}</span></a>{{end}}
     </div>
   </section>
 </div>
@@ -140,6 +141,9 @@
   {{with $d.X.Badges}}<div class="badges">{{range .}}<div class="badge-award" title="{{.Desc}} — earned"><span class="ba-icon">{{icon .Icon}}</span><b>{{.Name}}</b></div>{{end}}</div>{{else}}<p class="muted small">No badges yet — the first ones come quickly.</p>{{end}}
   {{with $d.X.NextBadges}}<h3>Next up</h3>
   <div class="badges next">{{range .}}<div class="badge-award locked" title="{{.Desc}}: {{.Have}} of {{.Need}}"><span class="ba-icon">{{icon .Icon}}</span><b>{{.Name}}</b><span class="ba-prog"><i style="width:{{.Pct}}%"></i></span><small class="muted">{{.Have}} / {{.Need}}</small></div>{{end}}</div>{{end}}
+  {{with $d.X.AllBadges}}<details class="all-badges" id="all-badges"><summary class="btn small ghost">{{icon "star"}} All badges — {{$d.X.EarnedCount}} of {{$d.X.TotalCount}} earned</summary>
+    {{range .}}<div class="badge-group"><h3>{{.Name}}</h3><div class="badges mini">{{range .Badges}}<div class="badge-award{{if not .Earned}} locked{{end}}" title="{{.Desc}}{{if not .Earned}} — {{.Have}} of {{.Need}}{{else}} — earned{{end}}"><span class="ba-icon">{{if .Earned}}{{icon .Icon}}{{else}}{{icon "lock"}}{{end}}</span><b>{{.Name}}</b>{{if not .Earned}}<small class="muted">{{.Desc}}</small><span class="ba-prog"><i style="width:{{.Pct}}%"></i></span>{{end}}</div>{{end}}</div></div>{{end}}
+  </details>{{end}}
 </section>
 {{end}}
 {{end}}
