@@ -448,12 +448,10 @@ func (s *Server) render(w http.ResponseWriter, name string, p *Page) {
 
 func redirect(w http.ResponseWriter, r *http.Request, to string) {
 	target := localPath(to)
-	// redirect only to a path on this site (no host), otherwise to the home page
-	if t, err := url.Parse(target); err == nil && t.Hostname() == "" && isLocalRedirect(target) {
-		http.Redirect(w, r, target, http.StatusSeeOther) // #nosec G710 -- checked above: a path on this site
-		return
+	if target == "" {
+		target = "/"
 	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, target, http.StatusSeeOther) // #nosec G710 -- localPath enforces same-site path redirects only
 }
 
 // localPath turns any redirect target (a form's "next", the Referer…) into a
@@ -461,17 +459,15 @@ func redirect(w http.ResponseWriter, r *http.Request, to string) {
 // another website. Absolute URLs keep only their path and query.
 func localPath(to string) string {
 	to = strings.TrimSpace(to)
-	if strings.Contains(to, "\\") {
-		return "/"
-	}
+	// Browsers may treat backslashes as slashes; normalize before parsing/checks.
+	to = strings.ReplaceAll(to, "\\", "/")
 	u, err := url.Parse(to)
 	if err != nil {
 		return "/"
 	}
 	p := u.EscapedPath()
-	// "//evil.com" and "/\evil.com" are treated as other sites by browsers
-	// a path on this site: starts with exactly one "/" (a second "/" or "\" would
-	// make browsers treat it as another host)
+	// "//evil.com" is treated as another site by browsers.
+	// A local path must start with exactly one "/".
 	if !isLocalRedirect(p) {
 		return "/"
 	}
