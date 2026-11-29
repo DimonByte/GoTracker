@@ -147,8 +147,24 @@ type alMedia struct {
 		AiringAt int64 `json:"airingAt"`
 		Episode  int
 	} `json:"nextAiringEpisode"`
-	ExternalLinks []struct{ Site, URL string } `json:"externalLinks"`
+	ExternalLinks []struct{ Site, URL, Type string } `json:"externalLinks"`
 	Trailer       *struct{ ID, Site string }
+	Stats         struct {
+		ScoreDistribution []struct{ Score, Amount int } `json:"scoreDistribution"`
+	}
+	Recommendations struct {
+		Nodes []struct {
+			Rating              int
+			MediaRecommendation *struct {
+				ID         int
+				Type       string
+				Title      struct{ Romaji, English string }
+				CoverImage struct{ Large string } `json:"coverImage"`
+				StartDate  struct{ Year int }     `json:"startDate"`
+				IsAdult    bool                   `json:"isAdult"`
+			} `json:"mediaRecommendation"`
+		}
+	}
 }
 
 const alSearchFields = `id idMal type format status title{romaji english native} coverImage{large extraLarge} startDate{year} episodes chapters isAdult averageScore description(asHtml:false)`
@@ -189,7 +205,9 @@ studios{edges{isMain node{name}}}
 staff(perPage:16,sort:RELEVANCE){edges{role node{name{full native first last} image{medium} siteUrl}}}
 characters(perPage:18,sort:[ROLE,RELEVANCE]){edges{role node{name{full native first last} image{medium} siteUrl} voiceActors(language:JAPANESE,sort:RELEVANCE){name{full native first last} image{medium} siteUrl}}}
 nextAiringEpisode{airingAt episode}
-externalLinks{site url}
+externalLinks{site url type}
+stats{scoreDistribution{score amount}}
+recommendations(perPage:10,sort:RATING_DESC){nodes{rating mediaRecommendation{id type title{romaji english} coverImage{large} startDate{year} isAdult}}}
 `
 
 const alFullQuery = `query($id:Int,$mal:Int,$t:MediaType){Media(id:$id,idMal:$mal,type:$t){` + alFields + `}}`
@@ -315,6 +333,7 @@ func alToMedia(m alMedia) *core.Media {
 			va := c.VoiceActors[0].Name
 			p.Name, p.Native, p.First, p.Last = va.Full, va.Native, va.First, va.Last
 			p.URL = c.VoiceActors[0].SiteURL
+			p.ActorImage = c.VoiceActors[0].Image.Medium
 		} else {
 			p.Name, p.Native, p.First, p.Last = c.Node.Name.Full, c.Node.Name.Native, c.Node.Name.First, c.Node.Name.Last
 			p.Character = ""
@@ -329,10 +348,40 @@ func alToMedia(m alMedia) *core.Media {
 	if m.IDMal > 0 {
 		md.AddID("mal", strconv.Itoa(m.IDMal), fmt.Sprintf("https://myanimelist.net/%s/%d", strings.ToLower(m.Type), m.IDMal))
 	}
+	var links []map[string]string
 	for _, l := range m.ExternalLinks {
 		if l.Site == "Official Site" && md.Extra["homepage"] == "" {
 			md.Extra["homepage"] = l.URL
 		}
+		if strings.HasPrefix(l.URL, "https://") || strings.HasPrefix(l.URL, "http://") {
+			links = append(links, map[string]string{"site": l.Site, "url": l.URL, "type": strings.ToLower(l.Type)})
+		}
+	}
+	if len(links) > 0 {
+		md.Extra["links"] = string(mustJSON(links))
+	}
+	if d := m.Stats.ScoreDistribution; len(d) > 0 {
+		var dist []map[string]int
+		for _, x := range d {
+			dist = append(dist, map[string]int{"s": x.Score, "n": x.Amount})
+		}
+		md.Extra["score_dist"] = string(mustJSON(dist))
+	}
+	var recs []map[string]any
+	for _, n := range m.Recommendations.Nodes {
+		r := n.MediaRecommendation
+		if r == nil || n.Rating <= 0 || len(recs) >= 8 {
+			continue
+		}
+		rt := core.Anime
+		if r.Type == "MANGA" {
+			rt = core.Manga
+		}
+		recs = append(recs, map[string]any{"t": firstNonEmpty(r.Title.English, r.Title.Romaji), "c": r.CoverImage.Large, "p": "anilist", "id": strconv.Itoa(r.ID),
+			"y": r.StartDate.Year, "type": string(rt), "adult": r.IsAdult, "votes": n.Rating})
+	}
+	if len(recs) > 0 {
+		md.Extra["recs"] = string(mustJSON(recs))
 	}
 	for _, f := range []string{"title", "description", "cover", "backdrop", "cast", "staff", "genres", "year", "total", "runtime"} {
 		md.SetSource(f, "AniList", url)

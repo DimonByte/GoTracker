@@ -99,6 +99,9 @@ func (j *Job) Snapshot() JobSnapshot {
 type Jobs struct {
 	mu   sync.Mutex
 	jobs map[string]*Job
+	// Wrap, when set, adds per-user information (such as their own metadata
+	// provider choices) to every job's context.
+	Wrap func(ctx context.Context, userID int64) context.Context
 }
 
 // NewJobs creates a job registry.
@@ -107,6 +110,9 @@ func NewJobs() *Jobs { return &Jobs{jobs: map[string]*Job{}} }
 // Start runs fn in the background and returns the job.
 func (js *Jobs) Start(userID int64, name string, fn func(ctx context.Context, j *Job) error) *Job {
 	ctx, cancel := context.WithCancel(context.Background())
+	if js.Wrap != nil {
+		ctx = js.Wrap(ctx, userID)
+	}
 	j := &Job{ID: RandomToken(9), UserID: userID, Name: name, Status: "running", Started: time.Now(), cancel: cancel}
 	js.mu.Lock()
 	js.jobs[j.ID] = j

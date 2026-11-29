@@ -18,6 +18,17 @@
   <div class="tile"><b>{{$s.Owned}}</b><span>Owned</span></div>
   {{if $d.Filter}}{{with (typeInfo $d.Filter).Unit}}<div class="tile"><b>{{$s.UnitsTotal}}</b><span>{{.}} {{(typeInfo $d.Filter).DoneLabel | lower}}</span></div>{{end}}{{end}}
 </div>
+{{$x := $d.X}}{{$ti := typeInfo $d.Filter}}
+<div class="tiles">
+  <div class="tile" title="Entries you watched, read or played more than once"><b>{{$x.Rewatched}}</b><span>Rewatched ({{$x.Rewatches}} times)</span></div>
+  <div class="tile" title="Episodes / chapters in everything you track (where the count is known)"><b>{{$x.UnitsTotal}}</b><span>{{if $ti.Unit}}{{$ti.Unit}}{{else}}Episodes &amp; chapters{{end}} in total</span></div>
+  <div class="tile" title="Episodes / chapters you've actually got through, rewatches included"><b>{{$x.UnitsDone}}</b><span>{{if $ti.Unit}}{{$ti.Unit}}{{else}}Episodes &amp; chapters{{end}} {{if $ti.DoneLabel}}{{lower $ti.DoneLabel}}{{else}}done{{end}}</span></div>
+  <div class="tile" title="Time spent on entries you completed"><b>{{days $x.CompletedMins}}</b><span>Days on completed ({{minutes $x.CompletedMins}})</span></div>
+  <div class="tile" title="Time spent so far on what you're in the middle of"><b>{{minutes $x.InProgressMins}}</b><span>On things in progress</span></div>
+  <div class="tile" title="Time left to finish what you're watching / reading now (from episode counts and runtimes)"><b>{{minutes $x.LeftMins}}</b><span>Left on current titles</span></div>
+  <div class="tile" title="Time it would take to get through everything you plan to watch or read"><b>{{days $x.BacklogMins}}</b><span>Days of backlog</span></div>
+  <div class="tile" title="Of everything you finished or dropped, how much you finished"><b>{{$x.CompletionRate}}%</b><span>Completion rate ({{$x.Dropped}} dropped)</span></div>
+</div>
 <div class="row gap wrap"><a class="btn small" href="/wrapped">{{icon "star"}} See your Wrapped</a><a class="btn small ghost" href="/history">{{icon "clock"}} Full history</a></div>
 
 <section class="panel">
@@ -114,4 +125,21 @@
     <div class="hbars">{{range $s.ByCountry}}<div class="hbar" data-tip="{{.Value}} entries"><span class="hbar-label">{{.Key}}</span><span class="hbar-track"><i style="width:{{pct .Value $mc2}}%"></i></span><span class="hbar-val">{{.Value}}</span></div>{{end}}</div>{{end}}
   </section>
 </div>
+
+{{if or $d.X.Higher $d.X.Lower}}
+<div class="two-col">
+  {{with $d.X.Higher}}<section class="panel"><div class="panel-head"><h2>{{icon "heart"}} You liked these more than most</h2></div>
+    <ul class="disagree">{{range .}}<li><a href="/entry/{{.E.ID}}">{{.E.Media.Title}}</a><span class="muted small">you {{.You}} · everyone {{.Avg}}</span></li>{{end}}</ul></section>{{end}}
+  {{with $d.X.Lower}}<section class="panel"><div class="panel-head"><h2>{{icon "users"}} Everyone loved these; you didn't</h2></div>
+    <ul class="disagree">{{range .}}<li><a href="/entry/{{.E.ID}}">{{.E.Media.Title}}</a><span class="muted small">you {{.You}} · everyone {{.Avg}}</span></li>{{end}}</ul></section>{{end}}
+</div>
+{{end}}
+{{if or $d.X.Badges $d.X.NextBadges}}
+<section class="panel">
+  <div class="panel-head"><h2>{{icon "star"}} Badges</h2><span class="muted small">Turn these off in Settings → Preferences</span></div>
+  {{with $d.X.Badges}}<div class="badges">{{range .}}<div class="badge-award" title="{{.Desc}} — earned"><span class="ba-icon">{{icon .Icon}}</span><b>{{.Name}}</b></div>{{end}}</div>{{else}}<p class="muted small">No badges yet — the first ones come quickly.</p>{{end}}
+  {{with $d.X.NextBadges}}<h3>Next up</h3>
+  <div class="badges next">{{range .}}<div class="badge-award locked" title="{{.Desc}}: {{.Have}} of {{.Need}}"><span class="ba-icon">{{icon .Icon}}</span><b>{{.Name}}</b><span class="ba-prog"><i style="width:{{.Pct}}%"></i></span><small class="muted">{{.Have}} / {{.Need}}</small></div>{{end}}</div>{{end}}
+</section>
+{{end}}
 {{end}}

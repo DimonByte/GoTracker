@@ -508,6 +508,19 @@ var funcs = template.FuncMap{
 	"favKey":    core.FavKey,
 	"t":         func(p *Page, key string) string { return T(pageLang(p), key) },
 	"languages": Languages,
+	// statusMenu lists the statuses (and custom ones) for the right-click menu
+	"statusMenu": func(st core.UserSettings, t core.MediaType) []map[string]string {
+		var out []map[string]string
+		for _, s := range core.Statuses {
+			out = append(out, map[string]string{"v": string(s), "l": st.StatusLabelFor(s, t, "")})
+			for _, c := range st.CustomStatuses {
+				if c.Base == s {
+					out = append(out, map[string]string{"v": string(c.Base) + ":" + c.Key, "l": "↳ " + c.Label})
+				}
+			}
+		}
+		return out
+	},
 	"subScore": func(rs core.RatingSystem, m map[string]float64, k string) string {
 		if v, ok := m[k]; ok && v > 0 {
 			return rs.FormatShort(v)

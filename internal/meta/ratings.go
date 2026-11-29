@@ -34,6 +34,15 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 		}()
 	}
 	set := func(fn func()) { mu.Lock(); fn(); mu.Unlock() }
+	// an age rating is "weak" when there is none, or it only came from a site
+	// that rates loosely (Kitsu rates many teen titles PG): then sites that use
+	// MyAnimeList's ratings are asked too, and the stricter rating wins.
+	ageWeak := func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		src := m.Sources["age"].Provider
+		return m.AgeRating == "" || src == "" || src == "Kitsu"
+	}
 
 	switch m.Type {
 	case core.Anime, core.Manga:
@@ -45,21 +54,34 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 		if mal == "" {
 			break
 		}
-		if !has("MyAnimeList") && setting("mal_client_id") != "" {
+		// ARM (arm.haglund.dev, used by many trackers) maps a MAL id to AniDB,
+		// TMDB and IMDb ids, so those sites can add their ratings too.
+		if allowed(ctx, "arm") && (m.ExtID("anidb") == "" || m.ExtID("tmdb") == "") && m.Type == core.Anime {
+			c, cancel := context.WithTimeout(ctx, 6*time.Second)
+			armIDs(c, m, mal)
+			cancel()
+		}
+		if (!has("MyAnimeList") || ageWeak() || m.Extra["op"] == "" && m.Type == core.Anime) && allowed(ctx, "mal") && settingCtx(ctx, "mal_client_id") != "" {
 			run(func(c context.Context) {
-				if sc, n, age, page, err := malRating(c, mal, m.Type); err == nil {
+				if mi, err := malRating(c, mal, m.Type); err == nil {
 					set(func() {
-						if sc > 0 {
-							m.SetRating("MyAnimeList", sc, n, page)
+						if mi.Score > 0 {
+							m.SetRating("MyAnimeList", mi.Score, mi.Count, mi.Page)
 						}
-						if age != "" {
-							m.SetAge(age, "MyAnimeList", page)
+						if mi.Age != "" {
+							m.SetAge(mi.Age, "MyAnimeList", mi.Page)
+						}
+						if mi.Opening != "" || mi.Ending != "" {
+							if m.Extra == nil {
+								m.Extra = map[string]string{}
+							}
+							m.Extra["op"], m.Extra["ed"] = mi.Opening, mi.Ending
 						}
 					})
 				}
 			})
 		}
-		if !has("Kitsu") || m.AgeRating == "" {
+		if (!has("Kitsu") || m.AgeRating == "") && allowed(ctx, "kitsu") {
 			run(func(c context.Context) {
 				var out struct {
 					Included []struct {
@@ -88,30 +110,66 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 				}
 			})
 		}
-		if !has("Shikimori") {
+		if (!has("Shikimori") || ageWeak()) && allowed(ctx, "shikimori") {
 			run(func(c context.Context) {
 				var out struct {
 					Score  string `json:"score"`
 					URL    string `json:"url"`
-					Rating string `json:"rating"` // g, pg, pg_13, r, r_plus, rx
+					Rating string `json:"rating"` // g, pg, pg_13, r, r_plus, rx (the same as MyAnimeList)
 				}
 				if GetJSON(c, "https://shikimori.io/api/"+kind+"s/"+url.PathEscape(mal), &out, nil) == nil {
-					if f, err := strconv.ParseFloat(out.Score, 64); err == nil && f > 0 {
-						set(func() {
+					set(func() {
+						if f, err := strconv.ParseFloat(out.Score, 64); err == nil && f > 0 {
 							m.SetRating("Shikimori", f*10, 0, "https://shikimori.io"+out.URL)
+						}
+						if out.Rating != "" && out.Rating != "none" {
 							m.SetAge(strings.NewReplacer("pg_13", "PG-13", "r_plus", "R+", "_", "-").Replace(out.Rating), "Shikimori", "https://shikimori.io"+out.URL)
-						})
-					}
+						}
+					})
 				}
 			})
 		}
-		if !has("AniList") {
+		if aid := m.ExtID("anidb"); aid != "" && (!has("AniDB") || ageWeak()) && allowed(ctx, "anidb") && settingCtx(ctx, "anidb_client") != "" {
+			run(func(c context.Context) {
+				if a, err := (AniDB{}).Get(c, aid, m.Type); err == nil {
+					set(func() {
+						if rt, ok := a.Ratings["AniDB"]; ok {
+							m.SetRating("AniDB", rt.Score, rt.Count, rt.URL)
+						}
+						if a.AgeRating != "" {
+							m.SetAge(a.AgeRating, "AniDB", "https://anidb.net/anime/"+aid)
+						}
+					})
+				}
+			})
+		}
+		if tm := m.ExtID("tmdb"); tm != "" && m.Type == core.Anime && ageWeak() && allowed(ctx, "tmdb") && settingCtx(ctx, "tmdb_api_key") != "" {
+			run(func(c context.Context) {
+				kind := core.TV
+				if strings.EqualFold(m.Format, "movie") {
+					kind = core.Movie
+				}
+				if t, err := (TMDB{}).Get(c, tm, kind); err == nil && t.AgeRating != "" {
+					set(func() { m.SetAge(t.AgeRating, "TMDB", "") })
+				}
+			})
+		}
+		if (!has("AniList") || m.Extra["recs"] == "" && m.Extra["score_dist"] == "") && allowed(ctx, "anilist") {
 			run(func(c context.Context) {
 				if al, err := (AniList{}).Get(c, "mal:"+mal, m.Type); err == nil {
 					set(func() {
 						for k, v := range al.Ratings {
 							if _, ok := m.Ratings[k]; !ok {
 								m.SetRating(k, v.Score, v.Count, v.URL)
+							}
+						}
+						// AniList's votes, links and recommendations
+						for _, k := range []string{"score_dist", "links", "recs"} {
+							if v := al.Extra[k]; v != "" && m.Extra[k] == "" {
+								if m.Extra == nil {
+									m.Extra = map[string]string{}
+								}
+								m.Extra[k] = v
 							}
 						}
 						if m.ExtID("anilist") == "" {
@@ -128,7 +186,7 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 		if imdb == "" {
 			break
 		}
-		if m.Type == core.TV && !has("TVmaze") {
+		if m.Type == core.TV && !has("TVmaze") && allowed(ctx, "tvmaze") {
 			run(func(c context.Context) {
 				var s tvmShow
 				if GetJSON(c, "https://api.tvmaze.com/lookup/shows?imdb="+url.QueryEscape(imdb), &s, nil) == nil && s.ID > 0 {
@@ -141,14 +199,14 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 				}
 			})
 		}
-		if m.AgeRating == "" {
+		if m.AgeRating == "" && allowed(ctx, "wikidata") {
 			run(func(c context.Context) {
 				if label := wikidataAge(c, imdb); label != "" {
 					set(func() { m.SetAge(label, "Wikidata", "https://www.imdb.com/title/"+imdb+"/parentalguide") })
 				}
 			})
 		}
-		if tm := m.ExtID("tmdb"); tm != "" && !has("TMDB") && setting("tmdb_api_key") != "" {
+		if tm := m.ExtID("tmdb"); tm != "" && (!has("TMDB") || ageWeak()) && allowed(ctx, "tmdb") && settingCtx(ctx, "tmdb_api_key") != "" {
 			run(func(c context.Context) {
 				if t, err := (TMDB{}).Get(c, tm, m.Type); err == nil {
 					set(func() {
@@ -167,7 +225,7 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 		if isbn == "" {
 			break
 		}
-		if !has("Open Library") {
+		if !has("Open Library") && allowed(ctx, "openlibrary") {
 			run(func(c context.Context) {
 				var ed struct {
 					Works []struct {
@@ -190,10 +248,10 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 				}
 			})
 		}
-		if !has("Google Books") {
+		if !has("Google Books") && allowed(ctx, "googlebooks") {
 			run(func(c context.Context) {
 				var out struct{ Items []gbVolume }
-				if GetJSON(c, "https://www.googleapis.com/books/v1/volumes?q=isbn:"+url.QueryEscape(isbn)+gbKey(), &out, nil) == nil && len(out.Items) > 0 {
+				if GetJSON(c, "https://www.googleapis.com/books/v1/volumes?q=isbn:"+url.QueryEscape(isbn)+gbKey(ctx), &out, nil) == nil && len(out.Items) > 0 {
 					vi := out.Items[0].VolumeInfo
 					set(func() {
 						m.SetRating("Google Books", vi.AverageRating*20, vi.RatingsCount, firstNonEmpty(vi.CanonicalLink, vi.InfoLink))
@@ -344,4 +402,43 @@ func (MangaUpdates) Get(ctx context.Context, id string, t core.MediaType) (*core
 	}
 	md.SetRating("MangaUpdates", s.BayesianRating*10, s.RatingVotes, s.URL)
 	return md, nil
+}
+
+// armIDs adds AniDB, TMDB and IMDb ids for an anime from the ARM mapping
+// service (arm.haglund.dev), looked up by MyAnimeList id.
+func armIDs(ctx context.Context, m *core.Media, mal string) {
+	var out struct {
+		AniDB    int    `json:"anidb"`
+		TMDB     int    `json:"themoviedb"`
+		IMDb     string `json:"imdb"`
+		AniList  int    `json:"anilist"`
+		Kitsu    int    `json:"kitsu"`
+		Media    string `json:"media"`
+		LiveChar int    `json:"livechart"`
+	}
+	if GetJSON(ctx, "https://arm.haglund.dev/api/v2/ids?source=myanimelist&id="+url.QueryEscape(mal), &out, nil) != nil {
+		return
+	}
+	if out.AniDB > 0 && m.ExtID("anidb") == "" {
+		id := strconv.Itoa(out.AniDB)
+		m.AddID("anidb", id, "https://anidb.net/anime/"+id)
+	}
+	if out.TMDB > 0 && m.ExtID("tmdb") == "" {
+		id := strconv.Itoa(out.TMDB)
+		kind := "tv"
+		if strings.EqualFold(out.Media, "movie") {
+			kind = "movie"
+		}
+		m.AddID("tmdb", id, "https://www.themoviedb.org/"+kind+"/"+id)
+	}
+	if strings.HasPrefix(out.IMDb, "tt") && m.ExtID("imdb") == "" {
+		m.AddID("imdb", out.IMDb, "https://www.imdb.com/title/"+out.IMDb+"/")
+	}
+	if out.Kitsu > 0 && m.ExtID("kitsu") == "" {
+		id := strconv.Itoa(out.Kitsu)
+		m.AddID("kitsu", id, "https://kitsu.io/anime/"+id)
+	}
+	if m.Format == "" && out.Media != "" {
+		m.Format = strings.ToUpper(out.Media)
+	}
 }

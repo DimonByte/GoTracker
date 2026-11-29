@@ -18,23 +18,29 @@ import (
 // Each one is disabled until the keys are filled in under Admin → Providers.
 
 type cachedToken struct {
-	mu      sync.Mutex
+	mu     sync.Mutex
+	tokens map[string]tokenEntry // by credentials: each user may bring their own key
+}
+
+type tokenEntry struct {
 	token   string
 	expires time.Time
-	keyHash string
 }
 
 func (c *cachedToken) get(key string, fetch func() (string, time.Duration, error)) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.token != "" && c.keyHash == key && time.Now().Before(c.expires) {
-		return c.token, nil
+	if t, ok := c.tokens[key]; ok && t.token != "" && time.Now().Before(t.expires) {
+		return t.token, nil
 	}
 	tok, ttl, err := fetch()
 	if err != nil {
 		return "", err
 	}
-	c.token, c.keyHash, c.expires = tok, key, time.Now().Add(ttl-time.Minute)
+	if c.tokens == nil {
+		c.tokens = map[string]tokenEntry{}
+	}
+	c.tokens[key] = tokenEntry{tok, time.Now().Add(ttl - time.Minute)}
 	return tok, nil
 }
 
@@ -55,7 +61,7 @@ func (IGDB) ExtraKeys() []string { return []string{"igdb_client_secret"} }
 var igdbToken cachedToken
 
 func igdbAuth(ctx context.Context) (map[string]string, error) {
-	id, secret := setting("igdb_client_id"), setting("igdb_client_secret")
+	id, secret := settingCtx(ctx, "igdb_client_id"), settingCtx(ctx, "igdb_client_secret")
 	if id == "" || secret == "" {
 		return nil, ErrNeedsKey
 	}
@@ -274,7 +280,7 @@ func (TVDB) ExtraKeys() []string { return []string{"tvdb_pin"} }
 var tvdbToken cachedToken
 
 func tvdbHeaders(ctx context.Context) (map[string]string, error) {
-	key, pin := setting("tvdb_api_key"), setting("tvdb_pin")
+	key, pin := settingCtx(ctx, "tvdb_api_key"), settingCtx(ctx, "tvdb_pin")
 	if key == "" {
 		return nil, ErrNeedsKey
 	}
@@ -523,7 +529,7 @@ func (Hardcover) KeySetting() string      { return "hardcover_token" }
 func (Hardcover) KeyRequired() bool       { return true }
 
 func hardcoverGQL(ctx context.Context, q string, vars map[string]any, out any) error {
-	tok := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(setting("hardcover_token")), "Bearer "))
+	tok := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(settingCtx(ctx, "hardcover_token")), "Bearer "))
 	if tok == "" {
 		return ErrNeedsKey
 	}

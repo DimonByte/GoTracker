@@ -129,6 +129,8 @@ type libData struct {
 	Page      int
 	Pages     int
 	Per       string // entries per page: 25, 50, 100 or all
+	Tabs      []libTab
+	Grade     string // a friendly label for the mean score
 	BaseURL   string
 	Heading   string
 	ShowType  bool
@@ -219,6 +221,9 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	if d.Status == "unrated" {
 		f.Status, f.Unrated = "", true
 	}
+	if d.Status == "noscore" { // finished but not scored yet
+		f.Status, f.Unrated = core.Completed, true
+	}
 	if i := strings.Index(d.Status, ":"); i > 0 { // custom status "paused:might-continue"
 		f.Status, f.CustomStatus, d.Custom = core.Status(d.Status[:i]), d.Status[i+1:], d.Status[i+1:]
 	}
@@ -287,6 +292,12 @@ func (s *Server) libraryPage(w http.ResponseWriter, r *http.Request) {
 		var n int
 		_ = s.Store.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.type=? AND e.custom_status=?`, u.ID, t, c.Key).Scan(&n)
 		d.Counts[string(c.Base)+":"+c.Key] = n
+	}
+	var noScore int
+	_ = s.Store.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.type=? AND e.status='completed' AND e.score IS NULL`, u.ID, t).Scan(&noScore)
+	d.Tabs = buildTabs(u.Settings, t, d, noScore)
+	if !u.Settings.NoMeanGrade {
+		d.Grade = meanGrade(d.Mean)
 	}
 	p := s.page(r, t.Info().Name, string(t), d)
 	p.Type = t
@@ -391,9 +402,9 @@ func (s *Server) searchPage(w http.ResponseWriter, r *http.Request) {
 		adult = v == "1"
 	}
 	all := r.URL.Query().Get("all") == "1"
-	provs := s.Reg.ForType(t)
+	provs := s.Reg.ForType(r.Context(), t)
 	if all {
-		provs = s.Reg.AllEnabled()
+		provs = s.Reg.AllEnabled(r.Context())
 	}
 	data := map[string]any{"Query": q, "Adult": adult, "Provider": r.URL.Query().Get("provider"), "Providers": provs, "All": all}
 	if q != "" {
@@ -760,7 +771,7 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 		"Missing": e.Media.MissingFields(), "Watched": e.WatchedMinutes(),
 		"Inventory": s.Store.Inventory(u.ID, e.ID), "InvKit": map[string]any{"Suggest": s.Store.InventorySuggestions(u.ID), "Last": u.Settings.InvLast,
 			"Templates": u.Settings.InvTemplates, "Today": core.Today()}, "Prices": priceLinks(e.Media, ""), "Photos": s.Store.Attachments(u.ID, e.ID, 0), "Tab": r.URL.Query().Get("tab"),
-		"Seasons": e.Media.SeasonsProgress(e.Progress), "Providers": s.Reg.ForType(e.Media.Type), "EditMode": r.URL.Query().Get("edit") == "1"}
+		"Seasons": e.Media.SeasonsProgress(e.Progress), "Providers": s.Reg.ForType(r.Context(), e.Media.Type), "EditMode": r.URL.Query().Get("edit") == "1"}
 	if e.Media.Type.Info().Unit != "" && u.Settings.EpisodeRatings {
 		total := e.Media.TotalUnits
 		if total == 0 || total > 2000 {
@@ -788,6 +799,7 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 	}
 	sn, ep := e.Media.SeasonOf(e.Progress)
 	data["CurSeason"], data["CurEp"] = sn, ep
+	data["X"] = s.buildExtras(u, e)
 	data["Local"] = isLocalRequest(r)
 	if e.LocalPath != "" {
 		if !s.pathAllowed(u, e.LocalPath) {

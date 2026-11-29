@@ -18,6 +18,16 @@
       <label class="check"><input type="checkbox" name="missing" value="{{$k}}" checked> {{$v}}</label>{{end}}
     </div>
   </fieldset>
+  <label class="check span2"><input type="checkbox" name="age_recheck"> Re-check age ratings that came only from Kitsu (or are missing), and offer the stricter one from MyAnimeList-based sites. <span class="muted small">Kitsu rates many teen titles PG.</span></label>
+  <fieldset class="span2"><legend>Ask only these sites <span class="muted small">(fewer sites = faster scans; e.g. only MyAnimeList + Shikimori for age ratings)</span></legend>
+    <input type="hidden" name="only_all" value="1">{{$n := 0}}
+    <div class="row gap wrap scan-sources">
+      {{range $d.Providers}}{{if and .On (not .AdminOff)}}{{$n = add $n 1}}<label class="check"><input type="checkbox" name="only" value="{{.Key}}" checked> {{.Name}}</label>{{end}}{{end}}
+      {{range $d.Extra}}{{$n = add $n 1}}<label class="check"><input type="checkbox" name="only" value="{{.Key}}" checked> {{.Name}}</label>{{end}}
+    </div>
+    <input type="hidden" name="only_count" value="{{$n}}">
+    <div class="row gap"><button type="button" class="btn small ghost" data-check-all=".scan-sources" data-v="1">Tick all</button><button type="button" class="btn small ghost" data-check-all=".scan-sources" data-v="0">Untick all</button></div>
+  </fieldset>
   <label class="check span2"><input type="checkbox" name="fuzzy" checked> Also match by title + year when an entry has no linked source (you still approve each one)</label>
   <label class="check span2"><input type="checkbox" name="scope" value="all"> Scan every entry, not only incomplete ones (to refresh ratings/cast/etc.)</label>
   <div class="span2"><button class="btn primary">{{icon "scan"}} Start scan</button></div>

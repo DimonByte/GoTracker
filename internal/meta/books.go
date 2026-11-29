@@ -238,8 +238,8 @@ func gbImage(links map[string]string) string {
 	return ""
 }
 
-func gbKey() string {
-	if k := setting("google_books_api_key"); k != "" {
+func gbKey(ctx context.Context) string {
+	if k := settingCtx(ctx, "google_books_api_key"); k != "" {
 		return "&key=" + Q(k)
 	}
 	return ""
@@ -247,7 +247,7 @@ func gbKey() string {
 
 func (GoogleBooks) Search(ctx context.Context, q string, t core.MediaType, adult bool) ([]Result, error) {
 	var out struct{ Items []gbVolume }
-	u := "https://www.googleapis.com/books/v1/volumes?maxResults=20&printType=books&q=" + Q(q) + gbKey()
+	u := "https://www.googleapis.com/books/v1/volumes?maxResults=20&printType=books&q=" + Q(q) + gbKey(ctx)
 	if !adult {
 		u += "&maxAllowedMaturityRating=not-mature"
 	}
@@ -266,7 +266,7 @@ func (GoogleBooks) Search(ctx context.Context, q string, t core.MediaType, adult
 
 func (GoogleBooks) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, error) {
 	var v gbVolume
-	if err := GetJSON(ctx, "https://www.googleapis.com/books/v1/volumes/"+Q(id)+"?x=1"+gbKey(), &v, nil); err != nil {
+	if err := GetJSON(ctx, "https://www.googleapis.com/books/v1/volumes/"+Q(id)+"?x=1"+gbKey(ctx), &v, nil); err != nil {
 		return nil, err
 	}
 	vi := v.VolumeInfo
@@ -353,7 +353,7 @@ func (ComicVine) Search(ctx context.Context, q string, t core.MediaType, adult b
 		Error   string     `json:"error"`
 		Results []cvVolume `json:"results"`
 	}
-	u := "https://comicvine.gamespot.com/api/search/?format=json&resources=volume&limit=20&api_key=" + Q(setting("comicvine_api_key")) + "&query=" + Q(q)
+	u := "https://comicvine.gamespot.com/api/search/?format=json&resources=volume&limit=20&api_key=" + Q(settingCtx(ctx, "comicvine_api_key")) + "&query=" + Q(q)
 	if err := GetJSON(ctx, u, &out, nil); err != nil {
 		return nil, err
 	}
@@ -376,7 +376,7 @@ func (ComicVine) Get(ctx context.Context, id string, t core.MediaType) (*core.Me
 		Error   string   `json:"error"`
 		Results cvVolume `json:"results"`
 	}
-	u := fmt.Sprintf("https://comicvine.gamespot.com/api/volume/4050-%s/?format=json&api_key=%s", Q(id), Q(setting("comicvine_api_key")))
+	u := fmt.Sprintf("https://comicvine.gamespot.com/api/volume/4050-%s/?format=json&api_key=%s", Q(id), Q(settingCtx(ctx, "comicvine_api_key")))
 	if err := GetJSON(ctx, u, &out, nil); err != nil {
 		return nil, err
 	}

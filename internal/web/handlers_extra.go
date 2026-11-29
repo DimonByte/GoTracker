@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"html/template"
 	"net/http"
 	"strconv"
 	"strings"
@@ -156,6 +157,13 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	st.NoAnimHover = r.FormValue("no_anim_hover") == "on"
 	st.NoAnimProgress = r.FormValue("no_anim_progress") == "on"
 	st.NoAnimPage = r.FormValue("no_anim_page") == "on"
+	st.AnimTilt = r.FormValue("anim_tilt") == "on"
+	st.NoAnimHoverProg = r.FormValue("anim_hover_prog") != "on"
+	st.NoAnimShine = r.FormValue("anim_shine") != "on"
+	switch v := r.FormValue("sidebar_pos"); v {
+	case "left", "right", "top":
+		st.SidebarPos = v
+	}
 	st.HighContrast = r.FormValue("high_contrast") == "on"
 	st.HoverPreviewOff = r.FormValue("hover_preview") != "on"
 	switch v := r.FormValue("icon_set"); v {
@@ -183,9 +191,15 @@ func (s *Server) settingsApps(w http.ResponseWriter, r *http.Request) {
 }
 
 // Themes offered in Settings.
-var Themes = []struct{ Key, Name, Swatch string }{
+// Themes lists the colour themes; Swatch is fixed CSS written here (never user input).
+var Themes = []struct {
+	Key, Name string
+	Swatch    template.CSS
+}{
 	{"midnight", "Midnight (default)", "#0d1017"}, {"oled", "OLED black", "#000000"}, {"slate", "Slate", "#1b2230"},
 	{"frost", "Frost", "#232a37"}, {"forest", "Forest", "#0f1713"}, {"rose", "Rosé", "#1a1216"},
 	{"light", "Light", "#f4f5f8"}, {"sepia", "Sepia", "#f3ecdf"}, {"auto", "Follow system (light/dark)", "#888888"},
 	{"y2k", "2000's", "#3b6fc4"}, {"classic", "Classic", "#2e51a2"},
+	{"glass", "Glass", "linear-gradient(135deg,#6d4cff,#0aa3ff 55%,#ff4fa0)"}, {"aero", "Aero Glass", "linear-gradient(160deg,#1d6fb8,#8fd0ef)"},
+	{"mica", "Mica", "linear-gradient(135deg,#2a2440,#1c1c1f)"}, {"acrylic", "Acrylic", "linear-gradient(135deg,#d9d2ff,#e9edf3 55%,#9ad0ff)"},
 }

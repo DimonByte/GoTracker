@@ -14,7 +14,9 @@ foreach ($t in $targets) {
   $env:GOOS = $t[0]; $env:GOARCH = $t[1]
   $out = "dist/gotracker-$($t[0])-$($t[1])$($t[2])"
   Write-Host "building $out"
-  go build -trimpath -ldflags "-s -w -X main.version=$Version" -o $out .
+  # Windows: a GUI program, so double-clicking opens no console window
+  $extra = if ($t[0] -eq "windows") { "-H windowsgui" } else { "" }
+  go build -trimpath -ldflags "-s -w -X main.version=$Version $extra" -o $out .
 }
 Remove-Item Env:GOOS, Env:GOARCH
 Write-Host "done -> dist\"

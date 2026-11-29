@@ -5,7 +5,7 @@
 ## Install
 
 1. Download the file for your system from **[Releases](https://github.com/DimonByte/GoTracker/releases/latest)**. Windows users get `gotracker-…-windows-amd64.exe`.
-2. Run it. Your browser opens at `http://127.0.0.1:8085`. On Windows GoTracker sits in the **system tray** (bottom-right): its menu opens the app, shows or hides the log window, opens the data folder, or stops the server.
+2. Run it. Your browser opens at `http://127.0.0.1:8085`. On Windows GoTracker sits in the **system tray** (bottom-right) and opens no console window: the tray menu opens the app, shows or hides the log window, opens the data folder, or stops the server. Started from a terminal, it logs there instead.
 3. Create your account. You can choose to encrypt your private data at this point.
 4. Search for something, or go to **Import & Sync** and bring your lists over.
 
@@ -26,7 +26,7 @@ No C compiler is needed, because the SQLite engine is pure Go.
 | `-backup` / `-repair` | back up, or back up + repair the database, then exit |
 | `-reset-password <user>` | reset a forgotten password from the terminal |
 | `-reset-2fa <user>` | turn off two-factor login for someone who lost their phone and recovery codes |
-| `-no-tray` | Windows: no tray icon, keep the console window visible |
+| `-no-tray` | Windows: no tray icon; the log window is shown instead |
 | `-version` | print the version |
 
 ## Environment variables

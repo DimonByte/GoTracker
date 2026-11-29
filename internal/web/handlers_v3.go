@@ -419,7 +419,8 @@ func (s *Server) metadataManager(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	p := s.page(r, "Metadata manager", "scanner", map[string]any{"Rows": rows, "Kinds": kinds, "Kind": kind, "Filter": t, "Total": len(issues),
-		"Entries": len(entries), "Jobs": jobs, "ByType": byType, "Tab": r.URL.Query().Get("tab")})
+		"Entries": len(entries), "Jobs": jobs, "ByType": byType, "Tab": r.URL.Query().Get("tab"),
+		"Providers": s.userProviders(u), "Extra": meta.ExtraSources("")})
 	p.Type = t
 	s.render(w, "scanner", p)
 }
@@ -467,7 +468,7 @@ func (s *Server) profilePage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	st := s.Store.ComputeStats(u.ID, "")
 	favs, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Favorite: true, Limit: 12, Sort: "score", Desc: true, NoAdult: !u.Settings.ShowAdult})
-	s.render(w, "profile", s.page(r, u.DisplayName(), "profile", map[string]any{"P": u.Profile, "S": st, "Favs": favs,
+	s.render(w, "profile", s.page(r, u.DisplayName(), "profile", map[string]any{"P": u.Profile, "S": st, "Favs": favs, "X": s.moreStats(u, "", st.LongestStreak),
 		"Weeks": s.Store.HeatmapYear(u.ID, "", time.Now().Year(), u.Settings.WeekStart)}))
 }
 

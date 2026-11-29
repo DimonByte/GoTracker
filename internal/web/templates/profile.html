@@ -14,6 +14,14 @@
   <div class="tile"><b>{{if $s.MeanScore}}{{scoreF $p.RS $s.MeanScore}}{{else}}–{{end}}</b><span>Mean score</span></div>
   <div class="tile"><b>{{$s.LongestStreak}}</b><span>Longest streak</span></div>
 </div>
+{{if or $d.X.Badges $d.X.NextBadges}}
+<section class="panel">
+  <div class="panel-head"><h2>{{icon "star"}} Badges</h2><span class="muted small">Turn these off in Settings → Preferences</span></div>
+  {{with $d.X.Badges}}<div class="badges">{{range .}}<div class="badge-award" title="{{.Desc}} — earned"><span class="ba-icon">{{icon .Icon}}</span><b>{{.Name}}</b></div>{{end}}</div>{{else}}<p class="muted small">No badges yet — the first ones come quickly.</p>{{end}}
+  {{with $d.X.NextBadges}}<h3>Next up</h3>
+  <div class="badges next">{{range .}}<div class="badge-award locked" title="{{.Desc}}: {{.Have}} of {{.Need}}"><span class="ba-icon">{{icon .Icon}}</span><b>{{.Name}}</b><span class="ba-prog"><i style="width:{{.Pct}}%"></i></span><small class="muted">{{.Have}} / {{.Need}}</small></div>{{end}}</div>{{end}}
+</section>
+{{end}}
 <section class="panel"><div class="panel-head"><h2>{{icon "calendar"}} This year</h2><a class="more" href="/wrapped">Wrapped →</a></div>{{template "heatmap" $d.Weeks}}</section>
 {{with $d.Favs}}<section class="section"><div class="section-head"><h2>{{icon "heart"}} Favorites</h2></div>
 <div class="shelf">{{range .}}{{template "card" (dict "U" $p.User.Settings "E" . "RS" $p.RS "ShowType" true)}}{{end}}</div></section>{{end}}

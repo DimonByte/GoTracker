@@ -265,8 +265,8 @@ func (TMDB) Types() []core.MediaType { return []core.MediaType{core.Movie, core.
 func (TMDB) KeySetting() string      { return "tmdb_api_key" }
 func (TMDB) KeyRequired() bool       { return true }
 
-func tmdbURL(path string, params string) string {
-	key := setting("tmdb_api_key")
+func tmdbURL(ctx context.Context, path string, params string) string {
+	key := settingCtx(ctx, "tmdb_api_key")
 	sep := "?"
 	if strings.Contains(path, "?") {
 		sep = "&"
@@ -278,8 +278,8 @@ func tmdbURL(path string, params string) string {
 	return u
 }
 
-func tmdbHeaders() map[string]string {
-	key := setting("tmdb_api_key")
+func tmdbHeaders(ctx context.Context) map[string]string {
+	key := settingCtx(ctx, "tmdb_api_key")
 	if strings.HasPrefix(key, "eyJ") { // v4 read access token
 		return map[string]string{"Authorization": "Bearer " + key}
 	}
@@ -306,7 +306,7 @@ func (TMDB) Search(ctx context.Context, q string, t core.MediaType, adult bool) 
 			Adult         bool    `json:"adult"`
 		} `json:"results"`
 	}
-	if err := GetJSON(ctx, tmdbURL("/search/"+kind, "query="+Q(q)+"&include_adult="+strconv.FormatBool(adult)), &out, tmdbHeaders()); err != nil {
+	if err := GetJSON(ctx, tmdbURL(ctx, "/search/"+kind, "query="+Q(q)+"&include_adult="+strconv.FormatBool(adult)), &out, tmdbHeaders(ctx)); err != nil {
 		return nil, err
 	}
 	var res []Result
@@ -340,7 +340,7 @@ func (TMDB) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, 
 				ID int `json:"id"`
 			} `json:"tv_results"`
 		}
-		if err := GetJSON(ctx, tmdbURL("/find/"+url.PathEscape(id), "external_source=imdb_id"), &f, tmdbHeaders()); err != nil {
+		if err := GetJSON(ctx, tmdbURL(ctx, "/find/"+url.PathEscape(id), "external_source=imdb_id"), &f, tmdbHeaders(ctx)); err != nil {
 			return nil, err
 		}
 		switch {
@@ -429,8 +429,19 @@ func (TMDB) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, 
 				Rating string `json:"rating"`
 			} `json:"results"`
 		} `json:"content_ratings"`
+		Recommendations struct {
+			Results []struct {
+				ID           int    `json:"id"`
+				Title        string `json:"title"`
+				Name         string `json:"name"`
+				PosterPath   string `json:"poster_path"`
+				ReleaseDate  string `json:"release_date"`
+				FirstAirDate string `json:"first_air_date"`
+				Adult        bool   `json:"adult"`
+			} `json:"results"`
+		} `json:"recommendations"`
 	}
-	if err := GetJSON(ctx, tmdbURL("/"+kind+"/"+url.PathEscape(id), "append_to_response=credits,external_ids,release_dates,content_ratings"), &d, tmdbHeaders()); err != nil {
+	if err := GetJSON(ctx, tmdbURL(ctx, "/"+kind+"/"+url.PathEscape(id), "append_to_response=credits,external_ids,release_dates,content_ratings,recommendations"), &d, tmdbHeaders(ctx)); err != nil {
 		return nil, err
 	}
 	page := fmt.Sprintf("https://www.themoviedb.org/%s/%d", kind, d.ID)
@@ -453,6 +464,22 @@ func (TMDB) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, 
 	if d.Homepage != "" {
 		md.Extra["homepage"] = d.Homepage
 	}
+	var recs []map[string]any
+	for _, x := range d.Recommendations.Results {
+		if len(recs) >= 8 {
+			break
+		}
+		y := atoiSafe(firstNonEmpty(d4(x.ReleaseDate), d4(x.FirstAirDate)))
+		cover := ""
+		if x.PosterPath != "" {
+			cover = "https://image.tmdb.org/t/p/w342" + x.PosterPath
+		}
+		recs = append(recs, map[string]any{"t": firstNonEmpty(x.Title, x.Name), "c": cover, "p": "tmdb", "id": strconv.Itoa(x.ID), "y": y, "type": string(mt), "adult": x.Adult})
+	}
+	if len(recs) > 0 {
+		md.Extra["recs"] = string(mustJSON(recs))
+	}
+
 	if mt == core.Movie {
 		md.Runtime, md.TotalUnits = d.Runtime, 1
 	} else {
@@ -531,4 +558,12 @@ func (TMDB) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, 
 		md.SetAge("18+", "TMDB", page)
 	}
 	return md, nil
+}
+
+// d4 is the year part of a YYYY-MM-DD date.
+func d4(s string) string {
+	if len(s) >= 4 {
+		return s[:4]
+	}
+	return ""
 }

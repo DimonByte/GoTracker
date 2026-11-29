@@ -286,8 +286,23 @@ func ApplyFields(dst, src *Media, fields []string) (imagesChanged bool) {
 	if src.MetaUpdatedAt != "" {
 		dst.MetaUpdatedAt = src.MetaUpdatedAt
 	}
+	// community extras (score distribution, links, recommendations, theme
+	// songs) are refreshed whenever the source has them
+	for _, k := range CommunityExtras {
+		if v := src.Extra[k]; v != "" {
+			if dst.Extra == nil {
+				dst.Extra = map[string]string{}
+			}
+			dst.Extra[k] = v
+		}
+	}
 	return imagesChanged
 }
+
+// CommunityExtras are Media.Extra keys holding JSON or text from sources:
+// score_dist (AniList votes per score), links (streaming / official / social),
+// recs (recommendations), op / ed (opening and ending theme songs, one per line).
+var CommunityExtras = []string{"score_dist", "links", "recs", "op", "ed"}
 
 // RefreshFields are updated by a non-destructive "refresh": volatile data plus anything missing.
 func RefreshFields(dst, src *Media) []string {
