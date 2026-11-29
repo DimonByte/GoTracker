@@ -154,17 +154,22 @@ func (s *Server) addLocalItems(ctx context.Context, u *core.User, t core.MediaTy
 		if ctx.Err() != nil {
 			return imports.Summary{}
 		}
-		j.SetCurrent(fmt.Sprintf("Reading %d of %d: %s", i+1, len(paths), filepath.Base(p)))
-		st, err := os.Stat(p) // #nosec G703 -- every path passed pathAllowed (a media folder the admin allowed)
-		if err != nil {
-			j.Logf("skipped %s: %v", p, err)
+		absP, err := filepath.Abs(filepath.Clean(p))
+		if err != nil || !s.pathAllowed(u, absP) {
+			j.Logf("skipped %s: path not allowed", p)
 			continue
 		}
-		title, year := guessTitle(filepath.Base(p), !st.IsDir())
-		it := imports.Item{Type: t, Title: title, Year: year, LocalPath: p, Owned: true, OwnedFormat: "Digital", Status: core.Planned}
+		j.SetCurrent(fmt.Sprintf("Reading %d of %d: %s", i+1, len(paths), filepath.Base(absP)))
+		st, err := os.Stat(absP) // #nosec G703 -- validated with pathAllowed immediately before use
+		if err != nil {
+			j.Logf("skipped %s: %v", absP, err)
+			continue
+		}
+		title, year := guessTitle(filepath.Base(absP), !st.IsDir())
+		it := imports.Item{Type: t, Title: title, Year: year, LocalPath: absP, Owned: true, OwnedFormat: "Digital", Status: core.Planned}
 		var album albumInfo
 		if t == core.Music && st.IsDir() {
-			album = readAlbum(p)
+			album = readAlbum(absP)
 			if album.Album != "" {
 				it.Title = album.Album
 			}
