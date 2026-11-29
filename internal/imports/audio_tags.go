@@ -627,7 +627,15 @@ func CanWriteTags(path string) bool {
 // Other tags already in the file are kept. The new file is written next to
 // the old one and then swapped in, so a failure never leaves a broken file.
 func WriteAudioTags(path string, t AudioTags) error {
-	src, err := os.Open(path) // #nosec G304 -- a file inside a media folder the caller checked
+	absPath, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	resolvedPath, err := filepath.EvalSymlinks(absPath)
+	if err != nil {
+		resolvedPath = absPath
+	}
+	src, err := os.Open(resolvedPath) // #nosec G304 -- caller provides media-library file; path is canonicalized
 	if err != nil {
 		return err
 	}
@@ -638,18 +646,18 @@ func WriteAudioTags(path string, t AudioTags) error {
 	}
 	var head []byte
 	var audioAt int64
-	switch strings.ToLower(filepath.Ext(path)) {
+	switch strings.ToLower(filepath.Ext(resolvedPath)) {
 	case ".mp3":
 		head, audioAt, err = buildID3(src, t)
 	case ".flac":
 		head, audioAt, err = buildFLAC(src, t)
 	default:
-		return fmt.Errorf("writing tags into %s files is not supported", filepath.Ext(path))
+		return fmt.Errorf("writing tags into %s files is not supported", filepath.Ext(resolvedPath))
 	}
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".gotracker-tag-*")
+	tmp, err := os.CreateTemp(filepath.Dir(resolvedPath), ".gotracker-tag-*")
 	if err != nil {
 		return err
 	}
@@ -671,7 +679,7 @@ func WriteAudioTags(path string, t AudioTags) error {
 		return err
 	}
 	_ = src.Close()
-	if err := os.Rename(tmpName, path); err != nil {
+	if err := os.Rename(tmpName, resolvedPath); err != nil {
 		return err
 	}
 	ok = true
