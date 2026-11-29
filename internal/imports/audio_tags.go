@@ -34,10 +34,16 @@ func ReadAudioTags(path string) (*AudioTags, error) {
 	if path == "" {
 		return nil, errors.New("empty path")
 	}
-	if !filepath.IsAbs(path) {
+	cleanPath := filepath.Clean(path)
+	if !filepath.IsAbs(cleanPath) {
 		return nil, fmt.Errorf("path must be absolute")
 	}
-	ext := strings.ToLower(filepath.Ext(path))
+	if cleanPath == ".." || strings.HasPrefix(cleanPath, ".."+string(os.PathSeparator)) ||
+		strings.Contains(cleanPath, string(os.PathSeparator)+".."+string(os.PathSeparator)) ||
+		strings.HasSuffix(cleanPath, string(os.PathSeparator)+"..") {
+		return nil, fmt.Errorf("invalid path")
+	}
+	ext := strings.ToLower(filepath.Ext(cleanPath))
 	switch ext {
 	case ".mp3", ".flac", ".m4a", ".m4b", ".mp4", ".aac":
 		// supported
@@ -45,7 +51,7 @@ func ReadAudioTags(path string) (*AudioTags, error) {
 		return nil, fmt.Errorf("no tag support for %s files", ext)
 	}
 
-	f, err := os.Open(path) // #nosec G304 -- path is validated and expected to come from configured media roots
+	f, err := os.Open(cleanPath) // #nosec G304 -- path is validated and expected to come from configured media roots
 	if err != nil {
 		return nil, err
 	}
