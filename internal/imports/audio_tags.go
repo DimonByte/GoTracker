@@ -31,12 +31,26 @@ const maxTagRead = 64 << 20 // never read more than this from one file
 
 // ReadAudioTags reads the tags of an MP3, FLAC or M4A/M4B file.
 func ReadAudioTags(path string) (*AudioTags, error) {
-	f, err := os.Open(path) // #nosec G304 -- a file inside a media folder the caller checked
+	if path == "" {
+		return nil, errors.New("empty path")
+	}
+	if !filepath.IsAbs(path) {
+		return nil, fmt.Errorf("path must be absolute")
+	}
+	ext := strings.ToLower(filepath.Ext(path))
+	switch ext {
+	case ".mp3", ".flac", ".m4a", ".m4b", ".mp4", ".aac":
+		// supported
+	default:
+		return nil, fmt.Errorf("no tag support for %s files", ext)
+	}
+
+	f, err := os.Open(path) // #nosec G304 -- path is validated and expected to come from configured media roots
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	switch strings.ToLower(filepath.Ext(path)) {
+	switch ext {
 	case ".mp3":
 		return readID3(f)
 	case ".flac":
@@ -44,7 +58,7 @@ func ReadAudioTags(path string) (*AudioTags, error) {
 	case ".m4a", ".m4b", ".mp4", ".aac":
 		return readMP4(f)
 	}
-	return nil, fmt.Errorf("no tag support for %s files", filepath.Ext(path))
+	return nil, fmt.Errorf("no tag support for %s files", ext)
 }
 
 // ---------- ID3 ----------
