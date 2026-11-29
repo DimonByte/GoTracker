@@ -73,7 +73,7 @@ func guardedDial(ctx context.Context, network, addr string) (net.Conn, error) {
 	d := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
 	var lastErr error = fmt.Errorf("no usable address for %s", host)
 	for _, ip := range ips {
-		if !allowPrivate && !publicIP(ip.IP) {
+		if !allowPrivate && !localOK(ctx) && !publicIP(ip.IP) {
 			lastErr = fmt.Errorf("refusing to connect to %s (%s): private or local address", host, ip.IP)
 			continue
 		}
@@ -116,4 +116,18 @@ func CheckURL(raw string) error {
 		return errors.New("refusing to fetch from a private or local address")
 	}
 	return nil
+}
+
+type localKey struct{}
+
+// AllowLocal marks ctx as allowed to reach the local network: used for the
+// media servers (Plex, Jellyfin, Kodi, Audiobookshelf) a user connects on
+// purpose. Only the web layer sets it, after checking the user may do this.
+func AllowLocal(ctx context.Context) context.Context {
+	return context.WithValue(ctx, localKey{}, true)
+}
+
+func localOK(ctx context.Context) bool {
+	v, _ := ctx.Value(localKey{}).(bool)
+	return v
 }

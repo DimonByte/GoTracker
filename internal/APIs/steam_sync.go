@@ -47,7 +47,7 @@ func steamResolve(ctx context.Context, input, key string) (string, error) {
 // Steam's website, which the Steam Subscriber Agreement does not allow.
 func SteamPull(ctx context.Context, profile, key string, job *core.Job) ([]imports.Item, error) {
 	if key == "" {
-		return nil, errors.New("add a Steam Web API key (free at steamcommunity.com/dev/apikey) in Admin → Providers or on the Steam account card")
+		return nil, errors.New("add a Steam Web API key (free at steamcommunity.com/dev/apikey) in Data Providers → Global metadata or on the Steam account card")
 	}
 	sid, err := steamResolve(ctx, profile, key)
 	if err != nil {

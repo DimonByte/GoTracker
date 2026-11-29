@@ -2,7 +2,10 @@
 <div class="page-head">
   <div><h1>{{icon "folder"}} Local files</h1>
   <p class="muted">Everything you've linked to files or folders on this computer: videos, books, comics and installed games. Open any entry's <b>Files</b> tab to link more.</p></div>
-  {{if $d.Roots}}<form method="post" action="/local/scan" data-busy="Scanning your media folders…">{{template "csrf" $p}}<button class="btn primary" title="Look through the media folders and match folders to entries">{{icon "scan"}} Scan media folders</button></form>{{end}}
+  {{if $d.Roots}}<form method="post" action="/local/scan" class="row gap" data-busy="Scanning your media folders…">{{template "csrf" $p}}
+    <label class="sr-only" for="scanType">Scan for</label><select name="type" id="scanType" title="Only look for this kind of media">
+      <option value="">Everything</option>{{range types}}<option value="{{.Key}}" {{if eq ($p.Req.URL.Query.Get "type") (printf "%s" .Key)}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+    <button class="btn primary" title="Look through the media folders for this kind of media">{{icon "scan"}} Scan media folders</button></form>{{end}}
 </div>
 <nav class="tabs">
   <a href="/local" class="{{if not ($p.Req.URL.Query.Get "type")}}active{{end}}">{{icon "layers"}} All</a>
@@ -20,7 +23,7 @@
     <td>{{if .OK}}<span class="fk fk-{{.Kind}}">{{.Kind}}</span> {{.Files}}{{else}}<span class="warn small">{{icon "x"}} not reachable</span>{{end}}</td>
     <td><code class="path small" data-copy>{{$e.LocalPath}}</code></td>
     <td class="nowrap">{{if .OK}}{{if gt .Files 0}}<a class="btn small primary" href="/play/{{$e.ID}}">{{icon "play"}} Open</a>{{end}}{{end}}
-      {{with .Launch}}<a class="btn small" href="{{safeURL .}}">{{icon "rocket"}} Launch</a>{{end}}</td>
+      {{with .Launch}}<a class="btn small" href="{{launchURL .}}">{{icon "rocket"}} Launch</a>{{end}}</td>
   </tr>{{end}}</tbody>
 </table></div>
 {{end}}

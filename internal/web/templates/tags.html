@@ -1,0 +1,29 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}{{$u := $p.User.Settings}}
+<div class="page-head">
+  <div><h1>{{icon "tag"}} Tags &amp; genres</h1>
+  <p class="muted">Every genre and tag in your library ({{$d.Total}}), with how many entries have it. Pick one to see them.</p></div>
+</div>
+<form class="row gap wrap tag-search" method="get" action="/tags">
+  <input type="search" name="q" value="{{$d.Query}}" placeholder="Search tags and genres…" aria-label="Search tags and genres" autofocus>
+  <select name="kind" aria-label="Kind"><option value="">Genres, tags &amp; mine</option><option value="genre" {{if eq $d.Kind "genre"}}selected{{end}}>Genres</option><option value="tag" {{if eq $d.Kind "tag"}}selected{{end}}>Tags (from metadata)</option><option value="mine" {{if eq $d.Kind "mine"}}selected{{end}}>My own tags</option></select>
+  <select name="type" aria-label="Library"><option value="">All libraries</option>{{range types}}<option value="{{.Key}}" {{if eq (printf "%s" .Key) (printf "%s" $d.Filter)}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+  <button class="btn primary">{{icon "search"}} Search</button>
+</form>
+
+{{with $d.Name}}
+<section class="panel">
+  <div class="panel-head"><h2>{{icon "tag"}} {{.}} <span class="muted">· {{$d.Count}} {{if eq $d.Count 1}}entry{{else}}entries{{end}}</span></h2>
+    <a class="btn small ghost" href="/library/all?genre={{.}}">{{icon "list"}} Open in library</a></div>
+  {{with $d.ByType}}<p class="small muted">{{range $t, $n := .}}<span class="chip inline">{{(typeInfo $t).Name}} · {{$n}}</span> {{end}}</p>{{end}}
+  <div class="recs tag-results">{{range $d.Entries}}<a class="rec" href="/entry/{{.ID}}" title="{{.Media.Title}}">
+    <span class="rec-cover">{{if .Cover}}<img loading="lazy" src="{{img .Cover}}" alt="">{{else}}{{icon "box"}}{{end}}</span>
+    <b>{{titleOf $u .Media}}</b><small class="muted">{{(typeInfo .Media.Type).Singular}}{{with .Media.Year}} · {{.}}{{end}}</small></a>{{end}}</div>
+</section>
+{{end}}
+
+<section class="panel">
+  <div class="panel-head"><h2>{{if $d.Query}}Matching “{{$d.Query}}”{{else}}All{{end}} <span class="muted small">({{len $d.Tags}})</span></h2></div>
+  {{if $d.Tags}}<div class="tag-cloud">{{range $d.Tags}}<a class="tag-pill k-{{.Kind}}{{if eq .Name $d.Name}} on{{end}}" href="/tags?name={{.Name}}&kind={{.Kind}}{{with $d.Query}}&q={{.}}{{end}}{{with $d.Filter}}&type={{.}}{{end}}" title="{{if eq .Kind "mine"}}Your tag{{else if eq .Kind "genre"}}Genre{{else}}Tag{{end}}: {{.Count}} {{if eq .Count 1}}entry{{else}}entries{{end}}">{{.Name}} <em>{{.Count}}</em></a>{{end}}</div>
+  {{else}}<p class="muted">Nothing matches.</p>{{end}}
+</section>
+{{end}}

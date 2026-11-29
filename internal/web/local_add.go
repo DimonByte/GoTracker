@@ -1,0 +1,408 @@
+package web
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"gotracker/internal/core"
+	"gotracker/internal/imports"
+	"gotracker/internal/meta"
+)
+
+// albumInfo reads a music folder's tags: the album, artist, year, genre and
+// cover most of its tracks agree on, plus the tracks themselves.
+type albumInfo struct {
+	Album, Artist, Genre string
+	Year, Tracks         int
+	Cover                []byte
+	CoverMIME            string
+	CoverFile            string // folder.jpg / cover.jpg next to the tracks
+	Files                []string
+}
+
+func readAlbum(dir string) albumInfo {
+	var a albumInfo
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return a
+	}
+	albums, artists, genres := map[string]int{}, map[string]int{}, map[string]int{}
+	years := map[int]int{}
+	read := 0
+	for _, de := range entries {
+		if de.IsDir() {
+			continue
+		}
+		p := filepath.Join(dir, de.Name())
+		name := strings.ToLower(de.Name())
+		switch {
+		case mediaKinds[filepath.Ext(name)] == "audio":
+			a.Files = append(a.Files, p)
+			a.Tracks++
+			if read >= 40 { // enough to agree on the album
+				continue
+			}
+			read++
+			t, err := imports.ReadAudioTags(p)
+			if err != nil || t == nil {
+				continue
+			}
+			if t.Album != "" {
+				albums[t.Album]++
+			}
+			if ar := firstNonEmptyStr(t.AlbumArtist, t.Artist); ar != "" {
+				artists[ar]++
+			}
+			if t.Genre != "" {
+				genres[t.Genre]++
+			}
+			if t.Year > 0 {
+				years[t.Year]++
+			}
+			if a.Cover == nil && len(t.Cover) > 0 {
+				a.Cover, a.CoverMIME = t.Cover, t.CoverMIME
+			}
+		case a.CoverFile == "" && (name == "cover.jpg" || name == "folder.jpg" || name == "front.jpg" || name == "cover.png" || name == "folder.png" || name == "albumart.jpg"):
+			a.CoverFile = p
+		}
+	}
+	top := func(m map[string]int) string {
+		best, n := "", 0
+		for k, v := range m {
+			if v > n || v == n && k < best {
+				best, n = k, v
+			}
+		}
+		return best
+	}
+	a.Album, a.Artist, a.Genre = top(albums), top(artists), top(genres)
+	n := 0
+	for y, c := range years {
+		if c > n {
+			a.Year, n = y, c
+		}
+	}
+	sort.Strings(a.Files)
+	return a
+}
+
+// localAdd adds the folders and files the user ticked on the scan page to one
+// library (POST /local/add), optionally looking each up online and, for
+// music, writing what was found into the files' tags.
+func (s *Server) localAdd(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	_ = r.ParseForm()
+	t := core.MediaType(r.FormValue("type"))
+	if !t.Valid() {
+		redirectMsg(w, r, "/local", "", "Choose which library to add them to")
+		return
+	}
+	var paths []string
+	for _, p := range r.Form["add"] {
+		if s.pathAllowed(u, p) {
+			paths = append(paths, p)
+		}
+	}
+	if len(paths) == 0 {
+		redirectMsg(w, r, "/local", "", "Tick at least one item to add")
+		return
+	}
+	fetch, writeTags := r.FormValue("fetch") == "on", r.FormValue("write_tags") == "on" && t == core.Music
+	job := s.Jobs.Start(u.ID, "Add from media folders: "+t.Info().Name, func(ctx context.Context, j *core.Job) error {
+		meta.ResetDown()
+		sum := s.addLocalItems(ctx, u, t, paths, fetch, writeTags, j)
+		s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "import", Source: "local", Detail: "Media folders (" + t.Info().Name + "): " + sum.String()})
+		return nil
+	})
+	redirect(w, r, "/jobs/"+job.ID)
+}
+
+// addLocalItems adds folders / files from the media folders to one library.
+func (s *Server) addLocalItems(ctx context.Context, u *core.User, t core.MediaType, paths []string, fetch, writeTags bool, j *core.Job) imports.Summary {
+	opt := imports.Options{UserID: u.ID, Mode: "merge", FetchMeta: fetch, ImagesDir: s.Store.ImagesDir()}
+	var items []imports.Item
+	var tmpCovers []string
+	defer func() {
+		for _, f := range tmpCovers {
+			_ = os.Remove(f)
+		}
+	}()
+	for i, p := range paths {
+		if ctx.Err() != nil {
+			return imports.Summary{}
+		}
+		j.SetCurrent(fmt.Sprintf("Reading %d of %d: %s", i+1, len(paths), filepath.Base(p)))
+		st, err := os.Stat(p) // #nosec G703 -- every path passed pathAllowed (a media folder the admin allowed)
+		if err != nil {
+			j.Logf("skipped %s: %v", p, err)
+			continue
+		}
+		title, year := guessTitle(filepath.Base(p), !st.IsDir())
+		it := imports.Item{Type: t, Title: title, Year: year, LocalPath: p, Owned: true, OwnedFormat: "Digital", Status: core.Planned}
+		var album albumInfo
+		if t == core.Music && st.IsDir() {
+			album = readAlbum(p)
+			if album.Album != "" {
+				it.Title = album.Album
+			}
+			if album.Year > 0 {
+				it.Year = album.Year
+			}
+			if album.Artist != "" {
+				it.Creators = []string{album.Artist}
+			}
+			if album.Genre != "" {
+				it.Genres = []string{album.Genre}
+			}
+			it.Total = album.Tracks
+			it.CoverFile = album.CoverFile
+			if it.CoverFile == "" && len(album.Cover) > 0 {
+				if f, err := os.CreateTemp("", "gotracker-cover-*"+coverExt(album.CoverMIME)); err == nil {
+					_, _ = f.Write(album.Cover)
+					_ = f.Close()
+					it.CoverFile = f.Name()
+					tmpCovers = append(tmpCovers, f.Name())
+				}
+			}
+			j.Logf("%s — %s (%d tracks%s)", firstNonEmptyStr(album.Artist, "unknown artist"), it.Title, album.Tracks, map[bool]string{true: ", cover in the files", false: ""}[len(album.Cover) > 0])
+		}
+		if fetch {
+			if m := s.lookupLocal(ctx, it); m != nil {
+				for _, id := range m.IDs {
+					it.AddID(id.Provider, id.ID, id.URL)
+				}
+				j.Logf("  matched online: %s", m.Title)
+				if writeTags && len(album.Files) > 0 {
+					s.fillTags(ctx, album, m, j)
+				}
+			} else {
+				j.Logf("  no online match for %q", it.Title)
+			}
+		}
+		items = append(items, it)
+	}
+	return imports.Apply(ctx, s.Store, s.Reg, items, opt, j)
+}
+
+func coverExt(mime string) string {
+	if strings.Contains(mime, "png") {
+		return ".png"
+	}
+	return ".jpg"
+}
+
+// lookupLocal finds the best online match for a scanned item (same artist
+// for music), and fetches its full record.
+func (s *Server) lookupLocal(ctx context.Context, it imports.Item) *core.Media {
+	results := s.Reg.BestMatch(ctx, it.Title, it.Year, it.Type, false)
+	artist := ""
+	if len(it.Creators) > 0 {
+		artist = core.NormTitle(it.Creators[0])
+	}
+	for i, res := range results {
+		if i >= 8 {
+			break
+		}
+		if artist != "" && res.Creator != "" && !strings.Contains(core.NormTitle(res.Creator), artist) && !strings.Contains(artist, core.NormTitle(res.Creator)) {
+			continue
+		}
+		m, err := s.Reg.Fetch(ctx, res.Provider, res.ID, it.Type)
+		if err == nil && m != nil {
+			return m
+		}
+	}
+	return nil
+}
+
+// fillTags writes the album, artist, year, genre and cover found online into
+// tracks that don't have them yet (MP3 and FLAC). Existing tags are kept.
+func (s *Server) fillTags(ctx context.Context, a albumInfo, m *core.Media, j *core.Job) {
+	var cover []byte
+	mime := ""
+	if a.Cover == nil && m.CoverURL != "" {
+		if b, err := meta.Do(ctx, "GET", m.CoverURL, nil, map[string]string{"Accept": "image/*"}); err == nil && len(b) < 8<<20 {
+			cover, mime = b, "image/jpeg"
+			if len(b) > 4 && b[0] == 0x89 && b[1] == 'P' {
+				mime = "image/png"
+			}
+		}
+	}
+	artist := ""
+	for _, c := range m.Creators {
+		artist = c.Name
+		break
+	}
+	genre := ""
+	if len(m.Genres) > 0 {
+		genre = m.Genres[0]
+	}
+	n := 0
+	for _, f := range a.Files {
+		if !imports.CanWriteTags(f) {
+			continue
+		}
+		cur, err := imports.ReadAudioTags(f)
+		if err != nil {
+			continue
+		}
+		var want imports.AudioTags
+		changed := false
+		if cur.Album == "" && m.Title != "" {
+			want.Album, changed = m.Title, true
+		}
+		if cur.Artist == "" && cur.AlbumArtist == "" && artist != "" {
+			want.Artist, want.AlbumArtist, changed = artist, artist, true
+		}
+		if cur.Year == 0 && m.Year > 0 {
+			want.Year, changed = m.Year, true
+		}
+		if cur.Genre == "" && genre != "" {
+			want.Genre, changed = genre, true
+		}
+		if cur.Cover == nil && cover != nil {
+			want.Cover, want.CoverMIME, changed = cover, mime, true
+		}
+		if !changed {
+			continue
+		}
+		if err := imports.WriteAudioTags(f, want); err != nil {
+			j.Logf("  could not write tags to %s: %v", filepath.Base(f), err)
+			continue
+		}
+		n++
+	}
+	if n > 0 {
+		j.Logf("  wrote missing tags into %d file(s)", n)
+	}
+}
+
+// entryDuplicate makes a second, independent copy of an entry (POST
+// /entry/{id}/duplicate): the same details and your tracking data, on its own
+// media record, e.g. to track another edition or a separate rewatch. The copy
+// is not linked to the online sources (one title can only be linked once).
+func (s *Server) entryDuplicate(w http.ResponseWriter, r *http.Request) {
+	u, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	m, err := s.Store.GetMedia(e.MediaID)
+	if err != nil {
+		redirectMsg(w, r, fmt.Sprintf("/entry/%d", e.ID), "", err.Error())
+		return
+	}
+	cp := *m
+	cp.ID, cp.IDs, cp.Manual = 0, nil, true
+	cp.Title = strings.TrimSpace(r.FormValue("title"))
+	if cp.Title == "" {
+		cp.Title = m.Title + " (copy)"
+	}
+	cp.Extra = map[string]string{}
+	for k, v := range m.Extra {
+		cp.Extra[k] = v
+	}
+	if err := s.Store.SaveMedia(&cp); err != nil {
+		redirectMsg(w, r, fmt.Sprintf("/entry/%d", e.ID), "", err.Error())
+		return
+	}
+	ne := *e
+	ne.ID, ne.MediaID, ne.Media = 0, cp.ID, &cp
+	if r.FormValue("tracking") != "on" { // a fresh entry, not your progress
+		ne.Status, ne.Progress, ne.Score, ne.StartDate, ne.EndDate, ne.Repeats, ne.Review = core.Planned, 0, nil, "", "", 0, ""
+	}
+	if err := s.Store.SaveEntry(&ne); err != nil {
+		redirectMsg(w, r, fmt.Sprintf("/entry/%d", e.ID), "", err.Error())
+		return
+	}
+	s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "add", Source: "web", EntryID: ne.ID, MediaID: cp.ID, Title: cp.Title, MediaType: cp.Type, Detail: "duplicate of " + m.Title})
+	redirectMsg(w, r, fmt.Sprintf("/entry/%d", ne.ID), "Duplicated — this is the copy", "")
+}
+
+// entryListsJSON lists the user's lists and whether this entry is in each
+// (GET /entry/{id}/lists.json, for the card's "add to list" menu). With
+// POST ?list=ID&in=1|0 it adds or removes the entry.
+func (s *Server) entryListsJSON(w http.ResponseWriter, r *http.Request) {
+	u, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	if r.Method == http.MethodPost {
+		id, _ := strconv.ParseInt(r.FormValue("list"), 10, 64)
+		if name := strings.TrimSpace(r.FormValue("new_list")); name != "" {
+			l := &core.List{UserID: u.ID, Name: name}
+			if err := s.Store.SaveList(l); err != nil {
+				writeJSON(w, 400, map[string]string{"error": err.Error()})
+				return
+			}
+			id = l.ID
+		}
+		if err := s.Store.SetListMembership(u.ID, id, e.ID, r.FormValue("in") != "0"); err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+	}
+	in := s.Store.EntryListIDs(e.ID)
+	type row struct {
+		ID   int64  `json:"id"`
+		Name string `json:"name"`
+		In   bool   `json:"in"`
+	}
+	out := []row{}
+	for _, l := range s.Store.Lists(u.ID) {
+		out = append(out, row{l.ID, l.Name, in[l.ID]})
+	}
+	writeJSON(w, 200, map[string]any{"lists": out, "favorite": e.Favorite})
+}
+
+// autoAddMedia looks through the media folders for one library: folders that
+// match an entry without files are linked, new ones are added (and looked up
+// online). Used by the automatic scans.
+func (s *Server) autoAddMedia(ctx context.Context, u *core.User, t core.MediaType, j *core.Job) {
+	var cands []scanCandidate
+	for _, c := range s.scanMediaFolders(u, 2*time.Minute) {
+		if kindFits(c.Kind, t) {
+			cands = append(cands, c)
+		}
+	}
+	entries, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: t, Limit: 100000, Sort: "title"})
+	known := map[string]bool{}
+	for _, e := range entries {
+		if e.LocalPath != "" {
+			known[e.LocalPath] = true
+		}
+	}
+	var fresh []scanCandidate
+	for _, c := range cands {
+		if !known[c.Path] {
+			fresh = append(fresh, c)
+		}
+	}
+	matches, unmatched := matchCandidates(fresh, entries)
+	linked := 0
+	for _, m := range matches {
+		if m.Confidence != "exact" || !s.pathAllowed(u, m.C.Path) {
+			continue
+		}
+		m.E.LocalPath = m.C.Path
+		if s.Store.UpdateEntry(m.E) == nil {
+			linked++
+		}
+	}
+	var paths []string
+	for _, c := range unmatched {
+		if s.pathAllowed(u, c.Path) {
+			paths = append(paths, c.Path)
+		}
+	}
+	j.Logf("%s: %d in the media folders, %d linked to entries, %d new", t.Info().Name, len(cands), linked, len(paths))
+	if len(paths) > 0 {
+		sum := s.addLocalItems(ctx, u, t, paths, true, false, j)
+		s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "import", Source: "local", Detail: "Automatic scan (" + t.Info().Name + "): " + sum.String()})
+	}
+}

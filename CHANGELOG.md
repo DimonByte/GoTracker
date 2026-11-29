@@ -1,85 +1,100 @@
-# Changelog
+## 1.4.0
 
-## 1.3.0
-
-Compared with 1.2.0. No database update is needed: 1.3.0 uses the same database as 1.2.0.
+Compared with 1.3.0. No database update is needed.
 
 ### ⚠️ Changed
-- **Windows: no console window any more.** The Windows build is now a GUI program, so double-clicking it opens nothing but the system tray icon (before, the console could only be minimised under Windows Terminal). Tray → **Show console** opens a log window with the recent log; **Hide console** closes it. Started from a terminal, GoTracker still logs there. `-no-tray` shows the log window instead of the tray icon.
-- **Age ratings are stricter.** A missing age rating, or one that only came from Kitsu (which rates many teen titles PG), is now also checked against MyAnimeList-based sources, and the stricter rating wins. For example, Grave of the Fireflies becomes PG-13 instead of PG 7+. Existing entries change after a refresh, or with the scanner's new *Re-check age ratings* option.
-- The default number of entries per library page is now 50 (it was 120); the classic list view pages too.
+- **Data Providers** is a new page that brings together what used to be spread over three places: *Import / Export & Sync*, *Admin → Providers* and *Settings → Metadata providers*. Old links still work and lead to the right tab.
+- **Metadata Manager** is now called **Metadata Scanner**.
+- The **automatic sync** setting moved from Settings → Preferences to Data Providers → My sync & accounts.
+- **Media servers on your network** (Plex, Jellyfin, Emby, Kodi, Audiobookshelf) can only be connected by admins, unless an admin allows everyone under Data Providers → Global metadata. Those addresses reach inside your network, so this is off by default.
 
-### Fixes
-- **Library paging:** *Next* / *Prev* always reopened page 1 (the page number in the link was being escaped).
-- **Slow covers at the top of a library:** the first 40 covers faded in one after another, so the top rows appeared last. The covers on screen now load first and the fade-in is much shorter.
-- **"Back" showed stale pages:** after saving (for example a new age rating) and going back, the browser showed its old copy until you refreshed.
-- **New: err.log.** Errors, the stack trace of a page that crashed, and Go's crash report (if GoTracker itself dies) are written to `err.log` in the data folder. Admins can read it from Admin → Database → *Error log*.
+### Data Providers
+- **Overview** of every source: which libraries it fills, what it can do (metadata, sign-in, API key, no key needed, import, two-way sync, unofficial) and whether it's on, needs a key or is linked.
+- Tabs for **My metadata** (your own sources and keys), **Global metadata** (admins: the server's keys and API clients), **My sync & accounts**, **Import data**, **Export data** and **Activity** (recent imports and syncs, with their results).
+- **Sign in with Plex**: approve GoTracker on plex.tv and your token and server are filled in for you. **Sign in with AniList** works as before.
+- **New metadata sources:** **MangaBaka** (manga, manhwa and manhua, no key needed) and **Trakt** (movies and TV, with the Trakt client ID: details, ratings, age ratings, trailers, and IMDb/TMDB/TVDB ids).
+- **New imports:**
+  - **Plex**, **Jellyfin**, **Emby** and **Kodi**: what you've watched, with play counts, last-watched dates and your ratings (and favourites from Jellyfin and Emby).
+  - **Audiobookshelf**: your audiobooks with listening progress.
+  - **Last.fm** and **ListenBrainz**: the albums you listened to, with a listening history per day.
+- **Test buttons** for every metadata provider: check that a site answers with your keys.
+- The **Sources** list on an entry names every source, including the age rating, streaming links, recommendations, score distribution, theme songs and each site's rating.
+- **Scanner verbose log:** lists what each site returned and what would change.
+- **Offline-ready entries:** when a title is added or refreshed, its episode list and every picture an entry shows (cast, voice actors, staff, episode thumbnails, recommendation covers) are saved, so it looks the same without internet.
+- **Metadata language and region** (Settings → Preferences): TMDB titles and descriptions in your language where they exist, age ratings for your country, and Apple Music, Audible, Amazon and JustWatch for your region.
+- **Automatic scans** (Data Providers → My sync & accounts): add newly installed Steam, Epic and **GOG** games and new folders from the media folders (books, music, films…) by themselves, when GoTracker starts and/or every few hours. Linked accounts can also sync at startup.
+- **Playnite** can be remembered as a linked account: it re-reads your Playnite export file on every sync.
+- **GOG Galaxy** games are found by the installed-games scan too.
 
-### Metadata
-- **New source: AniDB** (with your own registered AniDB client): ratings, the 18+ flag and details by id.
-- **ARM id mapping**, used by many trackers: links an anime's MyAnimeList id to its AniDB, TMDB and IMDb pages, so those sites can add their ratings and age ratings.
-- **Per-user providers** (Settings → Metadata providers): every user can switch sites off for themselves and use their own API keys instead of the admin's.
-- **Metadata scanner:**
-  - choose which sites to ask (fewer sites, faster scans)
-  - re-check weak age ratings
-  - each log line says where a match came from, e.g. *Exact match (From: AniList)*
-  - the tab title shows progress, e.g. *Reviewing metadata (92%)*
+### Import / Export
+- **Export to other trackers:**
+  - MyAnimeList XML (anime and manga), which also imports into AniList, Kitsu and Simkl
+  - Letterboxd CSV (watched films and watchlist)
+  - Goodreads CSV (also StoryGraph)
+- **Installed games:** scan your Steam libraries and the Epic Games Launcher and add the games as owned, linked to their install folders. You can set where GoTracker looks.
+- **Scan media folders by type:** choose Movies, TV, Music, Books… before scanning, tick what was found and add it to that library in one go, optionally looking each one up online.
+- **Music from your files:** albums are named from the tags inside the files (album, artist, year, genre) and get the cover embedded in them or the folder's cover.jpg. Missing details can be looked up online and, if you tick the box, written back into the files' tags (MP3 and FLAC; existing tags are kept). The Music library has a **Scan music files** button.
+- Every library page has **Export / Import**: GoTracker CSV and **Yamtrack CSV** for that library, plus MyAnimeList XML (anime, manga), Letterboxd (films) or Goodreads (books); import opens with the library already chosen.
 
 ### Entry pages
-- **Quick bar** on every entry: status, episode **− / +** and score **− / +** (or type a value), all saved instantly, like on MyAnimeList. The full form is now *Notes, review & dates*.
-- **Opening & ending themes** (MyAnimeList), **recommendations** (“If you like X, you might like…”, marked when already in your library), and **how people scored it** (AniList's votes per score).
-- **Where to watch & links:**
-  - streaming and official links from AniList (Crunchyroll, Netflix, Twitter…)
-  - searches on Google, DuckDuckGo, Crunchyroll, Bilibili TV, Netflix and JustWatch
-- **Voice actor photos** next to each character.
-- **You vs. everyone:** your score compared with the community's (“Everyone loved this; you didn't :(”). Can be turned off.
-- A note when something is completed but not scored yet.
-- **Tooltips** that explain the chips and badges, e.g. the date chip shows when you started and finished.
+- **Seasons tab** now shows on every TV show. It used to appear only once the episode list had been loaded.
+- The **Episodes** tab shows how many episodes there are.
+- **Duplicate entry**: a second, independent copy of an entry for another edition or a separate run, with or without your progress and score.
+- **Your score vs everyone's** is now a small chip next to your status and progress, with the longer sentence in its tooltip.
+- **Edit metadata → refresh from a chosen site:** pick a provider at the top (e.g. MyAnimeList or AniList), then press ↻ next to a field such as Age rating to fill it from that site. Sites the title isn't linked to yet are matched by title and year.
+- **Score distribution bars are clickable:** they open your own entries with about that score (also on the Statistics page).
+- **Activity** shows the score you gave ("Scored 8"), not just "Scored".
+- **More "Where to watch" searches:** Prime Video, Hulu, Disney+, Apple TV, Max, Paramount+, HIDIVE, YouTube and JustWatch; Amazon, Kindle, Audible and Goodreads for books; Steam, Epic, GOG, PlayStation, Xbox and Nintendo for games; Spotify and Apple Music for music.
+- **Changing the status from the quick bar** no longer reloads the page.
+- The **horizontal scrollbar** on entry pages is gone.
+- **Characters & voice actors** show the voice actor's face and the character's side by side.
+- **"Where to watch & links"** buttons are coloured in each service's own colour, with a short lettermark (no logos are copied).
+- **Play now** on games starts them through Steam, the Epic Games Launcher, GOG Galaxy or Playnite. The **Launch game** button didn't work before (its link was blanked); it does now.
+- **Steam age ratings** follow your region (PEGI, USK, ACB, CERO… before ESRB).
+- **Activity** shows the time of day next to the date.
+- Fixed: setting the age rating from **18+ to unknown** put 18+ straight back.
 
 ### Library
-- **Right-click menu** on covers and rows:
-  - open, +1 progress, edit score, quick edit, set status, favourite, refresh metadata, find metadata, delete
-  - right-click again for the browser's own menu
-- **Entries per page:** 25, 50, 100 or All.
-- **More views:** large covers, a dense cover wall, and a detailed list with descriptions (as well as covers, compact list and the classic list).
-- **Searchable genre filter:** *Search genres…*
-- **Reorder the status tabs** (Settings → Statuses).
-- **“Completed, no score”** tab when there's something to score.
-- A friendly label for your mean score (“Balanced scorer”), which can be turned off.
-- A **Stats** link in every library.
+- **Hover buttons on covers:** + (one more episode), favourite and add to a list, centred on the cover. The + only shows on things you're watching, not on plan-to-watch.
+- **Hover previews:** your own video file plays silently in the preview when you have one; otherwise the trailer plays, now without YouTube's title bar and logo, with the background faintly behind the title and a volume setting.
+- **Sort by status:** finished first, then watching, paused, dropped and plan to watch.
+- **List view columns:** Title, Score, Progress, Status, Started and Finished. The **+1 button** sits next to the progress it changes.
+- The **classic list view** showed only part of each status group (it was split into pages); it now always shows everything.
+- **Owned & inventory → Add**: pick something in your library to add a copy, or search for something new. The panel no longer runs off the right edge of the window.
+- Titles that **aren't released yet** no longer count as missing a runtime, episode count or rating.
+- The **hover buttons** (+1, favourite, add to list) now sit along the bottom of the cover.
+- A **local video** in the hover preview plays with sound at your trailer volume (once you've clicked the page, as browsers require).
+- **Storage** on each library page: metadata, downloaded images, image cache and local files.
+- **Clear library** on each library page, after typing its name; a backup is made first.
+- **Owned & Inventory** has tabs per library, the inventory folds away (remembered), and **Add as separate copies** adds e.g. five Blu-rays from one template at once.
+- The price of a new copy uses **your currency** (Settings → Preferences) instead of the last one used.
+
+### New pages
+- **Calendar**: a month of episode air dates and releases for everything you track (paused and dropped titles are left out), with an agenda below and a filter by library.
+- **Tags & genres**: every genre and tag in your library with how many entries have it, a search box, and the entries for the one you pick.
+- **Find a setting**: a search box on Settings, Data Providers and Admin. Type "trailer" and it tells you *User › Settings › Appearance › Accessibility & motion*, with a link straight there.
+- **Errors** (admins, in the sidebar under Tools): failed pages, metadata sites that didn't answer, sync problems and crashes, with a red count that pulses gently when something new happens.
+- **Music player**: play the albums in your Music library that have files on this computer: album list, queue, shuffle and repeat, a waveform of the track you can click to seek, a live visualiser, the album art behind it, keyboard shortcuts and your keyboard's media keys. Albums have a **Play in music player** button.
+- **Upcoming** looks as far ahead as you choose (7 days to a year, remembered) and includes episodes and releases.
+- **History** shows each title's cover next to its entry, and the full date and time.
 
 ### Statistics & badges
-- **New totals:**
-  - entries rewatched and how many times
-  - episodes in total and episodes watched
-  - time on completed and in-progress titles
-  - time left on current titles
-  - backlog time
-  - completion rate
-- **Where you disagree:** titles you liked much more, or much less, than everyone else.
-- **Badges** (can be turned off), shown on Statistics and your profile with progress toward the next ones:
-  - 10 / 100 / 1000 titles per type
-  - episodes watched and hours spent
-  - rewatches, scores given and owned titles
-  - day streaks
+- **184 badges in 26 groups:** perfect scores, reviews, favourites, genres and decades explored, classics, marathons, plans, active days, lists and more. *All badges* shows every one, locked ones included, with what they need.
+- **Status breakdown:** what share of your library is completed, planned, watching, paused or dropped (click one to open those entries).
 
-### Look & feel
-- **New themes:** Glass, Aero Glass, Mica and Acrylic.
-- **Sidebar position:** left, right, or a **top bar** whose icons open hover menus (like MyAnimeList).
-- **More animations, each with its own switch:**
-  - a cover's progress bar replays on hover
-  - a light sweep across covers
-  - 3D tilt toward the mouse
-- **Keep animations on** even when the system's *reduce motion* setting is on.
-- The **version number** under the GoTracker logo.
-- **Language switch** in the user menu.
-- **Search the web** (Google / DuckDuckGo) from the top search bar.
+### Settings
+- **Date format** (May 24, 2026 · 24 May 2026 · 2026-05-24 · 24/05/2026 · 05/24/2026 · 24.05.2026) and a **24-hour clock**.
+- **Delete a library**: remove every entry of one type (e.g. all TV shows) after typing its name to confirm. A database backup is made first.
+- **Sound effects (optional):** finishing something, scoring, opening a title and the sidebar, with a volume slider.
+- **Automatic cleanup** (Admin → Images): once a day, what deleted entries leave behind is removed: titles no one tracks any more, their episode lists, downloaded covers, photos of removed copies and cached pictures nothing uses. "See what would be removed" shows it first. Files saved in the last two days are always kept.
 
-### Windows
-- `gotracker.exe` now has the **GoTracker icon**.
+### Security & data safety
+- **Private vault:** notes, reviews, tags, copy details and account tokens saved while your vault was locked (by an import or a background sync) were stored unencrypted. They are now encrypted as soon as the vault is unlocked, and automatic syncs and scans wait until it is unlocked.
+- **API keys no longer appear in error messages.** Some sites take the key in the link (TMDB, Google Books, Comic Vine, Giant Bomb, Steam, Last.fm); when a request failed, the full link could show up in job logs, sync results and the Errors page, where users other than the admin could see the server's keys.
+- **Plex sign-in** only completes for the user who started it.
+- Writing tags into music files leaves alone the parts of a tag it can't rewrite safely (and whole ID3v2.2 tags) instead of risking a damaged field.
+- The **automatic cleanup** never touches titles written in the last hour (an import still creating its entries), files saved in the last two days, or files it doesn't recognise as images. Deletions stay inside GoTracker's own folders even if a folder inside them is replaced by a link.
 
-### Under the hood
-- Dependency updates: fyne.io/systray 1.12.2 and the GitHub Actions used for builds and security checks.
-- `tools/winres` regenerates the Windows icon resources from the built-in logo.
-- Tests for paging and the error log; gosec still reports 0 issues.
-- README screenshots retaken, with new ones for the right-click menu, entry extras, badges, the detailed list, the scanner and the Glass / Aero themes.
+### For developers
+- Data providers can live in their own folder, `internal/providers/<name>/`, and register themselves; MangaBaka and Trakt are the first. Each one describes what it can do (sign-in, API key, no key, import) and which libraries it serves, which is what the Data Providers overview shows. `internal/providers/providers.go` explains how to add one.
+- The tests moved to `test/<package>/`; run them with `go test ./test/...`. The GitHub workflows run them from there.

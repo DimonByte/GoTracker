@@ -1,0 +1,140 @@
+package web
+
+import (
+	"net/http"
+	"strings"
+	"time"
+
+	"gotracker/internal/core"
+)
+
+type calDay struct {
+	Date    string
+	Num     int
+	InMonth bool
+	Today   bool
+	Events  []core.CalendarEvent
+}
+
+// calendarPage shows a month of episode air dates and release dates for
+// everything you track (paused and dropped entries are left out).
+func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	now := time.Now()
+	month := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.Local)
+	if m, err := time.ParseInLocation("2006-01", r.URL.Query().Get("m"), time.Local); err == nil {
+		month = m
+	}
+	// the grid starts on the user's first day of the week
+	start := month
+	for int(start.Weekday()) != u.Settings.WeekStart%7 {
+		start = start.AddDate(0, 0, -1)
+	}
+	end := month.AddDate(0, 1, 0)
+	for int(end.Weekday()) != u.Settings.WeekStart%7 {
+		end = end.AddDate(0, 0, 1)
+	}
+	t := core.MediaType(r.URL.Query().Get("type"))
+	events := s.Store.CalendarEvents(u.ID, start.Format("2006-01-02"), end.Format("2006-01-02"))
+	byDay := map[string][]core.CalendarEvent{}
+	count := 0
+	for _, ev := range events {
+		if t != "" && ev.Type != t {
+			continue
+		}
+		byDay[ev.Day] = append(byDay[ev.Day], ev)
+		if ev.Day >= month.Format("2006-01-02") && ev.Day < month.AddDate(0, 1, 0).Format("2006-01-02") {
+			count++
+		}
+	}
+	today := now.Format("2006-01-02")
+	var weeks [][]calDay
+	for d := start; d.Before(end); d = d.AddDate(0, 0, 7) {
+		var wk []calDay
+		for i := 0; i < 7; i++ {
+			day := d.AddDate(0, 0, i)
+			k := day.Format("2006-01-02")
+			wk = append(wk, calDay{Date: k, Num: day.Day(), InMonth: day.Month() == month.Month(), Today: k == today, Events: byDay[k]})
+		}
+		weeks = append(weeks, wk)
+	}
+	var names []string
+	for i := 0; i < 7; i++ {
+		names = append(names, time.Weekday((u.Settings.WeekStart+i)%7).String()[:3])
+	}
+	// the agenda: from today on (or the whole month when looking at another one)
+	from := month.Format("2006-01-02")
+	if month.Year() == now.Year() && month.Month() == now.Month() {
+		from = today
+	}
+	var agenda []calDay
+	for d := month; d.Before(month.AddDate(0, 1, 0)); d = d.AddDate(0, 0, 1) {
+		k := d.Format("2006-01-02")
+		if k >= from && len(byDay[k]) > 0 {
+			agenda = append(agenda, calDay{Date: k, Num: d.Day(), Today: k == today, Events: byDay[k]})
+		}
+	}
+	s.render(w, "calendar", s.page(r, "Calendar", "calendar", map[string]any{
+		"Month": month.Format("January 2006"), "Prev": month.AddDate(0, -1, 0).Format("2006-01"), "Next": month.AddDate(0, 1, 0).Format("2006-01"),
+		"This": now.Format("2006-01"), "Weeks": weeks, "DayNames": names, "Count": count, "Agenda": agenda, "Filter": t, "M": month.Format("2006-01"),
+	}))
+}
+
+// tagsPage explores genres and tags: every one in your library with how many
+// entries have it, a search box, and the entries for the one you pick.
+func (s *Server) tagsPage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	q := r.URL.Query()
+	t := core.MediaType(q.Get("type"))
+	if !t.Valid() {
+		t = ""
+	}
+	all := s.Store.TagCounts(u.ID, t)
+	search := strings.ToLower(strings.TrimSpace(q.Get("q")))
+	kind := q.Get("kind")
+	var shown []core.TagCount
+	for _, c := range all {
+		if kind != "" && c.Kind != kind {
+			continue
+		}
+		if search != "" && !strings.Contains(strings.ToLower(c.Name), search) {
+			continue
+		}
+		shown = append(shown, c)
+	}
+	data := map[string]any{"Tags": shown, "Total": len(all), "Query": q.Get("q"), "Kind": kind, "Filter": t}
+	if name := strings.TrimSpace(q.Get("name")); name != "" {
+		f := core.EntryFilter{UserID: u.ID, Type: t, Sort: "title", Limit: 1000}
+		if q.Get("kind") == "mine" {
+			f.Tag = name
+		} else {
+			f.Genre = name
+		}
+		entries, total, _ := s.Store.ListEntries(f)
+		// the LIKE match is loose ("Action" also finds "Action Comedy"): keep exact ones
+		var exact []*core.Entry
+		for _, e := range entries {
+			if hasFold(e.Media.Genres, name) || hasFold(e.Media.Tags, name) || hasFold(e.Tags, name) {
+				exact = append(exact, e)
+			}
+		}
+		if len(exact) > 0 {
+			entries, total = exact, len(exact)
+		}
+		byType := map[core.MediaType]int{}
+		for _, e := range entries {
+			byType[e.Media.Type]++
+		}
+		data["Name"], data["Entries"], data["Count"], data["ByType"] = name, entries, total, byType
+	}
+	s.render(w, "tags", s.page(r, "Tags & genres", "tags", data))
+}
+
+func hasFold(list []string, s string) bool {
+	for _, x := range list {
+		if strings.EqualFold(strings.TrimSpace(x), s) {
+			return true
+		}
+	}
+	return false
+}

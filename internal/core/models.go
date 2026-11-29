@@ -468,13 +468,15 @@ func (m *Media) TotalMinutes() int {
 // MissingFields lists metadata fields that are empty (used by the scanner).
 func (m *Media) MissingFields() []string {
 	var out []string
+	// titles that aren't out yet naturally have no rating, runtime or count
+	upcoming := m.Unreleased()
 	if m.CoverURL == "" && m.CoverLocal == "" {
 		out = append(out, "cover")
 	}
 	if strings.TrimSpace(m.Description) == "" {
 		out = append(out, "description")
 	}
-	if m.AvgRating == 0 {
+	if m.AvgRating == 0 && !upcoming {
 		out = append(out, "rating")
 	}
 	if m.Year == 0 && m.ReleaseDate == "" {
@@ -484,10 +486,10 @@ func (m *Media) MissingFields() []string {
 		out = append(out, "genres")
 	}
 	ti := m.Type.Info()
-	if (m.Type == Movie || m.Type == TV || m.Type == Anime || m.Type == Podcast) && m.Runtime == 0 {
+	if (m.Type == Movie || m.Type == TV || m.Type == Anime || m.Type == Podcast) && m.Runtime == 0 && !upcoming {
 		out = append(out, "runtime")
 	}
-	if ti.Unit != "" && m.Type != BoardGame && m.TotalUnits == 0 && m.AirStatus != "Releasing" {
+	if ti.Unit != "" && m.Type != BoardGame && m.TotalUnits == 0 && m.AirStatus != "Releasing" && !upcoming {
 		out = append(out, "total")
 	}
 	if m.Type == Movie || m.Type == TV || m.Type == Anime {
@@ -709,19 +711,33 @@ type UserSettings struct {
 	AnimTilt          bool              `json:"anim_tilt,omitempty"`          // covers tilt toward the mouse
 	NoAnimHoverProg   bool              `json:"no_anim_hover_prog,omitempty"` // progress bar doesn't replay when hovering a cover
 	NoAnimShine       bool              `json:"no_anim_shine,omitempty"`      // no light sweep across covers on hover
-	NoAnimHover       bool              `json:"no_anim_hover,omitempty"`      // no card hover / lift animations
-	NoAnimProgress    bool              `json:"no_anim_progress,omitempty"`   // progress bars don't animate
-	NoAnimPage        bool              `json:"no_anim_page,omitempty"`       // pages and cards don't fade in
-	HighContrast      bool              `json:"high_contrast,omitempty"`      // stronger text, borders and focus rings
-	HoverPreviewOff   bool              `json:"hover_preview_off,omitempty"`  // no preview when hovering a card
-	HideAgeBadge      bool              `json:"hide_age"`                     // hide age rating on covers
-	HideScoreBadge    bool              `json:"hide_score"`                   // hide my score on covers
-	HideStatusChip    bool              `json:"hide_status"`                  // hide status on covers
-	ShowBackdrops     bool              `json:"backdrops"`                    // blurred backdrop behind library pages
-	Language          string            `json:"ui_language,omitempty"`        // interface language (locale code, "" = English)
-	NameLanguage      string            `json:"name_language"`                // western (first last), romaji (family first), native
-	IconSet           string            `json:"icon_set"`                     // mono, colour, retro, corporate
-	StatusLabels      map[string]string `json:"status_labels,omitempty"`      // override labels per status
+	HoverTrailer      bool              `json:"hover_trailer,omitempty"`      // play the trailer in hover previews
+	TrailerVolume     int               `json:"trailer_volume,omitempty"`     // 0 (muted) - 100
+	Sounds            bool              `json:"sounds,omitempty"`             // little sound effects
+	SoundVolume       int               `json:"sound_volume,omitempty"`       // 1 - 100 (0 = 40)
+	ErrorsSeen        int64             `json:"errors_seen,omitempty"`        // when this admin last opened the Errors page (unix)
+	SteamDir          string            `json:"steam_dir,omitempty"`          // Steam folder for the installed-games scan
+	EpicDir           string            `json:"epic_dir,omitempty"`           // Epic Games Launcher manifests folder
+	GOGDir            string            `json:"gog_dir,omitempty"`            // GOG Galaxy games folder for the installed-games scan
+	AutoScanStartup   bool              `json:"auto_scan_startup,omitempty"`  // run the automatic scans when GoTracker starts
+	AutoScanHours     int               `json:"auto_scan_hours,omitempty"`    // and every N hours (0 = only at startup)
+	AutoScanGames     bool              `json:"auto_scan_games,omitempty"`    // add newly installed Steam / Epic / GOG games
+	AutoScanTypes     []string          `json:"auto_scan_types,omitempty"`    // add new folders of these types from the media folders
+	AutoSyncStartup   bool              `json:"auto_sync_startup,omitempty"`  // sync linked accounts (Calibre, Plex…) when GoTracker starts
+	LastAutoScan      string            `json:"last_auto_scan,omitempty"`
+	NoAnimHover       bool              `json:"no_anim_hover,omitempty"`     // no card hover / lift animations
+	NoAnimProgress    bool              `json:"no_anim_progress,omitempty"`  // progress bars don't animate
+	NoAnimPage        bool              `json:"no_anim_page,omitempty"`      // pages and cards don't fade in
+	HighContrast      bool              `json:"high_contrast,omitempty"`     // stronger text, borders and focus rings
+	HoverPreviewOff   bool              `json:"hover_preview_off,omitempty"` // no preview when hovering a card
+	HideAgeBadge      bool              `json:"hide_age"`                    // hide age rating on covers
+	HideScoreBadge    bool              `json:"hide_score"`                  // hide my score on covers
+	HideStatusChip    bool              `json:"hide_status"`                 // hide status on covers
+	ShowBackdrops     bool              `json:"backdrops"`                   // blurred backdrop behind library pages
+	Language          string            `json:"ui_language,omitempty"`       // interface language (locale code, "" = English)
+	NameLanguage      string            `json:"name_language"`               // western (first last), romaji (family first), native
+	IconSet           string            `json:"icon_set"`                    // mono, colour, retro, corporate
+	StatusLabels      map[string]string `json:"status_labels,omitempty"`     // override labels per status
 	StatusColors      map[string]string `json:"status_colors,omitempty"`
 	CustomStatuses    []CustomStatus    `json:"custom_statuses,omitempty"`
 	Banner            bool              `json:"banner"`         // faint random backdrop behind library headers
@@ -737,6 +753,11 @@ type UserSettings struct {
 	InvTemplates      []InvTemplate     `json:"inv_templates,omitempty"`    // saved presets for adding copies
 	PlayerApp         string            `json:"player_app"`                 // external video/audio player (e.g. path to vlc)
 	ReaderApp         string            `json:"reader_app"`                 // external book reader (e.g. calibre's ebook-viewer)
+	DateFormat        string            `json:"date_format,omitempty"`      // mdy (May 24, 2026), dmy (24 May 2026), iso (2026-05-24), dmy-num (24/05/2026), mdy-num (05/24/2026)
+	Clock24           bool              `json:"clock24,omitempty"`          // 24-hour times
+	MetaLanguage      string            `json:"meta_language,omitempty"`    // language asked of metadata sites (en, de, ja…)
+	Region            string            `json:"region,omitempty"`           // country for age ratings, stores and streaming (US, GB…)
+	UpcomingDays      int               `json:"upcoming_days,omitempty"`    // how far ahead Upcoming looks (0 = 30 days)
 }
 
 // Normalize fills defaults.
@@ -909,7 +930,7 @@ func NormalizeAge(raw string) (string, int) {
 		return "14+", 14
 	case u == "12", u == "12+", u == "12A":
 		return "12+", 12
-	case u == "E10+", u == "10+", u == "10":
+	case u == "E10+", u == "E10", u == "10+", u == "10":
 		return "10+", 10
 	case strings.HasPrefix(u, "PG"), u == "TV-PG", u == "TV-Y7", u == "7", u == "7+":
 		return "PG", 7
@@ -1162,4 +1183,19 @@ func (s UserSettings) Categories() []string {
 		return s.ScoreCategories
 	}
 	return DefaultScoreCategories
+}
+
+// Unreleased reports whether a title isn't out yet (announced, in production,
+// or with a release date in the future).
+func (m *Media) Unreleased() bool {
+	switch strings.ToLower(strings.TrimSpace(strings.ReplaceAll(m.AirStatus, "_", " "))) {
+	case "not yet released", "not yet aired", "upcoming", "planned", "in production", "post production", "rumored",
+		"announced", "in development", "to be determined", "tba", "unreleased", "coming soon":
+		return true
+	}
+	now := time.Now()
+	if d := NormDate(m.ReleaseDate); len(d) == 10 && d > now.Format("2006-01-02") {
+		return true
+	}
+	return m.ReleaseDate == "" && m.Year > now.Year()
 }

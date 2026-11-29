@@ -5,8 +5,8 @@
 ## Search sources — most need no API key
 | Tab | Sources |
 |---|---|
-| Anime / Manga | AniList, Kitsu, MangaDex, MangaUpdates, *MyAnimeList (free client ID)*, *AniDB (your registered client; ratings, 18+ flag and details by id — no search)* |
-| TV / Movies | TVmaze, *TMDB and TheTVDB with a free key* — **movies need TMDB** |
+| Anime / Manga | AniList, Kitsu, MangaDex, MangaUpdates, MangaBaka, *MyAnimeList (free client ID)*, *AniDB (your registered client; ratings, 18+ flag and details by id — no search)* |
+| TV / Movies | TVmaze, *TMDB, TheTVDB and Trakt with a free key* — **movies need TMDB** |
 | Books / Audiobooks / Comics | Open Library, Google Books, Audible, *Hardcover, Comic Vine and Metron (optional key)* |
 | Games / VNs / Mods | Steam, VNDB, Modrinth, *IGDB (optional free Twitch key)*, *Giant Bomb (optional key)* |
 | Board games | BoardGameGeek (*BGG now requires an application token*) |
@@ -14,7 +14,7 @@
 
 ## Metadata sources and their terms
 
-GoTracker only contacts a site when you search, add, sync or refresh. It sends an honest User-Agent, stays under each site's published rate limit, and never sends personal details. Every source is either an **official API** or one that well-known trackers — Ryot, Yamtrack, MediaTracker, Playnite — use the same way; the unofficial ones show a notice in Admin → Providers. Removed in 1.2: the direct IMDb lookup (IMDb's terms forbid it), Cinemeta (no tracker uses it) and Jikan (a MyAnimeList scraper, replaced by MAL's official API). IMDb ids are still understood — they're looked up through TMDB and TVmaze. Where each source stands:
+GoTracker only contacts a site when you search, add, sync or refresh. It sends an honest User-Agent, stays under each site's published rate limit, and never sends personal details. Every source is either an **official API** or one that well-known trackers — Ryot, Yamtrack, MediaTracker, Playnite — use the same way; the unofficial ones show a notice under Data Providers. Removed in 1.2: the direct IMDb lookup (IMDb's terms forbid it), Cinemeta (no tracker uses it) and Jikan (a MyAnimeList scraper, replaced by MAL's official API). IMDb ids are still understood — they're looked up through TMDB and TVmaze. Where each source stands:
 
 | Source | Status |
 |---|---|

@@ -40,14 +40,21 @@ var Formats = []Format{
 	{"anilist", "AniList (username)", "online", "Public AniList profile — no login needed.", "Anime, Manga"},
 	{"malonline", "MyAnimeList (username)", "online", "Public MyAnimeList list — no login needed.", "Anime, Manga"},
 	{"vndb", "VNDB (username)", "online", "Public VNDB user list — no login needed.", "Visual Novels"},
-	{"steam", "Steam (profile)", "online", "SteamID64, vanity name or profile URL. Profile and game details must be public. A free Steam Web API key (Settings → Providers) gives playtime.", "Games"},
+	{"steam", "Steam (profile)", "online", "SteamID64, vanity name or profile URL. Profile and game details must be public. A free Steam Web API key (Data Providers) gives playtime.", "Games"},
 	{"psn", "PlayStation (NPSSO)", "online", "Sign in at playstation.com, then open ca.account.sony.com/api/v1/ssocookie and paste the npsso value. Imports played games with playtime. ⚠ Uses Sony's unofficial app API (as Playnite's PlayStation plugin does) — use at your own risk.", "Games"},
 	{"xbox", "Xbox (OpenXBL key)", "online", "Free API key from xbl.io (sign in with your Xbox account). Imports your title history.", "Games"},
 	{"kitsu", "Kitsu (username)", "online", "Public Kitsu library — no login needed.", "Anime, Manga"},
 	{"shikimori", "Shikimori (username)", "online", "Public Shikimori list — no login needed.", "Anime, Manga"},
 	{"openlibrary", "Open Library (username)", "online", "Your Open Library reading log (must be public).", "Books"},
 	{"calibre", "Calibre library (folder)", "online", "Path to your Calibre library folder on the computer running GoTracker (the one containing metadata.db).", "Books, Comics, Manga"},
-	{"traktonline", "Trakt (username)", "online", "Needs a Trakt API client ID (free, trakt.tv/oauth/applications) in Settings → Providers. Profile must be public.", "Movies, TV"},
+	{"traktonline", "Trakt (username)", "online", "Needs a Trakt API client ID (free, trakt.tv/oauth/applications) in Data Providers. Profile must be public.", "Movies, TV"},
+	{"plex", "Plex Media Server", "online", "Your server's address and a Plex token. Imports what you've watched, with your ratings.", "Movies, TV"},
+	{"jellyfin", "Jellyfin", "online", "Your server's address (add a space and a user name to pick a user) and an API key.", "Movies, TV"},
+	{"emby", "Emby", "online", "Your server's address (add a space and a user name to pick a user) and an API key.", "Movies, TV"},
+	{"kodi", "Kodi", "online", "Kodi's web interface address (Settings → Services → Control) and user:password if set.", "Movies, TV"},
+	{"audiobookshelf", "Audiobookshelf", "online", "Your server's address and an API token. Imports audiobooks with your listening progress.", "Books"},
+	{"lastfm", "Last.fm (username)", "online", "Your scrobbled albums. Needs a free Last.fm API key (admin, or paste your own).", "Music"},
+	{"listenbrainz", "ListenBrainz (username)", "online", "Your listened albums from a public ListenBrainz profile.", "Music"},
 }
 
 // Detect guesses the format of uploaded files.

@@ -91,3 +91,29 @@ func ExtraSources(t string) []Source {
 	}
 	return nil
 }
+
+type localeKey struct{}
+
+type locale struct{ lang, region string }
+
+// WithLocale sets the metadata language ("en", "de", "ja"…) and region ("US",
+// "GB"…) for lookups made with ctx. Empty values keep the defaults.
+func WithLocale(ctx context.Context, lang, region string) context.Context {
+	return context.WithValue(ctx, localeKey{}, locale{strings.ToLower(strings.TrimSpace(lang)), strings.ToUpper(strings.TrimSpace(region))})
+}
+
+// Lang is the metadata language for ctx ("en" by default).
+func Lang(ctx context.Context) string {
+	if l, ok := ctx.Value(localeKey{}).(locale); ok && l.lang != "" {
+		return l.lang
+	}
+	return "en"
+}
+
+// Region is the country for ctx: age ratings, stores and release dates ("US" by default).
+func Region(ctx context.Context) string {
+	if l, ok := ctx.Value(localeKey{}).(locale); ok && len(l.region) == 2 {
+		return l.region
+	}
+	return "US"
+}

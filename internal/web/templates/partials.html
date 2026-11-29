@@ -10,9 +10,11 @@
     {{if $m.TotalUnits}}{{if ne $m.Type "movie"}}<span class="pbar" title="{{$e.Progress}} of {{$m.TotalUnits}} ({{$e.ProgressPct}}%)"><i style="width:{{$e.ProgressPct}}%"></i></span>{{end}}{{end}}
   </a>
   <button class="card-edit" data-edit="{{$e.ID}}" title="Edit entry" aria-label="Edit {{$m.Title}}">{{icon "edit"}}</button>
-  {{if $ti.Unit}}{{if or (eq $e.Status "current") (eq $e.Status "repeating") (eq $e.Status "planned")}}
-  <button class="quick-inc" data-entry="{{$e.ID}}" data-action="inc" title="+1 {{$ti.UnitShort}}">{{icon "plus"}}</button>
-  {{end}}{{end}}
+  <div class="card-hover-actions">
+    {{if $ti.Unit}}{{if or (eq $e.Status "current") (eq $e.Status "repeating")}}<button class="quick-inc" data-entry="{{$e.ID}}" data-action="inc" title="+1 {{$ti.UnitShort}}" aria-label="One {{$ti.UnitShort}} more">{{icon "plus"}}</button>{{end}}{{end}}
+    <button class="card-fav{{if $e.Favorite}} on{{end}}" data-entry="{{$e.ID}}" title="{{if $e.Favorite}}Remove from favourites{{else}}Add to favourites{{end}}" aria-label="Favourite">{{icon "heart"}}</button>
+    <button class="card-list" data-entry="{{$e.ID}}" title="Add to a list" aria-label="Add to a list">{{icon "list"}}</button>
+  </div>
   <div class="card-body">
     <a class="card-title" href="/entry/{{$e.ID}}" title="{{$m.Title}}">{{if $u}}{{titleOf $u $m}}{{else}}{{$m.Title}}{{end}}</a>
     <div class="card-sub">
@@ -30,12 +32,14 @@
   <td class="selcell"><input type="checkbox" class="sel" value="{{$e.ID}}" aria-label="Select"></td>
   <td class="thumb"><a href="/entry/{{$e.ID}}">{{if $e.Cover}}<img loading="lazy" src="{{img $e.Cover}}" alt="">{{end}}</a></td>
   <td><a href="/entry/{{$e.ID}}" class="strong">{{if $u}}{{titleOf $u $m}}{{else}}{{$m.Title}}{{end}}</a> <button class="mini" data-edit="{{$e.ID}}" title="Edit">{{icon "edit"}}</button>{{if .ShowType}}<div class="muted small">{{$ti.Singular}}</div>{{end}}</td>
-  <td class="hide-sm">{{with $m.AgeRating}}<span class="age-badge inline {{ageClass $m.AgeMin .}}{{if ge $m.AgeMin 18}} adult18{{end}}">{{.}}</span>{{end}}</td>
-  <td><span class="chip st-{{$e.Status}} inline" {{if $u}}style="color:{{statusColor $u $e.Status $e.CustomStatus}}"{{end}}>{{statusIcon $e.Status $e.CustomStatus}}{{if $u}}{{statusText $u $e.Status $m.Type $e.CustomStatus}}{{else}}{{statusLabel $e.Status $m.Type}}{{end}}</span></td>
   <td class="num"><span class="scorepill" style="--sc:{{scoreColor $e.Score}}">{{score .RS $e.Score}}</span></td>
-  <td class="num">{{if $ti.Unit}}<span data-prog="{{$e.ID}}">{{$e.Progress}}{{if $m.TotalUnits}}/{{$m.TotalUnits}}{{end}}</span>
+  <td class="num prog-cell">{{if $ti.Unit}}<span data-prog="{{$e.ID}}">{{$e.Progress}}{{if $m.TotalUnits}}/{{$m.TotalUnits}}{{end}}</span>
     {{if or (eq $e.Status "current") (eq $e.Status "repeating") (eq $e.Status "planned")}}<button class="mini quick-inc" data-entry="{{$e.ID}}" data-action="inc" title="+1">{{icon "plus"}}</button>{{end}}
     {{else if $e.PlaytimeMin}}{{minutes $e.PlaytimeMin}}{{end}}</td>
+  <td><span class="chip st-{{$e.Status}} inline" {{if $u}}style="color:{{statusColor $u $e.Status $e.CustomStatus}}"{{end}}>{{statusIcon $e.Status $e.CustomStatus}}{{if $u}}{{statusText $u $e.Status $m.Type $e.CustomStatus}}{{else}}{{statusLabel $e.Status $m.Type}}{{end}}</span></td>
+  <td class="nowrap small" title="Started">{{with $e.StartDate}}{{date .}}{{else}}<span class="muted">–</span>{{end}}</td>
+  <td class="nowrap small" title="Finished">{{with $e.EndDate}}{{date .}}{{else}}<span class="muted">–</span>{{end}}</td>
+  <td class="hide-sm">{{with $m.AgeRating}}<span class="age-badge inline {{ageClass $m.AgeMin .}}{{if ge $m.AgeMin 18}} adult18{{end}}">{{.}}</span>{{end}}</td>
   <td class="hide-sm">{{if gt $e.Priority 0}}<span class="prio-text p{{$e.Priority}}">{{priority $e.Priority}}</span>{{end}}</td>
   <td class="num hide-sm">{{if $m.Year}}{{$m.Year}}{{end}}</td>
   <td class="hide-sm muted small">{{ago $e.UpdatedAt}}</td>

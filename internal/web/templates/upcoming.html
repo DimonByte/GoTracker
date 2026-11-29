@@ -1,13 +1,16 @@
-{{define "content"}}
-<div class="page-head"><div><h1>{{icon "calendar"}} Upcoming</h1><p class="muted">Next episodes for shows and anime you’re watching or planning. Airing dates refresh automatically about once a day.</p></div></div>
-{{if not .Data.Days}}{{template "empty" "Nothing scheduled. Airing titles you track will show up here."}}{{end}}
-{{range .Data.Days}}
-<section class="section"><div class="section-head"><h2>{{.Label}}</h2></div>
-  <div class="upcoming-row">{{range .Entries}}<a class="up-item" href="/entry/{{.ID}}">
-    {{if .Media.Cover}}<img loading="lazy" src="{{img .Media.Cover}}" alt="">{{end}}
-    <div><div class="strong clamp1">{{.Media.Title}}</div>
-    <div class="muted small">Ep {{.Media.NextEpisode}}{{with .Media.Extra.next_episode_label}} · {{.}}{{end}} · {{localTime .Media.NextAirAt}}</div>
-    <div class="accent small">{{until .Media.NextAirAt}} · you’re at {{.Progress}}</div></div></a>{{end}}</div>
+{{define "content"}}{{$d := .Data}}
+<div class="page-head"><div><h1>{{icon "calendar"}} Upcoming</h1><p class="muted">New episodes and releases coming up for what you track (paused and dropped titles are left out). Airing dates refresh automatically about once a day.</p></div>
+  <form method="get" action="/upcoming" class="row gap" data-autosubmit><label class="row gap">{{icon "clock"}} Show the next
+    <select name="days" aria-label="How far ahead">{{range $d.Ranges}}<option value="{{.}}" {{if eq . $d.Range}}selected{{end}}>{{.}} days</option>{{end}}</select></label></form>
+</div>
+<p class="muted small">Showing the next {{$d.Range}} days. <a href="/calendar">Month view →</a></p>
+{{if not $d.Days}}{{template "empty" "Nothing scheduled in this range. Try a longer one, or open a show's Episodes tab once so its air dates are known."}}{{end}}
+{{range $d.Days}}
+<section class="section"><div class="section-head"><h2>{{.Label}} <span class="muted small">· {{.Until}}</span></h2></div>
+  <div class="upcoming-row">{{range .Events}}<a class="up-item" href="/entry/{{.EntryID}}">
+    {{if .Cover}}<img loading="lazy" src="{{img .Cover}}" alt="">{{end}}
+    <div><div class="strong clamp1">{{.Title}}</div>
+    <div class="muted small">{{(typeInfo .Type).Singular}} · {{.Label}}{{if .Time}} · <time data-dt="{{.Time}}" data-only="time">{{localTime .Time}}</time>{{end}}</div></div></a>{{end}}</div>
 </section>
 {{end}}
 {{end}}

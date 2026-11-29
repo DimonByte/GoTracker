@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -53,7 +54,15 @@ func (s *Server) metaEditPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	p := s.page(r, "Edit "+e.Media.Title, string(e.Media.Type), map[string]any{"Media": e.Media, "Entry": e})
+	type fieldProv struct {
+		Key, Name string
+		Linked    bool
+	}
+	var fps []fieldProv
+	for _, pr := range s.Reg.ForType(r.Context(), e.Media.Type) {
+		fps = append(fps, fieldProv{pr.Key(), pr.Name(), e.Media.ExtID(providerIDKey(pr.Key())) != ""})
+	}
+	p := s.page(r, "Edit "+e.Media.Title, string(e.Media.Type), map[string]any{"Media": e.Media, "Entry": e, "FieldProviders": fps})
 	p.Type = e.Media.Type
 	s.render(w, "metaedit", p)
 }
@@ -294,6 +303,7 @@ func (s *Server) scannerStart(w http.ResponseWriter, r *http.Request) {
 		only = nil // every site ticked: no restriction
 	}
 	ageRecheck := r.FormValue("age_recheck") == "on"
+	verbose := r.FormValue("verbose") == "on"
 	entries, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: t, Sort: "title"})
 	var todo []*core.Entry
 	for _, e := range entries {
@@ -319,6 +329,7 @@ func (s *Server) scannerStart(w http.ResponseWriter, r *http.Request) {
 	adult := u.Settings.ShowAdult
 	job := s.Jobs.Start(u.ID, "Metadata scan", func(ctx context.Context, j *core.Job) error {
 		ctx = meta.WithOnly(ctx, only)
+		j.SetVerbose(verbose)
 		if len(only) > 0 {
 			j.Logf("Using only: %s", strings.Join(s.providerNames(only), ", "))
 		}
@@ -364,8 +375,12 @@ func (s *Server) scannerStart(w http.ResponseWriter, r *http.Request) {
 					useful = true
 				}
 			}
+			detail := ""
+			if verbose {
+				detail = scanDetail(diff)
+			}
 			if !useful && !all {
-				j.Logf("= %s: nothing new (From: %s)", m.Title, s.sourceName(prov, cand))
+				j.Logf("= %s: nothing new (From: %s)%s", m.Title, s.sourceName(prov, cand), detail)
 				continue
 			}
 			props = append(props, &scanProposal{EntryID: e.ID, Media: m, Cand: cand, Prov: prov, Match: match, Diff: diff})
@@ -373,7 +388,7 @@ func (s *Server) scannerStart(w http.ResponseWriter, r *http.Request) {
 			if match == "title" {
 				kind = "Title match"
 			}
-			j.Logf("✓ %s: %s (From: %s)", m.Title, kind, s.sourceName(prov, cand))
+			j.Logf("✓ %s: %s (From: %s)%s", m.Title, kind, s.sourceName(prov, cand), detail)
 		}
 		j.Result = props
 		j.Logf("Scan finished: %d proposals — review them to apply.", len(props))
@@ -495,7 +510,12 @@ func (s *Server) statsPage(w http.ResponseWriter, r *http.Request) {
 		if rs.Key == "point100" || rs.Max <= 5 {
 			label = lo + "–" + hi
 		}
-		buckets = append(buckets, map[string]any{"Label": label, "Range": lo + "–" + hi, "N": n})
+		lib := "all"
+		if t != "" {
+			lib = string(t)
+		}
+		href := fmt.Sprintf("/library/%s?score_min=%s&score_max=%s", lib, userScore(rs, math.Max(float64(i*10), 0.5)), userScore(rs, float64(i*10)+9.99))
+		buckets = append(buckets, map[string]any{"Label": label, "Range": lo + "–" + hi, "N": n, "Href": href})
 	}
 	p := s.page(r, "Statistics", "stats", map[string]any{"S": st, "Weeks": weeks, "Filter": t, "MaxMonth": maxMonth, "Buckets": buckets,
 		"MeanFmt": rs.FormatShort(st.MeanScore), "Year": year, "Years": s.Store.ActivityYears(u.ID), "X": s.moreStats(u, t, st.LongestStreak)})
@@ -546,4 +566,24 @@ func (s *Server) providerNames(keys []string) []string {
 		out = append(out, name)
 	}
 	return out
+}
+
+// scanDetail lists what a source returned and what would change, for the
+// scanner's verbose log: " (Data collected: Cover, Rating; Would update: Rating)".
+func scanDetail(diff []fieldDiff) string {
+	var got, upd []string
+	for _, d := range diff {
+		got = append(got, d.Label)
+		if d.Checked {
+			upd = append(upd, d.Label)
+		}
+	}
+	if len(got) == 0 {
+		return " (no data)"
+	}
+	out := " (Data collected: " + strings.Join(got, ", ")
+	if len(upd) > 0 {
+		out += "; Would update: " + strings.Join(upd, ", ")
+	}
+	return out + ")"
 }

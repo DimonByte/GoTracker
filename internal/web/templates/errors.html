@@ -1,0 +1,14 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head">
+  <div><h1>{{icon "info"}} Errors</h1>
+  <p class="muted">Problems GoTracker ran into since it started: failed pages, metadata sites that didn't answer, sync and import failures, crashes. The full history is in <code>err.log</code> in the data folder.</p></div>
+  <div class="row gap"><a class="btn ghost" href="/admin/errlog" target="_blank" rel="noopener">{{icon "list"}} Open err.log</a>
+  {{if $d.Errors}}<form method="post" action="/errors/clear">{{template "csrf" $p}}<button class="btn">{{icon "x"}} Clear the list</button></form>{{end}}</div>
+</div>
+{{if not $d.Errors}}{{template "empty" "No problems so far. 🎉"}}{{else}}
+<div class="table-wrap"><table class="table errors">
+  <thead><tr><th>When</th><th>What happened</th></tr></thead>
+  <tbody>{{range $d.Errors}}<tr><td class="nowrap small muted" title="{{.Time.Format "2006-01-02 15:04:05"}}">{{.Time.Format "Jan 2, 15:04:05"}}</td><td><pre class="err-text">{{.Text}}</pre></td></tr>{{end}}</tbody>
+</table></div>
+{{end}}
+{{end}}

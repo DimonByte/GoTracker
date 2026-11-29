@@ -1,0 +1,45 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="mp" id="musicPlayer" data-start="{{$d.Start}}">
+  <div class="mp-bg" aria-hidden="true"></div>
+  <aside class="mp-library">
+    <div class="mp-lib-head"><h1>{{icon "music"}} Music</h1>
+      <input type="search" id="mpFilter" placeholder="Filter albums…" aria-label="Filter albums" autocomplete="off"></div>
+    {{if $d.Albums}}
+    <div class="mp-albums" id="mpAlbums">{{range $d.Albums}}
+      <button type="button" class="mp-album" data-album="{{.ID}}" data-search="{{lower .Title}} {{lower .Artist}}">
+        <span class="mp-album-cover">{{if .Cover}}<img loading="lazy" src="{{.Cover}}" alt="">{{else}}{{icon "music"}}{{end}}</span>
+        <span class="mp-album-text"><b>{{.Title}}</b><small>{{.Artist}}{{if .Year}} · {{.Year}}{{end}}</small></span>
+      </button>{{end}}
+    </div>
+    {{else}}<div class="empty"><p>No albums with files yet. Add music from your media folders: <b>Music → Scan music files</b>, or link an album's folder on its <b>Files</b> tab.</p></div>{{end}}
+  </aside>
+
+  <section class="mp-stage" aria-label="Now playing">
+    <div class="mp-now">
+      <div class="mp-art" id="mpArt">{{icon "music"}}</div>
+      <div class="mp-meta">
+        <span class="mp-kicker" id="mpAlbumName">Pick an album</span>
+        <h2 id="mpTitle">Nothing playing</h2>
+        <p class="muted" id="mpArtist"></p>
+      </div>
+    </div>
+    <canvas class="mp-viz" id="mpViz" aria-hidden="true"></canvas>
+    <div class="mp-wave" id="mpWave" role="slider" aria-label="Position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+      <canvas id="mpWaveCanvas"></canvas>
+    </div>
+    <div class="mp-times"><span id="mpCur">0:00</span><span id="mpDur">0:00</span></div>
+    <div class="mp-controls">
+      <button type="button" class="mp-btn" id="mpShuffle" title="Shuffle (S)" aria-pressed="false">⤮</button>
+      <button type="button" class="mp-btn" id="mpPrev" title="Previous (←)">⏮</button>
+      <button type="button" class="mp-btn mp-play" id="mpPlay" title="Play / pause (space)">▶</button>
+      <button type="button" class="mp-btn" id="mpNext" title="Next (→)">⏭</button>
+      <button type="button" class="mp-btn" id="mpRepeat" title="Repeat: off (R)" data-mode="off">↻</button>
+      <label class="mp-vol" title="Volume (↑ / ↓)">🔊<input type="range" id="mpVolume" min="0" max="100" value="80" aria-label="Volume"></label>
+    </div>
+    <div class="mp-queue-head"><h3>{{icon "list"}} Queue</h3><span class="muted small" id="mpQueueInfo"></span></div>
+    <ol class="mp-queue" id="mpQueue"></ol>
+  </section>
+  <audio id="mpAudio" preload="metadata"></audio>
+</div>
+<script src="/static/music.js?v={{$p.Version}}"></script>
+{{end}}

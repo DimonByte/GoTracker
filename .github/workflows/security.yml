@@ -7,7 +7,7 @@
 #                 code paths GoTracker actually calls, so it rarely cries wolf.
 #   - gosec       Go security linter (SQL injection, path traversal, weak crypto,
 #                 unchecked file permissions...), uploaded to Code scanning.
-#   - tests       go vet + the full test suite, including the page-render test.
+#   - tests       go vet + the full test suite in test/, including the page-render test.
 #   - Dependency review (pull requests only) blocks PRs that add a dependency with
 #                 a known high-severity vulnerability.
 name: Security
@@ -97,8 +97,10 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - run: go build ./...
       - run: go vet ./...
-      - run: go test -race ./...
+      # the tests live in test/<package>/ (one folder per package they cover)
+      - run: go test -race ./test/...
         env:
           CGO_ENABLED: "1"
 

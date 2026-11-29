@@ -359,6 +359,7 @@ func alToMedia(m alMedia) *core.Media {
 	}
 	if len(links) > 0 {
 		md.Extra["links"] = string(mustJSON(links))
+		md.SetSource("links", "AniList", url)
 	}
 	if d := m.Stats.ScoreDistribution; len(d) > 0 {
 		var dist []map[string]int
@@ -366,6 +367,7 @@ func alToMedia(m alMedia) *core.Media {
 			dist = append(dist, map[string]int{"s": x.Score, "n": x.Amount})
 		}
 		md.Extra["score_dist"] = string(mustJSON(dist))
+		md.SetSource("score_dist", "AniList", url)
 	}
 	var recs []map[string]any
 	for _, n := range m.Recommendations.Nodes {
@@ -382,6 +384,7 @@ func alToMedia(m alMedia) *core.Media {
 	}
 	if len(recs) > 0 {
 		md.Extra["recs"] = string(mustJSON(recs))
+		md.SetSource("recs", "AniList", url)
 	}
 	for _, f := range []string{"title", "description", "cover", "backdrop", "cast", "staff", "genres", "year", "total", "runtime"} {
 		md.SetSource(f, "AniList", url)

@@ -26,6 +26,7 @@ import (
 
 	"gotracker/internal/core"
 	"gotracker/internal/meta"
+	_ "gotracker/internal/providers" // data providers in their own folders
 )
 
 //go:embed templates/*.html
@@ -63,7 +64,7 @@ func New(st *core.Store) (*Server, error) {
 	// background jobs (scans, imports, refreshes) use the user's own provider choices
 	s.Jobs.Wrap = func(ctx context.Context, userID int64) context.Context {
 		if u, err := st.GetUser(userID); err == nil {
-			return meta.WithUser(ctx, u.Settings.ProviderKeys, u.Settings.ProviderOff)
+			return meta.WithLocale(meta.WithUser(ctx, u.Settings.ProviderKeys, u.Settings.ProviderOff), u.Settings.MetaLanguage, u.Settings.Region)
 		}
 		return ctx
 	}
@@ -108,8 +109,31 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		defer gw.Close()
 		w = gw
 	}
-	s.mux.ServeHTTP(w, r)
+	sw := &statusWriter{ResponseWriter: w, code: 200}
+	s.mux.ServeHTTP(sw, r)
+	if sw.code >= 500 { // server-side failures show up on the Errors page
+		core.RecordError(fmt.Sprintf("%d %s %s failed", sw.code, core.LogSafe(r.Method), core.LogSafe(r.URL.Path)))
+	}
 }
+
+// statusWriter remembers the status code a handler sent.
+type statusWriter struct {
+	http.ResponseWriter
+	code int
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	w.code = code
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func (s *Server) routes() {
 	m := http.NewServeMux()
@@ -142,6 +166,11 @@ func (s *Server) routes() {
 	a("GET /owned", s.ownedPage)
 	a("GET /favorites", s.favoritesPage)
 	a("GET /upcoming", s.upcomingPage)
+	a("GET /calendar", s.calendarPage)
+	a("GET /tags", s.tagsPage)
+	a("GET /music", s.musicPage)
+	a("GET /music/album/{id}", s.musicAlbumJSON)
+	a("GET /settings/find", s.settingsFind)
 	a("GET /search", s.searchPage)
 	a("GET /search/results", s.searchResults)
 	a("POST /add", s.addPost)
@@ -151,12 +180,15 @@ func (s *Server) routes() {
 	a("POST /entry/{id}", s.entryPost)
 	a("POST /entry/{id}/quick", s.entryQuick)
 	a("POST /entry/{id}/delete", s.entryDelete)
+	a("POST /entry/{id}/duplicate", s.entryDuplicate)
 	a("POST /entry/{id}/refresh", s.entryRefresh)
 	a("GET /entry/{id}/edit", s.metaEditPage)
 	a("POST /entry/{id}/edit", s.metaEditPost)
 	a("GET /entry/{id}/enrich", s.enrichPage)
 	a("POST /entry/{id}/enrich", s.enrichPost)
 	a("POST /entry/{id}/lists", s.entryLists)
+	a("GET /entry/{id}/lists.json", s.entryListsJSON)
+	a("POST /entry/{id}/lists.json", s.entryListsJSON)
 	a("POST /activity/{id}/delete", s.activityDelete)
 	a("POST /entry/{id}/local", s.entryLocalSave)
 	a("GET /entry/{id}/local/find", s.entryLocalFind)
@@ -183,10 +215,13 @@ func (s *Server) routes() {
 	a("POST /settings/2fa/disable", s.settings2FADisable)
 	a("POST /people/favorite", s.favPerson)
 	a("GET /entry/{id}/episodes", s.entryEpisodes)
+	a("GET /entry/{id}/seasons", s.entrySeasons)
 	a("GET /entry/{id}/preview", s.entryPreview)
 	a("GET /library/{type}/random", s.libraryRandom)
+	a("GET /library/{type}/storage", s.libraryStorageJSON)
 	a("POST /local/scan", s.localScan)
 	a("POST /local/link", s.localLink)
+	a("POST /local/add", s.localAdd)
 	a("POST /settings/apps", s.settingsApps)
 	a("GET /duplicates", s.duplicatesPage)
 	a("POST /duplicates", s.duplicatesPost)
@@ -207,13 +242,23 @@ func (s *Server) routes() {
 	a("POST /profile", s.profileSave)
 	a("POST /settings/statuses", s.settingsStatuses)
 	a("POST /settings/providers", s.settingsProviders)
+	a("POST /settings/delete-library", s.settingsDeleteLibrary)
+	a("POST /settings/providers/test", s.providerTest)
 	a("POST /settings/language", s.settingsLanguage)
+	a("GET /import/games", s.gameScanPage)
+	a("POST /import/games", s.gameScanSave)
+	a("POST /import/games/add", s.gameScanAdd)
 	a("GET /oauth/anilist/start", s.anilistStart)
 	a("GET /oauth/anilist/callback", s.anilistCallback)
 	a("POST /scanner", s.scannerStart)
 	a("GET /scanner/{job}", s.scannerReview)
 	a("POST /scanner/{job}", s.scannerApply)
-	a("GET /import", s.importPage)
+	a("GET /data", s.dataPage)
+	a("POST /data/autosync", s.dataAutoSync)
+	a("POST /data/autoscan", s.autoScanSave)
+	a("POST /data/plex/pin", s.plexPinStart)
+	a("GET /data/plex/pin/{id}", s.plexPinCheck)
+	a("GET /import", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/data#import", http.StatusSeeOther) })
 	a("POST /import/file", s.importFile)
 	a("POST /import/online", s.importOnline)
 	a("GET /export/{kind}", s.exportData)
@@ -240,6 +285,9 @@ func (s *Server) routes() {
 	ad("POST /admin/db/backup", s.dbBackup)
 	ad("GET /admin/db/download", s.dbDownload)
 	ad("GET /admin/errlog", s.adminErrLog)
+	ad("POST /admin/providers/test", s.adminProviderTest)
+	ad("GET /errors", s.errorsPage)
+	ad("POST /errors/clear", s.errorsClear)
 	ad("GET /admin/db/backups/{name}", s.dbBackupDownload)
 	ad("POST /admin/db/backups/{name}/delete", s.dbBackupDelete)
 	ad("POST /admin/db/backups/{name}/restore", s.dbBackupRestore)
@@ -254,6 +302,7 @@ func (s *Server) routes() {
 	ad("POST /admin/db/repair", s.dbRepair)
 	ad("POST /admin/db/cleanimages", s.dbCleanImages)
 	ad("POST /admin/db/clearcache", s.clearCache)
+	ad("POST /admin/cleanup", s.adminCleanup)
 	ad("POST /admin/datadir", s.moveDataDir)
 	ad("POST /admin/backup2", s.adminBackup2)
 	ad("POST /admin/db/migrate", s.dbMigrate)
@@ -437,6 +486,7 @@ func (s *Server) setSession(w http.ResponseWriter, r *http.Request, u *core.User
 // Page is the data passed to every template.
 type Page struct {
 	Title       string
+	ErrNew      int // problems an admin hasn't seen yet (sidebar)
 	User        *core.User
 	CSRF        string
 	Nav         string
@@ -469,6 +519,9 @@ func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
 			}
 		}
 		p.Counts = s.Store.TypeCounts(p.User.ID)
+		if p.User.IsAdmin {
+			p.ErrNew = core.ErrorsSince(time.Unix(p.User.Settings.ErrorsSeen, 0))
+		}
 		p.Side = s.Store.SideCounts(p.User.ID)
 		if en, unlocked := s.Store.VaultState(p.User.ID); en && !unlocked {
 			p.VaultLocked = true
@@ -498,7 +551,7 @@ func (s *Server) render(w http.ResponseWriter, name string, p *Page) {
 	// to show the browser's old copy, e.g. without a new age rating)
 	w.Header().Set("Cache-Control", "no-cache")
 	if err := t.ExecuteTemplate(w, "base", p); err != nil {
-		log.Printf("render %s: %v", name, err)
+		log.Printf("page %s failed to render: %v", name, err)
 	}
 }
 
@@ -632,7 +685,7 @@ func isLocalRedirect(p string) bool {
 // (API keys, providers they switched off), to a request's context.
 func userCtx(ctx context.Context, u *core.User) context.Context {
 	ctx = context.WithValue(ctx, userKey, u)
-	return meta.WithUser(ctx, u.Settings.ProviderKeys, u.Settings.ProviderOff)
+	return meta.WithLocale(meta.WithUser(ctx, u.Settings.ProviderKeys, u.Settings.ProviderOff), u.Settings.MetaLanguage, u.Settings.Region)
 }
 
 // ErrLogPath is the error log in the data folder (set by main).
@@ -652,4 +705,19 @@ func (s *Server) adminErrLog(w http.ResponseWriter, r *http.Request) {
 		_, _ = f.Seek(-256<<10, io.SeekEnd)
 	}
 	_, _ = io.Copy(w, f)
+}
+
+// errorsPage lists recent problems (failed requests, provider errors, crashes).
+func (s *Server) errorsPage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := u.Settings
+	st.ErrorsSeen = time.Now().Unix()
+	_ = s.Store.SaveUserSettings(u.ID, st)
+	u.Settings = st
+	s.render(w, "errors", s.page(r, "Errors", "errors", map[string]any{"Errors": core.RecentErrors(), "LogPath": ErrLogPath}))
+}
+
+func (s *Server) errorsClear(w http.ResponseWriter, r *http.Request) {
+	core.ClearErrors()
+	redirectMsg(w, r, "/errors", "Cleared", "")
 }

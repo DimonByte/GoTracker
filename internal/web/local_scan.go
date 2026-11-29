@@ -20,12 +20,13 @@ import (
 // user's entries that don't have local files yet. Nothing is linked without approval.
 
 type scanCandidate struct {
-	Path  string
-	Name  string // folder / file name as found
-	Title string // cleaned-up title guess
-	Year  int
-	Kind  string // video, audio, epub, pdf, comic
-	Files int
+	Path   string
+	Name   string // folder / file name as found
+	Title  string // cleaned-up title guess
+	Year   int
+	Kind   string // video, audio, epub, pdf, comic
+	Files  int
+	Artist string // music: from the files' tags
 }
 
 type scanMatch struct {
@@ -221,13 +222,44 @@ func (s *Server) localScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	started := time.Now()
-	cands := s.scanMediaFolders(u, 60*time.Second)
-	entries, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Limit: 100000, Sort: "title"})
-	matches, unmatched := matchCandidates(cands, entries)
-	if len(unmatched) > 200 {
-		unmatched = unmatched[:200]
+	want := core.MediaType(r.FormValue("type"))
+	if !want.Valid() {
+		want = ""
 	}
-	data := map[string]any{"Matches": matches, "Unmatched": unmatched, "Scanned": len(cands), "Took": time.Since(started).Round(100 * time.Millisecond).String()}
+	cands := s.scanMediaFolders(u, 60*time.Second)
+	if want != "" { // only what fits the chosen library
+		kept := cands[:0]
+		for _, c := range cands {
+			if kindFits(c.Kind, want) {
+				kept = append(kept, c)
+			}
+		}
+		cands = kept
+	}
+	if want == core.Music { // name albums by their tags, not their folder
+		for i := range cands {
+			if time.Since(started) > 90*time.Second {
+				break
+			}
+			if a := readAlbum(cands[i].Path); a.Album != "" {
+				cands[i].Title, cands[i].Artist = a.Album, a.Artist
+				if a.Year > 0 {
+					cands[i].Year = a.Year
+				}
+			}
+		}
+	}
+	f := core.EntryFilter{UserID: u.ID, Limit: 100000, Sort: "title"}
+	if want != "" {
+		f.Type = want
+	}
+	entries, _, _ := s.Store.ListEntries(f)
+	matches, unmatched := matchCandidates(cands, entries)
+	if len(unmatched) > 500 {
+		unmatched = unmatched[:500]
+	}
+	data := map[string]any{"Matches": matches, "Unmatched": unmatched, "Scanned": len(cands), "Took": time.Since(started).Round(100 * time.Millisecond).String(),
+		"Want": want}
 	s.render(w, "localscan", s.page(r, "Scan local files", "local", data))
 }
 

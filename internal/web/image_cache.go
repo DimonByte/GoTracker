@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha1" // #nosec G505 -- cache keys only
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
@@ -135,35 +136,78 @@ func (s *Server) serveCache(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, p) // #nosec G703 -- p comes from cachedFile: a glob inside the cache folder for a hex key
 }
 
-// prefetchPeople caches cast/staff/creator images of m in the background.
+// prefetchPeople makes an entry work offline: in the background it fetches the
+// episode list if there is none yet (shows and anime) and caches every image an
+// entry page can show — cast, characters, voice actors, staff, episode
+// thumbnails (and their fallbacks) and recommendation covers. Covers and
+// backgrounds are stored separately when the title is saved.
 func (s *Server) prefetchPeople(m *core.Media) {
-	var urls []string
-	for _, list := range [][]core.Person{m.Cast, m.Staff, m.Creators} {
-		for _, p := range list {
-			if p.Image != "" {
-				urls = append(urls, p.Image)
-			}
-		}
-	}
-	if len(urls) == 0 {
+	if m == nil || meta.Offline() || imageCacheOff.Load() {
 		return
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
-		sem := make(chan struct{}, 4)
-		var wg sync.WaitGroup
-		for _, u := range urls {
-			wg.Add(1)
-			sem <- struct{}{}
-			go func(u string) {
-				defer wg.Done()
-				defer func() { <-sem }()
-				_, _ = s.ensureCached(ctx, u)
-			}(u)
+		var urls []string
+		add := func(u string) {
+			if strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://") {
+				urls = append(urls, u)
+			}
 		}
-		wg.Wait()
+		for _, list := range [][]core.Person{m.Cast, m.Staff, m.Creators} {
+			for _, p := range list {
+				add(p.Image)
+				add(p.ActorImage)
+			}
+		}
+		add(m.Extra["cover_fallback"])
+		var recs []map[string]any
+		if json.Unmarshal([]byte(m.Extra["recs"]), &recs) == nil {
+			for _, r := range recs {
+				if c, ok := r["c"].(string); ok {
+					add(c)
+				}
+			}
+		}
+		if m.ID != 0 && (m.Type == core.TV || m.Type == core.Anime) {
+			eps := s.Store.MediaEpisodes(m.ID)
+			if len(eps) == 0 {
+				c, cancelEp := context.WithTimeout(ctx, 90*time.Second)
+				if fresh, err := s.Reg.FetchEpisodes(c, m); err == nil && len(fresh) > 0 {
+					if err := s.Store.SaveMediaEpisodes(m.ID, fresh); err == nil {
+						eps = fresh
+					}
+				}
+				cancelEp()
+			}
+			for _, e := range eps {
+				add(e.Thumb)
+				add(e.ThumbAlt)
+			}
+		}
+		s.cacheURLs(ctx, urls)
 	}()
+}
+
+// cacheURLs downloads images into the offline cache, four at a time.
+func (s *Server) cacheURLs(ctx context.Context, urls []string) {
+	sem := make(chan struct{}, 4)
+	var wg sync.WaitGroup
+	seen := map[string]bool{}
+	for _, u := range urls {
+		if seen[u] || ctx.Err() != nil {
+			continue
+		}
+		seen[u] = true
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(u string) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			_, _ = s.ensureCached(ctx, u)
+		}(u)
+	}
+	wg.Wait()
 }
 
 // CacheSize returns the size of the image cache in bytes and file count.

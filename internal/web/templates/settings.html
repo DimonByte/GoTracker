@@ -1,6 +1,6 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$s := $d.S}}
-<div class="page-head"><div><h1>{{icon "settings"}} {{t $p "settings.title"}}</h1></div></div>
-<nav class="tabs anchors" data-section-tabs><a href="#prefs">{{icon "sliders"}} {{t $p "settings.tab.prefs"}}</a><a href="#appearance">{{icon "palette"}} {{t $p "settings.tab.appearance"}}</a><a href="#statuses">{{icon "flag"}} {{t $p "settings.tab.statuses"}}</a><a href="#home">{{icon "home"}} {{t $p "settings.tab.home"}}</a><a href="#invtemplates">{{icon "owned"}} {{t $p "settings.tab.inventory"}}</a><a href="#privacy">{{icon "lock"}} {{t $p "settings.tab.privacy"}}</a><a href="#providers">{{icon "db"}} Metadata providers</a><a href="#apps">{{icon "external"}} {{t $p "settings.tab.apps"}}</a><a href="#api">{{icon "api"}} {{t $p "settings.tab.api"}}</a><a href="#account">{{icon "user"}} {{t $p "settings.tab.account"}}</a></nav>
+<div class="page-head"><div><h1>{{icon "settings"}} {{t $p "settings.title"}}</h1></div><div class="setting-find" role="search"><input type="search" data-setting-find placeholder="Find a setting… (e.g. trailer)" aria-label="Find a setting" autocomplete="off"><div class="setting-find-results" hidden></div></div></div>
+<nav class="tabs anchors" data-section-tabs><a href="#prefs">{{icon "sliders"}} {{t $p "settings.tab.prefs"}}</a><a href="#appearance">{{icon "palette"}} {{t $p "settings.tab.appearance"}}</a><a href="#statuses">{{icon "flag"}} {{t $p "settings.tab.statuses"}}</a><a href="#home">{{icon "home"}} {{t $p "settings.tab.home"}}</a><a href="#invtemplates">{{icon "owned"}} {{t $p "settings.tab.inventory"}}</a><a href="#privacy">{{icon "lock"}} {{t $p "settings.tab.privacy"}}</a><a href="/data#mymeta">{{icon "db"}} Metadata providers</a><a href="#apps">{{icon "external"}} {{t $p "settings.tab.apps"}}</a><a href="#api">{{icon "api"}} {{t $p "settings.tab.api"}}</a><a href="#account">{{icon "user"}} {{t $p "settings.tab.account"}}</a></nav>
 
 <section class="panel" id="prefs">
   <div class="panel-head"><h2>Preferences</h2></div>
@@ -10,12 +10,11 @@
       <span class="muted small">Scores are stored precisely (0–100), so switching never loses data.</span></label>
     <label>Default library view<select name="default_view"><option value="grid" {{if eq $s.DefaultView "grid"}}selected{{end}}>Grid</option><option value="list" {{if eq $s.DefaultView "list"}}selected{{end}}>List</option></select></label>
     <label>Week starts on<select name="week_start"><option value="0" {{if eq $s.WeekStart 0}}selected{{end}}>Sunday</option><option value="1" {{if eq $s.WeekStart 1}}selected{{end}}>Monday</option></select></label>
-    <label>Auto-sync linked accounts every<select name="auto_sync_hours">
-      <option value="0" {{if eq $s.AutoSyncHours 0}}selected{{end}}>Never (manual)</option>
-      <option value="6" {{if eq $s.AutoSyncHours 6}}selected{{end}}>6 hours</option>
-      <option value="12" {{if eq $s.AutoSyncHours 12}}selected{{end}}>12 hours</option>
-      <option value="24" {{if eq $s.AutoSyncHours 24}}selected{{end}}>Day</option>
-      <option value="168" {{if eq $s.AutoSyncHours 168}}selected{{end}}>Week</option></select></label>
+    <label>{{icon "calendar"}} Date format<select name="date_format">{{range $k, $v := dict "" "May 24, 2026" "dmy" "24 May 2026" "iso" "2026-05-24" "dmy-num" "24/05/2026" "mdy-num" "05/24/2026" "dmy-dot" "24.05.2026"}}<option value="{{$k}}" {{if eq $k $s.DateFormat}}selected{{end}}>{{$v}}</option>{{end}}</select>
+      <label class="check small"><input type="checkbox" name="clock24" {{if $s.Clock24}}checked{{end}}> 24-hour clock (18:30 instead of 6:30 PM)</label></label>
+    <label>{{icon "globe"}} Metadata language <span class="muted small">(titles and descriptions from TMDB and others, where they have it)</span><select name="meta_language">{{range $k, $v := dict "" "English" "de" "Deutsch" "fr" "Français" "es" "Español" "it" "Italiano" "pt" "Português" "nl" "Nederlands" "sv" "Svenska" "pl" "Polski" "ru" "Русский" "ja" "日本語" "ko" "한국어" "zh" "中文" "tr" "Türkçe"}}<option value="{{$k}}" {{if eq $k $s.MetaLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+    <label>{{icon "pin"}} Region <span class="muted small">(age ratings, stores, “Where to watch”)</span><select name="region">{{range $k, $v := dict "" "United States" "GB" "United Kingdom" "CA" "Canada" "AU" "Australia" "NZ" "New Zealand" "IE" "Ireland" "DE" "Germany" "AT" "Austria" "CH" "Switzerland" "FR" "France" "IT" "Italy" "ES" "Spain" "PT" "Portugal" "NL" "Netherlands" "BE" "Belgium" "SE" "Sweden" "NO" "Norway" "DK" "Denmark" "FI" "Finland" "PL" "Poland" "BR" "Brazil" "MX" "Mexico" "IN" "India" "JP" "Japan" "KR" "South Korea" "SG" "Singapore" "PH" "Philippines" "ZA" "South Africa"}}<option value="{{$k}}" {{if eq $k $s.Region}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+    <input type="hidden" name="date_format_sent" value="1">
     <label>{{icon "globe"}} Title language <span class="muted small">(anime &amp; manga)</span><select name="title_language">{{range $k, $v := dict "english" "English (when available)" "romaji" "Romaji" "native" "Native (日本語…)"}}<option value="{{$k}}" {{if eq $k $s.TitleLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
     <label>{{icon "globe"}} {{t $p "settings.language"}}<select name="ui_language">{{range languages}}<option value="{{if ne .Code "en"}}{{.Code}}{{end}}" {{if or (eq .Code $s.Language) (and (eq .Code "en") (not $s.Language))}}selected{{end}}>{{.Name}}</option>{{end}}</select>
       <span class="muted small">Want GoTracker in your language? See “Translating” in the README.</span></label>
@@ -84,6 +83,13 @@
         <label class="check"><input type="checkbox" name="anim_tilt" {{if $s.AnimTilt}}checked{{end}}> Tilt covers toward the mouse (3D)</label>
       </div>
       <label class="check"><input type="checkbox" name="hover_preview" {{if not $s.HoverPreviewOff}}checked{{end}}> Show a preview (background, description, ratings) when you rest the mouse on a cover or row</label>
+      <div class="row gap wrap sub-checks">
+        <label class="check"><input type="checkbox" name="hover_trailer" {{if $s.HoverTrailer}}checked{{end}}> Play a preview when hovering: your own video file if you have one, otherwise the trailer</label>
+        <label>Trailer sound <span class="muted small" data-out="tvol">{{if $s.TrailerVolume}}{{$s.TrailerVolume}}%{{else}}muted{{end}}</span><input type="range" name="trailer_volume" min="0" max="100" value="{{$s.TrailerVolume}}" data-show="tvol" data-suffix="%"></label>
+      </div>
+      <p class="muted small">Browsers only allow sound after you've clicked somewhere on the page; until then trailers play muted.</p>
+      <label class="check"><input type="checkbox" name="sounds" {{if $s.Sounds}}checked{{end}}> Sound effects (finishing something, scoring, opening a title, the sidebar)</label>
+      <label>Sound effects volume <span class="muted small" data-out="svol">{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}%</span><input type="range" name="sound_volume" min="1" max="100" value="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}" data-show="svol" data-suffix="%"></label>
       <label class="check"><input type="checkbox" name="force_motion" {{if $s.ForceMotion}}checked{{end}}> Show animations even when my system's “reduce motion” setting is on</label>
       <p class="muted small">By default your system's “reduce motion” setting is respected; the options above still turn animations off.</p>
     </fieldset>
@@ -180,24 +186,6 @@
   </form>
 </section>
 
-<section class="panel" id="providers">
-  <div class="panel-head"><h2>{{icon "db"}} Metadata providers</h2><span class="muted small">Only for your account</span></div>
-  <p class="muted small">Choose which sites GoTracker asks when <b>you</b> search, add, refresh or scan, and add your own API keys. A key you enter here is used instead of the one an admin set; leave it blank to use theirs. Sites an admin turned off stay off.</p>
-  <form method="post" action="/settings/providers" class="stack">{{template "csrf" $p}}
-    <div class="table-wrap"><table class="table">
-      <thead><tr><th>Use</th><th>Site</th><th>For</th><th>Your key <span class="muted small">(optional)</span></th></tr></thead>
-      <tbody>{{range $d.Providers}}<tr>
-        <td><input type="checkbox" name="on_{{.Key}}" {{if .On}}checked{{end}} {{if .AdminOff}}disabled title="Turned off by an admin"{{end}} aria-label="Use {{.Name}}"></td>
-        <td class="strong">{{.Name}}{{if .AdminOff}} <span class="muted small">(turned off by an admin)</span>{{end}}{{with .Notice}}<div class="warn small">⚠ {{.}}</div>{{end}}</td>
-        <td class="small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}</td>
-        <td>{{range .Keys}}<input type="password" name="key_{{.Name}}" value="{{.Value}}" placeholder="{{.Name}}{{if .ServerHasIt}} (blank = the admin's key){{end}}" autocomplete="off">{{else}}<span class="muted small">no key needed</span>{{end}}</td></tr>{{end}}
-        {{range $d.Extra}}<tr><td><input type="checkbox" name="on_{{.Key}}" {{if not (index $s.ProviderOff .Key)}}checked{{end}} aria-label="Use {{.Name}}"></td>
-        <td class="strong">{{.Name}}</td><td class="small muted">ratings &amp; age ratings</td><td><span class="muted small">no key needed</span></td></tr>{{end}}
-      </tbody></table></div>
-    <p class="muted small">{{icon "lock"}} Your keys are kept in your account settings. Turn on whole-database encryption (Admin → Database) to have them encrypted on disk.</p>
-    <div><button class="btn primary">{{icon "check"}} Save providers</button></div>
-  </form>
-</section>
 
 <section class="panel" id="apps">
   <div class="panel-head"><h2>{{icon "external"}} External apps</h2></div>
@@ -218,6 +206,16 @@
   <td><form method="post" action="/settings/tokens/{{.ID}}/delete" data-confirm="Revoke this token?">{{template "csrf" $p}}<button class="btn small danger">Revoke</button></form></td></tr>{{end}}
   </tbody></table></div>{{end}}
   <form method="post" action="/settings/tokens" class="row gap">{{template "csrf" $p}}<input name="name" placeholder="Token name (e.g. Jellyfin)" class="grow"><button class="btn primary">{{icon "key"}} Create token</button></form>
+</section>
+
+<section class="panel" id="deletelib" data-tab-group="account">
+  <div class="panel-head"><h2>{{icon "trash"}} Delete a library</h2><span class="muted small">Removes every entry of one type from your library</span></div>
+  <p class="muted small">For example, delete all your TV shows to start that library again or re-import it. Your other libraries are not touched. A database backup is saved first, so an admin can restore it (Admin → Database).</p>
+  <form method="post" action="/settings/delete-library" class="row gap wrap" data-confirm="Delete every entry in this library? A backup is made first.">{{template "csrf" $p}}
+    <label>Library<select name="type">{{range types}}<option value="{{.Key}}">{{.Name}}</option>{{end}}</select></label>
+    <label>Type the library's name to confirm<input name="confirm" placeholder="e.g. TV Shows" autocomplete="off" required></label>
+    <button class="btn danger">{{icon "trash"}} Delete library</button>
+  </form>
 </section>
 
 <section class="panel" id="account">

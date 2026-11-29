@@ -36,7 +36,7 @@
   <div class="section-head"><h2>{{.Name}} <span class="spinner" aria-label="Searching"></span></h2></div>
   <div class="grid results">{{range seq 5}}<div class="card skeleton"><div class="poster"></div><div class="card-body"><i></i><i></i></div></div>{{end}}</div>
 </section>
-{{else}}{{template "empty" "No sources are enabled for this type — check Admin → Providers."}}{{end}}
+{{else}}{{template "empty" "No sources are enabled for this type — check Data Providers → Global metadata."}}{{end}}
 {{end}}
 {{end}}
 

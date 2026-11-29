@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/rand"
 	"net/http"
@@ -42,6 +43,16 @@ func (s *Server) inventorySave(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, fmt.Sprintf("/entry/%d?tab=owned", e.ID), "", err.Error())
 		return
 	}
+	extra := 0
+	if it.ID != 0 && formInt(r, "inv_id") == 0 { // "add as separate copies": the same details again
+		for n := min(formInt(r, "copies"), 50); extra < n-1; extra++ {
+			cp := *it
+			cp.ID = 0
+			if s.Store.SaveInventory(&cp) != nil {
+				break
+			}
+		}
+	}
 	// remember these values for the next copy, and save a template if asked
 	st := u.Settings
 	st.InvLast = map[string]string{"format": it.Format, "edition": it.Edition, "location": r.FormValue("location"), "store": r.FormValue("store"),
@@ -66,7 +77,11 @@ func (s *Server) inventorySave(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "update", Field: "inventory", EntryID: e.ID, MediaID: e.MediaID, Title: e.Media.Title, MediaType: e.Media.Type,
 		New: strings.TrimSpace(it.Format + " " + it.Edition), Detail: "copy saved"})
-	redirectMsg(w, r, fmt.Sprintf("/entry/%d?tab=owned", e.ID), "Copy saved", "")
+	msg := "Copy saved"
+	if extra > 0 {
+		msg = fmt.Sprintf("%d copies added", extra+1)
+	}
+	redirectMsg(w, r, fmt.Sprintf("/entry/%d?tab=owned", e.ID), msg, "")
 }
 
 func (s *Server) inventoryDelete(w http.ResponseWriter, r *http.Request) {
@@ -233,9 +248,20 @@ func (s *Server) fieldValue(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	var cand *core.Media
 	var err error
-	if prov := r.URL.Query().Get("provider"); prov != "" {
+	prov := r.URL.Query().Get("provider")
+	if prov != "" {
 		if id := e.Media.ExtID(providerIDKey(prov)); id != "" {
 			cand, err = s.Reg.Fetch(ctx, prov, id, e.Media.Type)
+		} else if s.Reg.Get(prov) != nil {
+			// not linked to that site yet: take its best match by title and year
+			cand, err = s.matchOn(ctx, prov, e.Media)
+		}
+		if cand == nil && err == nil {
+			err = fmt.Errorf("%s has nothing for this title", s.Reg.Get(prov).Name())
+		}
+		if err != nil {
+			writeJSON(w, 404, map[string]string{"error": err.Error()})
+			return
 		}
 	}
 	if cand == nil {
@@ -418,7 +444,7 @@ func (s *Server) metadataManager(w http.ResponseWriter, r *http.Request) {
 			byType[e.Media.Type]++
 		}
 	}
-	p := s.page(r, "Metadata manager", "scanner", map[string]any{"Rows": rows, "Kinds": kinds, "Kind": kind, "Filter": t, "Total": len(issues),
+	p := s.page(r, "Metadata Scanner", "scanner", map[string]any{"Rows": rows, "Kinds": kinds, "Kind": kind, "Filter": t, "Total": len(issues),
 		"Entries": len(entries), "Jobs": jobs, "ByType": byType, "Tab": r.URL.Query().Get("tab"),
 		"Providers": s.userProviders(u), "Extra": meta.ExtraSources("")})
 	p.Type = t
@@ -513,7 +539,7 @@ func (s *Server) anilistRedirect(r *http.Request) string {
 func (s *Server) anilistStart(w http.ResponseWriter, r *http.Request) {
 	id := s.Store.GetSetting("anilist_client_id")
 	if id == "" || s.Store.GetSetting("anilist_client_secret") == "" {
-		redirectMsg(w, r, "/import#sync", "", "An admin needs to add the AniList API client (ID + secret) in Admin → Providers first.")
+		redirectMsg(w, r, "/data#sync", "", "An admin needs to add the AniList API client (ID + secret) in Data Providers → Global metadata first.")
 		return
 	}
 	state := core.RandomToken(18)
@@ -526,18 +552,18 @@ func (s *Server) anilistStart(w http.ResponseWriter, r *http.Request) {
 func (s *Server) anilistCallback(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	if st := r.URL.Query().Get("state"); st == "" || takeOnce("oauth|"+st) != itoa(u.ID) {
-		redirectMsg(w, r, "/import#sync", "", "AniList login expired or was tampered with — try again.")
+		redirectMsg(w, r, "/data#sync", "", "AniList login expired or was tampered with — try again.")
 		return
 	}
 	if e := r.URL.Query().Get("error"); e != "" {
-		redirectMsg(w, r, "/import#sync", "", "AniList: "+e)
+		redirectMsg(w, r, "/data#sync", "", "AniList: "+e)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	tok, name, err := apis.AniListExchangeCode(ctx, s.Store.GetSetting("anilist_client_id"), s.Store.GetSetting("anilist_client_secret"), s.anilistRedirect(r), r.URL.Query().Get("code"))
 	if err != nil {
-		redirectMsg(w, r, "/import#sync", "", err.Error())
+		redirectMsg(w, r, "/data#sync", "", err.Error())
 		return
 	}
 	acc := &core.SyncAccount{UserID: u.ID, Provider: "anilist", Username: name, Token: tok, Push: true}
@@ -546,7 +572,7 @@ func (s *Server) anilistCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = s.Store.SaveSyncAccount(acc)
 	s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "settings", Detail: "connected AniList account " + name})
-	redirectMsg(w, r, "/import#sync", "Connected to AniList as "+name+" — two-way sync is on.", "")
+	redirectMsg(w, r, "/data#sync", "Connected to AniList as "+name+" — two-way sync is on.", "")
 }
 
 // ---------- secondary backup & DB update ----------
@@ -835,6 +861,51 @@ func (s *Server) entryPreview(w http.ResponseWriter, r *http.Request) {
 	if m.AvgRating > 0 {
 		out["avg"] = fmt.Sprintf("%.1f", m.AvgRating/10)
 	}
+	if tr := m.Extra["trailer"]; u.Settings.HoverTrailer && (strings.HasPrefix(tr, "https://www.youtube.com/embed/") || strings.HasPrefix(tr, "https://www.youtube-nocookie.com/embed/")) {
+		out["trailer"] = tr
+	}
+	// your own copy: a silent clip from the file plays in the preview instead
+	if u.Settings.HoverTrailer && e.LocalPath != "" && s.pathAllowed(u, e.LocalPath) {
+		if files, err := listMediaFiles(e.LocalPath); err == nil {
+			for _, f := range files {
+				ext := strings.ToLower(filepath.Ext(f.Name))
+				if f.Kind == "video" && (ext == ".mp4" || ext == ".m4v" || ext == ".webm" || ext == ".mkv" || ext == ".mov") {
+					out["local"] = fmt.Sprintf("/media/%d/%d", e.ID, f.Index)
+					break
+				}
+			}
+		}
+	}
 	w.Header().Set("Cache-Control", "private, max-age=60")
 	writeJSON(w, 200, out)
+}
+
+// matchOn finds m on one provider by title and year and fetches it.
+func (s *Server) matchOn(ctx context.Context, prov string, m *core.Media) (*core.Media, error) {
+	groups := s.Reg.SearchAll(ctx, m.Title, m.Type, m.IsAdult, prov)
+	for _, g := range groups {
+		if g.Provider.Key() != prov {
+			continue
+		}
+		if g.Err != "" {
+			return nil, errors.New(g.Err)
+		}
+		nt := core.NormTitle(m.Title)
+		best := -1
+		for i, res := range g.Results {
+			sameTitle := core.NormTitle(res.Title) == nt || core.NormTitle(res.AltTitle) == nt
+			sameYear := m.Year == 0 || res.Year == 0 || abs(res.Year-m.Year) <= 1
+			if sameTitle && sameYear {
+				best = i
+				break
+			}
+			if best < 0 && sameYear {
+				best = i
+			}
+		}
+		if best >= 0 {
+			return s.Reg.Fetch(ctx, prov, g.Results[best].ID, m.Type)
+		}
+	}
+	return nil, nil
 }

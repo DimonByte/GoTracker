@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
 	"sort"
 	"strings"
@@ -67,7 +68,7 @@ func (s *Server) settingsProviders(w http.ResponseWriter, r *http.Request) {
 	}
 	st.ProviderOff, st.ProviderKeys = off, keys
 	_ = s.Store.SaveUserSettings(u.ID, st)
-	redirectMsg(w, r, "/settings#providers", "Metadata providers saved", "")
+	redirectMsg(w, r, "/data#mymeta", "Metadata providers saved", "")
 }
 
 func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
@@ -115,7 +116,18 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request) {
 		st.Accent = a
 	}
 	st.WeekStart = formInt(r, "week_start")
-	st.AutoSyncHours = formInt(r, "auto_sync_hours")
+	if r.Form.Has("date_format") {
+		st.DateFormat = r.FormValue("date_format")
+		st.Clock24 = r.FormValue("clock24") == "on"
+		st.MetaLanguage = strings.ToLower(strings.TrimSpace(r.FormValue("meta_language")))
+		st.Region = strings.ToUpper(strings.TrimSpace(r.FormValue("region")))
+		if len(st.Region) != 2 {
+			st.Region = ""
+		}
+	}
+	if r.Form.Has("auto_sync_hours") {
+		st.AutoSyncHours = formInt(r, "auto_sync_hours")
+	}
 	_ = r.ParseForm()
 	st.HiddenTypes = nil
 	visible := map[string]bool{}
@@ -341,4 +353,61 @@ func (s *Server) settingsLanguage(w http.ResponseWriter, r *http.Request) {
 		_ = s.Store.SaveUserSettings(u.ID, st)
 	}
 	redirect(w, r, r.FormValue("back"))
+}
+
+// providerTest checks one metadata provider with this user's own keys.
+func (s *Server) providerTest(w http.ResponseWriter, r *http.Request) {
+	key := r.FormValue("key")
+	if s.Store.GetSetting("provider_disabled_"+key) == "1" {
+		writeJSON(w, 200, meta.TestResult{Message: "turned off by an admin"})
+		return
+	}
+	writeJSON(w, 200, s.Reg.TestProvider(meta.WithOnly(r.Context(), nil), key))
+}
+
+// adminProviderTest checks a provider with the server-wide keys.
+func (s *Server) adminProviderTest(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, s.Reg.TestProvider(meta.WithUser(r.Context(), nil, nil), r.FormValue("key")))
+}
+
+// settingsDeleteLibrary removes every entry of one media type from the user's
+// library (e.g. all TV shows). A database backup is written first, and the
+// user must type the library's name to confirm.
+func (s *Server) settingsDeleteLibrary(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	t := core.MediaType(r.FormValue("type"))
+	info := t.Info()
+	back := "/settings#deletelib"
+	if r.FormValue("back") == "library" && t.Valid() {
+		back = "/library/" + string(t)
+	}
+	if info.Key == "" || info.Key != t {
+		redirectMsg(w, r, back, "", "Choose a library")
+		return
+	}
+	if !strings.EqualFold(strings.TrimSpace(r.FormValue("confirm")), info.Name) {
+		redirectMsg(w, r, back, "", "Type “"+info.Name+"” to confirm — nothing was deleted")
+		return
+	}
+	entries, _, err := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: t})
+	if err != nil {
+		redirectMsg(w, r, back, "", err.Error())
+		return
+	}
+	if len(entries) == 0 {
+		redirectMsg(w, r, back, "Your "+info.Name+" library is already empty", "")
+		return
+	}
+	if _, err := s.Store.Backup("before-delete-" + string(t)); err != nil {
+		redirectMsg(w, r, back, "", "Could not make a backup first, so nothing was deleted: "+err.Error())
+		return
+	}
+	n := 0
+	for _, e := range entries {
+		if s.Store.DeleteEntryBy(u.ID, e.ID, "settings") == nil {
+			n++
+		}
+	}
+	s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "delete", Source: "settings", MediaType: t, Detail: fmt.Sprintf("Deleted the %s library (%d entries)", info.Name, n)})
+	redirectMsg(w, r, back, fmt.Sprintf("Deleted %d %s. A backup was saved first (Admin → Database).", n, strings.ToLower(info.Name)), "")
 }

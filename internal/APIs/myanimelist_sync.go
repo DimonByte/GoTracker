@@ -24,7 +24,7 @@ func MALPull(ctx context.Context, username, clientID string, job *core.Job) ([]i
 		return nil, errors.New("MyAnimeList username required")
 	}
 	if clientID == "" {
-		return nil, errors.New("add a MyAnimeList Client ID in Admin → Providers (free at myanimelist.net/apiconfig) — or import your MAL XML export instead, which needs nothing")
+		return nil, errors.New("add a MyAnimeList Client ID in Data Providers → Global metadata (free at myanimelist.net/apiconfig) — or import your MAL XML export instead, which needs nothing")
 	}
 	h := map[string]string{"X-MAL-CLIENT-ID": clientID}
 	var out []imports.Item

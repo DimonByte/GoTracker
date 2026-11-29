@@ -260,6 +260,7 @@ func (MAL) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, e
 			md.Extra = map[string]string{}
 		}
 		md.Extra["op"], md.Extra["ed"] = op, ed
+		md.SetSource("themes", "MyAnimeList", page)
 	}
 	md.AddID("mal", strconv.Itoa(n.ID), page)
 	for _, f := range []string{"title", "description", "cover", "genres", "year", "total", "runtime"} {
