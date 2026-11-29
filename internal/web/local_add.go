@@ -115,9 +115,9 @@ func (s *Server) localAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	var paths []string
 	for _, p := range r.Form["add"] {
-		clean := filepath.Clean(p)
-		absP, err := filepath.Abs(clean)
-		if err != nil {
+		// a full path inside a media folder the admin allowed; no ".." anywhere
+		absP, err := filepath.Abs(filepath.Clean(p))
+		if err != nil || !filepath.IsAbs(absP) || strings.Contains(absP, "..") {
 			continue
 		}
 		if s.pathAllowed(u, absP) {
@@ -153,7 +153,7 @@ func (s *Server) addLocalItems(ctx context.Context, u *core.User, t core.MediaTy
 			return imports.Summary{}
 		}
 		absP, err := filepath.Abs(filepath.Clean(p))
-		if err != nil {
+		if err != nil || strings.Contains(absP, "..") {
 			j.Logf("skipped %s: path not allowed", p)
 			continue
 		}
@@ -161,7 +161,7 @@ func (s *Server) addLocalItems(ctx context.Context, u *core.User, t core.MediaTy
 		if rp, err := filepath.EvalSymlinks(absP); err == nil {
 			resolvedP = rp
 		}
-		if !s.pathAllowed(u, resolvedP) {
+		if strings.Contains(resolvedP, "..") || !s.pathAllowed(u, resolvedP) {
 			j.Logf("skipped %s: path not allowed", p)
 			continue
 		}

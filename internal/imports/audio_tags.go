@@ -31,33 +31,16 @@ const maxTagRead = 64 << 20 // never read more than this from one file
 
 // ReadAudioTags reads the tags of an MP3, FLAC or M4A/M4B file.
 func ReadAudioTags(path string) (*AudioTags, error) {
-	if path == "" {
-		return nil, errors.New("empty path")
+	path, err := audioPath(path)
+	if err != nil {
+		return nil, err
 	}
-	cleanPath := filepath.Clean(path)
-	absPath, err := filepath.Abs(cleanPath)
-	if err != nil || absPath == "" || !filepath.IsAbs(absPath) {
-		return nil, fmt.Errorf("path must be absolute")
-	}
-	if absPath == ".." || strings.HasPrefix(absPath, ".."+string(os.PathSeparator)) ||
-		strings.Contains(absPath, string(os.PathSeparator)+".."+string(os.PathSeparator)) ||
-		strings.HasSuffix(absPath, string(os.PathSeparator)+"..") {
-		return nil, fmt.Errorf("invalid path")
-	}
-	ext := strings.ToLower(filepath.Ext(absPath))
-	switch ext {
-	case ".mp3", ".flac", ".m4a", ".m4b", ".mp4", ".aac":
-		// supported
-	default:
-		return nil, fmt.Errorf("no tag support for %s files", ext)
-	}
-
-	f, err := os.Open(absPath) // #nosec G304 -- path is validated and expected to come from configured media roots
+	f, err := os.Open(path) // #nosec G304 -- checked by audioPath: absolute, no "..", inside a media folder the caller allowed
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	switch ext {
+	switch strings.ToLower(filepath.Ext(path)) {
 	case ".mp3":
 		return readID3(f)
 	case ".flac":
@@ -65,7 +48,17 @@ func ReadAudioTags(path string) (*AudioTags, error) {
 	case ".m4a", ".m4b", ".mp4", ".aac":
 		return readMP4(f)
 	}
-	return nil, fmt.Errorf("no tag support for %s files", ext)
+	return nil, fmt.Errorf("no tag support for %s files", filepath.Ext(path))
+}
+
+// audioPath cleans a music file's path and refuses anything relative or
+// containing "..": callers pass files found inside the media folders.
+func audioPath(p string) (string, error) {
+	clean := filepath.Clean(p)
+	if !filepath.IsAbs(clean) || strings.Contains(clean, "..") {
+		return "", errors.New("not a music file path GoTracker can use")
+	}
+	return clean, nil
 }
 
 // ---------- ID3 ----------
@@ -628,45 +621,22 @@ func CanWriteTags(path string) bool {
 		return true
 	}
 	return false
-	cleanPath := filepath.Clean(path)
-	if cleanPath == ".." || strings.HasPrefix(cleanPath, ".."+string(os.PathSeparator)) ||
-		strings.Contains(cleanPath, string(os.PathSeparator)+".."+string(os.PathSeparator)) ||
-		strings.HasSuffix(cleanPath, string(os.PathSeparator)+"..") {
-		return errors.New("invalid path")
-	}
-	absPath, err := filepath.Abs(cleanPath)
+}
 
 // WriteAudioTags stores the non-empty fields of t in the file (MP3 and FLAC).
 // Other tags already in the file are kept. The new file is written next to
-	if resolvedPath, err := filepath.EvalSymlinks(absPath); err == nil && resolvedPath != absPath {
-		return errors.New("invalid path")
-	if cleanPath == "." {
-	src, err := os.Open(absPath) // #nosec G304 -- caller provides media-library file; path is canonicalized
-	}
-	for _, part := range strings.Split(filepath.ToSlash(cleanPath), "/") {
-		if part == ".." {
-			return fmt.Errorf("invalid file path")
-		}
-	}
-	absPath, err := filepath.Abs(cleanPath)
+// the old one and then swapped in, so a failure never leaves a broken file.
+func WriteAudioTags(path string, t AudioTags) error {
+	path, err := audioPath(path)
 	if err != nil {
-	if !st.Mode().IsRegular() {
-		return errors.New("invalid file type")
-	}
 		return err
 	}
-	switch strings.ToLower(filepath.Ext(absPath)) {
-	if err != nil {
-		resolvedPath = absPath
+	if fi, err := os.Lstat(path); err != nil {
+		return err
+	} else if !fi.Mode().IsRegular() { // never a link, device or folder
+		return errors.New("not a regular file")
 	}
-	stInfo, err := os.Lstat(resolvedPath)
-	if err != nil {
-		return fmt.Errorf("writing tags into %s files is not supported", filepath.Ext(absPath))
-	}
-	if stInfo.Mode()&os.ModeSymlink != 0 || !stInfo.Mode().IsRegular() {
-		return fmt.Errorf("invalid file path")
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(absPath), ".gotracker-tag-*")
+	src, err := os.Open(path) // #nosec G304 -- checked by audioPath: absolute, no "..", inside a media folder the caller allowed
 	if err != nil {
 		return err
 	}
@@ -675,24 +645,20 @@ func CanWriteTags(path string) bool {
 	if err != nil {
 		return err
 	}
-	tmpDir := filepath.Dir(st.Name())
-	if tmpDir == "." || tmpDir == "" {
-		return fmt.Errorf("could not determine temp directory for %q", st.Name())
-	}
 	var head []byte
 	var audioAt int64
-	switch strings.ToLower(filepath.Ext(resolvedPath)) {
+	switch strings.ToLower(filepath.Ext(path)) {
 	case ".mp3":
 		head, audioAt, err = buildID3(src, t)
 	case ".flac":
 		head, audioAt, err = buildFLAC(src, t)
 	default:
-		return fmt.Errorf("writing tags into %s files is not supported", filepath.Ext(resolvedPath))
-	if err := os.Rename(tmpName, absPath); err != nil {
+		return fmt.Errorf("writing tags into %s files is not supported", filepath.Ext(path))
+	}
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(tmpDir, ".gotracker-tag-*")
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".gotracker-tag-*")
 	if err != nil {
 		return err
 	}
@@ -714,7 +680,7 @@ func CanWriteTags(path string) bool {
 		return err
 	}
 	_ = src.Close()
-	if err := os.Rename(tmpName, resolvedPath); err != nil {
+	if err := os.Rename(tmpName, path); err != nil {
 		return err
 	}
 	ok = true

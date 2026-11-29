@@ -241,7 +241,7 @@ func (s *Server) localScan(w http.ResponseWriter, r *http.Request) {
 			if time.Since(started) > 90*time.Second {
 				break
 			}
-			if a := readAlbum(cands[i].Path); a.Album != "" {
+			if a := readAlbum(cands[i].Path, func(p string) bool { return s.pathAllowed(u, p) }); a.Album != "" {
 				cands[i].Title, cands[i].Artist = a.Album, a.Artist
 				if a.Year > 0 {
 					cands[i].Year = a.Year
