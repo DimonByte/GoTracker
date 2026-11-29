@@ -16,14 +16,14 @@
   <details class="panel"><summary>Scan log</summary><pre class="log">{{range $j.Log}}{{.}}
 {{end}}</pre></details>
 {{else}}
-<form method="post" action="/scanner/{{$j.ID}}">{{template "csrf" $p}}
+<form method="post" action="/scanner/{{$j.ID}}" data-need-one="use">{{template "csrf" $p}}
   <div class="row gap sticky-bar"><button class="btn primary">{{icon "check"}} Apply selected</button>
     <button type="button" class="btn" data-checkall="use">Select all titles</button><button type="button" class="btn" data-checknone="use">Select none</button>
     <span class="muted small">{{len $d.Props}} proposals</span></div>
   {{range $i, $pr := $d.Props}}
   <div class="panel proposal">
     <div class="proposal-head">
-      <label class="check"><input type="checkbox" name="use_{{$i}}" data-group="use" {{if eq $pr.Match "exact"}}checked{{end}}>
+      <label class="check"><input type="checkbox" name="use_{{$i}}" data-group="use" checked>
         <b>{{$pr.Media.Title}}</b>{{if $pr.Media.Year}} ({{$pr.Media.Year}}){{end}}</label>
       <span class="chip inline {{if eq $pr.Match "exact"}}st-completed{{else}}st-paused{{end}}">{{if eq $pr.Match "exact"}}Exact ID match{{else}}Title match — check it{{end}}</span>
       <span class="muted small">→ “{{$pr.Cand.Title}}”{{if $pr.Cand.Year}} ({{$pr.Cand.Year}}){{end}} from {{(index $pr.Cand.Sources "title").Provider}}</span>

@@ -71,7 +71,9 @@ func (s *Store) ComputeWrapped(userID int64, year int) Wrapped {
 		var day, kind, title, cover, genres, creators string
 		var typ MediaType
 		var amount, mins int
-		rows.Scan(&eid, &day, &kind, &amount, &mins, &title, &typ, &cover, &genres, &creators)
+		if err := rows.Scan(&eid, &day, &kind, &amount, &mins, &title, &typ, &cover, &genres, &creators); err != nil {
+			continue
+		}
 		w.Updates++
 		w.Minutes += mins
 		months[day[:7]] += mins
@@ -103,7 +105,7 @@ func (s *Store) ComputeWrapped(userID int64, year int) Wrapped {
 			}
 		}
 	}
-	rows.Close()
+	_ = rows.Close()
 	w.HasData = w.Updates > 0
 	if !w.HasData {
 		return w
@@ -197,14 +199,16 @@ func (s *Store) ComputeWrapped(userID int64, year int) Wrapped {
 		for erows.Next() {
 			var t WrappedTitle
 			var sc *float64
-			erows.Scan(&t.EntryID, &t.Title, &t.Type, &t.Cover, &sc, &t.Day)
+			if err := erows.Scan(&t.EntryID, &t.Title, &t.Type, &t.Cover, &sc, &t.Day); err != nil {
+				continue
+			}
 			t.Score = sc
 			w.TopRated = append(w.TopRated, t)
 		}
-		erows.Close()
+		_ = erows.Close()
 	}
-	s.DB.QueryRow(`SELECT count(*) FROM entries WHERE user_id=? AND status='completed' AND end_date BETWEEN ? AND ?`, userID, from, to).Scan(&w.Completed)
-	s.DB.QueryRow(`SELECT count(*) FROM entries WHERE user_id=? AND start_date BETWEEN ? AND ?`, userID, from, to).Scan(&w.Started)
+	_ = s.DB.QueryRow(`SELECT count(*) FROM entries WHERE user_id=? AND status='completed' AND end_date BETWEEN ? AND ?`, userID, from, to).Scan(&w.Completed)
+	_ = s.DB.QueryRow(`SELECT count(*) FROM entries WHERE user_id=? AND start_date BETWEEN ? AND ?`, userID, from, to).Scan(&w.Started)
 	w.Persona, w.PersonaBlurb = persona(w)
 	return w
 }

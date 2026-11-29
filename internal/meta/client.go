@@ -1,5 +1,5 @@
-// Package meta talks to metadata providers (AniList, MyAnimeList via Jikan,
-// TVmaze, Cinemeta/IMDb, Open Library, Steam, VNDB, MusicBrainz, iTunes ...).
+// Package meta talks to metadata providers (AniList, MyAnimeList, TVmaze, TMDB,
+// Open Library, Steam, VNDB, MusicBrainz, iTunes ...).
 // Every provider works without an API key unless noted as optional.
 package meta
 
@@ -21,25 +21,36 @@ import (
 )
 
 // UserAgent identifies GoTracker to providers (MusicBrainz etc. require one).
-const UserAgent = "GoTracker/1.0 (self-hosted media tracker; +https://github.com/gotracker)"
+// UserAgent identifies GoTracker to providers. MusicBrainz, Wikidata, Modrinth and
+// Shikimori require a descriptive agent with a way to reach the maintainer.
+var UserAgent = "GoTracker/1.x (self-hosted personal media tracker; +https://github.com/DimonByte/GoTracker)"
 
 // HTTP is the shared client.
-var HTTP = &http.Client{Timeout: 5 * time.Minute} // per-request deadlines come from the context (DefaultTimeout)
+// It refuses private/local addresses and honours offline mode (see netguard.go).
+var HTTP = newClient()
 
 var (
 	limMu    sync.Mutex
 	limNext  = map[string]time.Time{}
 	limDelay = map[string]time.Duration{
-		"api.jikan.moe":          450 * time.Millisecond,
+		"api.jikan.moe":          1100 * time.Millisecond, // Jikan: 3/s and 60/min
 		"musicbrainz.org":        1100 * time.Millisecond,
-		"graphql.anilist.co":     700 * time.Millisecond,
+		"graphql.anilist.co":     2100 * time.Millisecond, // AniList: 90/min (30/min while degraded)
 		"api.vndb.org":           250 * time.Millisecond,
 		"boardgamegeek.com":      1500 * time.Millisecond,
 		"comicvine.gamespot.com": 1000 * time.Millisecond,
 		"kitsu.io":               200 * time.Millisecond,
 		"api.mangadex.org":       250 * time.Millisecond,
 		"myanimelist.net":        1500 * time.Millisecond,
-		"store.steampowered.com": 300 * time.Millisecond,
+		"store.steampowered.com": 1500 * time.Millisecond, // ~200 requests / 5 min
+		"itunes.apple.com":       3000 * time.Millisecond, // Apple: ~20/min
+		"query.wikidata.org":     1000 * time.Millisecond,
+		"api.mangaupdates.com":   500 * time.Millisecond,
+		"shikimori.io":           250 * time.Millisecond, // 5/s
+		"api.igdb.com":           300 * time.Millisecond, // IGDB: 4/s
+		"api4.thetvdb.com":       250 * time.Millisecond,
+		"api.hardcover.app":      1000 * time.Millisecond, // 60/min
+		"api.myanimelist.net":    1000 * time.Millisecond,
 	}
 )
 
@@ -178,7 +189,7 @@ func Do(ctx context.Context, method, u string, body []byte, headers map[string]s
 			continue
 		}
 		data, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if err != nil {
 			lastErr = err
 			continue
@@ -188,7 +199,7 @@ func Do(ctx context.Context, method, u string, body []byte, headers map[string]s
 			d := time.Duration(attempt+1) * 1500 * time.Millisecond
 			if ra := resp.Header.Get("Retry-After"); ra != "" {
 				var s int
-				fmt.Sscan(ra, &s)
+				_, _ = fmt.Sscan(ra, &s)
 				if s > 0 && s < 60 {
 					d = time.Duration(s) * time.Second
 				}
@@ -297,13 +308,13 @@ func ParseRuntime(s string) int {
 			case r >= '0' && r <= '9' || r == '.':
 				num += string(r)
 			case r == 'h':
-				fmt.Sscan(num, &h)
+				_, _ = fmt.Sscan(num, &h)
 				num = ""
 			case r == 'm':
-				fmt.Sscan(num, &m)
+				_, _ = fmt.Sscan(num, &m)
 				num = ""
 			case r == 's':
-				fmt.Sscan(num, &sec)
+				_, _ = fmt.Sscan(num, &sec)
 				num = ""
 			}
 		}

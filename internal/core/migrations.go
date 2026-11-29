@@ -183,4 +183,98 @@ CREATE TABLE history (
 CREATE INDEX history_user_ts ON history(user_id, ts);
 CREATE INDEX media_age ON media(age_min);
 `,
+	// v3: inventory, uploaded images, priority, custom statuses, seasons, episode ratings, profiles
+	`
+ALTER TABLE entries ADD COLUMN priority INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE entries ADD COLUMN custom_status TEXT NOT NULL DEFAULT '';
+ALTER TABLE entries ADD COLUMN custom_cover TEXT NOT NULL DEFAULT '';
+ALTER TABLE entries ADD COLUMN custom_backdrop TEXT NOT NULL DEFAULT '';
+ALTER TABLE media ADD COLUMN seasons TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE users ADD COLUMN profile TEXT NOT NULL DEFAULT '{}';
+CREATE TABLE inventory (
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+	format TEXT NOT NULL DEFAULT '',
+	edition TEXT NOT NULL DEFAULT '',
+	location TEXT NOT NULL DEFAULT '',
+	price REAL,
+	currency TEXT NOT NULL DEFAULT '',
+	purchased_at TEXT NOT NULL DEFAULT '',
+	store TEXT NOT NULL DEFAULT '',
+	condition TEXT NOT NULL DEFAULT '',
+	quantity INTEGER NOT NULL DEFAULT 1,
+	notes TEXT NOT NULL DEFAULT '',
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
+CREATE INDEX inventory_entry ON inventory(entry_id);
+CREATE INDEX inventory_user ON inventory(user_id);
+CREATE TABLE attachments (
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	entry_id INTEGER REFERENCES entries(id) ON DELETE CASCADE,
+	inventory_id INTEGER REFERENCES inventory(id) ON DELETE CASCADE,
+	file TEXT NOT NULL,
+	caption TEXT NOT NULL DEFAULT '',
+	kind TEXT NOT NULL DEFAULT 'photo',
+	created_at TEXT NOT NULL
+);
+CREATE INDEX attachments_entry ON attachments(entry_id);
+CREATE TABLE episode_ratings (
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+	episode INTEGER NOT NULL,
+	score REAL,
+	note TEXT NOT NULL DEFAULT '',
+	rated_at TEXT NOT NULL,
+	PRIMARY KEY (entry_id, episode)
+);
+`,
+	// v4: reviews, favourite people, episode lists, extra indexes
+	`
+ALTER TABLE entries ADD COLUMN review TEXT NOT NULL DEFAULT '';
+CREATE TABLE favorite_people (
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	pkey TEXT NOT NULL,
+	name TEXT NOT NULL,
+	native TEXT NOT NULL DEFAULT '',
+	role TEXT NOT NULL DEFAULT '',
+	kind TEXT NOT NULL DEFAULT '',
+	image TEXT NOT NULL DEFAULT '',
+	url TEXT NOT NULL DEFAULT '',
+	media_id INTEGER REFERENCES media(id) ON DELETE SET NULL,
+	created_at TEXT NOT NULL,
+	UNIQUE(user_id, pkey)
+);
+CREATE TABLE media_episodes (
+	media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+	abs INTEGER NOT NULL,
+	season INTEGER NOT NULL DEFAULT 0,
+	number INTEGER NOT NULL DEFAULT 0,
+	title TEXT NOT NULL DEFAULT '',
+	synopsis TEXT NOT NULL DEFAULT '',
+	thumb TEXT NOT NULL DEFAULT '',
+	aired TEXT NOT NULL DEFAULT '',
+	runtime INTEGER NOT NULL DEFAULT 0,
+	source TEXT NOT NULL DEFAULT '',
+	PRIMARY KEY (media_id, abs)
+);
+CREATE INDEX IF NOT EXISTS activity_entry_day ON activity(entry_id, day);
+CREATE INDEX IF NOT EXISTS activity_user_day ON activity(user_id, day);
+CREATE INDEX IF NOT EXISTS entries_user_status ON entries(user_id, status);
+`,
+	// v5: two-factor login
+	`
+ALTER TABLE users ADD COLUMN totp TEXT NOT NULL DEFAULT '';
+`,
+	// v6: advanced scoring
+	`
+ALTER TABLE entries ADD COLUMN subscores TEXT NOT NULL DEFAULT '';
+`,
+	// v7: a second thumbnail per episode (used when the first can't be loaded)
+	`
+ALTER TABLE media_episodes ADD COLUMN thumb_alt TEXT NOT NULL DEFAULT '';
+`,
 }

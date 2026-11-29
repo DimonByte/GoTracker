@@ -1,164 +1,328 @@
-{{define "content"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$ti := typeInfo $m.Type}}
+{{define "content"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$ti := typeInfo $m.Type}}{{$u := $p.User.Settings}}
 <div class="detail{{if $m.IsAdult}} adult{{end}}">
-  <div class="backdrop" {{if $m.Backdrop}}style="background-image:url('{{img $m.Backdrop}}')"{{end}}></div>
+  <div class="backdrop" {{if $e.Backdrop}}style="background-image:url('{{img $e.Backdrop}}')"{{end}}></div>
   <div class="detail-top">
     <div class="detail-cover">
-      {{if $m.Cover}}<img src="{{img $m.Cover}}" alt="Cover of {{$m.Title}}">{{else}}<div class="noimg tall">{{icon $ti.Icon}}</div>{{end}}
-      {{with index $m.Sources "cover"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">Image: {{.Provider}}</a>{{else}}<span class="src">Image: {{.Provider}}</span>{{end}}{{end}}
+      {{if $e.Cover}}<img src="{{img $e.Cover}}" alt="Cover of {{$m.Title}}" data-zoom title="Click to enlarge">{{else}}<div class="noimg tall">{{icon $ti.Icon}}</div>{{end}}
+      {{if $e.CustomCover}}<span class="src">Your own image</span>{{else}}{{with index $m.Sources "cover"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">Image: {{.Provider}}</a>{{else}}<span class="src">Image: {{.Provider}}</span>{{end}}{{end}}{{end}}
     </div>
     <div class="detail-head">
-      <div class="muted small upper">{{$ti.Singular}}{{with $m.Format}} · {{.}}{{end}}{{with $m.AirStatus}} · {{.}}{{end}}{{if $m.IsAdult}} · <span class="adult-badge inline">18+</span>{{end}}</div>
-      <h1>{{$m.Title}}</h1>
-      {{if and $m.OriginalTitle (ne $m.OriginalTitle $m.Title)}}<div class="muted">{{$m.OriginalTitle}}</div>{{end}}
+      <div class="muted small upper">{{$ti.Singular}}{{with $m.Format}} · {{.}}{{end}}{{with $m.AirStatus}} · {{.}}{{end}}</div>
+      <h1>{{titleOf $u $m}}</h1>
+      {{if and $m.OriginalTitle (ne $m.OriginalTitle (titleOf $u $m))}}<div class="muted">{{$m.OriginalTitle}}</div>{{end}}
       <div class="facts">
         {{if $m.ReleaseDate}}<span>{{icon "calendar"}} {{date $m.ReleaseDate}}{{if $m.EndDate}} – {{date $m.EndDate}}{{end}}</span>{{else if $m.Year}}<span>{{icon "calendar"}} {{$m.Year}}</span>{{end}}
         {{if $m.Runtime}}<span>{{icon "clock"}} {{minutes $m.Runtime}}{{if $ti.Unit}} / {{if eq $m.Type "music"}}track{{else}}{{$ti.UnitShort}}{{end}}{{end}}</span>{{end}}
-        {{if $m.TotalUnits}}{{if ne $m.Type "movie"}}<span>{{$m.TotalUnits}} {{lower $ti.Unit}}{{if $m.TotalSeasons}} · {{$m.TotalSeasons}} seasons{{end}}</span>{{end}}{{end}}
+        {{if $m.TotalUnits}}{{if ne $m.Type "movie"}}<span>{{icon "layers"}} {{$m.TotalUnits}} {{lower $ti.Unit}}{{if $m.TotalSeasons}} · {{$m.TotalSeasons}} seasons{{end}}</span>{{end}}{{end}}
         {{with $m.Extra.length}}<span>{{icon "clock"}} {{.}} total</span>{{end}}
+        <span class="age-chip {{ageClass $m.AgeMin $m.AgeRating}}" title="Age rating{{with index $m.Sources "age"}} · from {{.Provider}}{{end}}">{{icon "shield"}} {{if $m.AgeRating}}{{$m.AgeRating}}{{if and (ge $m.AgeMin 0) (ne $m.AgeRating "All")}}{{if ne (printf "%d+" $m.AgeMin) $m.AgeRating}} · {{$m.AgeMin}}+{{end}}{{end}}{{else}}Age rating unknown{{end}}</span>
         {{with $m.Extra.players}}<span>{{icon "user"}} {{.}} players</span>{{end}}
       </div>
       {{if $d.Ratings}}
       <div class="ratings">
-        {{range $d.Ratings}}<a class="rating" {{if .URL}}href="{{safeURL .URL}}" target="_blank" rel="noopener"{{end}} title="Average rating on {{.Provider}}{{if .Count}} ({{.Count}} votes){{end}}"><b>{{avg10 .Score}}</b><span>{{.Provider}}</span></a>{{end}}
-        {{if $e.Score}}<div class="rating mine"><b>{{score $p.RS $e.Score}}</b><span>You</span></div>{{end}}
+        {{range $d.Ratings}}<a class="rating" {{if .URL}}href="{{safeURL .URL}}" target="_blank" rel="noopener"{{end}} title="Average rating on {{.Provider}}{{if .Count}} ({{.Count}} votes){{end}}" style="--sc:{{scoreColorF .Score}}"><b>{{avg10 .Score}}</b><span>{{.Provider}}</span></a>{{end}}
+        {{if $e.Score}}<div class="rating mine" style="--sc:{{scoreColor $e.Score}}"><b>{{score $p.RS $e.Score}}</b><span>You</span></div>{{end}}
       </div>
       {{end}}
+      <div class="summary-chips">
+        <span class="chip inline big" style="color:{{statusColor $u $e.Status $e.CustomStatus}}">{{statusIcon $e.Status $e.CustomStatus}} {{statusText $u $e.Status $m.Type $e.CustomStatus}}</span>
+        {{if $ti.Unit}}<span class="chip inline big">{{icon "layers"}} {{if $d.CurSeason}}S{{$d.CurSeason}} · E{{$d.CurEp}} ({{$e.Progress}}{{if $m.TotalUnits}}/{{$m.TotalUnits}}{{end}}){{else}}{{$e.Progress}}{{if $m.TotalUnits}}/{{$m.TotalUnits}}{{end}} {{$ti.UnitShort}}{{end}}</span>{{end}}
+        {{if gt $e.Priority 0}}<span class="chip inline big prio-text p{{$e.Priority}}">{{icon "flag"}} {{priority $e.Priority}} priority</span>{{end}}
+        {{if $e.StartDate}}<span class="chip inline big">{{icon "play"}} {{date $e.StartDate}}{{if $e.EndDate}} → {{date $e.EndDate}}{{end}}</span>{{end}}
+      </div>
+      {{if and $ti.Unit (gt $m.TotalUnits 0) (ne $m.Type "movie")}}<div class="entry-progress" title="{{$e.Progress}} of {{$m.TotalUnits}}">
+        <div class="ep-bar"><i style="width:{{$e.ProgressPct}}%"></i></div>
+        <span class="small"><b>{{$e.Progress}}</b> / {{$m.TotalUnits}} {{lower $ti.Unit}} · {{$e.ProgressPct}}%</span></div>{{end}}
       {{if $m.NextAirAt}}<div class="next-air">{{icon "calendar"}} Episode {{$m.NextEpisode}}{{with $m.Extra.next_episode_label}} ({{.}}){{end}} airs {{localTime $m.NextAirAt}} · <b>{{until $m.NextAirAt}}</b></div>{{end}}
       <div class="row gap wrap actions">
+        <button type="button" class="btn primary small" data-toggle="tracker">{{icon "edit"}} Edit score &amp; progress</button>
+        <a class="btn small" href="/entry/{{$e.ID}}/edit">{{icon "sliders"}} Edit metadata</a>
+        <a class="btn small" href="/entry/{{$e.ID}}/enrich">{{icon "wand"}} Find / replace metadata</a>
         <form method="post" action="/entry/{{$e.ID}}/refresh">{{template "csrf" $p}}<button class="btn small" title="Re-fetch ratings, episode counts and anything missing from linked sources">{{icon "refresh"}} Refresh</button></form>
-        <a class="btn small" href="/entry/{{$e.ID}}/enrich">{{icon "scan"}} Find / replace metadata</a>
-        <a class="btn small" href="/entry/{{$e.ID}}/edit">{{icon "edit"}} Edit metadata</a>
+        {{with $d.PlayNow}}{{if .URL}}<a class="btn small play-now" href="{{.URL}}">{{icon .Icon}} {{.Label}}</a>{{else}}<button type="button" class="btn small play-now" data-open="{{$e.ID}}">{{icon .Icon}} {{.Label}}</button>{{end}}{{end}}
+        <details class="pop"><summary class="btn small ghost">{{icon "photo"}} Images</summary>
+          <div class="pop-body">
+            <form method="post" action="/entry/{{$e.ID}}/upload" enctype="multipart/form-data" class="stack">{{template "csrf" $p}}
+              <label>Upload your own image<input type="file" name="file" accept="image/*" required></label>
+              <label>Use it as<select name="kind"><option value="cover">Cover</option><option value="backdrop">Background</option><option value="photo">Photo (gallery)</option></select></label>
+              <button class="btn primary small">{{icon "upload"}} Upload</button>
+            </form>
+            {{if $e.CustomCover}}<form method="post" action="/entry/{{$e.ID}}/image/clear">{{template "csrf" $p}}<input type="hidden" name="kind" value="cover"><button class="btn small wide">Use the default cover</button></form>{{end}}
+            {{if $e.CustomBackdrop}}<form method="post" action="/entry/{{$e.ID}}/image/clear">{{template "csrf" $p}}<input type="hidden" name="kind" value="backdrop"><button class="btn small wide">Use the default background</button></form>{{end}}
+            {{if $e.Backdrop}}<button type="button" class="btn small wide" data-zoom-src="{{img $e.Backdrop}}">{{icon "zoom"}} View background</button>{{end}}
+          </div>
+        </details>
+        {{with $d.Launch}}<a class="btn small ghost" href="{{safeURL .}}">{{icon "rocket"}} Launch</a>{{end}}
         {{with $m.Extra.homepage}}<a class="btn small ghost" href="{{safeURL .}}" target="_blank" rel="noopener">{{icon "external"}} Website</a>{{end}}
       </div>
     </div>
   </div>
 
+  <form class="panel tracker{{if not (or $u.AlwaysShowTracker $d.EditMode)}} collapsed{{end}}" id="tracker" method="post" action="/entry/{{$e.ID}}" data-seasons="{{jsonAttr $m.Seasons}}">{{template "csrf" $p}}
+    <div class="panel-head"><h2>{{icon "edit"}} Your tracking</h2><button type="button" class="icon-btn" data-toggle="tracker" aria-label="Close">{{icon "x"}}</button></div>
+    <div class="tracker-grid">
+      <label>{{icon "flag"}} Status
+        <select name="status" data-autodate>{{template "statusOptions" (dict "U" $u "T" $m.Type "S" $e.Status "C" $e.CustomStatus)}}</select>
+      </label>
+      <label>{{icon "star"}} Score <span class="muted small">({{$p.RS.Name}})</span>
+        {{if $p.RS.Stars}}
+          <div class="stars" data-step="{{$p.RS.Step}}" data-max="{{$p.RS.Max}}">
+            <input type="hidden" name="score" value="{{scoreInput $p.RS $e.Score}}">
+            {{range seq 5}}<span class="star" data-i="{{.}}"></span>{{end}}
+            <button type="button" class="mini clear-score" title="Clear score">{{icon "x"}}</button>
+          </div>
+        {{else if eq $p.RS.Key "point3"}}
+          <div class="smileys"><input type="hidden" name="score" value="{{scoreInput $p.RS $e.Score}}">
+            <button type="button" data-v="1">☹</button><button type="button" data-v="2">😐</button><button type="button" data-v="3">🙂</button><button type="button" data-v="0" class="mini" title="Clear">{{icon "x"}}</button></div>
+        {{else}}
+          <div class="stepper"><button type="button" class="mini" data-stepfor="score" data-d="-{{$p.RS.Step}}" aria-label="Lower score">{{icon "minus"}}</button>
+            <input type="number" name="score" min="0" max="{{$p.RS.Max}}" step="{{$p.RS.Step}}" value="{{scoreInput $p.RS $e.Score}}" placeholder="–" data-max="{{$p.RS.Max}}" class="score-input">
+            <button type="button" class="mini" data-stepfor="score" data-d="{{$p.RS.Step}}" aria-label="Raise score">{{icon "plus"}}</button></div>
+        {{end}}
+        <span class="score-guide muted small" data-guide="{{jsonAttr $u.ScoreGuide}}" aria-live="polite"></span>
+      </label>
+      {{if $ti.Unit}}
+      <label>{{icon "layers"}} {{$ti.Unit}}
+        <div class="stepper">
+          <button type="button" class="mini" data-stepfor="progress" data-d="-1" aria-label="Decrease">{{icon "minus"}}</button>
+          <input type="number" name="progress" min="0" value="{{$e.Progress}}" id="progressInput" data-total="{{$m.TotalUnits}}">
+          <span class="muted">/ {{if $m.TotalUnits}}{{$m.TotalUnits}}{{else}}?{{end}}</span>
+          <button type="button" class="mini" data-stepfor="progress" data-d="1" aria-label="Increase">{{icon "plus"}}</button>
+        </div>
+      </label>
+      {{if $m.Seasons}}
+      <label>{{icon "layers"}} Season · episode
+        <div class="stepper"><span class="muted">S</span><input type="number" min="1" id="seasonInput" class="tiny" value="{{$d.CurSeason}}"><span class="muted">E</span><input type="number" min="0" id="seasonEpInput" class="tiny" value="{{$d.CurEp}}"></div>
+      </label>
+      {{end}}
+      {{else}}<input type="hidden" name="progress" value="{{$e.Progress}}">{{end}}
+      {{if or $ti.Playtime (eq $m.Type "boardgame")}}
+      <label>{{icon "clock"}} Hours played<input type="number" name="playtime_hours" min="0" step="0.1" value="{{if $e.PlaytimeMin}}{{hours $e.PlaytimeMin}}{{end}}"></label>
+      {{else}}<input type="hidden" name="playtime_hours" value="{{if $e.PlaytimeMin}}{{hours $e.PlaytimeMin}}{{end}}">{{end}}
+      <label>{{icon "play"}} Started<input type="date" name="start_date" value="{{$e.StartDate}}"></label>
+      <label>{{icon "check"}} Finished<input type="date" name="end_date" value="{{$e.EndDate}}"></label>
+      <label>{{icon "refresh"}} Times {{if eq $ti.ConsumeWord "watch"}}rewatched{{else if eq $ti.ConsumeWord "read"}}reread{{else if eq $ti.ConsumeWord "listen"}}relistened{{else}}replayed{{end}}
+        <div class="stepper"><button type="button" class="mini" data-stepfor="repeats" data-d="-1" aria-label="Fewer">{{icon "minus"}}</button>
+        <input type="number" name="repeats" min="0" value="{{$e.Repeats}}"><button type="button" class="mini" data-stepfor="repeats" data-d="1" aria-label="More">{{icon "plus"}}</button></div></label>
+      <label>{{icon "flag"}} Priority<select name="priority">{{range $i, $l := (list4)}}<option value="{{$i}}" {{if eq $i $e.Priority}}selected{{end}}>{{$l}}</option>{{end}}</select></label>
+      <div class="quick-save"><button class="btn primary">{{icon "check"}} Save</button></div>
+      {{if $u.AdvancedScoring}}<fieldset class="span-all subscores"><legend>{{icon "star"}} Category scores{{if $u.AutoOverall}} <span class="muted small">(overall = average)</span>{{end}}</legend>
+        {{range $i, $c := $u.Categories}}<label>{{$c}}<input type="number" name="sub_{{$i}}" min="0" max="{{$p.RS.Max}}" step="{{$p.RS.Step}}" value="{{subScore $p.RS $e.SubScores $c}}" placeholder="–" class="score-input" data-max="{{$p.RS.Max}}"></label>{{end}}
+      </fieldset>{{end}}
+    </div>
+    <div class="row gap wrap toggles">
+      <label class="check"><input type="checkbox" name="owned" {{if $e.Owned}}checked{{end}}> {{icon "owned"}} I own it</label>
+      <label class="check"><input type="checkbox" name="favorite" {{if $e.Favorite}}checked{{end}}> {{icon "heart"}} Favorite</label>
+      <label class="check"><input type="checkbox" name="private" {{if $e.Private}}checked{{end}}> {{icon "eye-off"}} Private</label>
+      <input type="hidden" name="owned_format" value="{{$e.OwnedFormat}}">
+    </div>
+    {{if encrypted $e.Notes}}<p class="muted small">{{icon "lock"}} Notes and tags are encrypted — <a href="/settings#privacy">unlock your vault</a> to view or edit them.</p>
+    {{else}}<label>Notes <span class="muted small">(general: where you left off, reminders…)</span><textarea name="notes" rows="3" placeholder="Where you left off, things to remember…">{{$e.Notes}}</textarea></label>
+    <label>{{icon "message"}} Review <span class="muted small">(why you gave it this score)</span><textarea name="review" rows="5" placeholder="What worked, what didn't, and why it earned its score…">{{$e.Review}}</textarea></label>
+    <label>{{icon "tag"}} Your tags <span class="muted small">(Enter or comma to add · drag to reorder · × to remove)</span><input name="tags" value="{{join $e.Tags ", "}}" data-chips></label>{{end}}
+    <div class="row gap between wrap">
+      <button class="btn primary">{{icon "check"}} Save</button>
+      <span class="muted small">{{if $d.Watched}}Time spent: {{minutes $d.Watched}} · {{end}}Added {{date $e.CreatedAt}}{{if $d.AniListPush}} · syncs to AniList{{end}}</span>
+    </div>
+  </form>
+
+  <nav class="tabs entry-tabs" data-tabs>
+    <a href="#overview" data-tab="overview">{{icon "info"}} Overview</a>
+    {{if or $ti.Unit $d.Seasons}}<a href="#episodes" data-tab="episodes">{{icon "layers"}} {{if eq $ti.ConsumeWord "read"}}Chapters{{else}}Episodes{{end}}{{if $d.Seasons}} &amp; seasons{{end}}</a>{{end}}
+    <a href="#owned" data-tab="owned">{{icon "owned"}} Owned{{with $d.Inventory}} <em>{{len .}}</em>{{end}}</a>
+    <a href="#files" data-tab="files">{{icon "folder"}} Files</a>
+    <a href="#statistics" data-tab="statistics">{{icon "chart"}} Statistics</a>
+    <a href="#activity" data-tab="activity">{{icon "clock"}} Activity</a>
+  </nav>
+
   <div class="detail-grid">
     <div class="detail-main">
-      <form class="panel tracker" method="post" action="/entry/{{$e.ID}}" id="trackForm">{{template "csrf" $p}}
-        <div class="tracker-grid">
-          <label>Status
-            <select name="status" data-autodate>{{template "statusOptions" (dict "T" $m.Type "S" $e.Status)}}</select>
-          </label>
-          <label>Score <span class="muted small">({{$p.RS.Name}})</span>
-            {{if $p.RS.Stars}}
-              <div class="stars" data-step="{{$p.RS.Step}}" data-max="{{$p.RS.Max}}">
-                <input type="hidden" name="score" value="{{scoreInput $p.RS $e.Score}}">
-                {{range seq 5}}<span class="star" data-i="{{.}}"></span>{{end}}
-                <button type="button" class="mini clear-score" title="Clear score">{{icon "x"}}</button>
-              </div>
-            {{else if eq $p.RS.Key "point3"}}
-              <div class="smileys"><input type="hidden" name="score" value="{{scoreInput $p.RS $e.Score}}">
-                <button type="button" data-v="1">☹</button><button type="button" data-v="2">😐</button><button type="button" data-v="3">🙂</button><button type="button" data-v="0" class="mini" title="Clear">{{icon "x"}}</button></div>
-            {{else}}
-              <input type="number" name="score" min="0" max="{{$p.RS.Max}}" step="{{$p.RS.Step}}" value="{{scoreInput $p.RS $e.Score}}" placeholder="–">
-            {{end}}
-          </label>
-          {{if $ti.Unit}}
-          <label>{{$ti.Unit}}
-            <div class="stepper">
-              <button type="button" class="mini" data-step="-1" aria-label="Decrease">{{icon "minus"}}</button>
-              <input type="number" name="progress" min="0" value="{{$e.Progress}}" id="progressInput">
-              <span class="muted">/ {{if $m.TotalUnits}}{{$m.TotalUnits}}{{else}}?{{end}}</span>
-              <button type="button" class="mini" data-step="1" aria-label="Increase">{{icon "plus"}}</button>
-            </div>
-          </label>
-          {{else}}<input type="hidden" name="progress" value="{{$e.Progress}}">{{end}}
-          {{if or $ti.Playtime (eq $m.Type "boardgame")}}
-          <label>Hours played<input type="number" name="playtime_hours" min="0" step="0.1" value="{{if $e.PlaytimeMin}}{{hours $e.PlaytimeMin}}{{end}}"></label>
-          {{else}}<input type="hidden" name="playtime_hours" value="{{if $e.PlaytimeMin}}{{hours $e.PlaytimeMin}}{{end}}">{{end}}
-          <label>Started<input type="date" name="start_date" value="{{$e.StartDate}}"></label>
-          <label>Finished<input type="date" name="end_date" value="{{$e.EndDate}}"></label>
-          <label>Times {{if eq $ti.ConsumeWord "watch"}}rewatched{{else if eq $ti.ConsumeWord "read"}}reread{{else if eq $ti.ConsumeWord "listen"}}relistened{{else}}replayed{{end}}<input type="number" name="repeats" min="0" value="{{$e.Repeats}}"></label>
-          <label>Owned format<input name="owned_format" value="{{$e.OwnedFormat}}" placeholder="Blu-ray, Steam, Hardcover…" list="formats"></label>
-        </div>
-        <datalist id="formats"><option>Blu-ray</option><option>DVD</option><option>4K UHD</option><option>Digital</option><option>Steam</option><option>PlayStation</option><option>Xbox</option><option>Nintendo Switch</option><option>GOG</option><option>Hardcover</option><option>Paperback</option><option>eBook</option><option>Audiobook</option><option>Vinyl</option><option>CD</option><option>Physical</option></datalist>
-        <div class="row gap wrap toggles">
-          <label class="check"><input type="checkbox" name="owned" {{if $e.Owned}}checked{{end}}> {{icon "owned"}} I own it</label>
-          <label class="check"><input type="checkbox" name="favorite" {{if $e.Favorite}}checked{{end}}> {{icon "heart"}} Favorite</label>
-          <label class="check"><input type="checkbox" name="private" {{if $e.Private}}checked{{end}}> {{icon "eye-off"}} Private</label>
-        </div>
-        {{if encrypted $e.Notes}}<p class="muted small">{{icon "key"}} Notes and tags are encrypted — <a href="/settings#privacy">unlock your vault</a> to view or edit them.</p>
-        {{else}}<label>Notes<textarea name="notes" rows="3" placeholder="Thoughts, where you left off…">{{$e.Notes}}</textarea></label>
-        <label>Tags <span class="muted small">(comma separated)</span><input name="tags" value="{{join $e.Tags ", "}}"></label>{{end}}
-        <div class="row gap between wrap">
-          <button class="btn primary">{{icon "check"}} Save</button>
-          <span class="muted small">{{if $d.Watched}}Time spent: {{minutes $d.Watched}} · {{end}}Added {{date $e.CreatedAt}}{{if $d.AniListPush}} · syncs to AniList{{end}}</span>
-        </div>
-      </form>
-
-      <section class="panel" id="files">
-        <div class="panel-head"><h2>{{icon "play"}} Local files</h2>
-          {{if $d.Files}}<a class="btn primary small" href="/play/{{$e.ID}}">{{icon "play"}} {{if eq $ti.ConsumeWord "read"}}Read{{else}}Play{{end}}{{with $d.NextFile}} · {{.Name}}{{end}}</a>{{end}}</div>
-        {{if $e.LocalPath}}
-          <div class="row gap wrap path-row"><code class="path" data-copy title="Click to copy">{{$e.LocalPath}}</code>
-          {{if $d.Local}}<button class="btn small" data-open="{{$e.ID}}" data-reveal="1">{{icon "external"}} Show in folder</button>{{end}}</div>
-          {{with $d.FilesErr}}<p class="warn small">{{.}}</p>{{end}}
-          {{if $d.Files}}
-          <ul class="filelist">{{range $d.Files}}<li>
-            <span class="fk fk-{{.Kind}}">{{.Kind}}</span>
-            <span class="fn" title="{{.Rel}}">{{if .Episode}}<b>{{.Episode}}</b> · {{end}}{{.Rel}}</span>
-            <span class="muted small">{{fsize .Size}}</span>
-            {{if ne .Kind "other"}}<a class="mini" href="/play/{{$e.ID}}?f={{.Index}}" title="Open in GoTracker">{{icon "play"}}</a>{{end}}
-            {{if $d.Local}}<button class="mini" data-open="{{$e.ID}}" data-f="{{.Index}}" title="Open externally">{{icon "external"}}</button>{{end}}
-          </li>{{end}}</ul>
-          {{end}}
-        {{else}}<p class="muted small">Link the file or folder where this lives on your computer to play/read it here or open it in VLC, Calibre, etc.</p>{{end}}
-        <form method="post" action="/entry/{{$e.ID}}/local" class="row gap wrap">{{template "csrf" $p}}
-          <input name="local_path" value="{{$e.LocalPath}}" placeholder="D:\Anime\Darling in the FranXX  or  /media/books/dune.epub" class="grow" list="localHits">
-          <datalist id="localHits"></datalist>
-          <button type="button" class="btn small" data-findlocal="{{$e.ID}}">{{icon "search"}} Find in media folders</button>
-          <button class="btn small">{{if $e.LocalPath}}Update{{else}}Link{{end}}</button>
-        </form>
-      </section>
-
-      {{if $m.Description}}
-      <section class="panel">
-        <div class="panel-head"><h2>Description</h2>{{with index $m.Sources "description"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{else}}<span class="src">{{.Provider}}</span>{{end}}{{end}}</div>
-        <div class="prose clamp-lines" id="desc">{{paragraphs $m.Description}}</div>
-        <button type="button" class="link-btn" data-expand="desc">Show more</button>
-        {{with $m.Extra.background}}<details><summary class="muted small">Background</summary><div class="prose">{{paragraphs .}}</div></details>{{end}}
-      </section>
-      {{end}}
-
-      {{if $m.Cast}}
-      <section class="panel">
-        <div class="panel-head"><h2>{{if or (eq $m.Type "anime") (eq $m.Type "manga") (eq $m.Type "vn")}}Characters &amp; voice actors{{else}}Cast{{end}}</h2>{{with index $m.Sources "cast"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{end}}{{end}}</div>
-        <div class="people">{{range $m.Cast}}
-          <a class="person" {{with .URL}}href="{{safeURL .}}" target="_blank" rel="noopener"{{end}}>
-            {{if .Image}}<img loading="lazy" src="{{img .Image}}" alt="" referrerpolicy="no-referrer">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}
-            <span><b>{{.Name}}</b>{{with .Character}}<small>{{.}}</small>{{end}}{{with .Role}}<small class="muted">{{.}}</small>{{end}}</span></a>{{end}}
-        </div>
-      </section>
-      {{end}}
-
-      {{if $m.Staff}}
-      <section class="panel">
-        <div class="panel-head"><h2>{{with $m.Extra.staff_label}}{{.}}{{else}}Staff &amp; crew{{end}}</h2>{{with index $m.Sources "staff"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{end}}{{end}}</div>
-        {{if $m.Extra.staff_label}}
-          <ol class="tracks">{{range $m.Staff}}<li><span>{{.Name}}</span><span class="muted">{{.Role}}</span></li>{{end}}</ol>
-        {{else}}
-          <div class="people">{{range $m.Staff}}<a class="person" {{with .URL}}href="{{safeURL .}}" target="_blank" rel="noopener"{{end}}>{{if .Image}}<img loading="lazy" src="{{img .Image}}" alt="" referrerpolicy="no-referrer">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}<span><b>{{.Name}}</b><small class="muted">{{.Role}}</small></span></a>{{end}}</div>
+      <div class="tabpane" data-pane="overview">
+        {{if $e.Review}}{{if not (encrypted $e.Review)}}<section class="panel review">
+          <div class="panel-head"><h2>{{icon "message"}} Your review</h2>{{if $e.Score}}<span class="scorepill" style="--sc:{{scoreColor $e.Score}}">{{score $p.RS $e.Score}}</span>{{end}}</div>
+          <div class="prose">{{range splitLines $e.Review}}<p>{{.}}</p>{{end}}</div>
+          {{if $e.SubScores}}<div class="hbars sub-bars">{{range $c := $u.Categories}}{{with index $e.SubScores $c}}<div class="hbar"><span class="hbar-label">{{$c}}</span><span class="hbar-track"><i style="width:{{round .}}%;background:{{scoreColorF .}}"></i></span><span class="hbar-val">{{scoreF $p.RS .}}</span></div>{{end}}{{end}}</div>{{end}}
+          {{with index $u.ScoreGuide (scoreInput $p.RS $e.Score)}}<p class="muted small guide-quote">{{icon "info"}} Your guide for this score: {{.}}</p>{{end}}
+        </section>{{end}}{{end}}
+        {{if $m.Description}}
+        <section class="panel">
+          <div class="panel-head"><h2>Description</h2>{{with index $m.Sources "description"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{else}}<span class="src">{{.Provider}}</span>{{end}}{{end}}</div>
+          <div class="prose clamp-lines" id="desc">{{paragraphs $m.Description}}</div>
+          <button type="button" class="link-btn" data-expand="desc">Show more</button>
+          {{with $m.Extra.background}}<details><summary class="muted small">Background</summary><div class="prose">{{paragraphs .}}</div></details>{{end}}
+        </section>
         {{end}}
-      </section>
+        {{if $m.Cast}}
+        <section class="panel">
+          <div class="panel-head"><h2>{{if or (eq $m.Type "anime") (eq $m.Type "manga") (eq $m.Type "vn")}}Characters &amp; voice actors{{else}}Cast{{end}}</h2>{{with index $m.Sources "cast"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{end}}{{end}}</div>
+          <div class="people">{{range $pc := $m.Cast}}
+            <div class="person-cell">
+            <a class="person" {{with .URL}}href="{{safeURL .}}" target="_blank" rel="noopener"{{end}}>
+              {{if .Image}}<img loading="lazy" src="{{img .Image}}" alt="">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}
+              <span><b>{{personName $u .}}</b>{{with .Character}}<small>{{.}}</small>{{end}}{{with .Role}}<small class="muted">{{.}}</small>{{end}}</span></a>
+              <div class="fav-stars">
+                {{with .Character}}<button type="button" class="fav-star{{if index $d.FavPeople (favKey "character" . $m.ID)}} on{{end}}" data-fav-person data-kind="character" data-name="{{.}}" data-media="{{$m.ID}}" data-image="{{$pc.Image}}" title="Favourite character: {{.}}" aria-label="Favourite character {{.}}">{{icon "star"}}<small>char</small></button>{{end}}
+                <button type="button" class="fav-star{{if index $d.FavPeople (favKey "person" .Name 0)}} on{{end}}" data-fav-person data-kind="person" data-name="{{.Name}}" data-native="{{.Native}}" data-role="{{if .Character}}{{if or (eq $m.Type "anime") (eq $m.Type "vn")}}Voice actor{{else}}Actor{{end}}{{else}}{{.Role}}{{end}}" data-image="{{.Image}}" data-url="{{.URL}}" data-media="{{$m.ID}}" title="Favourite: {{.Name}}" aria-label="Favourite {{.Name}}">{{icon "star"}}{{if .Character}}<small>{{if or (eq $m.Type "anime") (eq $m.Type "vn")}}VA{{else}}actor{{end}}</small>{{end}}</button>
+              </div>
+            </div>{{end}}
+          </div>
+        </section>
+        {{end}}
+        {{if $m.Staff}}
+        <section class="panel">
+          <div class="panel-head"><h2>{{with $m.Extra.staff_label}}{{.}}{{else}}Staff &amp; crew{{end}}</h2>{{with index $m.Sources "staff"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{end}}{{end}}</div>
+          {{if $m.Extra.staff_label}}
+            <ol class="tracks">{{range $m.Staff}}<li><span>{{.Name}}</span><span class="muted">{{.Role}}</span></li>{{end}}</ol>
+          {{else}}
+            <div class="people">{{range $m.Staff}}<div class="person-cell"><a class="person" {{with .URL}}href="{{safeURL .}}" target="_blank" rel="noopener"{{end}}>{{if .Image}}<img loading="lazy" src="{{img .Image}}" alt="">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}<span><b>{{personName $u .}}</b><small class="muted">{{.Role}}</small></span></a>
+              <div class="fav-stars"><button type="button" class="fav-star{{if index $d.FavPeople (favKey "person" .Name 0)}} on{{end}}" data-fav-person data-kind="person" data-name="{{.Name}}" data-native="{{.Native}}" data-role="{{.Role}}" data-image="{{.Image}}" data-url="{{.URL}}" data-media="{{$m.ID}}" title="Favourite: {{.Name}}" aria-label="Favourite {{.Name}}">{{icon "star"}}</button></div></div>{{end}}</div>
+          {{end}}
+        </section>
+        {{end}}
+        {{with $m.Extra.trailer}}
+        <section class="panel"><div class="panel-head"><h2>Trailer</h2></div>
+          <div class="video"><iframe src="{{safeURL .}}" title="Trailer" loading="lazy" allowfullscreen referrerpolicy="strict-origin"></iframe></div></section>
+        {{end}}
+        {{if not (or $m.Description $m.Cast $m.Staff)}}<div class="empty"><p>No description or cast yet. <a href="/entry/{{$e.ID}}/enrich">Find metadata</a></p></div>{{end}}
+      </div>
+
+      {{if or $ti.Unit $d.Seasons}}
+      <div class="tabpane" data-pane="episodes" hidden>
+        {{if or (eq $m.Type "tv") (eq $m.Type "anime")}}
+        <section class="panel">
+          <div class="panel-head"><h2>{{icon "list"}} Episodes</h2><button type="button" class="btn small ghost" data-ep-refresh title="Fetch the episode list again">{{icon "refresh"}} Refresh list</button></div>
+          <div id="epList" class="ep-list" data-entry="{{$e.ID}}" {{if not $d.Episodes}}data-load="1"{{end}}>{{if $d.Episodes}}{{template "eplist" $d.EpList}}{{end}}</div>
+        </section>
+        {{end}}
+        {{if $d.Seasons}}
+        <section class="panel">
+          <div class="panel-head"><h2>{{icon "layers"}} Seasons</h2><a class="btn small ghost" href="/entry/{{$e.ID}}/edit#seasons">{{icon "edit"}} Edit seasons</a></div>
+          <div class="seasons">{{range $d.Seasons}}
+            <div class="season{{if .Done}} done{{end}}{{if .Current}} current{{end}}">
+              <b>Season {{.Number}}</b>{{with .Title}}<span class="muted small">{{.}}</span>{{end}}
+              <span class="small">{{.Watched}} / {{.Episodes}} episodes {{if .Done}}✓{{end}}</span>
+              <span class="pbar big"><i style="width:{{pct .Watched .Episodes}}%"></i></span>
+            </div>{{end}}
+          </div>
+          <p class="muted small">Seasons are worked out from your total progress (e.g. episode 13 of a 12+12 show is S2E1). If the split is wrong, fix it under <a href="/entry/{{$e.ID}}/edit#seasons">Edit metadata → Seasons</a>.</p>
+        </section>
+        {{end}}
+        {{if $d.EpCount}}
+        <section class="panel">
+          <div class="panel-head"><h2>{{icon "star"}} Rate each episode</h2><span class="muted small">{{$p.RS.Name}}</span></div>
+          <div class="ep-chart" id="epChart" role="img" aria-label="Episode ratings">{{range until1 $d.EpCount}}{{$v := epVal $d.EpRatings .}}<i data-ep="{{.}}" style="height:{{if ge $v 0.0}}{{round $v}}%{{else}}2px{{end}};--sc:{{if ge $v 0.0}}{{scoreColorF $v}}{{else}}var(--line2){{end}}" data-tip="Episode {{.}}{{with epScore $d.EpRatings $p.RS .}}: {{.}}{{else}}: not rated{{end}}"></i>{{end}}</div>
+          <div class="ep-grid" {{if $d.Episodes}}hidden{{end}}>{{range until1 $d.EpCount}}
+            <label class="ep{{if le . $e.Progress}} seen{{end}}"><span>{{.}}</span><input type="number" min="0" max="{{$p.RS.Max}}" step="{{$p.RS.Step}}" value="{{epScore $d.EpRatings $p.RS .}}" data-episode="{{.}}" data-entry="{{$e.ID}}" aria-label="Rating for episode {{.}}"></label>{{end}}
+          </div>
+        </section>
+        {{else if $ti.Unit}}
+        <p class="muted small">{{icon "info"}} Turn on <a href="/settings#prefs">Rate every episode</a> to score episodes one by one and see a graph.</p>
+        {{end}}
+      </div>
       {{end}}
 
-      {{with $m.Extra.trailer}}
-      <section class="panel"><div class="panel-head"><h2>Trailer</h2></div>
-        <div class="video"><iframe src="{{img safeURL .}}" title="Trailer" loading="lazy" allowfullscreen referrerpolicy="strict-origin"></iframe></div></section>
-      {{end}}
+      <div class="tabpane" data-pane="owned" hidden>
+        <section class="panel">
+          <div class="panel-head"><h2>{{icon "owned"}} Your copies</h2><span class="muted small">Where it is, what it cost, when you bought it</span></div>
+          {{with $d.Prices}}<p class="price-links small">{{icon "money"}} Check what it's worth: {{range $i, $l := .}}{{if $i}} · {{end}}<a href="{{safeURL $l.URL}}" target="_blank" rel="noopener noreferrer">{{$l.Name}} {{icon "external"}}</a>{{end}}</p>{{end}}
+          {{range $d.Inventory}}
+          <details class="inv">
+            <summary><b>{{with .Format}}{{.}}{{else}}Copy{{end}}</b>{{with .Edition}} · {{.}}{{end}}{{if gt .Quantity 1}} ×{{.Quantity}}{{end}}
+              <span class="muted small">{{with .Location}}{{icon "pin"}} {{if encrypted .}}🔒{{else}}{{.}}{{end}}{{end}} {{with money .Price .Currency}}· {{.}}{{end}} {{with .PurchasedAt}}· bought {{date .}}{{end}}</span></summary>
+            {{if .Photos}}<div class="photos">{{range .Photos}}<figure><img src="/img/{{.File}}" alt="{{.Caption}}" data-zoom><figcaption>{{.Caption}}<form method="post" action="/attachment/{{.ID}}/delete" data-confirm="Delete this photo?">{{template "csrf" $p}}<button class="mini" title="Delete photo">{{icon "trash"}}</button></form></figcaption></figure>{{end}}</div>{{end}}
+            {{template "invform" (dict "P" $p "E" $e "I" . "K" $d.InvKit)}}
+            <form method="post" action="/inventory/{{.ID}}/delete" data-confirm="Remove this copy from your inventory?">{{template "csrf" $p}}<button class="btn small danger">{{icon "trash"}} Remove copy</button></form>
+          </details>
+          {{else}}<p class="muted">No copies recorded yet. Add one below — Blu-ray, Steam, hardcover, vinyl…</p>{{end}}
+          <details class="inv add" {{if not $d.Inventory}}open{{end}}><summary>{{icon "plus"}} Add a copy</summary>{{template "invform" (dict "P" $p "E" $e "I" nil "K" $d.InvKit)}}</details>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>{{icon "photo"}} Photos</h2></div>
+          {{if $d.Photos}}<div class="photos">{{range $d.Photos}}<figure><img src="/img/{{.File}}" alt="{{.Caption}}" data-zoom><figcaption>{{.Caption}}<form method="post" action="/attachment/{{.ID}}/delete" data-confirm="Delete this photo?">{{template "csrf" $p}}<button class="mini" title="Delete">{{icon "trash"}}</button></form></figcaption></figure>{{end}}</div>{{end}}
+          <form method="post" action="/entry/{{$e.ID}}/upload" enctype="multipart/form-data" class="row gap wrap">{{template "csrf" $p}}
+            <input type="hidden" name="kind" value="photo"><input type="file" name="file" accept="image/*" required><input name="caption" placeholder="Caption (optional)" class="grow">
+            <button class="btn small">{{icon "upload"}} Add photo</button></form>
+        </section>
+      </div>
 
-      <section class="panel">
-        <div class="panel-head"><h2>History</h2></div>
-        {{if $d.Acts}}
-        <ul class="history">{{range $d.Acts}}
-          <li><time>{{date .Day}}</time>
-            <span>{{if eq .Kind "progress"}}+{{.Amount}} {{$ti.UnitShort}} <span class="muted">({{.Detail}})</span>{{else if eq .Kind "status"}}Status → {{statusLabel (toStatus .Detail) $m.Type}}{{else if eq .Kind "add"}}Added as {{statusLabel (toStatus .Detail) $m.Type}}{{else if eq .Kind "score"}}Scored{{else if eq .Kind "playtime"}}+{{minutes .Minutes}} played{{else}}{{title .Kind}}{{with .Detail}} <span class="muted">{{.}}</span>{{end}}{{end}}
-            {{if .Minutes}}<span class="muted small">· {{minutes .Minutes}}</span>{{end}}</span>
-            <form method="post" action="/activity/{{.ID}}/delete">{{template "csrf" $p}}<button class="mini" title="Remove from history">{{icon "x"}}</button></form></li>{{end}}
-        </ul>
-        {{else}}<p class="muted">No history yet.</p>{{end}}
-      </section>
+      <div class="tabpane" data-pane="files" hidden>
+        <section class="panel" id="files">
+          <div class="panel-head"><h2>{{icon "folder"}} Local files</h2>
+            <div class="row gap">{{if $d.Files}}<a class="btn primary small" href="/play/{{$e.ID}}">{{icon "play"}} {{if eq $ti.ConsumeWord "read"}}Read{{else}}Play{{end}}{{with $d.NextFile}} · {{.Name}}{{end}}</a>{{end}}
+            {{with $d.Launch}}<a class="btn small" href="{{safeURL .}}">{{icon "rocket"}} Launch game</a>{{end}}</div></div>
+          {{if $e.LocalPath}}
+            <div class="row gap wrap path-row"><code class="path" data-copy title="Click to copy">{{$e.LocalPath}}</code>
+            {{if $d.Local}}<button class="btn small" data-open="{{$e.ID}}" data-reveal="1">{{icon "external"}} Show in folder</button>{{end}}</div>
+            {{with $d.FilesErr}}<p class="warn small">{{.}}</p>{{end}}
+            {{if $d.Files}}
+            <ul class="filelist">{{range $d.Files}}<li>
+              <span class="fk fk-{{.Kind}}">{{.Kind}}</span>
+              <span class="fn" title="{{.Rel}}">{{if .Episode}}<b>Ep {{.Episode}}</b> · {{end}}{{.Rel}}</span>
+              <span class="muted small">{{fsize .Size}}</span>
+              {{if ne .Kind "other"}}<a class="mini" href="/play/{{$e.ID}}?f={{.Index}}" title="Open in GoTracker">{{icon "play"}}</a>{{end}}
+              {{if $d.Local}}<button class="mini" data-open="{{$e.ID}}" data-f="{{.Index}}" title="Open externally">{{icon "external"}}</button>{{end}}
+            </li>{{end}}</ul>
+            {{end}}
+          {{else}}<p class="muted small">Link the file or folder where this lives on your computer to play/read it here or open it in VLC, Calibre, etc.</p>{{end}}
+          <form method="post" action="/entry/{{$e.ID}}/local" class="row gap wrap">{{template "csrf" $p}}
+            <input name="local_path" value="{{$e.LocalPath}}" placeholder="D:\Anime\Darling in the FranXX (2018)" class="grow" list="localHits" aria-label="Path">
+            <datalist id="localHits"></datalist>
+            <button type="button" class="btn small" data-findlocal="{{$e.ID}}">{{icon "search"}} Find in media folders</button>
+            <button class="btn small">{{icon "link"}} {{if $e.LocalPath}}Update{{else}}Link{{end}}</button>
+          </form>
+          <details class="naming"><summary class="muted small">{{icon "info"}} How should files be named?</summary>
+            <div class="prose small">
+              <p>Point GoTracker at a <b>folder</b> (or a single file). Episode numbers are read from file names. Any of these work:</p>
+              <pre class="code">Darling in the FranXX (2018)\Season 01\Darling in the FranXX (2018) S01E08.mkv   ← best
+Darling in the FranXX - 08.mkv
+[Group] Darling in the FranXX - Episode 08 [1080p].mkv
+Darling in the FranXX E08.mp4</pre>
+              <p><b>SxxEyy</b> is the most reliable, especially for shows with several seasons. Subtitles next to a video with the same name (<code>…S01E08.en.srt</code> / <code>.vtt</code>) are picked up automatically. Books: <code>.epub</code>, <code>.pdf</code>; comics: <code>.cbz</code>. Games: link the install folder.</p>
+            </div></details>
+        </section>
+      </div>
+
+      <div class="tabpane" data-pane="statistics" hidden>
+        <section class="panel">
+          <div class="panel-head"><h2>{{icon "chart"}} Statistics</h2></div>
+          <div class="tiles">
+            <div class="tile"><b>{{if $d.Watched}}{{minutes $d.Watched}}{{else}}–{{end}}</b><span>Time spent</span></div>
+            {{if $ti.Unit}}<div class="tile"><b>{{$e.ProgressPct}}%</b><span>Progress ({{$e.Progress}}{{if $m.TotalUnits}}/{{$m.TotalUnits}}{{end}})</span></div>{{end}}
+            <div class="tile"><b>{{$e.Repeats}}</b><span>Repeats</span></div>
+            <div class="tile"><b>{{len $d.Acts}}</b><span>Logged updates</span></div>
+            {{if and $m.Runtime $m.TotalUnits $ti.Unit}}{{if gt $m.TotalUnits $e.Progress}}<div class="tile"><b>{{minutes (mul $m.Runtime (sub $m.TotalUnits $e.Progress))}}</b><span>Left to {{$ti.ConsumeWord}}</span></div>{{end}}{{end}}
+          </div>
+          {{with $d.Calendar}}
+          <h3>{{icon "calendar"}} Your timeline</h3>
+          <div class="heatmap-wrap"><div class="heatmap entry-cal" role="img" aria-label="Activity for this title">
+            <div class="hm-months">{{range .Months}}<span>{{.}}</span>{{end}}</div>
+            <div class="hm-grid">{{range .Weeks}}<div class="hm-col">{{range .}}<span class="hm l{{.Level}}{{if .Future}} future{{end}}" data-tip="{{.Tip}}"></span>{{end}}</div>{{end}}</div>
+          </div></div>
+          {{if .Milestones}}<ul class="milestones">{{range .Milestones}}<li class="ms-{{.Kind}}"><time>{{date .Day}}</time><span>{{.Text}}</span></li>{{end}}</ul>{{end}}
+          {{end}}
+          {{if $d.Ratings}}
+          <h3>Your score vs. the community</h3>
+          <div class="hbars">
+            {{if $e.Score}}<div class="hbar"><span class="hbar-label"><b>You</b></span><span class="hbar-track"><i style="width:{{round (deref $e.Score)}}%;background:{{scoreColor $e.Score}}"></i></span><span class="hbar-val">{{score $p.RS $e.Score}}</span></div>{{end}}
+            {{range $d.Ratings}}<div class="hbar"><span class="hbar-label">{{.Provider}}</span><span class="hbar-track"><i style="width:{{round .Score}}%;background:{{scoreColorF .Score}}"></i></span><span class="hbar-val">{{avg10 .Score}}</span></div>{{end}}
+          </div>
+          {{end}}
+        </section>
+      </div>
+
+      <div class="tabpane" data-pane="activity" hidden>
+        <section class="panel">
+          <div class="panel-head"><h2>{{icon "clock"}} Activity</h2><a class="btn small ghost" href="/history?q={{$m.Title}}">Full change history →</a></div>
+          {{if $d.Acts}}
+          <ul class="history">{{range $d.Acts}}
+            <li><time>{{date .Day}}</time>
+              <span>{{if eq .Kind "progress"}}+{{.Amount}} {{$ti.UnitShort}} <span class="muted">({{.Detail}})</span>{{else if eq .Kind "status"}}Status → {{statusLabel (toStatus .Detail) $m.Type}}{{else if eq .Kind "add"}}Added as {{statusLabel (toStatus .Detail) $m.Type}}{{else if eq .Kind "score"}}Scored{{else if eq .Kind "playtime"}}+{{minutes .Minutes}} played{{else}}{{title .Kind}}{{with .Detail}} <span class="muted">{{.}}</span>{{end}}{{end}}
+              {{if .Minutes}}<span class="muted small">· {{minutes .Minutes}}</span>{{end}}</span>
+              <form method="post" action="/activity/{{.ID}}/delete">{{template "csrf" $p}}<button class="mini" title="Remove from history">{{icon "x"}}</button></form></li>{{end}}
+          </ul>
+          {{else}}<p class="muted">No activity yet.</p>{{end}}
+        </section>
+      </div>
     </div>
 
     <aside class="detail-side">
@@ -166,13 +330,12 @@
         <h3>Details</h3>
         <dl class="kv">
           {{with $m.Studios}}<dt>{{if or (eq $m.Type "book") (eq $m.Type "comic") (eq $m.Type "manga")}}Publisher{{else if eq $m.Type "tv"}}Network{{else if or (eq $m.Type "game") (eq $m.Type "vn")}}Developer{{else if eq $m.Type "music"}}Label{{else}}Studio{{end}}</dt><dd>{{join . ", "}}</dd>{{end}}
-          {{range $m.Creators}}<dt>{{with .Role}}{{.}}{{else}}Creator{{end}}</dt><dd>{{if .URL}}<a href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Name}}</a>{{else}}{{.Name}}{{end}}</dd>{{end}}
+          {{range $m.Creators}}<dt>{{with .Role}}{{.}}{{else}}Creator{{end}}</dt><dd>{{if .URL}}<a href="{{safeURL .URL}}" target="_blank" rel="noopener">{{personName $u .}}</a>{{else}}{{personName $u .}}{{end}}</dd>{{end}}
           {{with $m.Platforms}}<dt>Platforms</dt><dd>{{join . ", "}}</dd>{{end}}
           {{with $m.Extra.season}}<dt>Season</dt><dd>{{.}}</dd>{{end}}
           {{with $m.Extra.game}}<dt>Game</dt><dd>{{.}}</dd>{{end}}
           {{with $m.Extra.versions}}<dt>Versions</dt><dd>{{.}}</dd>{{end}}
-          {{with $m.Extra.age_rating}}<dt>Age rating</dt><dd>{{.}}</dd>{{end}}
-          {{with $m.Extra.min_age}}<dt>Age</dt><dd>{{.}}</dd>{{end}}
+          {{with $m.AgeRating}}<dt>Age rating</dt><dd>{{.}}{{with index $m.Sources "age"}} <span class="muted small">({{.Provider}})</span>{{end}}</dd>{{end}}
           {{with $m.Extra.weight}}<dt>Weight</dt><dd>{{.}}</dd>{{end}}
           {{with $m.Extra.awards}}<dt>Awards</dt><dd>{{.}}</dd>{{end}}
           {{with $m.Extra.latest_episode}}<dt>Latest episode</dt><dd>{{.}}</dd>{{end}}
@@ -181,12 +344,21 @@
           {{with $m.Language}}<dt>Language</dt><dd>{{.}}</dd>{{end}}
           {{with $m.AltTitles}}<dt>Also known as</dt><dd>{{join . " · "}}</dd>{{end}}
         </dl>
-        {{if or $m.Genres $m.Tags}}<div class="tags">{{range $m.Genres}}<a class="tag" href="/library/{{$m.Type}}?genre={{.}}">{{.}}</a>{{end}}{{range $m.Tags}}<span class="tag subtle">{{.}}</span>{{end}}</div>{{end}}
+        {{if or $m.Genres $m.Tags}}<div class="tags">{{range $m.Genres}}<a class="tag" href="/library/{{$m.Type}}?genre={{.}}">{{.}}</a>{{end}}{{range $m.Tags}}<a class="tag subtle" href="/library/{{$m.Type}}?genre={{.}}">{{.}}</a>{{end}}<a class="tag edit-tags" href="/entry/{{$e.ID}}/edit#genres" title="Add, remove or reorder genres and tags">{{icon "edit"}} Edit</a></div>{{end}}
+        {{if $e.Tags}}{{if not (encrypted (index $e.Tags 0))}}<div class="tags mine"><span class="muted small">Your tags</span>{{range $e.Tags}}<a class="tag" href="/library/{{$m.Type}}?tag={{.}}">{{icon "tag"}} {{.}}</a>{{end}}</div>{{end}}{{end}}
       </section>
 
       <section class="panel">
         <h3>Sources</h3>
         {{if $m.IDs}}<div class="links">{{range $m.IDs}}{{if .URL}}<a class="extlink" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{icon "external"}} {{idLabel .Provider}}</a>{{else}}<span class="extlink muted" title="{{.ID}}">{{idLabel .Provider}}: {{.ID}}</span>{{end}}{{end}}</div>{{end}}
+        <form class="source-pick" action="/entry/{{$e.ID}}/enrich" method="get">
+          <input type="hidden" name="q" value="{{$m.Title}}">
+          <label class="small">Change where this comes from
+            <select name="field" aria-label="Field"><option value="">Everything</option>{{range $k, $v := dict "description" "Description" "cover" "Cover" "backdrop" "Background" "title" "Title" "rating" "Rating" "cast" "Cast" "staff" "Staff" "genres" "Genres" "year" "Release date" "total" "Episodes / chapters" "runtime" "Runtime"}}<option value="{{$k}}">{{$v}}</option>{{end}}</select></label>
+          <label class="small">New source
+            <select name="only" aria-label="Source">{{range $d.Providers}}<option value="{{.Key}}">{{.Name}}</option>{{end}}</select></label>
+          <button class="btn small">{{icon "wand"}} Choose…</button>
+        </form>
         {{if $d.Sources}}<dl class="kv small">{{range $d.Sources}}<dt>{{.Field}}</dt><dd>{{if .URL}}<a href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}}</a>{{else}}{{.Provider}}{{end}}</dd>{{end}}</dl>{{end}}
         {{if $d.Missing}}<p class="warn small">Missing: {{join $d.Missing ", "}} — <a href="/entry/{{$e.ID}}/enrich">find metadata</a></p>{{end}}
         {{with $m.MetaUpdatedAt}}<p class="muted small">Metadata updated {{.}} UTC</p>{{end}}
@@ -197,7 +369,15 @@
         <form method="post" action="/entry/{{$e.ID}}/lists" class="stack">{{template "csrf" $p}}
           {{range $d.Lists}}<label class="check"><input type="checkbox" name="list" value="{{.ID}}" {{if index $d.InLists .ID}}checked{{end}}> {{.Name}}</label>{{end}}
           <input name="new_list" placeholder="New list…" aria-label="New list name">
-          <button class="btn small">Save lists</button>
+          <button class="btn small">{{icon "check"}} Save lists</button>
+        </form>
+      </section>
+
+      <section class="panel">
+        <h3>Category</h3>
+        <form class="row gap" data-move-form="{{$e.ID}}">
+          <select name="type" aria-label="Category">{{range types}}<option value="{{.Key}}" {{if eq .Key $m.Type}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+          <button class="btn small">{{icon "move"}} Move</button>
         </form>
       </section>
 
@@ -212,26 +392,52 @@
 </div>
 {{end}}
 
-{{define "quickedit"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$ti := typeInfo $m.Type}}
-<form class="quickedit" method="post" action="/entry/{{$e.ID}}" data-quickedit>
+{{define "invform"}}{{$p := .P}}{{$e := .E}}{{$i := .I}}{{$k := .K}}{{$last := $k.Last}}{{$sg := $k.Suggest}}
+<form method="post" action="/entry/{{$e.ID}}/inventory" enctype="multipart/form-data" class="form-grid inv-form" data-inv-form>{{template "csrf" $p}}
+  {{if $i}}<input type="hidden" name="inv_id" value="{{$i.ID}}">{{else if $k.Templates}}
+  <label class="span2">{{icon "copy"}} Use a template<select data-inv-template aria-label="Template"><option value="">— none —</option>{{range $k.Templates}}<option value="{{jsonAttr .}}">{{.Name}}</option>{{end}}</select></label>{{end}}
+  <label>Format<input name="format" value="{{if $i}}{{$i.Format}}{{else}}{{index $last "format"}}{{end}}" placeholder="Blu-ray, Steam, Hardcover, Vinyl…" list="formats"></label>
+  <label>Edition<input name="edition" value="{{if $i}}{{$i.Edition}}{{else}}{{index $last "edition"}}{{end}}" placeholder="Pick or type…" list="inv-edition"></label>
+  <label>{{icon "pin"}} Where is it?<input name="location" value="{{if $i}}{{if not (encrypted $i.Location)}}{{$i.Location}}{{end}}{{else}}{{index $last "location"}}{{end}}" placeholder="Pick or type…" list="inv-location"></label>
+  <label>Store<input name="store" value="{{if $i}}{{if not (encrypted $i.Store)}}{{$i.Store}}{{end}}{{else}}{{index $last "store"}}{{end}}" placeholder="Pick or type…" list="inv-store"></label>
+  <label>{{icon "money"}} Price<span class="pair"><input name="price" type="number" step="0.01" min="0" value="{{if $i}}{{with $i.Price}}{{fmtf (deref .)}}{{end}}{{end}}"><input name="currency" value="{{if $i}}{{$i.Currency}}{{else}}{{with index $last "currency"}}{{.}}{{else}}{{$p.User.Settings.Currency}}{{end}}{{end}}" maxlength="3" class="tiny" aria-label="Currency"></span></label>
+  <label>{{icon "calendar"}} Bought on<input name="purchased" type="date" value="{{if $i}}{{$i.PurchasedAt}}{{else}}{{$k.Today}}{{end}}"></label>
+  <label>Condition<select name="condition">{{$cond := ""}}{{if $i}}{{$cond = $i.Condition}}{{else}}{{$cond = index $last "condition"}}{{end}}{{range (list5)}}<option {{if eq . $cond}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Quantity<input name="quantity" type="number" min="1" value="{{if $i}}{{$i.Quantity}}{{else}}1{{end}}"></label>
+  <label class="span2">Notes<textarea name="notes" rows="2">{{if $i}}{{if not (encrypted $i.Notes)}}{{$i.Notes}}{{end}}{{end}}</textarea></label>
+  <label>{{icon "photo"}} Photo of this copy<input type="file" name="photo" accept="image/*"></label>
+  <label>Caption<input name="caption"></label>
+  {{if not $i}}<div class="span2 row gap wrap inv-save-tpl"><label class="check"><input type="checkbox" name="save_template"> Save these values as a template</label><input name="template_name" placeholder="e.g. Game · Bedroom" class="grow"></div>{{end}}
+  <div class="span2"><button class="btn primary small">{{icon "check"}} {{if $i}}Save copy{{else}}Add copy{{end}}</button>{{if not $i}} <span class="muted small">Format, place, store and condition are remembered for next time.</span>{{end}}</div>
+</form>
+<datalist id="formats"><option>Blu-ray</option><option>4K UHD</option><option>DVD</option><option>Digital</option><option>Steam</option><option>GOG</option><option>Epic</option><option>PlayStation</option><option>Xbox</option><option>Nintendo Switch</option><option>Hardcover</option><option>Paperback</option><option>eBook</option><option>Audiobook</option><option>Vinyl</option><option>CD</option>{{range index $sg "format"}}<option>{{.}}</option>{{end}}</datalist>
+<datalist id="inv-location">{{range index $sg "location"}}<option>{{.}}</option>{{end}}</datalist>
+<datalist id="inv-store">{{range index $sg "store"}}<option>{{.}}</option>{{end}}</datalist>
+<datalist id="inv-edition">{{range index $sg "edition"}}<option>{{.}}</option>{{end}}</datalist>
+{{end}}
+
+{{define "quickedit"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$ti := typeInfo $m.Type}}{{$u := $p.User.Settings}}
+<form class="quickedit" method="post" action="/entry/{{$e.ID}}" data-quickedit data-seasons="{{jsonAttr $m.Seasons}}">
   {{template "csrf" $p}}
   <div class="qe-head">
-    {{if $m.Cover}}<img src="{{img $m.Cover}}" alt="">{{end}}
-    <div><div class="muted small upper">{{$ti.Singular}}{{with $m.AgeRating}} · {{.}}{{end}}</div><h2>{{$m.Title}}</h2>
-    {{if $d.Preset}}<p class="muted small">Moving to <b>{{statusLabel $d.Preset $m.Type}}</b> — check the details and save.</p>{{end}}</div>
+    {{if $e.Cover}}<img src="{{img $e.Cover}}" alt="">{{end}}
+    <div><div class="muted small upper">{{$ti.Singular}}{{with $m.AgeRating}} · {{.}}{{end}}</div><h2>{{titleOf $u $m}}</h2>
+    {{if $d.Preset}}<p class="muted small">Moving to <b>{{statusText $u $e.Status $m.Type $e.CustomStatus}}</b> — check the details and save.</p>{{end}}</div>
     <button type="button" class="icon-btn" data-close aria-label="Close">{{icon "x"}}</button>
   </div>
   <div class="tracker-grid">
-    <label>Status<select name="status" data-autodate>{{template "statusOptions" (dict "T" $m.Type "S" $e.Status)}}</select></label>
+    <label>Status<select name="status" data-autodate>{{template "statusOptions" (dict "U" $u "T" $m.Type "S" $e.Status "C" $e.CustomStatus)}}</select></label>
     <label>Score <span class="muted small">({{$p.RS.Name}})</span>
       {{if $p.RS.Stars}}<div class="stars" data-step="{{$p.RS.Step}}" data-max="{{$p.RS.Max}}"><input type="hidden" name="score" value="{{scoreInput $p.RS $e.Score}}">{{range seq 5}}<span class="star" data-i="{{.}}"></span>{{end}}<button type="button" class="mini clear-score" title="Clear">{{icon "x"}}</button></div>
-      {{else}}<input type="number" name="score" min="0" max="{{$p.RS.Max}}" step="{{$p.RS.Step}}" value="{{scoreInput $p.RS $e.Score}}" placeholder="–">{{end}}</label>
-    {{if $ti.Unit}}<label>{{$ti.Unit}} <span class="muted small">/ {{if $m.TotalUnits}}{{$m.TotalUnits}}{{else}}?{{end}}</span><input type="number" name="progress" min="0" value="{{$e.Progress}}" data-total="{{$m.TotalUnits}}"></label>
+      {{else}}<div class="stepper"><button type="button" class="mini" data-stepfor="score" data-d="-{{$p.RS.Step}}">{{icon "minus"}}</button><input type="number" name="score" min="0" max="{{$p.RS.Max}}" step="{{$p.RS.Step}}" value="{{scoreInput $p.RS $e.Score}}" placeholder="–" class="score-input" data-max="{{$p.RS.Max}}"><button type="button" class="mini" data-stepfor="score" data-d="{{$p.RS.Step}}">{{icon "plus"}}</button></div>{{end}}</label>
+    {{if $ti.Unit}}<label>{{$ti.Unit}} <span class="muted small">/ {{if $m.TotalUnits}}{{$m.TotalUnits}}{{else}}?{{end}}</span>
+      <div class="stepper"><button type="button" class="mini" data-stepfor="progress" data-d="-1">{{icon "minus"}}</button><input type="number" name="progress" min="0" value="{{$e.Progress}}" data-total="{{$m.TotalUnits}}"><button type="button" class="mini" data-stepfor="progress" data-d="1">{{icon "plus"}}</button></div></label>
     {{else}}<input type="hidden" name="progress" value="{{$e.Progress}}">{{end}}
     {{if or $ti.Playtime (eq $m.Type "boardgame")}}<label>Hours played<input type="number" name="playtime_hours" min="0" step="0.1" value="{{if $e.PlaytimeMin}}{{hours $e.PlaytimeMin}}{{end}}"></label>
     {{else}}<input type="hidden" name="playtime_hours" value="{{if $e.PlaytimeMin}}{{hours $e.PlaytimeMin}}{{end}}">{{end}}
     <label>Started<input type="date" name="start_date" value="{{$e.StartDate}}"></label>
     <label>Finished<input type="date" name="end_date" value="{{$e.EndDate}}"></label>
+    <label>Priority<select name="priority">{{range $i, $l := (list4)}}<option value="{{$i}}" {{if eq $i $e.Priority}}selected{{end}}>{{$l}}</option>{{end}}</select></label>
     <input type="hidden" name="repeats" value="{{$e.Repeats}}"><input type="hidden" name="owned_format" value="{{$e.OwnedFormat}}">
   </div>
   <div class="row gap wrap toggles">
@@ -242,4 +448,23 @@
   {{if not (encrypted $e.Notes)}}<label>Notes<textarea name="notes" rows="2">{{$e.Notes}}</textarea></label>{{end}}
   <div class="row gap between"><button class="btn primary">{{icon "check"}} Save</button><a class="btn ghost small" href="/entry/{{$e.ID}}">Open full page →</a></div>
 </form>
+{{end}}
+
+{{define "eplist"}}{{$e := .E}}{{$rs := .RS}}{{$rate := .Rate}}{{$r := .Ratings}}{{$files := .Files}}
+{{if .Eps}}
+{{range .Eps}}<div class="ep-row{{if le .Abs $e.Progress}} seen{{end}}" data-abs="{{.Abs}}">
+  <div class="ep-thumb" data-num="{{.Number}}">{{if .Thumb}}<img loading="lazy" class="ep-img" src="{{imgStrict .Thumb}}" {{with .ThumbAlt}}data-alt="{{imgStrict .}}"{{end}} alt="">{{else}}<span class="ep-num">{{.Number}}</span>{{end}}
+    {{with index $files .Abs}}<a class="ep-play" href="{{.}}" title="Play">{{icon "play"}}</a>{{end}}</div>
+  <div class="ep-body">
+    <div class="ep-head"><b>{{if .Season}}S{{.Season}} · E{{.Number}}{{else}}E{{.Number}}{{end}}</b>{{with .Title}} <span class="ep-title">{{.}}</span>{{end}}</div>
+    <div class="muted small">{{with .Aired}}{{date .}}{{end}}{{if .Runtime}} · {{.Runtime}} min{{end}}{{if gt .Abs 0}} · #{{.Abs}}{{end}}</div>
+    {{with .Synopsis}}<p class="ep-syn" title="Click to expand">{{.}}</p>{{end}}
+  </div>
+  <div class="ep-side">
+    {{if $rate}}<input type="number" class="ep-rate" min="0" max="{{$rs.Max}}" step="{{$rs.Step}}" value="{{epScore $r $rs .Abs}}" placeholder="–" data-episode="{{.Abs}}" data-entry="{{$e.ID}}" aria-label="Rating for episode {{.Abs}}">{{end}}
+    <button type="button" class="mini ep-seen" data-ep-progress="{{.Abs}}" data-entry="{{$e.ID}}" title="Mark watched up to here">{{icon "check"}}</button>
+  </div>
+</div>{{end}}
+<p class="muted small ep-src">Episode data: {{.Source}}</p>
+{{else}}<p class="muted">{{with .Err}}{{.}}{{else}}No episode list found for this title.{{end}} Link a source such as TVmaze, TMDB or Kitsu under <b>Find / replace metadata</b>, then press <b>Refresh list</b>.</p>{{end}}
 {{end}}

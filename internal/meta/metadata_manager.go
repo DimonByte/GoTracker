@@ -2,7 +2,7 @@ package meta
 
 import (
 	"context"
-	"crypto/sha1"
+	"crypto/sha1" // #nosec G505 -- used for file names only
 	"encoding/hex"
 	"errors"
 	"io"
@@ -64,11 +64,13 @@ func NewRegistry(setting func(string) string) *Registry {
 	r := &Registry{byKey: map[string]Provider{}, Setting: setting}
 	reg = r
 	for _, p := range []Provider{
-		&AniList{}, &Jikan{}, &Kitsu{}, &MangaDex{},
-		&TVMaze{}, &Cinemeta{}, &IMDb{}, &TMDB{},
+		&AniList{}, &MAL{}, &Kitsu{}, &MangaDex{},
+		&TVMaze{}, &TMDB{},
 		&OpenLibrary{}, &GoogleBooks{}, &ComicVine{},
 		&Steam{}, &VNDB{}, &Modrinth{}, &BGG{},
 		&ITunes{}, &MusicBrainz{}, &Podcasts{}, &MangaUpdates{},
+		&IGDB{}, &TVDB{}, &Hardcover{},
+		&Audible{}, &GiantBomb{}, &ListenNotes{}, &Metron{}, &Spotify{},
 	} {
 		r.providers = append(r.providers, p)
 		r.byKey[p.Key()] = p
@@ -84,7 +86,17 @@ func setting(key string) string {
 }
 
 // Get returns a provider by key.
-func (r *Registry) Get(key string) Provider { return r.byKey[key] }
+func (r *Registry) Get(key string) Provider {
+	switch key {
+	case "jikan":
+		key = "mal" // MyAnimeList now uses the official API
+	case "imdb", "cinemeta":
+		// no direct IMDb source (IMDb's terms forbid automated access; Cinemeta was
+		// removed in 1.2): IMDb ids are resolved through TMDB (or TVmaze for shows)
+		key = "tmdb"
+	}
+	return r.byKey[key]
+}
 
 // All returns every provider.
 func (r *Registry) All() []Provider { return r.providers }
@@ -94,7 +106,24 @@ func (r *Registry) Enabled(p Provider) bool {
 	if p.KeyRequired() && strings.TrimSpace(r.Setting(p.KeySetting())) == "" {
 		return false
 	}
-	return r.Setting("provider_disabled_"+p.Key()) != "1"
+	switch r.Setting("provider_disabled_" + p.Key()) {
+	case "1":
+		return false
+	case "0":
+		return true
+	}
+	if d, ok := p.(interface{ DefaultOff() bool }); ok && d.DefaultOff() {
+		return false
+	}
+	return true
+}
+
+// Notice returns a short warning shown next to providers that use unofficial endpoints.
+func Notice(p Provider) string {
+	if n, ok := p.(interface{ Notice() string }); ok {
+		return n.Notice()
+	}
+	return ""
 }
 
 // ForType returns enabled providers for a type, in preferred order.
@@ -124,6 +153,10 @@ type SearchGroup struct {
 // SearchAll queries providers for a type in parallel.
 func (r *Registry) SearchAll(ctx context.Context, q string, t core.MediaType, adult bool, only string) []SearchGroup {
 	ps := r.ForType(t)
+	if only != "" && len(ps) == 0 || only != "" && !containsProvider(ps, only) {
+		// "show all providers": a source made for another type (e.g. VNDB from Game Mods)
+		ps = r.AllEnabled()
+	}
 	if only != "" {
 		var f []Provider
 		for _, p := range ps {
@@ -141,7 +174,7 @@ func (r *Registry) SearchAll(ctx context.Context, q string, t core.MediaType, ad
 			defer wg.Done()
 			c, cancel := context.WithTimeout(ctx, 25*time.Second)
 			defer cancel()
-			res, err := p.Search(c, q, t, adult)
+			res, err := p.Search(c, q, nativeType(p, t), adult)
 			g := SearchGroup{Provider: p}
 			if err != nil {
 				g.Err = err.Error()
@@ -151,9 +184,7 @@ func (r *Registry) SearchAll(ctx context.Context, q string, t core.MediaType, ad
 					continue
 				}
 				x.Provider, x.ProviderName = p.Key(), p.Name()
-				if x.Type == "" {
-					x.Type = t
-				}
+				x.Type = t // added to the library you're searching in, whatever the source
 				g.Results = append(g.Results, x)
 			}
 			// Exact title matches first, otherwise keep the provider's ranking.
@@ -172,6 +203,12 @@ func (r *Registry) SearchAll(ctx context.Context, q string, t core.MediaType, ad
 
 // Fetch loads full metadata from a provider and stamps fetch time.
 func (r *Registry) Fetch(ctx context.Context, provider, id string, t core.MediaType) (*core.Media, error) {
+	if (provider == "imdb" || provider == "cinemeta") && t == core.TV {
+		// shows: TVmaze knows IMDb ids and needs no key
+		if tid, err := tvmazeLookup(ctx, "imdb", id); err == nil {
+			provider, id = "tvmaze", tid
+		}
+	}
 	p := r.Get(provider)
 	if p == nil {
 		return nil, errors.New("unknown provider " + provider)
@@ -179,11 +216,11 @@ func (r *Registry) Fetch(ctx context.Context, provider, id string, t core.MediaT
 	if !r.Enabled(p) {
 		return nil, ErrNeedsKey
 	}
-	m, err := p.Get(ctx, id, t)
+	m, err := p.Get(ctx, id, nativeType(p, t))
 	if err != nil {
 		return nil, err
 	}
-	if m.Type == "" {
+	if m.Type == "" || !supports(p, t) {
 		m.Type = t
 	}
 	m.Description = CleanText(m.Description)
@@ -196,11 +233,13 @@ func (r *Registry) Fetch(ctx context.Context, provider, id string, t core.MediaT
 
 // idProviders maps external-id provider keys to the metadata provider that can fetch them.
 var idProviders = map[string]string{
-	"anilist": "anilist", "mal": "jikan", "kitsu": "kitsu", "mangadex": "mangadex",
-	"tvmaze": "tvmaze", "imdb": "cinemeta", "tmdb": "tmdb",
+	"anilist": "anilist", "mal": "mal", "kitsu": "kitsu", "mangadex": "mangadex",
+	"tvmaze": "tvmaze", "imdb": "tmdb", "tmdb": "tmdb",
 	"openlibrary": "openlibrary", "googlebooks": "googlebooks", "comicvine": "comicvine",
 	"steam": "steam", "vndb": "vndb", "modrinth": "modrinth", "bgg": "bgg",
 	"itunes": "itunes", "musicbrainz": "musicbrainz", "podcast": "podcasts", "mangaupdates": "mangaupdates",
+	"igdb": "igdb", "tvdb": "tvdb", "hardcover": "hardcover",
+	"audible": "audible", "giantbomb": "giantbomb", "listennotes": "listennotes", "metron": "metron", "spotify": "spotify",
 }
 
 // FetchByIDs tries to fetch metadata using any external id on m (exact matches only).
@@ -330,10 +369,15 @@ func DownloadImage(ctx context.Context, rawURL, dir, prefix string) (string, err
 		return "", errors.New("no url")
 	}
 	if strings.HasPrefix(rawURL, "/img/") {
-		return strings.TrimPrefix(rawURL, "/img/"), nil
+		name := strings.TrimPrefix(rawURL, "/img/")
+		if _, err := core.SafeJoin(dir, name); err != nil {
+			return "", err
+		}
+		return name, nil
 	}
-	if !strings.HasPrefix(rawURL, "http://") && !strings.HasPrefix(rawURL, "https://") {
-		return "", errors.New("unsupported image url")
+	// http(s) only; private/local addresses are refused here and again when connecting
+	if err := CheckURL(rawURL); err != nil {
+		return "", err
 	}
 	if err := wait(ctx, hostOf(rawURL)); err != nil {
 		return "", err
@@ -370,27 +414,36 @@ func DownloadImage(ctx context.Context, rawURL, dir, prefix string) (string, err
 	case ct != "" && !strings.HasPrefix(ct, "image/") && !strings.Contains(ct, "octet-stream"):
 		return "", errors.New("not an image: " + ct)
 	}
-	h := sha1.Sum([]byte(rawURL))
+	h := sha1.Sum([]byte(rawURL)) // #nosec G401 -- stable file name for a URL, not security
 	name := prefix + "-" + hex.EncodeToString(h[:6]) + ext
 	tmp, err := os.CreateTemp(dir, "dl-*")
 	if err != nil {
 		return "", err
 	}
 	n, err := io.Copy(tmp, io.LimitReader(resp.Body, 25<<20))
-	tmp.Close()
+	_ = tmp.Close()
 	if err != nil || n < 100 {
-		os.Remove(tmp.Name())
+		_ = os.Remove(tmp.Name())
 		if err == nil {
 			err = errors.New("image too small")
 		}
 		return "", err
 	}
-	dst := filepath.Join(dir, name)
-	if err := os.Rename(tmp.Name(), dst); err != nil {
-		os.Remove(tmp.Name())
+	rel := core.ImageRel(name)
+	dst, err := core.SafeJoin(dir, rel)
+	if err != nil {
+		_ = os.Remove(tmp.Name())
 		return "", err
 	}
-	return name, nil
+	_ = os.MkdirAll(filepath.Dir(dst), 0o750)
+	if err := os.Rename(tmp.Name(), dst); err != nil {
+		_ = os.Remove(tmp.Name())
+		return "", err
+	}
+	if CompressionOn() {
+		_, _ = CompressFile(dst, prefix)
+	}
+	return rel, nil
 }
 
 // CacheImages downloads cover and backdrop for m into dir (best effort).
@@ -410,4 +463,33 @@ func CacheImages(ctx context.Context, m *core.Media, dir string) {
 			m.BackdropLocal = n
 		}
 	}
+}
+
+// AllEnabled returns every enabled provider (for "show all providers").
+func (r *Registry) AllEnabled() []Provider {
+	var out []Provider
+	for _, p := range r.providers {
+		if r.Enabled(p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func containsProvider(ps []Provider, key string) bool {
+	for _, p := range ps {
+		if p.Key() == key {
+			return true
+		}
+	}
+	return false
+}
+
+// nativeType is the type to ask a provider for: t when it supports it, otherwise
+// its own main type (searching VNDB from the Game Mods tab asks for visual novels).
+func nativeType(p Provider, t core.MediaType) core.MediaType {
+	if supports(p, t) || len(p.Types()) == 0 {
+		return t
+	}
+	return p.Types()[0]
 }

@@ -48,8 +48,8 @@ func TestCalibre(t *testing.T) {
 		`INSERT INTO custom_columns VALUES(1,'read','bool')`, `INSERT INTO custom_column_1 VALUES(1,1,1)`,
 	)
 	bookDir := filepath.Join(dir, "Frank Herbert", "Dune (1)")
-	os.MkdirAll(bookDir, 0o755)
-	os.WriteFile(filepath.Join(bookDir, "cover.jpg"), make([]byte, 500), 0o644)
+	os.MkdirAll(bookDir, 0o750)
+	os.WriteFile(filepath.Join(bookDir, "cover.jpg"), append([]byte{0xFF, 0xD8, 0xFF, 0xE0}, make([]byte, 500)...), 0o600) // JPEG magic: covers must really be images
 	items, err := ParseCalibre(dir)
 	if err != nil || len(items) != 1 {
 		t.Fatalf("parse: %v %d", err, len(items))
@@ -115,5 +115,27 @@ func TestYamtrackDB(t *testing.T) {
 	}
 	if tv.Progress != 2 || tv.Status != core.Current || len(tv.Activity) != 2 || tv.ExtID("tmdb") != "tv:1396" {
 		t.Errorf("tv wrong: %+v", tv)
+	}
+}
+
+func TestPlaynite(t *testing.T) {
+	js := `[{"Id":"a1b2","Name":"Hades","Platforms":"PC (Windows)","Source":"Steam","PluginId":"CB91DFC9-B977-43BF-8E70-55F46E410FAB","GameId":"1145360",
+	"Playtime":36000,"CompletionStatus":"Beaten","Favorite":true,"IsInstalled":true,"InstallDirectory":"D:/Games/Hades","ReleaseYear":2020,"UserScore":95,
+	"Genres":["Action","Roguelike"],"Developers":"Supergiant Games","LastActivity":"2024-02-03T10:00:00","CoverImage":"","AgeRatings":["ESRB Teen"]},
+	{"Id":"c3","Name":"Celeste","CompletionStatus":"Plan to Play","PluginId":"00000000-0000-0000-0000-000000000000","Playtime":null,"Platforms":null}]`
+	files := []File{{"playnite-export.json", []byte(js)}}
+	if f := Detect(files); f != "playnite" {
+		t.Fatalf("detected %q", f)
+	}
+	items, err := Parse("playnite", files, "")
+	if err != nil || len(items) != 2 {
+		t.Fatalf("%v %d", err, len(items))
+	}
+	h := items[0]
+	if h.Status != core.Completed || h.PlaytimeMin != 600 || *h.Score != 95 || h.LocalPath != "D:/Games/Hades" || h.ExtID("steam") != "1145360" || !h.Favorite || len(h.Platforms) != 1 {
+		t.Errorf("hades wrong: %+v", h)
+	}
+	if items[1].Status != core.Planned {
+		t.Errorf("celeste status %s", items[1].Status)
 	}
 }

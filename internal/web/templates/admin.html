@@ -1,6 +1,6 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$i := $d.Info}}
-<div class="page-head"><div><h1>{{icon "shield"}} Administration</h1></div></div>
-<nav class="tabs anchors"><a href="#users">Users</a><a href="#providers">Providers &amp; keys</a><a href="#media">Media folders</a><a href="#database">Database &amp; storage</a><a href="#updates">Updates</a></nav>
+<div class="page-head"><div><h1>{{icon "shield"}} {{t $p "admin.title"}}</h1></div></div>
+<nav class="tabs anchors" data-section-tabs><a href="#users">{{icon "user"}} {{t $p "admin.tab.users"}}</a><a href="#providers">{{icon "key"}} {{t $p "admin.tab.providers"}}</a><a href="#media">{{icon "folder"}} {{t $p "admin.tab.media"}}</a><a href="#images">{{icon "photo"}} {{t $p "admin.tab.images"}}</a><a href="#database">{{icon "db"}} {{t $p "admin.tab.database"}}</a><a href="#updates">{{icon "download"}} {{t $p "admin.tab.updates"}}</a></nav>
 
 <section class="panel" id="users">
   <div class="panel-head"><h2>{{icon "user"}} Users</h2></div>
@@ -12,6 +12,7 @@
       <td><div class="row gap wrap">
         <form method="post" action="/admin/users/{{.ID}}" class="row gap">{{template "csrf" $p}}<input type="hidden" name="action" value="password"><input type="password" name="password" placeholder="New password" minlength="8" required autocomplete="new-password"><button class="btn small">Set</button></form>
         {{if ne .ID $p.User.ID}}
+        <form method="post" action="/admin/users/{{.ID}}" data-confirm="Turn off two-factor login for {{.Username}}? (Use this if they lost their phone and recovery codes.)">{{template "csrf" $p}}<input type="hidden" name="action" value="reset2fa"><button class="btn small ghost" title="Turn off this user's two-factor login">Reset 2FA</button></form>
         <form method="post" action="/admin/users/{{.ID}}">{{template "csrf" $p}}<input type="hidden" name="action" value="admin"><button class="btn small">{{if .IsAdmin}}Revoke admin{{else}}Make admin{{end}}</button></form>
         <form method="post" action="/admin/users/{{.ID}}" data-confirm="Delete {{.Username}} and all of their data?">{{template "csrf" $p}}<input type="hidden" name="action" value="delete"><button class="btn small danger">Delete</button></form>
         {{end}}</div></td></tr>{{end}}</tbody>
@@ -28,19 +29,36 @@
 </section>
 
 <section class="panel" id="providers">
-  <div class="panel-head"><h2>{{icon "key"}} Metadata providers</h2></div>
-  <p class="muted">Everything works without API keys. Optional keys unlock extra sources: TMDB (movies/TV, free key at themoviedb.org), Comic Vine (comics), BoardGameGeek (now requires an application token), a Google Books key (avoids shared rate limits).</p>
-  <form method="post" action="/admin/providers">{{template "csrf" $p}}
+  <div class="panel-head"><h2>{{icon "key"}} Metadata providers &amp; API clients</h2></div>
+  <p class="muted">Most sources work without keys. Free keys unlock the rest — notably <b>TMDB for movies</b> (and richer TV data) and the <b>MyAnimeList client ID</b>, which is used both for MAL search and MAL import. Every source here is an official API or one that well-known trackers (Ryot, Yamtrack, MediaTracker, Playnite) also use; those marked ⚠ are unofficial — read the note.</p>
+  <form method="post" action="/admin/providers" class="stack">{{template "csrf" $p}}
     <div class="table-wrap"><table class="table">
-      <thead><tr><th>On</th><th>Provider</th><th>Types</th><th>API key</th></tr></thead>
+      <thead><tr><th>On</th><th>Provider</th><th>Types</th><th>Credentials</th></tr></thead>
       <tbody>{{range $d.Providers}}<tr>
         <td><input type="checkbox" name="enabled_{{.Key}}" {{if not .Disabled}}checked{{end}} aria-label="Enable {{.Name}}"></td>
-        <td class="strong">{{.Name}}</td><td class="small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}</td>
-        <td>{{if .KeySetting}}<input type="password" name="{{.KeySetting}}" value="{{.Value}}" placeholder="{{if .Required}}required{{else}}optional{{end}}" autocomplete="off">{{else}}<span class="muted small">no key needed</span>{{end}}</td></tr>{{end}}
-      <tr><td></td><td class="strong">Steam Web API</td><td class="small">Steam import (playtime)</td><td><input type="password" name="steam_api_key" value="{{$d.SteamKey}}" placeholder="optional" autocomplete="off"></td></tr>
-      <tr><td></td><td class="strong">Trakt client ID</td><td class="small">Trakt username import</td><td><input type="password" name="trakt_client_id" value="{{$d.TraktID}}" placeholder="optional" autocomplete="off"></td></tr>
+        <td class="strong">{{.Name}}{{with .Notice}}<div class="warn small">⚠ {{.}}</div>{{end}}</td>
+        <td class="small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}</td>
+        <td>{{if .KeySetting}}<input type="password" name="{{.KeySetting}}" value="{{.Value}}" placeholder="{{.KeySetting}} ({{if .Required}}required{{else}}optional{{end}})" autocomplete="off">
+          {{range .Extra}}<input type="password" name="{{.Key}}" value="{{.Value}}" placeholder="{{.Key}}" autocomplete="off">{{end}}{{else}}<span class="muted small">no key needed</span>
+          {{range .Extra}}<input type="text" name="{{.Key}}" value="{{.Value}}" placeholder="{{.Key}} (optional, e.g. co.uk)" autocomplete="off">{{end}}{{end}}</td></tr>{{end}}
       </tbody></table></div>
-    <button class="btn primary">Save providers</button>
+    <div class="help-box small">
+      <b>Where to get keys:</b> TMDB — themoviedb.org → Settings → API · IGDB — dev.twitch.tv → Your Console → Register application (client id + secret) · TheTVDB — thetvdb.com → Dashboard → API keys (+ PIN for subscriber keys) · Hardcover — hardcover.app → Settings → Hardcover API · Comic Vine — comicvine.gamespot.com/api · BoardGameGeek — boardgamegeek.com/applications · Giant Bomb — giantbomb.com/api · Listen Notes — listennotes.com/api (free plan) · Metron — your metron.cloud username + password · Spotify — developer.spotify.com → Dashboard → Create app (client id + secret) · Audible needs no key (optional region setting <code>audible_region</code>, e.g. co.uk).
+    </div>
+    <h3>{{icon "link"}} AniList API client <span class="muted small">(for “Connect with AniList” / two-way sync)</span></h3>
+    <p class="muted small">Create one at <a href="https://anilist.co/settings/developer" target="_blank" rel="noopener">anilist.co/settings/developer</a> → Create new client. Use this redirect URL there: <code>{{index $d.AniList "default"}}</code></p>
+    <div class="form-grid">
+      <label>Name<input name="anilist_client_name" value="{{index $d.AniList "name"}}" placeholder="GoTracker"></label>
+      <label>Client ID<input name="anilist_client_id" value="{{index $d.AniList "id"}}" autocomplete="off"></label>
+      <label>Client secret<input type="password" name="anilist_client_secret" value="{{index $d.AniList "secret"}}" autocomplete="off"></label>
+      <label>Redirect URL <span class="muted small">(blank = automatic)</span><input name="anilist_redirect_url" value="{{index $d.AniList "redirect"}}" placeholder="{{index $d.AniList "default"}}"></label>
+    </div>
+    <h3>{{icon "key"}} Other API keys</h3>
+    <div class="form-grid">
+      <label>Steam Web API key <span class="muted small">(Steam import — steamcommunity.com/dev/apikey)</span><input type="password" name="steam_api_key" value="{{$d.SteamKey}}" autocomplete="off"></label>
+      <label>Trakt client ID <span class="muted small">(Trakt username import)</span><input type="password" name="trakt_client_id" value="{{$d.TraktID}}" autocomplete="off"></label>
+    </div>
+    <div><button class="btn primary">{{icon "check"}} Save providers</button></div>
   </form>
 </section>
 
@@ -55,15 +73,31 @@
   </form>
 </section>
 
+<section class="panel" id="images">
+  <div class="panel-head"><h2>{{icon "photo"}} Images</h2></div>
+  <form method="post" action="/admin/images" class="stack">{{template "csrf" $p}}
+    <label class="check"><input type="checkbox" name="image_compress" {{if $d.ImgCompress}}checked{{end}}> <span><b>Compress downloaded images</b> — covers are scaled to at most 700 px wide, backgrounds to 1920 px and cached images to 500 px, then saved as JPEG/PNG at the quality below. Only kept when the result is smaller. WebP/GIF/AVIF are left as they are.</span></label>
+    <label>JPEG quality <span class="muted small">(<span data-out="iq">{{$d.ImgQuality}}</span>; 82 is visually lossless for covers)</span><input type="range" name="image_quality" min="40" max="95" value="{{$d.ImgQuality}}" data-show="iq"></label>
+    <label class="check"><input type="checkbox" name="image_cache" {{if $d.ImgCache}}checked{{end}}> <span><b>Keep an offline copy of every image</b> (cast, characters, search results, episode thumbnails). Turning this off saves disk space, but the browser then loads those images directly from the sites, which can see that request, and they won't show in offline mode. Covers and backgrounds of your own titles are always stored either way.</span></label>
+    <div class="row gap wrap"><button class="btn primary">{{icon "check"}} Save image settings</button></div>
+  </form>
+  <form method="post" action="/admin/images/compress" class="row gap wrap" data-confirm="Compress all existing covers, backgrounds and cached images now? Files are only replaced when the result is smaller.">{{template "csrf" $p}}
+    <button class="btn">{{icon "layers"}} Compress existing images</button><span class="muted small">Runs in the background; you can watch its progress.</span>
+  </form>
+  <p class="muted small">{{icon "globe"}} <b>Offline mode</b> (the Online/Offline switch in the top bar) stops every request to the internet — metadata, sync, update checks and image downloads.</p>
+</section>
+
 <section class="panel" id="database">
   <div class="panel-head"><h2>{{icon "db"}} Database</h2></div>
   <div class="tiles">
     <div class="tile"><b>{{$i.SQLiteVersion}}</b><span>SQLite engine (built in)</span></div>
-    <div class="tile"><b>v{{$i.Schema}}{{if lt $i.Schema $i.LatestSchema}} → v{{$i.LatestSchema}}{{end}}</b><span>Schema {{if eq $i.Schema $i.LatestSchema}}(latest){{else}}(update pending){{end}}</span></div>
+    <div class="tile"><b>v{{$i.Schema}}{{if lt $i.Schema $i.LatestSchema}} → v{{$i.LatestSchema}}{{end}}</b><span>Database schema {{if eq $i.Schema $i.LatestSchema}}— up to date ✓{{else}}— update available{{end}}</span></div>
     <div class="tile"><b>{{bytes $i.SizeBytes}}</b><span>Database size{{if $i.WALBytes}} + {{bytes $i.WALBytes}} WAL{{end}}</span></div>
     <div class="tile"><b>{{index $i.Counts "entries"}}</b><span>Entries ({{index $i.Counts "media"}} titles)</span></div>
   </div>
-  <p class="muted small">File: <code>{{$i.Path}}</code> · journal: {{$i.JournalMode}}. The SQLite engine ships inside GoTracker, so updating GoTracker updates SQLite. Schema upgrades run automatically on start — a backup is taken first.</p>
+  <div class="help-box small">{{icon "info"}} <b>Database updates:</b> new GoTracker versions may change the database layout (the “schema”). When you start a newer GoTracker it <b>backs the database up first</b> and upgrades it automatically — the tile above then shows “up to date ✓” and the backup appears in the list below (named <code>pre-migrate-…</code>). The SQLite engine itself is built into GoTracker, so updating GoTracker (Admin → Updates) also updates SQLite.
+  {{if lt $i.Schema $i.LatestSchema}}<form method="post" action="/admin/db/migrate" class="inline">{{template "csrf" $p}}<button class="btn small primary">{{icon "refresh"}} Apply database update now</button></form>{{end}}</div>
+  <p class="muted small">File: <code>{{$i.Path}}</code> · journal: {{$i.JournalMode}}</p>
   {{with $d.CheckText}}<div class="panel inset"><b>Result</b><ul class="checklist">{{range .}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
   <div class="row gap wrap">
     <form method="post" action="/admin/db/backup">{{template "csrf" $p}}<button class="btn primary">{{icon "db"}} Back up now</button></form>
@@ -80,6 +114,54 @@
     <input name="path" placeholder="New folder, e.g. D:\GoTracker" class="grow" required>
     <label class="check small"><input type="checkbox" name="delete_old"> Delete the old copy after a successful move</label>
     <button class="btn">{{icon "export"}} Move data &amp; restart</button>
+  </form>
+  <h3 id="encryption">{{icon "lock"}} Encrypt the whole database</h3>
+  {{if $d.Encrypted}}
+  <div class="help-box small ok-box">{{icon "lock"}} <b>The database is encrypted.</b> Everything in it is stored on disk as <code>gotracker.db.enc</code> (AES-256-GCM). GoTracker keeps it unlocked in memory while it runs and saves changes within ~2 seconds.{{with $d.EncSaved}} Last saved {{ago .}}.{{end}}{{with $d.EncErr}} <span class="warn">Last save failed: {{.}}</span>{{end}}</div>
+  <div class="two-col">
+    <form method="post" action="/admin/db/passphrase" class="stack sub-panel" autocomplete="off">{{template "csrf" $p}}
+      <b>Change the passphrase</b>
+      <input type="password" name="old" placeholder="Current passphrase" required autocomplete="current-password">
+      <input type="password" name="new" placeholder="New passphrase (10+ characters)" required minlength="10" autocomplete="new-password">
+      <input type="password" name="new2" placeholder="New passphrase again" required minlength="10" autocomplete="new-password">
+      <div><button class="btn">{{icon "key"}} Change passphrase</button></div>
+    </form>
+    <form method="post" action="/admin/db/decrypt" class="stack sub-panel" data-confirm="Turn encryption off? The database will be stored unencrypted again and GoTracker restarts.">{{template "csrf" $p}}
+      <b>Turn encryption off</b>
+      <input type="password" name="passphrase" placeholder="Passphrase" required autocomplete="current-password">
+      <div><button class="btn danger">{{icon "lock"}} Decrypt &amp; restart</button></div>
+    </form>
+  </div>
+  {{else}}
+  <div class="help-box small">{{icon "info"}} The per-user vault (Settings → Privacy) encrypts notes, reviews and tokens, but which titles you have, statuses, scores, dates and history stay readable so searching and statistics work.
+  <b>Encrypting the whole database</b> covers all of that too — for every user: library, statuses, scores, dates, history, activity, episode ratings, favourites, profiles, settings and lists — and keeps everything working, because GoTracker unlocks it into memory while it runs.
+  <ul class="checklist">
+    <li>GoTracker asks for the passphrase each time it starts (a page in the browser), or reads it from the <code>GOTRACKER_DB_PASSPHRASE</code> environment variable.</li>
+    <li>Backups are encrypted with the same passphrase. Images and the image cache are not encrypted.</li>
+    <li>⚠ <b>If you forget the passphrase, the database cannot be recovered.</b> Write it down somewhere safe.</li>
+    <li>Changes are saved within about 2 seconds; a power cut can lose the last couple of seconds.</li>
+  </ul></div>
+  <form method="post" action="/admin/db/encrypt" class="stack sub-panel" autocomplete="off" data-confirm="Encrypt the whole database now? GoTracker restarts afterwards.">{{template "csrf" $p}}
+    <div class="form-grid">
+      <label>Passphrase <span class="muted small">(10+ characters; a few random words work well)</span><input type="password" name="passphrase" required minlength="10" autocomplete="new-password"></label>
+      <label>Passphrase again<input type="password" name="passphrase2" required minlength="10" autocomplete="new-password"></label>
+    </div>
+    <label class="check"><input type="checkbox" name="delete_old" checked> Also delete the existing unencrypted backups (they would still contain your data)</label>
+    <label class="check"><input type="checkbox" name="understand" required> I understand that a lost passphrase means the data is gone</label>
+    <div><button class="btn primary">{{icon "lock"}} Encrypt &amp; restart</button></div>
+  </form>
+  {{end}}
+  <h3>{{icon "cloud"}} Secondary backup <span class="muted small">(external drive or cloud folder)</span></h3>
+  {{$b := $d.Backup2}}
+  <form method="post" action="/admin/backup2" class="stack sub-panel">{{template "csrf" $p}}
+    <label class="check"><input type="checkbox" name="backup2_enabled" {{if eq (index $b "enabled") "1"}}checked{{end}}> Also copy every backup to a second location</label>
+    <div class="form-grid">
+      <label>Folder <span class="muted small">(a USB drive, NAS share, or a folder synced by OneDrive / Dropbox / Google Drive / Syncthing)</span><input name="backup2_dir" value="{{index $b "dir"}}" placeholder="E:/Backups  or  C:/Users/you/OneDrive/Backups"></label>
+      <label>Keep the newest<input type="number" name="backup2_keep" min="1" value="{{with index $b "keep"}}{{.}}{{else}}10{{end}}"></label>
+    </div>
+    <label class="check"><input type="checkbox" name="backup2_images" {{if eq (index $b "images") "1"}}checked{{end}}> Also mirror the images folder (covers, uploads)</label>
+    <p class="muted small">{{with index $b "last"}}Last copy: {{.}}{{else}}No secondary copy yet.{{end}}{{with index $b "error"}} <span class="warn">Last error: {{.}}</span>{{end}} If the drive is unplugged, the normal backup still works and the copy is retried next time.</p>
+    <div class="row gap"><button class="btn">{{icon "check"}} Save</button><button class="btn primary" name="now" value="1">{{icon "cloud"}} Save &amp; back up now</button></div>
   </form>
   <h3>Backups <span class="muted small">(newest 30 kept)</span></h3>
   {{if $d.Backups}}<div class="table-wrap"><table class="table"><tbody>{{range $d.Backups}}<tr>

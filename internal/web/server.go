@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -57,12 +58,20 @@ const userKey ctxKey = 1
 func New(st *core.Store) (*Server, error) {
 	s := &Server{Store: st, Jobs: core.NewJobs(), loginFails: map[string][]time.Time{}}
 	s.Reg = meta.NewRegistry(st.GetSetting)
+	s.applyNetSettings()
+	LoadLocales(st.DataDir)
 	sec := st.GetSetting("secret")
 	if sec == "" {
 		sec = core.RandomToken(32)
-		st.SetSetting("secret", sec)
+		_ = st.SetSetting("secret", sec)
 	}
 	s.secret = []byte(sec)
+	// Terms-of-service defaults (v3): providers using unofficial endpoints start switched off.
+	_ = st.SetSetting("provider_disabled_imdb", "")
+	if st.GetSetting("tos_defaults_v3") == "" {
+		_ = st.SetSetting("provider_disabled_imdb", "1")
+		_ = st.SetSetting("tos_defaults_v3", "1")
+	}
 	if err := s.loadTemplates(); err != nil {
 		return nil, err
 	}
@@ -74,7 +83,7 @@ func New(st *core.Store) (*Server, error) {
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		if rec := recover(); rec != nil {
-			log.Printf("panic %s %s: %v", r.Method, r.URL.Path, rec)
+			log.Printf("panic %s %s: %v", core.LogSafe(r.Method), core.LogSafe(r.URL.Path), rec)
 			http.Error(w, "internal error", 500)
 		}
 	}()
@@ -82,7 +91,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("X-Frame-Options", "SAMEORIGIN")
 	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+	h.Set("Cross-Origin-Opener-Policy", "same-origin")
 	h.Set("Content-Security-Policy", "default-src 'self'; img-src * data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; media-src 'self' blob:; connect-src 'self'")
+	if gw, ok := gzipWriter(w, r); ok {
+		defer gw.Close()
+		w = gw
+	}
 	s.mux.ServeHTTP(w, r)
 }
 
@@ -100,6 +115,8 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /setup", s.setupPost)
 	m.HandleFunc("GET /login", s.loginPage)
 	m.HandleFunc("POST /login", s.loginPost)
+	m.HandleFunc("GET /login/2fa", s.login2FAPage)
+	m.HandleFunc("POST /login/2fa", s.login2FAPost)
 	m.HandleFunc("GET /register", s.registerPage)
 	m.HandleFunc("POST /register", s.registerPost)
 	m.HandleFunc("POST /logout", s.logout)
@@ -109,7 +126,7 @@ func (s *Server) routes() {
 	ad := func(pattern string, h http.HandlerFunc) { m.Handle(pattern, s.requireUser(s.requireAdmin(h))) }
 
 	a("GET /{$}", s.homePage)
-	a("GET /img/{name}", s.serveImage)
+	a("GET /img/{name...}", s.serveImage)
 	a("GET /cache", s.serveCache)
 	a("GET /library/{type}", s.libraryPage)
 	a("GET /owned", s.ownedPage)
@@ -149,10 +166,38 @@ func (s *Server) routes() {
 	a("GET /wrapped", s.wrappedPage)
 	a("GET /entry/{id}/quickedit", s.quickEditPage)
 	a("POST /settings/appearance", s.settingsAppearance)
+	a("POST /settings/guide", s.settingsGuide)
+	a("POST /settings/invtemplate/delete", s.invTemplateDelete)
+	a("POST /settings/2fa/start", s.settings2FAStart)
+	a("POST /settings/2fa/confirm", s.settings2FAConfirm)
+	a("POST /settings/2fa/disable", s.settings2FADisable)
+	a("POST /people/favorite", s.favPerson)
+	a("GET /entry/{id}/episodes", s.entryEpisodes)
+	a("GET /entry/{id}/preview", s.entryPreview)
+	a("GET /library/{type}/random", s.libraryRandom)
+	a("POST /local/scan", s.localScan)
+	a("POST /local/link", s.localLink)
 	a("POST /settings/apps", s.settingsApps)
 	a("GET /duplicates", s.duplicatesPage)
 	a("POST /duplicates", s.duplicatesPost)
-	a("GET /scanner", s.scannerPage)
+	a("GET /scanner", s.metadataManager)
+	a("GET /metadata", s.metadataManager)
+	a("POST /entry/{id}/inventory", s.inventorySave)
+	a("POST /inventory/{id}/delete", s.inventoryDelete)
+	a("POST /entry/{id}/upload", s.entryUpload)
+	a("POST /entry/{id}/image/clear", s.entryImageClear)
+	a("POST /attachment/{id}/delete", s.attachmentDelete)
+	a("POST /entry/{id}/move", s.entryMove)
+	a("POST /entries/bulk", s.entriesBulk)
+	a("POST /entry/{id}/episode", s.episodeRate)
+	a("GET /entry/{id}/field", s.fieldValue)
+	a("GET /entry/{id}/enrich/results", s.enrichResults)
+	a("GET /local", s.localPage)
+	a("GET /profile", s.profilePage)
+	a("POST /profile", s.profileSave)
+	a("POST /settings/statuses", s.settingsStatuses)
+	a("GET /oauth/anilist/start", s.anilistStart)
+	a("GET /oauth/anilist/callback", s.anilistCallback)
 	a("POST /scanner", s.scannerStart)
 	a("GET /scanner/{job}", s.scannerReview)
 	a("POST /scanner/{job}", s.scannerApply)
@@ -186,11 +231,19 @@ func (s *Server) routes() {
 	ad("POST /admin/db/backups/{name}/delete", s.dbBackupDelete)
 	ad("POST /admin/db/backups/{name}/restore", s.dbBackupRestore)
 	ad("POST /admin/db/restore", s.dbRestoreUpload)
+	ad("POST /admin/db/encrypt", s.dbEncrypt)
+	ad("POST /admin/images", s.adminImages)
+	ad("POST /admin/images/compress", s.adminCompressImages)
+	ad("POST /offline/toggle", s.toggleOffline)
+	ad("POST /admin/db/decrypt", s.dbDecrypt)
+	ad("POST /admin/db/passphrase", s.dbPassphrase)
 	ad("POST /admin/db/check", s.dbCheck)
 	ad("POST /admin/db/repair", s.dbRepair)
 	ad("POST /admin/db/cleanimages", s.dbCleanImages)
 	ad("POST /admin/db/clearcache", s.clearCache)
 	ad("POST /admin/datadir", s.moveDataDir)
+	ad("POST /admin/backup2", s.adminBackup2)
+	ad("POST /admin/db/migrate", s.dbMigrate)
 	ad("POST /admin/restart", s.restartNow)
 	ad("POST /admin/update-check", s.updateCheck)
 	ad("POST /admin/media", s.adminMedia)
@@ -321,8 +374,8 @@ func (s *Server) setSession(w http.ResponseWriter, r *http.Request, u *core.User
 	if err != nil {
 		return err
 	}
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: tok, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode,
-		Secure: r.TLS != nil, Expires: time.Now().Add(core.SessionTTL)})
+	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: tok, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, // #nosec G124 -- Secure is set whenever the site is served over HTTPS; a local http:// install would never get a Secure cookie back
+		Secure: isHTTPS(r), Expires: time.Now().Add(core.SessionTTL)})
 	return nil
 }
 
@@ -345,13 +398,15 @@ type Page struct {
 	Counts      map[core.MediaType]int
 	Data        any
 	Req         *http.Request
-	Update      *UpdateInfo // set for admins when a newer release exists
+	Update      *UpdateInfo    // set for admins when a newer release exists
+	Offline     bool           // offline mode is on
+	Side        map[string]int // sidebar counts for the collections
 	VaultLocked bool
 	Theme       string
 }
 
 func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
-	p := &Page{Title: title, Nav: nav, Data: data, Version: Version, Req: r, CSRF: s.csrfFor(r)}
+	p := &Page{Title: title, Nav: nav, Data: data, Version: Version, Req: r, CSRF: s.csrfFor(r), Offline: meta.Offline()}
 	p.User = s.currentUser(r)
 	if p.User != nil {
 		p.RS = core.GetRatingSystem(p.User.Settings.RatingSystem)
@@ -361,6 +416,7 @@ func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
 			}
 		}
 		p.Counts = s.Store.TypeCounts(p.User.ID)
+		p.Side = s.Store.SideCounts(p.User.ID)
 		if en, unlocked := s.Store.VaultState(p.User.ID); en && !unlocked {
 			p.VaultLocked = true
 		}
@@ -391,11 +447,48 @@ func (s *Server) render(w http.ResponseWriter, name string, p *Page) {
 }
 
 func redirect(w http.ResponseWriter, r *http.Request, to string) {
-	http.Redirect(w, r, to, http.StatusSeeOther)
+	target := localPath(to)
+	if target == "" {
+		target = "/"
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther) // #nosec G710 -- localPath enforces same-site path redirects only
+}
+
+// localPath turns any redirect target (a form's "next", the Referer…) into a
+// path on this site, so GoTracker can never be used to bounce a visitor to
+// another website. Absolute URLs keep only their path and query.
+func localPath(to string) string {
+	to = strings.TrimSpace(to)
+	// Browsers may treat backslashes as slashes; normalize before parsing/checks.
+	to = strings.ReplaceAll(to, "\\", "/")
+	u, err := url.Parse(to)
+	if err != nil {
+		return "/"
+	}
+	// Only the path, query and fragment are kept: the scheme, host and userinfo
+	// of an absolute URL (e.g. the Referer) are dropped, so the result is always
+	// on this site.
+	p := u.EscapedPath()
+	// "//evil.com" is treated as another site by browsers.
+	// A local path must start with exactly one "/".
+	if !isLocalRedirect(p) {
+		return "/"
+	}
+	out := p
+	if u.RawQuery != "" {
+		out += "?" + u.RawQuery
+	}
+	if u.Fragment != "" {
+		out += "#" + u.EscapedFragment()
+	}
+	return out
 }
 
 func redirectMsg(w http.ResponseWriter, r *http.Request, to, ok, errMsg string) {
-	u, _ := url.Parse(to)
+	u, err := url.Parse(localPath(to))
+	if err != nil {
+		u = &url.URL{Path: "/"}
+	}
 	q := u.Query()
 	if ok != "" {
 		q.Set("ok", ok)
@@ -412,7 +505,7 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.WriteHeader(code)
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
-	enc.Encode(v)
+	_ = enc.Encode(v)
 }
 
 func pathID(r *http.Request, name string) int64 {
@@ -448,16 +541,33 @@ func (s *Server) loadTemplates() error {
 
 // serveImage serves a cached cover/backdrop.
 func (s *Server) serveImage(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("name")
-	if name != filepath.Base(name) || strings.HasPrefix(name, ".") {
+	name := path.Clean("/" + r.PathValue("name"))[1:]
+	if name == "" || strings.Contains(name, "..") || strings.HasPrefix(path.Base(name), ".") {
 		http.NotFound(w, r)
 		return
 	}
-	p := filepath.Join(s.Store.ImagesDir(), name)
+	p := filepath.Join(s.Store.ImagesDir(), filepath.FromSlash(name))
 	if _, err := os.Stat(p); err != nil {
 		http.NotFound(w, r)
 		return
 	}
 	w.Header().Set("Cache-Control", "private, max-age=2592000, immutable")
 	http.ServeFile(w, r, p)
+}
+
+// isHTTPS reports whether the browser reached GoTracker over HTTPS (directly or
+// through a reverse proxy that says so). Cookies are marked Secure then; on plain
+// HTTP (the default for a local install) a Secure cookie would never be sent back.
+func isHTTPS(r *http.Request) bool {
+	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+}
+
+// isLocalRedirect reports whether p is a path on this site: it starts with
+// exactly one "/" and the next character is neither "/" nor a backslash
+// (browsers read "//host" and "/\host" as another website).
+func isLocalRedirect(p string) bool {
+	if len(p) == 0 || p[0] != '/' {
+		return false
+	}
+	return len(p) == 1 || (p[1] != '/' && p[1] != '\\')
 }

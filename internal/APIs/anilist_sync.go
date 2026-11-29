@@ -206,3 +206,27 @@ func AniListDelete(ctx context.Context, token string, m *core.Media) error {
 	var out any
 	return meta.AniListGQL(ctx, `mutation($id:Int){DeleteMediaListEntry(id:$id){deleted}}`, map[string]any{"id": found.MediaList.ID}, token, &out)
 }
+
+// AniListExchangeCode trades an OAuth authorization code for an access token
+// (AniList API client: anilist.co/settings/developer → Create client).
+func AniListExchangeCode(ctx context.Context, clientID, secret, redirect, code string) (token, username string, err error) {
+	var out struct {
+		AccessToken string `json:"access_token"`
+		Error       string `json:"error"`
+		Message     string `json:"message"`
+	}
+	body := map[string]string{"grant_type": "authorization_code", "client_id": clientID, "client_secret": secret, "redirect_uri": redirect, "code": code}
+	if err := meta.PostJSON(ctx, "https://anilist.co/api/v2/oauth/token", body, &out, nil); err != nil {
+		return "", "", fmt.Errorf("AniList token exchange failed: %w", err)
+	}
+	if out.AccessToken == "" {
+		return "", "", fmt.Errorf("AniList did not return a token: %s %s", out.Error, out.Message)
+	}
+	var v struct {
+		Viewer struct{ Name string }
+	}
+	if err := meta.AniListGQL(ctx, `{Viewer{name}}`, nil, out.AccessToken, &v); err != nil {
+		return out.AccessToken, "", nil
+	}
+	return out.AccessToken, v.Viewer.Name, nil
+}

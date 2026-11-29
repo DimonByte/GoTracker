@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -18,7 +19,37 @@ type HeatDay struct {
 // Heatmap returns weeks (columns) of 7 days ending today, like GitHub/AniList.
 func (s *Store) Heatmap(userID int64, t MediaType, days int, weekStart int) [][]HeatDay {
 	end := time.Now()
-	start := end.AddDate(0, 0, -days+1)
+	return s.heatmapRange(userID, t, end.AddDate(0, 0, -days+1), end, weekStart)
+}
+
+// HeatmapYear returns the grid for one calendar year (Jan 1 – Dec 31).
+func (s *Store) HeatmapYear(userID int64, t MediaType, year int, weekStart int) [][]HeatDay {
+	start := time.Date(year, 1, 1, 0, 0, 0, 0, time.Local)
+	end := time.Date(year, 12, 31, 0, 0, 0, 0, time.Local)
+	return s.heatmapRange(userID, t, start, end, weekStart)
+}
+
+// ActivityYears lists the years that have activity (newest first).
+func (s *Store) ActivityYears(userID int64) []int {
+	rows, err := s.DB.Query(`SELECT DISTINCT substr(day,1,4) FROM activity WHERE user_id=? ORDER BY 1 DESC`, userID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []int
+	for rows.Next() {
+		var y string
+		if err := rows.Scan(&y); err != nil {
+			continue
+		}
+		if n := YearOf(y); n > 0 {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func (s *Store) heatmapRange(userID int64, t MediaType, start, end time.Time, weekStart int) [][]HeatDay {
 	// align start to week start
 	for int(start.Weekday()) != weekStart {
 		start = start.AddDate(0, 0, -1)
@@ -35,10 +66,12 @@ func (s *Store) Heatmap(userID int64, t MediaType, days int, weekStart int) [][]
 		for rows.Next() {
 			var d string
 			var c, mins int
-			rows.Scan(&d, &c, &mins)
+			if err := rows.Scan(&d, &c, &mins); err != nil {
+				continue
+			}
 			counts[d] = [2]int{c, mins}
 		}
-		rows.Close()
+		_ = rows.Close()
 	}
 	// level thresholds from distribution
 	var vals []int
@@ -55,7 +88,8 @@ func (s *Store) Heatmap(userID int64, t MediaType, days int, weekStart int) [][]
 	t1, t2, t3 := q4(0.25), q4(0.5), q4(0.8)
 	var weeks [][]HeatDay
 	var week []HeatDay
-	today := end.Format("2006-01-02")
+	today := time.Now().Format("2006-01-02")
+	last := end.Format("2006-01-02")
 	for d := start; ; d = d.AddDate(0, 0, 1) {
 		ds := d.Format("2006-01-02")
 		c := counts[ds]
@@ -75,7 +109,7 @@ func (s *Store) Heatmap(userID int64, t MediaType, days int, weekStart int) [][]
 		if len(week) == 7 {
 			weeks = append(weeks, week)
 			week = nil
-			if ds >= today {
+			if ds >= last {
 				break
 			}
 		}
@@ -251,12 +285,14 @@ func (s *Store) ComputeStats(userID int64, t MediaType) Stats {
 		for rows.Next() {
 			var d string
 			var n int
-			rows.Scan(&d, &n)
+			if err := rows.Scan(&d, &n); err != nil {
+				continue
+			}
 			if tm, err := time.Parse("2006-01-02", d); err == nil {
 				st.ByWeekday[(int(tm.Weekday())+6)%7] += n
 			}
 		}
-		rows.Close()
+		_ = rows.Close()
 	}
 
 	// minutes per month from activity
@@ -272,10 +308,12 @@ func (s *Store) ComputeStats(userID int64, t MediaType) Stats {
 		for rows.Next() {
 			var k string
 			var v int
-			rows.Scan(&k, &v)
+			if err := rows.Scan(&k, &v); err != nil {
+				continue
+			}
 			months[k] = v
 		}
-		rows.Close()
+		_ = rows.Close()
 	}
 	for i := 11; i >= 0; i-- {
 		k := now.AddDate(0, -i, -now.Day()+1).Format("2006-01")
@@ -295,7 +333,9 @@ func (s *Store) ComputeStats(userID int64, t MediaType) Stats {
 		var last time.Time
 		for rows.Next() {
 			var d string
-			rows.Scan(&d)
+			if err := rows.Scan(&d); err != nil {
+				continue
+			}
 			tm, err := time.Parse("2006-01-02", d)
 			if err != nil {
 				continue
@@ -311,7 +351,7 @@ func (s *Store) ComputeStats(userID int64, t MediaType) Stats {
 			}
 			prev, last = tm, tm
 		}
-		rows.Close()
+		_ = rows.Close()
 		today, _ := time.Parse("2006-01-02", Today())
 		if !last.IsZero() && today.Sub(last) <= 24*time.Hour {
 			st.Streak = cur
@@ -367,10 +407,12 @@ func (s *Store) FindDuplicates(userID int64) []DupGroup {
 	if rows, err := s.DB.Query(`SELECT a,b FROM dup_ignore WHERE user_id=?`, userID); err == nil {
 		for rows.Next() {
 			var a, b int64
-			rows.Scan(&a, &b)
+			if err := rows.Scan(&a, &b); err != nil {
+				continue
+			}
 			ignored[[2]int64{a, b}] = true
 		}
-		rows.Close()
+		_ = rows.Close()
 	}
 	groups := map[string][]*Entry{}
 	var keys []string
@@ -430,7 +472,7 @@ func (s *Store) IgnoreDuplicate(userID int64, ids []int64) {
 	for i := range ids {
 		for j := range ids {
 			if ids[i] < ids[j] {
-				s.DB.Exec(`INSERT OR IGNORE INTO dup_ignore(user_id,a,b) VALUES(?,?,?)`, userID, ids[i], ids[j])
+				_, _ = s.DB.Exec(`INSERT OR IGNORE INTO dup_ignore(user_id,a,b) VALUES(?,?,?)`, userID, ids[i], ids[j])
 			}
 		}
 	}
@@ -489,16 +531,16 @@ func (s *Store) MergeEntries(userID, keepID int64, otherIDs []int64) error {
 			mergeMedia(km, om)
 			for _, id := range om.IDs {
 				if km.ExtID(id.Provider) == "" {
-					s.DB.Exec(`UPDATE media_ids SET media_id=? WHERE provider=? AND external_id=?`, km.ID, id.Provider, id.ID)
+					_, _ = s.DB.Exec(`UPDATE media_ids SET media_id=? WHERE provider=? AND external_id=?`, km.ID, id.Provider, id.ID)
 				}
 			}
-			s.SaveMedia(km)
+			_ = s.SaveMedia(km)
 		}
-		s.DB.Exec(`UPDATE activity SET entry_id=?, media_id=? WHERE entry_id=?`, keep.ID, keep.MediaID, o.ID)
-		s.DB.Exec(`INSERT OR IGNORE INTO list_items(list_id,entry_id,added_at) SELECT list_id,?,added_at FROM list_items WHERE entry_id=?`, keep.ID, o.ID)
+		_, _ = s.DB.Exec(`UPDATE activity SET entry_id=?, media_id=? WHERE entry_id=?`, keep.ID, keep.MediaID, o.ID)
+		_, _ = s.DB.Exec(`INSERT OR IGNORE INTO list_items(list_id,entry_id,added_at) SELECT list_id,?,added_at FROM list_items WHERE entry_id=?`, keep.ID, o.ID)
 		s.LogHistory(HistoryEvent{UserID: userID, Action: "merge", EntryID: keep.ID, MediaID: keep.MediaID, Title: keep.Media.Title, MediaType: keep.Media.Type,
 			Detail: "merged duplicate “" + o.Media.Title + "” into this entry"})
-		s.DB.Exec(`DELETE FROM entries WHERE id=? AND user_id=?`, o.ID, userID)
+		_, _ = s.DB.Exec(`DELETE FROM entries WHERE id=? AND user_id=?`, o.ID, userID)
 		s.DeleteMediaIfUnused(o.MediaID)
 	}
 	return s.SaveEntry(keep)
@@ -560,3 +602,15 @@ func statusRank(s Status) int {
 
 // StatusRank exposes the ordering used when merging (higher = further along).
 func StatusRank(s Status) int { return statusRank(s) }
+
+// FormatBytes renders a size such as "12.3 MB".
+func FormatBytes(n int64) string {
+	f := float64(n)
+	for _, u := range []string{"B", "KB", "MB", "GB"} {
+		if f < 1024 {
+			return fmt.Sprintf("%.1f %s", f, u)
+		}
+		f /= 1024
+	}
+	return fmt.Sprintf("%.1f TB", f)
+}

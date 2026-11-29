@@ -26,7 +26,7 @@ var syncProviders = []struct {
 	{"malonline", "MyAnimeList", "Username", "", "Your list must be public.", false},
 	{"vndb", "VNDB", "Username or user id (u12345)", "API token (optional, for private lists)", "", false},
 	{"steam", "Steam", "SteamID64 / vanity name / profile URL", "Web API key (optional, overrides the global one)", "", false},
-	{"psn", "PlayStation", "", "NPSSO token", "Get it from ca.account.sony.com/api/v1/ssocookie while signed in. Tokens expire after ~2 months.", false},
+	{"psn", "PlayStation", "", "NPSSO token", "Get it from ca.account.sony.com/api/v1/ssocookie while signed in. Tokens expire after ~2 months. ⚠ Unofficial Sony API (the same one Playnite uses) — use at your own risk.", false},
 	{"xbox", "Xbox", "", "OpenXBL API key", "", false},
 	{"kitsu", "Kitsu", "Username", "", "Public library.", false},
 	{"shikimori", "Shikimori", "Username", "", "Public list.", false},
@@ -59,7 +59,7 @@ func (s *Server) importFile(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		data, _ := io.ReadAll(io.LimitReader(f, 512<<20))
-		f.Close()
+		_ = f.Close()
 		files = append(files, imports.Expand(fh.Filename, data)...)
 	}
 	if len(files) == 0 {
@@ -101,7 +101,7 @@ func (s *Server) importFile(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 				if !found && name != "" {
-					s.Store.SaveList(&core.List{UserID: u.ID, Name: name, Description: desc})
+					_ = s.Store.SaveList(&core.List{UserID: u.ID, Name: name, Description: desc})
 				}
 			}
 		}
@@ -120,7 +120,7 @@ func (s *Server) importOnline(w http.ResponseWriter, r *http.Request) {
 	token := strings.TrimSpace(r.FormValue("token"))
 	opt := imports.Options{UserID: u.ID, Mode: r.FormValue("mode"), FetchMeta: r.FormValue("fetch") == "on", ImagesDir: s.Store.ImagesDir()}
 	if r.FormValue("save") == "on" {
-		s.Store.SaveSyncAccount(&core.SyncAccount{UserID: u.ID, Provider: provider, Username: username, Token: token, Push: r.FormValue("push") == "on"})
+		_ = s.Store.SaveSyncAccount(&core.SyncAccount{UserID: u.ID, Provider: provider, Username: username, Token: token, Push: r.FormValue("push") == "on"})
 	}
 	job := s.startOnlineJob(u.ID, provider, username, token, opt, r.FormValue("verbose") == "on")
 	redirect(w, r, "/jobs/"+job.ID)
@@ -142,8 +142,8 @@ func (s *Server) parseYamtrackUpload(files []imports.File, user string, j *core.
 	if err != nil {
 		return nil, err
 	}
-	tmp.Write(data)
-	tmp.Close()
+	_, _ = tmp.Write(data)
+	_ = tmp.Close()
 	defer os.Remove(tmp.Name())
 	if !imports.IsYamtrackDB(tmp.Name()) {
 		return nil, fmt.Errorf("this SQLite file is not a Yamtrack database")
@@ -171,10 +171,11 @@ func (s *Server) startOnlineJob(userID int64, provider, username, token string, 
 		var err error
 		if provider == "calibre" {
 			u, uerr := s.Store.GetUser(userID)
-			if uerr != nil || !s.pathAllowed(u, username) {
+			lib, perr := core.CleanAbs(username)
+			if uerr != nil || perr != nil || strings.Contains(lib, "..") || !s.pathAllowed(u, lib) {
 				return fmt.Errorf("that folder is outside the media folders an admin allowed (Admin → Media)")
 			}
-			items, err = imports.ParseCalibre(username)
+			items, err = imports.ParseCalibre(lib)
 			j.Logf("Calibre: %d books", len(items))
 		} else {
 			items, err = apis.Online(ctx, provider, username, token, s.Store.GetSetting, j)
@@ -197,7 +198,7 @@ func (s *Server) syncSave(w http.ResponseWriter, r *http.Request) {
 	if old, err := s.Store.GetSyncAccount(u.ID, a.Provider); err == nil && a.Token == "" && r.FormValue("clear_token") != "on" {
 		a.Token = old.Token
 	}
-	s.Store.SaveSyncAccount(a)
+	_ = s.Store.SaveSyncAccount(a)
 	redirectMsg(w, r, "/import#sync", "Linked "+imports.FormatName(a.Provider), "")
 }
 
@@ -225,15 +226,15 @@ func (s *Server) exportData(w http.ResponseWriter, r *http.Request) {
 	case "csv":
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="gotracker-%s-%s.csv"`, u.Username, stamp))
-		imports.ExportEntriesCSV(s.Store, u, w)
+		_ = imports.ExportEntriesCSV(s.Store, u, w)
 	case "activity":
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="gotracker-activity-%s-%s.csv"`, u.Username, stamp))
-		imports.ExportActivityCSV(s.Store, u.ID, w)
+		_ = imports.ExportActivityCSV(s.Store, u.ID, w)
 	case "zip":
 		w.Header().Set("Content-Type", "application/zip")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="gotracker-backup-%s-%s.zip"`, u.Username, stamp))
-		imports.ExportZip(s.Store, u, w)
+		_ = imports.ExportZip(s.Store, u, w)
 	default:
 		http.NotFound(w, r)
 	}
@@ -290,13 +291,19 @@ func (s *Server) dbDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer os.Remove(tmp)
-	w.Header().Set("Content-Type", "application/vnd.sqlite3")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="gotracker-%s.db"`, time.Now().Format("2006-01-02-1504")))
+	name := fmt.Sprintf("gotracker-%s.db", time.Now().Format("2006-01-02-1504"))
+	if s.Store.Encrypted() {
+		name += ".enc" // an encrypted copy (open it with tools/decrypt_db.py)
+		w.Header().Set("Content-Type", "application/octet-stream")
+	} else {
+		w.Header().Set("Content-Type", "application/vnd.sqlite3")
+	}
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, name))
 	http.ServeFile(w, r, tmp)
 }
 
 func (s *Server) dbBackupDownload(w http.ResponseWriter, r *http.Request) {
-	p, err := s.Store.BackupPath(r.PathValue("name"))
+	p, err := s.Store.BackupPath(filepath.Base(r.PathValue("name")))
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -306,14 +313,14 @@ func (s *Server) dbBackupDownload(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) dbBackupDelete(w http.ResponseWriter, r *http.Request) {
-	if p, err := s.Store.BackupPath(r.PathValue("name")); err == nil {
-		os.Remove(p)
+	if p, err := s.Store.BackupPath(filepath.Base(r.PathValue("name"))); err == nil {
+		_ = os.Remove(p)
 	}
 	redirectMsg(w, r, "/admin#database", "Backup deleted", "")
 }
 
 func (s *Server) dbBackupRestore(w http.ResponseWriter, r *http.Request) {
-	p, err := s.Store.BackupPath(r.PathValue("name"))
+	p, err := s.Store.BackupPath(filepath.Base(r.PathValue("name")))
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -339,13 +346,13 @@ func (s *Server) dbRestoreUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	defer f.Close()
 	tmp := filepath.Join(os.TempDir(), "gotracker-restore-"+core.RandomToken(6)+".db")
-	out, err := os.Create(tmp)
+	out, err := os.Create(tmp) // #nosec G304 -- random temp name
 	if err != nil {
 		redirectMsg(w, r, "/admin#database", "", err.Error())
 		return
 	}
-	io.Copy(out, f)
-	out.Close()
+	_, _ = io.Copy(out, f)
+	_ = out.Close()
 	defer os.Remove(tmp)
 	if err := s.Store.RestoreFrom(tmp); err != nil {
 		redirectMsg(w, r, "/admin#database", "", "Restore failed: "+err.Error())
@@ -355,17 +362,17 @@ func (s *Server) dbRestoreUpload(w http.ResponseWriter, r *http.Request) {
 }
 
 func copyFile(src, dst string) error {
-	in, err := os.Open(src)
+	in, err := os.Open(src) // #nosec G304 -- copying a backup chosen by an admin
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	out, err := os.Create(dst)
+	out, err := os.Create(dst) // #nosec G304 -- destination chosen by GoTracker
 	if err != nil {
 		return err
 	}
 	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
+		_ = out.Close()
 		return err
 	}
 	return out.Close()

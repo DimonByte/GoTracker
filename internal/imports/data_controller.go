@@ -7,11 +7,12 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"crypto/sha1"
+	"crypto/sha1" // #nosec G505 -- used for file names only
 	"encoding/csv"
 	"encoding/hex"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -57,6 +58,8 @@ type Item struct {
 	IsAdult       bool
 	LocalPath     string // media file/folder on this machine (Calibre, local libraries)
 	CoverFile     string // local image to use as cover when nothing better is known
+	BackdropFile  string // local background image
+	AgeRating     string
 	Publisher     string
 }
 
@@ -360,6 +363,15 @@ func applyOne(ctx context.Context, st *core.Store, it Item, pre *core.Media, opt
 				m.SetSource("cover", "Local file", "")
 			}
 		}
+		if it.BackdropFile != "" && m.BackdropLocal == "" && opt.ImagesDir != "" && (m.BackdropURL == "" || pre == nil) {
+			if name, err := copyCover(it.BackdropFile, opt.ImagesDir); err == nil {
+				m.BackdropLocal = name
+				m.SetSource("backdrop", "Local file", "")
+			}
+		}
+		if it.AgeRating != "" {
+			m.SetAge(it.AgeRating, "Import", "")
+		}
 		if it.Publisher != "" && len(m.Studios) == 0 {
 			m.Studios = []string{it.Publisher}
 		}
@@ -394,7 +406,7 @@ func applyOne(ctx context.Context, st *core.Store, it Item, pre *core.Media, opt
 			media.CoverURL, changed = it.Cover, true
 		}
 		if changed {
-			st.SaveMedia(media)
+			_ = st.SaveMedia(media)
 		}
 	}
 
@@ -530,7 +542,7 @@ func applyOne(ctx context.Context, st *core.Store, it Item, pre *core.Media, opt
 			}
 		}
 		if id > 0 {
-			st.SetListMembership(opt.UserID, id, e.ID, true)
+			_ = st.SetListMembership(opt.UserID, id, e.ID, true)
 		}
 	}
 	return result, nil
@@ -588,7 +600,7 @@ func Expand(name string, data []byte) []File {
 					continue
 				}
 				b, _ := io.ReadAll(rc)
-				rc.Close()
+				_ = rc.Close()
 				out = append(out, Expand(f.Name, b)...)
 			}
 			return out
@@ -711,16 +723,36 @@ func splitList(s string, seps string) []string {
 }
 
 // copyCover copies a local image into the images folder.
+// Only image files are accepted (by extension and content), so an import file
+// can't make GoTracker copy some other file from the computer into images/.
 func copyCover(src, dir string) (string, error) {
-	data, err := os.ReadFile(src)
-	if err != nil || len(data) < 100 {
-		return "", fmt.Errorf("unreadable cover %s", src)
+	src, err := core.CleanAbs(src)
+	if err != nil || strings.Contains(src, "..") {
+		return "", core.ErrUnsafePath
 	}
-	h := sha1.Sum(data)
 	ext := strings.ToLower(filepath.Ext(src))
-	if ext == "" {
-		ext = ".jpg"
+	switch ext {
+	case ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".avif":
+	default:
+		return "", fmt.Errorf("not an image file: %s", filepath.Base(src))
 	}
-	name := "l-" + hex.EncodeToString(h[:8]) + ext
-	return name, os.WriteFile(filepath.Join(dir, name), data, 0o644)
+	fi, err := os.Stat(src)
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() < 100 || fi.Size() > 25<<20 {
+		return "", fmt.Errorf("unreadable cover %s", filepath.Base(src))
+	}
+	data, err := os.ReadFile(src) // #nosec G304 -- an image file named by the user's own Calibre/Playnite export, checked above
+	if err != nil {
+		return "", fmt.Errorf("unreadable cover %s", filepath.Base(src))
+	}
+	if ct := http.DetectContentType(data); !strings.HasPrefix(ct, "image/") && ext != ".avif" {
+		return "", fmt.Errorf("not an image file: %s", filepath.Base(src))
+	}
+	h := sha1.Sum(data) // #nosec G401 -- content-addressed file name, not security
+	rel := core.ImageRel("l-" + hex.EncodeToString(h[:8]) + ext)
+	dst, err := core.SafeJoin(dir, rel)
+	if err != nil {
+		return "", err
+	}
+	_ = os.MkdirAll(filepath.Dir(dst), 0o750)  // #nosec G703 -- dst comes from SafeJoin inside the images folder
+	return rel, os.WriteFile(dst, data, 0o600) // #nosec G703 -- dst comes from SafeJoin inside the images folder
 }

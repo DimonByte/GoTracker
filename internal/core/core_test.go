@@ -109,7 +109,7 @@ func TestStoreFlow(t *testing.T) {
 	st.DeleteEntry(u.ID, e.ID)
 	cp := filepath.Join(dir, "copy.db")
 	data, _ := os.ReadFile(p)
-	os.WriteFile(cp, data, 0o644)
+	os.WriteFile(cp, data, 0o600)
 	if err := st.RestoreFrom(cp); err != nil {
 		t.Fatal(err)
 	}

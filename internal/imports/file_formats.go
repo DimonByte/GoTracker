@@ -25,6 +25,7 @@ type Format struct {
 var Formats = []Format{
 	{"auto", "Auto-detect file", "file", "Drop any supported export (CSV, XML, JSON, ZIP, GZ) and GoTracker figures out what it is.", "All"},
 	{"gotracker", "GoTracker backup", "file", "A .zip or entries.csv exported from GoTracker (Import → Export). Restores everything including metadata, history and lists.", "All"},
+	{"playnite", "Playnite library", "file", "Run tools/playnite-export.ps1 inside Playnite (Extensions → Interactive SDK PowerShell) and import the playnite-export.json it puts on your Desktop. CSV from the “Library Exporter” extension works too.", "Games"},
 	{"yamtrack", "Yamtrack CSV", "file", "Yamtrack → Settings → Export → CSV.", "All"},
 	{"yamtrackdb", "Yamtrack database (db.sqlite3)", "file", "Yamtrack’s own SQLite database file (in its data volume, usually db.sqlite3). Your GoTracker database is backed up first. If the file has several users, type which one below.", "All"},
 	{"mal", "MyAnimeList XML", "file", "myanimelist.net/panel.php?go=export → download the anime and/or manga .xml.gz. (Kitsu and AniList's MAL-format exports work too.)", "Anime, Manga"},
@@ -40,7 +41,7 @@ var Formats = []Format{
 	{"malonline", "MyAnimeList (username)", "online", "Public MyAnimeList list — no login needed.", "Anime, Manga"},
 	{"vndb", "VNDB (username)", "online", "Public VNDB user list — no login needed.", "Visual Novels"},
 	{"steam", "Steam (profile)", "online", "SteamID64, vanity name or profile URL. Profile and game details must be public. A free Steam Web API key (Settings → Providers) gives playtime.", "Games"},
-	{"psn", "PlayStation (NPSSO)", "online", "Sign in at playstation.com, then open ca.account.sony.com/api/v1/ssocookie and paste the npsso value. Imports played games with playtime.", "Games"},
+	{"psn", "PlayStation (NPSSO)", "online", "Sign in at playstation.com, then open ca.account.sony.com/api/v1/ssocookie and paste the npsso value. Imports played games with playtime. ⚠ Uses Sony's unofficial app API (as Playnite's PlayStation plugin does) — use at your own risk.", "Games"},
 	{"xbox", "Xbox (OpenXBL key)", "online", "Free API key from xbl.io (sign in with your Xbox account). Imports your title history.", "Games"},
 	{"kitsu", "Kitsu (username)", "online", "Public Kitsu library — no login needed.", "Anime, Manga"},
 	{"shikimori", "Shikimori (username)", "online", "Public Shikimori list — no login needed.", "Anime, Manga"},
@@ -54,6 +55,9 @@ func Detect(files []File) string {
 	for _, f := range files {
 		if strings.HasPrefix(string(f.Data[:min(len(f.Data), 16)]), "SQLite format 3") {
 			return "yamtrackdb"
+		}
+		if IsPlayniteJSON(f.Data) {
+			return "playnite"
 		}
 	}
 	for _, f := range files {
@@ -77,6 +81,8 @@ func Detect(files []File) string {
 		switch {
 		case IsGoTrackerCSV(t):
 			return "gotracker"
+		case t.Has("CompletionStatus", "Completion Status") && t.Has("Name"):
+			return "playnite"
 		case t.Has("media_id") && t.Has("source") && t.Has("media_type"):
 			return "yamtrack"
 		case t.Has("Exclusive Shelf") || t.Has("Bookshelves"):
@@ -114,6 +120,8 @@ func Parse(format string, files []File, defaultType core.MediaType) ([]Item, err
 		return ParseGoTracker(files)
 	case "yamtrack":
 		return eachCSV(files, parseYamtrack)
+	case "playnite":
+		return parsePlaynite(files)
 	case "mal":
 		return parseMALFiles(files)
 	case "trakt":

@@ -72,6 +72,12 @@ func (d alDate) String() string {
 
 type alTitle struct{ Romaji, English, Native, UserPreferred string }
 
+type alName struct{ Full, Native, First, Last string }
+
+func (n alName) person(role, image, url string) core.Person {
+	return core.Person{Name: n.Full, Native: n.Native, First: n.First, Last: n.Last, Role: role, Image: image, URL: url}
+}
+
 type alMedia struct {
 	ID          int     `json:"id"`
 	IDMal       int     `json:"idMal"`
@@ -116,7 +122,7 @@ type alMedia struct {
 		Edges []struct {
 			Role string
 			Node struct {
-				Name    struct{ Full string }
+				Name    alName
 				Image   struct{ Medium string }
 				SiteURL string `json:"siteUrl"`
 			}
@@ -126,12 +132,12 @@ type alMedia struct {
 		Edges []struct {
 			Role string
 			Node struct {
-				Name    struct{ Full string }
+				Name    alName
 				Image   struct{ Medium string }
 				SiteURL string `json:"siteUrl"`
 			}
 			VoiceActors []struct {
-				Name    struct{ Full string }
+				Name    alName
 				Image   struct{ Medium string }
 				SiteURL string `json:"siteUrl"`
 			} `json:"voiceActors"`
@@ -180,8 +186,8 @@ id idMal type format status title{romaji english native} synonyms description(as
 startDate{year month day} endDate{year month day} season seasonYear episodes duration chapters volumes
 coverImage{extraLarge large} bannerImage genres tags{name rank isMediaSpoiler isAdult} averageScore meanScore popularity isAdult countryOfOrigin siteUrl
 studios{edges{isMain node{name}}}
-staff(perPage:16,sort:RELEVANCE){edges{role node{name{full} image{medium} siteUrl}}}
-characters(perPage:18,sort:[ROLE,RELEVANCE]){edges{role node{name{full} image{medium} siteUrl} voiceActors(language:JAPANESE,sort:RELEVANCE){name{full} image{medium} siteUrl}}}
+staff(perPage:16,sort:RELEVANCE){edges{role node{name{full native first last} image{medium} siteUrl}}}
+characters(perPage:18,sort:[ROLE,RELEVANCE]){edges{role node{name{full native first last} image{medium} siteUrl} voiceActors(language:JAPANESE,sort:RELEVANCE){name{full native first last} image{medium} siteUrl}}}
 nextAiringEpisode{airingAt episode}
 externalLinks{site url}
 `
@@ -290,7 +296,7 @@ func alToMedia(m alMedia) *core.Media {
 		}
 	}
 	for _, s := range m.Staff.Edges {
-		p := core.Person{Name: s.Node.Name.Full, Role: s.Role, Image: s.Node.Image.Medium, URL: s.Node.SiteURL}
+		p := s.Node.Name.person(s.Role, s.Node.Image.Medium, s.Node.SiteURL)
 		md.Staff = append(md.Staff, p)
 		if t == core.Manga && (strings.Contains(s.Role, "Story") || strings.Contains(s.Role, "Art")) && len(md.Creators) < 3 {
 			md.Creators = append(md.Creators, p)
@@ -299,17 +305,18 @@ func alToMedia(m alMedia) *core.Media {
 	if t == core.Anime {
 		for _, s := range m.Staff.Edges {
 			if strings.Contains(s.Role, "Director") && !strings.Contains(s.Role, "Assistant") && !strings.Contains(s.Role, "Episode") && len(md.Creators) < 2 {
-				md.Creators = append(md.Creators, core.Person{Name: s.Node.Name.Full, Role: s.Role, Image: s.Node.Image.Medium, URL: s.Node.SiteURL})
+				md.Creators = append(md.Creators, s.Node.Name.person(s.Role, s.Node.Image.Medium, s.Node.SiteURL))
 			}
 		}
 	}
 	for _, c := range m.Characters.Edges {
 		p := core.Person{Character: c.Node.Name.Full, Role: strings.Title(strings.ToLower(c.Role)), Image: c.Node.Image.Medium, URL: c.Node.SiteURL}
 		if len(c.VoiceActors) > 0 {
-			p.Name = c.VoiceActors[0].Name.Full
+			va := c.VoiceActors[0].Name
+			p.Name, p.Native, p.First, p.Last = va.Full, va.Native, va.First, va.Last
 			p.URL = c.VoiceActors[0].SiteURL
 		} else {
-			p.Name = c.Node.Name.Full
+			p.Name, p.Native, p.First, p.Last = c.Node.Name.Full, c.Node.Name.Native, c.Node.Name.First, c.Node.Name.Last
 			p.Character = ""
 		}
 		md.Cast = append(md.Cast, p)
@@ -359,227 +366,11 @@ func alStatus(s string) string {
 	return s
 }
 
-// ======================= MyAnimeList via Jikan (no key) =======================
-
-// Jikan provider (unofficial MyAnimeList API).
-type Jikan struct{}
-
-func (Jikan) Key() string             { return "jikan" }
-func (Jikan) Name() string            { return "MyAnimeList" }
-func (Jikan) Types() []core.MediaType { return []core.MediaType{core.Anime, core.Manga} }
-func (Jikan) KeySetting() string      { return "" }
-func (Jikan) KeyRequired() bool       { return false }
-
-type jikanItem struct {
-	MalID    int    `json:"mal_id"`
-	URL      string `json:"url"`
-	Title    string `json:"title"`
-	TitleEn  string `json:"title_english"`
-	TitleJa  string `json:"title_japanese"`
-	Titles   []struct{ Type, Title string }
-	Synonyms []string `json:"title_synonyms"`
-	Type     string   `json:"type"`
-	Images   struct {
-		JPG struct {
-			ImageURL      string `json:"image_url"`
-			LargeImageURL string `json:"large_image_url"`
-		} `json:"jpg"`
-		WebP struct {
-			LargeImageURL string `json:"large_image_url"`
-		} `json:"webp"`
-	} `json:"images"`
-	Synopsis   string  `json:"synopsis"`
-	Background string  `json:"background"`
-	Score      float64 `json:"score"`
-	ScoredBy   int     `json:"scored_by"`
-	Episodes   int     `json:"episodes"`
-	Chapters   int     `json:"chapters"`
-	Volumes    int     `json:"volumes"`
-	Duration   string  `json:"duration"`
-	Rating     string  `json:"rating"`
-	Status     string  `json:"status"`
-	Year       int     `json:"year"`
-	Aired      struct {
-		From string `json:"from"`
-		To   string `json:"to"`
-	} `json:"aired"`
-	Published struct {
-		From string `json:"from"`
-		To   string `json:"to"`
-	} `json:"published"`
-	Genres         []struct{ Name string } `json:"genres"`
-	ExplicitGenres []struct{ Name string } `json:"explicit_genres"`
-	Themes         []struct{ Name string } `json:"themes"`
-	Demographics   []struct{ Name string } `json:"demographics"`
-	Studios        []struct{ Name string } `json:"studios"`
-	Authors        []struct {
-		Name string `json:"name"`
-		URL  string `json:"url"`
-	} `json:"authors"`
-	Serializations []struct{ Name string } `json:"serializations"`
-	Trailer        struct {
-		EmbedURL string `json:"embed_url"`
-		Images   struct {
-			MaximumImageURL string `json:"maximum_image_url"`
-		} `json:"images"`
-	} `json:"trailer"`
-}
-
-func (j jikanItem) adult() bool {
-	if strings.HasPrefix(j.Rating, "Rx") {
-		return true
-	}
-	for _, g := range j.Genres {
-		if g.Name == "Hentai" || g.Name == "Erotica" {
-			return true
-		}
-	}
-	for _, g := range j.ExplicitGenres {
-		if g.Name == "Hentai" || g.Name == "Erotica" {
-			return true
-		}
-	}
-	return false
-}
-
 func jikanKind(t core.MediaType) string {
 	if t == core.Manga {
 		return "manga"
 	}
 	return "anime"
-}
-
-func (Jikan) Search(ctx context.Context, q string, t core.MediaType, adult bool) ([]Result, error) {
-	u := fmt.Sprintf("https://api.jikan.moe/v4/%s?q=%s&limit=20&order_by=popularity", jikanKind(t), Q(q))
-	if !adult {
-		u += "&sfw=true"
-	}
-	u = strings.Replace(u, "&order_by=popularity", "", 1) // keep relevance ordering
-	var out struct{ Data []jikanItem }
-	if err := GetJSON(ctx, u, &out, nil); err != nil {
-		return nil, err
-	}
-	var res []Result
-	for _, it := range out.Data {
-		y := it.Year
-		if y == 0 {
-			y = core.YearOf(firstNonEmpty(it.Aired.From, it.Published.From))
-		}
-		res = append(res, Result{
-			ID: strconv.Itoa(it.MalID), Title: firstNonEmpty(it.TitleEn, it.Title), AltTitle: it.Title, Year: y,
-			Cover: firstNonEmpty(it.Images.JPG.LargeImageURL, it.Images.JPG.ImageURL), Description: it.Synopsis,
-			Rating: it.Score * 10, Format: it.Type, Units: it.Episodes + it.Chapters, IsAdult: it.adult(), URL: it.URL,
-		})
-	}
-	return res, nil
-}
-
-func (Jikan) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, error) {
-	kind := jikanKind(t)
-	var out struct{ Data jikanItem }
-	if err := GetJSON(ctx, fmt.Sprintf("https://api.jikan.moe/v4/%s/%s/full", kind, Q(id)), &out, nil); err != nil {
-		return nil, err
-	}
-	it := out.Data
-	md := &core.Media{Type: t, Title: firstNonEmpty(it.TitleEn, it.Title), OriginalTitle: firstNonEmpty(it.TitleJa, it.Title), Description: it.Synopsis,
-		CoverURL: firstNonEmpty(it.Images.JPG.LargeImageURL, it.Images.WebP.LargeImageURL, it.Images.JPG.ImageURL), Format: it.Type, AirStatus: malStatus(it.Status),
-		IsAdult: it.adult(), Extra: map[string]string{"title_romaji": it.Title, "title_english": it.TitleEn, "title_native": it.TitleJa}}
-	if it.Title != md.Title {
-		md.AltTitles = append(md.AltTitles, it.Title)
-	}
-	md.AltTitles = append(md.AltTitles, it.Synonyms...)
-	if it.Background != "" {
-		md.Extra["background"] = it.Background
-	}
-	if it.Rating != "" {
-		md.Extra["age_rating"] = it.Rating
-		md.SetAge(it.Rating, "MyAnimeList", it.URL)
-	}
-	if t == core.Anime {
-		md.ReleaseDate, md.EndDate = core.NormDate(it.Aired.From), core.NormDate(it.Aired.To)
-		md.TotalUnits, md.Runtime = it.Episodes, ParseRuntime(it.Duration)
-		if it.Type == "Movie" && md.TotalUnits == 0 {
-			md.TotalUnits = 1
-		}
-		for _, s := range it.Studios {
-			md.Studios = append(md.Studios, s.Name)
-		}
-	} else {
-		md.ReleaseDate, md.EndDate = core.NormDate(it.Published.From), core.NormDate(it.Published.To)
-		md.TotalUnits, md.Volumes = it.Chapters, it.Volumes
-		for _, a := range it.Authors {
-			md.Creators = append(md.Creators, core.Person{Name: flipName(a.Name), Role: "Author", URL: a.URL})
-		}
-		for _, s := range it.Serializations {
-			md.Studios = append(md.Studios, s.Name)
-		}
-	}
-	md.Year = it.Year
-	for _, g := range append(append(it.Genres, it.ExplicitGenres...), it.Demographics...) {
-		md.Genres = append(md.Genres, g.Name)
-	}
-	for _, g := range it.Themes {
-		md.Tags = append(md.Tags, g.Name)
-	}
-	if it.Trailer.EmbedURL != "" {
-		md.Extra["trailer"] = it.Trailer.EmbedURL
-	}
-	md.AddID("mal", strconv.Itoa(it.MalID), it.URL)
-	for _, f := range []string{"title", "description", "cover", "genres", "year", "total", "runtime"} {
-		md.SetSource(f, "MyAnimeList", it.URL)
-	}
-	md.SetRating("MyAnimeList", it.Score*10, it.ScoredBy, it.URL)
-
-	// characters & voice actors (anime) — best effort
-	if t == core.Anime {
-		var ch struct {
-			Data []struct {
-				Character struct {
-					Name   string `json:"name"`
-					URL    string `json:"url"`
-					Images struct {
-						JPG struct {
-							ImageURL string `json:"image_url"`
-						} `json:"jpg"`
-					} `json:"images"`
-				} `json:"character"`
-				Role        string `json:"role"`
-				VoiceActors []struct {
-					Language string `json:"language"`
-					Person   struct {
-						Name   string `json:"name"`
-						URL    string `json:"url"`
-						Images struct {
-							JPG struct {
-								ImageURL string `json:"image_url"`
-							} `json:"jpg"`
-						} `json:"images"`
-					} `json:"person"`
-				} `json:"voice_actors"`
-			}
-		}
-		if GetJSON(ctx, fmt.Sprintf("https://api.jikan.moe/v4/anime/%s/characters", Q(id)), &ch, nil) == nil {
-			for i, c := range ch.Data {
-				if i >= 18 {
-					break
-				}
-				p := core.Person{Name: flipName(c.Character.Name), Role: c.Role, Image: c.Character.Images.JPG.ImageURL, URL: c.Character.URL}
-				for _, va := range c.VoiceActors {
-					if va.Language == "Japanese" {
-						p.Character = p.Name
-						p.Name = flipName(va.Person.Name)
-						p.URL = va.Person.URL
-						break
-					}
-				}
-				md.Cast = append(md.Cast, p)
-			}
-			if len(md.Cast) > 0 {
-				md.SetSource("cast", "MyAnimeList", it.URL+"/characters")
-			}
-		}
-	}
-	return md, nil
 }
 
 // flipName turns "Oda, Eiichiro" into "Eiichiro Oda".
@@ -753,7 +544,7 @@ func (m mdManga) cover() string {
 			var a struct {
 				FileName string `json:"fileName"`
 			}
-			json.Unmarshal(r.Attributes, &a)
+			_ = json.Unmarshal(r.Attributes, &a)
 			if a.FileName != "" {
 				return fmt.Sprintf("https://uploads.mangadex.org/covers/%s/%s.512.jpg", m.ID, a.FileName)
 			}
@@ -827,7 +618,7 @@ func (MangaDex) Get(ctx context.Context, id string, t core.MediaType) (*core.Med
 			var a struct {
 				Name string `json:"name"`
 			}
-			json.Unmarshal(r.Attributes, &a)
+			_ = json.Unmarshal(r.Attributes, &a)
 			if a.Name != "" {
 				md.Creators = append(md.Creators, core.Person{Name: a.Name, Role: strings.Title(r.Type), URL: "https://mangadex.org/author/" + r.ID})
 			}

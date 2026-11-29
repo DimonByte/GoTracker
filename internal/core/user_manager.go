@@ -59,7 +59,7 @@ func ValidatePassword(p string) error {
 // UserCount returns the number of accounts.
 func (s *Store) UserCount() int {
 	var n int
-	s.DB.QueryRow(`SELECT count(*) FROM users`).Scan(&n)
+	_ = s.DB.QueryRow(`SELECT count(*) FROM users`).Scan(&n)
 	return n
 }
 
@@ -92,19 +92,20 @@ func (s *Store) CreateUser(username, password string, admin bool) (*User, error)
 
 func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 	u := &User{}
-	var sj string
-	if err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.IsAdmin, &sj, &u.CreatedAt); err != nil {
+	var sj, pj string
+	if err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.IsAdmin, &sj, &u.CreatedAt, &pj); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
 	}
-	json.Unmarshal([]byte(sj), &u.Settings)
+	_ = json.Unmarshal([]byte(sj), &u.Settings)
+	_ = json.Unmarshal([]byte(pj), &u.Profile)
 	u.Settings.Normalize()
 	return u, nil
 }
 
-const userCols = `id,username,password_hash,is_admin,settings,created_at`
+const userCols = `id,username,password_hash,is_admin,settings,created_at,profile`
 
 // GetUser loads a user by id.
 func (s *Store) GetUser(id int64) (*User, error) {
@@ -141,7 +142,7 @@ var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("gotracker-dummy-password"
 func (s *Store) Authenticate(username, password string) (*User, error) {
 	u, err := s.GetUserByName(strings.TrimSpace(username))
 	if err != nil {
-		bcrypt.CompareHashAndPassword(dummyHash, []byte(password))
+		_ = bcrypt.CompareHashAndPassword(dummyHash, []byte(password))
 		return nil, errors.New("invalid username or password")
 	}
 	if bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)) != nil {
@@ -176,7 +177,7 @@ func (s *Store) SetAdmin(userID int64, admin bool) error {
 func (s *Store) DeleteUser(userID int64) error {
 	_, err := s.DB.Exec(`DELETE FROM users WHERE id=?`, userID)
 	if err == nil {
-		s.DB.Exec(`DELETE FROM media WHERE id NOT IN (SELECT media_id FROM entries)`)
+		_, _ = s.DB.Exec(`DELETE FROM media WHERE id NOT IN (SELECT media_id FROM entries)`)
 	}
 	return err
 }
@@ -212,7 +213,7 @@ func (s *Store) SessionUser(tok string) (*User, error) {
 
 // DeleteSession logs out.
 func (s *Store) DeleteSession(tok string) {
-	s.DB.Exec(`DELETE FROM sessions WHERE token_hash=?`, hashToken(tok))
+	_, _ = s.DB.Exec(`DELETE FROM sessions WHERE token_hash=?`, hashToken(tok))
 }
 
 // APIToken is a personal access token (only the prefix is shown after creation).
@@ -244,7 +245,9 @@ func (s *Store) ListAPITokens(userID int64) []APIToken {
 	var out []APIToken
 	for rows.Next() {
 		var t APIToken
-		rows.Scan(&t.ID, &t.Name, &t.Prefix, &t.CreatedAt, &t.LastUsed)
+		if err := rows.Scan(&t.ID, &t.Name, &t.Prefix, &t.CreatedAt, &t.LastUsed); err != nil {
+			continue
+		}
 		out = append(out, t)
 	}
 	return out
@@ -252,7 +255,7 @@ func (s *Store) ListAPITokens(userID int64) []APIToken {
 
 // DeleteAPIToken revokes a token.
 func (s *Store) DeleteAPIToken(userID, id int64) {
-	s.DB.Exec(`DELETE FROM api_tokens WHERE id=? AND user_id=?`, id, userID)
+	_, _ = s.DB.Exec(`DELETE FROM api_tokens WHERE id=? AND user_id=?`, id, userID)
 }
 
 // APITokenUser resolves a bearer token.
@@ -261,6 +264,6 @@ func (s *Store) APITokenUser(tok string) (*User, error) {
 	if err := s.DB.QueryRow(`SELECT id,user_id FROM api_tokens WHERE token_hash=?`, hashToken(tok)).Scan(&id, &uid); err != nil {
 		return nil, ErrNotFound
 	}
-	s.DB.Exec(`UPDATE api_tokens SET last_used=? WHERE id=?`, Now(), id)
+	_, _ = s.DB.Exec(`UPDATE api_tokens SET last_used=? WHERE id=?`, Now(), id)
 	return s.GetUser(uid)
 }

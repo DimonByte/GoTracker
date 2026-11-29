@@ -5,10 +5,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +23,7 @@ type Store struct {
 	DB      *sql.DB
 	DataDir string
 	Path    string
+	enc     *dbCrypt // set when the whole database is encrypted (see db_encryption.go)
 }
 
 // ImagesDir is where downloaded covers/backdrops are kept.
@@ -36,7 +40,7 @@ func dsn(path string) string {
 // taking an automatic backup before any schema upgrade.
 func Open(dataDir string) (*Store, error) {
 	for _, d := range []string{dataDir, filepath.Join(dataDir, "images"), filepath.Join(dataDir, "backups")} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
+		if err := os.MkdirAll(d, 0o750); err != nil {
 			return nil, err
 		}
 	}
@@ -58,11 +62,67 @@ func Open(dataDir string) (*Store, error) {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
 	s.loadAllVaults()
+	s.OrganizeImages()
+	s.NormalizeAges()
 	return s, nil
 }
 
+// NormalizeAges re-derives every stored age rating's label and minimum age, so
+// sorting and filtering by age work for older data too. Runs whenever the
+// parser version changes.
+func (s *Store) NormalizeAges() {
+	const version = "2"
+	if s.GetSetting("age_norm") == version {
+		return
+	}
+	rows, err := s.DB.Query(`SELECT id, age_rating, age_min FROM media`)
+	if err != nil {
+		return
+	}
+	type upd struct {
+		id    int64
+		label string
+		min   int
+	}
+	var todo []upd
+	for rows.Next() {
+		var id int64
+		var label string
+		var min int
+		if err := rows.Scan(&id, &label, &min); err != nil {
+			continue
+		}
+		nl, nm := NormalizeAge(label)
+		if strings.TrimSpace(label) == "" {
+			nl, nm = "", -1
+		} else if nl == "" {
+			nl, nm = label, min
+		}
+		if nl != label || nm != min {
+			todo = append(todo, upd{id, nl, nm})
+		}
+	}
+	_ = rows.Close()
+	for _, u := range todo {
+		_, _ = s.DB.Exec(`UPDATE media SET age_rating=?, age_min=? WHERE id=?`, u.label, u.min, u.id)
+	}
+	_ = s.SetSetting("age_norm", version)
+}
+
 // Close closes the database.
-func (s *Store) Close() error { return s.DB.Close() }
+func (s *Store) Close() error {
+	if s.enc != nil {
+		if err := s.Persist(); err != nil {
+			log.Printf("saving encrypted database: %v", err)
+		}
+		select {
+		case <-s.enc.stop:
+		default:
+			close(s.enc.stop)
+		}
+	}
+	return s.DB.Close()
+}
 
 // SchemaVersion returns the current schema version.
 func (s *Store) SchemaVersion() int {
@@ -89,7 +149,7 @@ func (s *Store) Migrate() error {
 		if err != nil {
 			return fmt.Errorf("pre-migration backup failed: %w", err)
 		}
-		log.Printf("database backed up to %s before migrating", p)
+		log.Printf("database backed up to %s before migrating", LogSafe(p))
 	}
 	for v := cur; v < len(migrations); v++ {
 		tx, err := s.DB.Begin()
@@ -97,11 +157,11 @@ func (s *Store) Migrate() error {
 			return err
 		}
 		if _, err := tx.Exec(migrations[v]); err != nil {
-			tx.Rollback()
+			_ = tx.Rollback()
 			return fmt.Errorf("migration %d: %w", v+1, err)
 		}
 		if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", v+1)); err != nil {
-			tx.Rollback()
+			_ = tx.Rollback()
 			return err
 		}
 		if err := tx.Commit(); err != nil {
@@ -119,16 +179,119 @@ func (s *Store) Backup(label string) (string, error) {
 		name += "-" + sanitizeName(label)
 	}
 	p := filepath.Join(s.BackupsDir(), name+".db")
+	if s.enc != nil {
+		p += ".enc"
+	}
 	if err := s.BackupTo(p); err != nil {
 		return "", err
 	}
 	s.pruneBackups(30)
+	if err := s.SecondaryBackup(p); err != nil {
+		log.Printf("secondary backup: %v", err)
+		_ = s.SetSetting("backup2_last_error", Now()+" "+err.Error())
+	}
 	return p, nil
 }
+
+// SecondaryBackup copies a finished backup to the secondary location (an external
+// drive or a folder synced by Dropbox/OneDrive/Google Drive/Syncthing) when enabled,
+// keeps the newest N there, and optionally mirrors the images folder.
+func (s *Store) SecondaryBackup(backupFile string) error {
+	if s.GetSetting("backup2_enabled") != "1" {
+		return nil
+	}
+	dir := strings.TrimSpace(s.GetSetting("backup2_dir"))
+	if dir == "" {
+		return errors.New("no secondary backup folder set")
+	}
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		return fmt.Errorf("secondary backup folder %s is not available (drive unplugged?)", dir)
+	}
+	dst := filepath.Join(dir, "GoTracker-backups", filepath.Base(backupFile))
+	_ = os.MkdirAll(filepath.Dir(dst), 0o750)
+	if err := copyFileAtomic(backupFile, dst); err != nil {
+		return err
+	}
+	keep, _ := strconv.Atoi(s.GetSetting("backup2_keep"))
+	if keep <= 0 {
+		keep = 10
+	}
+	ents, _ := os.ReadDir(filepath.Dir(dst))
+	var names []string
+	for _, e := range ents {
+		if strings.HasSuffix(e.Name(), ".db") {
+			names = append(names, e.Name())
+		}
+	}
+	sort.Sort(sort.Reverse(sort.StringSlice(names)))
+	for i := keep; i < len(names); i++ {
+		_ = os.Remove(filepath.Join(filepath.Dir(dst), names[i]))
+	}
+	if s.GetSetting("backup2_images") == "1" {
+		mirrorDir(s.ImagesDir(), filepath.Join(dir, "GoTracker-backups", "images"))
+	}
+	_ = s.SetSetting("backup2_last", Now()+" → "+dst)
+	_ = s.SetSetting("backup2_last_error", "")
+	return nil
+}
+
+func copyFileAtomic(src, dst string) error {
+	in, err := os.Open(src) // #nosec G304 -- backup file inside the data folder
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	tmp := dst + ".partial"
+	out, err := os.Create(tmp) // #nosec G304 -- temp file next to the backup destination
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		_ = out.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := out.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return os.Rename(tmp, dst)
+}
+
+// mirrorDir copies files from src that are missing (or a different size) in dst.
+func mirrorDir(src, dst string) {
+	_ = filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		rel, _ := filepath.Rel(src, p)
+		target := filepath.Join(dst, rel)
+		si, _ := d.Info()
+		if ti, err := os.Stat(target); err == nil && si != nil && ti.Size() == si.Size() {
+			return nil
+		}
+		if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
+			return nil
+		}
+		if err := copyFileAtomic(p, target); err != nil {
+			log.Printf("secondary backup: copying %s: %v", core0(rel), err)
+		}
+		return nil
+	})
+}
+
+// core0 keeps file names in logs on one line.
+func core0(s string) string { return LogSafe(s) }
 
 // BackupTo writes a consistent copy of the database to path (VACUUM INTO).
 func (s *Store) BackupTo(path string) error {
 	_ = os.Remove(path)
+	if s.enc != nil {
+		// encrypted database: the copy is encrypted with the same key
+		s.enc.mu.Lock()
+		defer s.enc.mu.Unlock()
+		return s.writeEncrypted(path)
+	}
 	_, err := s.DB.Exec(`VACUUM INTO ?`, path)
 	return err
 }
@@ -157,7 +320,7 @@ func (s *Store) ListBackups() []BackupFile {
 	ents, _ := os.ReadDir(s.BackupsDir())
 	var out []BackupFile
 	for _, e := range ents {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".db") {
+		if e.IsDir() || !(strings.HasSuffix(e.Name(), ".db") || strings.HasSuffix(e.Name(), ".db.enc")) {
 			continue
 		}
 		fi, err := e.Info()
@@ -179,7 +342,7 @@ func (s *Store) pruneBackups(keep int) {
 
 // BackupPath resolves a backup name safely.
 func (s *Store) BackupPath(name string) (string, error) {
-	if name != filepath.Base(name) || !strings.HasSuffix(name, ".db") {
+	if name != filepath.Base(name) || !(strings.HasSuffix(name, ".db") || strings.HasSuffix(name, ".db.enc")) {
 		return "", errors.New("invalid backup name")
 	}
 	p := filepath.Join(s.BackupsDir(), name)
@@ -195,6 +358,22 @@ func (s *Store) pendingRestorePath() string { return filepath.Join(s.DataDir, "r
 // The current database is backed up first. Data is copied table by table so the
 // running server keeps working without a restart.
 func (s *Store) RestoreFrom(candidate string) error {
+	// An encrypted backup is decrypted to a temporary file for the restore.
+	if head, err := readHead(candidate, len(dbMagic)); err == nil && string(head) == string(dbMagic) {
+		if s.enc == nil {
+			return errors.New("this backup is encrypted: turn on database encryption with the same passphrase first, or decrypt it with tools/decrypt_db.py")
+		}
+		plain, err := DecryptDBFile(candidate, s.enc.pass)
+		if err != nil {
+			return fmt.Errorf("could not decrypt the backup with the current passphrase: %w", err)
+		}
+		tmp := filepath.Join(s.DataDir, "restore-tmp.db")
+		if err := os.WriteFile(tmp, plain, 0o600); err != nil {
+			return err
+		}
+		defer wipeFile(tmp)
+		candidate = tmp
+	}
 	// Validate and migrate the candidate in its own connection first.
 	cdb, err := sql.Open("sqlite", dsn(candidate))
 	if err != nil {
@@ -203,30 +382,30 @@ func (s *Store) RestoreFrom(candidate string) error {
 	cs := &Store{DB: cdb, DataDir: s.DataDir, Path: candidate}
 	var res string
 	if err := cdb.QueryRow(`PRAGMA integrity_check`).Scan(&res); err != nil {
-		cdb.Close()
+		_ = cdb.Close()
 		return fmt.Errorf("not a valid SQLite database: %w", err)
 	}
 	if res != "ok" {
-		cdb.Close()
+		_ = cdb.Close()
 		return fmt.Errorf("backup failed integrity check: %s", res)
 	}
 	var n int
 	if err := cdb.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type='table' AND name='users'`).Scan(&n); err != nil || n == 0 {
-		cdb.Close()
+		_ = cdb.Close()
 		return errors.New("file is not a GoTracker database")
 	}
 	if cs.SchemaVersion() > len(migrations) {
-		cdb.Close()
+		_ = cdb.Close()
 		return errors.New("backup was made by a newer GoTracker version")
 	}
 	for v := cs.SchemaVersion(); v < len(migrations); v++ {
 		if _, err := cdb.Exec(migrations[v]); err != nil {
-			cdb.Close()
+			_ = cdb.Close()
 			return fmt.Errorf("upgrading backup: %w", err)
 		}
-		cdb.Exec(fmt.Sprintf("PRAGMA user_version = %d", v+1))
+		_, _ = cdb.Exec(fmt.Sprintf("PRAGMA user_version = %d", v+1))
 	}
-	cdb.Close()
+	_ = cdb.Close()
 
 	if _, err := s.Backup("pre-restore"); err != nil {
 		return fmt.Errorf("could not back up current database: %w", err)
@@ -237,7 +416,7 @@ func (s *Store) RestoreFrom(candidate string) error {
 		return err
 	}
 	defer conn.Close()
-	conn.ExecContext(ctx, `PRAGMA foreign_keys=OFF`)
+	_, _ = conn.ExecContext(ctx, `PRAGMA foreign_keys=OFF`)
 	defer conn.ExecContext(ctx, `PRAGMA foreign_keys=ON`)
 	if _, err := conn.ExecContext(ctx, `ATTACH DATABASE ? AS r`, candidate); err != nil {
 		return err
@@ -250,10 +429,12 @@ func (s *Store) RestoreFrom(candidate string) error {
 	var tables []string
 	for rows.Next() {
 		var t string
-		rows.Scan(&t)
+		if err := rows.Scan(&t); err != nil {
+			continue
+		}
 		tables = append(tables, t)
 	}
-	rows.Close()
+	_ = rows.Close()
 	if _, err := conn.ExecContext(ctx, `BEGIN IMMEDIATE`); err != nil {
 		return err
 	}
@@ -264,13 +445,13 @@ func (s *Store) RestoreFrom(candidate string) error {
 		}
 		mainCols, _ := tableColumns(ctx, conn, "main", t)
 		common := intersect(mainCols, cols)
-		if _, err := conn.ExecContext(ctx, `DELETE FROM main."`+t+`"`); err != nil {
-			conn.ExecContext(ctx, `ROLLBACK`)
+		if _, err := conn.ExecContext(ctx, `DELETE FROM main."`+t+`"`); err != nil { // #nosec G202 -- table names come from sqlite_master of our own schema
+			_, _ = conn.ExecContext(ctx, `ROLLBACK`)
 			return err
 		}
 		cl := `"` + strings.Join(common, `","`) + `"`
-		if _, err := conn.ExecContext(ctx, `INSERT INTO main."`+t+`" (`+cl+`) SELECT `+cl+` FROM r."`+t+`"`); err != nil {
-			conn.ExecContext(ctx, `ROLLBACK`)
+		if _, err := conn.ExecContext(ctx, `INSERT INTO main."`+t+`" (`+cl+`) SELECT `+cl+` FROM r."`+t+`"`); err != nil { // #nosec G202 -- table/column names come from our own schema
+			_, _ = conn.ExecContext(ctx, `ROLLBACK`)
 			return fmt.Errorf("restoring %s: %w", t, err)
 		}
 	}
@@ -322,8 +503,8 @@ func (s *Store) applyPendingRestore() error {
 		if err := os.Rename(s.Path, bak); err != nil {
 			return err
 		}
-		os.Remove(s.Path + "-wal")
-		os.Remove(s.Path + "-shm")
+		_ = os.Remove(s.Path + "-wal")
+		_ = os.Remove(s.Path + "-shm")
 	}
 	return os.Rename(p, s.Path)
 }
@@ -345,8 +526,8 @@ type DBInfo struct {
 // Info returns database statistics.
 func (s *Store) Info() DBInfo {
 	d := DBInfo{Schema: s.SchemaVersion(), LatestSchema: len(migrations), Path: s.Path, Counts: map[string]int{}}
-	s.DB.QueryRow(`SELECT sqlite_version()`).Scan(&d.SQLiteVersion)
-	s.DB.QueryRow(`PRAGMA journal_mode`).Scan(&d.JournalMode)
+	_ = s.DB.QueryRow(`SELECT sqlite_version()`).Scan(&d.SQLiteVersion)
+	_ = s.DB.QueryRow(`PRAGMA journal_mode`).Scan(&d.JournalMode)
 	if fi, err := os.Stat(s.Path); err == nil {
 		d.SizeBytes = fi.Size()
 	}
@@ -355,7 +536,7 @@ func (s *Store) Info() DBInfo {
 	}
 	for _, t := range []string{"users", "media", "entries", "activity", "lists", "sync_accounts"} {
 		var n int
-		s.DB.QueryRow(`SELECT count(*) FROM ` + t).Scan(&n)
+		_ = s.DB.QueryRow(`SELECT count(*) FROM ` + t).Scan(&n)
 		d.Counts[t] = n
 	}
 	return d
@@ -376,20 +557,22 @@ func (s *Store) Check() CheckResult {
 	}
 	for rows.Next() {
 		var m string
-		rows.Scan(&m)
+		if err := rows.Scan(&m); err != nil {
+			continue
+		}
 		if m != "ok" {
 			r.OK = false
 			r.Messages = append(r.Messages, "integrity: "+m)
 		}
 	}
-	rows.Close()
+	_ = rows.Close()
 	rows, err = s.DB.Query(`PRAGMA foreign_key_check`)
 	if err == nil {
 		n := 0
 		for rows.Next() {
 			n++
 		}
-		rows.Close()
+		_ = rows.Close()
 		if n > 0 {
 			r.OK = false
 			r.Messages = append(r.Messages, fmt.Sprintf("%d rows reference missing parents (foreign key violations)", n))
@@ -480,37 +663,12 @@ func (s *Store) Repair() CheckResult {
 	return r
 }
 
-// CleanImages deletes downloaded images not referenced by any media.
-func (s *Store) CleanImages() int {
-	used := map[string]bool{}
-	rows, err := s.DB.Query(`SELECT cover_local, backdrop_local FROM media`)
-	if err != nil {
-		return 0
-	}
-	for rows.Next() {
-		var a, b string
-		rows.Scan(&a, &b)
-		used[a], used[b] = true, true
-	}
-	rows.Close()
-	ents, _ := os.ReadDir(s.ImagesDir())
-	n := 0
-	for _, e := range ents {
-		if !used[e.Name()] {
-			if os.Remove(filepath.Join(s.ImagesDir(), e.Name())) == nil {
-				n++
-			}
-		}
-	}
-	return n
-}
-
 // ---------- global settings ----------
 
 // GetSetting returns a global (admin) setting.
 func (s *Store) GetSetting(key string) string {
 	var v string
-	s.DB.QueryRow(`SELECT value FROM settings WHERE key=?`, key).Scan(&v)
+	_ = s.DB.QueryRow(`SELECT value FROM settings WHERE key=?`, key).Scan(&v)
 	return v
 }
 
@@ -518,4 +676,15 @@ func (s *Store) GetSetting(key string) string {
 func (s *Store) SetSetting(key, value string) error {
 	_, err := s.DB.Exec(`INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, key, value)
 	return err
+}
+
+func readHead(p string, n int) ([]byte, error) {
+	f, err := os.Open(p) // #nosec G304 -- a backup file being restored by an admin
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b := make([]byte, n)
+	_, err = io.ReadFull(f, b)
+	return b, err
 }

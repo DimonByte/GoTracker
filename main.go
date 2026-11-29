@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -44,7 +45,7 @@ func defaultDataDir() string {
 	}
 	// A data folder chosen in Admin → Database is remembered in location.txt.
 	if pf := pointerFile(); pf != "" {
-		if b, err := os.ReadFile(pf); err == nil {
+		if b, err := os.ReadFile(pf); err == nil { // #nosec G304 -- GoTracker's own location file in the user config folder
 			if p := strings.TrimSpace(string(b)); p != "" {
 				return p
 			}
@@ -67,11 +68,11 @@ func openBrowser(url string) {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url) // #nosec G204 -- opens GoTracker's own local address
 	case "darwin":
-		cmd = exec.Command("open", url)
+		cmd = exec.Command("open", url) // #nosec G204 -- opens GoTracker's own local address
 	default:
-		cmd = exec.Command("xdg-open", url)
+		cmd = exec.Command("xdg-open", url) // #nosec G204 -- opens GoTracker's own local address
 	}
 	_ = cmd.Start()
 }
@@ -83,6 +84,7 @@ func main() {
 	backupOnly := flag.Bool("backup", false, "write a database backup and exit")
 	repair := flag.Bool("repair", false, "back up, migrate, check and repair the database, then exit")
 	resetPw := flag.String("reset-password", "", "reset a user's password: -reset-password username (prompts on stdin)")
+	reset2FA := flag.String("reset-2fa", "", "turn off two-factor login for a user who lost their phone: -reset-2fa username")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	flag.Parse()
 
@@ -104,48 +106,71 @@ func main() {
 	log.SetFlags(log.LstdFlags | log.Lmsgprefix)
 	log.SetPrefix("gotracker: ")
 
-	st, err := core.Open(*dataDir)
-	if err != nil {
-		log.Fatalf("opening database in %s: %v", *dataDir, err)
-	}
-	defer st.Close()
+	encrypted := core.IsEncryptedDB(*dataDir)
+	// the passphrase can come from the environment (services, or a restart of
+	// GoTracker itself); it is removed from the environment straight away
+	envPass := os.Getenv("GOTRACKER_DB_PASSPHRASE")
+	os.Unsetenv("GOTRACKER_DB_PASSPHRASE")
 
-	switch {
-	case *backupOnly:
-		p, err := st.Backup("cli")
+	// command-line maintenance modes
+	if *backupOnly || *repair || *resetPw != "" || *reset2FA != "" {
+		var st *core.Store
+		var err error
+		if encrypted {
+			pass := envPass
+			if pass == "" {
+				fmt.Print("Database passphrase: ")
+				_, _ = fmt.Scanln(&pass)
+			}
+			st, err = core.OpenEncrypted(*dataDir, strings.TrimSpace(pass))
+		} else {
+			st, err = core.Open(*dataDir)
+		}
 		if err != nil {
-			log.Fatal(err)
+			log.Fatalf("opening database in %s: %v", *dataDir, err)
 		}
-		fmt.Println("Backup written to", p)
-		return
-	case *repair:
-		res := st.Repair()
-		for _, m := range res.Messages {
-			fmt.Println(" -", m)
+		defer st.Close()
+		switch {
+		case *backupOnly:
+			p, err := st.Backup("cli")
+			if err != nil {
+				log.Fatal(err)
+			}
+			fmt.Println("Backup written to", p)
+		case *repair:
+			res := st.Repair()
+			for _, m := range res.Messages {
+				fmt.Println(" -", m)
+			}
+			if !res.OK {
+				_ = st.Close()
+				os.Exit(1)
+			}
+		case *reset2FA != "":
+			u, err := st.GetUserByName(*reset2FA)
+			if err != nil {
+				log.Fatalf("no user %q", *reset2FA)
+			}
+			if err := st.DisableTOTP(u.ID); err != nil {
+				log.Fatal(err)
+			}
+			fmt.Println("Two-factor login turned off for", u.Username)
+		case *resetPw != "":
+			u, err := st.GetUserByName(*resetPw)
+			if err != nil {
+				log.Fatalf("no user %q", *resetPw)
+			}
+			fmt.Print("New password (8+ characters): ")
+			var pw string
+			_, _ = fmt.Scanln(&pw)
+			if err := st.SetPassword(u.ID, strings.TrimSpace(pw)); err != nil {
+				log.Fatal(err)
+			}
+			fmt.Println("Password updated.")
 		}
-		if !res.OK {
-			os.Exit(1)
-		}
-		return
-	case *resetPw != "":
-		u, err := st.GetUserByName(*resetPw)
-		if err != nil {
-			log.Fatalf("no user %q", *resetPw)
-		}
-		fmt.Print("New password (8+ characters): ")
-		var pw string
-		fmt.Scanln(&pw)
-		if err := st.SetPassword(u.ID, strings.TrimSpace(pw)); err != nil {
-			log.Fatal(err)
-		}
-		fmt.Println("Password updated.")
 		return
 	}
 
-	srv, err := web.New(st)
-	if err != nil {
-		log.Fatal(err)
-	}
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil {
 		log.Fatalf("listen %s: %v (is GoTracker already running? use -addr to pick another port)", *addr, err)
@@ -155,52 +180,74 @@ func main() {
 		host = "localhost"
 	}
 	url := "http://" + net.JoinHostPort(host, port)
-	httpSrv := &http.Server{Handler: srv, ReadHeaderTimeout: 15 * time.Second, IdleTimeout: 120 * time.Second}
+	handler := &web.SwapHandler{}
+	httpSrv := &http.Server{Handler: handler, ReadHeaderTimeout: 15 * time.Second, IdleTimeout: 120 * time.Second}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	srv.Restart = func() {
-		go func() {
-			time.Sleep(700 * time.Millisecond)
-			sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			httpSrv.Shutdown(sctx)
-			cancel()
-			st.Close()
-			exe, err := os.Executable()
-			if err != nil {
-				log.Fatal(err)
-			}
-			var args []string
-			skip := false
-			for _, a := range os.Args[1:] {
-				if skip {
-					skip = false
-					continue
-				}
-				if a == "-data" || a == "--data" {
-					skip = !web.DataDirFromFlag
-					if skip {
-						continue
-					}
-				}
-				if strings.HasPrefix(a, "-data=") && !web.DataDirFromFlag {
-					continue
-				}
-				if a != "-no-browser" {
-					args = append(args, a)
-				}
-			}
-			args = append(args, "-no-browser")
-			cmd := exec.Command(exe, args...)
-			cmd.Stdout, cmd.Stderr, cmd.Stdin = os.Stdout, os.Stderr, os.Stdin
-			if err := cmd.Start(); err != nil {
-				log.Fatalf("restart failed: %v", err)
-			}
-			log.Printf("restarted as pid %d", cmd.Process.Pid)
-			os.Exit(0)
-		}()
+
+	var (
+		stMu sync.Mutex
+		st   *core.Store
+	)
+	// startApp switches from the unlock page (if any) to the full application.
+	startApp := func(s *core.Store) error {
+		srv, err := web.New(s)
+		if err != nil {
+			return err
+		}
+		stMu.Lock()
+		st = s
+		stMu.Unlock()
+		srv.Restart = func() { restartSelf(httpSrv, s) }
+		go srv.RunScheduler(ctx)
+		handler.Set(srv)
+		return nil
 	}
-	go srv.RunScheduler(ctx)
+
+	switch {
+	case !encrypted:
+		s, err := core.Open(*dataDir)
+		if err != nil {
+			log.Fatalf("opening database in %s: %v", *dataDir, err)
+		}
+		if err := startApp(s); err != nil {
+			log.Fatal(err)
+		}
+	default:
+		unlocked := false
+		if envPass != "" {
+			if s, err := core.OpenEncrypted(*dataDir, envPass); err == nil {
+				if err := startApp(s); err != nil {
+					log.Fatal(err)
+				}
+				unlocked = true
+			} else {
+				log.Printf("encrypted database: %v", err)
+			}
+		}
+		if !unlocked {
+			var once sync.Mutex
+			handler.Set(web.UnlockServer(*dataDir, func(pass string) error {
+				once.Lock()
+				defer once.Unlock()
+				stMu.Lock()
+				already := st != nil
+				stMu.Unlock()
+				if already {
+					return nil
+				}
+				s, err := core.OpenEncrypted(*dataDir, pass)
+				if err != nil {
+					return err
+				}
+				log.Printf("encrypted database unlocked")
+				return startApp(s)
+			}))
+			log.Printf("the database is encrypted: open %s and enter the passphrase to unlock it", url)
+		}
+	}
+
 	go func() {
 		if err := httpSrv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatal(err)
@@ -211,11 +258,81 @@ func main() {
 	if !*noBrowser {
 		openBrowser(url)
 	}
-	<-ctx.Done()
+	quit := make(chan struct{})
+	startTray(url, *dataDir, func() { close(quit) })
+	select {
+	case <-ctx.Done():
+	case <-quit:
+	}
 	log.Println("shutting down…")
 	sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	httpSrv.Shutdown(sctx)
+	_ = httpSrv.Shutdown(sctx)
+	stMu.Lock()
+	if st != nil {
+		if err := st.Close(); err != nil { // writes the encrypted database one last time
+			log.Printf("closing the database: %v", err)
+		}
+	}
+	stMu.Unlock()
+	stopTray()
+}
+
+// restartSelf starts a fresh copy of GoTracker and exits (used after moving the
+// data folder, restoring, or turning database encryption on/off).
+func restartSelf(httpSrv *http.Server, st *core.Store) {
+	go func() {
+		time.Sleep(700 * time.Millisecond)
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		_ = httpSrv.Shutdown(sctx)
+		cancel()
+		pass := st.Passphrase()
+		if pass == "" {
+			pass = web.PendingPassphrase() // just turned encryption on
+		}
+		if err := st.Close(); err != nil {
+			log.Printf("closing the database: %v", err)
+		}
+		exe, err := os.Executable()
+		if err != nil {
+			log.Fatal(err)
+		}
+		var args []string
+		skip := false
+		for _, a := range os.Args[1:] {
+			if skip {
+				skip = false
+				continue
+			}
+			if a == "-data" || a == "--data" {
+				skip = !web.DataDirFromFlag
+				if skip {
+					continue
+				}
+			}
+			if strings.HasPrefix(a, "-data=") && !web.DataDirFromFlag {
+				continue
+			}
+			if a != "-no-browser" {
+				args = append(args, a)
+			}
+		}
+		args = append(args, "-no-browser")
+		cmd := exec.Command(exe, args...) // #nosec G204 G702 -- restarts this same executable with its own arguments
+		cmd.Stdout, cmd.Stderr, cmd.Stdin = os.Stdout, os.Stderr, os.Stdin
+		cmd.Env = os.Environ()
+		if pass != "" {
+			// hand the passphrase to the new process so it doesn't ask again
+			cmd.Env = append(cmd.Env, "GOTRACKER_DB_PASSPHRASE="+pass)
+		}
+		prepareChild(cmd)
+		if err := cmd.Start(); err != nil {
+			log.Fatalf("restart failed: %v", err)
+		}
+		log.Printf("restarted as pid %d", cmd.Process.Pid) // #nosec G706 -- an integer
+		stopTray()
+		os.Exit(0)
+	}()
 }
 
 func envOr(k, def string) string {

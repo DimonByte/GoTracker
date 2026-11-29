@@ -3,7 +3,6 @@ package meta
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
@@ -46,20 +45,16 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 		if mal == "" {
 			break
 		}
-		if !has("MyAnimeList") {
+		if !has("MyAnimeList") && setting("mal_client_id") != "" {
 			run(func(c context.Context) {
-				var out struct {
-					Data struct {
-						Score    float64 `json:"score"`
-						ScoredBy int     `json:"scored_by"`
-						Rating   string  `json:"rating"`
-						URL      string  `json:"url"`
-					} `json:"data"`
-				}
-				if GetJSON(c, fmt.Sprintf("https://api.jikan.moe/v4/%s/%s", kind, mal), &out, nil) == nil {
+				if sc, n, age, page, err := malRating(c, mal, m.Type); err == nil {
 					set(func() {
-						m.SetRating("MyAnimeList", out.Data.Score*10, out.Data.ScoredBy, out.Data.URL)
-						m.SetAge(out.Data.Rating, "MyAnimeList", out.Data.URL)
+						if sc > 0 {
+							m.SetRating("MyAnimeList", sc, n, page)
+						}
+						if age != "" {
+							m.SetAge(age, "MyAnimeList", page)
+						}
 					})
 				}
 			})
@@ -132,15 +127,6 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 		imdb := m.ExtID("imdb")
 		if imdb == "" {
 			break
-		}
-		if !has("IMDb") {
-			run(func(c context.Context) {
-				if cm, err := (Cinemeta{}).Get(c, imdb, m.Type); err == nil {
-					if rt, ok := cm.Ratings["IMDb"]; ok {
-						set(func() { m.SetRating("IMDb", rt.Score, rt.Count, rt.URL) })
-					}
-				}
-			})
 		}
 		if m.Type == core.TV && !has("TVmaze") {
 			run(func(c context.Context) {

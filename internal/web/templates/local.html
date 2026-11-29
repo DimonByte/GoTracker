@@ -1,0 +1,27 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}{{$u := $p.User.Settings}}
+<div class="page-head">
+  <div><h1>{{icon "folder"}} Local files</h1>
+  <p class="muted">Everything you've linked to files or folders on this computer: videos, books, comics and installed games. Open any entry's <b>Files</b> tab to link more.</p></div>
+  {{if $d.Roots}}<form method="post" action="/local/scan" data-busy="Scanning your media folders…">{{template "csrf" $p}}<button class="btn primary" title="Look through the media folders and match folders to entries">{{icon "scan"}} Scan media folders</button></form>{{end}}
+</div>
+<nav class="tabs">
+  <a href="/local" class="{{if not ($p.Req.URL.Query.Get "type")}}active{{end}}">{{icon "layers"}} All</a>
+  {{range $p.Types}}<a href="/local?type={{.Key}}" class="{{if eq ($p.Req.URL.Query.Get "type") (printf "%s" .Key)}}active{{end}}">{{icon .Icon}} {{.Name}}</a>{{end}}
+</nav>
+{{if not $d.Roots}}<div class="flash info">{{icon "info"}} {{if $d.Admin}}Add your media folders in <a href="/admin#media">Admin → Media folders</a> so “Find in media folders” can match titles automatically, and so other users can link files.{{else}}Ask an admin to add media folders so you can link files.{{end}}</div>
+{{else}}<p class="muted small">Media folders: {{range $i, $r := $d.Roots}}{{if $i}}, {{end}}<code>{{$r}}</code>{{end}}</p>{{end}}
+{{if not $d.Rows}}{{template "empty" "Nothing linked yet. Open an entry → Files → Link, or import Calibre / Playnite."}}{{else}}
+<div class="table-wrap"><table class="table">
+  <thead><tr><th></th><th>Title</th><th>Status</th><th>Files</th><th>Path</th><th></th></tr></thead>
+  <tbody>{{range $d.Rows}}{{$e := .E}}<tr>
+    <td class="thumb">{{if $e.Cover}}<img src="{{img $e.Cover}}" alt="">{{end}}</td>
+    <td><a class="strong" href="/entry/{{$e.ID}}?tab=files">{{titleOf $u $e.Media}}</a><div class="muted small">{{(typeInfo $e.Media.Type).Singular}}</div></td>
+    <td><span class="chip inline" style="color:{{statusColor $u $e.Status $e.CustomStatus}}">{{statusIcon $e.Status $e.CustomStatus}} {{statusText $u $e.Status $e.Media.Type $e.CustomStatus}}</span></td>
+    <td>{{if .OK}}<span class="fk fk-{{.Kind}}">{{.Kind}}</span> {{.Files}}{{else}}<span class="warn small">{{icon "x"}} not reachable</span>{{end}}</td>
+    <td><code class="path small" data-copy>{{$e.LocalPath}}</code></td>
+    <td class="nowrap">{{if .OK}}{{if gt .Files 0}}<a class="btn small primary" href="/play/{{$e.ID}}">{{icon "play"}} Open</a>{{end}}{{end}}
+      {{with .Launch}}<a class="btn small" href="{{safeURL .}}">{{icon "rocket"}} Launch</a>{{end}}</td>
+  </tr>{{end}}</tbody>
+</table></div>
+{{end}}
+{{end}}

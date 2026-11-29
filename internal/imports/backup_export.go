@@ -53,7 +53,7 @@ func ExportEntriesCSV(st *core.Store, user *core.User, w io.Writer) error {
 		listNames[l.ID] = l.Name
 	}
 	cw := csv.NewWriter(w)
-	cw.Write(entryHeader)
+	_ = cw.Write(entryHeader)
 	for _, e := range entries {
 		m, _ := st.GetMedia(e.MediaID)
 		if m == nil {
@@ -69,7 +69,7 @@ func ExportEntriesCSV(st *core.Store, user *core.User, w io.Writer) error {
 			ls = append(ls, listNames[id])
 		}
 		mj, _ := json.Marshal(m)
-		cw.Write([]string{string(m.Type), m.Title, m.OriginalTitle, strconv.Itoa(m.Year), string(e.Status), score, disp, strconv.Itoa(e.Progress),
+		_ = cw.Write([]string{string(m.Type), m.Title, m.OriginalTitle, strconv.Itoa(m.Year), string(e.Status), score, disp, strconv.Itoa(e.Progress),
 			strconv.Itoa(m.TotalUnits), strconv.Itoa(e.Repeats), b2s(e.Owned), e.OwnedFormat, b2s(e.Favorite), e.StartDate, e.EndDate,
 			strconv.Itoa(e.PlaytimeMin), e.Notes, strings.Join(e.Tags, "|"), strings.Join(ls, "|"), idsString(m.IDs), m.CoverURL, strconv.Itoa(m.Runtime),
 			e.CreatedAt, e.UpdatedAt, string(mj)})
@@ -86,7 +86,7 @@ func ExportActivityCSV(st *core.Store, userID int64, w io.Writer) error {
 	}
 	defer rows.Close()
 	cw := csv.NewWriter(w)
-	cw.Write([]string{"type", "title", "ids", "day", "kind", "amount", "minutes", "detail", "created_at"})
+	_ = cw.Write([]string{"type", "title", "ids", "day", "kind", "amount", "minutes", "detail", "created_at"})
 	idCache := map[int64]string{}
 	type row struct {
 		t, title       string
@@ -98,10 +98,12 @@ func ExportActivityCSV(st *core.Store, userID int64, w io.Writer) error {
 	var all []row
 	for rows.Next() {
 		var r row
-		rows.Scan(&r.t, &r.title, &r.mid, &r.day, &r.kind, &r.amount, &r.mins, &r.detail, &r.create)
+		if err := rows.Scan(&r.t, &r.title, &r.mid, &r.day, &r.kind, &r.amount, &r.mins, &r.detail, &r.create); err != nil {
+			continue
+		}
 		all = append(all, r)
 	}
-	rows.Close()
+	_ = rows.Close()
 	for _, r := range all {
 		ids, ok := idCache[r.mid]
 		if !ok {
@@ -110,7 +112,7 @@ func ExportActivityCSV(st *core.Store, userID int64, w io.Writer) error {
 			}
 			idCache[r.mid] = ids
 		}
-		cw.Write([]string{r.t, r.title, ids, r.day, r.kind, strconv.Itoa(r.amount), strconv.Itoa(r.mins), r.detail, r.create})
+		_ = cw.Write([]string{r.t, r.title, ids, r.day, r.kind, strconv.Itoa(r.amount), strconv.Itoa(r.mins), r.detail, r.create})
 	}
 	cw.Flush()
 	return cw.Error()
@@ -129,9 +131,9 @@ func ExportZip(st *core.Store, user *core.User, w io.Writer) error {
 	}
 	f, _ = zw.Create("lists.csv")
 	cw := csv.NewWriter(f)
-	cw.Write([]string{"name", "description"})
+	_ = cw.Write([]string{"name", "description"})
 	for _, l := range st.Lists(user.ID) {
-		cw.Write([]string{l.Name, l.Description})
+		_ = cw.Write([]string{l.Name, l.Description})
 	}
 	cw.Flush()
 	f, _ = zw.Create("README.txt")

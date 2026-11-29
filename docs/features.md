@@ -1,0 +1,59 @@
+[← Back to the README](../README.md)
+
+# Features
+
+Everything GoTracker does, grouped by area.
+
+## Tracking
+- **Statuses**: Planning, Watching/Reading/Playing/Listening, Completed, Paused, Dropped, Rewatching. **Rename and recolour them** (Dropped in red, say) and **add your own**, such as *Might Continue*, in Settings → Statuses. Custom statuses get their own library tab.
+- **Priority** (Low / Medium / High) on any entry, shown on the cover and sortable.
+- **Seasons**: GoTracker splits a show into seasons (from TVmaze, TMDB or TheTVDB) and works out *S2 · E1* from your total progress. Edit the split by hand if a source gets it wrong.
+- **Per-episode ratings** (turn on in Settings) with a bar chart of every episode's score.
+- **Episode list** on every show and anime: thumbnail, title, air date, synopsis, your rating and a ▶ play button when the episode is on your computer. Mark everything watched up to an episode with one click. (From TVmaze, TMDB, TheTVDB or Kitsu; anime also get AniList and TVmaze thumbnails, and a second image is kept in case the first can't be loaded.)
+- **Advanced scoring** (like AniList): score categories such as Story, Characters, Visuals, Audio and Enjoyment (your own list), and optionally let the overall score be their average.
+- A **Play now / Read now / Open now** button next to Refresh whenever the entry has local files — it opens the next episode after your progress.
+- **Reviews**: besides general notes, write *why* you gave the score. It's shown on the entry's overview.
+- **Your rating guide**: describe what each score means to you (*“10 — Masterpiece: unforgettable…”*). The description appears right under the score while you rate, so your scores stay consistent.
+- **Favourite characters & people**: star any character, voice actor, actor or crew member in an entry's cast; they collect on the Favorites page.
+- **Your timeline** on each entry's Statistics tab: activity squares and milestones such as *“Finished episode 1 · 12 Nov”* and *“Completed — all 12 episodes · 23 Dec”*.
+- **Quick inventory entry**: places, stores and editions you've used before are suggested as you type (plus common ones like *Bedroom* or *Storage room*), the last values are remembered, *Bought on* starts at today, and you can save presets such as *Game · Bedroom* or *Blu-ray · Living room*. A copy's page links to price searches on Amazon, eBay (incl. sold listings), PriceCharting, BookFinder, Discogs or Blu-ray.com — opened by you, nothing is scraped.
+- **Inventory** for what you own: format, edition, where it's kept, price, purchase date, store, condition, quantity and notes, plus **photos** (the Blu-ray box, the signed copy…). The Owned page totals what you've spent.
+- **Your own images**: upload a cover or background for any entry. Click any cover, background or photo to view it full screen.
+- **Dates fill themselves in**: switching to *Watching* sets the start date and *Completed* sets the finish date, both right away in the form.
+- **Rating systems**: 5 stars (half or whole), 5-point decimal, 10-point (whole or decimal), 100-point, or 3 smileys. Scores are stored at 0–100 precision, so switching systems loses nothing.
+- **Drag & drop** a cover onto a status tab, or onto a category in the sidebar to move it (a Game that's really a Visual Novel). Press **✎** on any cover to edit it in a pop-up.
+- **Select mode**: tick many entries and change status, priority, owned/favourite, score, tags or category in one go, or remove them. Dragging one of the selected entries drags all of them.
+- **+ / −** buttons for score, progress and rewatches. The entry page is split into tabs (Overview, Episodes, Owned, Files, Statistics, Activity). Your score and notes open with **Edit score & progress**, or always show with a setting.
+- Progress counters, rewatches, playtime, notes, tags, favorites, custom lists, and an **upcoming episodes** calendar.
+
+## Finding things in your library
+- Filters apply as you type. **Advanced filters**: tag, custom status, age rating range, your score, average rating, progress, release year, priority, text in notes, source (e.g. *not linked to TMDB*), local files, missing image or description. Every tag and genre is clickable.
+- **Mean score** for each library, in its header.
+- The top search bar can search **My libraries (offline)**: every type at once, without going online.
+- **Pick one for me** opens a random entry from the current tab (Planning by default).
+- The view you choose (covers, list, classic) **sticks** when you switch status tabs, per library.
+- **Show all providers** in search and Find metadata: also search sources made for other types — e.g. look up a mod on VNDB from the Game Mods tab; the result is added where you searched.
+- Edit **tags and genres as chips**: add, remove, rename and drag to reorder.
+- The sidebar shows how many entries are in Owned, Local files, Favorites, Lists and Upcoming.
+- **Views**: covers, compact list, or the **classic MyAnimeList list** (#, image, title, score, type, progress, tags, priority), grouped by status in its colours.
+- Titles in **Romaji (Western order), Romaji or Native** script, and cast and staff names the same way.
+- Statistics: click a day on the heatmap to see exactly what you did that day, and browse the heatmap **year by year**.
+
+## Make it yours
+- **Customisable home**: choose, reorder and size the sections, or limit one to a single type. The default is: library by type, statistics summary, activity heatmap, continue, upcoming episodes, recently added, up next, favourites, owned but not started, activity feed.
+- **Themes**: Midnight, OLED, Slate, Frost, Forest, Rosé, Light, Sepia, follow-system, plus two that restyle the whole interface — **2000's** and **Classic**. **Icon sets**: Mono, Colourful, Retro and *Corporate 2005*.
+- **Hover previews**: rest the mouse on a cover or row to see the background, description, ratings and progress (can be turned off).
+- **Accessibility & motion**: high contrast, turn off all animations, or only card hover / progress bar / page fade-in animations. Your system's *reduce motion* setting is respected. Uses the full width of large (1440p, 4K) screens.
+- **Translatable**: the interface reads its text from language files — see [Translating GoTracker](translating.md).
+- A faint **random banner** from your library behind the library header, with opacity and blur sliders. 18+ titles are left out unless you turned blur-18+ off.
+- A **profile** (avatar, display name, bio) in the user menu at the top right.
+- **Status icons** everywhere (Planning, Watching, Completed, Paused, Dropped, Rewatching) and a **collapsible sidebar** (icons only).
+
+## Metadata, with a link to every source
+- Covers, backgrounds, descriptions, cast with voice actors, staff, studios, genres, runtimes, episode counts and trailers. **Each field links to the site it came from.**
+- **Ratings from several sites side by side**: AniList, MyAnimeList, Kitsu, Shikimori, IMDb, TVmaze, TMDB, Steam, Metacritic, Open Library, Google Books, VNDB, MangaUpdates, BoardGameGeek…
+- **Age ratings** (All, PG, 13+, M, 17+, 18+…) as colour-coded badges on every cover and a chip on the entry page; sort and filter by them (unknown ratings sort last). Edit them from a list (or type your own), and let the Metadata manager or a scan fill in missing ones.
+- **Works offline**: covers and backgrounds are stored locally, and every other image (cast, characters, search results) is cached the first time you see it.
+- **Metadata manager**: lists every entry with a problem (no background, no description, no rating, not linked to its usual source such as TMDB) so you can fix them one by one, or scan and approve fixes in bulk.
+- **Per-field sources**: from an entry's *Sources* panel, replace everything from another site or only one field (just the description from AniList, say). In Edit metadata, **↻** next to a field restores it from the linked source if you deleted it by accident.
+- **Duplicate finder** with merge, and **manual entries** (with image upload) for anything no database has.

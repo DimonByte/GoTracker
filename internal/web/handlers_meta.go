@@ -2,7 +2,7 @@ package web
 
 import (
 	"context"
-	"crypto/sha1"
+	"crypto/sha1" // #nosec G505 -- used for file names only
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -18,13 +18,13 @@ import (
 	"gotracker/internal/meta"
 )
 
-// saveUpload stores an uploaded image in dir.
-func saveUpload(dir string, f io.Reader, filename string) (string, error) {
+// saveUpload stores an uploaded image in images/uploads/<user>/ and returns its relative path.
+func saveUpload(dir string, userID int64, f io.Reader, filename string) (string, error) {
 	ext := strings.ToLower(filepath.Ext(filename))
 	switch ext {
 	case ".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif":
 	default:
-		return "", errors.New("unsupported image type")
+		return "", errors.New("unsupported image type (use JPG, PNG, WebP, GIF or AVIF)")
 	}
 	data, err := io.ReadAll(io.LimitReader(f, 25<<20))
 	if err != nil || len(data) < 50 {
@@ -34,9 +34,16 @@ func saveUpload(dir string, f io.Reader, filename string) (string, error) {
 	if !strings.HasPrefix(ct, "image/") && ext != ".avif" {
 		return "", errors.New("not an image")
 	}
-	h := sha1.Sum(data)
-	name := "u-" + hex.EncodeToString(h[:8]) + ext
-	return name, os.WriteFile(filepath.Join(dir, name), data, 0o644)
+	h := sha1.Sum(data) // #nosec G401 -- content-addressed file name, not security
+	rel := core.UploadRel(userID, "u-"+hex.EncodeToString(h[:8])+ext)
+	dst, err := core.SafeJoin(dir, rel)
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
+		return "", err
+	}
+	return rel, os.WriteFile(dst, data, 0o600)
 }
 
 // ---------- manual metadata edit ----------
@@ -81,7 +88,7 @@ func (s *Server) metaEditPost(w http.ResponseWriter, r *http.Request) {
 				ids = append(ids, core.ExternalID{Provider: p, ID: id, URL: url})
 			}
 		}
-		s.Store.DB.Exec(`DELETE FROM media_ids WHERE media_id=?`, m.ID)
+		_, _ = s.Store.DB.Exec(`DELETE FROM media_ids WHERE media_id=?`, m.ID)
 		m.IDs = ids
 	}
 	if err := s.Store.SaveMedia(m); err != nil {
@@ -123,7 +130,8 @@ func diffFields(cur, cand *core.Media) []fieldDiff {
 		}
 		ov := core.FieldPreview(cur, f.Key)
 		d := fieldDiff{Key: f.Key, Label: f.Label, Old: ov, New: nv, Image: f.Key == "cover" || f.Key == "backdrop"}
-		if f.Key == "cover" && cur.CoverURL == cand.CoverURL || f.Key == "backdrop" && cur.BackdropURL == cand.BackdropURL {
+		// the same image URL counts as "same" only when it was actually downloaded
+		if f.Key == "cover" && cur.CoverURL == cand.CoverURL && cur.CoverLocal != "" || f.Key == "backdrop" && cur.BackdropURL == cand.BackdropURL && cur.BackdropLocal != "" {
 			d.Same = true
 		} else {
 			d.Same = ov == nv
@@ -148,13 +156,42 @@ func (s *Server) enrichPage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			data["Error"] = err.Error()
 		} else {
+			if hint := coverHint(q.Get("cover")); hint != "" {
+				data["CoverHint"] = hint
+				if cand.CoverURL == "" {
+					// e.g. Open Library: the work has no cover, the edition found in search does
+					cand.CoverURL = hint
+					cand.SetSource("cover", s.Reg.Get(prov).Name(), "")
+				}
+			}
 			data["Cand"] = cand
 			data["Prov"], data["CandID"] = prov, id
-			data["Diff"] = diffFields(e.Media, cand)
+			diff := diffFields(e.Media, cand)
+			if only := q.Get("field"); only != "" {
+				for i := range diff {
+					diff[i].Checked = diff[i].Key == only
+				}
+			}
+			data["Diff"] = diff
 		}
 	} else {
-		data["Results"] = s.Reg.SearchAll(ctx, data["Query"].(string), e.Media.Type, u.Settings.ShowAdult || e.Media.IsAdult, q.Get("only"))
+		// results load in the browser one provider at a time (see enrichResults)
+		var provs []meta.Provider
+		list := s.Reg.ForType(e.Media.Type)
+		if q.Get("all") == "1" {
+			list = s.Reg.AllEnabled()
+			data["All"] = true
+			data["Providers"] = list
+		}
+		for _, pr := range list {
+			if q.Get("only") == "" || q.Get("only") == pr.Key() {
+				provs = append(provs, pr)
+			}
+		}
+		data["SearchProviders"] = provs
+		_ = u
 	}
+	data["Field"] = q.Get("field")
 	p := s.page(r, "Find metadata", string(e.Media.Type), data)
 	p.Type = e.Media.Type
 	s.render(w, "enrich", p)
@@ -181,7 +218,11 @@ func (s *Server) enrichPost(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, fmt.Sprintf("/entry/%d/enrich", e.ID), "", err.Error())
 		return
 	}
-	r.ParseForm()
+	if hint := coverHint(r.FormValue("cover")); hint != "" && cand.CoverURL == "" {
+		cand.CoverURL = hint
+		cand.SetSource("cover", s.Reg.Get(r.FormValue("provider")).Name(), "")
+	}
+	_ = r.ParseForm() // errors surface as missing form values below
 	fields := r.Form["field"]
 	// If the candidate's ids already belong to another media row, merge-link carefully: only ids not taken are added.
 	if core.ApplyFields(e.Media, cand, fields) {
@@ -234,7 +275,7 @@ func (s *Server) scannerPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) scannerStart(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
-	r.ParseForm()
+	_ = r.ParseForm() // errors surface as missing form values below
 	wantFields := map[string]bool{}
 	for _, f := range r.Form["missing"] {
 		wantFields[f] = true
@@ -344,7 +385,7 @@ func (s *Server) scannerApply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	props, _ := j.Result.([]*scanProposal)
-	r.ParseForm()
+	_ = r.ParseForm() // errors surface as missing form values below
 	applied := 0
 	ctx := r.Context()
 	for i, p := range props {
@@ -381,7 +422,7 @@ func (s *Server) duplicatesPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) duplicatesPost(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
-	r.ParseForm()
+	_ = r.ParseForm() // errors surface as missing form values below
 	var ids []int64
 	for _, v := range r.Form["ids"] {
 		if id, err := strconv.ParseInt(v, 10, 64); err == nil {
@@ -413,7 +454,13 @@ func (s *Server) statsPage(w http.ResponseWriter, r *http.Request) {
 		t = ""
 	}
 	st := s.Store.ComputeStats(u.ID, t)
-	weeks := s.Store.Heatmap(u.ID, t, 365, u.Settings.WeekStart)
+	year, _ := strconv.Atoi(r.URL.Query().Get("year"))
+	var weeks [][]core.HeatDay
+	if year > 1970 {
+		weeks = s.Store.HeatmapYear(u.ID, t, year, u.Settings.WeekStart)
+	} else {
+		weeks = s.Store.Heatmap(u.ID, t, 365, u.Settings.WeekStart)
+	}
 	var maxMonth int
 	for _, kv := range st.MinutesByMonth {
 		if kv.Value > maxMonth {
@@ -431,7 +478,16 @@ func (s *Server) statsPage(w http.ResponseWriter, r *http.Request) {
 		buckets = append(buckets, map[string]any{"Label": label, "Range": lo + "–" + hi, "N": n})
 	}
 	p := s.page(r, "Statistics", "stats", map[string]any{"S": st, "Weeks": weeks, "Filter": t, "MaxMonth": maxMonth, "Buckets": buckets,
-		"MeanFmt": rs.FormatShort(st.MeanScore)})
+		"MeanFmt": rs.FormatShort(st.MeanScore), "Year": year, "Years": s.Store.ActivityYears(u.ID)})
 	p.Type = t
 	s.render(w, "stats", p)
+}
+
+// coverHint accepts a cover URL carried over from a search result (http(s) only).
+func coverHint(u string) string {
+	u = strings.TrimSpace(u)
+	if u == "" || meta.CheckURL(u) != nil || len(u) > 1000 {
+		return ""
+	}
+	return u
 }

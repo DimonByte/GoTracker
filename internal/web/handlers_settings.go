@@ -3,19 +3,16 @@ package web
 import (
 	"net/http"
 	"strings"
+	"time"
 
 	"gotracker/internal/core"
 )
 
 func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
-	newTok := ""
-	if c, err := r.Cookie("gt_newtoken"); err == nil {
-		newTok = c.Value
-		http.SetCookie(w, &http.Cookie{Name: "gt_newtoken", Value: "", Path: "/settings", MaxAge: -1, HttpOnly: true})
-	}
+	newTok := takeOnce("token|" + sessionKey(r))
 	vOn, vUnlocked := s.Store.VaultState(u.ID)
-	data := map[string]any{"VaultOn": vOn, "VaultUnlocked": vUnlocked, "S": u.Settings, "RatingSystems": core.RatingSystems, "Tokens": s.Store.ListAPITokens(u.ID), "NewToken": newTok,
+	data := map[string]any{"TwoFA": s.settings2FAData(u, r), "VaultOn": vOn, "VaultUnlocked": vUnlocked, "S": u.Settings, "RatingSystems": core.RatingSystems, "Tokens": s.Store.ListAPITokens(u.ID), "NewToken": newTok,
 		"Sections": core.HomeSectionNames}
 	s.render(w, "settings", s.page(r, "Settings", "settings", data))
 }
@@ -27,6 +24,26 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request) {
 	st.ShowAdult = r.FormValue("show_adult") == "on"
 	st.BlurAdult = r.FormValue("blur_adult") == "on"
 	st.TitleLanguage = r.FormValue("title_language")
+	st.NameLanguage = r.FormValue("name_language")
+	if v := r.FormValue("ui_language"); v == "" || T(v, "_name") != "_name" {
+		st.Language = v
+	}
+	st.EpisodeRatings = r.FormValue("episode_ratings") == "on"
+	st.AlwaysShowTracker = r.FormValue("always_tracker") == "on"
+	st.AdvancedScoring = r.FormValue("advanced_scoring") == "on"
+	st.AutoOverall = r.FormValue("auto_overall") == "on"
+	if _, ok := r.Form["score_categories"]; ok {
+		var cats []string
+		for _, l := range strings.Split(r.FormValue("score_categories"), "\n") {
+			if l = strings.TrimSpace(l); l != "" && len(cats) < 10 {
+				cats = append(cats, l)
+			}
+		}
+		st.ScoreCategories = cats
+	}
+	if c := strings.ToUpper(strings.TrimSpace(r.FormValue("currency"))); len(c) == 3 {
+		st.Currency = c
+	}
 	st.DefaultView = r.FormValue("default_view")
 	st.CardSize = r.FormValue("card_size")
 	if a := strings.TrimSpace(r.FormValue("accent")); strings.HasPrefix(a, "#") && len(a) == 7 {
@@ -34,7 +51,7 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request) {
 	}
 	st.WeekStart = formInt(r, "week_start")
 	st.AutoSyncHours = formInt(r, "auto_sync_hours")
-	r.ParseForm()
+	_ = r.ParseForm()
 	st.HiddenTypes = nil
 	visible := map[string]bool{}
 	for _, v := range r.Form["types"] {
@@ -48,14 +65,14 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request) {
 	if len(st.HiddenTypes) == len(core.Types) {
 		st.HiddenTypes = nil
 	}
-	s.Store.SaveUserSettings(u.ID, st)
+	_ = s.Store.SaveUserSettings(u.ID, st)
 	redirectMsg(w, r, "/settings", "Preferences saved", "")
 }
 
 func (s *Server) settingsHome(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	st := u.Settings
-	r.ParseForm()
+	_ = r.ParseForm()
 	order := r.Form["order"]
 	enabled := map[string]bool{}
 	for _, k := range r.Form["enabled"] {
@@ -66,14 +83,19 @@ func (s *Server) settingsHome(w http.ResponseWriter, r *http.Request) {
 	for _, k := range order {
 		if _, ok := core.HomeSectionNames[k]; ok && !seen[k] {
 			seen[k] = true
-			home = append(home, core.HomeSection{Key: k, Enabled: enabled[k]})
+			home = append(home, core.HomeSection{Key: k, Enabled: enabled[k], Type: core.MediaType(r.FormValue("type_" + k)),
+				Limit: formInt(r, "limit_"+k), Title: strings.TrimSpace(r.FormValue("title_" + k))})
 		}
 	}
 	if r.FormValue("reset") == "1" {
 		home = core.DefaultHomeSections()
 	}
 	st.Home = home
-	s.Store.SaveUserSettings(u.ID, st)
+	_ = s.Store.SaveUserSettings(u.ID, st)
+	if back := r.FormValue("back"); back == "home" {
+		redirectMsg(w, r, "/", "Home layout saved", "")
+		return
+	}
 	redirectMsg(w, r, "/settings#home", "Home layout saved", "")
 }
 
@@ -95,7 +117,7 @@ func (s *Server) settingsPassword(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, "/settings#account", "", err.Error())
 		return
 	}
-	s.setSession(w, r, u)
+	_ = s.setSession(w, r, u)
 	redirectMsg(w, r, "/settings#account", "Password changed — other sessions were signed out.", "")
 }
 
@@ -106,8 +128,9 @@ func (s *Server) tokenCreate(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, "/settings#api", "", err.Error())
 		return
 	}
-	// Shown once via a short-lived HttpOnly cookie (kept out of URLs/history).
-	http.SetCookie(w, &http.Cookie{Name: "gt_newtoken", Value: tok, Path: "/settings", MaxAge: 120, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	// shown once on the next page load, kept in memory for this session only
+	// (never in a URL, the history or a cookie)
+	putOnce("token|"+sessionKey(r), tok, 2*time.Minute)
 	redirect(w, r, "/settings#api")
 }
 
@@ -148,4 +171,92 @@ func (s *Server) settingsVault(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "settings", Detail: "vault: " + r.FormValue("action")})
 	redirectMsg(w, r, "/settings#privacy", msg, "")
+}
+
+func clamp(v, lo, hi int) int {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
+// settingsStatuses saves renamed/re-coloured statuses and custom statuses.
+// settingsGuide saves what each score means (shown next to the score when rating).
+func (s *Server) settingsGuide(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := u.Settings
+	g := map[string]string{}
+	for _, k := range core.GetRatingSystem(u.Settings.RatingSystem).GuideKeys() {
+		if v := strings.TrimSpace(r.FormValue("g_" + k)); v != "" {
+			if len(v) > 2000 {
+				v = v[:2000]
+			}
+			g[k] = v
+		}
+	}
+	// keep descriptions written for another rating system
+	for k, v := range st.ScoreGuide {
+		if _, seen := g[k]; !seen && r.Form["g_"+k] == nil {
+			g[k] = v
+		}
+	}
+	st.ScoreGuide = g
+	_ = s.Store.SaveUserSettings(u.ID, st)
+	redirectMsg(w, r, "/settings#guide", "Rating guide saved", "")
+}
+
+func (s *Server) settingsStatuses(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := u.Settings
+	_ = r.ParseForm()
+	st.StatusLabels, st.StatusColors = map[string]string{}, map[string]string{}
+	for _, x := range core.Statuses {
+		if v := strings.TrimSpace(r.FormValue("label_" + string(x))); v != "" {
+			st.StatusLabels[string(x)] = v
+		}
+		if v := r.FormValue("color_" + string(x)); strings.HasPrefix(v, "#") && len(v) == 7 && !strings.EqualFold(v, core.DefaultStatusColors[string(x)]) {
+			st.StatusColors[string(x)] = v
+		}
+	}
+	var custom []core.CustomStatus
+	labels, bases, colors, keys := r.Form["cs_label"], r.Form["cs_base"], r.Form["cs_color"], r.Form["cs_key"]
+	for i := range labels {
+		l := strings.TrimSpace(labels[i])
+		if l == "" || i >= len(bases) {
+			continue
+		}
+		key := ""
+		if i < len(keys) {
+			key = keys[i]
+		}
+		if key == "" {
+			key = slug(l)
+		}
+		c := core.CustomStatus{Key: key, Label: l, Base: core.Status(bases[i])}
+		if i < len(colors) {
+			c.Color = colors[i]
+		}
+		if validStatus(c.Base) && c.Key != "" {
+			custom = append(custom, c)
+		}
+	}
+	st.CustomStatuses = custom
+	_ = s.Store.SaveUserSettings(u.ID, st)
+	redirectMsg(w, r, "/settings#statuses", "Statuses saved", "")
+}
+
+func slug(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			b.WriteRune(r)
+		case r == ' ' || r == '-' || r == '_':
+			b.WriteRune('-')
+		}
+	}
+	return strings.Trim(b.String(), "-")
 }

@@ -21,7 +21,8 @@
 <div class="row gap wrap"><a class="btn small" href="/wrapped">{{icon "star"}} See your Wrapped</a><a class="btn small ghost" href="/history">{{icon "clock"}} Full history</a></div>
 
 <section class="panel">
-  <div class="panel-head"><h2>Activity</h2><span class="muted small">Each square is a day; darker = more updates</span></div>
+  <div class="panel-head"><h2>{{icon "calendar"}} Activity</h2>
+    <nav class="seg years"><a href="?{{with $d.Filter}}type={{.}}{{end}}" class="{{if not $d.Year}}on{{end}}">Last 12 months</a>{{range $d.Years}}<a href="?year={{.}}{{with $d.Filter}}&type={{.}}{{end}}" class="{{if eq . $d.Year}}on{{end}}">{{.}}</a>{{end}}</nav></div>
   {{template "heatmap" $d.Weeks}}
 </section>
 
@@ -61,7 +62,7 @@
   <section class="panel">
     <div class="panel-head"><h2>Top genres</h2></div>
     {{$mg := maxKV $s.TopGenres}}
-    <div class="hbars">{{range $s.TopGenres}}<a class="hbar" href="{{if $d.Filter}}/library/{{$d.Filter}}?genre={{.Key}}{{else}}#{{end}}" data-tip="{{.Value}} entries"><span class="hbar-label">{{.Key}}</span><span class="hbar-track"><i style="width:{{pct .Value $mg}}%"></i></span><span class="hbar-val">{{.Value}}</span></a>{{else}}<p class="muted">No genre data yet.</p>{{end}}</div>
+    <div class="hbars">{{range $s.TopGenres}}<a class="hbar" href="/library/{{if $d.Filter}}{{$d.Filter}}{{else}}all{{end}}?genre={{.Key}}" data-tip="{{.Value}} entries"><span class="hbar-label">{{.Key}}</span><span class="hbar-track"><i style="width:{{pct .Value $mg}}%"></i></span><span class="hbar-val">{{.Value}}</span></a>{{else}}<p class="muted">No genre data yet.</p>{{end}}</div>
   </section>
 </div>
 

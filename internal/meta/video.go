@@ -157,15 +157,24 @@ func (TVMaze) Get(ctx context.Context, id string, t core.MediaType) (*core.Media
 	if s.WebChannel != nil {
 		md.Studios = append(md.Studios, s.WebChannel.Name)
 	}
-	seasons := map[int]bool{}
+	perSeason := map[int]int{}
+	firstAir := map[int]string{}
+	var order []int
 	for _, e := range s.Embedded.Episodes {
 		if e.Type == "significant_special" || e.Number == 0 {
 			continue
 		}
 		md.TotalUnits++
-		seasons[e.Season] = true
+		if _, ok := perSeason[e.Season]; !ok {
+			order = append(order, e.Season)
+			firstAir[e.Season] = e.Airdate
+		}
+		perSeason[e.Season]++
 	}
-	md.TotalSeasons = len(seasons)
+	for _, n := range order {
+		md.Seasons = append(md.Seasons, core.Season{Number: n, Episodes: perSeason[n], AirDate: firstAir[n]})
+	}
+	md.TotalSeasons = len(order)
 	if ne := s.Embedded.NextEpisode; ne != nil && ne.Airstamp != "" {
 		md.NextAirAt = ne.Airstamp
 		md.NextEpisode = ne.Number
@@ -215,18 +224,6 @@ func (TVMaze) Get(ctx context.Context, id string, t core.MediaType) (*core.Media
 		md.SetSource(f, "TVmaze", s.URL)
 	}
 	md.SetRating("TVmaze", s.Rating.Average*10, 0, s.URL)
-	// Enrich with IMDb rating via Cinemeta (no key).
-	if s.Externals.IMDb != "" {
-		if cm, err := (Cinemeta{}).Get(ctx, s.Externals.IMDb, core.TV); err == nil {
-			if r, ok := cm.Ratings["IMDb"]; ok {
-				md.SetRating("IMDb", r.Score, r.Count, r.URL)
-			}
-			if md.BackdropURL == "" && cm.BackdropURL != "" {
-				md.BackdropURL = cm.BackdropURL
-				md.SetSource("backdrop", "Cinemeta", cm.Sources["backdrop"].URL)
-			}
-		}
-	}
 	return md, nil
 }
 
@@ -255,215 +252,6 @@ func TVMazeSearchSingle(ctx context.Context, title string) (string, error) {
 		return "", errors.New("not found")
 	}
 	return strconv.Itoa(s.ID), nil
-}
-
-// ======================= Cinemeta (IMDb-based, no key) =======================
-
-// Cinemeta provider (Stremio's public IMDb metadata service).
-type Cinemeta struct{}
-
-func (Cinemeta) Key() string             { return "cinemeta" }
-func (Cinemeta) Name() string            { return "Cinemeta (IMDb)" }
-func (Cinemeta) Types() []core.MediaType { return []core.MediaType{core.Movie, core.TV} }
-func (Cinemeta) KeySetting() string      { return "" }
-func (Cinemeta) KeyRequired() bool       { return false }
-
-type cmMeta struct {
-	ID          string   `json:"id"`
-	IMDbID      string   `json:"imdb_id"`
-	Type        string   `json:"type"`
-	Name        string   `json:"name"`
-	Poster      string   `json:"poster"`
-	Background  string   `json:"background"`
-	Logo        string   `json:"logo"`
-	Description string   `json:"description"`
-	ReleaseInfo string   `json:"releaseInfo"`
-	Year        string   `json:"year"`
-	Released    string   `json:"released"`
-	Runtime     string   `json:"runtime"`
-	Genres      []string `json:"genres"`
-	Genre       []string `json:"genre"`
-	Cast        []string `json:"cast"`
-	Director    []string `json:"director"`
-	Writer      []string `json:"writer"`
-	IMDbRating  string   `json:"imdbRating"`
-	Country     string   `json:"country"`
-	Awards      string   `json:"awards"`
-	Status      string   `json:"status"`
-	MovieDBID   int      `json:"moviedb_id"`
-	Videos      []struct {
-		Season   int    `json:"season"`
-		Episode  int    `json:"episode"`
-		Number   int    `json:"number"`
-		Released string `json:"released"`
-	} `json:"videos"`
-	TrailerStreams []struct {
-		YtID string `json:"ytId"`
-	} `json:"trailerStreams"`
-}
-
-func cmType(t core.MediaType) string {
-	if t == core.TV {
-		return "series"
-	}
-	return "movie"
-}
-
-func (Cinemeta) Search(ctx context.Context, q string, t core.MediaType, adult bool) ([]Result, error) {
-	var out struct{ Metas []cmMeta }
-	u := fmt.Sprintf("https://v3-cinemeta.strem.io/catalog/%s/top/search=%s.json", cmType(t), url.PathEscape(q))
-	if err := GetJSON(ctx, u, &out, nil); err != nil {
-		return nil, err
-	}
-	var res []Result
-	for _, m := range out.Metas {
-		id := firstNonEmpty(m.IMDbID, m.ID)
-		r := Result{ID: id, Title: m.Name, Year: core.YearOf(firstNonEmpty(m.ReleaseInfo, m.Year)), Cover: m.Poster, Description: m.Description,
-			URL: "https://www.imdb.com/title/" + id + "/"}
-		if f, err := strconv.ParseFloat(m.IMDbRating, 64); err == nil {
-			r.Rating = f * 10
-		}
-		res = append(res, r)
-	}
-	return res, nil
-}
-
-func (Cinemeta) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, error) {
-	var out struct{ Meta cmMeta }
-	if err := GetJSON(ctx, fmt.Sprintf("https://v3-cinemeta.strem.io/meta/%s/%s.json", cmType(t), url.PathEscape(id)), &out, nil); err != nil {
-		return nil, err
-	}
-	m := out.Meta
-	if m.Name == "" {
-		// The id may belong to the other kind (movie vs series).
-		other := core.TV
-		if t == core.TV {
-			other = core.Movie
-		}
-		if err := GetJSON(ctx, fmt.Sprintf("https://v3-cinemeta.strem.io/meta/%s/%s.json", cmType(other), url.PathEscape(id)), &out, nil); err != nil || out.Meta.Name == "" {
-			return nil, errors.New("not found on Cinemeta")
-		}
-		m = out.Meta
-		t = other
-	}
-	imdb := firstNonEmpty(m.IMDbID, m.ID)
-	page := "https://www.imdb.com/title/" + imdb + "/"
-	md := &core.Media{Type: t, Title: m.Name, Description: m.Description, CoverURL: m.Poster, BackdropURL: m.Background, Runtime: ParseRuntime(m.Runtime),
-		Genres: m.Genres, Country: m.Country, ReleaseDate: core.NormDate(m.Released), Year: core.YearOf(firstNonEmpty(m.ReleaseInfo, m.Year)), Extra: map[string]string{}}
-	if len(md.Genres) == 0 {
-		md.Genres = m.Genre
-	}
-	if m.Awards != "" {
-		md.Extra["awards"] = m.Awards
-	}
-	if m.Logo != "" {
-		md.Extra["logo"] = m.Logo
-	}
-	if len(m.TrailerStreams) > 0 {
-		md.Extra["trailer"] = "https://www.youtube.com/embed/" + m.TrailerStreams[0].YtID
-	}
-	for _, c := range m.Cast {
-		md.Cast = append(md.Cast, core.Person{Name: c, URL: "https://www.imdb.com/find/?q=" + url.QueryEscape(c)})
-	}
-	for _, d := range m.Director {
-		md.Creators = append(md.Creators, core.Person{Name: d, Role: "Director"})
-	}
-	for _, w := range m.Writer {
-		md.Staff = append(md.Staff, core.Person{Name: w, Role: "Writer"})
-	}
-	if t == core.TV {
-		seasons := map[int]bool{}
-		for _, v := range m.Videos {
-			if v.Season > 0 {
-				md.TotalUnits++
-				seasons[v.Season] = true
-			}
-		}
-		md.TotalSeasons = len(seasons)
-		if strings.Contains(m.ReleaseInfo, "–") && strings.HasSuffix(m.ReleaseInfo, "–") {
-			md.AirStatus = "Releasing"
-		}
-	} else {
-		md.TotalUnits = 1
-	}
-	md.AddID("imdb", imdb, page)
-	if m.MovieDBID > 0 {
-		kind := "movie"
-		if t == core.TV {
-			kind = "tv"
-		}
-		md.AddID("tmdb", kind+":"+strconv.Itoa(m.MovieDBID), fmt.Sprintf("https://www.themoviedb.org/%s/%d", kind, m.MovieDBID))
-	}
-	for _, f := range []string{"title", "description", "cover", "backdrop", "cast", "genres", "year", "runtime", "total"} {
-		md.SetSource(f, "Cinemeta / IMDb", page)
-	}
-	if f, err := strconv.ParseFloat(m.IMDbRating, 64); err == nil {
-		md.SetRating("IMDb", f*10, 0, page)
-	}
-	return md, nil
-}
-
-// ======================= IMDb suggestion search (no key) =======================
-
-// IMDb provider: uses IMDb's public suggestion endpoint for search and Cinemeta for details.
-type IMDb struct{}
-
-func (IMDb) Key() string             { return "imdb" }
-func (IMDb) Name() string            { return "IMDb" }
-func (IMDb) Types() []core.MediaType { return []core.MediaType{core.Movie, core.TV} }
-func (IMDb) KeySetting() string      { return "" }
-func (IMDb) KeyRequired() bool       { return false }
-
-func (IMDb) Search(ctx context.Context, q string, t core.MediaType, adult bool) ([]Result, error) {
-	q = strings.TrimSpace(q)
-	if q == "" {
-		return nil, nil
-	}
-	first := strings.ToLower(string([]rune(q)[0]))
-	var out struct {
-		D []struct {
-			ID  string `json:"id"`
-			L   string `json:"l"`
-			Y   int    `json:"y"`
-			Q   string `json:"q"`
-			QID string `json:"qid"`
-			S   string `json:"s"`
-			I   *struct {
-				ImageURL string `json:"imageUrl"`
-			} `json:"i"`
-		} `json:"d"`
-	}
-	if err := GetJSON(ctx, fmt.Sprintf("https://v3.sg.media-imdb.com/suggestion/%s/%s.json", url.PathEscape(first), url.PathEscape(q)), &out, nil); err != nil {
-		return nil, err
-	}
-	var res []Result
-	for _, d := range out.D {
-		if !strings.HasPrefix(d.ID, "tt") {
-			continue
-		}
-		isTV := strings.Contains(d.QID, "tvSeries") || strings.Contains(d.QID, "tvMiniSeries")
-		if (t == core.TV) != isTV || d.QID == "tvEpisode" || d.QID == "videoGame" {
-			continue
-		}
-		r := Result{ID: d.ID, Title: d.L, Year: d.Y, Format: d.Q, Creator: d.S, URL: "https://www.imdb.com/title/" + d.ID + "/"}
-		if d.I != nil {
-			r.Cover = d.I.ImageURL
-		}
-		res = append(res, r)
-	}
-	return res, nil
-}
-
-func (IMDb) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, error) {
-	if t == core.TV {
-		// prefer TVmaze for episode data, fall back to Cinemeta
-		if tid, err := tvmazeLookup(ctx, "imdb", id); err == nil {
-			if m, err := (TVMaze{}).Get(ctx, tid, t); err == nil {
-				return m, nil
-			}
-		}
-	}
-	return Cinemeta{}.Get(ctx, id, t)
 }
 
 // ======================= TMDB (optional free API key) =======================
@@ -542,6 +330,32 @@ func (TMDB) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, 
 	if i := strings.Index(id, ":"); i > 0 {
 		kind, id = id[:i], id[i+1:]
 	}
+	if strings.HasPrefix(id, "tt") {
+		// an IMDb id: look up the TMDB id first
+		var f struct {
+			Movie []struct {
+				ID int `json:"id"`
+			} `json:"movie_results"`
+			TV []struct {
+				ID int `json:"id"`
+			} `json:"tv_results"`
+		}
+		if err := GetJSON(ctx, tmdbURL("/find/"+url.PathEscape(id), "external_source=imdb_id"), &f, tmdbHeaders()); err != nil {
+			return nil, err
+		}
+		switch {
+		case kind == "tv" && len(f.TV) > 0:
+			id = strconv.Itoa(f.TV[0].ID)
+		case kind == "movie" && len(f.Movie) > 0:
+			id = strconv.Itoa(f.Movie[0].ID)
+		case len(f.Movie) > 0:
+			kind, id = "movie", strconv.Itoa(f.Movie[0].ID)
+		case len(f.TV) > 0:
+			kind, id = "tv", strconv.Itoa(f.TV[0].ID)
+		default:
+			return nil, errors.New("TMDB has no title with that IMDb id")
+		}
+	}
 	var d struct {
 		ID                  int                     `json:"id"`
 		Title               string                  `json:"title"`
@@ -577,6 +391,12 @@ func (TMDB) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, 
 			AirDate       string `json:"air_date"`
 			EpisodeNumber int    `json:"episode_number"`
 		} `json:"next_episode_to_air"`
+		Seasons []struct {
+			SeasonNumber int    `json:"season_number"`
+			EpisodeCount int    `json:"episode_count"`
+			Name         string `json:"name"`
+			AirDate      string `json:"air_date"`
+		} `json:"seasons"`
 		Credits struct {
 			Cast []struct {
 				Name        string `json:"name"`
@@ -649,6 +469,11 @@ func (TMDB) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, 
 		}
 		for _, n := range d.Networks {
 			md.Studios = append(md.Studios, n.Name)
+		}
+		for _, se := range d.Seasons {
+			if se.SeasonNumber > 0 && se.EpisodeCount > 0 {
+				md.Seasons = append(md.Seasons, core.Season{Number: se.SeasonNumber, Episodes: se.EpisodeCount, Title: se.Name, AirDate: se.AirDate})
+			}
 		}
 		for _, c := range d.CreatedBy {
 			md.Creators = append(md.Creators, core.Person{Name: c.Name, Role: "Creator", Image: img(c.ProfilePath, "w185")})

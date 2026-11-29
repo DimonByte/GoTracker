@@ -1,0 +1,25 @@
+# Dependabot opens pull requests when a Go module or a GitHub Action used by the
+# workflows has an update or a security fix. Security fixes are raised right away;
+# routine version bumps are grouped into one weekly PR per ecosystem.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      go-modules:
+        patterns: ["*"]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ["*"]

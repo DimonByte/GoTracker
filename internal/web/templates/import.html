@@ -1,78 +1,133 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}
-<div class="page-head"><div><h1>{{icon "sync"}} Import, export &amp; sync</h1>
-<p class="muted">Bring your history from other trackers. Imports merge into your library: existing entries keep the furthest progress and your scores.</p></div></div>
+<div class="page-head"><div><h1>{{icon "sync"}} Import, sync &amp; export</h1>
+<p class="muted">Bring your history in from other trackers. Imports <b>merge</b>: running one again never creates duplicates, existing entries keep the furthest progress, and dated history fills your heatmap.</p></div></div>
 
-<div class="two-col">
-<section class="panel">
-  <div class="panel-head"><h2>{{icon "import"}} Import a file</h2></div>
-  <form method="post" action="/import/file" enctype="multipart/form-data" class="stack">{{template "csrf" $p}}
-    <label>File(s)<input type="file" name="file" multiple required accept=".csv,.xml,.gz,.zip,.json,.txt"></label>
-    <label>Format<select name="format" id="fmtSel">{{range $d.Formats}}{{if eq .Kind "file"}}<option value="{{.Key}}" data-help="{{.Help}}">{{.Name}} — {{.Types}}</option>{{end}}{{end}}</select></label>
-    <p class="muted small" id="fmtHelp"></p>
-    <label>Type for rows without one (generic CSV)<select name="default_type">{{range types}}<option value="{{.Key}}">{{.Singular}}</option>{{end}}</select></label>
-    <label>Yamtrack user <span class="muted small">(Yamtrack database only, when it has several users)</span><input name="yamtrack_user" autocomplete="off"></label>
-    <label>When an entry already exists
-      <select name="mode"><option value="merge">Merge (keep furthest progress, fill gaps)</option><option value="overwrite">Overwrite with imported data</option><option value="skip">Skip it</option></select></label>
-    <label class="check"><input type="checkbox" name="fetch" checked> Download full metadata (covers, cast, descriptions) for new titles with a known ID — slower but complete</label>
-    <label class="check"><input type="checkbox" name="verbose"> Verbose log (every title and download step)</label>
-    <button class="btn primary">{{icon "import"}} Import</button>
+<nav class="pillnav">
+  <a href="#file">{{icon "upload"}} From a file</a>
+  <a href="#account">{{icon "user"}} From an online account</a>
+  <a href="#computer">{{icon "folder"}} From this computer</a>
+  <a href="#sync">{{icon "sync"}} Linked accounts</a>
+  <a href="#export">{{icon "download"}} Export &amp; backup</a>
+  {{with $d.Jobs}}<a href="#jobs">{{icon "clock"}} Recent jobs</a>{{end}}
+</nav>
+
+<section class="panel" id="file">
+  <div class="panel-head"><h2>{{icon "upload"}} 1 · Import a file</h2><span class="muted small">Pick where the file came from, then choose it</span></div>
+  <form method="post" action="/import/file" enctype="multipart/form-data" class="stack" id="fileForm">{{template "csrf" $p}}
+    <div class="source-grid" role="radiogroup" aria-label="File type">
+      {{range $d.Formats}}{{if eq .Kind "file"}}
+      <label class="source-card"><input type="radio" name="format" value="{{.Key}}" {{if eq .Key "auto"}}checked{{end}} data-help="{{.Help}}">
+        <b>{{.Name}}</b><span class="muted small">{{.Types}}</span></label>{{end}}{{end}}
+    </div>
+    <p class="help-box small" id="fmtHelp"></p>
+    <label class="filedrop">{{icon "upload"}} <span>Choose file(s) — CSV, XML, JSON, ZIP, GZ or a .sqlite3 database</span><input type="file" name="file" multiple required accept=".csv,.xml,.gz,.zip,.json,.txt,.sqlite3,.db,.sqlite"></label>
+    <div class="form-grid">
+      <label data-only="csv">If a row doesn't say what it is, treat it as
+        <select name="default_type">{{range types}}<option value="{{.Key}}">{{.Singular}}</option>{{end}}</select>
+        <span class="muted small">Generic CSVs often have no “type” column. Everything in the file without one is imported as this.</span></label>
+      <label data-only="yamtrackdb">Yamtrack user <span class="muted small">(only if the database has several)</span><input name="yamtrack_user" autocomplete="off"></label>
+      <label>When an entry already exists
+        <select name="mode"><option value="merge">Merge — keep the furthest progress, fill gaps</option><option value="overwrite">Overwrite with the imported data</option><option value="skip">Skip it</option></select></label>
+    </div>
+    <div class="row gap wrap">
+      <label class="check"><input type="checkbox" name="fetch" checked> Download full metadata (covers, cast, descriptions) for new titles</label>
+      <label class="check"><input type="checkbox" name="verbose"> Verbose log</label>
+    </div>
+    <div><button class="btn primary">{{icon "import"}} Import file</button></div>
   </form>
 </section>
 
-<section class="panel">
-  <div class="panel-head"><h2>{{icon "user"}} Import from an online profile</h2></div>
-  <form method="post" action="/import/online" class="stack" id="onlineForm">{{template "csrf" $p}}
-    <label>Service<select name="provider" id="onlineSel">{{range $d.Formats}}{{if eq .Kind "online"}}<option value="{{.Key}}" data-help="{{.Help}}">{{.Name}} — {{.Types}}</option>{{end}}{{end}}</select></label>
-    <p class="muted small" id="onlineHelp"></p>
-    <label>Username / profile<input name="username" autocomplete="off"></label>
-    <label>Token / API key <span class="muted small">(only where needed)</span><input name="token" type="password" autocomplete="off"></label>
-    <label>When an entry already exists
-      <select name="mode"><option value="merge">Merge</option><option value="overwrite">Overwrite</option><option value="skip">Skip</option></select></label>
-    <label class="check"><input type="checkbox" name="fetch" checked> Download full metadata for new titles</label>
-    <label class="check"><input type="checkbox" name="save" checked> Remember for sync</label>
-    <label class="check"><input type="checkbox" name="verbose"> Verbose log</label>
-    <button class="btn primary">{{icon "sync"}} Import now</button>
+<section class="panel" id="account">
+  <div class="panel-head"><h2>{{icon "user"}} 2 · Import from an online account</h2><span class="muted small">Public lists need only a username</span></div>
+  <div class="oauth-row">
+    <a class="btn" href="/oauth/anilist/start">{{icon "link"}} Connect with AniList</a>
+    <span class="muted small">Signs you in on anilist.co and turns on two-way sync — no copying tokens. (An admin sets up the AniList API client once in Admin → Providers.)</span>
+  </div>
+  <form method="post" action="/import/online" class="stack">{{template "csrf" $p}}
+    <div class="source-grid" role="radiogroup" aria-label="Service">
+      {{range $i, $f := $d.Formats}}{{if and (eq .Kind "online") (ne .Key "calibre")}}
+      <label class="source-card"><input type="radio" name="provider" value="{{.Key}}" {{if eq .Key "anilist"}}checked{{end}} data-help="{{.Help}}" data-needs="{{if or (eq .Key "psn") (eq .Key "xbox")}}token{{else if eq .Key "steam"}}both{{else}}user{{end}}">
+        <b>{{.Name}}</b><span class="muted small">{{.Types}}</span></label>{{end}}{{end}}
+    </div>
+    <p class="help-box small" id="onlineHelp"></p>
+    <div class="form-grid">
+      <label data-field="user">Username / profile<input name="username" autocomplete="off"></label>
+      <label data-field="token">Token / API key <span class="muted small">(only where needed)</span><input name="token" type="password" autocomplete="off"></label>
+      <label>When an entry already exists
+        <select name="mode"><option value="merge">Merge</option><option value="overwrite">Overwrite</option><option value="skip">Skip</option></select></label>
+    </div>
+    <div class="row gap wrap">
+      <label class="check"><input type="checkbox" name="fetch" checked> Download full metadata for new titles</label>
+      <label class="check"><input type="checkbox" name="save" checked> Remember for sync</label>
+      <label class="check"><input type="checkbox" name="verbose"> Verbose log</label>
+    </div>
+    <div><button class="btn primary">{{icon "sync"}} Import now</button></div>
   </form>
 </section>
-</div>
+
+<section class="panel" id="computer">
+  <div class="panel-head"><h2>{{icon "folder"}} 3 · From a folder on this computer</h2></div>
+  <div class="two-col">
+    <form method="post" action="/import/online" class="stack sub-panel">{{template "csrf" $p}}
+      <input type="hidden" name="provider" value="calibre">
+      <h3>{{icon "book"}} Calibre library</h3>
+      <p class="muted small">The folder that contains <code>metadata.db</code>, for example <code>C:\Users\you\Calibre Library</code>. Books become owned entries linked to their files, with covers, ratings, tags and your “read” column. {{if not $p.User.IsAdmin}}The folder must be inside a media folder an admin allowed.{{end}}</p>
+      <label>Calibre library folder<input name="username" placeholder="C:\Users\you\Calibre Library" required></label>
+      <div class="row gap wrap"><label class="check"><input type="checkbox" name="save" checked> Remember for re-sync</label><label class="check"><input type="checkbox" name="fetch"> Also look up online metadata</label><label class="check"><input type="checkbox" name="verbose"> Verbose</label></div>
+      <input type="hidden" name="mode" value="merge">
+      <div><button class="btn primary">{{icon "import"}} Import Calibre library</button></div>
+    </form>
+    <div class="stack sub-panel">
+      <h3>{{icon "game"}} Playnite</h3>
+      <p class="muted small">Playnite stores its library in a format other programs can't read directly, so export it once from inside Playnite:</p>
+      <ol class="small steps">
+        <li>In Playnite open <b>☰ → Extensions → Interactive SDK PowerShell</b>.</li>
+        <li>Paste the script from <code>tools/playnite-export.ps1</code> (in the GoTracker folder / GitHub) and press Enter.</li>
+        <li>It saves <code>playnite-export.json</code> on your Desktop — import that above under <b>Playnite library</b>.</li>
+      </ol>
+      <p class="muted small">Installed games get their install folder under <b>Local files</b>, playtime and completion status come across, covers and backgrounds are copied, Steam games are linked for metadata, and <b>Launch</b> opens the game through Playnite.</p>
+    </div>
+  </div>
+</section>
 
 <section class="panel" id="sync">
-  <div class="panel-head"><h2>{{icon "sync"}} Linked accounts (sync)</h2><span class="muted small">Pull runs on demand, or automatically every N hours (Settings → Preferences)</span></div>
+  <div class="panel-head"><h2>{{icon "sync"}} Linked accounts (sync)</h2><span class="muted small">Pull on demand, or automatically every N hours (Settings → Preferences)</span></div>
   <div class="sync-grid">
   {{range $d.SyncProviders}}{{$a := index $d.Accounts .Key}}
     <form method="post" action="/sync" class="sync-card {{if $a.Provider}}linked{{end}}">{{template "csrf" $p}}
       <input type="hidden" name="provider" value="{{.Key}}">
-      <div class="row between"><b>{{.Name}}</b>{{if $a.Provider}}<span class="chip inline st-completed">Linked</span>{{end}}</div>
+      <div class="row between"><b>{{.Name}}</b>{{if $a.Provider}}<span class="chip inline st-completed">{{icon "check"}} Linked</span>{{end}}</div>
       {{if .UserLabel}}<label>{{.UserLabel}}<input name="username" value="{{$a.Username}}" autocomplete="off"></label>{{end}}
       {{if .TokenLabel}}<label>{{.TokenLabel}}<input name="token" type="password" placeholder="{{if $a.Token}}•••••• saved (leave blank to keep){{end}}" autocomplete="off"></label>{{end}}
       {{if .Push}}<label class="check"><input type="checkbox" name="push" {{if $a.Push}}checked{{end}}> Push my changes to {{.Name}} (two-way)</label>{{end}}
       {{with .Help}}<p class="muted small">{{.}}</p>{{end}}
       {{if $a.LastSync}}<p class="muted small">Last sync {{ago $a.LastSync}}: {{$a.LastResult}}</p>{{end}}
       <div class="row gap wrap">
-        <button class="btn small">Save</button>
+        <button class="btn small">{{icon "check"}} Save</button>
         {{if $a.Provider}}
         <label class="check small"><input type="checkbox" name="verbose"> Verbose</label>
         <button class="btn small primary" formaction="/sync/{{.Key}}/run">{{icon "sync"}} Sync now</button>
         <button class="btn small danger" formaction="/sync/{{.Key}}/delete">Unlink</button>
         {{end}}
+        {{if eq .Key "anilist"}}<a class="btn small ghost" href="/oauth/anilist/start">{{icon "link"}} Connect with AniList</a>{{end}}
       </div>
     </form>
   {{end}}
   </div>
 </section>
 
-<section class="panel">
-  <div class="panel-head"><h2>{{icon "export"}} Export / backup</h2></div>
-  <p class="muted">CSV exports contain everything (scores are 0–100, plus your display scale). The zip is a full backup you can re-import here at any time. Admins can also download the raw SQLite database from Admin → Database.</p>
+<section class="panel" id="export">
+  <div class="panel-head"><h2>{{icon "download"}} Export &amp; backup</h2></div>
+  <p class="muted">CSV exports contain everything (scores are 0–100, plus your display scale). The zip is a full backup you can re-import at any time. Admins can also download the raw database and set up a second backup location in Admin → Database.</p>
   <div class="row gap wrap">
-    <a class="btn primary" href="/export/zip">{{icon "export"}} Full backup (.zip)</a>
-    <a class="btn" href="/export/csv">Entries (.csv)</a>
-    <a class="btn" href="/export/activity">History (.csv)</a>
+    <a class="btn primary" href="/export/zip">{{icon "download"}} Full backup (.zip)</a>
+    <a class="btn" href="/export/csv">{{icon "list"}} Entries (.csv)</a>
+    <a class="btn" href="/export/activity">{{icon "clock"}} History (.csv)</a>
   </div>
 </section>
 
 {{with $d.Jobs}}
-<section class="section"><div class="section-head"><h2>Recent jobs</h2></div>
+<section class="section" id="jobs"><div class="section-head"><h2>Recent jobs</h2></div>
 <div class="table-wrap"><table class="table"><tbody>{{range .}}<tr><td><a href="/jobs/{{.ID}}">{{.Name}}</a></td><td><span class="chip inline st-{{if eq .Status "done"}}completed{{else if eq .Status "running"}}current{{else}}dropped{{end}}">{{.Status}}</span></td><td class="num">{{.Done}}/{{.Total}}</td><td class="muted small">{{ago .Started}}</td></tr>{{end}}</tbody></table></div></section>
 {{end}}
 {{end}}

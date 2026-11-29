@@ -1,4 +1,22 @@
 {{define "content"}}{{$p := .}}
+<div class="home-bar">
+  <h1 class="hello">{{icon "home"}} Welcome back, {{$p.User.DisplayName}}</h1>
+  {{if .Data.Customize}}<a class="btn small" href="/">{{icon "x"}} Done</a>{{else}}<a class="btn small ghost" href="/?customize=1">{{icon "sliders"}} Customize home</a>{{end}}
+</div>
+{{if .Data.Customize}}
+<form method="post" action="/settings/home" class="panel customize">{{template "csrf" $p}}<input type="hidden" name="back" value="home">
+  <div class="panel-head"><h2>{{icon "sliders"}} Customize your home page</h2><span class="muted small">Drag rows or use the arrows · untick to hide · leave fields blank for defaults</span></div>
+  <ul class="sortable wide" id="homeSort">
+    {{range .Data.Layout}}<li draggable="true"><input type="hidden" name="order" value="{{.Key}}">
+      <label class="check"><input type="checkbox" name="enabled" value="{{.Key}}" {{if .Enabled}}checked{{end}}> <b>{{homeName .Key}}</b></label>
+      <input name="title_{{.Key}}" value="{{.Title}}" placeholder="Custom heading" class="grow" aria-label="Heading">
+      <select name="type_{{.Key}}" aria-label="Media type"><option value="">All types</option>{{$t := .Type}}{{range types}}<option value="{{.Key}}" {{if eq .Key $t}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+      <input type="number" name="limit_{{.Key}}" value="{{if .Limit}}{{.Limit}}{{end}}" min="1" max="60" placeholder="18" class="tiny" aria-label="Items shown" title="Items shown">
+      <span class="row gap"><button type="button" class="mini" data-move="-1" aria-label="Move up">↑</button><button type="button" class="mini" data-move="1" aria-label="Move down">↓</button><span class="grip">⋮⋮</span></span></li>{{end}}
+  </ul>
+  <div class="row gap"><button class="btn primary">{{icon "check"}} Save layout</button><button class="btn" name="reset" value="1">Reset to default</button></div>
+</form>
+{{end}}
 {{if eq .Data.Total 0}}
 <section class="hero-empty">
   <h1>Let’s build your library</h1>
@@ -28,7 +46,7 @@
         <div class="accent small">{{until .Media.NextAirAt}}</div></div></a>{{end}}
     </div>
     {{else}}
-    <div class="shelf">{{range .Entries}}{{template "card" (dict "E" . "RS" $p.RS "ShowType" true)}}{{end}}</div>
+    <div class="shelf">{{range .Entries}}{{template "card" (dict "U" $p.User.Settings "E" . "RS" $p.RS "ShowType" true)}}{{end}}</div>
     {{end}}
   {{end}}
   {{with .Weeks}}<div class="panel">{{template "heatmap" .}}</div>{{end}}
