@@ -465,10 +465,9 @@ func localPath(to string) string {
 	if err != nil {
 		return "/"
 	}
-	// Reject anything with authority/scheme/userinfo so only on-site paths are allowed.
-	if u.Scheme != "" || u.Host != "" || u.User != nil {
-		return "/"
-	}
+	// Only the path, query and fragment are kept: the scheme, host and userinfo
+	// of an absolute URL (e.g. the Referer) are dropped, so the result is always
+	// on this site.
 	p := u.EscapedPath()
 	// "//evil.com" is treated as another site by browsers.
 	// A local path must start with exactly one "/".
