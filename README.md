@@ -79,15 +79,23 @@ One folder: `%AppData%\GoTracker` on Windows, `~/Library/Application Support/GoT
 |---|---|
 | ![Home](docs/screenshots/home.jpg) | ![Statistics](docs/screenshots/stats.jpg) |
 | **Home**: you choose which sections appear and in what order | **Statistics**: activity heatmap, time per month, scores, genres… |
+| ![Recommendations and theme songs](docs/screenshots/entry-extras.jpg) | ![Right-click menu](docs/screenshots/context-menu.jpg) |
+| **Entry extras**: recommendations, opening & ending themes, how people scored it, where to watch | **Right-click** any cover for quick actions (right-click again for the browser's menu) |
+| ![Badges](docs/screenshots/badges.jpg) | ![Detailed list](docs/screenshots/detail-view.jpg) |
+| **Badges** for milestones, with progress toward the next ones | **Views**: covers, large covers, cover wall, detailed list, compact list or the classic list |
+| ![Glass theme](docs/screenshots/theme-glass.jpg) | ![Aero Glass theme with the top bar](docs/screenshots/theme-aero.jpg) |
+| **Glass** theme (also Mica and Acrylic) | **Aero Glass** theme with the sidebar as a **top bar**: hover an icon for its menu |
 | ![Wrapped](docs/screenshots/wrapped.jpg) | ![History](docs/screenshots/history.jpg) |
 | **Wrapped**: your year in review | **History**: every change, old → new value, and where it came from |
 | ![Quick edit](docs/screenshots/quick-edit.jpg) | ![Reader](docs/screenshots/reader.jpg) |
 | **Quick edit**: drag a cover onto a status tab, or press ✎ | **Built-in reader & player** for your own files |
 | ![Light theme](docs/screenshots/library-light.jpg) | ![Search](docs/screenshots/search-light.jpg) |
-| **Themes**: 8 themes plus follow-system, accent colour, text size, corners | **Search** goes to the right sites for the tab you're on, and results stream in as each site answers |
+| **Themes**: 14 themes plus follow-system, accent colour, text size, corners | **Search** goes to the right sites for the tab you're on, and results stream in as each site answers |
 | ![Episodes](docs/screenshots/episodes.jpg) | ![Classic list](docs/screenshots/mal-list.jpg) |
 | **Episodes**: thumbnails, synopses, per-episode ratings and a ▶ play button when the file is on your computer | **Classic list view** in the MyAnimeList style, grouped by status, with your mean score |
 | ![Import](docs/screenshots/import.jpg) | ![Hover preview](docs/screenshots/hover-preview.jpg) |
 | **Import**: pick where your data comes from; files, accounts, Calibre and Playnite | **Hover preview**: rest the mouse on a cover for the background, description, ratings and progress |
+| ![Metadata scanner](docs/screenshots/scanner.jpg) | |
+| **Metadata scanner**: fix missing details in bulk, choosing which sites to ask | |
 | ![2000's theme](docs/screenshots/theme-2000s.jpg) | ![Classic theme](docs/screenshots/theme-classic.jpg) |
 | **2000's** theme: glossy blue, bevelled buttons, Tahoma | **Classic** theme: the clean blue-and-white tracker look |

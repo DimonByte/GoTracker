@@ -317,7 +317,9 @@ type Person struct {
 	Role      string `json:"role,omitempty"`
 	Character string `json:"character,omitempty"`
 	Image     string `json:"image,omitempty"`
-	URL       string `json:"url,omitempty"`
+	// ActorImage is the voice actor's photo when Image shows the character.
+	ActorImage string `json:"actor_image,omitempty"`
+	URL        string `json:"url,omitempty"`
 }
 
 // SourceRef says where a piece of metadata came from.
@@ -689,25 +691,37 @@ type UserSettings struct {
 	HiddenTypes       []string          `json:"hidden_types"`
 	Home              []HomeSection     `json:"home"`
 	AutoSyncHours     int               `json:"auto_sync_hours"`
-	WeekStart         int               `json:"week_start"`                  // 0 sunday, 1 monday
-	Theme             string            `json:"theme"`                       // midnight, oled, slate, light, sepia, frost, forest, rose, auto
-	FontSize          string            `json:"font_size"`                   // s, m, l
-	Corners           string            `json:"corners"`                     // sharp, rounded, round
-	Compact           bool              `json:"compact"`                     // tighter spacing
-	ReduceMotion      bool              `json:"reduce_motion,omitempty"`     // turn off every animation
-	NoAnimHover       bool              `json:"no_anim_hover,omitempty"`     // no card hover / lift animations
-	NoAnimProgress    bool              `json:"no_anim_progress,omitempty"`  // progress bars don't animate
-	NoAnimPage        bool              `json:"no_anim_page,omitempty"`      // pages and cards don't fade in
-	HighContrast      bool              `json:"high_contrast,omitempty"`     // stronger text, borders and focus rings
-	HoverPreviewOff   bool              `json:"hover_preview_off,omitempty"` // no preview when hovering a card
-	HideAgeBadge      bool              `json:"hide_age"`                    // hide age rating on covers
-	HideScoreBadge    bool              `json:"hide_score"`                  // hide my score on covers
-	HideStatusChip    bool              `json:"hide_status"`                 // hide status on covers
-	ShowBackdrops     bool              `json:"backdrops"`                   // blurred backdrop behind library pages
-	Language          string            `json:"ui_language,omitempty"`       // interface language (locale code, "" = English)
-	NameLanguage      string            `json:"name_language"`               // western (first last), romaji (family first), native
-	IconSet           string            `json:"icon_set"`                    // mono, colour, retro, corporate
-	StatusLabels      map[string]string `json:"status_labels,omitempty"`     // override labels per status
+	WeekStart         int               `json:"week_start"`                   // 0 sunday, 1 monday
+	Theme             string            `json:"theme"`                        // midnight, oled, slate, light, sepia, frost, forest, rose, auto
+	FontSize          string            `json:"font_size"`                    // s, m, l
+	Corners           string            `json:"corners"`                      // sharp, rounded, round
+	Compact           bool              `json:"compact"`                      // tighter spacing
+	ReduceMotion      bool              `json:"reduce_motion,omitempty"`      // turn off every animation
+	ForceMotion       bool              `json:"force_motion,omitempty"`       // animate even when the system asks for reduced motion
+	PerPage           string            `json:"per_page,omitempty"`           // library entries per page: 25, 50, 100 or all ("" = 50)
+	ProviderKeys      map[string]string `json:"provider_keys,omitempty"`      // the user's own API keys (override the server's)
+	ProviderOff       map[string]bool   `json:"provider_off,omitempty"`       // metadata providers this user switched off
+	NoRatingCompare   bool              `json:"no_rating_compare,omitempty"`  // hide "you vs. everyone" on entries
+	NoMeanGrade       bool              `json:"no_mean_grade,omitempty"`      // hide the scorer label next to the mean score
+	NoBadges          bool              `json:"no_badges,omitempty"`          // hide achievement badges
+	TabOrder          []string          `json:"tab_order,omitempty"`          // order of the library status tabs
+	SidebarPos        string            `json:"sidebar_pos,omitempty"`        // left (default), right or top
+	AnimTilt          bool              `json:"anim_tilt,omitempty"`          // covers tilt toward the mouse
+	NoAnimHoverProg   bool              `json:"no_anim_hover_prog,omitempty"` // progress bar doesn't replay when hovering a cover
+	NoAnimShine       bool              `json:"no_anim_shine,omitempty"`      // no light sweep across covers on hover
+	NoAnimHover       bool              `json:"no_anim_hover,omitempty"`      // no card hover / lift animations
+	NoAnimProgress    bool              `json:"no_anim_progress,omitempty"`   // progress bars don't animate
+	NoAnimPage        bool              `json:"no_anim_page,omitempty"`       // pages and cards don't fade in
+	HighContrast      bool              `json:"high_contrast,omitempty"`      // stronger text, borders and focus rings
+	HoverPreviewOff   bool              `json:"hover_preview_off,omitempty"`  // no preview when hovering a card
+	HideAgeBadge      bool              `json:"hide_age"`                     // hide age rating on covers
+	HideScoreBadge    bool              `json:"hide_score"`                   // hide my score on covers
+	HideStatusChip    bool              `json:"hide_status"`                  // hide status on covers
+	ShowBackdrops     bool              `json:"backdrops"`                    // blurred backdrop behind library pages
+	Language          string            `json:"ui_language,omitempty"`        // interface language (locale code, "" = English)
+	NameLanguage      string            `json:"name_language"`                // western (first last), romaji (family first), native
+	IconSet           string            `json:"icon_set"`                     // mono, colour, retro, corporate
+	StatusLabels      map[string]string `json:"status_labels,omitempty"`      // override labels per status
 	StatusColors      map[string]string `json:"status_colors,omitempty"`
 	CustomStatuses    []CustomStatus    `json:"custom_statuses,omitempty"`
 	Banner            bool              `json:"banner"`         // faint random backdrop behind library headers

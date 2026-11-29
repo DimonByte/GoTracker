@@ -33,7 +33,8 @@ var (
 	limMu    sync.Mutex
 	limNext  = map[string]time.Time{}
 	limDelay = map[string]time.Duration{
-		"api.jikan.moe":          1100 * time.Millisecond, // Jikan: 3/s and 60/min
+		"api.anidb.net":          2500 * time.Millisecond, // AniDB: no more than one request every 2 s
+		"arm.haglund.dev":        500 * time.Millisecond,
 		"musicbrainz.org":        1100 * time.Millisecond,
 		"graphql.anilist.co":     2100 * time.Millisecond, // AniList: 90/min (30/min while degraded)
 		"api.vndb.org":           250 * time.Millisecond,

@@ -26,7 +26,7 @@ func (MAL) Types() []core.MediaType { return []core.MediaType{core.Anime, core.M
 func (MAL) KeySetting() string      { return "mal_client_id" }
 func (MAL) KeyRequired() bool       { return true }
 
-const malAnimeFields = "id,title,main_picture,alternative_titles,start_date,end_date,synopsis,background,mean,num_scoring_users,nsfw,media_type,status,genres,num_episodes,average_episode_duration,rating,studios,start_season"
+const malAnimeFields = "id,title,main_picture,alternative_titles,start_date,end_date,synopsis,background,mean,num_scoring_users,nsfw,media_type,status,genres,num_episodes,average_episode_duration,rating,studios,start_season,opening_themes,ending_themes"
 const malMangaFields = "id,title,main_picture,alternative_titles,start_date,end_date,synopsis,background,mean,num_scoring_users,nsfw,media_type,status,genres,num_volumes,num_chapters,authors{first_name,last_name},serialization{name}"
 
 type malNode struct {
@@ -73,10 +73,28 @@ type malNode struct {
 			Name string `json:"name"`
 		} `json:"node"`
 	} `json:"serialization"`
+	Openings []struct {
+		Text string `json:"text"`
+	} `json:"opening_themes"`
+	Endings []struct {
+		Text string `json:"text"`
+	} `json:"ending_themes"`
 }
 
-func malHeaders() (map[string]string, error) {
-	id := setting("mal_client_id")
+// themes returns the opening and ending theme songs, one per line.
+func (n malNode) themes() (op, ed string) {
+	var o, e []string
+	for _, x := range n.Openings {
+		o = append(o, strings.TrimSpace(x.Text))
+	}
+	for _, x := range n.Endings {
+		e = append(e, strings.TrimSpace(x.Text))
+	}
+	return strings.Join(o, "\n"), strings.Join(e, "\n")
+}
+
+func malHeaders(ctx context.Context) (map[string]string, error) {
+	id := settingCtx(ctx, "mal_client_id")
 	if id == "" {
 		return nil, ErrNeedsKey
 	}
@@ -156,7 +174,7 @@ func malStatusOf(s string) string {
 }
 
 func (MAL) Search(ctx context.Context, q string, t core.MediaType, adult bool) ([]Result, error) {
-	h, err := malHeaders()
+	h, err := malHeaders(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -187,7 +205,7 @@ func (MAL) Search(ctx context.Context, q string, t core.MediaType, adult bool) (
 }
 
 func (MAL) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, error) {
-	h, err := malHeaders()
+	h, err := malHeaders(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -237,6 +255,12 @@ func (MAL) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, e
 			md.Studios = append(md.Studios, s.Name)
 		}
 	}
+	if op, ed := n.themes(); op != "" || ed != "" {
+		if md.Extra == nil {
+			md.Extra = map[string]string{}
+		}
+		md.Extra["op"], md.Extra["ed"] = op, ed
+	}
 	md.AddID("mal", strconv.Itoa(n.ID), page)
 	for _, f := range []string{"title", "description", "cover", "genres", "year", "total", "runtime"} {
 		md.SetSource(f, "MyAnimeList", page)
@@ -247,20 +271,29 @@ func (MAL) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, e
 	return md, nil
 }
 
-// malRating fetches only the score and age rating (for rating enrichment).
-func malRating(ctx context.Context, id string, t core.MediaType) (score float64, count int, age, page string, err error) {
-	h, err := malHeaders()
+// malInfo is what rating enrichment takes from MyAnimeList.
+type malInfo struct {
+	Score           float64
+	Count           int
+	Age, Page       string
+	Opening, Ending string
+}
+
+// malRating fetches the score, age rating and theme songs (for enrichment).
+func malRating(ctx context.Context, id string, t core.MediaType) (malInfo, error) {
+	h, err := malHeaders(ctx)
 	if err != nil {
-		return 0, 0, "", "", err
+		return malInfo{}, err
 	}
 	kind, _ := malKind(t)
 	var n malNode
 	fields := "id,mean,num_scoring_users"
 	if t != core.Manga {
-		fields += ",rating"
+		fields += ",rating,opening_themes,ending_themes"
 	}
 	if err := GetJSON(ctx, fmt.Sprintf("https://api.myanimelist.net/v2/%s/%s?fields=%s", kind, url.PathEscape(id), fields), &n, h); err != nil {
-		return 0, 0, "", "", err
+		return malInfo{}, err
 	}
-	return n.Mean * 10, n.Scorers, malAge(n.Rating), n.url(kind), nil
+	op, ed := n.themes()
+	return malInfo{n.Mean * 10, n.Scorers, malAge(n.Rating), n.url(kind), op, ed}, nil
 }

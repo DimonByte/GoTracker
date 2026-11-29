@@ -447,9 +447,9 @@ func (BGG) Types() []core.MediaType { return []core.MediaType{core.BoardGame} }
 func (BGG) KeySetting() string      { return "bgg_token" }
 func (BGG) KeyRequired() bool       { return false }
 
-func bggHeaders() map[string]string {
+func bggHeaders(ctx context.Context) map[string]string {
 	h := map[string]string{"Accept": "application/xml"}
-	if tok := setting("bgg_token"); tok != "" {
+	if tok := settingCtx(ctx, "bgg_token"); tok != "" {
 		h["Authorization"] = "Bearer " + tok
 	}
 	return h
@@ -460,7 +460,7 @@ type bggVal struct {
 }
 
 func (BGG) Search(ctx context.Context, q string, t core.MediaType, adult bool) ([]Result, error) {
-	data, err := Do(ctx, "GET", "https://boardgamegeek.com/xmlapi2/search?type=boardgame,boardgameexpansion&query="+Q(q), nil, bggHeaders())
+	data, err := Do(ctx, "GET", "https://boardgamegeek.com/xmlapi2/search?type=boardgame,boardgameexpansion&query="+Q(q), nil, bggHeaders(ctx))
 	if err != nil {
 		if he, ok := err.(*HTTPError); ok && (he.Status == 401 || he.Status == 403) {
 			return nil, fmt.Errorf("BoardGameGeek now requires an application token — add one in Settings → Providers")
@@ -498,7 +498,7 @@ func (BGG) Search(ctx context.Context, q string, t core.MediaType, adult bool) (
 }
 
 func (BGG) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, error) {
-	data, err := Do(ctx, "GET", "https://boardgamegeek.com/xmlapi2/thing?stats=1&id="+Q(id), nil, bggHeaders())
+	data, err := Do(ctx, "GET", "https://boardgamegeek.com/xmlapi2/thing?stats=1&id="+Q(id), nil, bggHeaders(ctx))
 	if err != nil {
 		return nil, err
 	}

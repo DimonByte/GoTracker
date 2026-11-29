@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"io"
 	"io/fs"
 	"log"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -37,6 +39,7 @@ var Version = "1.0.0"
 
 // Server is the HTTP application.
 type Server struct {
+	sessions   sessionCache // recently checked sessions, for image requests
 	Store      *core.Store
 	Reg        *meta.Registry
 	Jobs       *core.Jobs
@@ -57,6 +60,13 @@ const userKey ctxKey = 1
 // New builds the server.
 func New(st *core.Store) (*Server, error) {
 	s := &Server{Store: st, Jobs: core.NewJobs(), loginFails: map[string][]time.Time{}}
+	// background jobs (scans, imports, refreshes) use the user's own provider choices
+	s.Jobs.Wrap = func(ctx context.Context, userID int64) context.Context {
+		if u, err := st.GetUser(userID); err == nil {
+			return meta.WithUser(ctx, u.Settings.ProviderKeys, u.Settings.ProviderOff)
+		}
+		return ctx
+	}
 	s.Reg = meta.NewRegistry(st.GetSetting)
 	s.applyNetSettings()
 	LoadLocales(st.DataDir)
@@ -83,7 +93,7 @@ func New(st *core.Store) (*Server, error) {
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		if rec := recover(); rec != nil {
-			log.Printf("panic %s %s: %v", core.LogSafe(r.Method), core.LogSafe(r.URL.Path), rec)
+			log.Printf("panic %s %s: %v\n%s", core.LogSafe(r.Method), core.LogSafe(r.URL.Path), rec, debug.Stack())
 			http.Error(w, "internal error", 500)
 		}
 	}()
@@ -196,6 +206,8 @@ func (s *Server) routes() {
 	a("GET /profile", s.profilePage)
 	a("POST /profile", s.profileSave)
 	a("POST /settings/statuses", s.settingsStatuses)
+	a("POST /settings/providers", s.settingsProviders)
+	a("POST /settings/language", s.settingsLanguage)
 	a("GET /oauth/anilist/start", s.anilistStart)
 	a("GET /oauth/anilist/callback", s.anilistCallback)
 	a("POST /scanner", s.scannerStart)
@@ -227,6 +239,7 @@ func (s *Server) routes() {
 	ad("POST /admin/providers", s.adminProviders)
 	ad("POST /admin/db/backup", s.dbBackup)
 	ad("GET /admin/db/download", s.dbDownload)
+	ad("GET /admin/errlog", s.adminErrLog)
 	ad("GET /admin/db/backups/{name}", s.dbBackupDownload)
 	ad("POST /admin/db/backups/{name}/delete", s.dbBackupDelete)
 	ad("POST /admin/db/backups/{name}/restore", s.dbBackupRestore)
@@ -316,6 +329,14 @@ func (s *Server) requireUser(next http.HandlerFunc) http.Handler {
 			return
 		}
 		tok := s.sessionToken(r)
+		// covers and cached images: a session checked in the last minute is
+		// trusted without another database round-trip (a library page asks
+		// for 50–100 of them at once)
+		imgReq := r.Method == "GET" && (strings.HasPrefix(r.URL.Path, "/img/") || r.URL.Path == "/cache")
+		if imgReq && tok != "" && s.sessions.ok(tok) {
+			next(w, r)
+			return
+		}
 		u, err := s.Store.SessionUser(tok)
 		if tok == "" || err != nil {
 			if r.Method == "GET" {
@@ -332,8 +353,40 @@ func (s *Server) requireUser(next http.HandlerFunc) http.Handler {
 				return
 			}
 		}
-		next(w, r.WithContext(context.WithValue(r.Context(), userKey, u)))
+		if imgReq {
+			s.sessions.remember(tok)
+		}
+		next(w, r.WithContext(userCtx(r.Context(), u)))
 	})
+}
+
+// sessionCache remembers recently checked session cookies for a minute (only
+// used for image requests). Logging out forgets the session at once.
+type sessionCache struct {
+	mu sync.Mutex
+	m  map[string]time.Time
+}
+
+func (c *sessionCache) ok(tok string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	t, found := c.m[tok]
+	return found && time.Now().Before(t)
+}
+
+func (c *sessionCache) remember(tok string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.m == nil || len(c.m) > 1000 {
+		c.m = map[string]time.Time{}
+	}
+	c.m[tok] = time.Now().Add(time.Minute)
+}
+
+func (c *sessionCache) forget(tok string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.m, tok)
 }
 
 func (s *Server) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
@@ -357,7 +410,7 @@ func (s *Server) requireAPI(next http.HandlerFunc) http.Handler {
 			// allow session cookie use from the web UI as well (with CSRF for writes)
 			if st := s.sessionToken(r); st != "" {
 				if su, err := s.Store.SessionUser(st); err == nil && (r.Method == "GET" || s.checkCSRF(r)) {
-					next(w, r.WithContext(context.WithValue(r.Context(), userKey, su)))
+					next(w, r.WithContext(userCtx(r.Context(), su)))
 					return
 				}
 			}
@@ -365,7 +418,7 @@ func (s *Server) requireAPI(next http.HandlerFunc) http.Handler {
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
-		next(w, r.WithContext(context.WithValue(r.Context(), userKey, u)))
+		next(w, r.WithContext(userCtx(r.Context(), u)))
 	})
 }
 
@@ -441,6 +494,9 @@ func (s *Server) render(w http.ResponseWriter, name string, p *Page) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	// pages always come fresh from the server (going "Back" after saving used
+	// to show the browser's old copy, e.g. without a new age rating)
+	w.Header().Set("Cache-Control", "no-cache")
 	if err := t.ExecuteTemplate(w, "base", p); err != nil {
 		log.Printf("render %s: %v", name, err)
 	}
@@ -570,4 +626,30 @@ func isLocalRedirect(p string) bool {
 		return false
 	}
 	return len(p) == 1 || (p[1] != '/' && p[1] != '\\')
+}
+
+// userCtx attaches the signed-in user, and their own metadata provider choices
+// (API keys, providers they switched off), to a request's context.
+func userCtx(ctx context.Context, u *core.User) context.Context {
+	ctx = context.WithValue(ctx, userKey, u)
+	return meta.WithUser(ctx, u.Settings.ProviderKeys, u.Settings.ProviderOff)
+}
+
+// ErrLogPath is the error log in the data folder (set by main).
+var ErrLogPath string
+
+// adminErrLog shows the end of err.log (the last 256 KB) as plain text.
+func (s *Server) adminErrLog(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	f, err := os.Open(ErrLogPath) // #nosec G304 -- the path is set by GoTracker itself
+	if ErrLogPath == "" || err != nil {
+		_, _ = io.WriteString(w, "No errors have been logged.\n")
+		return
+	}
+	defer f.Close()
+	if fi, err := f.Stat(); err == nil && fi.Size() > 256<<10 {
+		_, _ = f.Seek(-256<<10, io.SeekEnd)
+	}
+	_, _ = io.Copy(w, f)
 }

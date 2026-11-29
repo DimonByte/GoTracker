@@ -21,21 +21,40 @@
       {{if $d.Ratings}}
       <div class="ratings">
         {{range $d.Ratings}}<a class="rating" {{if .URL}}href="{{safeURL .URL}}" target="_blank" rel="noopener"{{end}} title="Average rating on {{.Provider}}{{if .Count}} ({{.Count}} votes){{end}}" style="--sc:{{scoreColorF .Score}}"><b>{{avg10 .Score}}</b><span>{{.Provider}}</span></a>{{end}}
+        {{with $d.X.Compare}}<span class="compare cmp-{{.Kind}}" title="Your score compared with the average of the ratings above (turn this off in Settings → Preferences)">{{icon "users"}} You <b>{{.You}}</b> · everyone <b>{{.Everyone}}</b> — {{.Text}}</span>{{end}}
         {{if $e.Score}}<div class="rating mine" style="--sc:{{scoreColor $e.Score}}"><b>{{score $p.RS $e.Score}}</b><span>You</span></div>{{end}}
       </div>
       {{end}}
       <div class="summary-chips">
-        <span class="chip inline big" style="color:{{statusColor $u $e.Status $e.CustomStatus}}">{{statusIcon $e.Status $e.CustomStatus}} {{statusText $u $e.Status $m.Type $e.CustomStatus}}</span>
-        {{if $ti.Unit}}<span class="chip inline big">{{icon "layers"}} {{if $d.CurSeason}}S{{$d.CurSeason}} · E{{$d.CurEp}} ({{$e.Progress}}{{if $m.TotalUnits}}/{{$m.TotalUnits}}{{end}}){{else}}{{$e.Progress}}{{if $m.TotalUnits}}/{{$m.TotalUnits}}{{end}} {{$ti.UnitShort}}{{end}}</span>{{end}}
-        {{if gt $e.Priority 0}}<span class="chip inline big prio-text p{{$e.Priority}}">{{icon "flag"}} {{priority $e.Priority}} priority</span>{{end}}
-        {{if $e.StartDate}}<span class="chip inline big">{{icon "play"}} {{date $e.StartDate}}{{if $e.EndDate}} → {{date $e.EndDate}}{{end}}</span>{{end}}
+        <span class="chip inline big" style="color:{{statusColor $u $e.Status $e.CustomStatus}}" title="Your status for this title">{{statusIcon $e.Status $e.CustomStatus}} {{statusText $u $e.Status $m.Type $e.CustomStatus}}</span>
+        {{if $ti.Unit}}<span class="chip inline big" title="Your progress{{if $d.CurSeason}}: season {{$d.CurSeason}}, episode {{$d.CurEp}}{{end}} ({{$e.Progress}}{{if $m.TotalUnits}} of {{$m.TotalUnits}}{{end}} {{lower $ti.Unit}})">{{icon "layers"}} {{if $d.CurSeason}}S{{$d.CurSeason}} · E{{$d.CurEp}} ({{$e.Progress}}{{if $m.TotalUnits}}/{{$m.TotalUnits}}{{end}}){{else}}{{$e.Progress}}{{if $m.TotalUnits}}/{{$m.TotalUnits}}{{end}} {{$ti.UnitShort}}{{end}}</span>{{end}}
+        {{if gt $e.Priority 0}}<span class="chip inline big prio-text p{{$e.Priority}}" title="The priority you gave it (sort and filter your library by it)">{{icon "flag"}} {{priority $e.Priority}} priority</span>{{end}}
+        {{if $e.StartDate}}<span class="chip inline big" title="Started {{date $e.StartDate}}{{if $e.EndDate}}, finished {{date $e.EndDate}}{{else}} (not finished yet){{end}} — set automatically when the status changes, or under Notes, review &amp; dates">{{icon "play"}} {{date $e.StartDate}}{{if $e.EndDate}} → {{date $e.EndDate}}{{end}}</span>{{end}}
       </div>
-      {{if and $ti.Unit (gt $m.TotalUnits 0) (ne $m.Type "movie")}}<div class="entry-progress" title="{{$e.Progress}} of {{$m.TotalUnits}}">
-        <div class="ep-bar"><i style="width:{{$e.ProgressPct}}%"></i></div>
-        <span class="small"><b>{{$e.Progress}}</b> / {{$m.TotalUnits}} {{lower $ti.Unit}} · {{$e.ProgressPct}}%</span></div>{{end}}
+      <div class="quickbar" id="quickbar" data-entry="{{$e.ID}}" data-status="{{$e.Status}}">
+        <label class="qb-item" title="Your status — changes save right away">{{icon "flag"}}<select class="qb-status" aria-label="Status">{{template "statusOptions" (dict "U" $u "T" $m.Type "S" $e.Status "C" $e.CustomStatus)}}</select></label>
+        {{if and $ti.Unit (ne $m.Type "movie")}}
+        <div class="qb-item qb-prog" title="Your progress — − / + save right away; reaching the last one marks it completed">
+          <button type="button" class="mini" data-qb="dec" aria-label="One {{lower $ti.UnitShort}} less">{{icon "minus"}}</button>
+          <input type="number" class="qb-progress" min="0" value="{{$e.Progress}}" aria-label="{{$ti.Unit}}">
+          <span class="muted">/ {{if $m.TotalUnits}}{{$m.TotalUnits}}{{else}}?{{end}} {{lower $ti.UnitShort}}</span>
+          <button type="button" class="mini" data-qb="inc" aria-label="One {{lower $ti.UnitShort}} more">{{icon "plus"}}</button>
+        </div>
+        {{end}}
+        {{if and (eq $e.Status "completed") (not $e.Score)}}<span class="qb-warn" title="Give it a score with the + / − buttons or type one">{{icon "info"}} Finished but not scored yet</span>{{end}}
+        <div class="qb-item qb-score" title="Your score — − / + change it by a whole point, or type an exact score">{{icon "star"}}
+          <button type="button" class="mini" data-qb="score-" data-d="{{$p.RS.Step}}" aria-label="Lower score">{{icon "minus"}}</button>
+          <input type="number" class="qb-scoreval score-input" min="0" max="{{$p.RS.Max}}" step="{{$p.RS.Step}}" value="{{scoreInput $p.RS $e.Score}}" placeholder="–" aria-label="Score">
+          <span class="muted">/ {{$p.RS.Max}}</span>
+          <button type="button" class="mini" data-qb="score+" data-d="{{$p.RS.Step}}" aria-label="Raise score">{{icon "plus"}}</button>
+        </div>
+        {{if and $ti.Unit (gt $m.TotalUnits 0) (ne $m.Type "movie")}}<div class="entry-progress qb-bar" title="{{$e.Progress}} of {{$m.TotalUnits}}">
+          <div class="ep-bar"><i style="width:{{$e.ProgressPct}}%"></i></div>
+          <span class="small qb-pct">{{$e.ProgressPct}}%</span></div>{{end}}
+      </div>
       {{if $m.NextAirAt}}<div class="next-air">{{icon "calendar"}} Episode {{$m.NextEpisode}}{{with $m.Extra.next_episode_label}} ({{.}}){{end}} airs {{localTime $m.NextAirAt}} · <b>{{until $m.NextAirAt}}</b></div>{{end}}
       <div class="row gap wrap actions">
-        <button type="button" class="btn primary small" data-toggle="tracker">{{icon "edit"}} Edit score &amp; progress</button>
+        <button type="button" class="btn primary small" data-toggle="tracker">{{icon "edit"}} Notes, review &amp; dates</button>
         <a class="btn small" href="/entry/{{$e.ID}}/edit">{{icon "sliders"}} Edit metadata</a>
         <a class="btn small" href="/entry/{{$e.ID}}/enrich">{{icon "wand"}} Find / replace metadata</a>
         <form method="post" action="/entry/{{$e.ID}}/refresh">{{template "csrf" $p}}<button class="btn small" title="Re-fetch ratings, episode counts and anything missing from linked sources">{{icon "refresh"}} Refresh</button></form>
@@ -158,8 +177,9 @@
           <div class="people">{{range $pc := $m.Cast}}
             <div class="person-cell">
             <a class="person" {{with .URL}}href="{{safeURL .}}" target="_blank" rel="noopener"{{end}}>
-              {{if .Image}}<img loading="lazy" src="{{img .Image}}" alt="">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}
-              <span><b>{{personName $u .}}</b>{{with .Character}}<small>{{.}}</small>{{end}}{{with .Role}}<small class="muted">{{.}}</small>{{end}}</span></a>
+              {{if .Image}}<img loading="lazy" src="{{img .Image}}" alt="" title="{{with .Character}}{{.}}{{else}}{{.Name}}{{end}}">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}
+              <span><b>{{personName $u .}}</b>{{with .Character}}<small>{{.}}</small>{{end}}{{with .Role}}<small class="muted">{{.}}</small>{{end}}</span>
+              {{if .ActorImage}}<img class="va-img" loading="lazy" src="{{img .ActorImage}}" alt="" title="Voice actor: {{.Name}}">{{end}}</a>
               <div class="fav-stars">
                 {{with .Character}}<button type="button" class="fav-star{{if index $d.FavPeople (favKey "character" . $m.ID)}} on{{end}}" data-fav-person data-kind="character" data-name="{{.}}" data-media="{{$m.ID}}" data-image="{{$pc.Image}}" title="Favourite character: {{.}}" aria-label="Favourite character {{.}}">{{icon "star"}}<small>char</small></button>{{end}}
                 <button type="button" class="fav-star{{if index $d.FavPeople (favKey "person" .Name 0)}} on{{end}}" data-fav-person data-kind="person" data-name="{{.Name}}" data-native="{{.Native}}" data-role="{{if .Character}}{{if or (eq $m.Type "anime") (eq $m.Type "vn")}}Voice actor{{else}}Actor{{end}}{{else}}{{.Role}}{{end}}" data-image="{{.Image}}" data-url="{{.URL}}" data-media="{{$m.ID}}" title="Favourite: {{.Name}}" aria-label="Favourite {{.Name}}">{{icon "star"}}{{if .Character}}<small>{{if or (eq $m.Type "anime") (eq $m.Type "vn")}}VA{{else}}actor{{end}}</small>{{end}}</button>
@@ -177,6 +197,23 @@
             <div class="people">{{range $m.Staff}}<div class="person-cell"><a class="person" {{with .URL}}href="{{safeURL .}}" target="_blank" rel="noopener"{{end}}>{{if .Image}}<img loading="lazy" src="{{img .Image}}" alt="">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}<span><b>{{personName $u .}}</b><small class="muted">{{.Role}}</small></span></a>
               <div class="fav-stars"><button type="button" class="fav-star{{if index $d.FavPeople (favKey "person" .Name 0)}} on{{end}}" data-fav-person data-kind="person" data-name="{{.Name}}" data-native="{{.Native}}" data-role="{{.Role}}" data-image="{{.Image}}" data-url="{{.URL}}" data-media="{{$m.ID}}" title="Favourite: {{.Name}}" aria-label="Favourite {{.Name}}">{{icon "star"}}</button></div></div>{{end}}</div>
           {{end}}
+        </section>
+        {{end}}
+        {{if or $d.X.Op $d.X.Ed}}
+        <section class="panel">
+          <div class="panel-head"><h2>{{icon "music"}} Theme songs</h2><span class="src">MyAnimeList</span></div>
+          <div class="themes">
+            {{with $d.X.Op}}<div><h3>Opening</h3><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+            {{with $d.X.Ed}}<div><h3>Ending</h3><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+          </div>
+        </section>
+        {{end}}
+        {{with $d.X.Recs}}
+        <section class="panel">
+          <div class="panel-head"><h2>{{icon "heart"}} If you like {{$m.Title}}, you might like…</h2><span class="muted small">Recommended by {{with index $m.Sources "title"}}{{.Provider}} {{end}}users</span></div>
+          <div class="recs">{{range .}}<a class="rec" href="{{.URL}}" title="{{if .InLibrary}}In your library: {{.Status}}{{else}}Search for it to add it{{end}}">
+            <span class="rec-cover">{{if .Cover}}<img loading="lazy" src="{{img .Cover}}" alt="">{{else}}{{icon "box"}}{{end}}{{if .InLibrary}}<em class="rec-have">{{icon "check"}} {{.Status}}</em>{{end}}</span>
+            <b>{{.Title}}</b>{{if .Year}}<small class="muted">{{.Year}}</small>{{end}}</a>{{end}}</div>
         </section>
         {{end}}
         {{with $m.Extra.trailer}}
@@ -326,6 +363,23 @@ Darling in the FranXX E08.mp4</pre>
     </div>
 
     <aside class="detail-side">
+      {{if or $d.X.Links $d.X.Searches}}
+      <section class="panel">
+        <h3>{{icon "play"}} Where to watch &amp; links</h3>
+        {{with $d.X.Links}}<div class="ext-links">{{range .}}<a class="chip inline{{if eq .Kind "streaming"}} on{{end}}" href="{{safeURL .URL}}" target="_blank" rel="noopener" title="{{if eq .Kind "streaming"}}Streaming on {{.Site}}{{else}}{{.Site}}{{end}}">{{if eq .Kind "streaming"}}{{icon "play"}}{{else}}{{icon "external"}}{{end}} {{.Site}}</a>{{end}}</div>{{end}}
+        <p class="muted small">Search on</p>
+        <div class="ext-links">{{range $d.X.Searches}}<a class="chip inline" href="{{safeURL .URL}}" target="_blank" rel="noopener" title="Opens a search for this title on {{.Site}}">{{icon "search"}} {{.Site}}</a>{{end}}</div>
+      </section>
+      {{end}}
+      {{with $d.X.Dist}}
+      <section class="panel">
+        <h3>{{icon "chart"}} How people scored it <span class="muted small">({{$d.X.DistSrc}})</span></h3>
+        <div class="dist" role="img" aria-label="Score distribution on {{$d.X.DistSrc}}: {{range .}}{{.Label}}: {{.N}} votes; {{end}}">
+          {{range .}}<div class="dist-col" title="{{.N}} people scored it {{.Label}} ({{.Share}}%)"><i style="height:{{.Pct}}%"></i><span>{{.Label}}</span></div>{{end}}
+        </div>
+        <p class="muted small">{{$d.X.DistTotal}} votes in total</p>
+      </section>
+      {{end}}
       <section class="panel">
         <h3>Details</h3>
         <dl class="kv">

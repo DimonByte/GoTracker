@@ -167,7 +167,11 @@
         $(".job-count", job).textContent = `${j.done}/${j.total}`;
         const cur = $(".job-current", job);
         if (cur) cur.textContent = j.status === "running" ? (j.current ? "Currently: " + j.current : "Working…") : "";
-        $(".pbar i", job).style.width = (j.total ? Math.min(100, (j.done * 100) / j.total) : 0) + "%";
+        const pct = j.total ? Math.min(100, Math.floor((j.done * 100) / j.total)) : 0;
+        $(".pbar i", job).style.width = pct + "%";
+        // the tab title shows progress too: "Reviewing metadata (92%)"
+        const base = job.dataset.title || job.closest("main")?.querySelector("h1")?.textContent.trim() || "Working";
+        document.title = j.status === "running" ? `${base} (${pct}%) · GoTracker` : `${base} · GoTracker`;
         const log = $(".log", job);
         const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 10;
         log.textContent = (j.log || []).join("\n");
@@ -183,14 +187,101 @@
     tick();
   }
 
+  // "tick all / untick all" buttons for a group of checkboxes
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-check-all]");
+    if (!b) return;
+    $$(`${b.dataset.checkAll} input[type=checkbox]`).forEach((c) => (c.checked = b.dataset.v === "1"));
+  });
+
+  // a page restored from the back/forward cache may be out of date: reload it
+  window.addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
+
+  // ---------- top bar search on the web (Google / DuckDuckGo) ----------
+  $$("form.search").forEach((f) => f.addEventListener("submit", (e) => {
+    const t = f.querySelector("select[name=type]")?.value || "";
+    if (!t.startsWith("web:")) return;
+    e.preventDefault();
+    const q = encodeURIComponent(f.querySelector("input[name=q]")?.value || "");
+    const url = t === "web:ddg" ? "https://duckduckgo.com/?q=" + q : "https://www.google.com/search?q=" + q;
+    window.open(url, "_blank", "noopener");
+  }));
+
+  // ---------- right-click menu on covers and rows ----------
+  // A second right-click while the menu is open shows the browser's own menu.
+  let ctx = null;
+  const closeCtx = () => { if (ctx) { ctx.remove(); ctx = null; } };
+  let statusChoices = [];
+  try { statusChoices = JSON.parse($("#gtStatuses")?.textContent || "[]") || []; } catch (e) {}
+  document.addEventListener("contextmenu", (e) => {
+    if (ctx) { closeCtx(); return; } // let the browser menu open
+    const host = e.target.closest(".card[data-id], tr[data-id], .drow[data-id]");
+    if (!host || e.shiftKey) return;
+    e.preventDefault();
+    const id = host.dataset.id;
+    const title = host.querySelector(".card-title, a.strong, .drow-title")?.textContent.trim() || "Entry";
+    const m = document.createElement("div");
+    m.className = "ctx-menu";
+    m.setAttribute("role", "menu");
+    const item = (label, fn, cls) => { const b = document.createElement("button"); b.type = "button"; b.className = "ctx-item" + (cls ? " " + cls : ""); b.innerHTML = label; b.setAttribute("role", "menuitem"); b.addEventListener("click", async () => { closeCtx(); try { await fn(); } catch (err) { toast(err.message); } }); m.appendChild(b); return b; };
+    const sep = () => m.appendChild(Object.assign(document.createElement("hr"), { className: "ctx-sep" }));
+    m.appendChild(Object.assign(document.createElement("div"), { className: "ctx-head", textContent: title }));
+    item("Open", () => { location.href = `/entry/${id}`; });
+    item("Open in a new tab", () => { window.open(`/entry/${id}`, "_blank"); });
+    sep();
+    item("+1 progress", async () => { const j = await post(`/entry/${id}/quick`, { action: "inc" }); toast(`Progress: ${j.progress}${j.total ? "/" + j.total : ""}`); reloadKeep(); });
+    item("Edit score…", async () => {
+      const v = prompt(`Score for “${title}” (empty clears it):`);
+      if (v === null) return;
+      await post(`/entry/${id}/quick`, { action: "score", value: v.trim() || "0" }); toast("Score saved"); reloadKeep();
+    });
+    item("Quick edit…", () => { host.querySelector("[data-edit]")?.click() || (location.href = `/entry/${id}?edit=1`); });
+    const sub = document.createElement("div"); sub.className = "ctx-sub";
+    sub.innerHTML = "<span class=\"ctx-sublabel\">Set status ▸</span>";
+    const subList = document.createElement("div"); subList.className = "ctx-sublist";
+    statusChoices.forEach((s) => { const b = document.createElement("button"); b.type = "button"; b.className = "ctx-item"; b.textContent = s.l; b.addEventListener("click", async () => { closeCtx(); try { await post(`/entry/${id}/quick`, { action: "status", value: s.v }); toast(`Status: ${s.l.replace("↳ ", "")}`); reloadKeep(); } catch (err) { toast(err.message); } }); subList.appendChild(b); });
+    sub.appendChild(subList); m.appendChild(sub);
+    item("Toggle favourite", async () => { const j = await post(`/entry/${id}/quick`, { action: "favorite" }); toast(j.favorite ? "Added to favourites" : "Removed from favourites"); reloadKeep(); });
+    sep();
+    item("Scan for metadata (refresh)", async () => { toast("Refreshing metadata…"); await post(`/entry/${id}/refresh`, {}); toast("Metadata refreshed"); reloadKeep(); });
+    item("Find / replace metadata…", () => { location.href = `/entry/${id}/enrich`; });
+    sep();
+    item("Delete entry…", async () => {
+      if (!confirm(`Remove “${title}” from your library? This can't be undone.`)) return;
+      await post(`/entry/${id}/delete`, {}); toast("Removed"); host.remove();
+    }, "danger");
+    const hint = document.createElement("div"); hint.className = "ctx-hint"; hint.textContent = "Right-click again for the browser menu"; m.appendChild(hint);
+    document.body.appendChild(m);
+    const r = m.getBoundingClientRect();
+    m.style.left = Math.min(e.clientX, innerWidth - r.width - 8) + "px";
+    m.style.top = Math.min(e.clientY, innerHeight - r.height - 8) + "px";
+    ctx = m;
+    m.querySelector(".ctx-item")?.focus();
+  });
+  document.addEventListener("click", (e) => { if (ctx && !ctx.contains(e.target)) closeCtx(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeCtx(); });
+  window.addEventListener("scroll", closeCtx, { passive: true });
+
+  // ---------- optional 3D tilt of covers toward the mouse ----------
+  if (document.body.classList.contains("anim-tilt") && matchMedia("(hover: hover)").matches) {
+    document.addEventListener("mousemove", (e) => {
+      const p = e.target.closest?.(".card .poster");
+      $$(".poster.tilting").forEach((x) => { if (x !== p) { x.classList.remove("tilting"); x.style.transform = ""; } });
+      if (!p) return;
+      const r = p.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
+      p.classList.add("tilting");
+      p.style.transform = `perspective(700px) rotateY(${(x * 10).toFixed(2)}deg) rotateX(${(-y * 10).toFixed(2)}deg) translateY(-4px)`;
+    }, { passive: true });
+  }
+
   // copy token
   $$("[data-copy]").forEach((el) => el.addEventListener("click", () => {
     navigator.clipboard?.writeText(el.textContent.trim()).then(() => toast("Copied"));
   }));
 
-  // home section ordering: drag & drop + arrows
-  const sort = $("#homeSort");
-  if (sort) {
+  // ordering lists (home sections, library tabs): drag & drop + arrows
+  $$("ul.sortable").forEach((sort) => {
     let dragging;
     sort.addEventListener("dragstart", (e) => { dragging = e.target.closest("li"); dragging.classList.add("dragging"); });
     sort.addEventListener("dragend", () => { dragging && dragging.classList.remove("dragging"); dragging = null; });
@@ -208,7 +299,7 @@
       if (b.dataset.move === "-1" && li.previousElementSibling) sort.insertBefore(li, li.previousElementSibling);
       if (b.dataset.move === "1" && li.nextElementSibling) sort.insertBefore(li.nextElementSibling, li);
     });
-  }
+  });
 
   // ---------- automatic dates when the status changes ----------
   const today = () => {
@@ -432,12 +523,27 @@
   // ---------- library filters apply themselves ----------
   $$("form[data-autosubmit]").forEach((f) => {
     let t;
-    f.addEventListener("change", (e) => { if (e.target.matches("select, input[type=checkbox], input[type=number]")) f.requestSubmit(); });
+    f.addEventListener("change", (e) => {
+      if (e.target.matches("[data-genre-select]") && e.target.value === "__search") return; // handled below
+      if (e.target.matches("select, input[type=checkbox], input[type=number]")) f.requestSubmit();
+    });
     f.addEventListener("input", (e) => {
       if (e.target.matches("input[type=text], input:not([type])")) { clearTimeout(t); t = setTimeout(() => f.requestSubmit(), 600); }
     });
     $$("[data-view]", f).forEach((b) => b.addEventListener("click", () => { f.querySelector("input[name=view]").value = b.dataset.view; f.requestSubmit(); }));
   });
+  // genre filter: "Search genres…" turns the list into a search box
+  $$("[data-genre-select]").forEach((sel) => sel.addEventListener("change", () => {
+    if (sel.value !== "__search") return;
+    const inp = document.createElement("input");
+    inp.type = "search"; inp.name = "genre"; inp.setAttribute("list", "genreList");
+    inp.placeholder = "Type a genre…"; inp.setAttribute("aria-label", "Search genres"); inp.className = "genre-search";
+    const opts = $$("#genreList option").map((o) => o.value.toLowerCase());
+    inp.addEventListener("input", () => { if (opts.includes(inp.value.toLowerCase())) inp.form.requestSubmit(); });
+    sel.replaceWith(inp);
+    inp.focus();
+  }));
+
   // keep focus in the filter box after the page reloads
   const fq = $("#libFilters input[name=q]");
   if (fq && fq.value) { fq.focus(); fq.setSelectionRange(fq.value.length, fq.value.length); }
@@ -540,6 +646,51 @@
     try { const j = await post(`/entry/${b.dataset.stepProg}/quick`, { action: "dec" }); $$(`[data-prog="${j.id}"]`).forEach((el) => (el.textContent = `${j.progress}${j.total ? "/" + j.total : ""}`)); }
     catch (err) { toast(err.message); }
   });
+
+  // ---------- entry quick bar: status, progress and score saved instantly ----------
+  const qb = $("#quickbar");
+  if (qb) {
+    const id = qb.dataset.entry;
+    const prog = $(".qb-progress", qb), score = $(".qb-scoreval", qb), status = $(".qb-status", qb);
+    const tracker = $("#tracker");
+    const sync = (j) => {
+      if (prog) prog.value = j.progress;
+      if (score) score.value = j.score_user !== undefined ? Math.round(j.score_user * 100) / 100 : "";
+      const bar = $(".ep-bar i", qb);
+      if (bar) bar.style.width = j.pct + "%";
+      const pct = $(".qb-pct", qb);
+      if (pct) pct.textContent = j.pct + "%";
+      // keep the full form in step, so saving it later doesn't undo a quick change
+      if (tracker) {
+        const tp = tracker.querySelector("[name=progress]");
+        if (tp) tp.value = j.progress;
+        const ts = tracker.querySelector("input[name=score]");
+        if (ts && score) ts.value = score.value;
+      }
+      if (j.status !== qb.dataset.status) { toast(`Now: ${j.status_label}`); setTimeout(reloadKeep, 700); }
+    };
+    const send = async (data) => {
+      qb.classList.add("busy");
+      try { sync(await post(`/entry/${id}/quick`, data)); }
+      catch (err) { toast(err.message); }
+      finally { qb.classList.remove("busy"); }
+    };
+    qb.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-qb]");
+      if (!b) return;
+      const k = b.dataset.qb;
+      if (k === "inc" || k === "dec") send({ action: k });
+      else {
+        // whole points on 10-point scales (5 on the 100-point one); typing still allows decimals
+        const max = parseFloat(score?.max) || 10;
+        const step = max >= 100 ? 5 : max >= 10 ? 1 : parseFloat(b.dataset.d) || 1;
+        send({ action: "score_step", value: String(k === "score-" ? -step : step) });
+      }
+    });
+    prog?.addEventListener("change", () => send({ action: "progress", value: prog.value || "0" }));
+    score?.addEventListener("change", () => send({ action: "score", value: score.value || "0" }));
+    status?.addEventListener("change", () => send({ action: "status", value: status.value }));
+  }
 
   // ---------- rating guide: show what the chosen score means ----------
   $$(".score-guide").forEach((out) => {
@@ -677,7 +828,9 @@
   }));
 
   // ---------- stagger the fade-in of the first cards ----------
-  $$(".grid .card, .shelf .card").slice(0, 40).forEach((c, i) => c.style.setProperty("--i", i));
+  // a short stagger for the first row only: longer delays made the top covers
+  // appear last (later cards had no delay at all)
+  $$(".grid .card, .shelf .card").slice(0, 12).forEach((c, i) => c.style.setProperty("--i", i));
 
   // ---------- hover preview ----------
   if (document.body.classList.contains("hover-preview") && matchMedia("(hover: hover)").matches) {

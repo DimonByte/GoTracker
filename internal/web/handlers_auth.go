@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -164,6 +165,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "bad csrf", 403)
 			return
 		}
+		s.sessions.forget(tok)
 		if u, err := s.Store.SessionUser(tok); err == nil {
 			s.Store.LockVault(u.ID)
 		}
@@ -191,7 +193,7 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 		if pv.KeySetting != "" {
 			pv.Value = s.Store.GetSetting(pv.KeySetting)
 		}
-		pv.Disabled = !s.Reg.Enabled(p) && !(p.KeyRequired() && pv.Value == "")
+		pv.Disabled = !s.Reg.Enabled(context.Background(), p) && !(p.KeyRequired() && pv.Value == "")
 		pv.Notice = meta.Notice(p)
 		if x, ok := p.(interface{ ExtraKeys() []string }); ok {
 			for _, k := range x.ExtraKeys() {

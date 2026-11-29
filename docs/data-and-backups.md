@@ -10,7 +10,7 @@
 | macOS | `~/Library/Application Support/GoTracker` |
 | Linux | `~/.config/GoTracker` |
 
-Inside are `gotracker.db` (your library), `backups/` and `images/`, which is organised into folders:
+Inside are `gotracker.db` (your library), `backups/`, `err.log` (errors and crash reports, also under Admin → Database → *Error log*; it is kept under 2 MB with one older copy, `err.log.1`) and `images/`, which is organised into folders:
 
 ```
 images/covers/ab/…      cover art (split by the first two characters so no folder gets huge)

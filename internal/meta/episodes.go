@@ -24,7 +24,7 @@ func (r *Registry) FetchEpisodes(ctx context.Context, m *core.Media) ([]core.Epi
 		if len(eps) > 0 {
 			return
 		}
-		if p := r.Get(name); p != nil && !r.Enabled(p) {
+		if p := r.Get(name); p != nil && !r.Enabled(ctx, p) {
 			return
 		}
 		eps, err = f()
@@ -137,7 +137,7 @@ func tvmazeEpisodesFor(ctx context.Context, m *core.Media) ([]core.Episode, erro
 
 func tmdbEpisodes(ctx context.Context, m *core.Media) ([]core.Episode, error) {
 	id := strings.TrimPrefix(m.ExtID("tmdb"), "tv:")
-	if id == "" || strings.Contains(id, ":") || setting("tmdb_api_key") == "" {
+	if id == "" || strings.Contains(id, ":") || settingCtx(ctx, "tmdb_api_key") == "" {
 		return nil, nil
 	}
 	var show struct {
@@ -145,7 +145,7 @@ func tmdbEpisodes(ctx context.Context, m *core.Media) ([]core.Episode, error) {
 			Number int `json:"season_number"`
 		} `json:"seasons"`
 	}
-	if err := GetJSON(ctx, tmdbURL("/tv/"+url.PathEscape(id), ""), &show, tmdbHeaders()); err != nil {
+	if err := GetJSON(ctx, tmdbURL(ctx, "/tv/"+url.PathEscape(id), ""), &show, tmdbHeaders(ctx)); err != nil {
 		return nil, err
 	}
 	var eps []core.Episode
@@ -164,7 +164,7 @@ func tmdbEpisodes(ctx context.Context, m *core.Media) ([]core.Episode, error) {
 				Runtime  int    `json:"runtime"`
 			} `json:"episodes"`
 		}
-		if err := GetJSON(ctx, tmdbURL(fmt.Sprintf("/tv/%s/season/%d", url.PathEscape(id), s.Number), ""), &season, tmdbHeaders()); err != nil {
+		if err := GetJSON(ctx, tmdbURL(ctx, fmt.Sprintf("/tv/%s/season/%d", url.PathEscape(id), s.Number), ""), &season, tmdbHeaders(ctx)); err != nil {
 			continue
 		}
 		for _, e := range season.Episodes {

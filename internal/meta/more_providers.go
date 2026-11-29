@@ -37,8 +37,8 @@ func (Audible) Notice() string {
 	return "Audible's catalogue API is public but not officially documented. It is the same API Ryot, MediaTracker and Audiobookshelf use; GoTracker only reads catalogue data, slowly."
 }
 
-func audibleBase() string {
-	region := strings.TrimPrefix(strings.TrimSpace(setting("audible_region")), ".")
+func audibleBase(ctx context.Context) string {
+	region := strings.TrimPrefix(strings.TrimSpace(settingCtx(ctx, "audible_region")), ".")
 	switch region {
 	case "co.uk", "de", "fr", "it", "es", "ca", "com.au", "co.jp", "in":
 	default:
@@ -102,7 +102,7 @@ func (Audible) Search(ctx context.Context, q string, t core.MediaType, adult boo
 	var out struct {
 		Products []audibleItem `json:"products"`
 	}
-	u := audibleBase() + "?num_results=20&products_sort_by=Relevance&image_sizes=500&response_groups=" + Q(audibleGroups) + "&title=" + Q(q)
+	u := audibleBase(ctx) + "?num_results=20&products_sort_by=Relevance&image_sizes=500&response_groups=" + Q(audibleGroups) + "&title=" + Q(q)
 	if err := GetJSON(ctx, u, &out, nil); err != nil {
 		return nil, err
 	}
@@ -127,7 +127,7 @@ func (Audible) Get(ctx context.Context, id string, t core.MediaType) (*core.Medi
 	var out struct {
 		Product audibleItem `json:"product"`
 	}
-	u := audibleBase() + "/" + url.PathEscape(id) + "?image_sizes=2400,500&response_groups=" + Q(audibleGroups)
+	u := audibleBase(ctx) + "/" + url.PathEscape(id) + "?image_sizes=2400,500&response_groups=" + Q(audibleGroups)
 	if err := GetJSON(ctx, u, &out, nil); err != nil {
 		return nil, err
 	}
@@ -222,7 +222,7 @@ type gbGame struct {
 }
 
 func gbGet(ctx context.Context, path string, v any) error {
-	key := setting("giantbomb_key")
+	key := settingCtx(ctx, "giantbomb_key")
 	if key == "" {
 		return ErrNeedsKey
 	}
@@ -319,8 +319,8 @@ func (ListenNotes) Types() []core.MediaType { return []core.MediaType{core.Podca
 func (ListenNotes) KeySetting() string      { return "listennotes_key" }
 func (ListenNotes) KeyRequired() bool       { return true }
 
-func lnHeaders() (map[string]string, error) {
-	k := setting("listennotes_key")
+func lnHeaders(ctx context.Context) (map[string]string, error) {
+	k := settingCtx(ctx, "listennotes_key")
 	if k == "" {
 		return nil, ErrNeedsKey
 	}
@@ -328,7 +328,7 @@ func lnHeaders() (map[string]string, error) {
 }
 
 func (ListenNotes) Search(ctx context.Context, q string, t core.MediaType, adult bool) ([]Result, error) {
-	h, err := lnHeaders()
+	h, err := lnHeaders(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -360,7 +360,7 @@ func (ListenNotes) Search(ctx context.Context, q string, t core.MediaType, adult
 }
 
 func (ListenNotes) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, error) {
-	h, err := lnHeaders()
+	h, err := lnHeaders(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -421,8 +421,8 @@ func (Metron) KeyRequired() bool       { return true }
 // ExtraKeys lists additional settings shown in Admin → Providers.
 func (Metron) ExtraKeys() []string { return []string{"metron_password"} }
 
-func metronHeaders() (map[string]string, error) {
-	u, p := setting("metron_username"), setting("metron_password")
+func metronHeaders(ctx context.Context) (map[string]string, error) {
+	u, p := settingCtx(ctx, "metron_username"), settingCtx(ctx, "metron_password")
 	if u == "" || p == "" {
 		return nil, ErrNeedsKey
 	}
@@ -430,7 +430,7 @@ func metronHeaders() (map[string]string, error) {
 }
 
 func (Metron) Search(ctx context.Context, q string, t core.MediaType, adult bool) ([]Result, error) {
-	h, err := metronHeaders()
+	h, err := metronHeaders(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -461,7 +461,7 @@ func (Metron) Search(ctx context.Context, q string, t core.MediaType, adult bool
 }
 
 func (Metron) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, error) {
-	h, err := metronHeaders()
+	h, err := metronHeaders(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -543,7 +543,7 @@ func (Spotify) ExtraKeys() []string { return []string{"spotify_client_secret"} }
 var spotifyToken cachedToken
 
 func spotifyAuth(ctx context.Context) (map[string]string, error) {
-	id, secret := setting("spotify_client_id"), setting("spotify_client_secret")
+	id, secret := settingCtx(ctx, "spotify_client_id"), settingCtx(ctx, "spotify_client_secret")
 	if id == "" || secret == "" {
 		return nil, ErrNeedsKey
 	}

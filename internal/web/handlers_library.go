@@ -128,6 +128,9 @@ type libData struct {
 	Genres    []string
 	Page      int
 	Pages     int
+	Per       string // entries per page: 25, 50, 100 or all
+	Tabs      []libTab
+	Grade     string // a friendly label for the mean score
 	BaseURL   string
 	Heading   string
 	ShowType  bool
@@ -191,11 +194,35 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	if d.Page < 1 {
 		d.Page = 1
 	}
-	per := 120
+	// entries per page: chosen in the toolbar and remembered for every library
+	d.Per = u.Settings.PerPage
+	if v := q.Get("per"); v == "25" || v == "50" || v == "100" || v == "all" {
+		d.Per = v
+		if u.Settings.PerPage != v {
+			st := u.Settings
+			st.PerPage = v
+			_ = s.Store.SaveUserSettings(u.ID, st)
+			u.Settings = st
+		}
+	}
+	per := 50
+	switch d.Per {
+	case "25":
+		per = 25
+	case "100":
+		per = 100
+	case "all":
+		per = 0 // no limit
+	default:
+		d.Per = "50"
+	}
 	f := core.EntryFilter{UserID: u.ID, Status: core.Status(d.Status), Sort: d.Sort, Desc: d.Desc, Query: d.Query, Genre: d.Genre,
 		Limit: per, Offset: (d.Page - 1) * per, NoAdult: !u.Settings.ShowAdult}
 	if d.Status == "unrated" {
 		f.Status, f.Unrated = "", true
+	}
+	if d.Status == "noscore" { // finished but not scored yet
+		f.Status, f.Unrated = core.Completed, true
 	}
 	if i := strings.Index(d.Status, ":"); i > 0 { // custom status "paused:might-continue"
 		f.Status, f.CustomStatus, d.Custom = core.Status(d.Status[:i]), d.Status[i+1:], d.Status[i+1:]
@@ -225,9 +252,6 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	f.HasLocal = d.Adv["local"] == "1"
 	f.Owned = f.Owned || d.Adv["owned"] == "1"
 	f.Favorite = f.Favorite || d.Adv["fav"] == "1"
-	if d.View == "mal" {
-		f.Limit = 1000
-	}
 	return f, d
 }
 
@@ -237,7 +261,10 @@ func (s *Server) finishLib(d *libData, f core.EntryFilter) {
 	if err != nil {
 		log.Printf("list entries: %v", err)
 	}
-	d.Pages = (d.Total + f.Limit - 1) / f.Limit
+	d.Pages = 1
+	if f.Limit > 0 {
+		d.Pages = (d.Total + f.Limit - 1) / f.Limit
+	}
 }
 
 func (s *Server) libraryPage(w http.ResponseWriter, r *http.Request) {
@@ -265,6 +292,12 @@ func (s *Server) libraryPage(w http.ResponseWriter, r *http.Request) {
 		var n int
 		_ = s.Store.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.type=? AND e.custom_status=?`, u.ID, t, c.Key).Scan(&n)
 		d.Counts[string(c.Base)+":"+c.Key] = n
+	}
+	var noScore int
+	_ = s.Store.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.type=? AND e.status='completed' AND e.score IS NULL`, u.ID, t).Scan(&noScore)
+	d.Tabs = buildTabs(u.Settings, t, d, noScore)
+	if !u.Settings.NoMeanGrade {
+		d.Grade = meanGrade(d.Mean)
 	}
 	p := s.page(r, t.Info().Name, string(t), d)
 	p.Type = t
@@ -369,9 +402,9 @@ func (s *Server) searchPage(w http.ResponseWriter, r *http.Request) {
 		adult = v == "1"
 	}
 	all := r.URL.Query().Get("all") == "1"
-	provs := s.Reg.ForType(t)
+	provs := s.Reg.ForType(r.Context(), t)
 	if all {
-		provs = s.Reg.AllEnabled()
+		provs = s.Reg.AllEnabled(r.Context())
 	}
 	data := map[string]any{"Query": q, "Adult": adult, "Provider": r.URL.Query().Get("provider"), "Providers": provs, "All": all}
 	if q != "" {
@@ -738,7 +771,7 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 		"Missing": e.Media.MissingFields(), "Watched": e.WatchedMinutes(),
 		"Inventory": s.Store.Inventory(u.ID, e.ID), "InvKit": map[string]any{"Suggest": s.Store.InventorySuggestions(u.ID), "Last": u.Settings.InvLast,
 			"Templates": u.Settings.InvTemplates, "Today": core.Today()}, "Prices": priceLinks(e.Media, ""), "Photos": s.Store.Attachments(u.ID, e.ID, 0), "Tab": r.URL.Query().Get("tab"),
-		"Seasons": e.Media.SeasonsProgress(e.Progress), "Providers": s.Reg.ForType(e.Media.Type), "EditMode": r.URL.Query().Get("edit") == "1"}
+		"Seasons": e.Media.SeasonsProgress(e.Progress), "Providers": s.Reg.ForType(r.Context(), e.Media.Type), "EditMode": r.URL.Query().Get("edit") == "1"}
 	if e.Media.Type.Info().Unit != "" && u.Settings.EpisodeRatings {
 		total := e.Media.TotalUnits
 		if total == 0 || total > 2000 {
@@ -766,6 +799,7 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 	}
 	sn, ep := e.Media.SeasonOf(e.Progress)
 	data["CurSeason"], data["CurEp"] = sn, ep
+	data["X"] = s.buildExtras(u, e)
 	data["Local"] = isLocalRequest(r)
 	if e.LocalPath != "" {
 		if !s.pathAllowed(u, e.LocalPath) {
@@ -897,7 +931,7 @@ func (s *Server) entryQuick(w http.ResponseWriter, r *http.Request) {
 	case "progress":
 		e.Progress = formInt(r, "value")
 	case "status":
-		e.Status = core.Status(r.FormValue("value"))
+		e.Status, e.CustomStatus = splitStatus(r.FormValue("value"))
 	case "score":
 		v := strings.TrimSpace(r.FormValue("value"))
 		if f, err := strconv.ParseFloat(v, 64); err == nil && f > 0 {
@@ -918,6 +952,9 @@ func (s *Server) entryQuick(w http.ResponseWriter, r *http.Request) {
 			cur = rs.ToUser(*e.Score)
 		}
 		v := cur + parseFloat(r.FormValue("value"))
+		if v > rs.Max {
+			v = rs.Max
+		}
 		if v <= 0 {
 			e.Score = nil
 		} else {
@@ -970,6 +1007,7 @@ func entrySummary(e *core.Entry, rs core.RatingSystem) map[string]any {
 	if e.Score != nil {
 		out["score"] = *e.Score
 		out["score_display"] = rs.Format(*e.Score)
+		out["score_user"] = rs.ToUser(*e.Score) // in the user's rating system, for inputs
 	}
 	return out
 }

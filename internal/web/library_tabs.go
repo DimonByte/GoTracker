@@ -1,0 +1,135 @@
+package web
+
+import (
+	"html/template"
+	"net/url"
+
+	"gotracker/internal/core"
+)
+
+// libTab is one status tab above a library.
+type libTab struct {
+	Key, Label, Tip, Icon string
+	Kind                  string // all, status, custom, unrated, noscore
+	Href                  template.URL
+	Color                 template.CSS
+	Count                 int
+	Active, Warn, Drop    bool
+}
+
+// defaultTabOrder is the built-in order of the library status tabs.
+func defaultTabOrder() []string {
+	out := []string{"all"}
+	for _, s := range core.Statuses {
+		out = append(out, string(s))
+	}
+	return append(out, "noscore", "unrated")
+}
+
+// tabOrder is the user's order, with any tab they haven't placed yet added
+// where it normally goes.
+func tabOrder(st core.UserSettings) []string {
+	seen := map[string]bool{}
+	var out []string
+	valid := map[string]bool{}
+	for _, k := range defaultTabOrder() {
+		valid[k] = true
+	}
+	for _, k := range st.TabOrder {
+		if valid[k] && !seen[k] {
+			out = append(out, k)
+			seen[k] = true
+		}
+	}
+	for _, k := range defaultTabOrder() {
+		if !seen[k] {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// tabLabel names a tab for Settings → Statuses.
+func tabLabel(st core.UserSettings, key string) string {
+	switch key {
+	case "all":
+		return "All"
+	case "unrated":
+		return "Unrated"
+	case "noscore":
+		return "Completed, no score"
+	}
+	return st.StatusLabelFor(core.Status(key), core.Anime, "")
+}
+
+// buildTabs makes the status tabs for a library in the user's order.
+func buildTabs(st core.UserSettings, t core.MediaType, d *libData, noScore int) []libTab {
+	keep := string(d.Keep)
+	href := func(status string) template.URL {
+		if status == "" {
+			return template.URL("?" + keep) // #nosec G203 -- Keep comes from url.Values.Encode
+		}
+		return template.URL("?status=" + url.QueryEscape(status) + keep) // #nosec G203 -- the status is query-escaped; Keep comes from url.Values.Encode
+	}
+	var out []libTab
+	for _, k := range tabOrder(st) {
+		switch k {
+		case "all":
+			out = append(out, libTab{Key: k, Kind: "all", Label: "All", Icon: "layers", Href: href(""), Count: d.Counts["all"], Active: d.Status == "", Drop: true,
+				Tip: "Everything in this library"})
+		case "unrated":
+			out = append(out, libTab{Key: k, Kind: "unrated", Label: "Unrated", Icon: "star", Href: href("unrated"), Active: d.Status == "unrated",
+				Tip: "Entries you haven't scored yet, in any status"})
+		case "noscore":
+			if noScore > 0 || d.Status == "noscore" {
+				out = append(out, libTab{Key: k, Kind: "noscore", Label: "Completed, no score", Icon: "info", Href: href("noscore"), Count: noScore,
+					Active: d.Status == "noscore", Warn: true, Tip: "You finished these but haven't given them a score yet"})
+			}
+		default:
+			s := core.Status(k)
+			n := d.Counts[k]
+			if n > 0 || s == core.Current || s == core.Planned || s == core.Completed {
+				out = append(out, libTab{Key: k, Kind: "status", Label: st.StatusLabelFor(s, t, ""), Href: href(k), Color: safeColor(st.StatusColorFor(s, "")),
+					Count: n, Active: d.Status == k, Drop: true})
+			}
+			for _, c := range st.CustomStatuses {
+				if c.Base != s {
+					continue
+				}
+				key := string(c.Base) + ":" + c.Key
+				out = append(out, libTab{Key: key, Kind: "custom", Label: c.Label, Href: href(key), Color: safeColor(c.Color), Count: d.Counts[key],
+					Active: d.Status == key, Drop: true, Tip: "Custom status inside " + st.StatusLabelFor(s, t, "")})
+			}
+		}
+	}
+	return out
+}
+
+// meanGrade describes a mean score (0-100) in a friendly way.
+func meanGrade(mean float64) string {
+	switch {
+	case mean <= 0:
+		return ""
+	case mean >= 85:
+		return "Easy to please"
+	case mean >= 77:
+		return "Generous scorer"
+	case mean >= 68:
+		return "Balanced scorer"
+	case mean >= 58:
+		return "Thoughtful scorer"
+	default:
+		return "Selective scorer"
+	}
+}
+
+// tabOrderRow is one line of the tab-order list in Settings → Statuses.
+type tabOrderRow struct{ Key, Label string }
+
+func tabOrderRows(st core.UserSettings) []tabOrderRow {
+	var out []tabOrderRow
+	for _, k := range tabOrder(st) {
+		out = append(out, tabOrderRow{k, tabLabel(st, k)})
+	}
+	return out
+}

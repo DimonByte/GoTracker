@@ -4,7 +4,7 @@
   <a class="btn" href="/scanner">← Scanner</a>
 </div>
 {{if eq $j.Status "running"}}
-<div class="panel job" data-job="{{$j.ID}}" data-reload="1">
+<div class="panel job" data-job="{{$j.ID}}" data-reload="1" data-title="Reviewing metadata">
   <div class="row between"><b>Scanning…</b><span class="job-count">{{$j.Done}}/{{$j.Total}}</span></div>
   <div class="job-current muted small">{{$j.Current}}</div>
   <div class="pbar big"><i style="width:{{pct $j.Done $j.Total}}%"></i></div>

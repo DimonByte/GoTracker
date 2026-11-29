@@ -34,7 +34,7 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - id: v
@@ -57,8 +57,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - run: go vet ./...
@@ -70,15 +70,17 @@ jobs:
     strategy:
       matrix:
         include:
-          - { goos: windows, goarch: amd64, ext: .exe }
-          - { goos: windows, goarch: arm64, ext: .exe }
-          - { goos: linux, goarch: amd64, ext: "" }
-          - { goos: linux, goarch: arm64, ext: "" }
-          - { goos: darwin, goarch: amd64, ext: "" }
-          - { goos: darwin, goarch: arm64, ext: "" }
+          # Windows builds are GUI programs: no console window when double-clicked
+          # (the tray icon opens a log window on demand)
+          - { goos: windows, goarch: amd64, ext: .exe, ldextra: "-H windowsgui" }
+          - { goos: windows, goarch: arm64, ext: .exe, ldextra: "-H windowsgui" }
+          - { goos: linux, goarch: amd64, ext: "", ldextra: "" }
+          - { goos: linux, goarch: arm64, ext: "", ldextra: "" }
+          - { goos: darwin, goarch: amd64, ext: "", ldextra: "" }
+          - { goos: darwin, goarch: arm64, ext: "", ldextra: "" }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: Build
@@ -89,9 +91,9 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           mkdir -p dist
-          go build -trimpath -ldflags "-s -w -X main.version=$VERSION" \
+          go build -trimpath -ldflags "-s -w -X main.version=$VERSION ${{ matrix.ldextra }}" \
             -o "dist/gotracker-v$VERSION-$GOOS-$GOARCH${{ matrix.ext }}" .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: gotracker-${{ matrix.goos }}-${{ matrix.goarch }}
           path: dist/*
@@ -101,8 +103,8 @@ jobs:
     needs: [version, build]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true

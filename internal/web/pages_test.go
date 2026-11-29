@@ -40,8 +40,10 @@ func TestEveryPageRenders(t *testing.T) {
 	score := 85.0
 	m := &core.Media{Type: core.TV, Title: "Test Show", Description: "A show.", Year: 2020, TotalUnits: 24, Runtime: 24, TotalSeasons: 2,
 		Seasons: []core.Season{{Number: 1, Episodes: 12}, {Number: 2, Episodes: 12}}, Genres: []string{"Drama"},
-		Cast:  []core.Person{{Name: "Jane Actor", Character: "Hero", Image: "https://example.com/a.jpg", First: "Jane", Last: "Actor", Native: "ジェーン"}},
-		Staff: []core.Person{{Name: "Dir Ector", Role: "Director"}}, Extra: map[string]string{"trailer": "https://www.youtube.com/embed/x", "homepage": "https://example.com"},
+		Cast:  []core.Person{{Name: "Jane Actor", Character: "Hero", Image: "https://example.com/a.jpg", ActorImage: "https://example.com/va.jpg", First: "Jane", Last: "Actor", Native: "ジェーン"}},
+		Staff: []core.Person{{Name: "Dir Ector", Role: "Director"}}, Extra: map[string]string{"trailer": "https://www.youtube.com/embed/x", "homepage": "https://example.com",
+			"score_dist": `[{"s":10,"n":3},{"s":80,"n":40},{"s":100,"n":12}]`, "links": `[{"site":"Netflix","url":"https://www.netflix.com/title/1","type":"streaming"},{"site":"Twitter","url":"https://x.com/a","type":"social"}]`,
+			"recs": `[{"t":"Another Show","c":"https://example.com/c.jpg","p":"anilist","id":"9","y":2020,"type":"tv"}]`, "op": "1: \"Opening\" by Band", "ed": "1: \"Ending\" by Singer"},
 		AgeRating: "13+", AgeMin: 13, AvgRating: 80}
 	m.SetRating("TVmaze", 80, 100, "https://tvmaze.com")
 	m.AddID("imdb", "tt123", "https://www.imdb.com/title/tt123/")
@@ -82,7 +84,7 @@ func TestEveryPageRenders(t *testing.T) {
 		srv.ServeHTTP(rec, req)
 		return rec.Code, rec.Body.String()
 	}
-	pages := []string{"/", "/?customize=1", "/library/tv", "/library/tv?view=list", "/library/tv?view=mal", "/library/anime?status=paused:might-continue",
+	pages := []string{"/", "/?customize=1", "/library/tv", "/library/tv?view=list", "/library/tv?view=mal", "/library/tv?view=detail", "/library/tv?view=wall", "/library/tv?view=large", "/library/movie?status=noscore", "/metadata?tab=scan", "/library/anime?status=paused:might-continue",
 		"/library/tv?tag=comfort&score_min=5&age_max=17&priority=3&local=1", "/owned", "/local", "/favorites", "/lists", "/upcoming", "/stats", "/stats?year=2025",
 		"/stats?type=tv", "/history", fmt.Sprintf("/history?day=%s", core.Today()), "/wrapped", "/search?type=tv&q=test", "/manual?type=mod",
 		fmt.Sprintf("/entry/%d", e.ID), fmt.Sprintf("/entry/%d?tab=owned", e.ID), fmt.Sprintf("/entry/%d/quickedit", e.ID),

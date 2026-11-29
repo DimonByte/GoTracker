@@ -70,7 +70,7 @@ func NewRegistry(setting func(string) string) *Registry {
 		&Steam{}, &VNDB{}, &Modrinth{}, &BGG{},
 		&ITunes{}, &MusicBrainz{}, &Podcasts{}, &MangaUpdates{},
 		&IGDB{}, &TVDB{}, &Hardcover{},
-		&Audible{}, &GiantBomb{}, &ListenNotes{}, &Metron{}, &Spotify{},
+		&Audible{}, &GiantBomb{}, &ListenNotes{}, &Metron{}, &Spotify{}, &AniDB{},
 	} {
 		r.providers = append(r.providers, p)
 		r.byKey[p.Key()] = p
@@ -102,8 +102,11 @@ func (r *Registry) Get(key string) Provider {
 func (r *Registry) All() []Provider { return r.providers }
 
 // Enabled reports whether a provider can be used (key present if required).
-func (r *Registry) Enabled(p Provider) bool {
-	if p.KeyRequired() && strings.TrimSpace(r.Setting(p.KeySetting())) == "" {
+func (r *Registry) Enabled(ctx context.Context, p Provider) bool {
+	if !allowed(ctx, p.Key()) {
+		return false
+	}
+	if p.KeyRequired() && strings.TrimSpace(settingCtx(ctx, p.KeySetting())) == "" {
 		return false
 	}
 	switch r.Setting("provider_disabled_" + p.Key()) {
@@ -127,10 +130,10 @@ func Notice(p Provider) string {
 }
 
 // ForType returns enabled providers for a type, in preferred order.
-func (r *Registry) ForType(t core.MediaType) []Provider {
+func (r *Registry) ForType(ctx context.Context, t core.MediaType) []Provider {
 	var out []Provider
 	for _, p := range r.providers {
-		if !r.Enabled(p) {
+		if !r.Enabled(ctx, p) {
 			continue
 		}
 		for _, pt := range p.Types() {
@@ -152,10 +155,10 @@ type SearchGroup struct {
 
 // SearchAll queries providers for a type in parallel.
 func (r *Registry) SearchAll(ctx context.Context, q string, t core.MediaType, adult bool, only string) []SearchGroup {
-	ps := r.ForType(t)
+	ps := r.ForType(ctx, t)
 	if only != "" && len(ps) == 0 || only != "" && !containsProvider(ps, only) {
 		// "show all providers": a source made for another type (e.g. VNDB from Game Mods)
-		ps = r.AllEnabled()
+		ps = r.AllEnabled(ctx)
 	}
 	if only != "" {
 		var f []Provider
@@ -213,7 +216,7 @@ func (r *Registry) Fetch(ctx context.Context, provider, id string, t core.MediaT
 	if p == nil {
 		return nil, errors.New("unknown provider " + provider)
 	}
-	if !r.Enabled(p) {
+	if !r.Enabled(ctx, p) {
 		return nil, ErrNeedsKey
 	}
 	m, err := p.Get(ctx, id, nativeType(p, t))
@@ -239,7 +242,7 @@ var idProviders = map[string]string{
 	"steam": "steam", "vndb": "vndb", "modrinth": "modrinth", "bgg": "bgg",
 	"itunes": "itunes", "musicbrainz": "musicbrainz", "podcast": "podcasts", "mangaupdates": "mangaupdates",
 	"igdb": "igdb", "tvdb": "tvdb", "hardcover": "hardcover",
-	"audible": "audible", "giantbomb": "giantbomb", "listennotes": "listennotes", "metron": "metron", "spotify": "spotify",
+	"audible": "audible", "giantbomb": "giantbomb", "listennotes": "listennotes", "metron": "metron", "spotify": "spotify", "anidb": "anidb",
 }
 
 // FetchByIDs tries to fetch metadata using any external id on m (exact matches only).
@@ -260,7 +263,7 @@ func (r *Registry) FetchByIDs(ctx context.Context, m *core.Media) (*core.Media, 
 		if pk == "" {
 			continue
 		}
-		if p := r.Get(pk); p == nil || !r.Enabled(p) || !supports(p, m.Type) {
+		if p := r.Get(pk); p == nil || !r.Enabled(ctx, p) || !supports(p, m.Type) {
 			continue
 		}
 		id := e.ID
@@ -466,10 +469,10 @@ func CacheImages(ctx context.Context, m *core.Media, dir string) {
 }
 
 // AllEnabled returns every enabled provider (for "show all providers").
-func (r *Registry) AllEnabled() []Provider {
+func (r *Registry) AllEnabled(ctx context.Context) []Provider {
 	var out []Provider
 	for _, p := range r.providers {
-		if r.Enabled(p) {
+		if r.Enabled(ctx, p) {
 			out = append(out, p)
 		}
 	}

@@ -7,7 +7,6 @@ import (
 	"encoding/binary"
 	"flag"
 	"image"
-	"image/color"
 	"log"
 	"os"
 	"os/exec"
@@ -17,6 +16,8 @@ import (
 	"unsafe"
 
 	"fyne.io/systray"
+
+	"gotracker/internal/logo"
 )
 
 // System tray icon (Windows): GoTracker runs quietly in the notification area with
@@ -78,12 +79,18 @@ func consoleVisible() bool {
 
 func startTray(url, dataDir string, onQuit func()) {
 	if *noTray {
+		if guiStart && consoleWindow() == 0 {
+			showConsole() // no tray icon: show the log instead
+		}
 		return
 	}
 	trayMu.Lock()
 	trayStarted = true
 	trayMu.Unlock()
-	hide := ownsConsole() && os.Getenv("GOTRACKER_SHOW_CONSOLE") == ""
+	hide := !guiStart && ownsConsole() && os.Getenv("GOTRACKER_SHOW_CONSOLE") == ""
+	if guiStart && os.Getenv("GOTRACKER_SHOW_CONSOLE") != "" {
+		showConsole()
+	}
 	go func() {
 		runtime.LockOSThread()
 		systray.Run(func() {
@@ -92,7 +99,7 @@ func startTray(url, dataDir string, onQuit func()) {
 			systray.SetTooltip("GoTracker — running at " + url)
 			mOpen := systray.AddMenuItem("Open GoTracker", "Open GoTracker in your browser")
 			mConsole := systray.AddMenuItem("Show console", "Show or hide the log window")
-			if consoleWindow() == 0 {
+			if consoleWindow() == 0 && !guiStart {
 				mConsole.Disable()
 			}
 			mFolder := systray.AddMenuItem("Open data folder", dataDir)
@@ -101,7 +108,7 @@ func startTray(url, dataDir string, onQuit func()) {
 			if hide {
 				setConsoleVisible(false)
 				log.Printf("running in the system tray (the console is hidden; use the tray icon to show it)")
-			} else if consoleVisible() {
+			} else if consoleShown() {
 				mConsole.SetTitle("Hide console")
 			}
 			go func() {
@@ -110,8 +117,12 @@ func startTray(url, dataDir string, onQuit func()) {
 					case <-mOpen.ClickedCh:
 						openBrowser(url)
 					case <-mConsole.ClickedCh:
-						show := !consoleVisible()
-						setConsoleVisible(show)
+						show := !consoleShown()
+						if show {
+							showConsole()
+						} else {
+							hideConsole()
+						}
 						if show {
 							mConsole.SetTitle("Hide console")
 						} else {
@@ -137,7 +148,7 @@ func stopTray() {
 	if trayStarted {
 		trayStarted = false
 		// bring the console back for whoever started us from it
-		if !consoleVisible() && consoleWindow() != 0 {
+		if !guiStart && !consoleVisible() && consoleWindow() != 0 {
 			setConsoleVisible(true)
 		}
 		systray.Quit()
@@ -147,67 +158,9 @@ func stopTray() {
 // prepareChild: the restarted process reuses this console.
 func prepareChild(cmd *exec.Cmd) {}
 
-// trayIcon draws the GoTracker logo (gradient tile, white bookmark, play mark)
-// as a 32×32 Windows .ico, so no image file has to ship with the binary.
+// trayIcon is the GoTracker logo as a 32×32 Windows .ico.
 func trayIcon() []byte {
-	const n, ss = 32, 4 // size, supersampling
-	img := image.NewNRGBA(image.Rect(0, 0, n, n))
-	from, to := [3]float64{0x8b, 0x6c, 0xff}, [3]float64{0xe2, 0x56, 0x9f}
-	inRounded := func(x, y float64) bool { // logo space 0..128, radius 30
-		const r = 30.0
-		cx, cy := clamp(x, r, 128-r), clamp(y, r, 128-r)
-		dx, dy := x-cx, y-cy
-		return x >= 0 && y >= 0 && x <= 128 && y <= 128 && dx*dx+dy*dy <= r*r
-	}
-	bookmark := [][2]float64{{32, 28}, {96, 28}, {96, 102}, {64, 84}, {32, 102}}
-	play := [][2]float64{{56, 46}, {78, 59}, {56, 72}}
-	for py := 0; py < n; py++ {
-		for px := 0; px < n; px++ {
-			var r, g, b, a float64
-			for sy := 0; sy < ss; sy++ {
-				for sx := 0; sx < ss; sx++ {
-					x := (float64(px) + (float64(sx)+0.5)/ss) * 128 / n
-					y := (float64(py) + (float64(sy)+0.5)/ss) * 128 / n
-					if !inRounded(x, y) {
-						continue
-					}
-					t := (x + y) / 256
-					c := [3]float64{from[0] + (to[0]-from[0])*t, from[1] + (to[1]-from[1])*t, from[2] + (to[2]-from[2])*t}
-					switch {
-					case inPoly(x, y, play):
-						c = from
-					case inPoly(x, y, bookmark):
-						c = [3]float64{255, 255, 255}
-					}
-					r, g, b, a = r+c[0], g+c[1], b+c[2], a+1
-				}
-			}
-			if a > 0 {
-				img.SetNRGBA(px, py, color.NRGBA{uint8(r / a), uint8(g / a), uint8(b / a), uint8(a / (ss * ss) * 255)})
-			}
-		}
-	}
-	return encodeICO(img)
-}
-
-func clamp(v, lo, hi float64) float64 {
-	if v < lo {
-		return lo
-	}
-	if v > hi {
-		return hi
-	}
-	return v
-}
-
-func inPoly(x, y float64, p [][2]float64) bool {
-	in := false
-	for i, j := 0, len(p)-1; i < len(p); j, i = i, i+1 {
-		if (p[i][1] > y) != (p[j][1] > y) && x < (p[j][0]-p[i][0])*(y-p[i][1])/(p[j][1]-p[i][1])+p[i][0] {
-			in = !in
-		}
-	}
-	return in
+	return encodeICO(logo.Image(32))
 }
 
 // encodeICO writes a single 32-bit BGRA bitmap icon.

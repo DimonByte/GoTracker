@@ -2,18 +2,80 @@ package web
 
 import (
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
 	"gotracker/internal/core"
+	"gotracker/internal/meta"
 )
+
+// userProvider is one row of Settings → Metadata providers.
+type userProvider struct {
+	Key, Name, Notice string
+	Types             []core.MediaType
+	On, AdminOff      bool
+	Keys              []userProviderKey
+}
+
+type userProviderKey struct {
+	Name, Value string
+	ServerHasIt bool
+}
+
+// userProviders lists every metadata provider with this user's own choices.
+func (s *Server) userProviders(u *core.User) []userProvider {
+	var out []userProvider
+	for _, p := range s.Reg.All() {
+		up := userProvider{Key: p.Key(), Name: p.Name(), Notice: meta.Notice(p), Types: p.Types(), On: !u.Settings.ProviderOff[p.Key()],
+			AdminOff: s.Store.GetSetting("provider_disabled_"+p.Key()) == "1"}
+		var keys []string
+		if k := p.KeySetting(); k != "" {
+			keys = append(keys, k)
+		}
+		if x, ok := p.(interface{ ExtraKeys() []string }); ok {
+			keys = append(keys, x.ExtraKeys()...)
+		}
+		for _, k := range keys {
+			up.Keys = append(up.Keys, userProviderKey{Name: k, Value: u.Settings.ProviderKeys[k], ServerHasIt: s.Store.GetSetting(k) != ""})
+		}
+		out = append(out, up)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+// settingsProviders saves which metadata providers this user uses, and their own keys.
+func (s *Server) settingsProviders(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := u.Settings
+	off, keys := map[string]bool{}, map[string]string{}
+	for _, p := range s.userProviders(u) {
+		if r.FormValue("on_"+p.Key) != "on" {
+			off[p.Key] = true
+		}
+		for _, k := range p.Keys {
+			if v := strings.TrimSpace(r.FormValue("key_" + k.Name)); v != "" {
+				keys[k.Name] = v
+			}
+		}
+	}
+	for _, x := range meta.ExtraSources("") {
+		if r.FormValue("on_"+x.Key) != "on" {
+			off[x.Key] = true
+		}
+	}
+	st.ProviderOff, st.ProviderKeys = off, keys
+	_ = s.Store.SaveUserSettings(u.ID, st)
+	redirectMsg(w, r, "/settings#providers", "Metadata providers saved", "")
+}
 
 func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	newTok := takeOnce("token|" + sessionKey(r))
 	vOn, vUnlocked := s.Store.VaultState(u.ID)
 	data := map[string]any{"TwoFA": s.settings2FAData(u, r), "VaultOn": vOn, "VaultUnlocked": vUnlocked, "S": u.Settings, "RatingSystems": core.RatingSystems, "Tokens": s.Store.ListAPITokens(u.ID), "NewToken": newTok,
-		"Sections": core.HomeSectionNames}
+		"Sections": core.HomeSectionNames, "Providers": s.userProviders(u), "Extra": meta.ExtraSources(""), "TabOrder": tabOrderRows(u.Settings)}
 	s.render(w, "settings", s.page(r, "Settings", "settings", data))
 }
 
@@ -22,6 +84,9 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request) {
 	st := u.Settings
 	st.RatingSystem = r.FormValue("rating_system")
 	st.ShowAdult = r.FormValue("show_adult") == "on"
+	st.NoRatingCompare = r.FormValue("rating_compare") != "on"
+	st.NoMeanGrade = r.FormValue("mean_grade") != "on"
+	st.NoBadges = r.FormValue("badges") != "on"
 	st.BlurAdult = r.FormValue("blur_adult") == "on"
 	st.TitleLanguage = r.FormValue("title_language")
 	st.NameLanguage = r.FormValue("name_language")
@@ -244,6 +309,9 @@ func (s *Server) settingsStatuses(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	st.CustomStatuses = custom
+	if order := r.Form["tab_order"]; len(order) > 0 {
+		st.TabOrder = order
+	}
 	_ = s.Store.SaveUserSettings(u.ID, st)
 	redirectMsg(w, r, "/settings#statuses", "Statuses saved", "")
 }
@@ -259,4 +327,18 @@ func slug(s string) string {
 		}
 	}
 	return strings.Trim(b.String(), "-")
+}
+
+// settingsLanguage switches the interface language from the user menu.
+func (s *Server) settingsLanguage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := u.Settings
+	if v := r.FormValue("lang"); v == "" || v == "en" || T(v, "_name") != "_name" {
+		if v == "en" {
+			v = ""
+		}
+		st.Language = v
+		_ = s.Store.SaveUserSettings(u.ID, st)
+	}
+	redirect(w, r, r.FormValue("back"))
 }

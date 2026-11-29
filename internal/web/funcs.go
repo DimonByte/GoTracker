@@ -508,6 +508,19 @@ var funcs = template.FuncMap{
 	"favKey":    core.FavKey,
 	"t":         func(p *Page, key string) string { return T(pageLang(p), key) },
 	"languages": Languages,
+	// statusMenu lists the statuses (and custom ones) for the right-click menu
+	"statusMenu": func(st core.UserSettings, t core.MediaType) []map[string]string {
+		var out []map[string]string
+		for _, s := range core.Statuses {
+			out = append(out, map[string]string{"v": string(s), "l": st.StatusLabelFor(s, t, "")})
+			for _, c := range st.CustomStatuses {
+				if c.Base == s {
+					out = append(out, map[string]string{"v": string(c.Base) + ":" + c.Key, "l": "↳ " + c.Label})
+				}
+			}
+		}
+		return out
+	},
 	"subScore": func(rs core.RatingSystem, m map[string]float64, k string) string {
 		if v, ok := m[k]; ok && v > 0 {
 			return rs.FormatShort(v)
@@ -546,10 +559,13 @@ var funcs = template.FuncMap{
 		}
 		return fmt.Sprintf("%.1f TB", f)
 	},
-	"pageQuery": func(r *http.Request, page int) string {
+	// pageQuery is the current query string with another page number. It is
+	// returned as template.URL: as a plain string html/template escaped its "="
+	// ("?page%3d2"), so every page link opened page 1 again.
+	"pageQuery": func(r *http.Request, page int) template.URL {
 		q := r.URL.Query()
 		q.Set("page", fmt.Sprint(page))
-		return q.Encode()
+		return template.URL(q.Encode()) // #nosec G203 -- produced by url.Values.Encode, so every value is escaped
 	},
 }
 
@@ -558,7 +574,7 @@ var idLabels = map[string]string{
 	"openlibrary": "Open Library", "googlebooks": "Google Books", "comicvine": "Comic Vine", "steam": "Steam", "vndb": "VNDB", "modrinth": "Modrinth",
 	"bgg": "BoardGameGeek", "itunes": "Apple Music", "musicbrainz": "MusicBrainz", "podcast": "Apple Podcasts", "trakt": "Trakt", "simkl": "Simkl",
 	"letterboxd": "Letterboxd", "goodreads": "Goodreads", "isbn": "ISBN", "psn": "PlayStation", "xbox": "Xbox", "igdb": "IGDB", "hardcover": "Hardcover",
-	"mangaupdates": "MangaUpdates", "audible": "Audible", "giantbomb": "Giant Bomb", "listennotes": "Listen Notes", "metron": "Metron", "spotify": "Spotify",
+	"mangaupdates": "MangaUpdates", "audible": "Audible", "giantbomb": "Giant Bomb", "listennotes": "Listen Notes", "metron": "Metron", "spotify": "Spotify", "anidb": "AniDB",
 }
 
 var reColor = regexp.MustCompile(`^(#[0-9a-fA-F]{3,8}|(rgb|hsl)a?\([0-9., %]+\))$`)

@@ -136,7 +136,8 @@ func diffFields(cur, cand *core.Media) []fieldDiff {
 		} else {
 			d.Same = ov == nv
 		}
-		d.Checked = !d.Same && (missing[f.Key] || ov == "" || f.Key == "rating" || f.Key == "status")
+		d.Checked = !d.Same && (missing[f.Key] || ov == "" || f.Key == "rating" || f.Key == "status" ||
+			f.Key == "age" && cand.AgeMin > cur.AgeMin) // a stricter age rating from a better source
 		out = append(out, d)
 	}
 	return out
@@ -148,7 +149,7 @@ func (s *Server) enrichPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	data := map[string]any{"E": e, "M": e.Media, "Query": firstNonEmptyStr(q.Get("q"), e.Media.Title), "Providers": s.Reg.ForType(e.Media.Type)}
+	data := map[string]any{"E": e, "M": e.Media, "Query": firstNonEmptyStr(q.Get("q"), e.Media.Title), "Providers": s.Reg.ForType(r.Context(), e.Media.Type)}
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 	if prov, id := q.Get("provider"), q.Get("id"); prov != "" && id != "" {
@@ -177,9 +178,9 @@ func (s *Server) enrichPage(w http.ResponseWriter, r *http.Request) {
 	} else {
 		// results load in the browser one provider at a time (see enrichResults)
 		var provs []meta.Provider
-		list := s.Reg.ForType(e.Media.Type)
+		list := s.Reg.ForType(r.Context(), e.Media.Type)
 		if q.Get("all") == "1" {
-			list = s.Reg.AllEnabled()
+			list = s.Reg.AllEnabled(r.Context())
 			data["All"] = true
 			data["Providers"] = list
 		}
@@ -287,17 +288,28 @@ func (s *Server) scannerStart(w http.ResponseWriter, r *http.Request) {
 	if limit <= 0 {
 		limit = 200
 	}
+	// only ask the sites ticked in the form (e.g. just MyAnimeList for age ratings)
+	only := r.Form["only"]
+	if r.FormValue("only_all") == "1" && len(only) == formInt(r, "only_count") {
+		only = nil // every site ticked: no restriction
+	}
+	ageRecheck := r.FormValue("age_recheck") == "on"
 	entries, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: t, Sort: "title"})
 	var todo []*core.Entry
 	for _, e := range entries {
 		miss := e.Media.MissingFields()
 		hit := all
+		if ageRecheck { // age ratings that came only from a loose source (or none)
+			if src := e.Media.Sources["age"].Provider; src == "" || src == "Kitsu" {
+				hit = true
+			}
+		}
 		for _, f := range miss {
 			if len(wantFields) == 0 || wantFields[f] {
 				hit = true
 			}
 		}
-		if hit && (len(miss) > 0 || all) {
+		if hit && (len(miss) > 0 || all || ageRecheck) {
 			todo = append(todo, e)
 		}
 		if len(todo) >= limit {
@@ -306,6 +318,10 @@ func (s *Server) scannerStart(w http.ResponseWriter, r *http.Request) {
 	}
 	adult := u.Settings.ShowAdult
 	job := s.Jobs.Start(u.ID, "Metadata scan", func(ctx context.Context, j *core.Job) error {
+		ctx = meta.WithOnly(ctx, only)
+		if len(only) > 0 {
+			j.Logf("Using only: %s", strings.Join(s.providerNames(only), ", "))
+		}
 		j.SetProgress(0, len(todo))
 		var props []*scanProposal
 		for _, e := range todo {
@@ -349,11 +365,15 @@ func (s *Server) scannerStart(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			if !useful && !all {
-				j.Logf("= %s: nothing new", m.Title)
+				j.Logf("= %s: nothing new (From: %s)", m.Title, s.sourceName(prov, cand))
 				continue
 			}
 			props = append(props, &scanProposal{EntryID: e.ID, Media: m, Cand: cand, Prov: prov, Match: match, Diff: diff})
-			j.Logf("✓ %s: %s match", m.Title, match)
+			kind := "Exact match"
+			if match == "title" {
+				kind = "Title match"
+			}
+			j.Logf("✓ %s: %s (From: %s)", m.Title, kind, s.sourceName(prov, cand))
 		}
 		j.Result = props
 		j.Logf("Scan finished: %d proposals — review them to apply.", len(props))
@@ -478,7 +498,7 @@ func (s *Server) statsPage(w http.ResponseWriter, r *http.Request) {
 		buckets = append(buckets, map[string]any{"Label": label, "Range": lo + "–" + hi, "N": n})
 	}
 	p := s.page(r, "Statistics", "stats", map[string]any{"S": st, "Weeks": weeks, "Filter": t, "MaxMonth": maxMonth, "Buckets": buckets,
-		"MeanFmt": rs.FormatShort(st.MeanScore), "Year": year, "Years": s.Store.ActivityYears(u.ID)})
+		"MeanFmt": rs.FormatShort(st.MeanScore), "Year": year, "Years": s.Store.ActivityYears(u.ID), "X": s.moreStats(u, t, st.LongestStreak)})
 	p.Type = t
 	s.render(w, "stats", p)
 }
@@ -490,4 +510,40 @@ func coverHint(u string) string {
 		return ""
 	}
 	return u
+}
+
+// sourceName names the site a scan result came from ("AniList").
+func (s *Server) sourceName(prov string, cand *core.Media) string {
+	if p := s.Reg.Get(prov); prov != "" && p != nil {
+		return p.Name()
+	}
+	if cand != nil {
+		if src := cand.Sources["title"].Provider; src != "" {
+			return src
+		}
+		if len(cand.IDs) > 0 {
+			if p := s.Reg.Get(cand.IDs[0].Provider); p != nil {
+				return p.Name()
+			}
+		}
+	}
+	return "linked source"
+}
+
+// providerNames turns provider keys into site names for messages.
+func (s *Server) providerNames(keys []string) []string {
+	var out []string
+	for _, k := range keys {
+		name := k
+		if p := s.Reg.Get(k); p != nil {
+			name = p.Name()
+		}
+		for _, x := range meta.ExtraSources("") {
+			if x.Key == k {
+				name = x.Name
+			}
+		}
+		out = append(out, name)
+	}
+	return out
 }
