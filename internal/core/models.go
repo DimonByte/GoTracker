@@ -1199,3 +1199,32 @@ func (m *Media) Unreleased() bool {
 	}
 	return m.ReleaseDate == "" && m.Year > now.Year()
 }
+
+// FillActorImages copies voice actor / actor photos from another source's
+// cast into cast entries that only have the character's picture, matching by
+// character name (or, failing that, the actor's name).
+func FillActorImages(cast, from []Person) {
+	byChar, byName := map[string]Person{}, map[string]Person{}
+	for _, p := range from {
+		if p.ActorImage == "" {
+			continue
+		}
+		if p.Character != "" {
+			byChar[NormTitle(p.Character)] = p
+		}
+		if p.Name != "" {
+			byName[NormTitle(p.Name)] = p
+		}
+	}
+	for i := range cast {
+		c := &cast[i]
+		if c.ActorImage != "" || c.Character == "" {
+			continue
+		}
+		if p, ok := byChar[NormTitle(c.Character)]; ok {
+			c.ActorImage = p.ActorImage
+		} else if p, ok := byName[NormTitle(c.Name)]; ok {
+			c.ActorImage = p.ActorImage
+		}
+	}
+}

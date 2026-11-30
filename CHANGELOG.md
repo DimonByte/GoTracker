@@ -1,3 +1,26 @@
+## 1.5.0
+
+Compared with 1.4.0. No database update is needed.
+
+### New
+- **Shut down GoTracker** from the web page (Admin → Updates, next to Restart): your library is saved and the server stops, the same as the tray's "Stop server & exit".
+- **Sort by popularity**: how many people rated or track a title, using the largest count any site reports (AniList members, MyAnimeList scorers, TMDB and IMDb votes…). Titles with no count come last.
+- **About & licences** (account menu): GoTracker's licence and the licence of every open-source module inside it. Releases include `THIRD_PARTY_LICENSES.txt` and `LICENSE.txt`.
+- **Finish date warning:** entries that have a finish date but aren't completed (plan to watch, watching, paused or dropped) get a warning on their page with a one-click **Clear finish date**, and each library has a **Finish date, not completed** tab listing them, with a button to clear them all. Repeating keeps the date of the first time.
+- **Copy link** button next to every "Where to watch & links" button. It also works when GoTracker is opened from another device over plain http.
+
+### Fixes
+- The **Images** menu on an entry page sat behind the tabs below it: it looked see-through and closed when clicked. It now opens on top.
+- The **Export / Import** and **Clear library** menus (and other pop-up menus) were cut off near the edge of the window; they now always open fully inside it.
+- The **quick status / score bar** on entry pages is only as wide as what's in it, and slimmer.
+- **Voice actors' faces** show next to their characters for more titles: TVmaze and TheTVDB casts now keep both pictures, and anime whose characters were saved without their voice actors' photos get them from AniList the first time you open the page.
+
+### Security
+- Every request GoTracker makes is checked before it goes out: http(s) links only, no `user:password@` in links, and nothing on this computer or your network unless it's a media server you connected (this was already enforced when connecting; now it's checked up front too).
+
+### For developers
+- `THIRD_PARTY_LICENSES.txt` no longer lists version numbers, so dependency updates (Dependabot) don't make the licence check fail; the About page reads the versions from the program itself.
+
 ## 1.4.0
 
 Compared with 1.3.0. No database update is needed.

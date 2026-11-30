@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"runtime"
+	"runtime/debug"
 	"strings"
 )
 
@@ -60,9 +61,23 @@ func parseThirdParty(s string) []thirdParty {
 // module with its licence (GET /about).
 func (s *Server) aboutPage(w http.ResponseWriter, r *http.Request) {
 	mods := parseThirdParty(ThirdPartyText)
+	// the exact versions compiled into this program
+	versions := map[string]string{}
+	if bi, ok := debug.ReadBuildInfo(); ok {
+		for _, d := range bi.Deps {
+			v := d.Version
+			if d.Replace != nil && d.Replace.Version != "" {
+				v = d.Replace.Version
+			}
+			versions[d.Path] = v
+		}
+	}
 	kinds := map[string]int{}
-	for _, m := range mods {
+	for i, m := range mods {
 		kinds[m.Licence]++
+		if v := versions[m.Name]; v != "" && mods[i].Version == "" {
+			mods[i].Version = v
+		}
 	}
 	s.render(w, "about", s.page(r, "About", "about", map[string]any{
 		"Version": Version, "Repo": UpdateRepo, "GoVersion": runtime.Version(), "Platform": runtime.GOOS + "/" + runtime.GOARCH,

@@ -60,6 +60,8 @@
     {{range $d.Tabs}}<a href="{{.Href}}" {{if .Drop}}data-drop="{{if ne .Key "all"}}{{.Key}}{{end}}"{{end}} class="{{if .Active}}active{{end}}{{if .Warn}} warn-tab{{end}}"{{with .Tip}} title="{{.}}"{{end}}>{{if eq .Kind "status"}}<span class="st-tab" style="color:{{.Color}}">{{statusIcon (toStatus .Key)}}</span>{{else if eq .Kind "custom"}}<i class="dotc" style="background:{{.Color}}"></i>{{else}}{{icon .Icon}}{{end}}{{.Label}}{{if ne .Kind "unrated"}} <em>{{.Count}}</em>{{end}}</a>{{end}}
     <a class="tab-edit" href="/settings#statuses" title="Rename, recolour or reorder these tabs">{{icon "sliders"}}</a>
   </nav>
+  {{if eq $d.Status "strayend"}}<div class="flash warn stray-end">{{icon "calendar"}} <span>{{if eq $d.StrayEnd 1}}This entry has{{else}}These {{$d.StrayEnd}} entries have{{end}} a <b>finish date</b> but {{if eq $d.StrayEnd 1}}isn't{{else}}aren't{{end}} completed. The finish date is meant for completed entries — it may be left over from an import or an earlier watch.</span>
+    <form method="post" action="/library/{{.Type}}/clear-stray-ends" data-confirm="Clear the finish date of these {{$d.StrayEnd}} entries? Their start dates, status and progress stay as they are.">{{template "csrf" $p}}<button class="btn small">{{icon "x"}} Clear these finish dates</button></form></div>{{end}}
   <p class="muted small drag-hint">{{icon "info"}} Drag a cover onto a tab to change its status, onto a category in the sidebar to move it, or press ✎ to edit.</p>
   {{end}}
 </div>
@@ -99,7 +101,7 @@
   {{if $d.Genres}}<select name="genre" aria-label="Genre" data-genre-select><option value="">All genres</option><option value="__search">🔍 Search genres…</option>{{range $d.Genres}}<option {{if eq . $d.Genre}}selected{{end}}>{{.}}</option>{{end}}</select>
   <datalist id="genreList">{{range $d.Genres}}<option value="{{.}}">{{end}}</datalist>{{end}}
   <select name="sort" aria-label="Sort">
-    {{range $k, $v := dict "updated" "Last updated" "added" "Date added" "title" "Title" "score" "My score" "rating" "Average rating" "year" "Release year" "progress" "Progress" "finished" "Date finished" "started" "Date started" "playtime" "Playtime" "age" "Age rating" "priority" "Priority" "status" "Status (finished first)"}}
+    {{range $k, $v := dict "updated" "Last updated" "added" "Date added" "title" "Title" "score" "My score" "rating" "Average rating" "year" "Release year" "progress" "Progress" "finished" "Date finished" "started" "Date started" "playtime" "Playtime" "age" "Age rating" "priority" "Priority" "status" "Status (finished first)" "popular" "Popularity (most people)"}}
     <option value="{{$k}}" {{if eq $k $d.Sort}}selected{{end}}>{{$v}}</option>{{end}}
   </select>
   <select name="per" aria-label="Entries per page" title="{{if eq $d.View "mal"}}The classic list always shows everything, grouped by status{{else}}Entries per page{{end}}" {{if eq $d.View "mal"}}disabled{{end}}>{{range (list "25" "50" "100" "all")}}<option value="{{.}}" {{if eq . $d.Per}}selected{{end}}>{{if eq . "all"}}All{{else}}{{.}}{{end}} per page</option>{{end}}</select>

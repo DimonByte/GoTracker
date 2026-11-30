@@ -134,3 +134,56 @@ func abs(i int) int {
 	}
 	return i
 }
+
+// Characters that only have the character's picture get the voice actor's
+// photo from another source with the same character.
+func TestFillActorImages(t *testing.T) {
+	cast := []Person{{Name: "Atsumi Tanezaki", Character: "Frieren", Image: "char.jpg"}, {Name: "Kana Ichinose", Character: "Fern", Image: "fern.jpg", ActorImage: "keep.jpg"}, {Name: "Director", Role: "Director"}}
+	from := []Person{{Name: "Atsumi Tanezaki", Character: "Frieren", ActorImage: "va.jpg"}, {Name: "Kana Ichinose", Character: "Fern", ActorImage: "other.jpg"}}
+	FillActorImages(cast, from)
+	if cast[0].ActorImage != "va.jpg" || cast[1].ActorImage != "keep.jpg" || cast[2].ActorImage != "" {
+		t.Fatalf("%+v", cast)
+	}
+}
+
+// A finish date belongs to completed entries: the others are found and the
+// date can be cleared without touching anything else.
+func TestStrayEndDates(t *testing.T) {
+	st, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	u, _ := st.CreateUser("dates", "password123", false)
+	mk := func(title string, s Status, start, end string) *Entry {
+		m := &Media{Type: TV, Title: title}
+		_ = st.SaveMedia(m)
+		e := &Entry{UserID: u.ID, MediaID: m.ID, Status: s, StartDate: start, EndDate: end}
+		if err := st.SaveEntry(e); err != nil { // stored as given, like an import would
+			t.Fatal(err)
+		}
+		return e
+	}
+	done := mk("Done", Completed, "2025-01-01", "2025-02-01")
+	rewatch := mk("Rewatch", Repeating, "2025-01-01", "2025-02-01")
+	planned := mk("Planned", Planned, "", "2025-03-01")
+	watching := mk("Watching", Current, "2025-03-02", "2025-03-05")
+	es, _, _ := st.ListEntries(EntryFilter{UserID: u.ID, StrayEndDate: true})
+	if len(es) != 2 {
+		t.Fatalf("found %d entries with a stray finish date, want 2", len(es))
+	}
+	if n := st.ClearStrayEndDates(u.ID, TV); n != 2 {
+		t.Fatalf("cleared %d, want 2", n)
+	}
+	for _, c := range []struct {
+		e        *Entry
+		end      string
+		status   Status
+		startKep string
+	}{{done, "2025-02-01", Completed, "2025-01-01"}, {rewatch, "2025-02-01", Repeating, "2025-01-01"}, {planned, "", Planned, ""}, {watching, "", Current, "2025-03-02"}} {
+		got, _ := st.GetEntry(u.ID, c.e.ID)
+		if got.EndDate != c.end || got.Status != c.status || got.StartDate != c.startKep {
+			t.Errorf("%s: status %s, start %q, end %q", got.Media.Title, got.Status, got.StartDate, got.EndDate)
+		}
+	}
+}

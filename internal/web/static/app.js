@@ -74,6 +74,19 @@
     $("#scrim").addEventListener("click", () => document.body.classList.remove("nav-open"));
   }
 
+  // entry page: remove a finish date from something that isn't completed
+  document.addEventListener("click", async (ev) => {
+    const b = ev.target.closest("[data-clear-end]");
+    if (!b) return;
+    ev.preventDefault();
+    try {
+      await post(`/entry/${b.dataset.clearEnd}/quick`, { action: "clear_end" });
+      b.closest(".stray-end-chip")?.remove();
+      toast("Finish date cleared");
+      setTimeout(() => reloadKeep(), 500);
+    } catch (e) { toast(e.message); }
+  });
+
   // card hover buttons: favourite, add to a list
   let listMenu = null;
   const closeListMenu = () => { listMenu?.remove(); listMenu = null; };
@@ -466,9 +479,30 @@
   }
 
   // copy token
-  $$("[data-copy]").forEach((el) => el.addEventListener("click", () => {
-    navigator.clipboard?.writeText(el.textContent.trim()).then(() => toast("Copied"));
+  // copy text, also where the clipboard API isn't allowed (plain http from another device)
+  const copyText = async (text) => {
+    try {
+      if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+    } catch (e) { /* fall back below */ }
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    ta.remove();
+    return ok;
+  };
+  $$("[data-copy]").forEach((el) => el.addEventListener("click", async () => {
+    toast((await copyText(el.textContent.trim())) ? "Copied" : "Couldn't copy — select it and press Ctrl+C");
   }));
+  document.addEventListener("click", async (ev) => {
+    const b = ev.target.closest("[data-copy-url]");
+    if (!b) return;
+    ev.preventDefault();
+    const ok = await copyText(b.dataset.copyUrl);
+    toast(ok ? "Link copied" : "Couldn't copy the link");
+    if (ok) { b.classList.add("copied"); setTimeout(() => b.classList.remove("copied"), 1200); }
+  });
 
   // ordering lists (home sections, library tabs): drag & drop + arrows
   $$("ul.sortable").forEach((sort) => {
@@ -1161,6 +1195,27 @@
       el.querySelector("span").textContent = `Storage: ${j.total} — metadata ${j.metadata} · images ${j.images} · image cache ${j.cache} · local files ${j.local}${j.files ? ` (${j.files} files${j.partial ? ", still counting" : ""})` : ""}`;
     } catch (e) { el.remove(); }
   });
+  // popups open toward the left when there's no room on the right, and stay inside the window
+  const placePop = (d) => {
+    const b = d.querySelector(":scope > .pop-body, :scope > form.pop-body");
+    if (!b) return;
+    b.style.left = b.style.right = b.style.maxWidth = "";
+    if (!d.open) return;
+    const vw = document.documentElement.clientWidth;
+    const r = b.getBoundingClientRect();
+    if (r.left >= 8 && r.right <= vw - 8) return; // fits where its CSS puts it
+    // keep the whole popup inside the window: start under the button, then shift as needed
+    const box = d.getBoundingClientRect();
+    const w = Math.min(r.width, vw - 16);
+    let left = Math.min(box.left, vw - 8 - w);
+    if (left < 8) left = 8;
+    b.style.right = "auto";
+    b.style.left = (left - box.left) + "px";
+    b.style.maxWidth = (vw - 16) + "px";
+  };
+  document.addEventListener("toggle", (e) => { if (e.target.matches?.("details.pop")) placePop(e.target); }, true);
+  window.addEventListener("resize", () => $$("details.pop[open]").forEach(placePop));
+
   // panels you can fold away remember whether they were open
   $$("details[data-remember]").forEach((d) => {
     const k = "gt-open-" + d.dataset.remember;

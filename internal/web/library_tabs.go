@@ -23,7 +23,7 @@ func defaultTabOrder() []string {
 	for _, s := range core.Statuses {
 		out = append(out, string(s))
 	}
-	return append(out, "noscore", "unrated")
+	return append(out, "noscore", "strayend", "unrated")
 }
 
 // tabOrder is the user's order, with any tab they haven't placed yet added
@@ -58,12 +58,14 @@ func tabLabel(st core.UserSettings, key string) string {
 		return "Unrated"
 	case "noscore":
 		return "Completed, no score"
+	case "strayend":
+		return "Finish date, not completed"
 	}
 	return st.StatusLabelFor(core.Status(key), core.Anime, "")
 }
 
 // buildTabs makes the status tabs for a library in the user's order.
-func buildTabs(st core.UserSettings, t core.MediaType, d *libData, noScore int) []libTab {
+func buildTabs(st core.UserSettings, t core.MediaType, d *libData, noScore, strayEnd int) []libTab {
 	keep := string(d.Keep)
 	href := func(status string) template.URL {
 		if status == "" {
@@ -84,6 +86,11 @@ func buildTabs(st core.UserSettings, t core.MediaType, d *libData, noScore int) 
 			if noScore > 0 || d.Status == "noscore" {
 				out = append(out, libTab{Key: k, Kind: "noscore", Label: "Completed, no score", Icon: "info", Href: href("noscore"), Count: noScore,
 					Active: d.Status == "noscore", Warn: true, Tip: "You finished these but haven't given them a score yet"})
+			}
+		case "strayend":
+			if strayEnd > 0 || d.Status == "strayend" {
+				out = append(out, libTab{Key: k, Kind: "strayend", Label: "Finish date, not completed", Icon: "calendar", Href: href("strayend"), Count: strayEnd,
+					Active: d.Status == "strayend", Warn: true, Tip: "These have a finish date but aren't completed — the finish date is meant for completed entries"})
 			}
 		default:
 			s := core.Status(k)

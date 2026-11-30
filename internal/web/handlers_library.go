@@ -147,6 +147,7 @@ type libData struct {
 	Mean      float64      // mean score 0-100 (0 = nothing scored)
 	MeanN     int
 	TypeTabs  []libTab // Owned & Inventory: one tab per library
+	StrayEnd  int      // entries with a finish date that aren't completed
 }
 
 func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter, *libData) {
@@ -225,6 +226,9 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	if d.Status == "noscore" { // finished but not scored yet
 		f.Status, f.Unrated = core.Completed, true
 	}
+	if d.Status == "strayend" { // a finish date on something not finished
+		f.Status, f.StrayEndDate = "", true
+	}
 	if i := strings.Index(d.Status, ":"); i > 0 { // custom status "paused:might-continue"
 		f.Status, f.CustomStatus, d.Custom = core.Status(d.Status[:i]), d.Status[i+1:], d.Status[i+1:]
 	}
@@ -299,7 +303,10 @@ func (s *Server) libraryPage(w http.ResponseWriter, r *http.Request) {
 	}
 	var noScore int
 	_ = s.Store.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.type=? AND e.status='completed' AND e.score IS NULL`, u.ID, t).Scan(&noScore)
-	d.Tabs = buildTabs(u.Settings, t, d, noScore)
+	var strayEnd int
+	_ = s.Store.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.type=? AND `+core.StrayEndDateSQL, u.ID, t).Scan(&strayEnd) // #nosec G202 -- a constant condition
+	d.StrayEnd = strayEnd
+	d.Tabs = buildTabs(u.Settings, t, d, noScore, strayEnd)
 	if !u.Settings.NoMeanGrade {
 		d.Grade = meanGrade(d.Mean)
 	}
@@ -355,7 +362,7 @@ func (s *Server) ownedPage(w http.ResponseWriter, r *http.Request) {
 	d.TypeTabs = append(d.TypeTabs, libTab{Label: "All", Href: template.URL("/owned"), Icon: "layers", Active: f.Type == "", Count: len(all)})
 	for _, ti := range core.Types {
 		if n, ok := counts[ti.Key]; ok {
-			d.TypeTabs = append(d.TypeTabs, libTab{Label: ti.Name, Href: template.URL("/owned?type=" + string(ti.Key)), /* #nosec G203 -- a built-in type key */ Icon: ti.Icon, Active: f.Type == ti.Key, Count: n})
+			d.TypeTabs = append(d.TypeTabs, libTab{Label: ti.Name, Href: template.URL("/owned?type=" + string(ti.Key)) /* #nosec G203 -- a built-in type key */, Icon: ti.Icon, Active: f.Type == ti.Key, Count: n})
 		}
 	}
 	if f.Type != "" {
@@ -895,6 +902,7 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 	sn, ep := e.Media.SeasonOf(e.Progress)
 	data["CurSeason"], data["CurEp"] = sn, ep
 	data["X"] = s.buildExtras(u, e)
+	s.fillVoiceActors(e.Media)
 	data["Local"] = isLocalRequest(r)
 	if e.LocalPath != "" {
 		if !s.pathAllowed(u, e.LocalPath) {
@@ -1039,6 +1047,8 @@ func (s *Server) entryQuick(w http.ResponseWriter, r *http.Request) {
 		e.Owned = !e.Owned
 	case "favorite":
 		e.Favorite = !e.Favorite
+	case "clear_end":
+		e.EndDate = ""
 	case "priority":
 		e.Priority = formInt(r, "value")
 	case "score_step":
@@ -1340,4 +1350,17 @@ func gameLaunchURL(m *core.Media) string {
 		return "goggalaxy://openGameView/" + url.PathEscape(id)
 	}
 	return ""
+}
+
+// clearStrayEndDates removes the finish date from every entry in a library
+// that isn't completed (POST /library/{type}/clear-stray-ends).
+func (s *Server) clearStrayEndDates(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	t := core.MediaType(r.PathValue("type"))
+	if !t.Valid() {
+		http.NotFound(w, r)
+		return
+	}
+	n := s.Store.ClearStrayEndDates(u.ID, t)
+	redirectMsg(w, r, "/library/"+string(t), fmt.Sprintf("Cleared the finish date of %d %s that %s not completed", n, plural(n, "entry", "entries"), plural(n, "is", "are")), "")
 }

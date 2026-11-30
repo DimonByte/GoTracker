@@ -38,9 +38,9 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Module:  fyne.io/systray v1.12.2
+Module:  fyne.io/systray
 Licence: Apache-2.0
-Source:  https://pkg.go.dev/fyne.io/systray@v1.12.2
+Source:  https://pkg.go.dev/fyne.io/systray
 --------------------------------------------------------------------------------
 
                                  Apache License
@@ -246,9 +246,9 @@ Source:  https://pkg.go.dev/fyne.io/systray@v1.12.2
    limitations under the License.
 
 ================================================================================
-Module:  github.com/dustin/go-humanize v1.1.0
+Module:  github.com/dustin/go-humanize
 Licence: MIT
-Source:  https://pkg.go.dev/github.com/dustin/go-humanize@v1.1.0
+Source:  https://pkg.go.dev/github.com/dustin/go-humanize
 --------------------------------------------------------------------------------
 Copyright (c) 2005-2008  Dustin Sallings <dustin@spy.net>
 
@@ -273,9 +273,9 @@ SOFTWARE.
 <http://www.opensource.org/licenses/mit-license.php>
 
 ================================================================================
-Module:  github.com/godbus/dbus/v5 v5.1.0
+Module:  github.com/godbus/dbus/v5
 Licence: BSD-2-Clause
-Source:  https://pkg.go.dev/github.com/godbus/dbus/v5@v5.1.0
+Source:  https://pkg.go.dev/github.com/godbus/dbus/v5
 --------------------------------------------------------------------------------
 Copyright (c) 2013, Georg Reinke (<guelfey at gmail dot com>), Google
 All rights reserved.
@@ -304,9 +304,9 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Module:  github.com/google/uuid v1.6.0
+Module:  github.com/google/uuid
 Licence: BSD-3-Clause
-Source:  https://pkg.go.dev/github.com/google/uuid@v1.6.0
+Source:  https://pkg.go.dev/github.com/google/uuid
 --------------------------------------------------------------------------------
 Copyright (c) 2009,2014 Google Inc. All rights reserved.
 
@@ -337,9 +337,9 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Module:  github.com/mattn/go-isatty v0.0.24
+Module:  github.com/mattn/go-isatty
 Licence: MIT
-Source:  https://pkg.go.dev/github.com/mattn/go-isatty@v0.0.24
+Source:  https://pkg.go.dev/github.com/mattn/go-isatty
 --------------------------------------------------------------------------------
 Copyright (c) Yasuhiro MATSUMOTO <mattn.jp@gmail.com>
 
@@ -352,9 +352,9 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Module:  github.com/ncruces/go-strftime v1.1.0
+Module:  github.com/ncruces/go-strftime
 Licence: MIT
-Source:  https://pkg.go.dev/github.com/ncruces/go-strftime@v1.1.0
+Source:  https://pkg.go.dev/github.com/ncruces/go-strftime
 --------------------------------------------------------------------------------
 MIT License
 
@@ -379,9 +379,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Module:  github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec
+Module:  github.com/remyoudompheng/bigfft
 Licence: BSD-3-Clause
-Source:  https://pkg.go.dev/github.com/remyoudompheng/bigfft@v0.0.0-20230129092748-24d4a6f8daec
+Source:  https://pkg.go.dev/github.com/remyoudompheng/bigfft
 --------------------------------------------------------------------------------
 Copyright (c) 2012 The Go Authors. All rights reserved.
 
@@ -412,9 +412,9 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Module:  golang.org/x/crypto v0.59.0
+Module:  golang.org/x/crypto
 Licence: BSD-3-Clause
-Source:  https://pkg.go.dev/golang.org/x/crypto@v0.59.0
+Source:  https://pkg.go.dev/golang.org/x/crypto
 --------------------------------------------------------------------------------
 Copyright 2009 The Go Authors.
 
@@ -445,9 +445,9 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Module:  golang.org/x/image v0.47.0
+Module:  golang.org/x/image
 Licence: BSD-3-Clause
-Source:  https://pkg.go.dev/golang.org/x/image@v0.47.0
+Source:  https://pkg.go.dev/golang.org/x/image
 --------------------------------------------------------------------------------
 Copyright 2009 The Go Authors.
 
@@ -478,9 +478,9 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Module:  golang.org/x/sys v0.50.0
+Module:  golang.org/x/sys
 Licence: BSD-3-Clause
-Source:  https://pkg.go.dev/golang.org/x/sys@v0.50.0
+Source:  https://pkg.go.dev/golang.org/x/sys
 --------------------------------------------------------------------------------
 Copyright 2009 The Go Authors.
 
@@ -511,9 +511,9 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Module:  modernc.org/libc v1.80.1
+Module:  modernc.org/libc
 Licence: BSD-3-Clause
-Source:  https://pkg.go.dev/modernc.org/libc@v1.80.1
+Source:  https://pkg.go.dev/modernc.org/libc
 --------------------------------------------------------------------------------
 Copyright (c) 2017 The Libc Authors. All rights reserved.
 
@@ -851,9 +851,9 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Module:  modernc.org/mathutil v1.7.1
+Module:  modernc.org/mathutil
 Licence: BSD-3-Clause
-Source:  https://pkg.go.dev/modernc.org/mathutil@v1.7.1
+Source:  https://pkg.go.dev/modernc.org/mathutil
 --------------------------------------------------------------------------------
 Copyright (c) 2014 The mathutil Authors. All rights reserved.
 
@@ -884,9 +884,9 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Module:  modernc.org/memory v1.12.1
+Module:  modernc.org/memory
 Licence: BSD-3-Clause
-Source:  https://pkg.go.dev/modernc.org/memory@v1.12.1
+Source:  https://pkg.go.dev/modernc.org/memory
 --------------------------------------------------------------------------------
 Copyright (c) 2017 The Memory Authors. All rights reserved.
 
@@ -975,9 +975,9 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Module:  modernc.org/sqlite v1.63.0
+Module:  modernc.org/sqlite
 Licence: BSD-3-Clause
-Source:  https://pkg.go.dev/modernc.org/sqlite@v1.63.0
+Source:  https://pkg.go.dev/modernc.org/sqlite
 --------------------------------------------------------------------------------
 Copyright (c) 2017 The Sqlite Authors. All rights reserved.
 
