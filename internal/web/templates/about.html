@@ -1,0 +1,24 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head"><div><h1>{{icon "info"}} About GoTracker</h1>
+  <p class="muted">Version <b>{{$d.Version}}</b> · built with {{$d.GoVersion}} for {{$d.Platform}} · <a href="https://github.com/{{$d.Repo}}" target="_blank" rel="noopener">github.com/{{$d.Repo}} {{icon "external"}}</a></p></div></div>
+
+<section class="panel" id="license">
+  <div class="panel-head"><h2>{{icon "shield"}} GoTracker's licence</h2><span class="muted small">The Unlicense — free for anyone to use, change and share</span></div>
+  {{with $d.License}}<pre class="licence-text">{{.}}</pre>{{else}}<p class="muted">The licence text isn't included in this build; see the LICENSE file on GitHub.</p>{{end}}
+</section>
+
+<section class="panel" id="third-party">
+  <div class="panel-head"><h2>{{icon "layers"}} Open-source software inside GoTracker</h2>
+    <a class="btn small" href="/about/licenses.txt" download="THIRD_PARTY_LICENSES.txt">{{icon "download"}} THIRD_PARTY_LICENSES.txt</a></div>
+  <p class="muted small">GoTracker is built on these projects. Each keeps its own licence, shown in full below.{{if $d.Kinds}} In short: {{range $k, $n := $d.Kinds}}<span class="chip inline">{{$k}} · {{$n}}</span> {{end}}{{end}}</p>
+  {{if $d.Modules}}
+  <div class="licence-list">{{range $d.Modules}}
+    <details class="licence-item">
+      <summary><b>{{.Name}}</b>{{with .Version}} <span class="muted small">{{.}}</span>{{end}}<span class="chip inline">{{.Licence}}</span></summary>
+      {{with .Source}}<p class="small"><a href="{{safeURL .}}" target="_blank" rel="noopener">{{.}} {{icon "external"}}</a></p>{{end}}
+      <pre class="licence-text">{{.Text}}</pre>
+    </details>{{end}}
+  </div>
+  {{else}}<p class="muted">The list isn't included in this build; see THIRD_PARTY_LICENSES.txt on GitHub.</p>{{end}}
+</section>
+{{end}}

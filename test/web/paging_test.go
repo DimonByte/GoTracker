@@ -108,3 +108,34 @@ func TestSortByStatus(t *testing.T) {
 		t.Fatalf("status order: %v", got)
 	}
 }
+
+// Popularity: the largest number of people any site reports; titles without
+// any count come last.
+func TestSortByPopularity(t *testing.T) {
+	st, _ := core.Open(t.TempDir())
+	defer st.Close()
+	u, _ := st.CreateUser("popular", "password123", true)
+	add := func(title string, counts map[string]int) {
+		m := &core.Media{Type: core.Anime, Title: title}
+		for site, n := range counts {
+			m.SetRating(site, 80, n, "")
+		}
+		_ = st.SaveMedia(m)
+		_ = st.UpdateEntry(&core.Entry{UserID: u.ID, MediaID: m.ID, Status: core.Planned})
+	}
+	add("Niche", map[string]int{"AniList": 900})
+	add("Unknown", nil)
+	add("Hit", map[string]int{"AniList": 250000, "MyAnimeList": 1200000})
+	add("Mid", map[string]int{"Kitsu": 40000})
+	es, _, err := st.ListEntries(core.EntryFilter{UserID: u.ID, Sort: "popular", Desc: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range es {
+		got = append(got, e.Media.Title)
+	}
+	if strings.Join(got, ",") != "Hit,Mid,Niche,Unknown" {
+		t.Fatalf("popularity order: %v", got)
+	}
+}

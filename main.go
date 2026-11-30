@@ -31,6 +31,15 @@ var version string
 //go:embed version.txt
 var versionFile string
 
+// GoTracker's licence and the licences of everything compiled into it,
+// shown on the About page.
+//
+//go:embed LICENSE
+var licenseText string
+
+//go:embed THIRD_PARTY_LICENSES.txt
+var thirdPartyText string
+
 func pointerFile() string {
 	if d, err := os.UserConfigDir(); err == nil {
 		return filepath.Join(d, "GoTracker", "location.txt")
@@ -96,6 +105,7 @@ func main() {
 		return
 	}
 	web.Version = version
+	web.LicenseText, web.ThirdPartyText = licenseText, thirdPartyText
 	web.PointerFile = pointerFile()
 	flag.Visit(func(f *flag.Flag) {
 		if f.Name == "data" {
@@ -192,6 +202,11 @@ func main() {
 		stMu sync.Mutex
 		st   *core.Store
 	)
+	// quit stops GoTracker cleanly: from the tray, or Admin → Shut down
+	quit := make(chan struct{})
+	var quitOnce sync.Once
+	quitApp := func() { quitOnce.Do(func() { close(quit) }) }
+
 	// startApp switches from the unlock page (if any) to the full application.
 	startApp := func(s *core.Store) error {
 		srv, err := web.New(s)
@@ -202,6 +217,7 @@ func main() {
 		st = s
 		stMu.Unlock()
 		srv.Restart = func() { restartSelf(httpSrv, s) }
+		srv.Shutdown = quitApp
 		go srv.RunScheduler(ctx)
 		handler.Set(srv)
 		return nil
@@ -260,8 +276,7 @@ func main() {
 	if !*noBrowser {
 		openBrowser(url)
 	}
-	quit := make(chan struct{})
-	startTray(url, *dataDir, func() { close(quit) })
+	startTray(url, *dataDir, quitApp)
 	select {
 	case <-ctx.Done():
 	case <-quit:

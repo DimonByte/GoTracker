@@ -7,7 +7,7 @@
 <form method="post" enctype="multipart/form-data" action="{{if .Data.New}}/manual{{else}}/entry/{{.Data.Entry.ID}}/edit{{end}}" class="panel form-grid">
   {{template "csrf" $p}}
   {{if not .Data.New}}<div class="span2 refetch-from row gap wrap">
-    <label>{{icon "refresh"}} Refresh buttons ({{icon "refresh"}}) take data from
+    <label>{{icon "refresh"}} Refresh buttons take data from
       <select id="refetchProvider" aria-label="Metadata provider for the refresh buttons"><option value="">the linked sources (automatic)</option>
       {{range .Data.FieldProviders}}<option value="{{.Key}}">{{.Name}}{{if .Linked}} · linked{{else}} · best match by title{{end}}</option>{{end}}</select></label>
     <span class="muted small">Pick a site, then press ↻ next to a field (e.g. Age rating) to fill it from that site. Nothing is saved until you press Save.</span>

@@ -19,4 +19,6 @@ foreach ($t in $targets) {
   go build -trimpath -ldflags "-s -w -X main.version=$Version $extra" -o $out .
 }
 Remove-Item Env:GOOS, Env:GOARCH
+Copy-Item THIRD_PARTY_LICENSES.txt dist\THIRD_PARTY_LICENSES.txt -Force
+Copy-Item LICENSE dist\LICENSE.txt -Force
 Write-Host "done -> dist\"

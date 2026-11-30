@@ -134,6 +134,14 @@ func hostOf(u string) string {
 
 // Do performs a request with rate limiting and retries on 429/5xx.
 func Do(ctx context.Context, method, u string, body []byte, headers map[string]string) ([]byte, error) {
+	// only plain http(s) links to a named host; local addresses only where the
+	// caller was allowed them (media servers). The connection itself is checked
+	// again after DNS (netguard.go), which also covers names that point inside.
+	safe, err := checkRequestURL(ctx, u)
+	if err != nil {
+		return nil, err
+	}
+	u = safe
 	host := hostOf(u)
 	if isDown(host) {
 		return nil, fmt.Errorf("%s could not be resolved a moment ago (blocked by DNS/firewall?) — skipped", host)

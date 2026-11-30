@@ -82,6 +82,7 @@
         <div class="menu-head"><b>{{.User.DisplayName}}</b><span class="muted small">@{{.User.Username}}{{if .User.IsAdmin}} · admin{{end}}</span></div>
         <a href="/profile">{{icon "user"}} {{t $ "menu.profile"}}</a>
         <a href="/settings">{{icon "settings"}} {{t $ "menu.settings"}}</a>
+        <a href="/about">{{icon "info"}} {{t $ "menu.about"}}</a>
         <a href="/settings#appearance">{{icon "palette"}} {{t $ "menu.appearance"}}</a>
         <a href="/history">{{icon "clock"}} {{t $ "menu.history"}}</a>
         <form method="post" action="/settings/language" class="menu-lang" data-autosubmit>{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}">

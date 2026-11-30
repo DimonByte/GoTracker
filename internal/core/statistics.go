@@ -570,6 +570,8 @@ func mergeMedia(dst, src *Media) {
 	}
 	if len(dst.Cast) == 0 {
 		dst.Cast = src.Cast
+	} else {
+		FillActorImages(dst.Cast, src.Cast)
 	}
 	if dst.AvgRating == 0 {
 		dst.AvgRating, dst.RatingCount = src.AvgRating, src.RatingCount

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -141,6 +142,31 @@ func (s *Server) restartPage(w http.ResponseWriter, r *http.Request, msg string)
 func (s *Server) restartNow(w http.ResponseWriter, r *http.Request) {
 	s.restartPage(w, r, "Restarting GoTracker.")
 }
+
+// shutdownNow stops GoTracker (POST /admin/shutdown): the page says so, then
+// the web server stops and the database is saved and closed.
+func (s *Server) shutdownNow(w http.ResponseWriter, r *http.Request) {
+	if s.Shutdown == nil {
+		redirectMsg(w, r, "/admin#updates", "", "This copy of GoTracker can't stop itself — close it where it runs.")
+		return
+	}
+	u := s.currentUser(r)
+	log.Printf("shut down from the web page by %s", core.LogSafe(u.Username))
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write([]byte(stoppedPage))
+	if f, ok := w.(http.Flusher); ok {
+		f.Flush()
+	}
+	go func() {
+		time.Sleep(500 * time.Millisecond) // let the page reach the browser first
+		s.Shutdown()
+	}()
+}
+
+const stoppedPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GoTracker has stopped</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0f1117;color:#e7e9ee;font:16px/1.5 system-ui,sans-serif}
+main{max-width:440px;padding:32px;border:1px solid #2a2f3a;border-radius:16px;background:#161a22;text-align:center}h1{font-size:1.4rem;margin:0 0 8px}p{color:#a5acb8;margin:6px 0}</style></head>
+<body><main><h1>GoTracker has stopped</h1><p>Your library was saved and the server is shut down.</p><p>Start GoTracker again to keep tracking. You can close this tab.</p></main></body></html>`
 
 func (s *Server) ping(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok")) }
 

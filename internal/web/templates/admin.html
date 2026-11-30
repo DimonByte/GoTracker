@@ -157,6 +157,7 @@
     <p class="muted small">Download the file for your system, close GoTracker, replace the old executable and start it again. Your data folder is untouched and the database upgrades itself (with a backup first).</p>{{end}}
   {{else if .Err}}<p class="muted">{{.Err}}</p>{{end}}{{end}}
   <div class="row gap"><form method="post" action="/admin/update-check">{{template "csrf" $p}}<button class="btn">{{icon "refresh"}} Check now</button></form>
-    <form method="post" action="/admin/restart" data-confirm="Restart GoTracker now?">{{template "csrf" $p}}<button class="btn ghost">Restart GoTracker</button></form></div>
+    <form method="post" action="/admin/restart" data-confirm="Restart GoTracker now?">{{template "csrf" $p}}<button class="btn ghost">Restart GoTracker</button></form>
+    <form method="post" action="/admin/shutdown" data-confirm="Shut GoTracker down? Everyone using it is disconnected until it's started again on this computer.">{{template "csrf" $p}}<button class="btn ghost danger-text">{{icon "x"}} Shut down GoTracker</button></form></div>
 </section>
 {{end}}

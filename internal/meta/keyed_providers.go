@@ -456,7 +456,11 @@ func (TVDB) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, 
 		if c.PeopleType != "" && c.PeopleType != "Actor" || len(md.Cast) >= 18 {
 			continue
 		}
-		md.Cast = append(md.Cast, core.Person{Name: c.PeopleName, Character: c.Name, Image: firstNonEmpty(c.PersonImgURL, c.Image)})
+		p := core.Person{Name: c.PeopleName, Character: c.Name, Image: firstNonEmpty(c.PersonImgURL, c.Image)}
+		if c.Image != "" && c.PersonImgURL != "" && c.Image != c.PersonImgURL { // both faces
+			p.Image, p.ActorImage = c.Image, c.PersonImgURL
+		}
+		md.Cast = append(md.Cast, p)
 	}
 	if d.OriginalNetwork != nil {
 		md.Studios = []string{d.OriginalNetwork.Name}

@@ -80,6 +80,9 @@ type EntryFilter struct {
 	Offset   int
 	NoAdult  bool
 	Unrated  bool
+	// StrayEndDate: a finish date on something that isn't finished (planned,
+	// watching, paused, dropped); repeating keeps the first finish date
+	StrayEndDate bool
 	// advanced filters (zero values = not set; *Set flags mark ranges in use)
 	Tag          string
 	CustomStatus string
@@ -128,6 +131,9 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 	}
 	if f.Unrated {
 		where = append(where, "e.score IS NULL")
+	}
+	if f.StrayEndDate {
+		where = append(where, StrayEndDateSQL)
 	}
 	if f.NoAdult {
 		where = append(where, "m.is_adult=0")
@@ -253,6 +259,9 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 		"age":      "(m.age_min < 0) ASC, m.age_min",
 		"priority": "e.priority",
 		"type":     "m.type",
+		// how many people rated / track it: the largest count any site reports
+		// (AniList members, MyAnimeList scorers, TMDB and IMDb votes…)
+		"popular": "coalesce((SELECT max(json_extract(r.value,'$.count')) FROM json_each(CASE WHEN json_valid(m.ratings) THEN m.ratings ELSE '{}' END) r), m.rating_count, 0)",
 		// finished, in progress, paused, dropped, planned
 		"status": "CASE e.status WHEN 'completed' THEN 0 WHEN 'repeating' THEN 1 WHEN 'current' THEN 1 WHEN 'paused' THEN 2 WHEN 'dropped' THEN 3 WHEN 'planned' THEN 4 ELSE 5 END",
 	}[f.Sort]
@@ -854,4 +863,35 @@ func subJSON(m map[string]float64) string {
 		return ""
 	}
 	return js(m)
+}
+
+// StrayEndDateSQL selects entries with a finish date that aren't completed
+// (or being repeated, which keeps the date of the first time).
+const StrayEndDateSQL = "(e.end_date<>'' AND e.status NOT IN ('completed','repeating'))"
+
+// HasStrayEndDate reports whether e has a finish date but isn't completed.
+func (e *Entry) HasStrayEndDate() bool {
+	return e.EndDate != "" && e.Status != Completed && e.Status != Repeating
+}
+
+// ClearStrayEndDates removes finish dates from a user's entries that aren't
+// completed (one library, or every one when t is ""). It returns how many.
+func (s *Store) ClearStrayEndDates(userID int64, t MediaType) int {
+	f := EntryFilter{UserID: userID, Type: t, StrayEndDate: true, Limit: 1000000}
+	entries, _, err := s.ListEntries(f)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, e := range entries {
+		full, err := s.GetEntry(userID, e.ID)
+		if err != nil || !full.HasStrayEndDate() {
+			continue
+		}
+		full.EndDate = ""
+		if s.UpdateEntry(full) == nil {
+			n++
+		}
+	}
+	return n
 }

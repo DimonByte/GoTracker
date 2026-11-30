@@ -195,9 +195,12 @@ func (TVMaze) Get(ctx context.Context, id string, t core.MediaType) (*core.Media
 			break
 		}
 		p := core.Person{Name: c.Person.Name, Character: c.Character.Name, URL: c.Person.URL}
-		if c.Person.Image != nil {
+		switch {
+		case c.Character.Image != nil && c.Person.Image != nil: // both faces: the character's, and the (voice) actor's
+			p.Image, p.ActorImage = c.Character.Image.Medium, c.Person.Image.Medium
+		case c.Person.Image != nil:
 			p.Image = c.Person.Image.Medium
-		} else if c.Character.Image != nil {
+		case c.Character.Image != nil:
 			p.Image = c.Character.Image.Medium
 		}
 		md.Cast = append(md.Cast, p)

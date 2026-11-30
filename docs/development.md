@@ -11,6 +11,17 @@ go test ./test/...                 # tests (they live in test/<package>/)
 ```
 No C compiler is needed, because the SQLite engine is pure Go.
 
+## Third-party licences
+
+`THIRD_PARTY_LICENSES.txt` lists the licence of every module compiled into GoTracker (and Go's own). It is embedded in the binary (Settings menu → **About & licences**) and shipped with every release. After adding, removing or updating a dependency, regenerate it and commit the result; CI fails while it is out of date:
+
+```powershell
+go run ./tools/genlicenses            # writes THIRD_PARTY_LICENSES.txt
+go run ./tools/genlicenses -check     # what CI runs
+```
+
+If Windows' Controlled Folder Access blocks the write (`go run` builds a new temporary program each time), use `go run ./tools/genlicenses -stdout > THIRD_PARTY_LICENSES.txt`.
+
 ## Project layout
 
 ```

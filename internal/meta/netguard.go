@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -130,4 +131,21 @@ func AllowLocal(ctx context.Context) context.Context {
 func localOK(ctx context.Context) bool {
 	v, _ := ctx.Value(localKey{}).(bool)
 	return v
+}
+
+// checkRequestURL validates a link before any request is made and returns it
+// rebuilt from its parsed parts: http(s) only, a host name, no user:password,
+// and no private or local IP address unless ctx allows the local network.
+func checkRequestURL(ctx context.Context, raw string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil {
+		return "", errors.New("only plain http(s) links can be fetched")
+	}
+	if ip := net.ParseIP(u.Hostname()); ip != nil && !allowPrivate && !localOK(ctx) && !publicIP(ip) {
+		return "", errors.New("refusing to fetch from a private or local address")
+	}
+	if h := strings.ToLower(u.Hostname()); (h == "localhost" || strings.HasSuffix(h, ".localhost")) && !allowPrivate && !localOK(ctx) {
+		return "", errors.New("refusing to fetch from this computer")
+	}
+	return u.String(), nil
 }

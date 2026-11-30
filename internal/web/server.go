@@ -52,6 +52,8 @@ type Server struct {
 	scanMu     sync.Mutex
 	// Restart, when set by main, restarts the whole process (used after moving the data folder).
 	Restart func()
+	// Shutdown, when set by main, stops GoTracker cleanly (Admin → Shut down).
+	Shutdown func()
 }
 
 type ctxKey int
@@ -168,6 +170,8 @@ func (s *Server) routes() {
 	a("GET /upcoming", s.upcomingPage)
 	a("GET /calendar", s.calendarPage)
 	a("GET /tags", s.tagsPage)
+	a("GET /about", s.aboutPage)
+	a("GET /about/licenses.txt", s.aboutLicenses)
 	a("GET /music", s.musicPage)
 	a("GET /music/album/{id}", s.musicAlbumJSON)
 	a("GET /settings/find", s.settingsFind)
@@ -219,6 +223,7 @@ func (s *Server) routes() {
 	a("GET /entry/{id}/preview", s.entryPreview)
 	a("GET /library/{type}/random", s.libraryRandom)
 	a("GET /library/{type}/storage", s.libraryStorageJSON)
+	a("POST /library/{type}/clear-stray-ends", s.clearStrayEndDates)
 	a("POST /local/scan", s.localScan)
 	a("POST /local/link", s.localLink)
 	a("POST /local/add", s.localAdd)
@@ -307,6 +312,7 @@ func (s *Server) routes() {
 	ad("POST /admin/backup2", s.adminBackup2)
 	ad("POST /admin/db/migrate", s.dbMigrate)
 	ad("POST /admin/restart", s.restartNow)
+	ad("POST /admin/shutdown", s.shutdownNow)
 	ad("POST /admin/update-check", s.updateCheck)
 	ad("POST /admin/media", s.adminMedia)
 	m.HandleFunc("GET /ping", s.ping)

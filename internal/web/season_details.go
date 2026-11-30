@@ -1,10 +1,12 @@
 package web
 
 import (
+	"context"
 	"sort"
 	"time"
 
 	"gotracker/internal/core"
+	"gotracker/internal/meta"
 )
 
 // seasonCard is one season on an entry's Seasons tab.
@@ -121,4 +123,49 @@ func buildSeasons(u *core.User, e *core.Entry, eps []core.Episode, ratings map[i
 		start += c.Episodes
 	}
 	return out
+}
+
+// fillVoiceActors adds the voice actors' photos to an anime or manga whose
+// characters only have the character's picture (cast saved from a site that
+// has no actor photos, or before GoTracker kept them). It asks AniList once,
+// in the background, and remembers that it tried.
+func (s *Server) fillVoiceActors(m *core.Media) {
+	if m == nil || (m.Type != core.Anime && m.Type != core.Manga) || meta.Offline() || m.Extra["va_filled"] != "" {
+		return
+	}
+	id := m.ExtID("anilist")
+	if id == "" {
+		return
+	}
+	need := false
+	for _, p := range m.Cast {
+		if p.ActorImage != "" {
+			return // already has them
+		}
+		if p.Character != "" {
+			need = true
+		}
+	}
+	if !need {
+		return
+	}
+	go func() { // #nosec G118 -- runs after the page was served
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		src, err := s.Reg.Fetch(ctx, "anilist", id, m.Type)
+		if err != nil || src == nil {
+			return // try again next time the page is opened
+		}
+		fresh, gerr := s.Store.GetMedia(m.ID)
+		if gerr != nil {
+			return
+		}
+		if fresh.Extra == nil {
+			fresh.Extra = map[string]string{}
+		}
+		fresh.Extra["va_filled"] = core.Today()
+		core.FillActorImages(fresh.Cast, src.Cast)
+		_ = s.Store.SaveMedia(fresh)
+		s.prefetchPeople(fresh) // keep the new photos for offline use
+	}()
 }
