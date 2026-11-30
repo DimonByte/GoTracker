@@ -168,6 +168,8 @@ func (s *Server) routes() {
 	a("GET /upcoming", s.upcomingPage)
 	a("GET /calendar", s.calendarPage)
 	a("GET /tags", s.tagsPage)
+	a("GET /about", s.aboutPage)
+	a("GET /about/licenses.txt", s.aboutLicenses)
 	a("GET /music", s.musicPage)
 	a("GET /music/album/{id}", s.musicAlbumJSON)
 	a("GET /settings/find", s.settingsFind)

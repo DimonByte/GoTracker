@@ -1,0 +1,194 @@
+// Command genlicenses writes THIRD_PARTY_LICENSES.txt: the licence of every
+// module compiled into GoTracker (for Windows, Linux and macOS), plus Go's own
+// standard library and runtime. Run it after changing dependencies:
+//
+//	go run ./tools/genlicenses
+//
+// With -check it only compares, and fails when the file is out of date (CI).
+package main
+
+import (
+	"bytes"
+	"flag"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+const (
+	out = "THIRD_PARTY_LICENSES.txt"
+	bar = "================================================================================"
+	sub = "--------------------------------------------------------------------------------"
+)
+
+type module struct {
+	Path, Version, Dir string
+}
+
+func main() {
+	check := flag.Bool("check", false, "fail if "+out+" is out of date instead of writing it")
+	stdout := flag.Bool("stdout", false, "print the file instead of writing it")
+	flag.Parse()
+	text, err := generate()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "genlicenses:", err)
+		os.Exit(1)
+	}
+	if *check {
+		old, _ := os.ReadFile(out)
+		if !bytes.Equal(bytes.ReplaceAll(old, []byte("\r\n"), []byte("\n")), []byte(text)) {
+			fmt.Fprintln(os.Stderr, out+" is out of date: run  go run ./tools/genlicenses  and commit the result")
+			os.Exit(1)
+		}
+		fmt.Println(out, "is up to date")
+		return
+	}
+	if *stdout {
+		fmt.Print(text)
+		return
+	}
+	if err := os.WriteFile(out, []byte(text), 0o644); err != nil { // #nosec G306 -- a public text file in the repository
+		fmt.Fprintln(os.Stderr, "genlicenses:", err)
+		os.Exit(1)
+	}
+	fmt.Println("wrote", out)
+}
+
+// modules lists the modules compiled into the GoTracker binary on every platform it ships for.
+func modules() ([]module, error) {
+	seen := map[string]module{}
+	for _, goos := range []string{"windows", "linux", "darwin"} {
+		cmd := exec.Command("go", "list", "-deps", "-f", "{{with .Module}}{{if not .Main}}{{.Path}}\t{{.Version}}\t{{.Dir}}{{end}}{{end}}", ".")
+		cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH=amd64", "CGO_ENABLED=0")
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		b, err := cmd.Output()
+		if err != nil {
+			return nil, fmt.Errorf("go list (%s): %v: %s", goos, err, stderr.String())
+		}
+		for _, line := range strings.Split(string(b), "\n") {
+			f := strings.Split(strings.TrimSpace(line), "\t")
+			if len(f) != 3 || f[0] == "" {
+				continue
+			}
+			seen[f[0]] = module{f[0], f[1], f[2]}
+		}
+	}
+	var list []module
+	for _, m := range seen {
+		list = append(list, m)
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].Path < list[j].Path })
+	return list, nil
+}
+
+// licenceFiles returns the licence (and NOTICE) files of a module folder.
+func licenceFiles(dir string) []string {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range entries {
+		n := strings.ToUpper(e.Name())
+		if e.IsDir() {
+			continue
+		}
+		if strings.HasPrefix(n, "LICENSE") || strings.HasPrefix(n, "LICENCE") || strings.HasPrefix(n, "COPYING") || strings.HasPrefix(n, "NOTICE") {
+			out = append(out, filepath.Join(dir, e.Name()))
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// kind names a licence from its text.
+func kind(text string) string {
+	t := strings.ToLower(text)
+	switch {
+	case strings.Contains(t, "apache license") && strings.Contains(t, "version 2.0"):
+		return "Apache-2.0"
+	case strings.Contains(t, "mozilla public license"):
+		return "MPL-2.0"
+	case strings.Contains(t, "permission is hereby granted, free of charge"):
+		return "MIT"
+	case strings.Contains(t, "permission to use, copy, modify, and/or distribute"):
+		return "ISC"
+	case strings.Contains(t, "redistribution and use in source and binary forms"):
+		if strings.Contains(t, "neither the name") || strings.Contains(t, "names of its contributors") {
+			return "BSD-3-Clause"
+		}
+		return "BSD-2-Clause"
+	case strings.Contains(t, "unlicense") || strings.Contains(t, "released into the public domain"):
+		return "Unlicense"
+	}
+	return "see text"
+}
+
+func clean(b []byte) string {
+	s := strings.ReplaceAll(string(b), "\r\n", "\n")
+	return strings.TrimRight(s, " \n\t") + "\n"
+}
+
+func section(w *strings.Builder, title, version, licence, source string, texts []string) {
+	w.WriteString(bar + "\n")
+	fmt.Fprintf(w, "Module:  %s", title)
+	if version != "" {
+		fmt.Fprintf(w, " %s", version)
+	}
+	fmt.Fprintf(w, "\nLicence: %s\nSource:  %s\n", licence, source)
+	w.WriteString(sub + "\n")
+	for i, t := range texts {
+		if i > 0 {
+			w.WriteString("\n" + sub + "\n")
+		}
+		w.WriteString(t)
+	}
+	w.WriteString("\n")
+}
+
+func generate() (string, error) {
+	mods, err := modules()
+	if err != nil {
+		return "", err
+	}
+	var w strings.Builder
+	w.WriteString(`GoTracker includes the following third-party software. Each part is under
+its own licence, reproduced in full below. GoTracker's own licence is in
+the LICENSE file (and on the About page inside GoTracker).
+
+This file is generated by "go run ./tools/genlicenses" — don't edit it by hand.
+
+`)
+	// Go itself: the standard library and runtime are compiled into every binary
+	goroot, err := exec.Command("go", "env", "GOROOT").Output()
+	if err != nil {
+		return "", err
+	}
+	if b, err := os.ReadFile(filepath.Join(strings.TrimSpace(string(goroot)), "LICENSE")); err == nil {
+		section(&w, "Go standard library and runtime", "", kind(string(b)), "https://go.dev/LICENSE", []string{clean(b)})
+	}
+	for _, m := range mods {
+		files := licenceFiles(m.Dir)
+		if len(files) == 0 {
+			return "", fmt.Errorf("no licence file found for %s %s in %s", m.Path, m.Version, m.Dir)
+		}
+		var texts []string
+		lic := ""
+		for _, f := range files {
+			b, err := os.ReadFile(f) // #nosec G304 -- licence files in the Go module cache
+			if err != nil {
+				return "", err
+			}
+			texts = append(texts, clean(b))
+			if lic == "" && !strings.HasPrefix(strings.ToUpper(filepath.Base(f)), "NOTICE") {
+				lic = kind(string(b))
+			}
+		}
+		section(&w, m.Path, m.Version, lic, "https://pkg.go.dev/"+m.Path+"@"+m.Version, texts)
+	}
+	return w.String(), nil
+}

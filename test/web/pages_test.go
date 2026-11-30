@@ -90,7 +90,7 @@ func TestEveryPageRenders(t *testing.T) {
 		"/stats?type=tv", "/history", fmt.Sprintf("/history?day=%s", core.Today()), "/wrapped", "/search?type=tv&q=test", "/manual?type=mod",
 		fmt.Sprintf("/entry/%d", e.ID), fmt.Sprintf("/entry/%d?tab=owned", e.ID), fmt.Sprintf("/entry/%d/quickedit", e.ID),
 		fmt.Sprintf("/entry/%d/quickedit?status=completed", e.ID), fmt.Sprintf("/entry/%d/edit", e.ID), fmt.Sprintf("/entry/%d/enrich", e.ID),
-		"/metadata", "/metadata?issue=missing-backdrop", "/errors", "/import/games", "/import/games?scan=1", "/duplicates", "/data", "/settings", "/calendar", "/calendar?m=2026-01&type=tv", "/music", "/upcoming?days=60", "/owned?type=tv", "/library/tv/storage", "/export/yamtrack?type=tv", "/export/csv?type=tv", "/tags", "/tags?name=Drama&kind=genre", "/tags?q=a&kind=mine", "/settings/find?q=trailer", "/admin", "/api-docs", "/profile",
+		"/metadata", "/metadata?issue=missing-backdrop", "/errors", "/import/games", "/import/games?scan=1", "/duplicates", "/data", "/settings", "/about", "/about/licenses.txt", "/calendar", "/calendar?m=2026-01&type=tv", "/music", "/upcoming?days=60", "/owned?type=tv", "/library/tv/storage", "/export/yamtrack?type=tv", "/export/csv?type=tv", "/tags", "/tags?name=Drama&kind=genre", "/tags?q=a&kind=mine", "/settings/find?q=trailer", "/admin", "/api-docs", "/profile",
 		fmt.Sprintf("/entry/%d/preview", e.ID), "/library/tv?sort=age", "/search?type=mod&q=test&all=1", fmt.Sprintf("/entry/%d/enrich?all=1", e.ID),
 		fmt.Sprintf("/entry/%d?tab=episodes", e.ID), fmt.Sprintf("/entry/%d/episodes", e.ID), fmt.Sprintf("/entry/%d/seasons", e.ID), fmt.Sprintf("/entry/%d/lists.json", e.ID), "/library/all", "/library/all?q=test",
 		fmt.Sprintf("/entry/%d", 999999)}

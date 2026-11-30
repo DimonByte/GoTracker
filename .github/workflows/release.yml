@@ -63,6 +63,8 @@ jobs:
           go-version-file: go.mod
       - run: go build ./...
       - run: go vet ./...
+      # THIRD_PARTY_LICENSES.txt must match the modules actually compiled in
+      - run: go run ./tools/genlicenses -check
       # the tests live in test/<package>/ (one folder per package they cover)
       - run: go test ./test/...
 
@@ -110,6 +112,9 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - name: Licences
+        # GoTracker's licence and those of every module compiled into it ship with each release
+        run: cp THIRD_PARTY_LICENSES.txt dist/THIRD_PARTY_LICENSES.txt && cp LICENSE dist/LICENSE.txt
       - name: Checksums
         run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
       - name: Create release (draft, upload everything, then publish)

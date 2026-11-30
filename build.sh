@@ -14,4 +14,6 @@ for target in windows/amd64 windows/arm64 linux/amd64 linux/arm64 darwin/amd64 d
   echo "building $out"
   GOOS=$GOOS GOARCH=$GOARCH go build -trimpath -ldflags "-s -w -X main.version=$VERSION $extra" -o "$out" .
 done
+cp THIRD_PARTY_LICENSES.txt dist/THIRD_PARTY_LICENSES.txt
+cp LICENSE dist/LICENSE.txt
 echo "done -> dist/"
