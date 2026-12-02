@@ -445,7 +445,7 @@ Darling in the FranXX E08.mp4</pre>
       </section>
 
       <section class="panel danger-zone">
-        <form method="post" action="/entry/{{$e.ID}}/delete" data-confirm="Remove “{{$m.Title}}” and its history from your library?">{{template "csrf" $p}}
+        <form method="post" action="/entry/{{$e.ID}}/delete" data-confirm="Remove “{{$m.Title}}” and its history from your library? (Local media files are not affected.)">{{template "csrf" $p}}
           {{if $d.AniListPush}}<label class="check small"><input type="checkbox" name="remote"> Also remove from AniList</label>{{end}}
           <button class="btn danger wide">{{icon "trash"}} Remove from library</button>
         </form>
@@ -510,7 +510,7 @@ Darling in the FranXX E08.mp4</pre>
     {{if $e.Private}}<input type="hidden" name="private" value="on">{{end}}
   </div>
   {{if not (encrypted $e.Notes)}}<label>Notes<textarea name="notes" rows="2">{{$e.Notes}}</textarea></label>{{end}}
-  <div class="row gap between"><button class="btn primary">{{icon "check"}} Save</button><a class="btn ghost small" href="/entry/{{$e.ID}}">Open full page →</a></div>
+  <div class="row gap between"><a class="btn ghost small" href="/entry/{{$e.ID}}">Open full page →</a><button class="btn primary">{{icon "check"}} Save</button></div>
 </form>
 {{end}}
 

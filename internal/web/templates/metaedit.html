@@ -5,6 +5,7 @@
   {{if not .Data.New}}<a class="btn" href="/entry/{{.Data.Entry.ID}}">← Back</a>{{end}}
 </div>
 <form method="post" enctype="multipart/form-data" action="{{if .Data.New}}/manual{{else}}/entry/{{.Data.Entry.ID}}/edit{{end}}" class="panel form-grid">
+  <div class="span2 row gap"><button class="btn primary">{{icon "check"}} {{if .Data.New}}Add to library{{else}}Save metadata{{end}}</button></div>
   {{template "csrf" $p}}
   {{if not .Data.New}}<div class="span2 refetch-from row gap wrap">
     <label>{{icon "refresh"}} Refresh buttons take data from

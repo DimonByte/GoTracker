@@ -26,7 +26,7 @@
         </div></details>
       <details class="pop lib-clear"><summary class="btn ghost danger-text" title="Remove every entry in this library">{{icon "trash"}} Clear library</summary>
         <form method="post" action="/settings/delete-library" class="pop-body stack" data-confirm="Delete every entry in {{$tn}}? A backup is made first.">{{template "csrf" $p}}
-          <p class="warn small">{{icon "info"}} This removes <b>every entry in {{$tn}}</b> ({{$d.Total}}), with its history, scores and owned copies. A database backup is made first so an admin can restore it.</p>
+          <p class="warn small">{{icon "info"}} This removes <b>every entry in {{$tn}}</b> ({{$d.Total}}), with its history, scores and owned copies. Local media files are unaffected. A database backup is made first so an admin can restore it.</p>
           <input type="hidden" name="type" value="{{.Type}}"><input type="hidden" name="back" value="library">
           <label>Type <b>{{$tn}}</b> to confirm<input name="confirm" autocomplete="off" required placeholder="{{$tn}}"></label>
           <button class="btn danger">{{icon "trash"}} Clear {{$tn}}</button>

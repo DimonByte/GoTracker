@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>A self-hosted tracker for everything you watch, read, play and listen to — in one small executable.</b><br>
-  No Docker. No database server. No Python. Download, run, done.
+  No Docker. No database server. No Python — Download, run, done.
 </p>
 
 <p align="center">
@@ -25,13 +25,15 @@
 
 ## Why is this a thing?
 
-I wanted a tracker that I control, but I hate needing Docker containers for something this basic. Thus GoTracker was born.
+I wanted a all-in-one advanced media tracker that I control, but I hate installing Docker containers on my local machine. Thus GoTracker was born.
 
 GoTracker is one executable that holds its own web server, database engine and every asset. Run it, and your browser opens. Your whole library is one SQLite file you can back up, move or open with any SQLite tool.
 
-## What it tracks
+## What it tracks (Libraries List)
 
 Movies · TV · Anime · Books · Comics · Manga · Games · Visual Novels · Game Mods · Board Games · Music · Podcasts
+
+(You can also inventory owned items in these libraries)
 
 ## Quick start
 
@@ -44,7 +46,7 @@ More: [install & command-line options](docs/configuration.md) · [build it yours
 
 ## Highlights
 
-- **Tracking**: custom statuses, priorities, seasons, per-episode ratings, advanced scoring, reviews, an inventory of what you own, drag & drop and bulk edits. → [All features](docs/features.md)
+- **Tracking**: custom statuses, priorities, auto-filling start and end dates when changing a entry's status, seasons & episode count and metadata, per-episode ratings, advanced scoring, reviews, an inventory of what you own, drag & drop and bulk edits. → [All features](docs/features.md)
 - **Metadata from 25+ sites**, each field linking to its source, with ratings side by side and age ratings. Most sources need no API key. → [Sources & their terms](docs/providers.md)
 - **Import & sync** from AniList, MyAnimeList, Trakt, Steam, Letterboxd, Goodreads, Yamtrack, Calibre, Playnite and more. Imports merge and never duplicate. → [Import, export & sync](docs/importing.md)
 - **Your own files**: a built-in video player (subtitles, auto-next, marks episodes watched) and an EPUB/PDF/CBZ reader. → [Watch & read](docs/local-files.md)
@@ -71,7 +73,7 @@ Security issues: see [SECURITY.md](SECURITY.md).
 
 ## Where is my data?
 
-One folder: `%AppData%\GoTracker` on Windows, `~/Library/Application Support/GoTracker` on macOS, `~/.config/GoTracker` on Linux. Your library is the single file `gotracker.db` inside it, a normal SQLite database. Details, portable mode and backups: [Data folder & backups](docs/data-and-backups.md).
+One folder: `%AppData%\GoTracker` on Windows, `~/Library/Application Support/GoTracker` on macOS, `~/.config/GoTracker` on Linux. Your library is the single file `gotracker.db` inside it, a normal SQLite database that is optionally encrypted. Details, portable mode and backups: [Data folder & backups](docs/data-and-backups.md).
 
 ## Screenshots
 
