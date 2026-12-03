@@ -49,8 +49,30 @@ func (s *Server) historyPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) historyClear(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
-	s.Store.ClearHistory(u.ID)
-	redirectMsg(w, r, "/history", "History cleared", "")
+	now := time.Now()
+	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	var since time.Time
+	switch r.FormValue("range") {
+	case "hour":
+		since = now.Add(-time.Hour)
+	case "today":
+		since = midnight
+	case "week":
+		since = midnight.AddDate(0, 0, -6)
+	case "month":
+		since = midnight.AddDate(0, 0, -29)
+	case "year":
+		since = midnight.AddDate(-1, 0, 0)
+	case "all":
+		s.Store.ClearHistory(u.ID)
+		redirectMsg(w, r, "/history", "History cleared", "")
+		return
+	default:
+		redirectMsg(w, r, "/history", "", "Choose how much to clear")
+		return
+	}
+	n := s.Store.ClearHistorySince(u.ID, since)
+	redirectMsg(w, r, "/history", fmt.Sprintf("Cleared %d history lines", n), "")
 }
 
 // histValue renders a stored history value for display.
@@ -165,15 +187,8 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 		st.SidebarPos = v
 	}
 	st.HighContrast = r.FormValue("high_contrast") == "on"
+	st.ReadableHover = r.FormValue("readable_hover") == "on"
 	st.HoverPreviewOff = r.FormValue("hover_preview") != "on"
-	st.HoverTrailer = r.FormValue("hover_trailer") == "on"
-	if v, err := strconv.Atoi(r.FormValue("trailer_volume")); err == nil {
-		st.TrailerVolume = clamp(v, 0, 100)
-	}
-	st.Sounds = r.FormValue("sounds") == "on"
-	if v, err := strconv.Atoi(r.FormValue("sound_volume")); err == nil {
-		st.SoundVolume = clamp(v, 1, 100)
-	}
 	switch v := r.FormValue("icon_set"); v {
 	case "mono", "colour", "retro", "corporate":
 		st.IconSet = v
@@ -207,7 +222,83 @@ var Themes = []struct {
 	{"midnight", "Midnight (default)", "#0d1017"}, {"oled", "OLED black", "#000000"}, {"slate", "Slate", "#1b2230"},
 	{"frost", "Frost", "#232a37"}, {"forest", "Forest", "#0f1713"}, {"rose", "Rosé", "#1a1216"},
 	{"light", "Light", "#f4f5f8"}, {"sepia", "Sepia", "#f3ecdf"}, {"auto", "Follow system (light/dark)", "#888888"},
-	{"y2k", "2000's", "#3b6fc4"}, {"classic", "Classic", "#2e51a2"},
+	{"y2k", "2000's", "#3b6fc4"}, {"y2k-dark", "2000's dark", "linear-gradient(135deg,#163a75,#0f1a2c)"},
+	{"classic", "Classic", "#2e51a2"}, {"classic-dark", "Classic dark", "linear-gradient(135deg,#1b2f63,#14171f)"},
+	{"ocean", "Ocean", "#0f2230"}, {"dusk", "Dusk", "#1f1730"}, {"mocha", "Mocha", "#261e19"}, {"terminal", "Terminal", "#071207"},
+	{"paper", "Paper", "#fafafa"}, {"mint", "Mint", "#e3f1ea"},
 	{"glass", "Glass", "linear-gradient(135deg,#6d4cff,#0aa3ff 55%,#ff4fa0)"}, {"aero", "Aero Glass", "linear-gradient(160deg,#1d6fb8,#8fd0ef)"},
 	{"mica", "Mica", "linear-gradient(135deg,#2a2440,#1c1c1f)"}, {"acrylic", "Acrylic", "linear-gradient(135deg,#d9d2ff,#e9edf3 55%,#9ad0ff)"},
+}
+
+// settingsPlayback saves Settings → Playback & sound: videos in hover
+// previews and sound effects.
+func (s *Server) settingsPlayback(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := u.Settings
+	st.HoverTrailer = r.FormValue("hover_trailer") == "on"
+	switch v := r.FormValue("hover_start"); v {
+	case "", "random", "resume":
+		st.HoverStart = v
+	}
+	if v, err := strconv.Atoi(r.FormValue("trailer_volume")); err == nil {
+		st.TrailerVolume = clamp(v, 0, 100)
+	}
+	st.Sounds = r.FormValue("sounds") == "on"
+	if v, err := strconv.Atoi(r.FormValue("sound_volume")); err == nil {
+		st.SoundVolume = clamp(v, 1, 100)
+	}
+	switch v := r.FormValue("trailer_search"); v {
+	case "", "youtube", "niconico":
+		st.TrailerSearch = v
+	}
+	suf := map[string]string{}
+	for _, t := range core.AllTypes() {
+		if v := strings.TrimSpace(r.FormValue("suffix_" + string(t.Key))); v != "" && len(v) <= 60 {
+			suf[string(t.Key)] = v
+		}
+	}
+	st.TrailerSuffix = suf
+	// the video player
+	st.PlayerFullscreen = r.FormValue("player_fullscreen") == "on"
+	st.PlayerAmbient = r.FormValue("player_ambient") == "on"
+	st.PlayerBest = r.FormValue("player_best") == "on"
+	st.PlayerResume = r.FormValue("player_resume") == "on"
+	switch v := r.FormValue("player_subs"); v {
+	case "", "on", "off":
+		st.PlayerSubs = v
+	}
+	if v := strings.TrimSpace(r.FormValue("player_sub_lang")); len(v) <= 40 {
+		st.PlayerSubLang = v
+	}
+	switch v := r.FormValue("player_fit"); v {
+	case "", "contain", "cover", "fill":
+		st.PlayerFit = v
+	}
+	if v, err := strconv.Atoi(r.FormValue("player_skip")); err == nil {
+		st.PlayerSkip = clamp(v, 0, 600)
+	}
+	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
+		redirectMsg(w, r, "/settings#playback", "", err.Error())
+		return
+	}
+	redirectMsg(w, r, "/settings#playback", "Playback & sound saved", "")
+}
+
+// settingsDateMode remembers the answer to "it already has a start / finish
+// date" (POST /settings/date-mode, from the "Always do this" box).
+func (s *Server) settingsDateMode(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := u.Settings
+	switch v := r.FormValue("mode"); v {
+	case "", "keep", "today":
+		st.DateOnStatus = v
+	default:
+		writeJSON(w, 400, map[string]string{"error": "unknown choice"})
+		return
+	}
+	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
+		writeJSON(w, 500, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]string{"ok": "saved"})
 }

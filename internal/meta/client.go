@@ -34,6 +34,7 @@ var (
 	limNext  = map[string]time.Time{}
 	limDelay = map[string]time.Duration{
 		"api.anidb.net":          2500 * time.Millisecond, // AniDB: no more than one request every 2 s
+		"archiveofourown.org":    5 * time.Second,         // AO3: no API; one page every 5 s, only when you ask
 		"arm.haglund.dev":        500 * time.Millisecond,
 		"musicbrainz.org":        1100 * time.Millisecond,
 		"graphql.anilist.co":     2100 * time.Millisecond, // AniList: 90/min (30/min while degraded)

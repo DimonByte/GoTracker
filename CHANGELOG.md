@@ -1,3 +1,55 @@
+## 1.6.0
+
+Compared with 1.5.0. The database gets a small update on first start (a notifications table); a backup is made first, as always.
+
+### New
+- **New libraries:** Fanfiction, Theatre Plays and Courses & Lectures. Fanfiction and Courses take ebooks and PDFs from the media-folder scan (like Books); Theatre and Courses take videos. Calibre books tagged as fanfiction (as FanFicFare does) go into Fanfiction.
+- **Your own libraries** (Admin → Libraries): add libraries (e.g. Light Novels), choose what one entry is called, what it counts, its icon, and which built-in library's metadata sites it searches; rename or hide the built-in ones. A library can be deleted once it is empty.
+- **Archive of Our Own** as a metadata source for Fanfiction: title, author, fandoms, rating, tags, chapters, words and kudos. AO3 has no API, so GoTracker reads a work's public page — only when you search, add or refresh, never the story text, and at most one page every 5 seconds.
+- **Seamless scrolling:** choose it in a library's per-page menu and the next 50 load as you reach the end.
+- **Filters** open as a window in the middle of the screen, with the page blurred behind it; changes apply when you press Apply.
+- **Heart button** on entry pages to add or remove a favourite, and a **Background** button to view the background picture full size.
+- **Add an owned copy to many entries at once:** select entries, then "Add a copy" as Digital or from one of your saved templates — a real copy in Owned & Inventory, not just the owned flag.
+- **Automatic Digital copies (optional, Settings → Preferences):** when your local files are the whole entry (every episode, the book's file), a Digital copy is added to Owned & Inventory once.
+- **Hover previews of your own files** can start at a random file and moment, or where you left off (the next episode, at the spot you stopped), and show what's playing in small green text ("Currently playing: Local episode 3 at 10:51"), scrolling when it's long.
+- **Local Files** shows how many entries each library has there.
+- **Playback & sound** is its own section in Settings (hover videos, preview sound, sound effects), instead of being under Appearance.
+- **Use GoTracker from your phone** (Admin → Phones & devices): one switch lets phones and other devices on your home network connect (with the risks explained first), shows the address to open, and has step-by-step instructions for Windows, Linux, macOS and Docker firewalls and adding it to your home screen.
+- **Console** (Admin → Console): what GoTracker prints in its terminal, live in the browser, with step-by-step messages (getting metadata, saving to the database, backups, exports, automatic syncs, scans) that can be turned off, and a button to save it as a text file for bug reports.
+- **No trailer? Look one up** (Settings → Playback & sound): hover previews of titles without a trailer or files can find one on YouTube (through its official API, with a key an admin adds) or Niconico, searching the title plus words you choose per library ("Trailer", "Gameplay Trailer", "Book Review"…).
+- **Video player options:** go fullscreen when you start playing, open the best-quality version of an episode, subtitles always on / off or in a preferred language, a "Skip intro" button (S), picture fit, brightness / contrast / colour, and an ambient-light glow around the video.
+- **Purge an entry** (entry page and right-click menu): removes it as if it never existed — no history line, its activity and history go, and its metadata and pictures too when nobody else tracks it. Admins can turn this off (Admin → Features).
+- **Default tab per library:** press the pin next to the status tabs and that library opens on that tab (Completed, Watching…) from then on.
+- **Every status tab is shown**, even when it's empty ("Paused 0").
+- **Already has a date?** Moving something to Watching or Completed that already has a start / finish date asks whether to keep it or use today — or always does one of them (Settings → Preferences).
+- **Favourites can be grouped**: Movies, Anime, Manga… then Characters, Actors & voice actors, Musicians and Staff.
+- **Media distribution chart** on the Statistics page (formats when looking at one library), and library icons on the Statistics tabs.
+- **Entry pictures:** "Background image" (top right of the background) and "Cover image" (under the cover) menus, each able to **paste a picture from the clipboard**, and a small button to show the background full size.
+- **Easier reading (optional, Settings → Appearance):** hovering the title and details on an entry page blurs and dims the background picture.
+- **Notifications** (the bell at the top right): finished syncs and imports, errors (for admins) and titles you plan to watch, read or play that come out within a few days you choose, with a short pop-up when something new arrives. Each kind, or all of them, can be turned off (Settings → Preferences → Notifications).
+- **Clear only part of your history:** the Activity page's Clear history button now asks how much — the last hour, today, the last week, month, year or everything.
+- **Subtitles found by name:** the media folder scanner links subtitle files named like the video ("Show S01E02.en.srt", "Show S01E02 [English].ass") anywhere in the title's folder, not only next to it or in a Subs folder. ASS / SSA subtitles now work too.
+- **Videos start from the beginning** when you play them again, unless you turn on "Resume where I stopped" (Settings → Playback & sound).
+- **Hover previews stay open** for a moment when the mouse leaves, so you can click what's playing: "Play here" continues a local file in GoTracker's player from the same spot, "Open in my player" opens it in VLC, mpv… (on the computer running GoTracker), and trailers get a "Watch on YouTube / Niconico" link.
+- **Search your library by default** (Settings → Preferences): the search box looks in your library whatever library you're in. In offline mode it always does, and says so.
+- **Entry pages: Lists, Category, Duplicate and Remove are buttons next to Edit metadata**, opening their menus there, instead of filling the side column.
+- **Your score's meaning in its tooltip:** hovering your score shows what that score means to you (from your score guide), e.g. "8 = Very good".
+- **New themes:** Classic dark and 2000's dark, plus Ocean, Dusk, Mocha, Terminal, Paper and Mint.
+
+### Fixes
+- **Calibre re-sync after moving a book** to another library (e.g. Fanfiction) added it again; it now updates it where you put it.
+- **Favourite / owned / local-file badges** on covers sat lower than the corner when there was no score.
+- The **quick status / score / progress bar** on entry pages is one slim pill, as wide as it needs (it wraps neatly only when the column is narrow).
+- The **"From a file"** button in Export / Import ran past the menu.
+- **Hover trailers** now use YouTube's player as YouTube requires: unmodified (its title and logo were being cropped off), clickable, and at least 200 px tall.
+- The **activity calendar** on the home page no longer stretches to the edge of the screen.
+- The **"You · everyone" score comparison** is now the same height as the pills next to it.
+- **Faster pages:** entry pages start loading while the mouse rests on a link, long lists skip drawing rows that are off screen, and animations pause while the tab is in the background.
+
+### For developers
+- **Releases wait for every check:** "Build & release" now runs the whole Security workflow (CodeQL, govulncheck, gosec, vet & test) first and only builds and publishes when all of it passes. Before, a release could be published while gosec and the tests were still running.
+- Every data provider now lives in its own folder under `internal/providers/` (AniList, MyAnimeList, Kitsu, MangaDex, TMDB, TVmaze, TheTVDB, Steam, VNDB, IGDB, Open Library, Google Books, MusicBrainz, iTunes and the rest) and registers itself; `internal/providers/providers.go` lists them. Helpers they share, and lookups the rating and episode code also uses, stay in `internal/meta`. The order sites are tried in is unchanged (a test checks it). Syncing and importing lists still live in `internal/APIs` and `internal/imports`.
+
 ## 1.5.0
 
 Compared with 1.4.0. No database update is needed.

@@ -140,6 +140,7 @@ func (s *Store) FindMediaByTitle(t MediaType, title string, year int) (*Media, e
 
 // SaveMedia inserts or updates media and its external ids.
 func (s *Store) SaveMedia(m *Media) error {
+	Logf("Updating the database: metadata of %q", m.Title)
 	if strings.TrimSpace(m.Title) == "" {
 		return errors.New("title is required")
 	}

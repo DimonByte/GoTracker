@@ -1,9 +1,21 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$ti := typeInfo $m.Type}}{{$u := $p.User.Settings}}
 <div class="detail{{if $m.IsAdult}} adult{{end}}">
   <div class="backdrop" {{if $e.Backdrop}}style="background-image:url('{{img $e.Backdrop}}')"{{end}}></div>
+  <div class="bd-tools">
+    <details class="pop img-pop"><summary class="btn small ghost" title="Change the background image">{{icon "photo"}} Background image</summary>
+      <div class="pop-body stack">{{template "imgForm" (dict "P" $p "E" $e "Kind" "backdrop" "Label" "background")}}
+        {{if $e.CustomBackdrop}}<form method="post" action="/entry/{{$e.ID}}/image/clear">{{template "csrf" $p}}<input type="hidden" name="kind" value="backdrop"><button class="btn small wide">Use the default background</button></form>{{end}}
+      </div></details>
+    {{if $e.Backdrop}}<button type="button" class="btn small ghost icon-only" data-zoom-src="{{img $e.Backdrop}}" title="Show the background image full size" aria-label="Show the background image full size">{{icon "zoom"}}</button>{{end}}
+  </div>
   <div class="detail-top">
     <div class="detail-cover">
       {{if $e.Cover}}<img src="{{img $e.Cover}}" alt="Cover of {{$m.Title}}" data-zoom title="Click to enlarge">{{else}}<div class="noimg tall">{{icon $ti.Icon}}</div>{{end}}
+      <details class="pop img-pop cover-pop"><summary class="btn small ghost wide" title="Change the cover image">{{icon "photo"}} Cover image</summary>
+        <div class="pop-body stack">{{template "imgForm" (dict "P" $p "E" $e "Kind" "cover" "Label" "cover")}}
+          {{if $e.CustomCover}}<form method="post" action="/entry/{{$e.ID}}/image/clear">{{template "csrf" $p}}<input type="hidden" name="kind" value="cover"><button class="btn small wide">Use the default cover</button></form>{{end}}
+          {{if $e.Cover}}<button type="button" class="btn small wide" data-zoom-src="{{img $e.Cover}}">{{icon "zoom"}} View the cover full size</button>{{end}}
+        </div></details>
       {{if $e.CustomCover}}<span class="src">Your own image</span>{{else}}{{with index $m.Sources "cover"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">Image: {{.Provider}}</a>{{else}}<span class="src">Image: {{.Provider}}</span>{{end}}{{end}}{{end}}
     </div>
     <div class="detail-head">
@@ -43,7 +55,7 @@
         </div>
         {{end}}
         {{if and (eq $e.Status "completed") (not $e.Score)}}<span class="qb-warn" title="Give it a score with the + / − buttons or type one">{{icon "info"}} Finished but not scored yet</span>{{end}}
-        <div class="qb-item qb-score" title="Your score — − / + change it by a whole point, or type an exact score">{{icon "star"}}
+        <div class="qb-item qb-score" data-guide="{{jsonAttr $u.ScoreGuide}}" data-tip-base="Your score — − / + change it by a whole point, or type an exact score" title="Your score — − / + change it by a whole point, or type an exact score{{with scoreMeaning $u.ScoreGuide $p.RS $e.Score}}&#10;{{.}}{{end}}">{{icon "star"}}
           <button type="button" class="mini" data-qb="score-" data-d="{{$p.RS.Step}}" aria-label="Lower score">{{icon "minus"}}</button>
           <input type="number" class="qb-scoreval score-input" min="0" max="{{$p.RS.Max}}" step="{{$p.RS.Step}}" value="{{scoreInput $p.RS $e.Score}}" placeholder="–" aria-label="Score">
           <span class="muted">/ {{$p.RS.Max}}</span>
@@ -61,18 +73,37 @@
         <form method="post" action="/entry/{{$e.ID}}/refresh">{{template "csrf" $p}}<button class="btn small" title="Re-fetch ratings, episode counts and anything missing from linked sources">{{icon "refresh"}} Refresh</button></form>
         {{if and (eq $m.Type "music") $e.LocalPath}}<a class="btn small play-now" href="/music?album={{$e.ID}}">{{icon "music"}} Play in music player</a>{{end}}
         {{with $d.PlayNow}}{{if .URL}}<a class="btn small play-now" href="{{launchURL .URL}}">{{icon .Icon}} {{.Label}}</a>{{else}}<button type="button" class="btn small play-now" data-open="{{$e.ID}}">{{icon .Icon}} {{.Label}}</button>{{end}}{{end}}
-        <details class="pop"><summary class="btn small ghost">{{icon "photo"}} Images</summary>
-          <div class="pop-body">
-            <form method="post" action="/entry/{{$e.ID}}/upload" enctype="multipart/form-data" class="stack">{{template "csrf" $p}}
-              <label>Upload your own image<input type="file" name="file" accept="image/*" required></label>
-              <label>Use it as<select name="kind"><option value="cover">Cover</option><option value="backdrop">Background</option><option value="photo">Photo (gallery)</option></select></label>
-              <button class="btn primary small">{{icon "upload"}} Upload</button>
+        <button type="button" class="btn small ghost fav-toggle{{if $e.Favorite}} on{{end}}" data-entry-fav="{{$e.ID}}" aria-pressed="{{if $e.Favorite}}true{{else}}false{{end}}" title="{{if $e.Favorite}}Remove from favourites{{else}}Add to favourites{{end}}">{{icon "heart"}} <span>Favourite</span></button>
+        <details class="pop" id="lists"><summary class="btn small ghost" title="Add it to your lists">{{icon "list"}} Lists{{with $d.InLists}} <em>{{len .}}</em>{{end}}</summary>
+          <form method="post" action="/entry/{{$e.ID}}/lists" class="pop-body stack">{{template "csrf" $p}}
+            {{range $d.Lists}}<label class="check"><input type="checkbox" name="list" value="{{.ID}}" {{if index $d.InLists .ID}}checked{{end}}> {{.Name}}</label>{{else}}<p class="muted small">No lists yet — name one below.</p>{{end}}
+            <input name="new_list" placeholder="New list…" aria-label="New list name">
+            <button class="btn small primary">{{icon "check"}} Save lists</button>
+          </form></details>
+        <details class="pop"><summary class="btn small ghost" title="Move it to another library">{{icon "move"}} Category</summary>
+          <form class="pop-body stack" data-move-form="{{$e.ID}}">
+            <label>Move to another library<select name="type" aria-label="Category">{{range types}}<option value="{{.Key}}" {{if eq .Key $m.Type}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+            <button class="btn small primary">{{icon "move"}} Move</button>
+          </form></details>
+        <details class="pop"><summary class="btn small ghost" title="Make a copy of this entry">{{icon "copy"}} Duplicate</summary>
+          <form method="post" action="/entry/{{$e.ID}}/duplicate" class="pop-body stack">{{template "csrf" $p}}
+            <label>Title of the copy<input name="title" value="{{$m.Title}} (copy)"></label>
+            <label class="check small"><input type="checkbox" name="tracking" checked> Copy my status, score, progress and dates</label>
+            <button class="btn small primary">{{icon "copy"}} Duplicate</button>
+            <p class="muted small">For another edition or a separate run. The copy keeps the details but isn't linked to online sources.</p>
+          </form></details>
+        <details class="pop danger-pop"><summary class="btn small ghost danger-text" title="Remove it from your library">{{icon "trash"}} Remove</summary>
+          <div class="pop-body stack">
+            <form method="post" action="/entry/{{$e.ID}}/delete" class="stack" data-confirm="Remove “{{$m.Title}}” and its history from your library? (Local media files are not affected.)">{{template "csrf" $p}}
+              {{if $d.AniListPush}}<label class="check small"><input type="checkbox" name="remote"> Also remove from AniList</label>{{end}}
+              <button class="btn danger wide">{{icon "trash"}} Remove from library</button>
             </form>
-            {{if $e.CustomCover}}<form method="post" action="/entry/{{$e.ID}}/image/clear">{{template "csrf" $p}}<input type="hidden" name="kind" value="cover"><button class="btn small wide">Use the default cover</button></form>{{end}}
-            {{if $e.CustomBackdrop}}<form method="post" action="/entry/{{$e.ID}}/image/clear">{{template "csrf" $p}}<input type="hidden" name="kind" value="backdrop"><button class="btn small wide">Use the default background</button></form>{{end}}
-            {{if $e.Backdrop}}<button type="button" class="btn small wide" data-zoom-src="{{img $e.Backdrop}}">{{icon "zoom"}} View background</button>{{end}}
-          </div>
-        </details>
+            {{if $p.Purge}}<details class="purge"><summary class="muted small">{{icon "flame"}} Purge — remove every trace</summary>
+              <form method="post" action="/entry/{{$e.ID}}/purge" class="stack" data-confirm="Purge “{{$m.Title}}”? It is removed as if it was never added: no history line, its activity and history go, and its metadata and pictures too unless someone else tracks it. This can't be undone.">{{template "csrf" $p}}
+                <p class="warn small">{{icon "info"}} Unlike <b>Remove</b>, nothing is written to your history: its activity, history lines, scores, owned copies and photos go, and so do its metadata, downloaded pictures and cached images (unless someone else on this server tracks it). It can't be undone, except by restoring a backup.</p>
+                <button class="btn danger wide">{{icon "flame"}} Purge “{{$m.Title}}”</button>
+              </form></details>{{end}}
+          </div></details>
         {{with $d.Launch}}<a class="btn small ghost" href="{{launchURL .}}">{{icon "rocket"}} Launch</a>{{end}}
         {{with $m.Extra.homepage}}<a class="btn small ghost" href="{{safeURL .}}" target="_blank" rel="noopener">{{icon "external"}} Website</a>{{end}}
       </div>
@@ -417,39 +448,6 @@ Darling in the FranXX E08.mp4</pre>
         {{with $m.MetaUpdatedAt}}<p class="muted small">Metadata updated {{.}} UTC</p>{{end}}
       </section>
 
-      <section class="panel" id="lists">
-        <h3>Lists</h3>
-        <form method="post" action="/entry/{{$e.ID}}/lists" class="stack">{{template "csrf" $p}}
-          {{range $d.Lists}}<label class="check"><input type="checkbox" name="list" value="{{.ID}}" {{if index $d.InLists .ID}}checked{{end}}> {{.Name}}</label>{{end}}
-          <input name="new_list" placeholder="New list…" aria-label="New list name">
-          <button class="btn small">{{icon "check"}} Save lists</button>
-        </form>
-      </section>
-
-      <section class="panel">
-        <h3>Category</h3>
-        <form class="row gap" data-move-form="{{$e.ID}}">
-          <select name="type" aria-label="Category">{{range types}}<option value="{{.Key}}" {{if eq .Key $m.Type}}selected{{end}}>{{.Name}}</option>{{end}}</select>
-          <button class="btn small">{{icon "move"}} Move</button>
-        </form>
-      </section>
-
-      <section class="panel">
-        <h3 class="small">{{icon "copy"}} Duplicate entry</h3>
-        <form method="post" action="/entry/{{$e.ID}}/duplicate" class="stack">{{template "csrf" $p}}
-          <input name="title" value="{{$m.Title}} (copy)" aria-label="Title of the copy">
-          <label class="check small"><input type="checkbox" name="tracking" checked> Copy my status, score, progress and dates</label>
-          <button class="btn small wide">{{icon "copy"}} Duplicate</button>
-        </form>
-        <p class="muted small">For another edition or a separate run. The copy keeps the details but isn't linked to online sources.</p>
-      </section>
-
-      <section class="panel danger-zone">
-        <form method="post" action="/entry/{{$e.ID}}/delete" data-confirm="Remove “{{$m.Title}}” and its history from your library? (Local media files are not affected.)">{{template "csrf" $p}}
-          {{if $d.AniListPush}}<label class="check small"><input type="checkbox" name="remote"> Also remove from AniList</label>{{end}}
-          <button class="btn danger wide">{{icon "trash"}} Remove from library</button>
-        </form>
-      </section>
     </aside>
   </div>
 </div>
@@ -544,4 +542,13 @@ Darling in the FranXX E08.mp4</pre>
 </div>{{end}}
 <p class="muted small ep-src">Episode data: {{.Source}}</p>
 {{else}}<p class="muted">{{with .Err}}{{.}}{{else}}No episode list found for this title.{{end}} Link a source such as TVmaze, TMDB or Kitsu under <b>Find / replace metadata</b>, then press <b>Refresh list</b>.</p>{{end}}
+{{end}}
+
+{{define "imgForm"}}{{$p := .P}}{{$e := .E}}
+<form method="post" action="/entry/{{$e.ID}}/upload" enctype="multipart/form-data" class="stack" data-img-form>{{template "csrf" $p}}
+  <input type="hidden" name="kind" value="{{.Kind}}">
+  <label>Upload your own {{.Label}}<input type="file" name="file" accept="image/*" required></label>
+  <button class="btn primary small">{{icon "upload"}} Upload</button>
+</form>
+<button type="button" class="btn small wide" data-paste-img="{{.Kind}}" data-entry="{{$e.ID}}" title="Use the picture you copied (or press Ctrl+V while this menu is open)">{{icon "copy"}} Paste from clipboard</button>
 {{end}}

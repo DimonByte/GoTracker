@@ -214,7 +214,7 @@ func buildBadges(t core.MediaType, c badgeCounts) (earned, next []badge, all []b
 		one                     string // name for a step of 1 ("First TV Show watched")
 	}
 	var tracks []track
-	for _, ti := range core.Types {
+	for _, ti := range core.AllTypes() {
 		if t != "" && ti.Key != t {
 			continue
 		}

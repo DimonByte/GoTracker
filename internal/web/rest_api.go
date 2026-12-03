@@ -545,6 +545,7 @@ func (s *Server) schedulerPass(ctx context.Context) {
 	}
 	s.cleanupPass()     // once a day: unused titles, images and cached pictures
 	s.autoScanPass(ctx) // installed games and media folders, at startup and/or every few hours
+	s.releaseNotices()  // planned titles coming out soon (each one only once)
 	if offline {
 		return // sync and refreshing airing titles need the internet
 	}
@@ -562,11 +563,15 @@ func (s *Server) schedulerPass(ctx context.Context) {
 			if time.Since(last) < time.Duration(u.Settings.AutoSyncHours)*time.Hour {
 				continue
 			}
+			core.Logf("Automatically syncing data provider (%s) for %s", a.Provider, u.Username)
 			s.startOnlineJob(u.ID, a.Provider, a.Username, a.Token, imports.Options{UserID: u.ID, Mode: "merge", FetchMeta: true, ImagesDir: s.Store.ImagesDir()}, false)
 		}
 	}
 	// refresh airing titles (next episode dates, episode counts)
 	ids := s.Store.MediaAiringIDs()
+	if len(ids) > 0 {
+		core.Logf("Refreshing %d airing titles (next episodes, episode counts)…", len(ids))
+	}
 	for i, id := range ids {
 		if i >= 40 || ctx.Err() != nil {
 			break

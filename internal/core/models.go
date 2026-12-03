@@ -7,6 +7,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -26,6 +27,9 @@ const (
 	BoardGame MediaType = "boardgame"
 	Music     MediaType = "music"
 	Podcast   MediaType = "podcast"
+	Fanfic    MediaType = "fanfic"
+	Theatre   MediaType = "theatre"
+	Course    MediaType = "course"
 )
 
 // TypeInfo describes how a media type is presented and tracked.
@@ -41,42 +45,144 @@ type TypeInfo struct {
 	UnitShort   string // "ep"
 	Playtime    bool   // track hours played instead of / in addition to units
 	ConsumeWord string // "watch", "read", "play", "listen"
+	// Like is the built-in type whose metadata sources a custom library uses
+	// ("" = its own); Custom marks a library an admin added.
+	Like   MediaType
+	Custom bool
 }
 
-// Types lists every media type in navigation order.
-var Types = []TypeInfo{
-	{Movie, "Movies", "Movie", "film", "Watching", "Plan to Watch", "Watched", "", "", false, "watch"},
-	{TV, "TV Shows", "TV Show", "tv", "Watching", "Plan to Watch", "Watched", "Episodes", "ep", false, "watch"},
-	{Anime, "Anime", "Anime", "anime", "Watching", "Plan to Watch", "Watched", "Episodes", "ep", false, "watch"},
-	{Book, "Books", "Book", "book", "Reading", "Plan to Read", "Read", "Pages", "p", false, "read"},
-	{Comic, "Comics", "Comic", "comic", "Reading", "Plan to Read", "Read", "Issues", "#", false, "read"},
-	{Manga, "Manga", "Manga", "manga", "Reading", "Plan to Read", "Read", "Chapters", "ch", false, "read"},
-	{Game, "Games", "Game", "game", "Playing", "Plan to Play", "Played", "", "", true, "play"},
-	{VN, "Visual Novels", "Visual Novel", "vn", "Reading", "Plan to Read", "Read", "", "", true, "read"},
-	{Mod, "Game Mods", "Game Mod", "mod", "Playing", "Plan to Play", "Played", "", "", true, "play"},
-	{BoardGame, "Board Games", "Board Game", "dice", "Playing", "Plan to Play", "Played", "Plays", "plays", false, "play"},
-	{Music, "Music", "Album", "music", "Listening", "Plan to Listen", "Listened", "Tracks", "tr", false, "listen"},
-	{Podcast, "Podcasts", "Podcast", "mic", "Listening", "Plan to Listen", "Listened", "Episodes", "ep", false, "listen"},
+// The media types (libraries) in navigation order: the built-in ones, then
+// any an admin added (Admin → Libraries). Built-in ones can be renamed there.
+var builtinTypes = []TypeInfo{
+	{Movie, "Movies", "Movie", "film", "Watching", "Plan to Watch", "Watched", "", "", false, "watch", "", false},
+	{TV, "TV Shows", "TV Show", "tv", "Watching", "Plan to Watch", "Watched", "Episodes", "ep", false, "watch", "", false},
+	{Anime, "Anime", "Anime", "anime", "Watching", "Plan to Watch", "Watched", "Episodes", "ep", false, "watch", "", false},
+	{Book, "Books", "Book", "book", "Reading", "Plan to Read", "Read", "Pages", "p", false, "read", "", false},
+	{Comic, "Comics", "Comic", "comic", "Reading", "Plan to Read", "Read", "Issues", "#", false, "read", "", false},
+	{Manga, "Manga", "Manga", "manga", "Reading", "Plan to Read", "Read", "Chapters", "ch", false, "read", "", false},
+	{Game, "Games", "Game", "game", "Playing", "Plan to Play", "Played", "", "", true, "play", "", false},
+	{VN, "Visual Novels", "Visual Novel", "vn", "Reading", "Plan to Read", "Read", "", "", true, "read", "", false},
+	{Mod, "Game Mods", "Game Mod", "mod", "Playing", "Plan to Play", "Played", "", "", true, "play", "", false},
+	{BoardGame, "Board Games", "Board Game", "dice", "Playing", "Plan to Play", "Played", "Plays", "plays", false, "play", "", false},
+	{Music, "Music", "Album", "music", "Listening", "Plan to Listen", "Listened", "Tracks", "tr", false, "listen", "", false},
+	{Podcast, "Podcasts", "Podcast", "mic", "Listening", "Plan to Listen", "Listened", "Episodes", "ep", false, "listen", "", false},
+	{Fanfic, "Fanfiction", "Fanfic", "feather", "Reading", "Plan to Read", "Read", "Chapters", "ch", false, "read", "", false},
+	{Theatre, "Theatre Plays", "Play", "mask", "Watching", "Plan to See", "Seen", "", "", false, "watch", "", false},
+	{Course, "Courses & Lectures", "Course", "school", "Studying", "Plan to Study", "Finished", "Lessons", "les", false, "watch", "", false},
 }
 
-var typeIndex = func() map[MediaType]TypeInfo {
-	m := map[MediaType]TypeInfo{}
-	for _, t := range Types {
-		m[t.Key] = t
+// CustomLibrary is an admin-defined library, or new names for a built-in one.
+type CustomLibrary struct {
+	Key       MediaType `json:"key"`
+	Name      string    `json:"name"` // plural, for navigation
+	Singular  string    `json:"singular"`
+	Icon      string    `json:"icon,omitempty"`
+	Unit      string    `json:"unit,omitempty"` // "Episodes", "" for none
+	UnitShort string    `json:"unit_short,omitempty"`
+	Consume   string    `json:"consume,omitempty"` // watch, read, play, listen
+	Like      MediaType `json:"like,omitempty"`    // whose metadata sources to use
+	Hidden    bool      `json:"hidden,omitempty"`  // a built-in library switched off for everyone
+}
+
+type typeSet struct {
+	list []TypeInfo
+	idx  map[MediaType]TypeInfo
+}
+
+var types atomic.Pointer[typeSet]
+
+func init() { SetCustomLibraries(nil) }
+
+// AllTypes lists every library in navigation order.
+func AllTypes() []TypeInfo { return types.Load().list }
+
+// SetCustomLibraries applies the admin's libraries: renamed built-ins and new
+// ones. Safe to call while GoTracker runs.
+func SetCustomLibraries(cs []CustomLibrary) {
+	over := map[MediaType]CustomLibrary{}
+	for _, c := range cs {
+		over[c.Key] = c
 	}
-	return m
-}()
+	verbs := map[string][3]string{"watch": {"Watching", "Plan to Watch", "Watched"}, "read": {"Reading", "Plan to Read", "Read"},
+		"play": {"Playing", "Plan to Play", "Played"}, "listen": {"Listening", "Plan to Listen", "Listened"}}
+	set := &typeSet{idx: map[MediaType]TypeInfo{}}
+	add := func(t TypeInfo) {
+		set.list = append(set.list, t)
+		set.idx[t.Key] = t
+	}
+	for _, b := range builtinTypes {
+		if c, ok := over[b.Key]; ok {
+			if c.Hidden {
+				set.idx[b.Key] = b // still valid (existing entries), just not listed
+				continue
+			}
+			if c.Name != "" {
+				b.Name = c.Name
+			}
+			if c.Singular != "" {
+				b.Singular = c.Singular
+			}
+			if c.Icon != "" {
+				b.Icon = c.Icon
+			}
+		}
+		add(b)
+	}
+	for _, c := range cs {
+		if _, builtin := set.idx[c.Key]; builtin || !validCustomKey(c.Key) || c.Name == "" {
+			continue
+		}
+		v, ok := verbs[c.Consume]
+		if !ok {
+			c.Consume, v = "watch", verbs["watch"]
+		}
+		t := TypeInfo{Key: c.Key, Name: c.Name, Singular: firstNonEmpty(c.Singular, c.Name), Icon: firstNonEmpty(c.Icon, "box"),
+			Verb: v[0], PlanLabel: v[1], DoneLabel: v[2], Unit: c.Unit, UnitShort: firstNonEmpty(c.UnitShort, strings.ToLower(c.Unit)),
+			ConsumeWord: c.Consume, Custom: true}
+		if c.Like != "" && isBuiltin(c.Like) {
+			t.Like = c.Like
+		}
+		add(t)
+	}
+	types.Store(set)
+}
+
+func isBuiltin(t MediaType) bool {
+	for _, b := range builtinTypes {
+		if b.Key == t {
+			return true
+		}
+	}
+	return false
+}
+
+// validCustomKey: custom library keys are "c-" plus lowercase letters, digits and dashes.
+func validCustomKey(k MediaType) bool {
+	s := string(k)
+	if !strings.HasPrefix(s, "c-") || len(s) < 3 || len(s) > 40 {
+		return false
+	}
+	for _, r := range s[2:] {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+// IsBuiltin reports whether t is one of GoTracker's own libraries.
+func (t MediaType) IsBuiltin() bool { return isBuiltin(t) }
 
 // Info returns presentation info for a type (zero value + Key when unknown).
 func (t MediaType) Info() TypeInfo {
-	if i, ok := typeIndex[t]; ok {
+	if i, ok := types.Load().idx[t]; ok {
 		return i
 	}
 	return TypeInfo{Key: t, Name: string(t), Singular: string(t), Icon: "box", Verb: "In Progress", PlanLabel: "Planned", DoneLabel: "Completed"}
 }
 
 // Valid reports whether t is a known media type.
-func (t MediaType) Valid() bool { _, ok := typeIndex[t]; return ok }
+func (t MediaType) Valid() bool { _, ok := types.Load().idx[t]; return ok }
 
 // ParseType normalises user/import input into a MediaType.
 func ParseType(s string) MediaType {
@@ -746,18 +852,38 @@ type UserSettings struct {
 	AlwaysShowTracker bool              `json:"always_tracker"` // show the status/score editor on entry pages without clicking
 	EpisodeRatings    bool              `json:"episode_ratings"`
 	Currency          string            `json:"currency"`
-	InvLast           map[string]string `json:"inv_last,omitempty"`         // last values used when adding a copy
-	AdvancedScoring   bool              `json:"advanced_scoring,omitempty"` // score separate categories (Story, Visuals…)
-	ScoreCategories   []string          `json:"score_categories,omitempty"` // the categories
-	AutoOverall       bool              `json:"auto_overall,omitempty"`     // overall score = average of the categories
-	InvTemplates      []InvTemplate     `json:"inv_templates,omitempty"`    // saved presets for adding copies
-	PlayerApp         string            `json:"player_app"`                 // external video/audio player (e.g. path to vlc)
-	ReaderApp         string            `json:"reader_app"`                 // external book reader (e.g. calibre's ebook-viewer)
-	DateFormat        string            `json:"date_format,omitempty"`      // mdy (May 24, 2026), dmy (24 May 2026), iso (2026-05-24), dmy-num (24/05/2026), mdy-num (05/24/2026)
-	Clock24           bool              `json:"clock24,omitempty"`          // 24-hour times
-	MetaLanguage      string            `json:"meta_language,omitempty"`    // language asked of metadata sites (en, de, ja…)
-	Region            string            `json:"region,omitempty"`           // country for age ratings, stores and streaming (US, GB…)
-	UpcomingDays      int               `json:"upcoming_days,omitempty"`    // how far ahead Upcoming looks (0 = 30 days)
+	InvLast           map[string]string `json:"inv_last,omitempty"`          // last values used when adding a copy
+	AdvancedScoring   bool              `json:"advanced_scoring,omitempty"`  // score separate categories (Story, Visuals…)
+	ScoreCategories   []string          `json:"score_categories,omitempty"`  // the categories
+	AutoOverall       bool              `json:"auto_overall,omitempty"`      // overall score = average of the categories
+	InvTemplates      []InvTemplate     `json:"inv_templates,omitempty"`     // saved presets for adding copies
+	PlayerApp         string            `json:"player_app"`                  // external video/audio player (e.g. path to vlc)
+	ReaderApp         string            `json:"reader_app"`                  // external book reader (e.g. calibre's ebook-viewer)
+	DateFormat        string            `json:"date_format,omitempty"`       // mdy (May 24, 2026), dmy (24 May 2026), iso (2026-05-24), dmy-num (24/05/2026), mdy-num (05/24/2026)
+	Clock24           bool              `json:"clock24,omitempty"`           // 24-hour times
+	MetaLanguage      string            `json:"meta_language,omitempty"`     // language asked of metadata sites (en, de, ja…)
+	Region            string            `json:"region,omitempty"`            // country for age ratings, stores and streaming (US, GB…)
+	UpcomingDays      int               `json:"upcoming_days,omitempty"`     // how far ahead Upcoming looks (0 = 30 days)
+	AutoDigitalCopy   bool              `json:"auto_digital_copy,omitempty"` // add a Digital copy when the local files are the whole entry
+	HoverStart        string            `json:"hover_start,omitempty"`       // hover previews of your files: "" (a fifth of the way in), random, resume
+	DefaultTabs       map[string]string `json:"default_tabs,omitempty"`      // the status tab each library opens on (by page path)
+	DateOnStatus      string            `json:"date_on_status,omitempty"`    // moving to watching/completed when a date is set: "" ask, keep, today
+	FavGroup          bool              `json:"fav_group,omitempty"`         // favourites page grouped by library and by kind of person
+	ReadableHover     bool              `json:"readable_hover,omitempty"`    // entry pages: hovering the text blurs and dims the background more
+	TrailerSearch     string            `json:"trailer_search,omitempty"`    // no trailer or files: look one up on "youtube" or "niconico"
+	TrailerSuffix     map[string]string `json:"trailer_suffix,omitempty"`    // words added to the title, per library ("Trailer", "Gameplay")
+	PlayerFullscreen  bool              `json:"player_fullscreen,omitempty"` // video player: go fullscreen when you start playing
+	PlayerSubs        string            `json:"player_subs,omitempty"`       // "" first track, on, off
+	PlayerSubLang     string            `json:"player_sub_lang,omitempty"`   // preferred subtitle language ("en", "English")
+	PlayerFit         string            `json:"player_fit,omitempty"`        // contain (default), cover, fill
+	PlayerAmbient     bool              `json:"player_ambient,omitempty"`    // a soft glow of the picture around the video
+	PlayerSkip        int               `json:"player_skip,omitempty"`       // seconds the "Skip intro" button jumps (0 = no button)
+	PlayerBest        bool              `json:"player_best,omitempty"`       // open the largest (highest-quality) version of a file
+	PlayerResume      bool              `json:"player_resume,omitempty"`     // pick up where you stopped (otherwise start at the beginning)
+	SearchLibrary     bool              `json:"search_library,omitempty"`    // the search box looks in your library first, whatever library you are in
+	NotifyOff         bool              `json:"notify_off,omitempty"`        // no notifications at all
+	NotifyMute        map[string]bool   `json:"notify_mute,omitempty"`       // kinds turned off: error, sync, import, release
+	NotifyDays        int               `json:"notify_days,omitempty"`       // how many days ahead to warn about releases (default 3)
 }
 
 // Normalize fills defaults.
@@ -1228,3 +1354,15 @@ func FillActorImages(cast, from []Person) {
 		}
 	}
 }
+
+func firstNonEmpty(v ...string) string {
+	for _, s := range v {
+		if strings.TrimSpace(s) != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+// FirstNonEmptyString returns the first non-blank string.
+func FirstNonEmptyString(v ...string) string { return firstNonEmpty(v...) }

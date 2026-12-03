@@ -36,6 +36,9 @@ var icons = map[string]string{
 	"pause":        `<path d="M8 5v14M16 5v14"/>`,
 	"tray":         `<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/>`,
 	"home":         `<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>`,
+	"feather":      `<path d="M20 4C12 4 6 10 6 18v2h2c8 0 12-6 12-14V4z"/><path d="M6 20 15 11M10 12h5"/>`,
+	"mask":         `<path d="M4 5c5 2 11 2 16 0v6c0 5-3.6 8-8 8s-8-3-8-8V5z"/><path d="M8.5 10.5h2M13.5 10.5h2M9 14.5c1.8 1.3 4.2 1.3 6 0"/>`,
+	"school":       `<path d="M2 9 12 4l10 5-10 5L2 9z"/><path d="M6 11v5c3 2.5 9 2.5 12 0v-5M22 9v6"/>`,
 	"film":         `<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4M3 12h18"/>`,
 	"tv":           `<rect x="2" y="6" width="20" height="14" rx="2"/><path d="m7 2 5 4 5-4"/>`,
 	"anime":        `<path d="M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9z"/><path d="M18.5 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>`,
@@ -92,6 +95,7 @@ var icons = map[string]string{
 	"zoom":         `<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/>`,
 	"sliders":      `<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>`,
 	"palette":      `<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.5-.8 1.5-1.6 0-1.1-.9-1.4-.9-2.5 0-.9.7-1.4 1.6-1.4H17a4 4 0 0 0 4-4c0-4.7-4-8.5-9-8.5z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>`,
+	"bell":         `<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>`,
 	"globe":        `<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>`,
 	"flag":         `<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>`,
 	"select":       `<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m8 12 3 3 5-6"/>`,
@@ -137,7 +141,7 @@ var funcs = template.FuncMap{
 	"typeInfo":    func(t core.MediaType) core.TypeInfo { return t.Info() },
 	"statusLabel": func(s core.Status, t core.MediaType) string { return s.Label(t) },
 	"statuses":    func() []core.Status { return core.Statuses },
-	"types":       func() []core.TypeInfo { return core.Types },
+	"types":       func() []core.TypeInfo { return core.AllTypes() },
 	"score": func(rs core.RatingSystem, v *float64) string {
 		if v == nil {
 			return ""
@@ -161,6 +165,20 @@ var funcs = template.FuncMap{
 			return fmt.Sprintf("%.0f", u)
 		}
 		return strings.TrimSuffix(fmt.Sprintf("%.1f", u), ".0")
+	},
+	// scoreMeaning: what the user's own score guide says about a score
+	// ("8 = Very good"), for tooltips
+	"scoreMeaning": func(guide map[string]string, rs core.RatingSystem, v *float64) string {
+		if v == nil || len(guide) == 0 {
+			return ""
+		}
+		u := rs.ToUser(*v)
+		for _, k := range []string{strings.TrimSuffix(fmt.Sprintf("%.1f", u), ".0"), fmt.Sprintf("%.0f", math.Floor(u))} {
+			if g := strings.TrimSpace(guide[k]); g != "" {
+				return k + " = " + g
+			}
+		}
+		return ""
 	},
 	"avg": func(v float64) string {
 		if v <= 0 {

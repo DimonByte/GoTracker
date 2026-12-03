@@ -1,10 +1,10 @@
 {{define "content"}}{{$p := .}}{{$s := .Data.S}}{{$d := .Data}}
 <div class="page-head">
-  <div><h1>{{icon "chart"}} Statistics</h1><p class="muted">{{if $d.Filter}}{{(typeInfo $d.Filter).Name}}{{else}}Everything you track{{end}}</p></div>
+  <div><h1>{{icon "chart"}} Statistics</h1><p class="muted">{{if $d.Filter}}{{icon (typeInfo $d.Filter).Icon}} {{(typeInfo $d.Filter).Name}}{{else}}Everything you track{{end}}</p></div>
 </div>
 <nav class="tabs">
-  <a href="/stats" class="{{if not $d.Filter}}active{{end}}">All</a>
-  {{range $p.Types}}<a href="/stats?type={{.Key}}" class="{{if eq $d.Filter .Key}}active{{end}}{{if not (index $p.Counts .Key)}} dim{{end}}">{{.Name}}{{with index $p.Counts .Key}} <em>{{.}}</em>{{end}}</a>{{end}}
+  <a href="/stats" class="{{if not $d.Filter}}active{{end}}">{{icon "layers"}} All</a>
+  {{range $p.Types}}<a href="/stats?type={{.Key}}" class="{{if eq $d.Filter .Key}}active{{end}}{{if not (index $p.Counts .Key)}} dim{{end}}">{{icon .Icon}} {{.Name}}{{with index $p.Counts .Key}} <em>{{.}}</em>{{end}}</a>{{end}}
 </nav>
 
 <div class="tiles">
@@ -55,6 +55,19 @@
     </div>
   </section>
 </div>
+
+{{with $d.Pie}}
+<section class="panel pie-panel">
+  <div class="panel-head"><h2>{{icon "chart"}} {{.Title}}</h2><span class="muted small">{{.Total}} entries</span></div>
+  <div class="pie-wrap">
+    <svg class="donut" viewBox="0 0 200 200" role="img" aria-label="{{.Title}}: {{range $i, $s := .Slices}}{{if $i}}, {{end}}{{.Label}} {{.N}} ({{.Pct}}%){{end}}">
+      {{range .Slices}}<path d="{{.Path}}" fill="{{.Color}}" data-tip="{{.Label}}: {{.N}} entries ({{.Pct}}%)"><title>{{.Label}}: {{.N}} ({{.Pct}}%)</title></path>{{end}}
+      <text x="100" y="98" text-anchor="middle" class="donut-total">{{.Total}}</text><text x="100" y="118" text-anchor="middle" class="donut-sub">entries</text>
+    </svg>
+    <ul class="pie-legend">{{range .Slices}}<li>{{if .Href}}<a href="{{.Href}}">{{end}}<i style="background:{{.Color}}"></i>{{icon .Icon}}<span class="pl-name">{{.Label}}</span><b>{{.N}}</b><span class="muted small">{{.Pct}}%</span>{{if .Href}}</a>{{end}}</li>{{end}}</ul>
+  </div>
+</section>
+{{end}}
 
 <section class="panel">
   <div class="panel-head"><h2>By type</h2></div>

@@ -81,7 +81,7 @@ func TestLibraryPaging(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: CookieName, Value: tok})
 	w := httptest.NewRecorder()
 	srv.ServeHTTP(w, req)
-	next := regexp.MustCompile(`<a class="btn" href="\?([^"]*)">Next`).FindStringSubmatch(w.Body.String())
+	next := regexp.MustCompile(`<a class="btn" href="\?([^"]*)"[^>]*>Next`).FindStringSubmatch(w.Body.String())
 	if next == nil || !regexp.MustCompile(`(^|&amp;)page=2(&amp;|$)`).MatchString(next[1]) {
 		t.Fatalf("Next link = %v, want a query with page=2", next)
 	}

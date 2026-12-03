@@ -140,13 +140,18 @@ func (s *Server) scanMediaFolders(u *core.User, limit time.Duration) []scanCandi
 }
 
 func kindFits(kind string, t core.MediaType) bool {
+	if like := t.Info().Like; like != "" { // a custom library takes what its model library takes
+		t = like
+	} else if t.Info().Custom {
+		return kind == "video" || kind == "audio" || kind == "epub" || kind == "pdf" || kind == "comic"
+	}
 	switch kind {
 	case "video":
-		return t == core.Movie || t == core.TV || t == core.Anime
+		return t == core.Movie || t == core.TV || t == core.Anime || t == core.Theatre || t == core.Course
 	case "audio":
-		return t == core.Music || t == core.Podcast || t == core.Book
+		return t == core.Music || t == core.Podcast || t == core.Book || t == core.Course
 	case "epub", "pdf":
-		return t == core.Book || t == core.Comic || t == core.Manga || t == core.VN
+		return t == core.Book || t == core.Comic || t == core.Manga || t == core.VN || t == core.Fanfic || t == core.Course
 	case "comic":
 		return t == core.Comic || t == core.Manga
 	}
@@ -216,6 +221,7 @@ func abs(v int) int {
 
 // localScan runs the scan and shows the proposals (POST /local/scan).
 func (s *Server) localScan(w http.ResponseWriter, r *http.Request) {
+	core.Logf("Scanning the media folders (%s)…", firstNonEmptyStr(r.FormValue("type"), "every library"))
 	u := s.currentUser(r)
 	if len(s.mediaRoots()) == 0 {
 		redirectMsg(w, r, "/local", "", "No media folders are set up yet (Admin → Media folders).")
@@ -288,6 +294,7 @@ func (s *Server) localLink(w http.ResponseWriter, r *http.Request) {
 			errs = append(errs, err.Error())
 			continue
 		}
+		s.ensureDigitalCopy(u, e)
 		n++
 	}
 	msg := fmt.Sprintf("Linked %d %s to their files", n, plural(n, "entry", "entries"))

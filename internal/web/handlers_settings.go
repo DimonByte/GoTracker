@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"sort"
@@ -76,7 +77,8 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	newTok := takeOnce("token|" + sessionKey(r))
 	vOn, vUnlocked := s.Store.VaultState(u.ID)
 	data := map[string]any{"TwoFA": s.settings2FAData(u, r), "VaultOn": vOn, "VaultUnlocked": vUnlocked, "S": u.Settings, "RatingSystems": core.RatingSystems, "Tokens": s.Store.ListAPITokens(u.ID), "NewToken": newTok,
-		"Sections": core.HomeSectionNames, "Providers": s.userProviders(u), "Extra": meta.ExtraSources(""), "TabOrder": tabOrderRows(u.Settings)}
+		"Sections": core.HomeSectionNames, "Providers": s.userProviders(u), "Extra": meta.ExtraSources(""), "TabOrder": tabOrderRows(u.Settings),
+		"TrailerRows": trailerRows(u.Settings), "YouTubeKey": s.Store.GetSetting("youtube_api_key") != ""}
 	s.render(w, "settings", s.page(r, "Settings", "settings", data))
 }
 
@@ -116,7 +118,26 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request) {
 		st.Accent = a
 	}
 	st.WeekStart = formInt(r, "week_start")
+	turnedOnDigital := false
 	if r.Form.Has("date_format") {
+		on := r.FormValue("auto_digital_copy") == "on"
+		turnedOnDigital = on && !st.AutoDigitalCopy
+		st.AutoDigitalCopy = on
+		st.SearchLibrary = r.FormValue("search_library") == "on"
+		st.NotifyOff = r.FormValue("notify") != "on"
+		st.NotifyMute = map[string]bool{}
+		for _, k := range notifyKinds {
+			if r.FormValue("notify_"+k.Key) != "on" {
+				st.NotifyMute[k.Key] = true
+			}
+		}
+		if d := formInt(r, "notify_days"); d >= 1 && d <= 60 {
+			st.NotifyDays = d
+		}
+		switch v := r.FormValue("date_on_status"); v {
+		case "", "keep", "today":
+			st.DateOnStatus = v
+		}
 		st.DateFormat = r.FormValue("date_format")
 		st.Clock24 = r.FormValue("clock24") == "on"
 		st.MetaLanguage = strings.ToLower(strings.TrimSpace(r.FormValue("meta_language")))
@@ -134,15 +155,22 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request) {
 	for _, v := range r.Form["types"] {
 		visible[v] = true
 	}
-	for _, t := range core.Types {
+	for _, t := range core.AllTypes() {
 		if !visible[string(t.Key)] {
 			st.HiddenTypes = append(st.HiddenTypes, string(t.Key))
 		}
 	}
-	if len(st.HiddenTypes) == len(core.Types) {
+	if len(st.HiddenTypes) == len(core.AllTypes()) {
 		st.HiddenTypes = nil
 	}
 	_ = s.Store.SaveUserSettings(u.ID, st)
+	if turnedOnDigital { // look through the library once now
+		u.Settings = st
+		s.Jobs.Start(u.ID, "Add Digital copies for complete local files", func(ctx context.Context, j *core.Job) error {
+			j.Logf("Added a Digital copy to %d entries", s.digitalCopyPass(u))
+			return nil
+		})
+	}
 	redirectMsg(w, r, "/settings", "Preferences saved", "")
 }
 

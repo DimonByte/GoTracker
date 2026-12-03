@@ -1,7 +1,9 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$f := $d.F}}
 <div class="page-head">
   <div><h1>{{icon "clock"}} History</h1><p class="muted">Every change to your library — what changed, from what to what, and whether it came from you, an import, a sync, the API or a media-server webhook. {{$d.Total}} events.</p></div>
-  <form method="post" action="/history/clear" data-confirm="Clear your whole history log? Your library is not affected.">{{template "csrf" $p}}<button class="btn ghost small">{{icon "trash"}} Clear log</button></form>
+  <form method="post" action="/history/clear" class="row gap" data-confirm="Clear this part of your history log? Your library is not affected.">{{template "csrf" $p}}
+    <select name="range" aria-label="How much to clear"><option value="hour">The last hour</option><option value="today">Today</option><option value="week">The last 7 days</option><option value="month">The last 30 days</option><option value="year">The last year</option><option value="all">All of it</option></select>
+    <button class="btn ghost small">{{icon "trash"}} Clear history</button></form>
 </div>
 <nav class="tabs">
   {{range $k, $v := dict "" "All" "update" "Edits" "add" "Added" "delete" "Deleted" "sync" "Syncs" "import" "Imports" "metadata" "Metadata" "merge" "Merges" "settings" "Settings"}}

@@ -1,17 +1,22 @@
-package meta
+// Package anidb is the AniDB data provider (HTTP API with a registered
+// client name): anime ratings, age ratings and details.
+//
+// Capabilities: metadata (details), registered client.
+// Libraries: Anime.
+package anidb
 
 import (
 	"context"
 	"encoding/xml"
 	"errors"
+	"gotracker/internal/core"
+	"gotracker/internal/meta"
 	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
-
-	"gotracker/internal/core"
 )
 
 // ======================= AniDB (registered client name) =======================
@@ -38,7 +43,7 @@ func (AniDB) Notice() string {
 
 // Search: AniDB's API has no title search (only a daily title dump), so it
 // returns nothing; AniDB data arrives through ids.
-func (AniDB) Search(ctx context.Context, q string, t core.MediaType, adult bool) ([]Result, error) {
+func (AniDB) Search(ctx context.Context, q string, t core.MediaType, adult bool) ([]meta.Result, error) {
 	return nil, nil
 }
 
@@ -80,9 +85,9 @@ var (
 )
 
 func anidbFetch(ctx context.Context, aid string) (*anidbAnime, error) {
-	client := settingCtx(ctx, "anidb_client")
+	client := meta.Setting(ctx, "anidb_client")
 	if client == "" {
-		return nil, ErrNeedsKey
+		return nil, meta.ErrNeedsKey
 	}
 	if _, err := strconv.Atoi(aid); err != nil {
 		return nil, errors.New("invalid AniDB id")
@@ -93,12 +98,12 @@ func anidbFetch(ctx context.Context, aid string) (*anidbAnime, error) {
 		return c.a, nil
 	}
 	anidbMu.Unlock()
-	ver := strings.TrimSpace(settingCtx(ctx, "anidb_clientver"))
+	ver := strings.TrimSpace(meta.Setting(ctx, "anidb_clientver"))
 	if ver == "" {
 		ver = "1"
 	}
 	u := "http://api.anidb.net:9001/httpapi?request=anime&protover=1&client=" + url.QueryEscape(client) + "&clientver=" + url.QueryEscape(ver) + "&aid=" + aid
-	data, err := Do(ctx, "GET", u, nil, nil) // Go asks for gzip and unpacks it, as AniDB requires
+	data, err := meta.Do(ctx, "GET", u, nil, nil) // Go asks for gzip and unpacks it, as AniDB requires
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +137,7 @@ func (AniDB) Get(ctx context.Context, id string, t core.MediaType) (*core.Media,
 		return nil, err
 	}
 	page := "https://anidb.net/anime/" + id
-	md := &core.Media{Type: core.Anime, Description: CleanText(anidbLinks.ReplaceAllString(a.Description, "$1")), TotalUnits: a.Episodes, Format: a.Type}
+	md := &core.Media{Type: core.Anime, Description: meta.CleanText(anidbLinks.ReplaceAllString(a.Description, "$1")), TotalUnits: a.Episodes, Format: a.Type}
 	for _, ti := range a.Titles {
 		switch {
 		case ti.Type == "main":
@@ -144,7 +149,7 @@ func (AniDB) Get(ctx context.Context, id string, t core.MediaType) (*core.Media,
 		}
 	}
 	if len(a.StartDate) >= 4 {
-		md.Year = atoiSafe(a.StartDate[:4])
+		md.Year = meta.Atoi(a.StartDate[:4])
 	}
 	if a.Picture != "" {
 		md.CoverURL = "https://cdn.anidb.net/images/main/" + a.Picture
@@ -166,3 +171,5 @@ func (AniDB) Get(ctx context.Context, id string, t core.MediaType) (*core.Media,
 	}
 	return md, nil
 }
+
+func init() { meta.Register(&AniDB{}) }

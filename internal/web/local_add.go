@@ -132,6 +132,9 @@ func (s *Server) localAdd(w http.ResponseWriter, r *http.Request) {
 	job := s.Jobs.Start(u.ID, "Add from media folders: "+t.Info().Name, func(ctx context.Context, j *core.Job) error {
 		meta.ResetDown()
 		sum := s.addLocalItems(ctx, u, t, paths, fetch, writeTags, j)
+		if n := s.digitalCopyPass(u); n > 0 {
+			j.Logf("Added a Digital copy to %d entries whose local files are complete", n)
+		}
 		s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "import", Source: "local", Detail: "Media folders (" + t.Info().Name + "): " + sum.String()})
 		return nil
 	})

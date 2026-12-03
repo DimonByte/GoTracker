@@ -114,6 +114,17 @@ func (s *Store) ClearHistory(userID int64) {
 	_, _ = s.DB.Exec(`DELETE FROM history WHERE user_id=?`, userID)
 }
 
+// ClearHistorySince removes the history lines written since t (the last
+// hour, today, this week…) and returns how many went.
+func (s *Store) ClearHistorySince(userID int64, t time.Time) int64 {
+	res, err := s.DB.Exec(`DELETE FROM history WHERE user_id=? AND ts>=?`, userID, t.UTC().Format(time.RFC3339))
+	if err != nil {
+		return 0
+	}
+	n, _ := res.RowsAffected()
+	return n
+}
+
 func fstr(f *float64) string {
 	if f == nil {
 		return ""

@@ -255,7 +255,7 @@ func (s *Store) ComputeStats(userID int64, t MediaType) Stats {
 		}
 		st.UnitsTotal += e.Progress
 	}
-	for _, ti := range Types {
+	for _, ti := range AllTypes() {
 		if ts := byType[ti.Key]; ts != nil {
 			if ts.Scored > 0 {
 				ts.MeanScore /= float64(ts.Scored)

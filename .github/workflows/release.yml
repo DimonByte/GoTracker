@@ -54,22 +54,18 @@ jobs:
           echo "Releasing v$ver (version.txt=$base, latest tag=${latest:-none})"
           echo "version=$ver" >> "$GITHUB_OUTPUT"
 
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      - run: go build ./...
-      - run: go vet ./...
-      # THIRD_PARTY_LICENSES.txt must match the modules actually compiled in
-      - run: go run ./tools/genlicenses -check
-      # the tests live in test/<package>/ (one folder per package they cover)
-      - run: go test ./test/...
+  # every check in the Security workflow (CodeQL, govulncheck, gosec, vet & test)
+  # must pass before anything is built or published
+  checks:
+    uses: ./.github/workflows/security.yml
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+      pull-requests: write
 
   build:
-    needs: [version, test]
+    needs: [version, checks]
     runs-on: ubuntu-latest
     strategy:
       matrix:

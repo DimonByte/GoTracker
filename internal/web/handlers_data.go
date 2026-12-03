@@ -45,6 +45,7 @@ var syncProviders = []struct {
 }
 
 func (s *Server) importFile(w http.ResponseWriter, r *http.Request) {
+	core.Logf("Importing a file (%s)…", r.FormValue("format"))
 	u := s.currentUser(r)
 	if err := r.ParseMultipartForm(64 << 20); err != nil {
 		redirectMsg(w, r, "/data#import", "", "Upload failed: "+err.Error())
@@ -158,6 +159,7 @@ func (s *Server) parseYamtrackUpload(files []imports.File, user string, j *core.
 }
 
 func (s *Server) startOnlineJob(userID int64, provider, username, token string, opt imports.Options, verbose bool) *core.Job {
+	core.Logf("Syncing from %s…", provider)
 	return s.Jobs.Start(userID, "Sync: "+imports.FormatName(provider), func(ctx context.Context, j *core.Job) error {
 		j.SetVerbose(verbose)
 		meta.ResetDown() // a retry must really retry, not reuse the last failure
@@ -237,6 +239,7 @@ func (s *Server) syncDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) exportData(w http.ResponseWriter, r *http.Request) {
+	core.Logf("Exporting %s%s…", r.PathValue("kind"), map[bool]string{true: " (" + r.URL.Query().Get("type") + ")", false: ""}[r.URL.Query().Get("type") != ""])
 	u := s.currentUser(r)
 	stamp := time.Now().Format("2006-01-02")
 	switch r.PathValue("kind") {

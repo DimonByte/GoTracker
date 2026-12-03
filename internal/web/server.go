@@ -63,6 +63,8 @@ const userKey ctxKey = 1
 // New builds the server.
 func New(st *core.Store) (*Server, error) {
 	s := &Server{Store: st, Jobs: core.NewJobs(), loginFails: map[string][]time.Time{}}
+	s.loadLibraries()
+	core.SetVerbose(s.Store.GetSetting("verbose_console") != "0")
 	// background jobs (scans, imports, refreshes) use the user's own provider choices
 	s.Jobs.Wrap = func(ctx context.Context, userID int64) context.Context {
 		if u, err := st.GetUser(userID); err == nil {
@@ -70,6 +72,8 @@ func New(st *core.Store) (*Server, error) {
 		}
 		return ctx
 	}
+	s.Jobs.OnDone = s.jobFinished
+	core.OnError = s.errNotify
 	s.Reg = meta.NewRegistry(st.GetSetting)
 	s.applyNetSettings()
 	LoadLocales(st.DataDir)
@@ -106,7 +110,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
-	h.Set("Content-Security-Policy", "default-src 'self'; img-src * data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; media-src 'self' blob:; connect-src 'self'")
+	h.Set("Content-Security-Policy", "default-src 'self'; img-src * data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://embed.nicovideo.jp; media-src 'self' blob:; connect-src 'self'")
 	if gw, ok := gzipWriter(w, r); ok {
 		defer gw.Close()
 		w = gw
@@ -238,6 +242,8 @@ func (s *Server) routes() {
 	a("POST /entry/{id}/image/clear", s.entryImageClear)
 	a("POST /attachment/{id}/delete", s.attachmentDelete)
 	a("POST /entry/{id}/move", s.entryMove)
+	a("POST /entry/{id}/purge", s.entryPurge)
+	a("POST /library/default-tab", s.libraryDefaultTab)
 	a("POST /entries/bulk", s.entriesBulk)
 	a("POST /entry/{id}/episode", s.episodeRate)
 	a("GET /entry/{id}/field", s.fieldValue)
@@ -248,6 +254,10 @@ func (s *Server) routes() {
 	a("POST /settings/statuses", s.settingsStatuses)
 	a("POST /settings/providers", s.settingsProviders)
 	a("POST /settings/delete-library", s.settingsDeleteLibrary)
+	a("POST /settings/playback", s.settingsPlayback)
+	a("POST /settings/date-mode", s.settingsDateMode)
+	a("GET /notifications.json", s.notificationsJSON)
+	a("POST /notifications", s.notificationsPost)
 	a("POST /settings/providers/test", s.providerTest)
 	a("POST /settings/language", s.settingsLanguage)
 	a("GET /import/games", s.gameScanPage)
@@ -308,11 +318,17 @@ func (s *Server) routes() {
 	ad("POST /admin/db/cleanimages", s.dbCleanImages)
 	ad("POST /admin/db/clearcache", s.clearCache)
 	ad("POST /admin/cleanup", s.adminCleanup)
+	ad("POST /admin/libraries", s.adminLibraries)
+	ad("POST /admin/libraries/delete", s.adminLibraryDelete)
 	ad("POST /admin/datadir", s.moveDataDir)
 	ad("POST /admin/backup2", s.adminBackup2)
 	ad("POST /admin/db/migrate", s.dbMigrate)
 	ad("POST /admin/restart", s.restartNow)
 	ad("POST /admin/shutdown", s.shutdownNow)
+	ad("POST /admin/network", s.adminNetwork)
+	ad("GET /admin/console", s.adminConsole)
+	ad("POST /admin/console", s.adminConsoleSave)
+	ad("POST /admin/features", s.adminFeatures)
 	ad("POST /admin/update-check", s.updateCheck)
 	ad("POST /admin/media", s.adminMedia)
 	m.HandleFunc("GET /ping", s.ping)
@@ -512,14 +528,15 @@ type Page struct {
 	Side        map[string]int // sidebar counts for the collections
 	VaultLocked bool
 	Theme       string
+	Purge       bool // purging entries is allowed on this server
 }
 
 func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
-	p := &Page{Title: title, Nav: nav, Data: data, Version: Version, Req: r, CSRF: s.csrfFor(r), Offline: meta.Offline()}
+	p := &Page{Title: title, Nav: nav, Data: data, Version: Version, Req: r, CSRF: s.csrfFor(r), Offline: meta.Offline(), Purge: s.purgeAllowed()}
 	p.User = s.currentUser(r)
 	if p.User != nil {
 		p.RS = core.GetRatingSystem(p.User.Settings.RatingSystem)
-		for _, t := range core.Types {
+		for _, t := range core.AllTypes() {
 			if !p.User.Settings.TypeHidden(t.Key) {
 				p.Types = append(p.Types, t)
 			}

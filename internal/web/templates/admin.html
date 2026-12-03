@@ -1,6 +1,6 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$i := $d.Info}}
 <div class="page-head"><div><h1>{{icon "shield"}} {{t $p "admin.title"}}</h1></div><div class="setting-find" role="search"><input type="search" data-setting-find placeholder="Find a setting… (e.g. trailer)" aria-label="Find a setting" autocomplete="off"><div class="setting-find-results" hidden></div></div></div>
-<nav class="tabs anchors" data-section-tabs><a href="#users">{{icon "user"}} {{t $p "admin.tab.users"}}</a><a href="/data#globalmeta">{{icon "key"}} {{t $p "admin.tab.providers"}}</a><a href="#media">{{icon "folder"}} {{t $p "admin.tab.media"}}</a><a href="#images">{{icon "photo"}} {{t $p "admin.tab.images"}}</a><a href="#database">{{icon "db"}} {{t $p "admin.tab.database"}}</a><a href="#updates">{{icon "download"}} {{t $p "admin.tab.updates"}}</a></nav>
+<nav class="tabs anchors" data-section-tabs><a href="#users">{{icon "user"}} {{t $p "admin.tab.users"}}</a><a href="#libraries">{{icon "layers"}} Libraries</a><a href="/data#globalmeta">{{icon "key"}} {{t $p "admin.tab.providers"}}</a><a href="#media">{{icon "folder"}} {{t $p "admin.tab.media"}}</a><a href="#images">{{icon "photo"}} {{t $p "admin.tab.images"}}</a><a href="#database">{{icon "db"}} {{t $p "admin.tab.database"}}</a><a href="#devices">{{icon "globe"}} Phones &amp; devices</a><a href="#features">{{icon "sliders"}} Features</a><a href="#console">{{icon "list"}} Console</a><a href="#updates">{{icon "download"}} {{t $p "admin.tab.updates"}}</a></nav>
 
 <section class="panel" id="users">
   <div class="panel-head"><h2>{{icon "user"}} Users</h2></div>
@@ -37,6 +37,37 @@
     <label class="check"><input type="checkbox" name="enrich_ratings" {{if $d.Enrich}}checked{{end}}> Collect ratings &amp; age ratings from several sites when adding titles (MyAnimeList, Kitsu, Shikimori, IMDb, TVmaze, Wikidata…)</label>
     <label class="check"><input type="checkbox" name="update_check" {{if $d.UpdateAuto}}checked{{end}}> Check GitHub for new GoTracker versions automatically</label>
     <div><button class="btn primary">Save</button></div>
+  </form>
+</section>
+
+<section class="panel" id="libraries">
+  <div class="panel-head"><h2>{{icon "layers"}} Libraries</h2><span class="muted small">Shared by everyone on this server · each person can still hide the ones they don't use (Settings → Preferences)</span></div>
+  <p class="muted small">Rename or hide the built-in libraries, and add your own — e.g. Light Novels, Audio Dramas, Concerts. A new library can search the metadata sites of a built-in one (“search like”), and the media-folder scan and Calibre import fill it like that library.</p>
+  <form method="post" action="/admin/libraries" class="stack">{{template "csrf" $p}}
+    <div class="table-wrap"><table class="table libs-table">
+      <thead><tr><th>Library</th><th>One entry is a…</th><th>Icon</th><th>Counts</th><th>Search like</th><th class="num">Entries</th><th></th></tr></thead>
+      <tbody>{{range $d.Libraries}}{{$k := printf "%s" .Key}}<tr{{if .Hidden}} class="muted"{{end}}>
+        <td><input type="hidden" name="key" value="{{$k}}"><input name="name_{{$k}}" value="{{if .Builtin}}{{.Saved.Name}}{{else}}{{.Name}}{{end}}" placeholder="{{.Name}}" aria-label="Name of {{.Name}}">{{if .Builtin}}<div class="muted small">built-in</div>{{else}}<div class="muted small">yours</div>{{end}}</td>
+        <td><input name="singular_{{$k}}" value="{{if .Builtin}}{{.Saved.Singular}}{{else}}{{.Singular}}{{end}}" placeholder="{{.Singular}}" aria-label="One {{.Name}} entry is a"></td>
+        <td><select name="icon_{{$k}}" aria-label="Icon">{{if .Builtin}}<option value="">(default)</option>{{end}}{{$cur := .Saved.Icon}}{{range $d.Icons}}<option {{if eq . $cur}}selected{{end}}>{{.}}</option>{{end}}</select></td>
+        <td>{{if .Builtin}}<span class="muted small">{{with .Unit}}{{.}}{{else}}—{{end}}</span>{{else}}<input name="unit_{{$k}}" value="{{.Unit}}" placeholder="Episodes, Chapters… (blank = none)" class="tiny-wide">
+          <select name="consume_{{$k}}" aria-label="Wording">{{$c := .ConsumeWord}}<option value="watch" {{if eq $c "watch"}}selected{{end}}>Watch</option><option value="read" {{if eq $c "read"}}selected{{end}}>Read</option><option value="play" {{if eq $c "play"}}selected{{end}}>Play</option><option value="listen" {{if eq $c "listen"}}selected{{end}}>Listen</option></select>{{end}}</td>
+        <td>{{if .Builtin}}<span class="muted small">—</span>{{else}}{{$l := printf "%s" .Like}}<select name="like_{{$k}}" aria-label="Search like"><option value="">nothing (add manually)</option>{{range $d.Builtins}}{{if not .Custom}}<option value="{{.Key}}" {{if eq (printf "%s" .Key) $l}}selected{{end}}>{{.Name}}</option>{{end}}{{end}}</select>{{end}}</td>
+        <td class="num">{{.Count}}</td>
+        <td class="nowrap">{{if .Builtin}}<label class="check small"><input type="checkbox" name="hidden_{{$k}}" {{if .Hidden}}checked{{end}}> Hide</label>{{else}}<button class="btn small danger" formaction="/admin/libraries/delete" name="delete_key" value="{{$k}}" data-confirm="Delete the {{.Name}} library? It must be empty.">{{icon "trash"}}</button>{{end}}</td>
+      </tr>{{end}}</tbody>
+    </table></div>
+    <fieldset><legend>{{icon "plus"}} Add a library</legend>
+      <div class="form-grid">
+        <label>Name<input name="new_name" placeholder="e.g. Light Novels"></label>
+        <label>One entry is a…<input name="new_singular" placeholder="e.g. Light Novel"></label>
+        <label>Counts<input name="new_unit" placeholder="e.g. Volumes (blank = none)"></label>
+        <label>Wording<select name="new_consume"><option value="read">Read / Reading</option><option value="watch">Watch / Watching</option><option value="play">Play / Playing</option><option value="listen">Listen / Listening</option></select></label>
+        <label>Search like<select name="new_like"><option value="">nothing (add manually)</option>{{range $d.Builtins}}{{if not .Custom}}<option value="{{.Key}}">{{.Name}}</option>{{end}}{{end}}</select></label>
+        <label>Icon<select name="new_icon">{{range $d.Icons}}<option {{if eq . "box"}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+      </div>
+    </fieldset>
+    <div><button class="btn primary">{{icon "check"}} Save libraries</button></div>
   </form>
 </section>
 
@@ -147,6 +178,79 @@
   <form method="post" action="/admin/db/restore" enctype="multipart/form-data" class="row gap wrap" data-confirm="Restore from this file? The current database is backed up first.">{{template "csrf" $p}}
     <label>Restore from a .db file<input type="file" name="file" accept=".db,.sqlite,.sqlite3" required></label><button class="btn">{{icon "import"}} Upload &amp; restore</button>
   </form>
+</section>
+
+<section class="panel" id="devices">{{$n := $d.Net}}
+  <div class="panel-head"><h2>{{icon "globe"}} Phones &amp; other devices</h2><span class="muted small">Use GoTracker from your phone or another computer at home</span></div>
+  {{if $n.OnNetwork}}
+  <p class="flash ok">{{icon "check"}} GoTracker is listening on your network (<code>{{$n.Addr}}</code>). On a phone or tablet connected to the <b>same Wi-Fi</b>, open:</p>
+  <div class="dev-urls">{{range $n.URLs}}<code class="big-url" data-copy>{{.}}</code>{{else}}<p class="muted">No network address found — is this computer connected to Wi-Fi or Ethernet?</p>{{end}}</div>
+  {{else}}
+  <p>Right now only <b>this computer</b> can open GoTracker (it listens on <code>{{$n.Addr}}</code>).</p>
+  {{end}}
+  {{if $n.Pending}}<p class="flash warn">{{icon "info"}} A new setting (<code>{{$n.Saved}}</code>) is saved and takes effect when GoTracker restarts.</p>{{end}}
+  {{if $n.FromFlag}}<p class="muted small">{{icon "info"}} The address was chosen when GoTracker was started (<code>-addr</code> or <code>GOTRACKER_ADDR</code>), so it's changed there, not here.</p>
+  {{else}}
+  <form method="post" action="/admin/network" class="stack">{{template "csrf" $p}}
+    {{if $n.OnNetwork}}<input type="hidden" name="mode" value="local">
+      <div class="row gap wrap"><label>Port <input type="number" name="port" value="{{$n.Port}}" min="1024" max="65535" class="tiny"></label>
+      <button class="btn">{{icon "lock"}} Only this computer again (restarts GoTracker)</button></div>
+    {{else}}<input type="hidden" name="mode" value="network">
+      <div class="warn small stack">
+        <b>{{icon "info"}} Before you turn this on</b>
+        <ul>
+          <li>Anyone on the same network can reach the login page — only do this on a network you trust (your home Wi-Fi, not a café, hotel or school network).</li>
+          <li>The connection is plain <b>HTTP</b>, not encrypted: someone on the same network could read what's sent, passwords included. Use strong passwords, and consider two-factor login (Settings → Security).</li>
+          <li><b>Don't</b> forward the port on your router to reach GoTracker from outside your home. For that, use a private VPN such as Tailscale or WireGuard instead.</li>
+          <li>Your firewall may ask (or need a rule) to let GoTracker accept connections — see the steps below.</li>
+        </ul>
+        <label class="check"><input type="checkbox" name="understood" required> I understand — let devices on my network connect</label>
+      </div>
+      <div class="row gap wrap"><label>Port <input type="number" name="port" value="{{$n.Port}}" min="1024" max="65535" class="tiny"></label>
+      <button class="btn primary">{{icon "globe"}} Let phones and other devices connect (restarts GoTracker)</button></div>
+    {{end}}
+  </form>
+  {{end}}
+  <details class="howto"><summary><b>Step by step: set it up for your phone</b></summary>
+    <ol class="steps">
+      <li><b>Start GoTracker</b> on the computer that keeps your data (it has to stay on while you use it from the phone).</li>
+      <li><b>Let devices on your network connect</b> — the button above, or start it with <code>-addr 0.0.0.0:{{$n.Port}}</code> (or the environment variable <code>GOTRACKER_ADDR=0.0.0.0:{{$n.Port}}</code>).</li>
+      <li><b>Allow it through the firewall</b> (incoming connections on port {{$n.Port}}; nothing is needed for outgoing ones):
+        <ul>
+          <li><b>Windows:</b> when Windows Defender Firewall asks, allow <b>Private networks</b> only. If it didn't ask, run this in PowerShell as administrator:<br><code data-copy>New-NetFirewallRule -DisplayName "GoTracker" -Direction Inbound -Protocol TCP -LocalPort {{$n.Port}} -Action Allow -Profile Private</code><br><span class="muted small">Also check your Wi-Fi is set to “Private network” in Settings → Network &amp; internet.</span></li>
+          <li><b>Linux (ufw):</b> <code data-copy>sudo ufw allow from 192.168.0.0/16 to any port {{$n.Port}} proto tcp</code> &nbsp; <b>firewalld:</b> <code data-copy>sudo firewall-cmd --zone=home --add-port={{$n.Port}}/tcp --permanent &amp;&amp; sudo firewall-cmd --reload</code></li>
+          <li><b>macOS:</b> System Settings → Network → Firewall → Options: allow incoming connections for GoTracker.</li>
+          <li><b>Docker:</b> publish the port, e.g. <code>-p {{$n.Port}}:{{$n.Port}}</code>, and start with <code>-addr 0.0.0.0:{{$n.Port}}</code>.</li>
+        </ul></li>
+      <li><b>On your phone</b>, connect to the same Wi-Fi and open the address shown above ({{with $n.URLs}}{{index . 0}}{{else}}http://&lt;this computer's IP&gt;:{{$n.Port}}{{end}}) in the browser, then log in.</li>
+      <li><b>Add it to your home screen</b> (Share → Add to Home Screen on iPhone; ⋮ → Add to Home screen on Android) so it opens like an app.</li>
+      <li>If it doesn't load: check both are on the same network (not a guest Wi-Fi), the firewall rule, and that the computer's address hasn't changed (giving it a fixed address in your router helps).</li>
+    </ol>
+  </details>
+</section>
+
+<section class="panel" id="features">
+  <div class="panel-head"><h2>{{icon "sliders"}} Features</h2><span class="muted small">Server-wide switches</span></div>
+  <form method="post" action="/admin/features" class="stack">{{template "csrf" $p}}
+    <label class="check"><input type="checkbox" name="allow_purge" {{if $d.AllowPurge}}checked{{end}}> Let users <b>purge</b> entries (remove an entry with no history line, its activity, and its metadata and pictures when nobody else tracks it)</label>
+    <label>YouTube Data API key <span class="muted small">{{if $d.YouTubeKey}}(saved — type a new one to replace it){{else}}(lets users look up trailers on YouTube for titles without one){{end}}</span>
+      <input type="password" name="youtube_api_key" autocomplete="off" placeholder="{{if $d.YouTubeKey}}••••••••{{else}}AIza…{{end}}"></label>
+    {{if $d.YouTubeKey}}<label class="check small"><input type="checkbox" name="youtube_api_key_clear"> Remove the saved key</label>{{end}}
+    <p class="muted small">Create a key in the Google Cloud console with the “YouTube Data API v3” enabled. Each lookup uses 100 of the free 10,000 daily units (about 100 titles a day); each title is looked up at most once a month.</p>
+    <div><button class="btn primary">{{icon "check"}} Save</button></div>
+  </form>
+</section>
+
+<section class="panel" id="console">
+  <div class="panel-head"><h2>{{icon "list"}} Console</h2><span class="muted small">What GoTracker prints in its terminal window, as it happens</span></div>
+  <pre class="console-out" id="consoleOut" tabindex="0" aria-label="Console output" aria-live="off"></pre>
+  <div class="row gap wrap">
+    <a class="btn small" href="/admin/console?download=1">{{icon "download"}} Save as a text file</a>
+    <form method="post" action="/admin/console">{{template "csrf" $p}}<input type="hidden" name="clear" value="1"><button class="btn small ghost">{{icon "x"}} Clear</button></form>
+    <form method="post" action="/admin/console" class="row gap">{{template "csrf" $p}}
+      <label class="check small"><input type="checkbox" name="verbose" {{if $d.Verbose}}checked{{end}} onchange="this.form.requestSubmit()"> Step-by-step messages (getting metadata, saving to the database, backups, exports, syncs, scans…)</label></form>
+  </div>
+  <p class="muted small">Attach the saved file when reporting a problem — check it first: it can contain titles and usernames.</p>
 </section>
 
 <section class="panel" id="updates">

@@ -174,6 +174,7 @@ func (s *Store) Migrate() error {
 
 // Backup writes a consistent copy of the database into the backups folder.
 func (s *Store) Backup(label string) (string, error) {
+	Logf("Backing up the database (%s)…", label)
 	name := fmt.Sprintf("gotracker-%s", time.Now().Format("20060102-150405"))
 	if label != "" {
 		name += "-" + sanitizeName(label)
@@ -613,6 +614,7 @@ func (s *Store) Check() CheckResult {
 // Repair backs up the database, then fixes everything Check can find,
 // rebuilds indexes and compacts the file.
 func (s *Store) Repair() CheckResult {
+	Logf("Checking and repairing the database…")
 	r := CheckResult{OK: true}
 	if p, err := s.Backup("pre-repair"); err != nil {
 		r.Messages = append(r.Messages, "warning: backup failed: "+err.Error())

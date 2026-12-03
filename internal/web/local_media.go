@@ -147,6 +147,7 @@ func listMediaFiles(root string) ([]MediaFile, error) {
 		return nil, err
 	}
 	var out []MediaFile
+	var subsAll []string // every subtitle file under the folder, wherever it is
 	cache := dirCache{}
 	add := func(p string, size int64) {
 		ext := strings.ToLower(filepath.Ext(p))
@@ -179,6 +180,9 @@ func listMediaFiles(root string) ([]MediaFile, error) {
 				}
 				return nil
 			}
+			if isSub(d.Name()) && len(subsAll) < 5000 {
+				subsAll = append(subsAll, p)
+			}
 			if info, err := d.Info(); err == nil {
 				add(p, info.Size())
 			}
@@ -187,6 +191,13 @@ func listMediaFiles(root string) ([]MediaFile, error) {
 			}
 			return nil
 		})
+	}
+	// subtitles named like the video, in any folder of the entry (not only
+	// next to it or in a Subs folder): "Show S01E02.srt", "Show S01E02.en.ass"
+	for i := range out {
+		if out[i].Kind == "video" {
+			out[i].Subs = MatchNamedSubs(out[i].Name, out[i].Subs, subsAll)
+		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Episode != out[j].Episode && out[i].Episode > 0 && out[j].Episode > 0 && filepath.Dir(out[i].Rel) == filepath.Dir(out[j].Rel) {
@@ -357,6 +368,9 @@ func (s *Server) serveSubtitle(w http.ResponseWriter, r *http.Request) {
 		txt = regexp.MustCompile(`(\d\d:\d\d:\d\d),(\d\d\d)`).ReplaceAllString(txt, "$1.$2")
 		data = []byte("WEBVTT\n\n" + txt)
 	}
+	if ext := strings.ToLower(filepath.Ext(f.Subs[k])); ext == ".ass" || ext == ".ssa" {
+		data = []byte(AssToVTT(string(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")))))
+	}
 	_, _ = w.Write(data)
 }
 
@@ -377,7 +391,15 @@ func (s *Server) playerPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	data := map[string]any{"E": e, "M": e.Media, "Files": files, "Cur": cur, "Local": isLocalRequest(r), "Prev": -1, "Next": -1}
+	// Settings → Playback: open the largest (highest-quality) version of an episode
+	if !ok && u.Settings.PlayerBest && cur.Kind == "video" && cur.Episode > 0 {
+		for _, f := range files {
+			if f.Kind == "video" && f.Episode == cur.Episode && f.Size > cur.Size {
+				cur = f
+			}
+		}
+	}
+	data := map[string]any{"E": e, "M": e.Media, "Files": files, "Cur": cur, "Local": isLocalRequest(r), "Prev": -1, "Next": -1, "Set": u.Settings}
 	if cur.Index > 0 {
 		data["Prev"] = cur.Index - 1
 	}

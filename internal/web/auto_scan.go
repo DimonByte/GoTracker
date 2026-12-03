@@ -19,6 +19,7 @@ var schedulerStarted atomic.Bool
 
 // autoScanPass runs each user's automatic scans when they are due.
 func (s *Server) autoScanPass(ctx context.Context) {
+	core.Logf("Automatic scan: checking which libraries are due…")
 	startup := schedulerStarted.CompareAndSwap(false, true)
 	users, _ := s.Store.ListUsers()
 	for _, u := range users {
@@ -58,6 +59,9 @@ func (s *Server) startAutoScan(u *core.User) *core.Job {
 			if mt := core.MediaType(t); mt.Valid() && len(s.mediaRoots()) > 0 {
 				s.autoAddMedia(ctx, u, mt, j)
 			}
+		}
+		if n := s.digitalCopyPass(u); n > 0 {
+			j.Logf("Added a Digital copy to %d entries whose local files are complete", n)
 		}
 		return nil
 	})

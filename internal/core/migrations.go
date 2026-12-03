@@ -277,4 +277,20 @@ ALTER TABLE entries ADD COLUMN subscores TEXT NOT NULL DEFAULT '';
 	`
 ALTER TABLE media_episodes ADD COLUMN thumb_alt TEXT NOT NULL DEFAULT '';
 `,
+	// v8: notifications (errors, finished syncs and imports, upcoming releases)
+	`
+CREATE TABLE notifications (
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	ts TEXT NOT NULL,
+	kind TEXT NOT NULL DEFAULT '',
+	title TEXT NOT NULL DEFAULT '',
+	body TEXT NOT NULL DEFAULT '',
+	link TEXT NOT NULL DEFAULT '',
+	dedupe TEXT NOT NULL DEFAULT '',
+	seen INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX notifications_user ON notifications(user_id, id);
+CREATE UNIQUE INDEX notifications_dedupe ON notifications(user_id, dedupe) WHERE dedupe <> '';
+`,
 }

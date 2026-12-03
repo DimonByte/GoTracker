@@ -116,43 +116,56 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 // ---------- library ----------
 
 type libData struct {
-	Entries   []*core.Entry
-	Total     int
-	Counts    map[string]int
-	Status    string
-	Sort      string
-	Desc      bool
-	View      string
-	Query     string
-	Genre     string
-	Genres    []string
-	Page      int
-	Pages     int
-	Per       string // entries per page: 25, 50, 100 or all
-	Tabs      []libTab
-	Grade     string // a friendly label for the mean score
-	BaseURL   string
-	Heading   string
-	ShowType  bool
-	List      *core.List
-	Adv       map[string]string // advanced filter values (for the form)
-	AdvOn     bool
-	Banner    string
-	Custom    string // custom status filter
-	Lists     []core.List
-	Inventory []*core.InventoryItem
-	Totals    map[string]float64
-	People    []core.FavPerson
-	Keep      template.URL // "&view=…&sort=…" carried over by the status tabs
-	Mean      float64      // mean score 0-100 (0 = nothing scored)
-	MeanN     int
-	TypeTabs  []libTab // Owned & Inventory: one tab per library
-	StrayEnd  int      // entries with a finish date that aren't completed
+	Entries    []*core.Entry
+	Total      int
+	Counts     map[string]int
+	Status     string
+	Sort       string
+	Desc       bool
+	View       string
+	Query      string
+	Genre      string
+	Genres     []string
+	Page       int
+	Pages      int
+	Per        string // entries per page: 25, 50, 100 or all
+	Tabs       []libTab
+	Grade      string // a friendly label for the mean score
+	BaseURL    string
+	Heading    string
+	ShowType   bool
+	List       *core.List
+	Adv        map[string]string // advanced filter values (for the form)
+	AdvOn      bool
+	Banner     string
+	Custom     string // custom status filter
+	Lists      []core.List
+	Inventory  []*core.InventoryItem
+	Totals     map[string]float64
+	People     []core.FavPerson
+	Keep       template.URL // "&view=…&sort=…" carried over by the status tabs
+	Mean       float64      // mean score 0-100 (0 = nothing scored)
+	MeanN      int
+	TypeTabs   []libTab   // Owned & Inventory: one tab per library
+	StrayEnd   int        // entries with a finish date that aren't completed
+	DefaultTab string     // the tab this page opens on when no tab is chosen ("" = All)
+	Grouped    bool       // favourites: grouped
+	FavGroups  []favGroup // favourites: one group per library / kind of person
+	Path       string     // this page's path (the default tab is kept per page)
 }
 
 func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter, *libData) {
 	q := r.URL.Query()
-	d := &libData{Status: q.Get("status"), Sort: q.Get("sort"), View: q.Get("view"), Query: q.Get("q"), Genre: q.Get("genre")}
+	d := &libData{Status: q.Get("status"), Sort: q.Get("sort"), View: q.Get("view"), Query: q.Get("q"), Genre: q.Get("genre"), Path: r.URL.Path}
+	// the default tab: opening a library without choosing a tab shows the one
+	// the user picked (the pin next to the tabs)
+	d.DefaultTab = u.Settings.DefaultTabs[r.URL.Path]
+	if !q.Has("status") && d.DefaultTab != "" {
+		d.Status = d.DefaultTab
+	}
+	if d.Status == "all" {
+		d.Status = ""
+	}
 	// the view sticks: remember the last one chosen for this page, and carry
 	// view/sort/filters over when switching status tabs
 	viewKey := r.URL.Path
@@ -198,7 +211,7 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	}
 	// entries per page: chosen in the toolbar and remembered for every library
 	d.Per = u.Settings.PerPage
-	if v := q.Get("per"); v == "25" || v == "50" || v == "100" || v == "all" {
+	if v := q.Get("per"); v == "25" || v == "50" || v == "100" || v == "all" || v == "scroll" {
 		d.Per = v
 		if u.Settings.PerPage != v {
 			st := u.Settings
@@ -215,6 +228,7 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 		per = 100
 	case "all":
 		per = 0 // no limit
+	case "scroll": // seamless scrolling: 50 at a time, the next 50 load as you reach the end
 	default:
 		d.Per = "50"
 	}
@@ -360,7 +374,7 @@ func (s *Server) ownedPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d.TypeTabs = append(d.TypeTabs, libTab{Label: "All", Href: template.URL("/owned"), Icon: "layers", Active: f.Type == "", Count: len(all)})
-	for _, ti := range core.Types {
+	for _, ti := range core.AllTypes() {
 		if n, ok := counts[ti.Key]; ok {
 			d.TypeTabs = append(d.TypeTabs, libTab{Label: ti.Name, Href: template.URL("/owned?type=" + string(ti.Key)) /* #nosec G203 -- a built-in type key */, Icon: ti.Icon, Active: f.Type == ti.Key, Count: n})
 		}
@@ -381,11 +395,27 @@ func (s *Server) ownedPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) favoritesPage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
+	// grouped by library and kind of person (remembered)
+	if v := r.URL.Query().Get("group"); v == "1" || v == "0" {
+		if (v == "1") != u.Settings.FavGroup {
+			st := u.Settings
+			st.FavGroup = v == "1"
+			_ = s.Store.SaveUserSettings(u.ID, st)
+			u.Settings = st
+		}
+	}
 	f, d := s.libraryFilter(r, u)
 	f.Favorite = true
+	if u.Settings.FavGroup {
+		f.Limit, f.Offset = 0, 0
+	}
 	s.finishLib(d, f)
 	d.BaseURL, d.Heading, d.ShowType = "/favorites", "Favorites", true
 	d.People = s.Store.FavPeople(u.ID)
+	d.Grouped = u.Settings.FavGroup
+	if d.Grouped {
+		d.FavGroups = favGroups(d.Entries, d.People)
+	}
 	s.render(w, "library", s.page(r, "Favorites", "favorites", d))
 }
 
@@ -1034,7 +1064,28 @@ func (s *Server) entryQuick(w http.ResponseWriter, r *http.Request) {
 	case "progress":
 		e.Progress = formInt(r, "value")
 	case "status":
+		old := e.Status
 		e.Status, e.CustomStatus = splitStatus(r.FormValue("value"))
+		// moving to watching or completed when a start / finish date is already
+		// there: keep it, use today, or ask (Settings → Preferences)
+		if field, date := datesKept(old, e); field != "" {
+			mode := r.FormValue("dates")
+			if mode == "" {
+				mode = u.Settings.DateOnStatus
+			}
+			switch mode {
+			case "today":
+				if field == "start" {
+					e.StartDate = core.Today()
+				} else {
+					e.EndDate = core.Today()
+				}
+			case "keep":
+			default:
+				writeJSON(w, 200, map[string]any{"ask_dates": field, "date": date, "date_text": fmtDate(date), "status": e.Status})
+				return
+			}
+		}
 	case "score":
 		v := strings.TrimSpace(r.FormValue("value"))
 		if f, err := strconv.ParseFloat(v, 64); err == nil && f > 0 {
@@ -1167,6 +1218,7 @@ func (s *Server) entryDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) entryRefresh(w http.ResponseWriter, r *http.Request) {
+	core.Logf("Refreshing entry %s…", r.PathValue("id"))
 	_, e, ok := s.loadEntry(w, r)
 	if !ok {
 		return
@@ -1363,4 +1415,74 @@ func (s *Server) clearStrayEndDates(w http.ResponseWriter, r *http.Request) {
 	}
 	n := s.Store.ClearStrayEndDates(u.ID, t)
 	redirectMsg(w, r, "/library/"+string(t), fmt.Sprintf("Cleared the finish date of %d %s that %s not completed", n, plural(n, "entry", "entries"), plural(n, "is", "are")), "")
+}
+
+// datesKept says which existing date a status change would keep: "start" when
+// moving to watching / rewatching with a start date already set, "end" when
+// moving to completed with a finish date already set.
+func datesKept(old core.Status, e *core.Entry) (string, string) {
+	if old == e.Status {
+		return "", ""
+	}
+	if (e.Status == core.Current || e.Status == core.Repeating) && e.StartDate != "" && e.StartDate != core.Today() {
+		return "start", e.StartDate
+	}
+	if e.Status == core.Completed && e.EndDate != "" && e.EndDate != core.Today() {
+		return "end", e.EndDate
+	}
+	return "", ""
+}
+
+// favGroup is one heading on the grouped favourites page.
+type favGroup struct {
+	Label, Icon string
+	Entries     []*core.Entry
+	People      []core.FavPerson
+}
+
+// favGroups sorts favourites into Movies, Anime, … and Characters, Actors &
+// voice actors, Musicians and Staff.
+func favGroups(es []*core.Entry, people []core.FavPerson) []favGroup {
+	var out []favGroup
+	byType := map[core.MediaType]int{}
+	for _, t := range core.AllTypes() {
+		byType[t.Key] = -1
+	}
+	for _, e := range es {
+		t := e.Media.Type
+		i, ok := byType[t]
+		if !ok || i < 0 {
+			info := t.Info()
+			out = append(out, favGroup{Label: info.Name, Icon: info.Icon})
+			i = len(out) - 1
+			byType[t] = i
+		}
+		out[i].Entries = append(out[i].Entries, e)
+	}
+	order := map[string]int{}
+	for i, t := range core.AllTypes() {
+		order[t.Name] = i
+	}
+	sort.SliceStable(out, func(i, j int) bool { return order[out[i].Label] < order[out[j].Label] })
+	kinds := []favGroup{{Label: "Characters", Icon: "user"}, {Label: "Actors & voice actors", Icon: "mic"}, {Label: "Musicians", Icon: "music"}, {Label: "Staff members", Icon: "users"}}
+	for _, p := range people {
+		role := strings.ToLower(p.Role)
+		k := 3
+		switch {
+		case p.Kind == "character":
+			k = 0
+		case strings.Contains(role, "actor") || strings.Contains(role, "actress") || strings.Contains(role, "voice") || strings.Contains(role, "cast") || strings.Contains(role, "seiyuu"):
+			k = 1
+		case strings.Contains(role, "music") || strings.Contains(role, "compos") || strings.Contains(role, "singer") || strings.Contains(role, "vocal") ||
+			strings.Contains(role, "band") || strings.Contains(role, "artist") || strings.Contains(role, "theme song") || strings.Contains(role, "performer"):
+			k = 2
+		}
+		kinds[k].People = append(kinds[k].People, p)
+	}
+	for _, g := range kinds {
+		if len(g.People) > 0 {
+			out = append(out, g)
+		}
+	}
+	return out
 }

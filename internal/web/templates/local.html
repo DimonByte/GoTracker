@@ -8,8 +8,8 @@
     <button class="btn primary" title="Look through the media folders for this kind of media">{{icon "scan"}} Scan media folders</button></form>{{end}}
 </div>
 <nav class="tabs">
-  <a href="/local" class="{{if not ($p.Req.URL.Query.Get "type")}}active{{end}}">{{icon "layers"}} All</a>
-  {{range $p.Types}}<a href="/local?type={{.Key}}" class="{{if eq ($p.Req.URL.Query.Get "type") (printf "%s" .Key)}}active{{end}}">{{icon .Icon}} {{.Name}}</a>{{end}}
+  <a href="/local" class="{{if not ($p.Req.URL.Query.Get "type")}}active{{end}}">{{icon "layers"}} All <em>{{$d.Total}}</em></a>
+  {{range $p.Types}}{{$n := index $d.Counts (printf "%s" .Key)}}<a href="/local?type={{.Key}}" class="{{if eq ($p.Req.URL.Query.Get "type") (printf "%s" .Key)}}active{{end}}{{if not $n}} empty-tab{{end}}">{{icon .Icon}} {{.Name}} <em>{{$n}}</em></a>{{end}}
 </nav>
 {{if not $d.Roots}}<div class="flash info">{{icon "info"}} {{if $d.Admin}}Add your media folders in <a href="/admin#media">Admin → Media folders</a> so “Find in media folders” can match titles automatically, and so other users can link files.{{else}}Ask an admin to add media folders so you can link files.{{end}}</div>
 {{else}}<p class="muted small">Media folders: {{range $i, $r := $d.Roots}}{{if $i}}, {{end}}<code>{{$r}}</code>{{end}}</p>{{end}}

@@ -70,6 +70,21 @@ func TestCalibre(t *testing.T) {
 	if list[0].LocalPath == "" || list[0].Media.CoverLocal == "" || list[0].Media.Description != "Desert planet." {
 		t.Errorf("calibre apply wrong: path=%q cover=%q desc=%q", list[0].LocalPath, list[0].Media.CoverLocal, list[0].Media.Description)
 	}
+	// moved to another library (e.g. Fanfiction), a re-sync finds it there:
+	// it is neither moved back nor added a second time
+	e, _ := st.GetEntry(u.ID, list[0].ID)
+	if err := st.MoveEntryType(u.ID, e, core.Fanfic); err != nil {
+		t.Fatal(err)
+	}
+	again, _ := ParseCalibre(dir)
+	sum = Apply(context.Background(), st, nil, again, Options{UserID: u.ID, ImagesDir: st.ImagesDir()}, nil)
+	if sum.Added != 0 {
+		t.Fatalf("re-sync after moving added a copy: %s", sum)
+	}
+	list, _, _ = st.ListEntries(core.EntryFilter{UserID: u.ID})
+	if len(list) != 1 || list[0].Media.Type != core.Fanfic {
+		t.Fatalf("after re-sync: %d entries, type %s", len(list), list[0].Media.Type)
+	}
 }
 
 func TestYamtrackDB(t *testing.T) {

@@ -11,6 +11,7 @@ import (
 	"encoding/csv"
 	"encoding/hex"
 	"fmt"
+	"gotracker/internal/providers/anilist"
 	"io"
 	"net/http"
 	"os"
@@ -127,7 +128,7 @@ func Apply(ctx context.Context, st *core.Store, reg *meta.Registry, items []Item
 	var need []int
 	if opt.FetchMeta && reg != nil {
 		for i, it := range items {
-			if it.Media == nil && len(it.IDs) > 0 && it.Type.Valid() && findExisting(st, it) == nil {
+			if it.Media == nil && len(it.IDs) > 0 && it.Type.Valid() && findExisting(st, it, opt.UserID) == nil {
 				need = append(need, i)
 			}
 		}
@@ -183,13 +184,23 @@ func Apply(ctx context.Context, st *core.Store, reg *meta.Registry, items []Item
 }
 
 // findExisting looks up media already in the database for an item.
-func findExisting(st *core.Store, it Item) *core.Media {
+func findExisting(st *core.Store, it Item, userID int64) *core.Media {
 	probe := &core.Media{Type: it.Type, IDs: it.IDs}
 	if it.Media != nil {
 		probe.IDs = append(probe.IDs, it.Media.IDs...)
 	}
 	if m, err := st.FindMediaAny(probe); err == nil {
 		return m
+	}
+	// the same title in another library: only when it's this user's own entry
+	// (they moved it, e.g. a Calibre book to Fanfiction), so a re-sync updates
+	// it where it is instead of adding it again
+	if userID > 0 && len(probe.IDs) > 0 {
+		if m, err := st.FindMediaAny(&core.Media{IDs: probe.IDs}); err == nil {
+			if e, err := st.GetEntryByMedia(userID, m.ID); err == nil && e != nil {
+				return m
+			}
+		}
 	}
 	if it.Title == "" {
 		return nil
@@ -251,7 +262,7 @@ func prefetch(ctx context.Context, reg *meta.Registry, items []Item, need []int,
 			continue
 		}
 		step(fmt.Sprintf("Downloading metadata: %d %s titles from AniList (25 per request)", len(idx), t))
-		got, err := meta.AniListBatch(ctx, t, al, mal)
+		got, err := anilist.Batch(ctx, t, al, mal)
 		if err != nil && job != nil {
 			job.Logf("AniList batch lookup failed (%v) — falling back to one-by-one", err)
 		}
@@ -340,7 +351,7 @@ func applyOne(ctx context.Context, st *core.Store, it Item, pre *core.Media, opt
 	if !it.Type.Valid() {
 		return "", fmt.Errorf("unknown media type %q", it.Type)
 	}
-	media := findExisting(st, it)
+	media := findExisting(st, it, opt.UserID)
 	result := "added"
 	if media == nil {
 		var m *core.Media

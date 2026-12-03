@@ -167,6 +167,15 @@ func (s *Server) entriesBulk(w http.ResponseWriter, r *http.Request) {
 			ids = append(ids, id)
 		}
 	}
+	if r.FormValue("op") == "inventory" { // a real copy in Owned & Inventory, from a saved template
+		n, err := s.bulkAddCopies(u, ids, r.FormValue("value"))
+		if err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": fmt.Sprintf("Added a copy to %d entr%s", n, map[bool]string{true: "y", false: "ies"}[n == 1])})
+		return
+	}
 	var ch core.BulkChange
 	switch r.FormValue("op") {
 	case "status":
@@ -485,7 +494,21 @@ func (s *Server) localPage(w http.ResponseWriter, r *http.Request) {
 		}
 		rows = append(rows, rw)
 	}
-	s.render(w, "local", s.page(r, "Local files", "local", map[string]any{"Rows": rows, "Roots": s.mediaRoots(), "Admin": u.IsAdmin}))
+	// how many entries with local files each library has (for the tabs)
+	counts := map[string]int{}
+	total := 0
+	if rs, err := s.Store.DB.Query(`SELECT m.type, count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND e.local_path<>'' GROUP BY m.type`, u.ID); err == nil {
+		for rs.Next() {
+			var t string
+			var n int
+			if rs.Scan(&t, &n) == nil {
+				counts[t] = n
+				total += n
+			}
+		}
+		_ = rs.Close()
+	}
+	s.render(w, "local", s.page(r, "Local files", "local", map[string]any{"Rows": rows, "Roots": s.mediaRoots(), "Admin": u.IsAdmin, "Counts": counts, "Total": total}))
 }
 
 // ---------- profile ----------
@@ -864,16 +887,46 @@ func (s *Server) entryPreview(w http.ResponseWriter, r *http.Request) {
 	if tr := m.Extra["trailer"]; u.Settings.HoverTrailer && (strings.HasPrefix(tr, "https://www.youtube.com/embed/") || strings.HasPrefix(tr, "https://www.youtube-nocookie.com/embed/")) {
 		out["trailer"] = tr
 	}
-	// your own copy: a silent clip from the file plays in the preview instead
+	// your own copy: a clip from one of your files plays in the preview instead
+	// (which one depends on Settings → Playback: the first, a random one, or
+	// the next episode you haven't watched)
 	if u.Settings.HoverTrailer && e.LocalPath != "" && s.pathAllowed(u, e.LocalPath) {
 		if files, err := listMediaFiles(e.LocalPath); err == nil {
+			type lf struct {
+				I    int    `json:"i"`
+				Name string `json:"name"`
+				Ep   int    `json:"ep,omitempty"`
+			}
+			var list []lf
+			next := -1
 			for _, f := range files {
 				ext := strings.ToLower(filepath.Ext(f.Name))
-				if f.Kind == "video" && (ext == ".mp4" || ext == ".m4v" || ext == ".webm" || ext == ".mkv" || ext == ".mov") {
-					out["local"] = fmt.Sprintf("/media/%d/%d", e.ID, f.Index)
-					break
+				if f.Kind != "video" || !(ext == ".mp4" || ext == ".m4v" || ext == ".webm" || ext == ".mkv" || ext == ".mov") {
+					continue
+				}
+				if len(list) < 500 {
+					list = append(list, lf{f.Index, strings.TrimSuffix(f.Name, filepath.Ext(f.Name)), f.Episode})
+				}
+				if next < 0 && f.Episode == e.Progress+1 {
+					next = f.Index
 				}
 			}
+			if len(list) > 0 {
+				out["local"] = fmt.Sprintf("/media/%d/%d", e.ID, list[0].I)
+				out["can_open"] = isLocalRequest(r) // "Open in my player" only works on the computer running GoTracker
+				out["locals"] = list
+				out["entry"] = e.ID
+				if next < 0 {
+					next = list[0].I
+				}
+				out["next"] = next
+			}
+		}
+	}
+	// no trailer and no files: look one up (Settings → Playback & sound)
+	if _, has := out["trailer"]; !has && out["local"] == nil && u.Settings.HoverTrailer && u.Settings.TrailerSearch != "" {
+		if f := s.autoTrailer(r.Context(), u.Settings, m); f.URL != "" {
+			out["trailer"], out["trailer_title"], out["trailer_auto"] = f.URL, f.Title, true
 		}
 	}
 	w.Header().Set("Cache-Control", "private, max-age=60")
@@ -908,4 +961,39 @@ func (s *Server) matchOn(ctx context.Context, prov string, m *core.Media) (*core
 		}
 	}
 	return nil, nil
+}
+
+// bulkAddCopies adds one owned copy to each entry, with the details of a saved
+// template ("0", "1"… = Settings' templates) or as a plain digital copy.
+func (s *Server) bulkAddCopies(u *core.User, ids []int64, which string) (int, error) {
+	tpl := core.InvTemplate{Name: "Digital", Format: "Digital"}
+	if which != "digital" {
+		i, err := strconv.Atoi(which)
+		if err != nil || i < 0 || i >= len(u.Settings.InvTemplates) {
+			return 0, errors.New("that template no longer exists")
+		}
+		tpl = u.Settings.InvTemplates[i]
+	}
+	cur := core.FirstNonEmptyString(tpl.Currency, u.Settings.Currency)
+	n := 0
+	for _, id := range ids {
+		e, err := s.Store.GetEntry(u.ID, id)
+		if err != nil {
+			continue
+		}
+		it := &core.InventoryItem{UserID: u.ID, EntryID: e.ID, Format: tpl.Format, Edition: tpl.Edition, Location: tpl.Location, Store: tpl.Store,
+			Condition: tpl.Condition, Currency: cur, Quantity: 1, PurchasedAt: core.Today()}
+		if err := s.Store.SaveInventory(it); err != nil {
+			return n, err
+		}
+		if !e.Owned || e.OwnedFormat == "" {
+			e.Owned = true
+			if e.OwnedFormat == "" {
+				e.OwnedFormat = tpl.Format
+			}
+			_ = s.Store.UpdateEntry(e)
+		}
+		n++
+	}
+	return n, nil
 }

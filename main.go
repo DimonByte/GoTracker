@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -107,16 +108,31 @@ func main() {
 	web.Version = version
 	web.LicenseText, web.ThirdPartyText = licenseText, thirdPartyText
 	web.PointerFile = pointerFile()
+	addrFromFlag := os.Getenv("GOTRACKER_ADDR") != ""
 	flag.Visit(func(f *flag.Flag) {
 		if f.Name == "data" {
 			web.DataDirFromFlag = true
 		}
+		if f.Name == "addr" {
+			addrFromFlag = true
+		}
 	})
+	// Admin → Phones & other devices can let other devices on the network
+	// connect; the choice is kept in the data folder (-addr still wins)
+	web.AddrFromFlag = addrFromFlag
+	if !addrFromFlag {
+		if a := web.SavedListenAddr(*dataDir); a != "" {
+			*addr = a
+		}
+	}
+	web.ListenAddr = *addr
 	web.CleanupOldDataDir(*dataDir)
 	log.SetFlags(log.LstdFlags | log.Lmsgprefix)
 	log.SetPrefix("gotracker: ")
 	// errors and crashes are also written to <data folder>/err.log
 	web.ErrLogPath, _ = core.SetupErrLog(*dataDir) // stays open while GoTracker runs
+	// and the last few thousand lines are kept for Admin → Console
+	log.SetOutput(io.MultiWriter(log.Writer(), core.Console))
 
 	encrypted := core.IsEncryptedDB(*dataDir)
 	// the passphrase can come from the environment (services, or a restart of
@@ -272,6 +288,11 @@ func main() {
 		}
 	}()
 	log.Printf("GoTracker %s running at %s", version, url)
+	if ip := net.ParseIP(strings.Trim(host, "[]")); host == "localhost" && *addr != "" && !strings.HasPrefix(*addr, "127.") && !strings.HasPrefix(*addr, "localhost") && (ip == nil || !ip.IsLoopback()) {
+		for _, a := range web.LANAddresses() {
+			log.Printf("other devices on your network can open http://%s", net.JoinHostPort(a, port))
+		}
+	}
 	log.Printf("data directory: %s", *dataDir)
 	if !*noBrowser {
 		openBrowser(url)

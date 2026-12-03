@@ -518,7 +518,7 @@ func (s *Server) statsPage(w http.ResponseWriter, r *http.Request) {
 		buckets = append(buckets, map[string]any{"Label": label, "Range": lo + "–" + hi, "N": n, "Href": href})
 	}
 	p := s.page(r, "Statistics", "stats", map[string]any{"S": st, "Weeks": weeks, "Filter": t, "MaxMonth": maxMonth, "Buckets": buckets,
-		"MeanFmt": rs.FormatShort(st.MeanScore), "Year": year, "Years": s.Store.ActivityYears(u.ID), "X": s.moreStats(u, t, st.LongestStreak)})
+		"MeanFmt": rs.FormatShort(st.MeanScore), "Year": year, "Years": s.Store.ActivityYears(u.ID), "X": s.moreStats(u, t, st.LongestStreak), "Pie": statsPie(&st, t)})
 	p.Type = t
 	s.render(w, "stats", p)
 }

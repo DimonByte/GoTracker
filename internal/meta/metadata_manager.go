@@ -64,26 +64,50 @@ var reg *Registry
 func NewRegistry(setting func(string) string) *Registry {
 	r := &Registry{byKey: map[string]Provider{}, Setting: setting}
 	reg = r
-	for _, p := range []Provider{
-		&AniList{}, &MAL{}, &Kitsu{}, &MangaDex{},
-		&TVMaze{}, &TMDB{},
-		&OpenLibrary{}, &GoogleBooks{}, &ComicVine{},
-		&Steam{}, &VNDB{}, &Modrinth{}, &BGG{},
-		&ITunes{}, &MusicBrainz{}, &Podcasts{}, &MangaUpdates{},
-		&IGDB{}, &TVDB{}, &Hardcover{},
-		&Audible{}, &GiantBomb{}, &ListenNotes{}, &Metron{}, &Spotify{}, &AniDB{},
-	} {
-		r.providers = append(r.providers, p)
-		r.byKey[p.Key()] = p
-	}
-	for _, p := range registeredProviders() { // internal/providers/<name>
-		if r.byKey[p.Key()] != nil {
-			continue
+	// every data provider lives in its own folder (internal/providers/<name>)
+	// and registers itself; see internal/providers/providers.go
+	all := map[string]Provider{}
+	var extra []Provider
+	for _, p := range registeredProviders() {
+		if all[p.Key()] == nil {
+			all[p.Key()] = p
+			if !inOrder(p.Key()) {
+				extra = append(extra, p)
+			}
 		}
+	}
+	// the usual order (it decides which site is tried first), then any others
+	for _, k := range providerOrder {
+		if p := all[k]; p != nil {
+			r.providers = append(r.providers, p)
+			r.byKey[k] = p
+		}
+	}
+	for _, p := range extra {
 		r.providers = append(r.providers, p)
 		r.byKey[p.Key()] = p
 	}
 	return r
+}
+
+// providerOrder is the order data providers are listed and tried in.
+var providerOrder = []string{
+	"anilist", "mal", "kitsu", "mangadex",
+	"tvmaze", "tmdb",
+	"openlibrary", "googlebooks", "comicvine",
+	"steam", "vndb", "modrinth", "bgg",
+	"itunes", "musicbrainz", "podcasts", "mangaupdates",
+	"igdb", "tvdb", "hardcover",
+	"audible", "giantbomb", "listennotes", "metron", "spotify", "anidb",
+}
+
+func inOrder(key string) bool {
+	for _, k := range providerOrder {
+		if k == key {
+			return true
+		}
+	}
+	return false
 }
 
 func setting(key string) string {
@@ -139,6 +163,9 @@ func Notice(p Provider) string {
 
 // ForType returns enabled providers for a type, in preferred order.
 func (r *Registry) ForType(ctx context.Context, t core.MediaType) []Provider {
+	if like := t.Info().Like; like != "" { // a custom library searches like the library it's modelled on
+		t = like
+	}
 	var out []Provider
 	for _, p := range r.providers {
 		if !r.Enabled(ctx, p) {
@@ -163,6 +190,7 @@ type SearchGroup struct {
 
 // SearchAll queries providers for a type in parallel.
 func (r *Registry) SearchAll(ctx context.Context, q string, t core.MediaType, adult bool, only string) []SearchGroup {
+	core.Logf("Searching %s metadata sites for %q…", t.Info().Name, q)
 	ps := r.ForType(ctx, t)
 	if only != "" && len(ps) == 0 || only != "" && !containsProvider(ps, only) {
 		// "show all providers": a source made for another type (e.g. VNDB from Game Mods)
@@ -219,7 +247,7 @@ func (r *Registry) SearchAll(ctx context.Context, q string, t core.MediaType, ad
 func (r *Registry) Fetch(ctx context.Context, provider, id string, t core.MediaType) (*core.Media, error) {
 	if (provider == "imdb" || provider == "cinemeta") && t == core.TV {
 		// shows: TVmaze knows IMDb ids and needs no key
-		if tid, err := tvmazeLookup(ctx, "imdb", id); err == nil {
+		if tid, err := TVMazeLookup(ctx, "imdb", id); err == nil {
 			provider, id = "tvmaze", tid
 		}
 	}
@@ -230,10 +258,13 @@ func (r *Registry) Fetch(ctx context.Context, provider, id string, t core.MediaT
 	if !r.Enabled(ctx, p) {
 		return nil, ErrNeedsKey
 	}
+	core.Logf("Getting metadata from %s (id %s)…", p.Name(), id)
 	m, err := p.Get(ctx, id, nativeType(p, t))
 	if err != nil {
+		core.Logf("Metadata from %s failed: %v", p.Name(), err)
 		return nil, err
 	}
+	core.Logf("Got metadata for %q from %s", m.Title, p.Name())
 	if m.Type == "" || !supports(p, t) {
 		m.Type = t
 	}
@@ -289,7 +320,7 @@ func (r *Registry) FetchByIDs(ctx context.Context, m *core.Media) (*core.Media, 
 	if m.Type == core.TV {
 		for _, k := range []string{"imdb", "tvdb"} {
 			if v := m.ExtID(k); v != "" {
-				if id, err := tvmazeLookup(ctx, k, v); err == nil {
+				if id, err := TVMazeLookup(ctx, k, v); err == nil {
 					return r.Fetch(ctx, "tvmaze", id, m.Type)
 				}
 			}

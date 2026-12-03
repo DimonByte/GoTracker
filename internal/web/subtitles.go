@@ -15,7 +15,7 @@ import (
 //     sub-folder named after the video (Subs/Show S01E08/2_English.srt), or
 //   - the Subs folder only holds subtitles for a single video (a movie).
 
-var subExts = map[string]bool{".srt": true, ".vtt": true}
+var subExts = map[string]bool{".srt": true, ".vtt": true, ".ass": true, ".ssa": true}
 
 var subDirNames = map[string]bool{"subs": true, "subtitles": true, "subtitle": true, "sub": true}
 

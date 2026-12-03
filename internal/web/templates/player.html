@@ -14,7 +14,7 @@
   <div class="player-layout">
     <div class="stage">
     {{if eq $c.Kind "video"}}
-      <div class="vplayer" id="vplayer" data-key="pos-{{$e.ID}}-{{$c.Index}}">
+      {{$set := $d.Set}}<div class="vplayer{{if $set.PlayerAmbient}} ambient{{end}}" id="vplayer" data-key="pos-{{$e.ID}}-{{$c.Index}}"{{if $set.PlayerFullscreen}} data-fs="1"{{end}}{{if $set.PlayerResume}} data-resume="1"{{end}} data-subs="{{$set.PlayerSubs}}" data-sublang="{{$set.PlayerSubLang}}" data-fit="{{$set.PlayerFit}}" data-skip="{{$set.PlayerSkip}}">
         <video id="video" controls autoplay preload="metadata" src="/media/{{$e.ID}}/{{$c.Index}}" {{with $e.Backdrop}}poster="{{img .}}"{{end}}>
           {{range $k, $s := $c.Subs}}<track kind="subtitles" src="/media/{{$e.ID}}/{{$c.Index}}/sub/{{$k}}" label="{{subLabel $s $c.Path}}" {{if eq $k 0}}default{{end}}>{{end}}
         </video>
@@ -25,10 +25,21 @@
           <label title="Subtitle size">Aa<select id="vSubSize" aria-label="Subtitle size"><option value="80">Small</option><option value="100" selected>Normal</option><option value="130">Large</option><option value="170">Huge</option></select></label>
           <label title="Shift subtitles earlier/later">Sync<input type="number" id="vSubShift" value="0" step="0.25" class="tiny" aria-label="Subtitle offset (seconds)"><span class="muted small">s</span></label>
           {{if $d.Versions}}<label title="Other versions / quality">{{icon "layers"}}<select id="vVersion" aria-label="Version">{{range $d.Versions}}<option value="/play/{{$e.ID}}?f={{.Index}}" {{if eq .Index $c.Index}}selected{{end}}>{{.Name}} ({{fsize .Size}})</option>{{end}}</select></label>{{end}}
+          {{if gt $set.PlayerSkip 0}}<button type="button" class="btn small" id="vSkip" title="Jump {{$set.PlayerSkip}} seconds ahead (S)">{{icon "chevron"}} Skip intro</button>{{end}}
+          <details class="pop vpic"><summary class="btn small ghost" title="Picture: brightness, contrast, colour, fit and ambient light">{{icon "sliders"}} Picture</summary>
+            <div class="pop-body stack">
+              <label>Brightness <input type="range" id="vBright" min="50" max="150" value="100"></label>
+              <label>Contrast <input type="range" id="vContrast" min="50" max="150" value="100"></label>
+              <label>Colour <input type="range" id="vSat" min="0" max="200" value="100"></label>
+              <label>Fit<select id="vFit"><option value="contain">Whole picture</option><option value="cover">Fill the screen (crops)</option><option value="fill">Stretch</option></select></label>
+              <label class="check small"><input type="checkbox" id="vAmbient"> Ambient light (a soft glow of the picture around the video)</label>
+              <button type="button" class="btn small" id="vPicReset">Reset</button>
+              <p class="muted small" id="vHdr" hidden>{{icon "info"}} Your screen supports HDR: HDR videos (in a format your browser can decode) play in HDR here.</p>
+            </div></details>
           <button type="button" class="btn small ghost" id="vPip" title="Picture in picture">{{icon "copy"}} PiP</button>
           <button type="button" class="btn small ghost" id="vTheater" title="Theatre mode (T)">{{icon "grid"}} Theatre</button>
           <label class="check small"><input type="checkbox" id="vAuto" checked> Auto-play next</label>
-          <details class="keys"><summary class="muted small">{{icon "info"}} Keys</summary><p class="small">Space/K play · ←/→ 10 s · J/L 10 s · ↑/↓ volume · F fullscreen · M mute · C subtitles · [ ] speed · T theatre · N next</p></details>
+          <details class="keys"><summary class="muted small">{{icon "info"}} Keys</summary><p class="small">Space/K play · ←/→ 10 s · J/L 10 s · ↑/↓ volume · F fullscreen · M mute · C subtitles · [ ] speed · T theatre · N next · S skip intro</p></details>
         </div>
         <p class="muted small" id="vResume" hidden></p>
       </div>
