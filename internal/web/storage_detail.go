@@ -279,8 +279,14 @@ func (s *Server) storageClearItem(w http.ResponseWriter, r *http.Request) {
 			fail("Not a log")
 			return
 		}
-		p := filepath.Join(s.Store.DataDir, id)
+		var logFile string
 		if id == core.ErrLogName {
+			logFile = core.ErrLogName
+		} else {
+			logFile = core.ErrLogName + ".1"
+		}
+		p := filepath.Join(s.Store.DataDir, logFile)
+		if logFile == core.ErrLogName {
 			_ = os.Truncate(p, 0) // #nosec G703 -- the data folder's own log
 		} else {
 			_ = os.Remove(p) // #nosec G703 -- the data folder's own old log
