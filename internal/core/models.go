@@ -848,6 +848,7 @@ type UserSettings struct {
 	AnimTilt          bool              `json:"anim_tilt,omitempty"`          // covers tilt toward the mouse
 	NoAnimHoverProg   bool              `json:"no_anim_hover_prog,omitempty"` // progress bar doesn't replay when hovering a cover
 	NoAnimShine       bool              `json:"no_anim_shine,omitempty"`      // no light sweep across covers on hover
+	NoAnimNavSlide    bool              `json:"no_anim_nav_slide,omitempty"`  // the sidebar's selection jumps instead of sliding
 	NavArt            bool              `json:"nav_art,omitempty"`            // the open library's sidebar button shows slowly moving, blurred art of its titles
 	HoverTrailer      bool              `json:"hover_trailer,omitempty"`      // play the trailer in hover previews
 	TrailerVolume     int               `json:"trailer_volume,omitempty"`     // 0 (muted) - 100
@@ -884,49 +885,50 @@ type UserSettings struct {
 	AlwaysShowTracker bool              `json:"always_tracker"` // show the status/score editor on entry pages without clicking
 	EpisodeRatings    bool              `json:"episode_ratings"`
 	Currency          string            `json:"currency"`
-	InvLast           map[string]string `json:"inv_last,omitempty"`          // last values used when adding a copy
-	AdvancedScoring   bool              `json:"advanced_scoring,omitempty"`  // score separate categories (Story, Visuals…)
-	ScoreCategories   []string          `json:"score_categories,omitempty"`  // the categories
-	AutoOverall       bool              `json:"auto_overall,omitempty"`      // overall score = average of the categories
-	InvTemplates      []InvTemplate     `json:"inv_templates,omitempty"`     // saved presets for adding copies
-	PlayerApp         string            `json:"player_app"`                  // external video/audio player (e.g. path to vlc)
-	ReaderApp         string            `json:"reader_app"`                  // external book reader (e.g. calibre's ebook-viewer)
-	MusicApp          string            `json:"music_app,omitempty"`         // external music player (empty = the video/audio player)
-	ComicApp          string            `json:"comic_app,omitempty"`         // external comic / manga viewer (empty = the book reader)
-	PlayerArgs        string            `json:"player_args,omitempty"`       // extra arguments for the player, before the file
-	ReaderArgs        string            `json:"reader_args,omitempty"`       // extra arguments for the reader, before the file
-	FileManagerApp    string            `json:"file_manager_app,omitempty"`  // opens folders for "Show in folder"
-	DateFormat        string            `json:"date_format,omitempty"`       // mdy (May 24, 2026), dmy (24 May 2026), iso (2026-05-24), dmy-num (24/05/2026), mdy-num (05/24/2026)
-	Clock24           bool              `json:"clock24,omitempty"`           // 24-hour times
-	MetaLanguage      string            `json:"meta_language,omitempty"`     // language asked of metadata sites (en, de, ja…)
-	Region            string            `json:"region,omitempty"`            // country for age ratings, stores and streaming (US, GB…)
-	UpcomingDays      int               `json:"upcoming_days,omitempty"`     // how far ahead Upcoming looks (0 = 30 days)
-	AutoDigitalCopy   bool              `json:"auto_digital_copy,omitempty"` // add a Digital copy when the local files are the whole entry
-	HoverStart        string            `json:"hover_start,omitempty"`       // hover previews of your files: "" (a fifth of the way in), random, resume
-	DefaultTabs       map[string]string `json:"default_tabs,omitempty"`      // the status tab each library opens on (by page path)
-	DateOnStatus      string            `json:"date_on_status,omitempty"`    // moving to watching/completed when a date is set: "" ask, keep, today
-	FavGroup          bool              `json:"fav_group,omitempty"`         // favourites page grouped by library and by kind of person
-	ReadableHover     bool              `json:"readable_hover,omitempty"`    // entry pages: hovering the text blurs and dims the background more
-	TrailerSearch     string            `json:"trailer_search,omitempty"`    // no trailer or files: look one up on "youtube" or "niconico"
-	TrailerSuffix     map[string]string `json:"trailer_suffix,omitempty"`    // words added to the title, per library ("Trailer", "Gameplay")
-	PlayerFullscreen  bool              `json:"player_fullscreen,omitempty"` // video player: go fullscreen when you start playing
-	PlayerSubs        string            `json:"player_subs,omitempty"`       // "" first track, on, off
-	PlayerSubLang     string            `json:"player_sub_lang,omitempty"`   // preferred subtitle language ("en", "English")
-	PlayerFit         string            `json:"player_fit,omitempty"`        // contain (default), cover, fill
-	PlayerAmbient     bool              `json:"player_ambient,omitempty"`    // a soft glow of the picture around the video
-	PlayerSkip        int               `json:"player_skip,omitempty"`       // seconds the "Skip intro" button jumps (0 = no button)
-	PlayerBest        bool              `json:"player_best,omitempty"`       // open the largest (highest-quality) version of a file
-	PlayerResume      bool              `json:"player_resume,omitempty"`     // pick up where you stopped (otherwise start at the beginning)
-	SavedTags         []string          `json:"saved_tags,omitempty"`        // tags made in the tag manager (kept even before any entry has them)
-	AutoPruneTags     bool              `json:"auto_prune_tags,omitempty"`   // drop saved tags no entry uses
-	EntryVideoClick   bool              `json:"entry_video_click,omitempty"` // entry pages: show "Load video" instead of starting the video
-	EntryVideo        string            `json:"entry_video,omitempty"`       // entry pages: "" off, "side" next to the background, "replace" instead of it (own files only)
-	EntryVideoStart   int               `json:"entry_video_start,omitempty"` // your own file on entry pages starts this many seconds in (0 = 5 minutes, -1 = the beginning)
-	SearchLibrary     bool              `json:"search_library,omitempty"`    // the search box looks in your library first, whatever library you are in
-	PrivateSearch     bool              `json:"private_search,omitempty"`    // send top-bar searches as a form, so they stay out of the browser's history
-	NotifyOff         bool              `json:"notify_off,omitempty"`        // no notifications at all
-	NotifyMute        map[string]bool   `json:"notify_mute,omitempty"`       // kinds turned off: error, sync, import, release
-	NotifyDays        int               `json:"notify_days,omitempty"`       // how many days ahead to warn about releases (default 3)
+	InvLast           map[string]string `json:"inv_last,omitempty"`           // last values used when adding a copy
+	AdvancedScoring   bool              `json:"advanced_scoring,omitempty"`   // score separate categories (Story, Visuals…)
+	ScoreCategories   []string          `json:"score_categories,omitempty"`   // the categories
+	AutoOverall       bool              `json:"auto_overall,omitempty"`       // overall score = average of the categories
+	InvTemplates      []InvTemplate     `json:"inv_templates,omitempty"`      // saved presets for adding copies
+	PlayerApp         string            `json:"player_app"`                   // external video/audio player (e.g. path to vlc)
+	ReaderApp         string            `json:"reader_app"`                   // external book reader (e.g. calibre's ebook-viewer)
+	MusicApp          string            `json:"music_app,omitempty"`          // external music player (empty = the video/audio player)
+	ComicApp          string            `json:"comic_app,omitempty"`          // external comic / manga viewer (empty = the book reader)
+	PlayerArgs        string            `json:"player_args,omitempty"`        // extra arguments for the player, before the file
+	ReaderArgs        string            `json:"reader_args,omitempty"`        // extra arguments for the reader, before the file
+	FileManagerApp    string            `json:"file_manager_app,omitempty"`   // opens folders for "Show in folder"
+	DateFormat        string            `json:"date_format,omitempty"`        // mdy (May 24, 2026), dmy (24 May 2026), iso (2026-05-24), dmy-num (24/05/2026), mdy-num (05/24/2026)
+	Clock24           bool              `json:"clock24,omitempty"`            // 24-hour times
+	MetaLanguage      string            `json:"meta_language,omitempty"`      // language asked of metadata sites (en, de, ja…)
+	Region            string            `json:"region,omitempty"`             // country for age ratings, stores and streaming (US, GB…)
+	UpcomingDays      int               `json:"upcoming_days,omitempty"`      // how far ahead Upcoming looks (0 = 30 days)
+	AutoDigitalCopy   bool              `json:"auto_digital_copy,omitempty"`  // add a Digital copy when the local files are the whole entry
+	HoverStart        string            `json:"hover_start,omitempty"`        // hover previews of your files: "" (a fifth of the way in), random, resume
+	DefaultTabs       map[string]string `json:"default_tabs,omitempty"`       // the status tab each library opens on (by page path)
+	DateOnStatus      string            `json:"date_on_status,omitempty"`     // moving to watching/completed when a date is set: "" ask, keep, today
+	FavGroup          bool              `json:"fav_group,omitempty"`          // favourites page grouped by library and by kind of person
+	ReadableHover     bool              `json:"readable_hover,omitempty"`     // entry pages: hovering the text blurs and dims the background more
+	TrailerSearch     string            `json:"trailer_search,omitempty"`     // no trailer or files: look one up on "youtube" or "niconico"
+	TrailerSuffix     map[string]string `json:"trailer_suffix,omitempty"`     // words added to the title, per library ("Trailer", "Gameplay")
+	PlayerFullscreen  bool              `json:"player_fullscreen,omitempty"`  // video player: go fullscreen when you start playing
+	PlayerSubs        string            `json:"player_subs,omitempty"`        // "" first track, on, off
+	PlayerSubLang     string            `json:"player_sub_lang,omitempty"`    // preferred subtitle language ("en", "English")
+	PlayerFit         string            `json:"player_fit,omitempty"`         // contain (default), cover, fill
+	PlayerAmbient     bool              `json:"player_ambient,omitempty"`     // a soft glow of the picture around the video
+	PlayerSkip        int               `json:"player_skip,omitempty"`        // seconds the "Skip intro" button jumps (0 = no button)
+	PlayerBest        bool              `json:"player_best,omitempty"`        // open the largest (highest-quality) version of a file
+	PlayerResume      bool              `json:"player_resume,omitempty"`      // pick up where you stopped (otherwise start at the beginning)
+	SavedTags         []string          `json:"saved_tags,omitempty"`         // tags made in the tag manager (kept even before any entry has them)
+	AutoPruneTags     bool              `json:"auto_prune_tags,omitempty"`    // drop saved tags no entry uses
+	EntryVideoClick   bool              `json:"entry_video_click,omitempty"`  // older form of EntryVideoStarts = "click"
+	EntryVideoStarts  string            `json:"entry_video_starts,omitempty"` // entry pages: "" everything starts by itself, "local" own files do and YouTube / Niconico wait for play, "click" a Load video button
+	EntryVideo        string            `json:"entry_video,omitempty"`        // entry pages: "" off, "side" next to the background, "replace" instead of it (own files only)
+	EntryVideoStart   int               `json:"entry_video_start,omitempty"`  // your own file on entry pages starts this many seconds in (0 = 5 minutes, -1 = the beginning)
+	SearchLibrary     bool              `json:"search_library,omitempty"`     // the search box looks in your library first, whatever library you are in
+	PrivateSearch     bool              `json:"private_search,omitempty"`     // send top-bar searches as a form, so they stay out of the browser's history
+	NotifyOff         bool              `json:"notify_off,omitempty"`         // no notifications at all
+	NotifyMute        map[string]bool   `json:"notify_mute,omitempty"`        // kinds turned off: error, sync, import, release
+	NotifyDays        int               `json:"notify_days,omitempty"`        // how many days ahead to warn about releases (default 3)
 }
 
 // Normalize fills defaults.
@@ -1424,4 +1426,18 @@ func (s UserSettings) EntryVideoStartSecs() int {
 // EntryVideoStartMin is the same in minutes, for the settings form.
 func (s UserSettings) EntryVideoStartMin() string {
 	return strconv.FormatFloat(float64(s.EntryVideoStartSecs())/60, 'f', -1, 64)
+}
+
+// EntryVideoStartMode is how the entry page video starts ("", "local" or "click").
+func (s UserSettings) EntryVideoStartMode() string {
+	switch s.EntryVideoStarts {
+	case "local", "click":
+		return s.EntryVideoStarts
+	case "auto":
+		return ""
+	}
+	if s.EntryVideoClick {
+		return "click"
+	}
+	return ""
 }

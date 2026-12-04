@@ -54,7 +54,7 @@ func (s *Server) setupPost(w http.ResponseWriter, r *http.Request) {
 		_ = s.Store.SetSetting("allow_registration", "1")
 	}
 	_ = s.setSession(w, r, u)
-	redirectMsg(w, r, "/", "Account created — search for something to add, or import your lists.", "")
+	redirectMsg(w, r, "/welcome", "Account created. A few quick choices first (each one can be skipped).", "")
 }
 
 func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {

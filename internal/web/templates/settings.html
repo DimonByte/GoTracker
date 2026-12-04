@@ -1,6 +1,6 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$s := $d.S}}
 <div class="page-head"><div><h1>{{icon "settings"}} {{t $p "settings.title"}}</h1></div><div class="setting-find" role="search"><input type="search" data-setting-find placeholder="Find a setting… (e.g. trailer)" aria-label="Find a setting" autocomplete="off"><div class="setting-find-results" hidden></div></div></div>
-<nav class="tabs anchors" data-section-tabs><a href="#prefs">{{icon "sliders"}} {{t $p "settings.tab.prefs"}}</a><a href="#appearance">{{icon "palette"}} {{t $p "settings.tab.appearance"}}</a><a href="#playback">{{icon "play"}} Playback &amp; sound</a><a href="#statuses">{{icon "flag"}} {{t $p "settings.tab.statuses"}}</a><a href="#home">{{icon "home"}} {{t $p "settings.tab.home"}}</a><a href="#invtemplates">{{icon "owned"}} {{t $p "settings.tab.inventory"}}</a><a href="#privacy">{{icon "lock"}} {{t $p "settings.tab.privacy"}}</a><a href="/data#mymeta">{{icon "db"}} Metadata providers</a>{{if $p.User.IsAdmin}}<a href="/admin#storage">{{icon "layers"}} Storage</a>{{end}}<a href="#apps">{{icon "external"}} {{t $p "settings.tab.apps"}}</a><a href="#api">{{icon "api"}} {{t $p "settings.tab.api"}}</a><a href="#account">{{icon "user"}} {{t $p "settings.tab.account"}}</a></nav>
+<nav class="tabs anchors" data-section-tabs><a href="#prefs">{{icon "sliders"}} {{t $p "settings.tab.prefs"}}</a><a href="#appearance">{{icon "palette"}} {{t $p "settings.tab.appearance"}}</a><a href="#playback">{{icon "play"}} Playback &amp; sound</a><a href="#statuses">{{icon "flag"}} {{t $p "settings.tab.statuses"}}</a><a href="#home">{{icon "home"}} {{t $p "settings.tab.home"}}</a><a href="#invtemplates">{{icon "owned"}} {{t $p "settings.tab.inventory"}}</a><a href="#privacy">{{icon "lock"}} {{t $p "settings.tab.privacy"}}</a><a href="/data#mymeta">{{icon "db"}} Metadata providers</a><a href="/welcome">{{icon "wand"}} First-time setup</a>{{if $p.User.IsAdmin}}<a href="/admin#storage">{{icon "layers"}} Storage</a>{{end}}<a href="#apps">{{icon "external"}} {{t $p "settings.tab.apps"}}</a><a href="#api">{{icon "api"}} {{t $p "settings.tab.api"}}</a><a href="#account">{{icon "user"}} {{t $p "settings.tab.account"}}</a></nav>
 
 <section class="panel" id="prefs">
   <div class="panel-head"><h2>Preferences</h2></div>
@@ -102,6 +102,7 @@
       <div class="row gap wrap sub-checks">
         <label class="check"><input type="checkbox" name="anim_hover_prog" {{if not $s.NoAnimHoverProg}}checked{{end}}> Replay a cover's progress bar when you hover it</label>
         <label class="check"><input type="checkbox" name="anim_shine" {{if not $s.NoAnimShine}}checked{{end}}> Light sweep across covers on hover</label>
+        <label class="check"><input type="checkbox" name="anim_nav_slide" {{if not $s.NoAnimNavSlide}}checked{{end}}> The sidebar's selection slides to the button you click (instead of jumping there)</label>
         <label class="check"><input type="checkbox" name="nav_art" {{if $s.NavArt}}checked{{end}}> Moving art behind the open library in the sidebar <span class="muted small">(blurred pictures of your titles, drifting slowly)</span></label>
         <label class="check"><input type="checkbox" name="anim_tilt" {{if $s.AnimTilt}}checked{{end}}> Tilt covers toward the mouse (3D)</label>
       </div>
@@ -148,7 +149,12 @@
           <option value="side" {{if eq $s.EntryVideo "side"}}selected{{end}}>on the right of the background picture</option>
           <option value="replace" {{if eq $s.EntryVideo "replace"}}selected{{end}}>instead of the background picture</option>
         </select></label>
-      <label class="check"><input type="checkbox" name="entry_video_click" {{if $s.EntryVideoClick}}checked{{end}}> Don't start it by itself: show a <b>Load video</b> button, and play it with a click</label>
+      {{$vs := $s.EntryVideoStartMode}}<label>How it starts
+        <select name="entry_video_starts">
+          <option value="" {{if eq $vs ""}}selected{{end}}>by itself (muted, as browsers require)</option>
+          <option value="local" {{if eq $vs "local"}}selected{{end}}>your own files by themselves; YouTube / Niconico load, and wait for you to press play</option>
+          <option value="click" {{if eq $vs "click"}}selected{{end}}>not at all: a Load video button loads it, then press play</option>
+        </select></label>
       <p class="muted small">"Instead of the background" is used for your own files only: YouTube and Niconico videos must be shown in their own player, unhidden, so they always play on the right. A "Go to video" button appears at the top right of the background.</p>
       <label>Your own file starts at <span class="inline-num"><input type="number" name="entry_video_start" value="{{$s.EntryVideoStartMin}}" min="0" max="360" step="0.5" class="tiny" aria-label="Minutes into the file"> minutes in</span> <span class="muted small">(0 = the beginning; past the opening by default)</span></label>
       <label class="check"><input type="checkbox" name="player_resume" {{if $s.PlayerResume}}checked{{end}}> Continue where I stopped when I play something again (otherwise it starts from the beginning)</label>

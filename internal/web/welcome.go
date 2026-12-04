@@ -1,0 +1,120 @@
+package web
+
+import (
+	"net/http"
+	"strings"
+
+	"gotracker/internal/core"
+)
+
+// First-time setup (/welcome): right after the first account is made — and
+// any time later from Settings — one page with the choices most people make
+// first: language, rating system, which libraries to show and the look;
+// for admins the metadata keys and media folders; then importing what you
+// already have. Everything here can be changed again in Settings.
+
+// welcomeKeyRows are the metadata sites worth a key early on (the others work
+// without one or are rarely needed).
+var welcomeKeys = []string{"tmdb", "igdb", "tvdb", "comicvine", "giantbomb"}
+
+func (s *Server) welcomePage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	var keys, free []adminProv
+	if u.IsAdmin {
+		want := map[string]bool{}
+		for _, k := range welcomeKeys {
+			want[k] = true
+		}
+		for _, p := range s.adminProviderRows() {
+			switch {
+			case want[p.Key] && p.KeySetting != "":
+				keys = append(keys, p)
+			case p.KeySetting == "" && p.Local == "" && !p.Disabled:
+				free = append(free, p)
+			}
+		}
+	}
+	s.render(w, "welcome", s.page(r, "Set up GoTracker", "", map[string]any{
+		"S": u.Settings, "RatingSystems": core.RatingSystems, "Keys": keys, "Free": free,
+		"MediaRoots": s.Store.GetSetting("media_roots"), "YouTubeKey": s.Store.GetSetting("youtube_api_key") != "",
+		"Done": s.Store.GetSetting("welcome_done:"+itoa(u.ID)) == "1",
+	}))
+}
+
+// welcomePost: POST /welcome — step = prefs | keys | done.
+func (s *Server) welcomePost(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	_ = r.ParseForm()
+	switch r.FormValue("step") {
+	case "prefs":
+		st := u.Settings
+		st.RatingSystem = r.FormValue("rating_system")
+		if v := r.FormValue("ui_language"); v == "" || T(v, "_name") != "_name" {
+			st.Language = v
+		}
+		st.TitleLanguage = r.FormValue("title_language")
+		st.MetaLanguage = strings.ToLower(strings.TrimSpace(r.FormValue("meta_language")))
+		st.Region = strings.ToUpper(strings.TrimSpace(r.FormValue("region")))
+		if len(st.Region) != 2 {
+			st.Region = ""
+		}
+		st.DateFormat = r.FormValue("date_format")
+		st.ShowAdult = r.FormValue("show_adult") == "on"
+		if t := r.FormValue("theme"); t != "" {
+			st.Theme = t
+		}
+		visible := map[string]bool{}
+		for _, v := range r.Form["types"] {
+			visible[v] = true
+		}
+		st.HiddenTypes = nil
+		for _, t := range core.AllTypes() {
+			if !visible[string(t.Key)] {
+				st.HiddenTypes = append(st.HiddenTypes, string(t.Key))
+			}
+		}
+		if len(st.HiddenTypes) == len(core.AllTypes()) {
+			st.HiddenTypes = nil
+		}
+		_ = s.Store.SaveUserSettings(u.ID, st)
+		redirectMsg(w, r, "/welcome#step-meta", "Saved — next: where the details come from", "")
+	case "keys":
+		if !u.IsAdmin {
+			redirect(w, r, "/welcome#step-import")
+			return
+		}
+		// only the boxes on this page change; every other setting stays
+		for _, p := range s.Reg.All() {
+			if k := p.KeySetting(); k != "" && r.Form.Has(k) {
+				if v := strings.TrimSpace(r.FormValue(k)); v != "" {
+					_ = s.Store.SetSetting(k, v)
+				}
+			}
+			if x, ok := p.(interface{ ExtraKeys() []string }); ok {
+				for _, k := range x.ExtraKeys() {
+					if v := strings.TrimSpace(r.FormValue(k)); r.Form.Has(k) && v != "" {
+						_ = s.Store.SetSetting(k, v)
+					}
+				}
+			}
+		}
+		if v := strings.TrimSpace(r.FormValue("youtube_api_key")); v != "" {
+			_ = s.Store.SetSetting("youtube_api_key", v)
+		}
+		if r.Form.Has("media_roots") {
+			var roots []string
+			for _, l := range strings.Split(r.FormValue("media_roots"), "\n") {
+				if l = strings.TrimSpace(l); l != "" {
+					if abs, err := core.CleanAbs(l); err == nil {
+						roots = append(roots, abs)
+					}
+				}
+			}
+			_ = s.Store.SetSetting("media_roots", strings.Join(roots, "\n"))
+		}
+		redirectMsg(w, r, "/welcome#step-import", "Saved — next: bring in what you already track", "")
+	default:
+		_ = s.Store.SetSetting("welcome_done:"+itoa(u.ID), "1")
+		redirectMsg(w, r, "/", "All set. Search for something to add, or open a library from the sidebar.", "")
+	}
+}

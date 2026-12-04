@@ -19,7 +19,7 @@ import (
 // a web search when there's none.
 
 type personTitle struct {
-	EntryID          int64
+	EntryID, MediaID int64
 	Title, Cover     string
 	Type             core.MediaType
 	Role, Other      string // their role there; the character they play / who plays them
@@ -34,6 +34,7 @@ type personAgg struct {
 	Titles                   []personTitle
 	Roles                    []string // distinct roles (Director, Voice actor…)
 	Others                   []string // characters they play / who plays them
+	About                    string   // a description someone wrote (Edit)
 }
 
 func (p *personAgg) Key() string { return p.Kind + "|" + strings.ToLower(p.Name) }
@@ -63,7 +64,7 @@ func (s *Server) peopleOf(u *core.User) *peopleIndex {
 	}
 	peopleMu.Unlock()
 	x := &peopleIndex{at: time.Now(), by: map[string]*personAgg{}}
-	q := `SELECT e.id, m.title, CASE WHEN e.custom_cover<>'' THEN '/img/'||e.custom_cover WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END,
+	q := `SELECT e.id, m.id, m.title, CASE WHEN e.custom_cover<>'' THEN '/img/'||e.custom_cover WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END,
 		m.type, m.year, m.is_adult, m.cast_json, m.staff, m.genres, m.tags
 		FROM entries e JOIN media m ON m.id=e.media_id
 		WHERE e.user_id=? AND e.visibility<>'hidden' AND ((m.cast_json<>'' AND m.cast_json<>'[]') OR (m.staff<>'' AND m.staff<>'[]'))`
@@ -77,7 +78,7 @@ func (s *Server) peopleOf(u *core.User) *peopleIndex {
 			var t personTitle
 			var castJ, staffJ, genresJ, tagsJ string
 			var typ string
-			if rows.Scan(&t.EntryID, &t.Title, &t.Cover, &typ, &t.Year, &t.Adult, &castJ, &staffJ, &genresJ, &tagsJ) != nil {
+			if rows.Scan(&t.EntryID, &t.MediaID, &t.Title, &t.Cover, &typ, &t.Year, &t.Adult, &castJ, &staffJ, &genresJ, &tagsJ) != nil {
 				continue
 			}
 			t.Type = core.MediaType(typ)
@@ -91,9 +92,15 @@ func (s *Server) peopleOf(u *core.User) *peopleIndex {
 				if strings.TrimSpace(p.Name) == "" {
 					continue
 				}
+				// whose picture is Image? With a separate actor photo, or for
+				// anime / manga / visual novels (drawn characters), it's the
+				// character's: then the person only gets the actor photo
 				img := p.Image
+				charImg := ""
 				if p.ActorImage != "" {
-					img = p.ActorImage
+					img, charImg = p.ActorImage, p.Image
+				} else if voice && p.Character != "" {
+					img, charImg = "", p.Image
 				}
 				// with a character, Role is the character's part (Main,
 				// Supporting…); the person is their actor / voice actor
@@ -106,10 +113,7 @@ func (s *Server) peopleOf(u *core.User) *peopleIndex {
 				}
 				x.add("person", p.Name, p.Native, img, p.URL, t, role, p.Character)
 				if c := strings.TrimSpace(p.Character); c != "" {
-					cimg := ""
-					if p.ActorImage != "" { // then Image is the character's picture
-						cimg = p.Image
-					}
+					cimg := charImg
 					crole := "Character"
 					if p.Role != "" {
 						crole = p.Role + " character"
@@ -123,6 +127,18 @@ func (s *Server) peopleOf(u *core.User) *peopleIndex {
 				}
 				x.add("person", p.Name, p.Native, p.Image, p.URL, t, p.Role, "")
 			}
+		}
+	}
+	// what's been changed by hand (Edit on a person's page)
+	for k, pe := range s.personEdits() {
+		if p := x.by[k]; p != nil {
+			if pic := pe.picture(); pic != "" {
+				p.Image = pic
+			}
+			if pe.Native != "" {
+				p.Native = pe.Native
+			}
+			p.About = pe.About
 		}
 	}
 	for _, p := range x.by {
@@ -176,6 +192,16 @@ func (x *peopleIndex) add(kind, name, native, img, link string, t personTitle, r
 	}
 }
 
+// inTitle: is q (lower case) in the name of one of their titles?
+func (p *personAgg) inTitle(q string) bool {
+	for _, t := range p.Titles {
+		if strings.Contains(strings.ToLower(t.Title), q) {
+			return true
+		}
+	}
+	return false
+}
+
 func containsFold(xs []string, v string) bool {
 	for _, x := range xs {
 		if strings.EqualFold(x, v) {
@@ -192,6 +218,8 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 	kind := r.URL.Query().Get("kind")
 	role := strings.TrimSpace(r.URL.Query().Get("role"))
 	x := s.peopleOf(u)
+	hidden := s.peopleHidden(u)
+	showHidden := r.URL.Query().Get("hidden") == "1"
 	var out []*personAgg
 	nPeople, nChars := 0, 0
 	roles := map[string]int{}
@@ -204,13 +232,17 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 		} else {
 			nChars++
 		}
+		if hidden[p.Key()] != showHidden {
+			continue
+		}
 		if kind != "" && p.Kind != kind {
 			continue
 		}
 		if role != "" && !containsFold(p.Roles, role) {
 			continue
 		}
-		if q != "" && !strings.Contains(strings.ToLower(p.Name+" "+p.Native+" "+strings.Join(p.Others, " ")), q) {
+		// names, who they play / are played by, and their titles
+		if q != "" && !strings.Contains(strings.ToLower(p.Name+" "+p.Native+" "+strings.Join(p.Others, " ")), q) && !p.inTitle(q) {
 			continue
 		}
 		out = append(out, p)
@@ -231,7 +263,7 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, "people", s.page(r, "Characters & People", "people", map[string]any{
 		"List": out, "Total": total, "Q": r.URL.Query().Get("q"), "Kind": kind, "Role": role, "Roles": roleList,
-		"NPeople": nPeople, "NChars": nChars,
+		"NPeople": nPeople, "NChars": nChars, "Hidden": len(hidden), "ShowHidden": showHidden,
 	}))
 }
 
@@ -297,7 +329,16 @@ func (s *Server) personPage(w http.ResponseWriter, r *http.Request) {
 	if kind == "person" {
 		other = "character"
 	}
+	var pe personEdit
+	_ = json.Unmarshal([]byte(s.Store.GetSetting(personEditKey(kind, p.Name))), &pe)
+	// a character's favourite belongs to one title (the first one here)
+	var favMedia int64
+	if kind == "character" && len(p.Titles) > 0 {
+		favMedia = p.Titles[0].MediaID
+	}
 	s.render(w, "person", s.page(r, p.Name, "people", map[string]any{
 		"P": p, "Titles": titles, "Genres": top(genres, 12), "Tags": top(tags, 16), "Web": web, "Other": other,
+		"Edit": pe, "Hidden": s.peopleHidden(u)[p.Key()], "FavMedia": favMedia,
+		"Fav": s.Store.FavPeopleKeys(u.ID)[core.FavKey(kind, p.Name, favMedia)],
 	}))
 }

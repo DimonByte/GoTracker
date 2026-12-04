@@ -6,7 +6,7 @@
 | Tab | Sources |
 |---|---|
 | Anime / Manga | AniList, Kitsu, MangaDex, MangaUpdates, MangaBaka, *MyAnimeList (free client ID)*, *AniDB (your registered client; ratings, 18+ flag and details by id — no search)* |
-| TV / Movies | TVmaze, *TMDB, TheTVDB and Trakt with a free key* — **movies need TMDB** |
+| TV / Movies | TVmaze, Wikidata, *TMDB, TheTVDB and Trakt with a free key* — Wikidata works for movies without a key; TMDB gives the fullest details |
 | Books / Audiobooks / Comics | Open Library, Google Books, Audible, *Hardcover, Comic Vine and Metron (optional key)* |
 | Games / VNs / Mods | Steam, VNDB, Modrinth, *IGDB (optional free Twitch key)*, *Giant Bomb (optional key)* |
 | Board games | BoardGameGeek (*BGG now requires an application token*) |
@@ -19,6 +19,7 @@ GoTracker only contacts a site when you search, add, sync or refresh. It sends a
 | Source | Status |
 |---|---|
 | AniList, Kitsu, Shikimori, MangaDex, MangaUpdates, VNDB, TVmaze, Open Library, MusicBrainz, Cover Art Archive, Modrinth, Google Books | ✅ Public APIs meant for apps like this, used within their limits |
+| Wikidata, Wikipedia, Wikimedia Commons | ✅ Public Wikimedia APIs, used as their robot policy asks (an identifying User-Agent, one request at a time and under 5 a second across all Wikimedia sites). Wikidata's data is CC0; Wikipedia text is shown with a link to the article and its CC BY-SA 4.0 license; a Commons picture is used only when its license is stated, and shows its author and license |
 | TMDB, TheTVDB, IGDB, Hardcover, Comic Vine, BoardGameGeek, Giant Bomb, Listen Notes, Metron, Spotify | ✅ Official APIs with your own free key. Every field links back to the site it came from |
 | AniDB | ✅ Official HTTP API with your own registered client name (anidb.net → Settings → HTTP client). GoTracker waits 2.5 s between requests and keeps answers for a day, as AniDB asks |
 | ARM (arm.haglund.dev) | ✅ Free id-mapping API used by many trackers: links an anime's MyAnimeList id to its AniDB, TMDB and IMDb ids so those sites can add ratings and age ratings |

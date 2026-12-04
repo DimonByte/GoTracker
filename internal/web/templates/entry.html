@@ -1,5 +1,5 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$ti := typeInfo $m.Type}}{{$u := $p.User.Settings}}
-<div class="detail{{if $m.IsAdult}} adult{{end}}{{if eq $e.Visibility "blur"}} ent-blur{{end}}" data-entry-video="{{$e.ID}}" data-ev-mode="{{$u.EntryVideo}}"{{if $u.EntryVideoClick}} data-ev-click="1"{{end}}>
+<div class="detail{{if $m.IsAdult}} adult{{end}}{{if eq $e.Visibility "blur"}} ent-blur{{end}}" data-entry-video="{{$e.ID}}" data-ev-mode="{{$u.EntryVideo}}"{{with $u.EntryVideoStartMode}} data-ev-start="{{.}}"{{end}}>
   <div class="backdrop" {{if $e.Backdrop}}style="background-image:url('{{img $e.Backdrop}}')"{{end}}></div>
   <div class="bd-tools">
     <button type="button" class="btn small ghost" data-ev-load hidden title="Load the trailer player here (it doesn't start by itself)">{{icon "play"}} Load video</button>
@@ -238,15 +238,24 @@
         <section class="panel">
           <div class="panel-head"><h2>{{if or (eq $m.Type "anime") (eq $m.Type "manga") (eq $m.Type "vn")}}Characters &amp; voice actors{{else}}Cast{{end}}</h2>{{with index $m.Sources "cast"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{end}}{{end}}</div>
           <div class="people">{{range $pc := $m.Cast}}
+            {{$drawn := or (eq $m.Type "anime") (eq $m.Type "manga") (eq $m.Type "vn")}}
+            {{$charImg := ""}}{{$personImg := .Image}}{{if .ActorImage}}{{$charImg = .Image}}{{$personImg = .ActorImage}}{{else if and $drawn .Character}}{{$charImg = .Image}}{{$personImg = ""}}{{end}}
             <div class="person-cell">
-            <a class="person{{if .ActorImage}} with-char{{end}}" href="{{if and .Character .ActorImage}}/people/view?kind=character&amp;name={{.Character}}{{else}}/people/view?kind=person&amp;name={{.Name}}{{end}}" title="{{if and .Character .ActorImage}}About {{.Character}} (played by {{.Name}}){{else}}About {{.Name}}{{end}}">
-              {{if .ActorImage}}<span class="faces"><img loading="lazy" src="{{img .ActorImage}}" alt="" title="{{.Name}}">{{if .Image}}<img class="char-img" loading="lazy" src="{{img .Image}}" alt="" title="{{.Character}}">{{end}}</span>
-              {{else}}{{if .Image}}<img loading="lazy" src="{{img .Image}}" alt="" title="{{.Name}}">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}{{end}}
-              <span><b>{{personName $u .}}</b>{{with .Character}}<small>as {{.}}</small>{{end}}{{with .Role}}<small class="muted">{{.}}</small>{{end}}</span></a>
+            <div class="person{{if .ActorImage}} with-char{{end}}">
+              <span class="faces">
+                {{if $personImg}}<a href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}"><img loading="lazy" src="{{img $personImg}}" alt="{{.Name}}"></a>{{end}}
+                {{if and .Character $charImg}}<a href="/people/view?kind=character&amp;name={{.Character}}" title="About {{.Character}} (the character)"><img class="{{if $personImg}}char-img{{end}}" loading="lazy" src="{{img $charImg}}" alt="{{.Character}}"></a>{{end}}
+                {{if not (or $personImg (and .Character $charImg))}}<a href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}"><span class="avatar">{{icon "user"}}</span></a>{{end}}
+              </span>
+              <span class="pc-names">
+                <span class="pc-name"><a class="pc-link strong" href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}{{if .Character}} ({{if $drawn}}voice actor{{else}}actor{{end}}){{end}}">{{personName $u .}}</a><button type="button" class="pc-find" data-find-name="{{.Name}}" title="Search GoTracker for {{.Name}}: your library and the metadata sites" aria-label="Search for {{.Name}}">{{icon "search"}}</button></span>
+                {{with .Character}}<span class="pc-name pc-char"><span class="muted">as</span> <a class="pc-link" href="/people/view?kind=character&amp;name={{.}}" title="About {{.}} (the character)">{{.}}</a><button type="button" class="pc-find" data-find-name="{{.}}" title="Search GoTracker for {{.}}: your library and the metadata sites" aria-label="Search for {{.}}">{{icon "search"}}</button></span>{{end}}
+                {{with .Role}}<small class="muted">{{.}}</small>{{end}}
+              </span>
+            </div>
               <div class="fav-stars">
-                {{with .Character}}<button type="button" class="fav-star{{if index $d.FavPeople (favKey "character" . $m.ID)}} on{{end}}" data-fav-person data-kind="character" data-name="{{.}}" data-media="{{$m.ID}}" data-image="{{$pc.Image}}" title="Favourite character: {{.}}" aria-label="Favourite character {{.}}">{{icon "star"}}<small>char</small></button><button type="button" class="fav-star find-name" data-find-name="{{.}}" title="Search GoTracker for {{.}}: your library and the metadata sites" aria-label="Search for {{.}}">{{icon "search"}}</button>{{if $pc.ActorImage}}<a class="fav-star" href="/people/view?kind=person&amp;name={{$pc.Name}}" title="About {{$pc.Name}}" aria-label="About {{$pc.Name}}">{{icon "user"}}</a>{{else}}<a class="fav-star" href="/people/view?kind=character&amp;name={{.}}" title="About {{.}} (the character)" aria-label="About the character {{.}}">{{icon "mask"}}</a>{{end}}{{end}}
-                <button type="button" class="fav-star{{if index $d.FavPeople (favKey "person" .Name 0)}} on{{end}}" data-fav-person data-kind="person" data-name="{{.Name}}" data-native="{{.Native}}" data-role="{{if .Character}}{{if or (eq $m.Type "anime") (eq $m.Type "vn")}}Voice actor{{else}}Actor{{end}}{{else}}{{.Role}}{{end}}" data-image="{{.Image}}" data-url="{{.URL}}" data-media="{{$m.ID}}" title="Favourite: {{.Name}}" aria-label="Favourite {{.Name}}">{{icon "star"}}{{if .Character}}<small>{{if or (eq $m.Type "anime") (eq $m.Type "vn")}}VA{{else}}actor{{end}}</small>{{end}}</button>
-                <button type="button" class="fav-star find-name" data-find-name="{{.Name}}" title="Search GoTracker for {{.Name}}: your library and the metadata sites" aria-label="Search for {{.Name}}">{{icon "search"}}</button>
+                {{with .Character}}<button type="button" class="fav-star{{if index $d.FavPeople (favKey "character" . $m.ID)}} on{{end}}" data-fav-person data-kind="character" data-name="{{.}}" data-media="{{$m.ID}}" data-image="{{$charImg}}" title="Favourite character: {{.}}" aria-label="Favourite character {{.}}">{{icon "star"}}<small>char</small></button>{{end}}
+                <button type="button" class="fav-star{{if index $d.FavPeople (favKey "person" .Name 0)}} on{{end}}" data-fav-person data-kind="person" data-name="{{.Name}}" data-native="{{.Native}}" data-role="{{if .Character}}{{if $drawn}}Voice actor{{else}}Actor{{end}}{{else}}{{.Role}}{{end}}" data-image="{{$personImg}}" data-url="{{.URL}}" data-media="{{$m.ID}}" title="Favourite: {{.Name}}" aria-label="Favourite {{.Name}}">{{icon "star"}}{{if .Character}}<small>{{if $drawn}}VA{{else}}actor{{end}}</small>{{end}}</button>
               </div>
             </div>{{end}}
           </div>
@@ -258,8 +267,9 @@
           {{if $m.Extra.staff_label}}
             <ol class="tracks">{{range $m.Staff}}<li><a href="/people/view?kind=person&amp;name={{.Name}}">{{.Name}}</a><span class="muted">{{.Role}}</span></li>{{end}}</ol>
           {{else}}
-            <div class="people">{{range $m.Staff}}<div class="person-cell"><a class="person" href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}">{{if .Image}}<img loading="lazy" src="{{img .Image}}" alt="">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}<span><b>{{personName $u .}}</b><small class="muted">{{.Role}}</small></span></a>
-              <div class="fav-stars"><button type="button" class="fav-star{{if index $d.FavPeople (favKey "person" .Name 0)}} on{{end}}" data-fav-person data-kind="person" data-name="{{.Name}}" data-native="{{.Native}}" data-role="{{.Role}}" data-image="{{.Image}}" data-url="{{.URL}}" data-media="{{$m.ID}}" title="Favourite: {{.Name}}" aria-label="Favourite {{.Name}}">{{icon "star"}}</button><button type="button" class="fav-star find-name" data-find-name="{{.Name}}" title="Search GoTracker for {{.Name}}: your library and the metadata sites" aria-label="Search for {{.Name}}">{{icon "search"}}</button></div></div>{{end}}</div>
+            <div class="people">{{range $m.Staff}}<div class="person-cell"><div class="person"><span class="faces"><a href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}">{{if .Image}}<img loading="lazy" src="{{img .Image}}" alt="{{.Name}}">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}</a></span>
+                <span class="pc-names"><span class="pc-name"><a class="pc-link strong" href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}">{{personName $u .}}</a><button type="button" class="pc-find" data-find-name="{{.Name}}" title="Search GoTracker for {{.Name}}: your library and the metadata sites" aria-label="Search for {{.Name}}">{{icon "search"}}</button></span><small class="muted">{{.Role}}</small></span></div>
+              <div class="fav-stars"><button type="button" class="fav-star{{if index $d.FavPeople (favKey "person" .Name 0)}} on{{end}}" data-fav-person data-kind="person" data-name="{{.Name}}" data-native="{{.Native}}" data-role="{{.Role}}" data-image="{{.Image}}" data-url="{{.URL}}" data-media="{{$m.ID}}" title="Favourite: {{.Name}}" aria-label="Favourite {{.Name}}">{{icon "star"}}</button></div></div>{{end}}</div>
           {{end}}
         </section>
         {{end}}

@@ -2085,3 +2085,78 @@ html.gt-histnav .content, html.gt-histnav .grid .card, html.gt-histnav .shelf .c
 .stor-key{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;vertical-align:-1px}
 .stor-tick{width:28px}
 .stor-table tfoot th{border-top:1px solid var(--line)}
+
+/* entry page video: our own volume slider (YouTube's hides in a small player) */
+.entry-video .ev-vol{position:absolute;top:6px;right:6px;z-index:2;width:min(170px,70%);display:flex;align-items:center;gap:6px;padding:4px 10px;background:rgba(10,12,20,.78);border-radius:20px;pointer-events:auto;opacity:0;transition:opacity .25s 1.5s}
+.entry-video:hover .ev-vol,.entry-video .ev-vol:focus-within{opacity:1;transition-delay:0s}
+@media (hover:none){.entry-video .ev-vol{opacity:1}}
+.entry-video.replace .ev-vol{top:auto;bottom:40%;right:28px}
+.entry-video .ev-mute{background:none;border:0;color:#fff;cursor:pointer;font-size:14px;padding:0 2px;line-height:1}
+.entry-video .ev-vol input[type=range]{flex:1;accent-color:var(--accent);height:4px;margin:0}
+
+/* the activity icon in the top bar */
+.act-ind { position: relative; }
+.act-ind .act-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--accent) 30%, transparent); border-top-color: var(--accent); display: none; animation: spin .8s linear infinite; }
+.act-ind.busy .act-spin { display: inline-block; }
+.act-ind .act-done { display: none; color: var(--ok, #3fb950); }
+.act-ind.done .act-done { display: inline-flex; animation: gtPop .25s ease-out; }
+.act-menu { min-width: 260px; right: 0; }
+.act-items p { margin: 4px 0; }
+
+/* sidebar art: a little sharper (and less covered) under the mouse */
+.nav-art-track img{transition:filter .35s ease}
+.nav-art::after{transition:opacity .35s ease}
+#sidebar a:hover .nav-art-track img,#sidebar a:focus-visible .nav-art-track img{filter:blur(1px) saturate(1.25)}
+#sidebar a:hover .nav-art::after,#sidebar a:focus-visible .nav-art::after{opacity:.8}
+
+/* a person's page */
+.person-pic-wrap{position:relative;display:flex;flex-direction:column;gap:6px;flex:none;width:150px}
+.person-pic[data-zoom]{cursor:zoom-in}
+.person-zoom{position:absolute;top:6px;right:6px;padding:4px 6px;background:rgba(10,12,20,.6);color:#fff;border-color:transparent}
+.person-title-row{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.person-actions .fav-star-btn.on{color:#f5c518;border-color:#f5c518}
+.person-edit-pop{width:min(440px,90vw)}
+.person-about{white-space:pre-wrap;line-height:1.55;max-width:75ch}
+.person-tags .tag em{font-style:normal;opacity:.7;margin-left:3px}
+
+/* cast & staff cells: each name is its own link (underlined under the mouse,
+   so it's clear which one a click opens), with its own search button */
+.person .faces a{display:block;border-radius:7px}
+.person .faces a:hover img,.person .faces a:hover .avatar{outline:2px solid var(--accent);outline-offset:-2px}
+.pc-names{display:flex;flex-direction:column;min-width:0;gap:1px}
+.pc-name{display:flex;align-items:center;gap:3px;min-width:0;font-size:13px}
+.pc-name.pc-char{font-size:12px;color:var(--text2)}
+.pc-link{color:inherit;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.pc-link.strong{font-weight:600}
+.pc-link:hover,.pc-link:focus-visible{text-decoration:underline;text-underline-offset:2px;color:var(--accent)}
+.pc-find{flex:none;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:0;border-radius:5px;background:none;color:var(--muted);cursor:pointer;opacity:.55}
+.pc-find .icon{width:12px;height:12px}
+.pc-find:hover,.pc-find:focus-visible{opacity:1;color:var(--accent);background:var(--panel2)}
+
+/* Admin → Storage: open a part */
+.stor-open{display:inline-flex;align-items:center;gap:0;background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0;text-align:left}
+.stor-open:hover{color:var(--accent)}
+.stor-caret{display:inline-block;width:14px;color:var(--muted);transition:transform .15s}
+.stor-open.open .stor-caret{transform:rotate(90deg)}
+.stor-detail>td{background:var(--bg2);padding-top:6px;padding-bottom:10px}
+.stor-items td{vertical-align:middle}
+.stor-item-name{max-width:420px;overflow:hidden;text-overflow:ellipsis}
+.stor-item-name .small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stor-item-bar{width:30%}
+.stor-item-bar span{display:block;height:6px;border-radius:3px;background:var(--accent);opacity:.75}
+.stor-gone{opacity:.45}
+
+/* the sidebar's selection sliding to its new button */
+.nav-slide{position:fixed;z-index:60;pointer-events:none;transition:transform .32s cubic-bezier(.3,.7,.2,1)}
+.sidebar nav a.active.nav-sliding-to{background:transparent!important;background-image:none!important;box-shadow:none!important}
+
+/* first-time setup */
+.welcome-steps{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:0 0 14px}
+.welcome-steps a{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--line);border-radius:20px;background:var(--panel);color:inherit;text-decoration:none}
+.welcome-steps a:hover{border-color:var(--accent)}
+.welcome-step{scroll-margin-top:80px}
+.step-n{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font-size:13px;margin-right:6px}
+.welcome-import{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.welcome-card{display:flex;flex-direction:column;gap:4px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--bg2);color:inherit;text-decoration:none;transition:border-color .15s,transform .15s}
+.welcome-card:hover{border-color:var(--accent);transform:translateY(-1px)}
+.welcome-card .icon{width:22px;height:22px;color:var(--accent)}

@@ -28,6 +28,119 @@
     return `${h}:${pad(date.getMinutes())} ${date.getHours() < 12 ? "AM" : "PM"}`;
   }
   window.gtFmtDay = fmtDay;
+  // covers: once a picture has arrived, the card is drawn again. Some covers
+  // (on Home especially, while the cards fade in) arrived but stayed blank
+  // until the mouse passed over them and the browser redrew the card.
+  document.addEventListener("load", (e) => {
+    const im = e.target;
+    if (!(im instanceof HTMLImageElement) || !im.closest(".poster")) return;
+    im.style.opacity = "0.999";
+    requestAnimationFrame(() => requestAnimationFrame(() => { im.style.opacity = ""; }));
+  }, true);
+  // every request the page starts can be cancelled when you leave it
+  // (requests started after that, like saving where you were, still go out)
+  let pageAbort = new AbortController();
+  const abortAll = () => { try { pageAbort.abort(); } catch (e) {} pageAbort = new AbortController(); };
+  {
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = (input, init = {}) => {
+      if (init.signal || init.keepalive) return nativeFetch(input, init);
+      return nativeFetch(input, { ...init, signal: pageAbort.signal });
+    };
+  }
+
+  // ---------- the sidebar's selection slides to the button you clicked ----------
+  // (Settings → Appearance). The click remembers which button was selected;
+  // the next page draws the selection there and slides it to its new place.
+  {
+    const nav = $(".sidebar nav");
+    const on = () => document.body.classList.contains("anim-nav-slide") && !document.body.classList.contains("no-anim")
+      && !(matchMedia("(prefers-reduced-motion: reduce)").matches && !document.body.classList.contains("force-motion"));
+    if (nav) {
+      nav.addEventListener("click", (e) => {
+        const a = e.target.closest("a[href]");
+        const from = $("a.active", nav);
+        if (!a || !from || a === from || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+        try { sessionStorage.setItem("gt-nav-from", from.getAttribute("href")); } catch (err) {}
+      });
+      let fromHref = null;
+      try { fromHref = sessionStorage.getItem("gt-nav-from"); sessionStorage.removeItem("gt-nav-from"); } catch (e) {}
+      const to = $("a.active", nav);
+      const from = fromHref && [...nav.querySelectorAll("a[href]")].find((a) => a.getAttribute("href") === fromHref);
+      if (on() && to && from && from !== to && from.offsetParent && to.offsetParent && !document.documentElement.classList.contains("gt-histnav")) {
+        const cs = getComputedStyle(to);
+        const fr = from.getBoundingClientRect(), tr = to.getBoundingClientRect();
+        const ghost = document.createElement("div");
+        ghost.className = "nav-slide";
+        Object.assign(ghost.style, { left: tr.left + "px", top: tr.top + "px", width: tr.width + "px", height: tr.height + "px",
+          background: cs.backgroundColor, backgroundImage: cs.backgroundImage, boxShadow: cs.boxShadow, borderRadius: cs.borderRadius,
+          transform: `translate(${fr.left - tr.left}px, ${fr.top - tr.top}px)` });
+        document.body.append(ghost);
+        to.classList.add("nav-sliding-to");
+        requestAnimationFrame(() => requestAnimationFrame(() => { ghost.style.transform = "none"; }));
+        const end = () => { to.classList.remove("nav-sliding-to"); ghost.remove(); };
+        ghost.addEventListener("transitionend", end, { once: true });
+        setTimeout(end, 700);
+      }
+    }
+  }
+
+  // ---------- the activity icon in the top bar ----------
+  // Spins while GoTracker is fetching metadata or pictures from the internet
+  // or running one of your tasks (imports, scans…), or while this page is
+  // still loading things; a tick shows for a moment when it's all done.
+  {
+    const box = $("#actInd");
+    if (box) {
+      const items = $(".act-items", box);
+      const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      let pending = 0, busyServer = false, shown = false, doneTimer = 0, pollTimer = 0, last = null;
+      const pageBusy = () => pending > 0 || [...document.images].some((im) => im.src && !im.complete && im.loading !== "lazy" && im.getBoundingClientRect().bottom > 0 && im.getBoundingClientRect().top < innerHeight);
+      const render = () => {
+        const busy = busyServer || pageBusy();
+        if (busy) {
+          clearTimeout(doneTimer);
+          box.hidden = false; box.classList.add("busy"); box.classList.remove("done"); shown = true;
+        } else if (shown && box.classList.contains("busy")) {
+          box.classList.remove("busy"); box.classList.add("done");
+          clearTimeout(doneTimer);
+          doneTimer = setTimeout(() => { if (!box.open) { box.hidden = true; box.classList.remove("done"); shown = false; } }, 2500);
+        }
+        const lines = [];
+        if (last) {
+          if (last.metadata) lines.push(`Getting metadata (${last.metadata} ${last.metadata === 1 ? "request" : "requests"})`);
+          if (last.pictures) lines.push(`Downloading ${last.pictures} ${last.pictures === 1 ? "picture" : "pictures"}`);
+          if (last.sites?.length) lines.push(`From ${last.sites.join(", ")}`);
+          (last.jobs || []).forEach((j) => lines.push(`<a href="/jobs/${encodeURIComponent(j.ID)}">${esc(j.Name)}${j.Total ? ` — ${j.Done}/${j.Total}` : ""}</a>`));
+        }
+        if (pageBusy()) lines.push("Loading this page's pictures and details");
+        items.innerHTML = lines.length ? lines.map((l) => `<p>${l.startsWith("<a") ? l : esc(l)}</p>`).join("") : '<p class="muted">All done.</p>';
+        box.querySelector("summary").title = busyServer || pageBusy() ? "GoTracker is working: " + items.textContent : "Done";
+      };
+      const poll = async () => {
+        clearTimeout(pollTimer);
+        if (!document.hidden) {
+          try {
+            last = await nativeGet("/activity.json");
+            busyServer = (last?.busy || 0) > 0;
+          } catch (e) { busyServer = false; }
+          render();
+        }
+        pollTimer = setTimeout(poll, busyServer || pageBusy() ? 1200 : 8000);
+      };
+      // the page's own requests count too (not this icon's own)
+      const origFetch = window.fetch;
+      const nativeGet = (u) => origFetch(u, { credentials: "same-origin", keepalive: false, signal: undefined }).then((r) => r.json());
+      window.fetch = (input, init) => {
+        pending++; render();
+        clearTimeout(pollTimer); pollTimer = setTimeout(poll, 400);
+        return origFetch(input, init).finally(() => { pending = Math.max(0, pending - 1); render(); });
+      };
+      document.addEventListener("load", () => render(), true);
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+      poll();
+    }
+  }
 
   // ---------- Admin → Storage: what takes up space ----------
   {
@@ -51,7 +164,8 @@
           rows.replaceChildren(...parts.map((p, i) => {
             const tr = document.createElement("tr");
             const tick = p.Clear ? `<input type="checkbox" name="clear" value="${escapeHTML(p.Clear)}" aria-label="Clear ${escapeHTML(p.Label)}">` : "";
-            tr.innerHTML = `<td class="stor-tick">${tick}</td><td><span class="stor-key" style="background:${colors[i % colors.length]}"></span>${escapeHTML(p.Label)}</td>`
+            tr.className = "stor-row";
+            tr.innerHTML = `<td class="stor-tick">${tick}</td><td><button type="button" class="stor-open" data-stor-open="${escapeHTML(p.Key)}" aria-expanded="false" title="See what in it takes the most space"><span class="stor-caret">▸</span><span class="stor-key" style="background:${colors[i % colors.length]}"></span>${escapeHTML(p.Label)}</button></td>`
               + `<td class="num">${escapeHTML(p.Size)}${p.Partial ? " +" : ""}</td><td class="num">${p.Files ? p.Files.toLocaleString() : "–"}</td>`
               + `<td class="muted small">${escapeHTML(p.Note)}${p.Partial ? " (still counting: there are more)" : ""}</td>`;
             return tr;
@@ -60,6 +174,48 @@
           status.hidden = true;
         } catch (e) { status.textContent = "Couldn't measure the storage just now."; }
       };
+      // open a part: its biggest items, each with its own button
+      rows.addEventListener("click", async (e) => {
+        const b = e.target.closest("[data-stor-open]");
+        if (b) {
+          const tr = b.closest("tr");
+          const next = tr.nextElementSibling;
+          if (next?.classList.contains("stor-detail")) { next.remove(); b.setAttribute("aria-expanded", "false"); b.classList.remove("open"); return; }
+          b.setAttribute("aria-expanded", "true"); b.classList.add("open");
+          const row = document.createElement("tr"); row.className = "stor-detail";
+          row.innerHTML = '<td></td><td colspan="4"><p class="muted small">Looking…</p></td>';
+          tr.after(row);
+          const cell = row.lastElementChild;
+          try {
+            const j = await fetch(`/admin/storage/detail?key=${encodeURIComponent(b.dataset.storOpen)}`, { credentials: "same-origin" }).then((r) => r.json());
+            if (j.error) throw new Error(j.error);
+            const items = j.items || [];
+            if (!items.length) { cell.innerHTML = '<p class="muted small">Nothing here.</p>'; return; }
+            const max = items[0].bytes || 1;
+            cell.innerHTML = (j.note ? `<p class="muted small">${escapeHTML(j.note)}</p>` : "")
+              + `<table class="table compact stor-items"><tbody>${items.map((it) => `<tr>
+                  <td class="stor-item-name">${it.link ? `<a href="${escapeHTML(it.link)}">${escapeHTML(it.label)}</a>` : escapeHTML(it.label)}${it.sub ? `<div class="muted small">${escapeHTML(it.sub)}</div>` : ""}</td>
+                  <td class="stor-item-bar"><span style="width:${Math.max(1, Math.round(it.bytes * 100 / max))}%"></span></td>
+                  <td class="num">${escapeHTML(it.size)}</td>
+                  <td>${it.clear ? `<button type="button" class="btn small ghost" data-stor-clear="${escapeHTML(b.dataset.storOpen)}" data-id="${escapeHTML(it.id)}" data-label="${escapeHTML(it.label)}">${escapeHTML(it.clear)}</button>` : ""}</td></tr>`).join("")}</tbody></table>`
+              + (j.total > items.length ? `<p class="muted small">The biggest ${items.length} of ${j.total}.</p>` : "")
+              + (j.partial ? '<p class="muted small">Still counting when it stopped: there are more.</p>' : "");
+          } catch (err) { cell.innerHTML = `<p class="warn small">Couldn't look: ${escapeHTML(err.message)}</p>`; }
+          return;
+        }
+        const c = e.target.closest("[data-stor-clear]");
+        if (!c) return;
+        const word = c.textContent.trim().toLowerCase();
+        if (!confirm(`${c.textContent.trim()} “${c.dataset.label}”?${c.dataset.storClear === "local" ? " Your files aren't deleted, only unlinked." : ""}`)) return;
+        c.disabled = true;
+        try {
+          const j = await post("/admin/storage/clear-item", { key: c.dataset.storClear, id: c.dataset.id });
+          const tr = c.closest("tr");
+          tr.classList.add("stor-gone");
+          c.replaceWith(Object.assign(document.createElement("span"), { className: "muted small", textContent: j.ok || word + "ed" }));
+          toast(j.ok || "Done");
+        } catch (err) { c.disabled = false; toast(err.message); }
+      });
       let started = false;
       const start = () => { if (!started) { started = true; load(false); } };
       // only measured when the tab is opened (walking big folders takes a moment)
@@ -301,36 +457,72 @@
   // own origin (youtube.com or youtube-nocookie.com: a message sent to the
   // wrong one is dropped without a word). Browsers only allow sound once you've
   // clicked or pressed a key on the page; until then a "Sound on" button shows.
-  const ytVolume = (f, vol) => {
-    if (!(vol > 0)) return;
+  // ytPlayer talks to one YouTube player through its own API: it hears what the
+  // player is doing (playing, paused, muted, errors) and can set the volume.
+  const ytPlayer = (f) => {
     let origin = "https://www.youtube.com";
     try { origin = new URL(f.src).origin; } catch (e) {}
     const send = (o) => { try { f.contentWindow?.postMessage(JSON.stringify(o), origin); } catch (e) {} };
     const cmd = (func, args) => send({ event: "command", func, args: args || [] });
-    let n = 0, muted = null;
+    const st = { state: null, muted: null, started: false, cbs: [] };
     const onMsg = (e) => {
+      if (!f.isConnected) { window.removeEventListener("message", onMsg); return; }
       if (e.origin !== origin || e.source !== f.contentWindow) return;
-      try { const d = JSON.parse(e.data); if (d && d.info && typeof d.info.muted === "boolean") muted = d.info.muted; } catch (_) {}
+      let d; try { d = JSON.parse(e.data); } catch (_) { return; }
+      if (!d) return;
+      if (d.info && typeof d.info.muted === "boolean") st.muted = d.info.muted;
+      if (d.info && typeof d.info.playerState === "number") st.state = d.info.playerState;
+      if (d.event === "onStateChange" && typeof d.info === "number") st.state = d.info;
+      if (st.state === 1) st.started = true;
+      st.cbs.forEach((cb) => cb(d, st));
     };
     window.addEventListener("message", onMsg);
-    const unmute = () => { send({ event: "listening", id: 1, channel: "widget" }); cmd("setVolume", [vol]); cmd("unMute"); cmd("playVideo"); };
+    const listen = () => send({ event: "listening", id: 1, channel: "widget" });
+    return { st, cmd, listen, on: (cb) => st.cbs.push(cb), setVolume: (v) => { listen(); cmd("setVolume", [v]); if (v > 0) cmd("unMute"); else cmd("mute"); } };
+  };
+  // YouTube players follow the trailer volume (Settings → Playback & sound).
+  // Commands go to the player's own origin (youtube.com or
+  // youtube-nocookie.com: a message sent to the wrong one is dropped). Browsers
+  // only allow sound once you've clicked or pressed a key on the page; until
+  // then a "Sound on" button shows. play=false: the player waits for you to
+  // press play, and only then gets the volume.
+  // It asks the player to start only until it has started: once it's playing,
+  // pausing it stays paused (it used to keep asking for a few seconds).
+  const ytVolume = (f, vol, play = true) => {
+    const yt = ytPlayer(f);
+    let n = 0;
+    const apply = () => {
+      yt.listen();
+      if (vol > 0) { yt.cmd("setVolume", [vol]); yt.cmd("unMute"); }
+      if (play && !yt.st.started) yt.cmd("playVideo");
+    };
+    if (!play) {
+      // the first time you press play: the chosen volume
+      let done = false;
+      yt.listen();
+      yt.on((d, st) => { if (!done && st.state === 1) { done = true; if (vol > 0) yt.setVolume(vol); } });
+      return yt;
+    }
     const tick = () => {
-      if (!f.isConnected) { window.removeEventListener("message", onMsg); return; }
+      if (!f.isConnected) return;
+      if (yt.st.started && yt.st.muted === false) return; // playing with sound: done
       if (n++ > 8) {
-        const blocked = muted === true || (navigator.userActivation && !navigator.userActivation.hasBeenActive);
-        if (blocked && f.parentNode && !f.parentNode.querySelector(".yt-sound")) {
+        const blocked = yt.st.muted === true || (navigator.userActivation && !navigator.userActivation.hasBeenActive);
+        if (vol > 0 && blocked && f.parentNode && !f.parentNode.querySelector(".yt-sound")) {
           const b = document.createElement("button");
           b.type = "button"; b.className = "yt-sound"; b.textContent = "🔊 Sound on";
           b.title = "Your browser starts videos muted until you click on the page";
-          b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); unmute(); setTimeout(unmute, 400); b.remove(); });
+          b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); yt.setVolume(vol); setTimeout(() => yt.setVolume(vol), 400); b.remove(); });
           f.insertAdjacentElement("afterend", b);
         }
         return;
       }
-      unmute();
+      if (yt.st.started && vol <= 0) return;
+      apply();
       setTimeout(tick, n < 3 ? 400 : 1000);
     };
     setTimeout(tick, 300);
+    return yt;
   };
   window.gtYtVolume = ytVolume;
 
@@ -346,9 +538,26 @@
       const mode = d.mode === "replace" && local ? "replace" : "side";
       const wrap = document.createElement("div");
       wrap.className = "entry-video " + mode;
+      // our own volume slider: YouTube's hides before you reach it in a player this small
+      let vol = parseInt(localStorage.getItem("gt-evvol") ?? "", 10);
+      if (!(vol >= 0 && vol <= 100)) vol = +d.volume || 50;
+      const volBar = (apply, init = vol) => {
+        const bar = document.createElement("div"); bar.className = "ev-vol";
+        const mute = document.createElement("button"); mute.type = "button"; mute.className = "ev-mute";
+        const r = document.createElement("input"); r.type = "range"; r.min = "0"; r.max = "100"; r.value = String(init);
+        r.setAttribute("aria-label", "Volume"); r.title = "Volume";
+        let last = vol || 50;
+        const show = () => { const v = +r.value; mute.textContent = v === 0 ? "🔇" : v < 50 ? "🔉" : "🔊"; mute.title = v === 0 ? "Sound on" : "Mute"; r.style.setProperty("--v", v + "%"); };
+        r.addEventListener("input", () => { const v = +r.value; if (v > 0) last = v; localStorage.setItem("gt-evvol", String(v)); apply(v); show(); });
+        mute.addEventListener("click", () => { r.value = String(+r.value === 0 ? last : 0); r.dispatchEvent(new Event("input")); });
+        show();
+        bar.append(mute, r);
+        return bar;
+      };
       if (local) {
         const v = document.createElement("video");
         v.src = d.src; v.loop = true; v.playsInline = true; v.preload = "metadata";
+        v.volume = vol / 100;
         if (auto) { v.muted = true; v.autoplay = true; } else v.controls = true;
         // start past the opening (Settings → Playback: "Your own file starts at")
         v.addEventListener("loadedmetadata", () => { const at = +d.start || 0; if (at > 0 && isFinite(v.duration) && v.duration > at + 30) v.currentTime = at; }, { once: true });
@@ -358,10 +567,11 @@
         }
         v.addEventListener("error", () => { if (errIcon) errIcon.hidden = false; });
         if (auto) {
-          v.title = "Click for sound";
-          v.addEventListener("click", () => { v.muted = !v.muted; v.title = v.muted ? "Click for sound" : "Click to mute"; });
+          v.title = "Click to play / pause";
+          v.addEventListener("click", () => { if (v.paused) v.play().catch(() => {}); else v.pause(); });
         }
-        wrap.append(v);
+        // starting by itself means starting muted (browsers' rule): the slider shows that
+        wrap.append(v, volBar((x) => { v.volume = x / 100; v.muted = x === 0; }, auto ? 0 : vol));
         if (mode === "replace") { const bd = $(".backdrop", evBox); if (bd) bd.classList.add("has-video"); }
       } else if (/^https:\/\/(www\.youtube(-nocookie)?\.com\/embed\/[\w-]+|embed\.nicovideo\.jp\/watch\/(sm|so|nm)\d+)$/.test(d.src)) {
         const f = document.createElement("iframe");
@@ -373,20 +583,16 @@
         f.src = d.kind === "youtube"
           ? `${d.src}?${auto ? "autoplay=1&mute=1&" : ""}playsinline=1&rel=0&loop=1&playlist=${encodeURIComponent(vid)}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`
           : d.src + (auto ? "?autoplay=1" : "");
-        if (d.kind === "youtube") {
-          f.addEventListener("load", () => {
-            if (auto) ytVolume(f, +d.volume || 0);
-            // YouTube's player says when a video can't be played (removed, private, not embeddable)
-            let origin = "https://www.youtube.com";
-            try { origin = new URL(f.src).origin; } catch (e) {}
-            try { f.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: 1 }), origin); } catch (e) {}
-            window.addEventListener("message", (e) => {
-              if (e.source !== f.contentWindow) return;
-              try { const m = JSON.parse(e.data); if (m && m.event === "onError" && errIcon) errIcon.hidden = false; } catch (_) {}
-            });
-          }, { once: true });
-        }
         wrap.append(f);
+        if (d.kind === "youtube") {
+          let yt = null;
+          f.addEventListener("load", () => {
+            yt = ytVolume(f, vol, auto);
+            // YouTube's player says when a video can't be played (removed, private, not embeddable)
+            yt.on((m) => { if (m.event === "onError" && errIcon) errIcon.hidden = false; });
+          }, { once: true });
+          wrap.append(volBar((x) => { yt?.setVolume(x); wrap.querySelector(".yt-sound")?.remove(); }));
+        }
       } else { if (errIcon) errIcon.hidden = false; return; }
       evBox.prepend(wrap);
       if (tools && d.link) {
@@ -398,12 +604,15 @@
         tools.prepend(a);
       }
     };
-    const auto = evBox.dataset.evMode && !evBox.dataset.evClick;
+    // how it starts (Settings → Playback): by itself; own files by themselves
+    // and YouTube / Niconico loaded but waiting for play; or a Load button
+    const startMode = evBox.dataset.evStart || "";
+    const auto = evBox.dataset.evMode && startMode !== "click";
     fetch(`/entry/${encodeURIComponent(evBox.dataset.entryVideo)}/video.json${auto ? "" : "?load=1"}`, { credentials: "same-origin" })
       .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then((d) => {
         if (!d || !d.kind || !d.src) { if (noneIcon) noneIcon.hidden = false; return; }
-        if (auto) return build(d, true);
+        if (auto) return build(d, d.kind === "local" || startMode !== "local");
         // nothing is loaded from YouTube / Niconico until you click
         if (!loadBtn) return;
         loadBtn.hidden = false;
@@ -945,6 +1154,17 @@
 
   // a page restored from the back/forward cache may be out of date: reload it
   window.addEventListener("pagehide", () => document.documentElement.classList.add("gt-leaving"));
+  // leaving a page lets go of what it was playing and showing: video players
+  // (yours and YouTube / Niconico) stop and are emptied, pictures still
+  // downloading are dropped and the page's requests are cancelled, so nothing
+  // keeps playing or loading behind the next page (or in the browser's back /
+  // forward memory). Music isn't touched: it carries on on the next page.
+  window.addEventListener("pagehide", () => {
+    $$("video").forEach((v) => { try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) {} });
+    $$("iframe").forEach((f) => { try { f.src = "about:blank"; f.remove(); } catch (e) {} });
+    $$("img").forEach((im) => { if (!im.complete) im.removeAttribute("src"); });
+    abortAll();
+  });
   window.addEventListener("pageshow", (e) => {
     if (e.persisted) { try { sessionStorage.setItem("gt-bf", "1"); } catch (err) {} location.reload(); }
     else document.documentElement.classList.remove("gt-leaving");
@@ -2030,6 +2250,20 @@ ${k} = ${g[k]}` : "");
     });
     document.addEventListener("mouseover", (e) => { if (pop && !pop.hidden && (pop.contains(e.target) || current?.contains(e.target))) stay(); });
     ["scroll", "mousedown", "keydown", "dragstart"].forEach((ev) => window.addEventListener(ev, (e) => { if (pop && e.target instanceof Node && pop.contains(e.target)) return; hide(); }, { passive: true, capture: true }));
+    // the top bar and the sidebar: a card about to open doesn't, and one that's
+    // open (and maybe playing) closes after the mouse has rested there a second
+    {
+      let away = null;
+      $$(".topbar, #sidebar").forEach((zone) => {
+        zone.addEventListener("mouseenter", () => {
+          clearTimeout(timer); timer = null;
+          if (!pop || pop.hidden) hide(); // nothing open yet: don't open anything
+          clearTimeout(away);
+          away = setTimeout(() => { if (!(pop && pop.matches(":hover"))) hide(); }, 1000);
+        });
+        zone.addEventListener("mouseleave", () => clearTimeout(away));
+      });
+    }
   }
 
   // ---------- Settings / Admin: one tab at a time ----------

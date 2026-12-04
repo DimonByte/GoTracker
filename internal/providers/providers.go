@@ -42,4 +42,5 @@ import (
 	_ "gotracker/internal/providers/tvdb"         // TV, movies, anime
 	_ "gotracker/internal/providers/tvmaze"       // TV
 	_ "gotracker/internal/providers/vndb"         // visual novels, games
+	_ "gotracker/internal/providers/wikidata"     // movies, TV (keyless; IMDb ids)
 )

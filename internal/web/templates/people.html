@@ -4,15 +4,17 @@
   <p class="muted">Everyone in the cast and crew of the titles you track: {{$d.NPeople}} people and {{$d.NChars}} characters. It comes from the metadata GoTracker keeps with each title (names, pictures, roles), so nothing is looked up online here.</p></div>
 </div>
 <form method="get" action="/people" class="row gap wrap people-filter">
-  <input type="search" name="q" value="{{$d.Q}}" placeholder="Search names, characters…" aria-label="Search people and characters" autocomplete="off" class="grow">
+  <input type="search" name="q" value="{{$d.Q}}" placeholder="Search names, characters or titles (e.g. a show's name)…" aria-label="Search people, characters or titles" autocomplete="off" class="grow">
   <select name="kind" aria-label="Show">
     <option value="" {{if eq $d.Kind ""}}selected{{end}}>Everyone</option>
     <option value="person" {{if eq $d.Kind "person"}}selected{{end}}>People (cast &amp; crew)</option>
     <option value="character" {{if eq $d.Kind "character"}}selected{{end}}>Characters</option>
   </select>
   {{with $d.Roles}}<select name="role" aria-label="Role"><option value="">Any role</option>{{range .}}<option value="{{.Name}}" {{if eq $d.Role .Name}}selected{{end}}>{{.Name}} ({{.N}})</option>{{end}}</select>{{end}}
+  {{if $d.ShowHidden}}<input type="hidden" name="hidden" value="1">{{end}}
   <button class="btn primary small">{{icon "search"}} Search</button>
-  {{if or $d.Q $d.Kind $d.Role}}<a class="btn ghost small" href="/people">Reset</a>{{end}}
+  {{if or $d.Q $d.Kind $d.Role $d.ShowHidden}}<a class="btn ghost small" href="/people">Reset</a>{{end}}
+  {{if $d.ShowHidden}}<span class="chip inline">{{icon "eye-off"}} Showing the ones you removed</span>{{else if $d.Hidden}}<a class="btn ghost small" href="/people?hidden=1" title="People and characters you removed from this list">{{icon "eye-off"}} Removed ({{$d.Hidden}})</a>{{end}}
 </form>
 {{if $d.List}}
 <p class="muted small">{{if gt $d.Total (len $d.List)}}The first {{len $d.List}} of {{$d.Total}}, most titles first — search to narrow it down.{{else}}{{$d.Total}} found, most titles first.{{end}}</p>

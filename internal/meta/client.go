@@ -47,12 +47,16 @@ var (
 		"store.steampowered.com": 1500 * time.Millisecond, // ~200 requests / 5 min
 		"itunes.apple.com":       3000 * time.Millisecond, // Apple: ~20/min
 		"query.wikidata.org":     1000 * time.Millisecond,
-		"api.mangaupdates.com":   500 * time.Millisecond,
-		"shikimori.io":           250 * time.Millisecond, // 5/s
-		"api.igdb.com":           300 * time.Millisecond, // IGDB: 4/s
-		"api4.thetvdb.com":       250 * time.Millisecond,
-		"api.hardcover.app":      1000 * time.Millisecond, // 60/min
-		"api.myanimelist.net":    1000 * time.Millisecond,
+		// every Wikimedia site together (Wikidata, Wikipedia, Commons): their
+		// robot policy's limits are for all of them at once — under 5 requests
+		// a second, one at a time (see hold)
+		"wikimedia":            300 * time.Millisecond,
+		"api.mangaupdates.com": 500 * time.Millisecond,
+		"shikimori.io":         250 * time.Millisecond, // 5/s
+		"api.igdb.com":         300 * time.Millisecond, // IGDB: 4/s
+		"api4.thetvdb.com":     250 * time.Millisecond,
+		"api.hardcover.app":    1000 * time.Millisecond, // 60/min
+		"api.myanimelist.net":  1000 * time.Millisecond,
 		// niconico's Snapshot Search API: one request at a time, never in
 		// parallel, with a pause between them
 		"snapshot.search.nicovideo.jp": 2 * time.Second,
@@ -76,8 +80,49 @@ func (e *ErrBusy) Error() string {
 	return fmt.Sprintf("%s is busy or turning away apps right now; GoTracker will try again after %s", e.Host, e.Until.Format("15:04"))
 }
 
-// wait enforces a minimum spacing between requests to the same host.
+// limitGroup is the shared limit a host counts against, if any.
+func limitGroup(host string) string {
+	for _, d := range []string{"wikidata.org", "wikipedia.org", "wikimedia.org", "mediawiki.org"} {
+		if host == d || strings.HasSuffix(host, "."+d) {
+			return "wikimedia"
+		}
+	}
+	return ""
+}
+
+// wikimediaSem: one Wikimedia request at a time (their limit for apps
+// without an account is one Action API request in flight).
+var wikimediaSem = make(chan struct{}, 1)
+
+// hold waits for the host's turn when its group allows only one request at
+// a time; the returned func gives the turn back.
+func hold(ctx context.Context, host string) (func(), error) {
+	if limitGroup(host) != "wikimedia" {
+		return func() {}, nil
+	}
+	select {
+	case wikimediaSem <- struct{}{}:
+		return func() { <-wikimediaSem }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// wait enforces a minimum spacing between requests to the same host, and
+// to every host of a shared group.
 func wait(ctx context.Context, host string) error {
+	if g := limitGroup(host); g != "" {
+		if err := waitKey(ctx, g); err != nil {
+			return err
+		}
+		if _, own := limDelay[host]; !own {
+			return nil
+		}
+	}
+	return waitKey(ctx, host)
+}
+
+func waitKey(ctx context.Context, host string) error {
 	d, ok := limDelay[host]
 	if !ok {
 		d = 120 * time.Millisecond
@@ -178,6 +223,7 @@ func Do(ctx context.Context, method, u string, body []byte, headers map[string]s
 	}
 	u = safe
 	host := hostOf(u)
+	defer Begin("metadata", host)()
 	if isDown(host) {
 		if _, busy := busyBackoff[host]; busy {
 			return nil, &ErrBusy{host, downUntil(host)}
@@ -189,6 +235,11 @@ func Do(ctx context.Context, method, u string, body []byte, headers map[string]s
 		ctx, cancel = context.WithTimeout(ctx, DefaultTimeout)
 		defer cancel()
 	}
+	release, err := hold(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	var lastErr error
 	for attempt := 0; attempt < 4; attempt++ {
 		if err := wait(ctx, host); err != nil {

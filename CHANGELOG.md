@@ -3,6 +3,13 @@
 Compared with 1.5.0. The database gets a small update on first start (tables for notifications, reminders, episode types, hidden / blurred entries, and markers & screenshots); a backup is made first, as always.
 
 ### New
+- **First-time setup page:** after creating an account (and any time from Settings → "First-time setup"), one page for the usual first choices: language, rating system, which libraries to show, the theme and adult titles; for admins the metadata keys, YouTube key and media folders; then links to import from a file, an online account or this computer. Every step can be skipped.
+- **Wikidata** as a keyless metadata source for Movies and TV: titles, dates, genres, cast and crew, runtime, episode and season counts, and the IMDb, TMDB and TVDB ids, with the opening of the Wikipedia article as the description. Wikipedia text is credited with its license (CC BY-SA 4.0) and a link to the article; a poster or logo from Wikimedia Commons is only used when Commons states its license, and shows its author and license. Requests to all Wikimedia sites share one limit, one at a time.
+- **Activity icon** in the top bar: spins while metadata or pictures are being downloaded or a job is running, lists what's going on, and shows a tick when it's done.
+- **Volume slider** on the entry page video (your own files and YouTube) — YouTube hides its own slider in small players. The setting "How it starts" gains a choice where your own files start by themselves and YouTube loads but waits for you to press play.
+- **Characters & People:** search also matches the titles people appear in (search "Bloom Into You" to see its characters); change a person's or character's picture (upload, link, or back to the site's), zoom it, edit their native name and description, favourite them, or remove them from the list (and show them again under "Removed").
+- **Admin → Storage:** open a part to see what in it takes the most space — per title for metadata, cast and episodes, per file for images, cache and backups, per folder for linked local files — and clear items one by one. Unlinking a local file never deletes it.
+- **Sidebar selection slides** to the button you click instead of jumping there (Settings → Appearance → animations, on by default). With background art on sidebar buttons, the art unblurs a little when hovered.
 - **New libraries:** Fanfiction, Theatre Plays and Courses & Lectures. Fanfiction and Courses take ebooks and PDFs from the media-folder scan (like Books); Theatre and Courses take videos. Calibre books tagged as fanfiction (as FanFicFare does) go into Fanfiction.
 - **Your own libraries** (Admin → Libraries): add libraries (e.g. Light Novels), choose what one entry is called, what it counts, its icon, and which built-in library's metadata sites it searches; rename or hide the built-in ones. A library can be deleted once it is empty.
 - **Archive of Our Own** as a metadata source for Fanfiction: title, author, fandoms, rating, tags, chapters, words and kudos. AO3 has no API, so GoTracker reads a work's public page — only when you search, add or refresh, never the story text, and at most one page every 5 seconds.
@@ -94,6 +101,12 @@ Compared with 1.5.0. The database gets a small update on first start (tables for
 - **The local video player remembers its volume** (and mute).
 
 ### Fixes
+- Pausing the entry page video could start it again a few seconds later (GoTracker kept asking YouTube to play while it set the volume).
+- Cast on entry pages: the voice actor's and the character's names are now separate links, underlined under the cursor, each with its own search button; only the favourite buttons stay below. A voice actor's page no longer shows the character's picture for anime, manga and visual novels.
+- Tags on a character's page were squeezed together.
+- Some random picks on the Home page didn't show their cover until hovered.
+- Leaving a page now stops its videos and trailers, and cancels picture and data downloads still in progress.
+- The hover card no longer opens from something you hovered before, once the cursor has rested on the top bar or sidebar for a second.
 - **Studios with a space or "&" in the name** listed their titles count but showed no entries when opened (the link's "+" was escaped twice, and "&" is stored escaped).
 - **Stepped and circular progress** drew oddly and the stepped bar disappeared at 100%.
 - **The coloured edge of the active sidebar button** was hidden by the moving art behind the sidebar; it shows again, and the art drifts much more slowly.

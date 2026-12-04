@@ -1,17 +1,51 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$x := $d.P}}{{$u := $p.User.Settings}}
 <p class="muted small"><a href="/people">{{icon "users"}} Characters &amp; People</a></p>
 <div class="person-head panel">
-  {{if $x.Image}}<img class="person-pic" src="{{img $x.Image}}" alt="" width="150" height="210">{{else}}<span class="person-pic avatar">{{icon "user"}}</span>{{end}}
+  <div class="person-pic-wrap">
+    {{if $x.Image}}<img class="person-pic" src="{{img $x.Image}}" alt="{{$x.Name}}" width="150" height="210" data-zoom title="Click to view it full size">
+    <button type="button" class="btn small ghost person-zoom" data-zoom-src="{{img $x.Image}}" title="View the picture full size" aria-label="View the picture full size">{{icon "zoom"}}</button>
+    {{else}}<span class="person-pic avatar">{{if eq $x.Kind "character"}}{{icon "mask"}}{{else}}{{icon "user"}}{{end}}</span>{{end}}
+    <details class="pop person-img-pop"><summary class="btn small ghost wide" title="Choose another picture">{{icon "photo"}} Change picture</summary>
+      <div class="pop-body stack">
+        <form method="post" action="/people/edit" enctype="multipart/form-data" class="stack">{{template "csrf" $p}}
+          <input type="hidden" name="kind" value="{{$x.Kind}}"><input type="hidden" name="name" value="{{$x.Name}}"><input type="hidden" name="action" value="image">
+          <label>Upload a picture<input type="file" name="file" accept="image/*"></label>
+          <label>…or paste a link to one<input name="image" placeholder="https://…" autocomplete="off" spellcheck="false"></label>
+          <button class="btn primary small">{{icon "check"}} Use this picture</button></form>
+        {{if or $d.Edit.Image $d.Edit.ImageFile}}<form method="post" action="/people/edit">{{template "csrf" $p}}<input type="hidden" name="kind" value="{{$x.Kind}}"><input type="hidden" name="name" value="{{$x.Name}}"><button class="btn small ghost wide" name="action" value="clear_image">{{icon "refresh"}} Back to the metadata site's picture</button></form>{{end}}
+        <p class="muted small">Shared with everyone on this GoTracker, like a title's metadata.</p>
+      </div></details>
+  </div>
   <div class="stack grow">
-    <div><h1>{{$x.Name}}</h1>{{with $x.Native}}<p class="muted">{{.}}</p>{{end}}</div>
+    <div class="person-title-row">
+      <div><h1>{{$x.Name}}</h1>{{with $x.Native}}<p class="muted">{{.}}</p>{{end}}</div>
+      <div class="row gap wrap person-actions">
+        <button type="button" class="btn small ghost fav-star-btn{{if $d.Fav}} on{{end}}" data-fav-person data-kind="{{$x.Kind}}" data-name="{{$x.Name}}" data-native="{{$x.Native}}" data-image="{{$x.Image}}" data-url="{{$x.URL}}" data-media="{{$d.FavMedia}}"{{with index $x.Roles 0}} data-role="{{.}}"{{end}} title="Favourite (on your Favourites page)">{{icon "star"}} Favourite</button>
+        <details class="pop"><summary class="btn small ghost" title="Change their name in the original script or add a description">{{icon "edit"}} Edit</summary>
+          <div class="pop-body stack person-edit-pop">
+            <form method="post" action="/people/edit" class="stack">{{template "csrf" $p}}
+              <input type="hidden" name="kind" value="{{$x.Kind}}"><input type="hidden" name="name" value="{{$x.Name}}">
+              <label>Name in the original script<input name="native" value="{{$d.Edit.Native}}" placeholder="{{$x.Native}}" autocomplete="off"></label>
+              <label>Description<textarea name="about" rows="6" maxlength="8000" placeholder="Who they are, what they're known for…">{{$d.Edit.About}}</textarea></label>
+              <button class="btn primary small">{{icon "check"}} Save</button></form>
+            <p class="muted small">Shared with everyone on this GoTracker. The picture is changed under it.</p>
+          </div></details>
+        <form method="post" action="/people/hide" class="inline" {{if not $d.Hidden}}data-confirm="Hide {{$x.Name}} from your Characters &amp; People list? Their titles aren't touched, and you can bring them back from the list's Hidden filter."{{end}}>{{template "csrf" $p}}
+          <input type="hidden" name="kind" value="{{$x.Kind}}"><input type="hidden" name="name" value="{{$x.Name}}">
+          {{if $d.Hidden}}<button class="btn small ghost" name="action" value="show" title="Show them in Characters &amp; People again">{{icon "eye"}} Show again</button>
+          {{else}}<button class="btn small ghost" name="action" value="hide" title="Remove them from your Characters &amp; People list (only for you; nothing else changes)">{{icon "trash"}} Remove from list</button>{{end}}
+        </form>
+      </div>
+    </div>
     <p class="row gap wrap">
       <span class="chip inline">{{if eq $x.Kind "character"}}{{icon "mask"}} Character{{else}}{{icon "user"}} Person{{end}}</span>
       {{range $x.Roles}}{{if ne . "Character"}}<span class="chip inline">{{.}}</span>{{end}}{{end}}
       <span class="muted small">In {{len $d.Titles}} of your titles</span>
+      {{if $d.Hidden}}<span class="chip inline warn">{{icon "eye-off"}} Hidden from your list</span>{{end}}
     </p>
     {{with $x.Others}}<p class="small">{{if eq $x.Kind "character"}}Played / voiced by{{else}}Plays{{end}}:
       {{range $i, $o := .}}{{if lt $i 12}}{{if $i}}, {{end}}<a href="/people/view?kind={{$d.Other}}&amp;name={{$o}}">{{$o}}</a>{{end}}{{end}}{{if gt (len .) 12}} and {{len .}} in all{{end}}</p>{{end}}
-    <p class="muted small">GoTracker keeps the name, picture and roles that came with each title's metadata. Metadata sites don't send a description with them; the links below lead to one.</p>
+    {{with $x.About}}<div class="person-about">{{.}}</div>{{else}}<p class="muted small">No description yet: metadata sites send only names, pictures and roles with each title. Add one with Edit, or look them up with the links below.</p>{{end}}
     <div class="row gap wrap">
       <a class="btn small primary" href="/search?q={{$x.Name}}" title="Search your library and the metadata sites inside GoTracker">{{icon "search"}} Search in GoTracker</a>
       {{if $x.Titles}}<a class="btn small" href="/library/all?person={{$x.Name}}">{{icon "layers"}} Their titles in your library</a>{{end}}
@@ -23,7 +57,7 @@
 </div>
 {{if or $d.Genres $d.Tags}}
 <section class="panel"><div class="panel-head"><h2>{{icon "tag"}} What their titles have in common</h2></div>
-  <div class="chips">{{range $d.Genres}}<a class="chip" href="/library/all?genre={{.Name}}">{{.Name}} <em>{{.N}}</em></a>{{end}}{{range $d.Tags}}<a class="chip ghost" href="/library/all?tag={{.Name}}">{{.Name}} <em>{{.N}}</em></a>{{end}}</div>
+  <div class="tags person-tags">{{range $d.Genres}}<a class="tag" href="/library/all?genre={{.Name}}" title="{{.N}} of their titles">{{.Name}} <em>{{.N}}</em></a>{{end}}{{range $d.Tags}}<a class="tag subtle" href="/library/all?tag={{.Name}}" title="{{.N}} of their titles">{{.Name}} <em>{{.N}}</em></a>{{end}}</div>
 </section>{{end}}
 <section class="panel"><div class="panel-head"><h2>{{icon "layers"}} In your titles</h2></div>
   {{if $d.Titles}}<div class="person-titles">{{range $d.Titles}}

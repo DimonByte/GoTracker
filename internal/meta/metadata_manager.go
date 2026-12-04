@@ -93,7 +93,7 @@ func NewRegistry(setting func(string) string) *Registry {
 // providerOrder is the order data providers are listed and tried in.
 var providerOrder = []string{
 	"anilist", "mal", "kitsu", "mangadex",
-	"tvmaze", "tmdb",
+	"tvmaze", "tmdb", "wikidata",
 	"openlibrary", "googlebooks", "comicvine",
 	"steam", "vndb", "modrinth", "bgg",
 	"itunes", "musicbrainz", "podcasts", "mangaupdates",
@@ -421,6 +421,7 @@ func MatchScore(title string, year int, x Result) int {
 
 // DownloadImage saves an image to dir and returns the file name ("" on failure).
 func DownloadImage(ctx context.Context, rawURL, dir, prefix string) (string, error) {
+	defer Begin("pictures", hostOf(rawURL))()
 	if rawURL == "" {
 		return "", errors.New("no url")
 	}
@@ -435,6 +436,11 @@ func DownloadImage(ctx context.Context, rawURL, dir, prefix string) (string, err
 	if err := CheckURL(rawURL); err != nil {
 		return "", err
 	}
+	release, err := hold(ctx, hostOf(rawURL))
+	if err != nil {
+		return "", err
+	}
+	defer release()
 	if err := wait(ctx, hostOf(rawURL)); err != nil {
 		return "", err
 	}
