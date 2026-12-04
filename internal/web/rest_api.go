@@ -540,12 +540,15 @@ func (s *Server) schedulerPass(ctx context.Context) {
 		if time.Since(t) > time.Duration(h)*time.Hour {
 			if _, err := s.Store.Backup("auto"); err == nil {
 				_ = s.Store.SetSetting("last_auto_backup", core.Now())
+			} else {
+				s.errNotify("Automatic backup failed: " + err.Error())
 			}
 		}
 	}
 	s.cleanupPass()     // once a day: unused titles, images and cached pictures
 	s.autoScanPass(ctx) // installed games and media folders, at startup and/or every few hours
 	s.releaseNotices()  // planned titles coming out soon (each one only once)
+	s.moreNotices()     // badges earned, titles that stalled
 	if offline {
 		return // sync and refreshing airing titles need the internet
 	}

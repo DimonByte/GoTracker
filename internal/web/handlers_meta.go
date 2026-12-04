@@ -21,6 +21,12 @@ import (
 
 // saveUpload stores an uploaded image in images/uploads/<user>/ and returns its relative path.
 func saveUpload(dir string, userID int64, f io.Reader, filename string) (string, error) {
+	return saveImageIn(dir, core.UploadRel(userID, ""), f, filename)
+}
+
+// saveImageIn stores an uploaded image in dir/sub/ (named by its content) and
+// returns its path relative to dir.
+func saveImageIn(dir, sub string, f io.Reader, filename string) (string, error) {
 	ext := strings.ToLower(filepath.Ext(filename))
 	switch ext {
 	case ".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif":
@@ -36,15 +42,16 @@ func saveUpload(dir string, userID int64, f io.Reader, filename string) (string,
 		return "", errors.New("not an image")
 	}
 	h := sha1.Sum(data) // #nosec G401 -- content-addressed file name, not security
-	rel := core.UploadRel(userID, "u-"+hex.EncodeToString(h[:8])+ext)
+	rel := strings.TrimSuffix(sub, "/") + "/u-" + hex.EncodeToString(h[:8]) + ext
 	dst, err := core.SafeJoin(dir, rel)
 	if err != nil {
 		return "", err
 	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
+	// dst is inside dir (SafeJoin); sub comes from GoTracker, the name is a hash
+	if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil { // #nosec G703 -- see above
 		return "", err
 	}
-	return rel, os.WriteFile(dst, data, 0o600)
+	return rel, os.WriteFile(dst, data, 0o600) // #nosec G703 -- see above
 }
 
 // ---------- manual metadata edit ----------

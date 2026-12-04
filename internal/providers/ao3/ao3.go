@@ -14,6 +14,7 @@ package ao3
 import (
 	"context"
 	"errors"
+	"fmt"
 	"html"
 	"regexp"
 	"strconv"
@@ -39,7 +40,7 @@ func (Provider) Caps() meta.Caps         { return meta.Caps{KeyFree: true, Scrap
 
 // Notice is shown next to the provider: AO3 has no API.
 func (Provider) Notice() string {
-	return "AO3 has no API: GoTracker reads a work's public page (never the story text), only when you search, add or refresh, at most one page every 5 seconds."
+	return "AO3 has no API: GoTracker reads a work's public page (never the story text), only when you search, add or refresh, at most one page every 5 seconds. AO3 often turns apps away when it's busy; GoTracker then waits 10 minutes."
 }
 
 var (
@@ -63,6 +64,18 @@ var (
 	reCharDD   = reTagsIn("character")
 	reHTML     = regexp.MustCompile(`<[^>]+>`)
 )
+
+// explain turns AO3 turning GoTracker away into a message that says why.
+// AO3 sends apps that say who they are (as GoTracker does) to separate
+// servers, which are often full; GoTracker doesn't pretend to be a browser to
+// get round that, and leaves AO3 alone for 10 minutes instead.
+func explain(err error) error {
+	var busy *meta.ErrBusy
+	if errors.As(err, &busy) {
+		return fmt.Errorf("AO3 is turning away apps right now (its servers for automated requests are full); try again after %s, or add the work by hand", busy.Until.Format("15:04"))
+	}
+	return err
+}
 
 func stat(page, name string) string {
 	m := regexp.MustCompile(`<dd class="` + name + `">(?:<a[^>]*>)?([^<]*)`).FindStringSubmatch(page)
@@ -113,7 +126,7 @@ func age(rating string) string {
 func (Provider) Search(ctx context.Context, q string, t core.MediaType, adult bool) ([]meta.Result, error) {
 	b, err := meta.Do(ctx, "GET", site+"/works/search?work_search%5Bquery%5D="+meta.Q(q), nil, map[string]string{"Accept": "text/html"})
 	if err != nil {
-		return nil, err
+		return nil, explain(err)
 	}
 	return ParseSearch(string(b), adult), nil
 }
@@ -160,7 +173,7 @@ func (Provider) Get(ctx context.Context, id string, t core.MediaType) (*core.Med
 	u := site + "/works/" + id
 	b, err := meta.Do(ctx, "GET", u+"?view_adult=true", nil, map[string]string{"Accept": "text/html"})
 	if err != nil {
-		return nil, err
+		return nil, explain(err)
 	}
 	return ParseWork(id, string(b))
 }

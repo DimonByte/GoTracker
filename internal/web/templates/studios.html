@@ -1,0 +1,15 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head">
+  <div><h1>{{icon "building"}} {{t $p "nav.studios"}}</h1>
+  <p class="muted">Who made the titles you track: studios, networks, publishers and developers ("produced by"). {{len $d.Studios}} in all.</p></div>
+  <div class="setting-find"><input type="search" data-filter-tiles=".studio-tile" placeholder="Filter studios…" aria-label="Filter studios" autocomplete="off"></div>
+</div>
+{{if $d.Studios}}
+<div class="studio-grid">{{range $d.Studios}}
+  <a class="studio-tile" href="/library/all?studio={{urlq .Name}}" data-search="{{lower .Name}}">
+    <span class="studio-covers">{{range .Covers}}<img loading="lazy" src="{{img .}}" alt="">{{end}}</span>
+    <span class="studio-text"><b>{{.Name}}</b><small class="muted">{{.Count}} {{if eq .Count 1}}title{{else}}titles{{end}}{{range $t, $n := .Types}} · {{$n}} {{(typeInfo $t).Name}}{{end}}</small></span>
+  </a>{{end}}
+</div>
+{{else}}<div class="empty"><p>No studios yet: they come with the metadata of your titles (TMDB, AniList, IGDB…).</p></div>{{end}}
+{{end}}

@@ -50,6 +50,12 @@
   filter?.addEventListener("input", () => {
     const q = filter.value.trim().toLowerCase();
     root.querySelectorAll(".mp-album").forEach((b) => (b.hidden = q && !b.dataset.search.includes(q)));
+    // an artist's heading shows while any of their albums does
+    root.querySelectorAll(".mp-artist").forEach((h) => {
+      let n = h.nextElementSibling, any = false;
+      while (n && !n.classList.contains("mp-artist")) { if (!n.hidden) any = true; n = n.nextElementSibling; }
+      h.hidden = !any;
+    });
   });
   root.querySelectorAll(".mp-album").forEach((b) => b.addEventListener("click", () => loadAlbum(b.dataset.album, true)));
 
@@ -77,7 +83,7 @@
       if (j.cover) { const im = new Image(); im.src = j.cover; im.alt = ""; art.append(im); }
       root.style.setProperty("--mp-bg", j.cover ? `url("${String(j.backdrop || j.cover).replace(/"/g, "%22")}")` : "none");
       buildQueue(null);
-      if (play) playAt(0); else showTrack();
+      if (play) playAt(0); else { showTrack(); if (queue[pos]) loadWave(queue[pos].src); } // the waveform shows before you press play
     } catch (e) { toast(e.message); }
   }
 
@@ -111,7 +117,7 @@
     }
   }
 
-  function playAt(i) {
+  function playAt(i, at) {
     if (!queue.length) return;
     pos = Math.max(0, Math.min(queue.length - 1, i));
     const t = queue[pos];
@@ -120,10 +126,31 @@
     drawWave();
     showTrack();
     ensureAnalyser();
+    if (at > 0) audio.addEventListener("loadedmetadata", () => { if (at < (audio.duration || 0) - 1) audio.currentTime = at; }, { once: true });
     audio.play().catch(() => {});
     loadWave(t.src);
     store("last", JSON.stringify({ album: album.id, n: t.n }));
+    save();
   }
+
+  // ---------- keep playing on other pages ----------
+  // What's playing is saved as it plays; the small player at the bottom of
+  // every other page carries on from there, and coming back here picks it up.
+  function save() {
+    const t = queue[pos];
+    if (!album || !t) return;
+    try {
+      localStorage.setItem("gt-mp-state", JSON.stringify({
+        album: { id: album.id, title: album.title, artist: album.artist || "", cover: album.cover || "" },
+        queue: queue.map((q) => ({ src: q.src, title: q.title, artist: q.artist || "" })),
+        pos, t: audio.currentTime || 0, playing: !audio.paused && !audio.ended, ts: Date.now(),
+        vol: +vol.value, repeat, shuffle,
+      }));
+    } catch (e) {}
+  }
+  setInterval(() => { if (!audio.paused) save(); }, 1000);
+  window.addEventListener("pagehide", save);
+  audio.addEventListener("pause", save);
 
   const next = (auto) => {
     if (!queue.length) return;
@@ -262,9 +289,22 @@
     setTimeout(() => t.classList.remove("show"), 3200);
   }
 
-  // start with ?album=ID, or where you left off
+  // start with ?album=ID, or carry on with what was playing (on another
+  // page a moment ago), or show where you left off
   drawWave();
   const start = root.dataset.start;
-  if (start) loadAlbum(start, false);
-  else { try { const l = JSON.parse(store("last") || "null"); if (l && root.querySelector(`.mp-album[data-album="${l.album}"]`)) loadAlbum(l.album, false); } catch (e) {} }
+  let st = null;
+  try { st = JSON.parse(localStorage.getItem("gt-mp-state") || "null"); } catch (e) {}
+  const carryOn = st && st.playing && Date.now() - (st.ts || 0) < 30000 && Array.isArray(st.queue) && st.queue.length;
+  if (start && !(carryOn && String(st.album.id) === String(start))) loadAlbum(start, false);
+  else if (carryOn) {
+    loadAlbum(st.album.id, false).then(() => {
+      if (!album) return;
+      // the same order as before (shuffled or not)
+      const bySrc = new Map(album.tracks.map((t) => [t.src, t]));
+      const q = st.queue.map((x) => bySrc.get(x.src)).filter(Boolean);
+      if (q.length) { queue = q; pos = Math.max(0, Math.min(q.length - 1, st.pos || 0)); }
+      playAt(pos, st.t || 0);
+    });
+  } else { try { const l = JSON.parse(store("last") || "null"); if (l && root.querySelector(`.mp-album[data-album="${l.album}"]`)) loadAlbum(l.album, false); } catch (e) {} }
 })();

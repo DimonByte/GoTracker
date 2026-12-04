@@ -2,6 +2,7 @@ package meta
 
 import (
 	"context"
+	"sort"
 	"strings"
 )
 
@@ -110,6 +111,44 @@ func Lang(ctx context.Context) string {
 	return "en"
 }
 
+// PickLang picks the text in the metadata language from a map of
+// translations keyed by language code ("en", "pt-br", "ja-ro"…): the user's
+// language, then a regional form of it, then English, then any.
+func PickLang(ctx context.Context, m map[string]string) string {
+	l := Lang(ctx)
+	if v := strings.TrimSpace(m[l]); v != "" {
+		return v
+	}
+	for k, v := range m {
+		if strings.HasPrefix(strings.ToLower(k), l+"-") && strings.TrimSpace(v) != "" {
+			return v
+		}
+	}
+	if v := strings.TrimSpace(m["en"]); v != "" {
+		return v
+	}
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if v := strings.TrimSpace(m[k]); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// SteamLang is Steam's name for the metadata language ("german"…).
+func SteamLang(ctx context.Context) string {
+	if v, ok := map[string]string{"de": "german", "fr": "french", "es": "spanish", "it": "italian", "pt": "portuguese", "nl": "dutch",
+		"sv": "swedish", "pl": "polish", "ru": "russian", "ja": "japanese", "ko": "koreana", "zh": "schinese", "tr": "turkish"}[Lang(ctx)]; ok {
+		return v
+	}
+	return "english"
+}
+
 // Region is the country for ctx: age ratings, stores and release dates ("US" by default).
 func Region(ctx context.Context) string {
 	if l, ok := ctx.Value(localeKey{}).(locale); ok && len(l.region) == 2 {
@@ -117,3 +156,7 @@ func Region(ctx context.Context) string {
 	}
 	return "US"
 }
+
+// ServerSetting is a server-wide setting (set by an admin), never a user's
+// own value: for things like folder paths that must not be changed per user.
+func ServerSetting(key string) string { return setting(key) }

@@ -28,6 +28,66 @@
     return `${h}:${pad(date.getMinutes())} ${date.getHours() < 12 ? "AM" : "PM"}`;
   }
   window.gtFmtDay = fmtDay;
+
+  // ---------- sidebar: slowly moving, blurred art behind the open library ----------
+  if (document.body.dataset.navArt) {
+    const a = document.querySelector(".sidebar nav a.active[data-movetype]");
+    const key = a && a.dataset.movetype;
+    if (key) {
+      fetch(`/library/${encodeURIComponent(key)}/art.json`, { credentials: "same-origin" }).then((r) => r.json()).then((list) => {
+        if (!Array.isArray(list) || !list.length) return;
+        const box = document.createElement("span"); box.className = "nav-art"; box.setAttribute("aria-hidden", "true");
+        const track = document.createElement("span"); track.className = "nav-art-track";
+        const pics = list.length < 4 ? list.concat(list, list) : list;
+        pics.forEach((src) => { const im = new Image(); im.src = src; im.alt = ""; im.loading = "lazy"; im.decoding = "async"; track.append(im); });
+        track.style.setProperty("--nav-art-dur", `${Math.max(40, pics.length * 12)}s`);
+        box.append(track); a.prepend(box); a.classList.add("has-art");
+      }).catch(() => {});
+    }
+  }
+
+  // ---------- calendar: "+N more" opens the day, a colour legend, arrow keys for months ----------
+  if ($(".cal-grid")) {
+    $$("[data-cal-more]").forEach((b) => {
+      const more = b.textContent;
+      b.addEventListener("click", () => { const d = b.closest(".cal-day"); const all = d.classList.toggle("all"); b.textContent = all ? b.dataset.less : more; });
+    });
+    const legend = $("#calLegend");
+    if (legend) {
+      const seen = new Map();
+      $$(".cal-ev").forEach((a) => { const t = Array.from(a.classList).find((c) => c.startsWith("t-")); if (t && !seen.has(t)) seen.set(t, a.dataset.typeName || t.slice(2)); });
+      seen.forEach((name, t) => { const s = document.createElement("span"); const i = document.createElement("i"); i.className = t; s.append(i, name); legend.append(s); });
+      legend.hidden = seen.size < 2;
+    }
+    const d0 = new Date(), today = `${d0.getFullYear()}-${pad(d0.getMonth() + 1)}-${pad(d0.getDate())}`;
+    $$(".cal-day[data-date]").forEach((d) => { if (d.dataset.date < today) d.classList.add("past"); });
+    document.addEventListener("keydown", (e) => {
+      if (e.target.closest("input, textarea, select") || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "ArrowLeft") $("#calPrev")?.click();
+      if (e.key === "ArrowRight") $("#calNext")?.click();
+    });
+  }
+
+  // ---------- styled subtitles: the colours of .ass / .srt files come as cue classes gt-rrggbb ----------
+  {
+    const seen = new Set();
+    let sheet = null;
+    const scan = (track) => {
+      const cues = track && track.cues;
+      if (!cues) return;
+      let add = "";
+      for (const c of Array.from(cues)) {
+        for (const m of String(c.text || "").matchAll(/<c\.gt-([0-9a-f]{6})>/g)) {
+          if (!seen.has(m[1])) { seen.add(m[1]); add += `html:not(.subs-plain) video::cue(.gt-${m[1]}){color:#${m[1]}}`; }
+        }
+      }
+      if (!add) return;
+      if (!sheet) { sheet = document.createElement("style"); sheet.id = "gtCueColors"; document.head.append(sheet); }
+      sheet.textContent += add;
+    };
+    document.addEventListener("load", (e) => { if (e.target && e.target.tagName === "TRACK") scan(e.target.track); }, true);
+    window.gtCueColors = scan;
+  }
   window.gtFmtTime = fmtTime;
   const applyDates = (root) => {
     $$("time[data-d]", root).forEach((t) => { if (dateFmt) t.textContent = fmtDay(t.dataset.d); });
@@ -137,6 +197,24 @@
     mq.addEventListener?.("change", place);
   }
 
+  // YouTube players follow the trailer volume (Settings → Playback & sound).
+  // They start muted (browsers block sound until you've clicked the page) and
+  // are unmuted through YouTube's own player API once the player answers.
+  const ytVolume = (f, vol) => {
+    if (!(vol > 0)) return;
+    const send = (o) => { try { f.contentWindow?.postMessage(JSON.stringify(o), "https://www.youtube.com"); } catch (e) {} };
+    const cmd = (func, args) => send({ event: "command", func, args: args || [] });
+    let n = 0;
+    const tick = () => {
+      if (!f.isConnected || n++ > 8) return;
+      send({ event: "listening", id: 1, channel: "widget" });
+      cmd("setVolume", [vol]); cmd("unMute"); cmd("playVideo");
+      setTimeout(tick, n < 3 ? 400 : 1000);
+    };
+    setTimeout(tick, 300);
+  };
+  window.gtYtVolume = ytVolume;
+
   // entry pages: the trailer / your own file next to or instead of the background picture
   const evBox = $("[data-entry-video]");
   if (evBox && !matchMedia("(max-width: 860px)").matches) {
@@ -150,6 +228,12 @@
       if (local) {
         const v = document.createElement("video");
         v.src = d.src; v.muted = true; v.loop = true; v.autoplay = true; v.playsInline = true; v.preload = "metadata";
+        // start past the opening (Settings → Playback: "Your own file starts at")
+        v.addEventListener("loadedmetadata", () => { const at = +d.start || 0; if (at > 0 && isFinite(v.duration) && v.duration > at + 30) v.currentTime = at; }, { once: true });
+        if (typeof d.sub === "string" && d.sub.startsWith("/media/")) {
+          const tr = document.createElement("track"); tr.kind = "subtitles"; tr.default = true; tr.label = "Subtitles"; tr.src = d.sub; v.append(tr);
+          v.addEventListener("loadedmetadata", () => { for (const t of v.textTracks) t.mode = "showing"; }, { once: true });
+        }
         v.title = "Click for sound";
         v.addEventListener("click", () => { v.muted = !v.muted; v.title = v.muted ? "Click for sound" : "Click to mute"; });
         wrap.append(v);
@@ -161,7 +245,8 @@
         f.referrerPolicy = "strict-origin";
         f.title = d.title || "Trailer";
         const vid = d.src.split("/").pop();
-        f.src = d.kind === "youtube" ? `${d.src}?autoplay=1&mute=1&playsinline=1&rel=0&loop=1&playlist=${encodeURIComponent(vid)}` : d.src + "?autoplay=1";
+        f.src = d.kind === "youtube" ? `${d.src}?autoplay=1&mute=1&playsinline=1&rel=0&loop=1&playlist=${encodeURIComponent(vid)}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}` : d.src + "?autoplay=1";
+        if (d.kind === "youtube") f.addEventListener("load", () => ytVolume(f, +d.volume || 0));
         wrap.append(f);
       } else return;
       evBox.prepend(wrap);
@@ -174,6 +259,176 @@
         a.title = local ? "Play it in GoTracker's player" : `Watch it on ${d.kind === "youtube" ? "YouTube" : "Niconico"}`;
         tools.prepend(a);
       }
+    }).catch(() => {});
+  }
+
+  // cast & staff: search your library for a name (it goes in the top-bar
+  // search, which lists the titles, people and characters it's found in) and
+  // copy it
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-find-name]");
+    if (!b) return;
+    ev.preventDefault();
+    const name = b.dataset.findName || "";
+    try { navigator.clipboard?.writeText(name); } catch (e) {}
+    const q = $(".topbar form.search input[name=q]") || $("form.search input[name=q]");
+    if (q) {
+      q.value = name;
+      q.focus();
+      q.dispatchEvent(new Event("input", { bubbles: true }));
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      toast(`Copied "${name}" — results are under the search box`);
+    } else { location.href = "/library/all?adv=1&person=" + encodeURIComponent(name); }
+  });
+
+  // ---------- music keeps playing on other pages ----------
+  // The music player saves what's playing; every other page carries on from
+  // there in a small player at the bottom (browsers may ask for one click
+  // before sound starts on a new page: then ▶ resumes it).
+  if (!document.getElementById("musicPlayer")) {
+    let st = null;
+    try { st = JSON.parse(localStorage.getItem("gt-mp-state") || "null"); } catch (e) {}
+    if (st && st.playing && Date.now() - (st.ts || 0) < 30000 && Array.isArray(st.queue) && st.queue[st.pos]) {
+      const okSrc = (u) => /^\/media\/\d+\/\d+$/.test(u || "");
+      const bar = document.createElement("div");
+      bar.className = "mini-music"; bar.setAttribute("role", "region"); bar.setAttribute("aria-label", "Music");
+      const art = document.createElement("a"); art.className = "mm-art"; art.href = "/music"; art.title = "Open the music player";
+      if (st.album.cover && st.album.cover.startsWith("/")) { const im = new Image(); im.src = st.album.cover; im.alt = ""; art.append(im); } else art.textContent = "♪";
+      const txt = document.createElement("a"); txt.className = "mm-text"; txt.href = "/music";
+      const tt = document.createElement("b"), ar = document.createElement("small");
+      txt.append(tt, ar);
+      const mk = (label, title) => { const b = document.createElement("button"); b.type = "button"; b.className = "mm-btn"; b.textContent = label; b.title = title; b.setAttribute("aria-label", title); return b; };
+      const bPrev = mk("⏮", "Previous"), bPlay = mk("⏸", "Play / pause"), bNext = mk("⏭", "Next"), bClose = mk("✕", "Stop the music");
+      const prog = document.createElement("i"); prog.className = "mm-prog";
+      bar.append(art, txt, bPrev, bPlay, bNext, bClose, prog);
+      document.body.append(bar);
+      const audio = new Audio();
+      audio.preload = "auto";
+      audio.volume = Math.max(0, Math.min(1, (st.vol ?? 80) / 100));
+      let pos = st.pos;
+      const show = () => { const t = st.queue[pos]; tt.textContent = t.title; ar.textContent = [t.artist || st.album.artist, st.album.title].filter(Boolean).join(" · "); document.body.classList.add("has-mini-music"); };
+      const save = () => { try { st.pos = pos; st.t = audio.currentTime || 0; st.playing = !audio.paused && !audio.ended; st.ts = Date.now(); localStorage.setItem("gt-mp-state", JSON.stringify(st)); } catch (e) {} };
+      const load = (i, at) => {
+        pos = i; const t = st.queue[pos];
+        if (!t || !okSrc(t.src)) return;
+        audio.src = t.src;
+        if (at > 0) audio.addEventListener("loadedmetadata", () => { if (at < (audio.duration || 0) - 1) audio.currentTime = at; }, { once: true });
+        show();
+        audio.play().catch(() => { bPlay.textContent = "▶"; bar.classList.add("mm-wait"); bPlay.title = "Click to carry on playing"; });
+      };
+      const next = (auto) => {
+        if (auto && st.repeat === "one") { audio.currentTime = 0; audio.play().catch(() => {}); return; }
+        if (pos + 1 < st.queue.length) load(pos + 1, 0);
+        else if (st.repeat === "all" || !auto) load(0, 0);
+        else { save(); bar.remove(); document.body.classList.remove("has-mini-music"); }
+      };
+      audio.addEventListener("play", () => { bPlay.textContent = "⏸"; bar.classList.remove("mm-wait"); bPlay.title = "Play / pause"; });
+      audio.addEventListener("pause", () => { bPlay.textContent = "▶"; save(); });
+      audio.addEventListener("ended", () => next(true));
+      audio.addEventListener("error", () => setTimeout(() => next(true), 800));
+      audio.addEventListener("timeupdate", () => { prog.style.width = audio.duration ? (audio.currentTime / audio.duration * 100) + "%" : "0"; });
+      bPlay.addEventListener("click", () => { if (audio.paused) audio.play().catch(() => {}); else audio.pause(); });
+      bNext.addEventListener("click", () => next(false));
+      bPrev.addEventListener("click", () => { if (audio.currentTime > 3 || pos <= 0) audio.currentTime = 0; else load(pos - 1, 0); });
+      bClose.addEventListener("click", () => { audio.pause(); st.playing = false; try { localStorage.setItem("gt-mp-state", JSON.stringify(st)); } catch (e) {} bar.remove(); document.body.classList.remove("has-mini-music"); });
+      setInterval(() => { if (!audio.paused) save(); }, 1000);
+      // leaving the page while it plays: the next page carries on
+      window.addEventListener("pagehide", () => { const playing = !audio.paused; save(); if (playing) { st.playing = true; try { localStorage.setItem("gt-mp-state", JSON.stringify(st)); } catch (e) {} } });
+      if ("mediaSession" in navigator) {
+        try {
+          navigator.mediaSession.metadata = new MediaMetadata({ title: st.queue[pos].title, artist: st.queue[pos].artist || st.album.artist || "", album: st.album.title });
+          navigator.mediaSession.setActionHandler("play", () => audio.play());
+          navigator.mediaSession.setActionHandler("pause", () => audio.pause());
+          navigator.mediaSession.setActionHandler("nexttrack", () => next(false));
+          navigator.mediaSession.setActionHandler("previoustrack", () => bPrev.click());
+        } catch (e) {}
+      }
+      load(pos, st.t || 0);
+    }
+  }
+
+  // ---------- "Browse…" next to boxes that take a folder or file path ----------
+  // The page can't use the computer's own folder dialog (browsers don't hand
+  // out real paths), so this lists the folders of the computer GoTracker runs
+  // on: drives for admins, the media folders for everyone else.
+  const pickPath = (opts) => new Promise((resolve) => {
+    const dlg = document.createElement("dialog");
+    dlg.className = "modal fs-pick";
+    dlg.innerHTML = `<form method="dialog" class="stack"><div class="fs-head"><b>${opts.file ? "Choose a file" : opts.any ? "Choose a folder or file" : "Choose a folder"}</b><button class="icon-btn" value="cancel" aria-label="Close">✕</button></div>
+      <div class="fs-roots"></div>
+      <div class="fs-path row gap"><button type="button" class="btn small ghost fs-up" title="Up one folder">↑</button><input class="grow fs-input" spellcheck="false" aria-label="Folder"><button type="button" class="btn small fs-go">Go</button></div>
+      <div class="fs-list" role="listbox" aria-label="Folders"></div>
+      <p class="muted small fs-err" hidden></p>
+      <div class="row gap fs-foot"><span class="muted small grow fs-chosen"></span><button class="btn ghost" value="cancel">Cancel</button>${opts.file ? "" : `<button type="button" class="btn primary fs-use">Use this folder</button>`}</div></form>`;
+    document.body.append(dlg);
+    const $d = (s) => dlg.querySelector(s);
+    let cur = "";
+    const done = (v) => { dlg.close(); dlg.remove(); resolve(v); };
+    const open = async (p) => {
+      const qs = new URLSearchParams({ path: p || "" });
+      if (opts.file || opts.any) qs.set("files", opts.ext || ".*");
+      let j = {};
+      try { j = await fetch("/fs/browse?" + qs, { credentials: "same-origin" }).then((r) => r.json()); } catch (e) { j = { error: e.message }; }
+      const roots = $d(".fs-roots"); roots.textContent = "";
+      (j.roots || []).forEach((r) => { const b = document.createElement("button"); b.type = "button"; b.className = "chip inline"; b.textContent = r.name; b.title = r.path; b.addEventListener("click", () => open(r.path)); roots.append(b); });
+      $d(".fs-err").hidden = !j.error; $d(".fs-err").textContent = j.error || "";
+      if (!j.path) { if (!p && j.roots?.length === 1) open(j.roots[0].path); return; }
+      cur = j.path; $d(".fs-input").value = cur; $d(".fs-chosen").textContent = opts.file ? "" : cur;
+      $d(".fs-up").disabled = !j.parent; $d(".fs-up").onclick = () => j.parent && open(j.parent);
+      const list = $d(".fs-list"); list.textContent = "";
+      (j.items || []).forEach((it) => {
+        const b = document.createElement("button"); b.type = "button"; b.className = "fs-item" + (it.dir ? " dir" : " file");
+        b.textContent = (it.dir ? "📁 " : "📄 ") + it.name; b.title = it.path;
+        b.addEventListener("click", () => { if (it.dir) open(it.path); else done(it.path); });
+        list.append(b);
+      });
+      if (!j.items?.length) { const e = document.createElement("p"); e.className = "muted small"; e.textContent = "Nothing in here."; list.append(e); }
+    };
+    $d(".fs-go").addEventListener("click", () => open($d(".fs-input").value.trim()));
+    $d(".fs-input").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); open($d(".fs-input").value.trim()); } });
+    $d(".fs-use")?.addEventListener("click", () => cur && done(cur));
+    dlg.addEventListener("close", () => { if (dlg.isConnected) { dlg.remove(); resolve(null); } });
+    dlg.showModal();
+    open(opts.start || "");
+  });
+  $$("[data-pick]").forEach((el) => {
+    const kind = el.dataset.pick;
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "btn small ghost pick-btn";
+    b.innerHTML = kind === "file" ? "📄 Browse…" : "📁 Browse…";
+    b.title = kind === "file" ? "Pick the program on this computer" : kind === "lines" ? "Add a folder from this computer" : "Pick a folder on this computer";
+    el.insertAdjacentElement("afterend", b);
+    b.addEventListener("click", async () => {
+      const last = kind === "lines" ? (el.value.trim().split("\n").pop() || "") : el.value.trim();
+      const v = await pickPath({ file: kind === "file", any: kind === "any", ext: el.dataset.ext, start: last });
+      if (!v) return;
+      if (kind === "lines") el.value = (el.value.trim() ? el.value.trim() + "\n" : "") + v;
+      else el.value = v;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  });
+
+  // a filter box over tiles (Studios)
+  $$("[data-filter-tiles]").forEach((inp) => inp.addEventListener("input", () => {
+    const q = inp.value.trim().toLowerCase();
+    $$(inp.dataset.filterTiles).forEach((tile) => { tile.hidden = Boolean(q) && !(tile.dataset.search || "").includes(q); });
+  }));
+
+  // entry pages: the Trailer section for titles without one of their own
+  // (the video their hover preview plays, found on YouTube or Niconico)
+  const trBox = $("[data-trailer-lookup]");
+  if (trBox) {
+    fetch(`/entry/${encodeURIComponent(trBox.dataset.trailerLookup)}/trailer.json`, { credentials: "same-origin" }).then((r) => r.ok ? r.json() : null).then((d) => {
+      if (!d || !/^https:\/\/(www\.youtube(-nocookie)?\.com\/embed\/[\w-]+|embed\.nicovideo\.jp\/watch\/(sm|so|nm)\d+)$/.test(d.src || "")) return;
+      const f = document.createElement("iframe");
+      f.title = d.title || "Trailer"; f.loading = "lazy"; f.allowFullscreen = true; f.referrerPolicy = "strict-origin";
+      f.allow = "encrypted-media; fullscreen; picture-in-picture";
+      f.src = d.src;
+      $(".video", trBox).append(f);
+      const note = $("[data-trailer-note]", trBox);
+      if (note) note.textContent = `${d.title ? d.title + " · " : ""}found automatically on ${d.kind === "niconico" ? "Niconico" : "YouTube"}`;
+      trBox.hidden = false;
     }).catch(() => {});
   }
 
@@ -678,6 +933,14 @@
   $$("[data-copy]").forEach((el) => el.addEventListener("click", async () => {
     toast((await copyText(el.textContent.trim())) ? "Copied" : "Couldn't copy — select it and press Ctrl+C");
   }));
+  document.addEventListener("click", async (ev) => {
+    const b = ev.target.closest("[data-copy-text]");
+    if (!b) return;
+    ev.preventDefault();
+    const ok = await copyText(b.dataset.copyText);
+    toast(ok ? `Copied: ${b.dataset.copyText.slice(0, 80)}` : "Couldn't copy — select it and press Ctrl+C");
+    b.closest("details")?.removeAttribute("open");
+  });
   document.addEventListener("click", async (ev) => {
     const b = ev.target.closest("[data-copy-url]");
     if (!b) return;
@@ -1377,14 +1640,26 @@ ${k} = ${g[k]}` : "");
       const l = document.createElement("a"); l.className = "btn small"; l.href = url; l.target = "_blank"; l.rel = "noopener"; l.textContent = `Watch on ${site} ↗`;
       a.append(l); return a;
     };
-    // scroll the "Currently playing" line when it doesn't fit (measured once the card is laid out)
-    const fitNow = (box, span) => {
-      const check = () => { const over = span.scrollWidth - box.clientWidth + 24; box.classList.toggle("long", over > 28); box.style.setProperty("--hp-over", `-${Math.max(0, over)}px`); };
-      if (window.ResizeObserver) new ResizeObserver(check).observe(box);
-      requestAnimationFrame(check); setTimeout(check, 250);
+    // the "Currently playing" line: the words scroll sideways when they don't
+    // fit (so the whole title can be read); the time stays fixed on the right
+    const nowLine = (text) => {
+      const box = document.createElement("div"); box.className = "hp-now";
+      const clip = document.createElement("span"); clip.className = "hp-now-clip";
+      const span = document.createElement("span"); span.className = "hp-now-text"; span.textContent = text;
+      const time = document.createElement("span"); time.className = "hp-now-time";
+      clip.append(span); box.append(clip, time); box.title = text;
+      const check = () => {
+        const over = span.scrollWidth - clip.clientWidth;
+        box.classList.toggle("long", over > 4);
+        box.style.setProperty("--hp-over", `-${Math.max(0, over + 8)}px`);
+        box.style.setProperty("--hp-dur", `${Math.max(6, Math.min(30, (over + 8) / 18 + 4))}s`);
+      };
+      if (window.ResizeObserver) new ResizeObserver(check).observe(clip);
+      requestAnimationFrame(check); setTimeout(check, 300);
+      return { box, span, time, check };
     };
     let hideTimer = null;
-    const hideSoon = () => { clearTimeout(hideTimer); hideTimer = setTimeout(hide, 900); };
+    const hideSoon = () => { clearTimeout(hideTimer); hideTimer = setTimeout(hide, 1400); };
     const stay = () => { clearTimeout(hideTimer); hideTimer = null; };
     const place = (el) => {
       const r = el.getBoundingClientRect(), w = 360, gap = 12;
@@ -1395,6 +1670,7 @@ ${k} = ${g[k]}` : "");
       pop.style.top = Math.max(8, top) + "px";
     };
     const show = async (el, id) => {
+      pop?.classList.remove("has-subs");
       let d = cache.get(id);
       if (!d) {
         try {
@@ -1425,6 +1701,14 @@ ${k} = ${g[k]}` : "");
         v.muted = true; v.autoplay = true; v.loop = true; v.playsInline = true; v.preload = "metadata";
         v.src = `/media/${d.entry || d.local.split("/")[2]}/${pick.i}`;
         v.addEventListener("error", () => v.remove(), { once: true });
+        if (Number.isInteger(pick.sub)) { // subtitles, as in GoTracker's player (Settings → Playback)
+          const tr = document.createElement("track");
+          tr.kind = "subtitles"; tr.default = true; tr.srclang = "und"; tr.label = "Subtitles";
+          tr.src = `/media/${d.entry || d.local.split("/")[2]}/${pick.i}/sub/${pick.sub}`;
+          v.append(tr);
+          v.addEventListener("loadedmetadata", () => { for (const t of v.textTracks) t.mode = "showing"; }, { once: true });
+          pop.classList.add("has-subs");
+        }
         const lvol = parseInt(trailerVol, 10) || 0;
         v.addEventListener("loadedmetadata", () => {
           const dur = isFinite(v.duration) ? v.duration : 0;
@@ -1453,18 +1737,14 @@ ${k} = ${g[k]}` : "");
           acts.append(b2);
         }
         pop.append(acts);
-        // what's playing, in small green text (scrolls when it's long)
-        const now = document.createElement("div");
-        now.className = "hp-now";
+        // what's playing, in small green text (scrolls when it's long; the time stays visible)
         const what = pick.ep ? `Local episode ${pick.ep}` : "Local file";
-        const label = document.createElement("span");
+        const nl = nowLine(`Currently playing: ${what}${pick.name ? " · " + pick.name : ""}`);
         const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
-        const paint = () => { label.textContent = `Currently playing: ${what}${pick.name ? " · " + pick.name : ""} at ${fmt(v.currentTime || 0)}`; now.classList.toggle("long", label.scrollWidth > now.clientWidth + 4); };
+        const paint = () => { nl.time.textContent = fmt(v.currentTime || 0); };
         v.addEventListener("timeupdate", paint);
-        now.append(label);
-        pop.append(now);
-        setTimeout(paint, 0);
-        fitNow(now, label);
+        pop.append(nl.box);
+        paint();
         if (bg && bg.startsWith("/")) { body.classList.add("with-bg"); body.style.setProperty("--hp-bg", `url("${bg.replace(/"/g, "%22")}")`); }
       } else if (d.trailer && trailerVol !== undefined && /^https:\/\/embed\.nicovideo\.jp\/watch\/(sm|so|nm)\d+$/.test(d.trailer)) {
         // Niconico's own embedded player, as Niconico provides it
@@ -1477,13 +1757,7 @@ ${k} = ${g[k]}` : "");
         pop.append(f);
         pop.classList.add("has-yt");
         pop.append(watchOn("Niconico", "https://www.nicovideo.jp/watch/" + d.trailer.split("/").pop()));
-        const nowT = document.createElement("div");
-        nowT.className = "hp-now";
-        const lt = document.createElement("span");
-        lt.textContent = `Currently playing: ${d.trailer_title || "Video"} (Niconico${d.trailer_auto ? ", found automatically" : ""})`;
-        nowT.append(lt);
-        pop.append(nowT);
-        fitNow(nowT, lt);
+        pop.append(nowLine(`Currently playing: ${d.trailer_title || "Video"} (Niconico${d.trailer_auto ? ", found automatically" : ""})`).box);
         if (bg && bg.startsWith("/")) { body.classList.add("with-bg"); body.style.setProperty("--hp-bg", `url("${bg.replace(/"/g, "%22")}")`); }
       } else if (d.trailer && trailerVol !== undefined && /^https:\/\/www\.youtube(-nocookie)?\.com\/embed\/[\w-]+/.test(d.trailer)) {
         // the trailer plays where the picture was; the picture moves behind the text, blurred and faint
@@ -1497,21 +1771,11 @@ ${k} = ${g[k]}` : "");
         // clickable, as YouTube's terms require), at least 200 px tall
         f.src = `${d.trailer.split("?")[0]}?autoplay=1&mute=1&playsinline=1&rel=0&iv_load_policy=3&loop=1&playlist=${encodeURIComponent(vid)}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
         const vol = parseInt(trailerVol, 10) || 0;
-        f.addEventListener("load", () => {
-          if (vol <= 0) return;
-          const cmd = (func, args) => f.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args: args || [] }), "https://www.youtube.com");
-          setTimeout(() => { cmd("unMute"); cmd("setVolume", [vol]); }, 600);
-        });
+        f.addEventListener("load", () => ytVolume(f, vol));
         pop.append(f);
         pop.classList.add("has-yt"); // the card takes the mouse so the player can be used
         pop.append(watchOn("YouTube", "https://www.youtube.com/watch?v=" + encodeURIComponent(vid)));
-        const nowT = document.createElement("div");
-        nowT.className = "hp-now";
-        const lt = document.createElement("span");
-        lt.textContent = `Currently playing: ${d.trailer_title || "Trailer"} (YouTube${d.trailer_auto ? ", found automatically" : ""})`;
-        nowT.append(lt);
-        pop.append(nowT);
-        fitNow(nowT, lt);
+        pop.append(nowLine(`Currently playing: ${d.trailer_title || "Trailer"} (YouTube${d.trailer_auto ? ", found automatically" : ""})`).box);
         if (bg && bg.startsWith("/")) { body.classList.add("with-bg"); body.style.setProperty("--hp-bg", `url("${bg.replace(/"/g, "%22")}")`); }
       } else if (bg && bg.startsWith("/")) { const im = document.createElement("div"); im.className = "hp-img"; im.style.backgroundImage = `url("${bg.replace(/"/g, "%22")}")`; pop.append(im); }
       const h = document.createElement("b"); h.textContent = d.title; body.append(h);
@@ -1534,8 +1798,17 @@ ${k} = ${g[k]}` : "");
       place(el);
     };
     document.addEventListener("mouseover", (e) => {
+      if (pop && !pop.hidden && pop.contains(e.target)) { clearTimeout(timer); timer = null; stay(); return; }
       const el = e.target.closest(".card[data-id], tr[data-id]");
-      if (!el || document.body.classList.contains("selecting") || el === current) return;
+      if (!el || document.body.classList.contains("selecting")) return;
+      if (el === current) { if (pop && !pop.hidden) { clearTimeout(timer); timer = null; stay(); } return; }
+      clearTimeout(timer);
+      if (pop && !pop.hidden) {
+        // a preview is open: crossing other cards on the way to it doesn't
+        // close it; resting on another card for a moment opens that one instead
+        timer = setTimeout(() => { hide(); current = el; show(el, el.dataset.id); }, 800);
+        return;
+      }
       hide();
       current = el;
       timer = setTimeout(() => show(el, el.dataset.id), 900);
@@ -1545,7 +1818,7 @@ ${k} = ${g[k]}` : "");
       // moving onto the preview (to use the YouTube player) keeps it open
       // leaving the card or the preview closes it after a moment, so you can
       // move from one to the other (and click what's playing)
-      if (el && (!e.relatedTarget || !el.contains(e.relatedTarget)) && !(pop && pop.contains(e.relatedTarget))) { if (pop && !pop.hidden) hideSoon(); else hide(); }
+      if (el && el === current && (!e.relatedTarget || !el.contains(e.relatedTarget)) && !(pop && pop.contains(e.relatedTarget))) { if (pop && !pop.hidden) hideSoon(); else hide(); }
       if (pop && e.target.closest?.(".hover-pop") && !(e.relatedTarget && (pop.contains(e.relatedTarget) || current?.contains(e.relatedTarget)))) hideSoon();
     });
     document.addEventListener("mouseover", (e) => { if (pop && !pop.hidden && (pop.contains(e.target) || current?.contains(e.target))) stay(); });
@@ -1814,9 +2087,77 @@ Switch anyway?`)) { sel.value = was; return; }
     const inp = form?.querySelector('input[name="q"]');
     const box = $("#findResults");
     if (!form || !inp || !box) return;
-    const groups = [["titles", "In your library"], ["people", "People"], ["characters", "Characters"], ["tags", "Genres & tags"]];
+    const groups = [["titles", "In your library"], ["people", "People"], ["characters", "Characters"], ["studios", "Studios"], ["tags", "Genres & tags"]];
     let t = null, seq = 0;
+    // ---- quick commands: "/a Frieren" searches anime, "/s Trigger" studios… ----
+    const sel = form.querySelector('select[name="type"]');
+    const cmdChip = form.querySelector(".search-cmd");
+    const icBox = form.querySelector(".search-ic");
+    const icons = $("#searchIcons");
+    const has = (v) => !!sel?.querySelector(`option[value="${v}"]`);
+    const CMDS = [
+      ["a", "anime", "Anime"], ["m", "movie", "Movies"], ["tv", "tv", "TV shows"], ["b", "book", "Books"],
+      ["ma", "manga", "Manga"], ["co", "comic", "Comics"], ["g", "game", "Games"], ["vn", "vn", "Visual novels"],
+      ["mu", "music", "Music"], ["p", "podcast", "Podcasts"], ["bg", "boardgame", "Board games"], ["f", "fanfic", "Fanfiction"],
+      ["th", "theatre", "Theatre"], ["cr", "course", "Courses"], ["mod", "mod", "Mods"],
+      ["off", "local", "Your library (offline)"], ["l", "local", "Your library (offline)"],
+      ["s", "studios", "Studios & publishers"], ["c", "people", "Characters & staff"], ["t", "tags", "Genres & tags"],
+      ["web", "web:google", "The web (Google)"], ["ddg", "web:ddg", "The web (DuckDuckGo)"],
+    ];
+    let mode = ""; // studios | people | tags: your library only, one kind of result
+    const paintIcon = () => {
+      if (!icBox || !icons) return;
+      const k = mode || (sel?.value || "").replace(/^web:.*/, "web");
+      const src = icons.content.querySelector(`[data-k="${k}"]`);
+      icBox.textContent = "";
+      if (src) icBox.append(...[...src.childNodes].map((n) => n.cloneNode(true)));
+      icBox.title = mode ? CMDS.find((c) => c[1] === mode)?.[2] || "" : sel?.selectedOptions[0]?.textContent || "";
+    };
+    const setMode = (m, label) => {
+      mode = m;
+      if (cmdChip) { cmdChip.hidden = !m; cmdChip.textContent = m ? label + " ✕" : ""; cmdChip.title = "Click (or Backspace in an empty box) to search everything again"; }
+      paintIcon();
+    };
+    const applyCmd = () => {
+      const m = /^\/([a-z]+)\s/i.exec(inp.value);
+      if (!m) return false;
+      const c = CMDS.find((x) => x[0] === m[1].toLowerCase());
+      if (!c) return false;
+      inp.value = inp.value.slice(m[0].length);
+      if (["studios", "people", "tags"].includes(c[1])) { if (has("local")) sel.value = "local"; setMode(c[1], c[2]); }
+      else if (sel && has(c[1])) { sel.value = c[1]; setMode("", ""); sel.dispatchEvent(new Event("change", { bubbles: true })); }
+      return true;
+    };
+    const showHelp = () => {
+      box.textContent = "";
+      const h = document.createElement("div"); h.className = "fr-head"; h.textContent = "Quick commands — type one, then a space"; box.append(h);
+      CMDS.filter((c, i) => CMDS.findIndex((x) => x[1] === c[1]) === i && (["studios", "people", "tags"].includes(c[1]) || has(c[1]))).forEach((c) => {
+        const b = document.createElement("button"); b.type = "button"; b.className = "fr-hit fr-cmd";
+        const k = document.createElement("code"); k.textContent = "/" + c[0];
+        const sp = document.createElement("span"); sp.textContent = c[2];
+        b.append(k, sp);
+        b.addEventListener("click", () => { inp.value = "/" + c[0] + " "; applyCmd(); inp.focus(); box.hidden = true; });
+        box.append(b);
+      });
+      box.hidden = false;
+    };
+    sel?.addEventListener("change", () => { if (sel.value !== "local") setMode("", ""); paintIcon(); });
+    cmdChip?.addEventListener("click", () => { setMode("", ""); inp.focus(); });
+    inp.addEventListener("keydown", (e) => { if (e.key === "Backspace" && !inp.value && mode) setMode("", ""); });
+    form.addEventListener("submit", (e) => {
+      applyCmd();
+      const q = inp.value.trim();
+      if (!mode || !q) return;
+      // studios / people / tags: straight to your library, filtered
+      e.preventDefault();
+      location.href = mode === "studios" ? "/library/all?studio=" + encodeURIComponent(q)
+        : mode === "people" ? "/library/all?person=" + encodeURIComponent(q)
+        : "/tags?name=" + encodeURIComponent(q);
+    }, true);
+    paintIcon();
     const run = async () => {
+      if (applyCmd()) { /* the command is now the scope */ }
+      if (/^\/[a-z]*$/i.test(inp.value)) { showHelp(); return; }
       const q = inp.value.trim();
       if (q.length < 2) { box.hidden = true; return; }
       const my = ++seq;
@@ -1825,8 +2166,9 @@ Switch anyway?`)) { sel.value = was; return; }
         if (my !== seq) return;
         box.textContent = "";
         let n = 0;
+        const only = { studios: ["studios"], people: ["people", "characters"], tags: ["tags"] }[mode];
         groups.forEach(([k, label]) => {
-          if (!j[k]?.length) return;
+          if (!j[k]?.length || (only && !only.includes(k))) return;
           const h = document.createElement("div"); h.className = "fr-head"; h.textContent = label; box.append(h);
           j[k].forEach((x) => {
             const a = document.createElement("a"); a.href = x.url; a.className = "fr-hit"; n++;
@@ -2001,6 +2343,83 @@ Switch anyway?`)) { sel.value = was; return; }
   const vp = $("#vplayer"), v = $("#video");
   if (vp && v) {
     const key = vp.dataset.key;
+    // ---- markers & screenshots: save a moment / a picture, jump back to them ----
+    (() => {
+      const page = $(".player-page");
+      let marks = [];
+      try { marks = JSON.parse($("#vMarkData")?.textContent || "null") || []; } catch (e) {}
+      const bar = $("#vMarkers"), list = $("#vMarkList"), count = $("#vMarkCount");
+      const fmt = (t) => { t = Math.floor(t); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0"); };
+      const paint = () => {
+        if (!bar || !list) return;
+        bar.textContent = ""; list.textContent = "";
+        marks.sort((a, b) => a.at - b.at);
+        if (count) count.textContent = marks.length;
+        marks.forEach((m) => {
+          const go = () => { v.currentTime = m.at; v.play().catch(() => {}); };
+          if (v.duration) {
+            const a = document.createElement("a"); a.textContent = m.marker ? "📌" : "📷"; a.style.left = (m.at / v.duration * 100) + "%";
+            a.title = `${fmt(m.at)} ${m.title || ""}${m.description ? " — " + m.description : ""}`; a.addEventListener("click", go); bar.append(a);
+          }
+          const b = document.createElement("button"); b.type = "button";
+          if (m.image) { const im = new Image(); im.src = m.image; im.alt = ""; b.append(im); }
+          const c = document.createElement("code"); c.textContent = fmt(m.at);
+          const t = document.createElement("span"); t.textContent = (m.marker ? "📌 " : "📷 ") + (m.title || (m.marker ? "Marker" : "Screenshot")) + (m.description ? " — " + m.description : "");
+          b.append(c, t); b.title = "Jump here"; b.addEventListener("click", go); list.append(b);
+        });
+      };
+      v.addEventListener("loadedmetadata", paint);
+      paint();
+      const dlg = $("#vMarkDlg");
+      const ask = (kind, preview) => new Promise((resolve) => {
+        if (!dlg) { resolve({ title: "", description: "", also: kind === "marker" }); return; }
+        $("#vMarkDlgTitle").textContent = (kind === "marker" ? "New marker at " : "Screenshot at ") + fmt(v.currentTime);
+        $("#vMarkTitle").value = ""; $("#vMarkDesc").value = "";
+        const pv = $("#vMarkPreview"); pv.hidden = !preview; if (preview) pv.src = preview;
+        $("#vMarkAlsoWrap").hidden = kind === "marker"; $("#vMarkAlso").checked = false;
+        dlg.returnValue = "";
+        dlg.addEventListener("close", () => resolve(dlg.returnValue === "ok" ? { title: $("#vMarkTitle").value.trim(), description: $("#vMarkDesc").value.trim(), also: kind === "marker" || $("#vMarkAlso").checked } : null), { once: true });
+        dlg.showModal(); $("#vMarkTitle").focus();
+      });
+      const save = async (fd) => {
+        fd.append("csrf", document.body.dataset.csrf || "");
+        fd.append("entry", page?.dataset.entry || ""); fd.append("file", page?.dataset.fileRel || "");
+        const r = await fetch("/shots", { method: "POST", body: fd, credentials: "same-origin", headers: { Accept: "application/json", "X-CSRF-Token": document.body.dataset.csrf || "" } });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || r.statusText);
+        return j;
+      };
+      const addMarker = async () => {
+        const at = v.currentTime; const wasPaused = v.paused; v.pause();
+        const a = await ask("marker");
+        if (!wasPaused) v.play().catch(() => {});
+        if (!a) return;
+        const fd = new FormData(); fd.append("at", at); fd.append("marker", "1"); fd.append("title", a.title); fd.append("description", a.description);
+        try { const j = await save(fd); marks.push(j); paint(); toast(`Marker saved at ${fmt(at)}`); } catch (e) { toast(e.message); }
+      };
+      const addShot = async () => {
+        const at = v.currentTime; const wasPaused = v.paused; v.pause();
+        const cv = document.createElement("canvas"); cv.width = v.videoWidth || 1280; cv.height = v.videoHeight || 720;
+        try { cv.getContext("2d").drawImage(v, 0, 0, cv.width, cv.height); } catch (e) { toast("This video can't be captured in the browser"); return; }
+        const blob = await new Promise((res) => cv.toBlob(res, "image/jpeg", 0.9));
+        if (!blob) { toast("Couldn't take the screenshot"); return; }
+        const url = URL.createObjectURL(blob);
+        const a = await ask("shot", url);
+        URL.revokeObjectURL(url);
+        if (!wasPaused) v.play().catch(() => {});
+        if (!a) return;
+        const fd = new FormData(); fd.append("file", blob, `screenshot-${Math.floor(at)}.jpg`); fd.append("at", at);
+        fd.append("title", a.title); fd.append("description", a.description); if (a.also) fd.append("marker", "1");
+        try { const j = await save(fd); marks.push(j); paint(); toast(`Screenshot saved${a.also ? " (and marked)" : ""} — see the Screenshots page`); } catch (e) { toast(e.message); }
+      };
+      $("#vMark")?.addEventListener("click", addMarker);
+      $("#vShot")?.addEventListener("click", addShot);
+      document.addEventListener("keydown", (e) => {
+        if (e.target.closest("input, textarea, select, dialog") || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key === "b" || e.key === "B") { e.preventDefault(); addMarker(); }
+        if (e.key === "p" || e.key === "P") { e.preventDefault(); addShot(); }
+      });
+    })();
     // resume
     try {
       const saved = parseFloat(localStorage.getItem(key) || "0");
@@ -2044,8 +2463,8 @@ Switch anyway?`)) { sel.value = was; return; }
     {
       const style = document.createElement("style");
       document.head.appendChild(style);
-      const ids = { size: "vsSize", color: "vsColor", bg: "vsBg", bgColor: "vsBgColor", edge: "vsEdge", pos: "vsPos", font: "vsFont", bold: "vsBold" };
-      const defaults = { size: "100", color: "#ffffff", bg: "0.8", bgColor: "#000000", edge: "outline", pos: "bottom", font: "", bold: false };
+      const ids = { size: "vsSize", color: "vsColor", bg: "vsBg", bgColor: "vsBgColor", edge: "vsEdge", pos: "vsPos", font: "vsFont", bold: "vsBold", keep: "vsKeep" };
+      const defaults = { size: "100", color: "#ffffff", bg: "0.8", bgColor: "#000000", edge: "outline", pos: "bottom", font: "", bold: false, keep: true };
       let st = {};
       try { st = JSON.parse(localStorage.getItem("gt-subs") || "{}"); } catch (_) { st = {}; }
       st = Object.assign({}, defaults, st);
@@ -2057,7 +2476,8 @@ Switch anyway?`)) { sel.value = was; return; }
       }); });
       const apply = () => {
         const edge = { none: "none", outline: "-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 0 3px #000", shadow: "2px 2px 4px rgba(0,0,0,.9)", raised: "0 1px 0 #444, 0 2px 0 #222" }[st.edge] || "none";
-        style.textContent = `video::cue{font-size:${parseInt(st.size, 10) || 100}%;color:${st.color};background-color:${rgba(st.bgColor, st.bg)};text-shadow:${edge};${st.font ? `font-family:${st.font};` : ""}font-weight:${st.bold ? 700 : 400}}`;
+        style.textContent = `video::cue{font-size:${parseInt(st.size, 10) || 100}%;color:${st.color};background-color:${rgba(st.bgColor, st.bg)};text-shadow:${edge};${st.font ? `font-family:${st.font};` : ""}font-weight:${st.bold ? 700 : 400}}video::cue(b){font-weight:700}video::cue(i){font-style:italic}video::cue(u){text-decoration:underline}`;
+        document.documentElement.classList.toggle("subs-plain", !st.keep);
         const out = $("#vsSizeOut"); if (out) out.textContent = st.size + "%";
         placeCues();
       };
@@ -2073,6 +2493,13 @@ Switch anyway?`)) { sel.value = was; return; }
       v.textTracks.addEventListener?.("addtrack", (e) => e.track.addEventListener("cuechange", placeCues));
       apply();
     }
+    // the "Aa" button on the video opens the subtitle look (works in fullscreen too)
+    $("#vSubQuick")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const d = $(".vsubstyle"); if (!d) return;
+      d.open = !d.open;
+      if (d.open) d.scrollIntoView({ block: "nearest" });
+    });
     // subtitle offset: shift every cue of the showing track
     let applied = 0;
     $("#vSubShift").addEventListener("change", (e) => {
@@ -2158,6 +2585,7 @@ Switch anyway?`)) { sel.value = was; return; }
       else if (k === "arrowdown") { e.preventDefault(); v.volume = Math.max(0, v.volume - 0.1); }
       else if (k === "f") document.fullscreenElement ? document.exitFullscreen() : vp.requestFullscreen?.();
       else if (k === "m") v.muted = !v.muted;
+      else if (k === "s") { const d = $(".vsubstyle"); if (d) { d.open = !d.open; if (d.open) d.querySelector("input, select")?.focus(); } }
       else if (k === "t") theater();
       else if (k === "c") { const tt = Array.from(v.textTracks); const on = tt.findIndex((t) => t.mode === "showing"); tt.forEach((t, i) => (t.mode = i === (on + 1) % (tt.length + 1) ? "showing" : "disabled")); fillSubs(); }
       else if (k === "]" || k === "[") { const opts = Array.from(sp.options).map((o) => o.value); let i = opts.indexOf(sp.value) + (k === "]" ? 1 : -1); i = Math.max(0, Math.min(opts.length - 1, i)); sp.value = opts[i]; sp.dispatchEvent(new Event("change")); toast(`${sp.value}×`); }

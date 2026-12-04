@@ -10,5 +10,8 @@
   "font_size": "m",
   "corners": "rounded",
   "icon_set": "colour",
-  "currency": "USD"
+  "currency": "USD",
+  "hover_trailer": true,
+  "entry_video": "side",
+  "trailer_volume": 5
 }

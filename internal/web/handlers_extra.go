@@ -189,6 +189,7 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	st.AnimTilt = r.FormValue("anim_tilt") == "on"
 	st.NoAnimHoverProg = r.FormValue("anim_hover_prog") != "on"
 	st.NoAnimShine = r.FormValue("anim_shine") != "on"
+	st.NavArt = r.FormValue("nav_art") == "on"
 	switch v := r.FormValue("sidebar_pos"); v {
 	case "left", "right", "top":
 		st.SidebarPos = v
@@ -294,6 +295,14 @@ func (s *Server) settingsPlayback(w http.ResponseWriter, r *http.Request) {
 	switch v := r.FormValue("entry_video"); v {
 	case "", "side", "replace":
 		st.EntryVideo = v
+	}
+	if v, err := strconv.ParseFloat(strings.TrimSpace(r.FormValue("entry_video_start")), 64); err == nil {
+		switch secs := int(v*60 + 0.5); {
+		case secs <= 0:
+			st.EntryVideoStart = -1 // the beginning
+		default:
+			st.EntryVideoStart = min(secs, 6*3600)
+		}
 	}
 	switch v := r.FormValue("player_subs"); v {
 	case "", "on", "off":

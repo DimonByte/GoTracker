@@ -151,7 +151,7 @@
 </div>
 {{end}}
 {{if or $d.X.Badges $d.X.NextBadges}}
-<section class="panel">
+<section class="panel" id="badges">
   <div class="panel-head"><h2>{{icon "star"}} Badges</h2><span class="muted small">Turn these off in Settings → Preferences</span></div>
   {{with $d.X.Badges}}<div class="badges">{{range .}}<div class="badge-award" title="{{.Desc}} — earned"><span class="ba-icon">{{icon .Icon}}</span><b>{{.Name}}</b></div>{{end}}</div>{{else}}<p class="muted small">No badges yet — the first ones come quickly.</p>{{end}}
   {{with $d.X.NextBadges}}<h3>Next up</h3>

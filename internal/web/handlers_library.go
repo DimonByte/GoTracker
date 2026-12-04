@@ -49,7 +49,7 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 		if limit <= 0 {
 			limit = 18
 		}
-		f := core.EntryFilter{UserID: u.ID, Limit: limit, NoAdult: noAdult, Desc: true, Type: h.Type}
+		f := core.EntryFilter{UserID: u.ID, Limit: limit, NoAdult: noAdult, NoHidden: true, Desc: true, Type: h.Type}
 		switch h.Key {
 		case "continue":
 			list := []*core.Entry{}
@@ -144,6 +144,7 @@ type libData struct {
 	Totals     map[string]float64
 	People     []core.FavPerson
 	Keep       template.URL // "&view=…&sort=…" carried over by the status tabs
+	Hidden     bool         // the Hidden page
 	Mean       float64      // mean score 0-100 (0 = nothing scored)
 	MeanN      int
 	TypeTabs   []libTab   // Owned & Inventory: one tab per library
@@ -233,7 +234,10 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 		d.Per = "50"
 	}
 	f := core.EntryFilter{UserID: u.ID, Status: core.Status(d.Status), Sort: d.Sort, Desc: d.Desc, Query: d.Query, Genre: d.Genre,
-		Limit: per, Offset: (d.Page - 1) * per, NoAdult: !u.Settings.ShowAdult}
+		Limit: per, Offset: (d.Page - 1) * per, NoAdult: !u.Settings.ShowAdult, NoHidden: true}
+	if q.Get("hidden") == "1" { // the Hidden page: what you've hidden, and adult titles
+		f.NoAdult, f.NoHidden, f.OnlyHidden, d.Hidden = false, false, true, true
+	}
 	if d.Status == "unrated" {
 		f.Status, f.Unrated = "", true
 	}
@@ -249,14 +253,14 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	// advanced filters
 	rs := core.GetRatingSystem(u.Settings.RatingSystem)
 	d.Adv = map[string]string{}
-	for _, k := range []string{"tag", "person", "format", "age_only", "notes", "age_max", "age_min", "score_min", "score_max", "avg_min", "avg_max", "prog_min", "prog_max", "year_from", "year_to", "priority", "local", "source", "nosource", "missing", "owned", "fav"} {
+	for _, k := range []string{"tag", "person", "studio", "format", "age_only", "notes", "age_max", "age_min", "score_min", "score_max", "avg_min", "avg_max", "prog_min", "prog_max", "year_from", "year_to", "priority", "local", "source", "nosource", "missing", "owned", "fav"} {
 		if v := strings.TrimSpace(q.Get(k)); v != "" {
 			d.Adv[k] = v
 			d.AdvOn = true
 		}
 	}
 	num := func(k string) float64 { return parseFloat(d.Adv[k]) }
-	f.Person, f.Format = d.Adv["person"], d.Adv["format"]
+	f.Person, f.Format, f.Studio = d.Adv["person"], d.Adv["format"], d.Adv["studio"]
 	if v, ok := d.Adv["age_only"]; ok {
 		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
 			f.AgeExact, f.AgeExactSet = n, true
@@ -344,7 +348,22 @@ func (s *Server) allLibrariesPage(w http.ResponseWriter, r *http.Request) {
 	if t := core.MediaType(r.URL.Query().Get("type")); t.Valid() {
 		f.Type = t
 	}
-	s.finishLib(d, f)
+	var similarTo *core.Entry
+	if id, err := strconv.ParseInt(r.URL.Query().Get("similar"), 10, 64); err == nil && id > 0 {
+		// "Find similar": everything that matches the other filters, ranked by
+		// how much it has in common with this entry
+		if src, err := s.Store.GetEntry(u.ID, id); err == nil {
+			similarTo = src
+			all := f
+			all.Limit, all.Offset = 100000, 0
+			list, _, _ := s.Store.ListEntries(all)
+			d.Entries = similarEntries(src, list, 120)
+			d.Total, d.Pages, d.Page = len(d.Entries), 1, 1
+		}
+	}
+	if similarTo == nil {
+		s.finishLib(d, f)
+	}
 	d.Counts = s.Store.StatusCounts(u.ID, "")
 	d.Genres = s.Store.Genres(u.ID, "")
 	d.Mean, d.MeanN = s.Store.MeanScore(u.ID, "")
@@ -352,7 +371,17 @@ func (s *Server) allLibrariesPage(w http.ResponseWriter, r *http.Request) {
 	if d.Query != "" {
 		d.Heading = "“" + d.Query + "” in your libraries"
 	}
-	p := s.page(r, "All libraries", "all", d)
+	nav := "all"
+	if similarTo != nil {
+		d.Heading = "Similar to " + u.Settings.DisplayTitle(similarTo.Media)
+	}
+	if d.Hidden {
+		d.Heading, nav = "Hidden", "hidden"
+		if d.Query != "" {
+			d.Heading = "“" + d.Query + "” in Hidden"
+		}
+	}
+	p := s.page(r, d.Heading, nav, d)
 	p.Q = d.Query
 	s.render(w, "library", p)
 }
@@ -619,6 +648,7 @@ func providerIDKey(provider string) string {
 
 // AddFromProvider fetches metadata (or reuses existing media) and creates the user's entry.
 func (s *Server) AddFromProvider(ctx context.Context, u *core.User, provider, id string, t core.MediaType, status core.Status) (*core.Entry, error) {
+	localPath := ""
 	media, err := s.Store.FindMediaByExternal(providerIDKey(provider), id)
 	if err != nil && provider == "imdb" {
 		media, err = s.Store.FindMediaByExternal("imdb", id)
@@ -632,9 +662,11 @@ func (s *Server) AddFromProvider(ctx context.Context, u *core.User, provider, id
 			}
 			m = fm
 		}
+		localPath = takeLocalPath(m)
 		if found, err2 := s.Store.FindMediaAny(m); err2 == nil {
 			media = found
 		} else {
+			s.keepLocalCover(ctx, m)
 			meta.CacheImages(ctx, m, s.Store.ImagesDir())
 			if err := s.Store.SaveMedia(m); err != nil {
 				return nil, err
@@ -649,6 +681,9 @@ func (s *Server) AddFromProvider(ctx context.Context, u *core.User, provider, id
 		status = core.Planned
 	}
 	e := &core.Entry{UserID: u.ID, MediaID: media.ID, Status: status, Media: media}
+	if localPath != "" && s.pathAllowed(u, localPath) {
+		e.LocalPath = localPath // from a local provider (Calibre, an .nfo, an installed game…): its files
+	}
 	if err := s.Store.UpdateEntry(e); err != nil {
 		return nil, err
 	}
@@ -926,8 +961,10 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 	sort.Slice(ratings, func(i, j int) bool {
 		return ratings[i].Count > ratings[j].Count || ratings[i].Provider < ratings[j].Provider && ratings[i].Count == ratings[j].Count
 	})
+	metaHave, metaTotal := e.Media.MetaCounts()
 	data := map[string]any{"Reminders": s.Store.Reminders(u.ID, e.ID, false), "ReminderPresets": reminderPresets, "E": e, "M": e.Media, "Acts": acts, "FavPeople": s.Store.FavPeopleKeys(u.ID), "Calendar": buildEntryCalendar(s.Store.ListActivity(u.ID, e.ID, 2000), e.Media, u.Settings.WeekStart), "Lists": s.Store.Lists(u.ID), "InLists": inLists, "Sources": srcs, "Ratings": ratings,
 		"Missing": e.Media.MissingFields(), "Watched": e.WatchedMinutes(),
+		"MetaHave": metaHave, "MetaTotal": metaTotal,
 		"Inventory": s.Store.Inventory(u.ID, e.ID), "InvKit": map[string]any{"Suggest": s.Store.InventorySuggestions(u.ID), "Last": u.Settings.InvLast,
 			"Templates": u.Settings.InvTemplates, "Today": core.Today()}, "Prices": priceLinks(e.Media, ""), "Photos": s.Store.Attachments(u.ID, e.ID, 0), "Tab": r.URL.Query().Get("tab"),
 		"Seasons": e.Media.SeasonsProgress(e.Progress), "Providers": s.Reg.ForType(r.Context(), e.Media.Type), "EditMode": r.URL.Query().Get("edit") == "1"}
@@ -966,6 +1003,10 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 	data["X"] = s.buildExtras(u, e)
 	s.fillVoiceActors(e.Media)
 	data["Local"] = isLocalRequest(r)
+	if shots, err := s.Store.ListShots(core.ShotFilter{UserID: u.ID, EntryID: e.ID, Sort: "time", Limit: 1000}); err == nil {
+		data["Shots"] = s.shotViews(u, shots)
+		data["MarkerCount"], data["ShotCount"] = s.Store.ShotCounts(u.ID, e.ID)
+	}
 	if e.LocalPath != "" {
 		if !s.pathAllowed(u, e.LocalPath) {
 			data["FilesErr"] = "This path is outside the media folders an admin allowed (Admin → Media)."

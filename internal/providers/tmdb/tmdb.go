@@ -201,6 +201,14 @@ func (TMDB) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, 
 	if kind == "tv" {
 		mt = core.TV
 	}
+	if d.Overview == "" && meta.Lang(ctx) != "en" { // not translated yet: the English description
+		var en struct {
+			Overview string `json:"overview"`
+		}
+		if meta.GetJSON(ctx, meta.TMDBURL(ctx, "/"+kind+"/"+url.PathEscape(id), "language=en-US"), &en, meta.TMDBHeaders(ctx)) == nil {
+			d.Overview = en.Overview
+		}
+	}
 	md := &core.Media{Type: mt, Title: meta.FirstNonEmpty(d.Title, d.Name), OriginalTitle: meta.FirstNonEmpty(d.OriginalTitle, d.OriginalName), Description: d.Overview,
 		CoverURL: img(d.PosterPath, "w780"), BackdropURL: img(d.BackdropPath, "original"), ReleaseDate: core.NormDate(meta.FirstNonEmpty(d.ReleaseDate, d.FirstAir)),
 		IsAdult: d.Adult, Language: d.OriginalLanguage, AirStatus: d.Status, Extra: map[string]string{}}

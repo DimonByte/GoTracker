@@ -1,6 +1,6 @@
 ## 1.6.0
 
-Compared with 1.5.0. The database gets a small update on first start (tables for notifications, reminders and episode types); a backup is made first, as always.
+Compared with 1.5.0. The database gets a small update on first start (tables for notifications, reminders, episode types, hidden / blurred entries, and markers & screenshots); a backup is made first, as always.
 
 ### New
 - **New libraries:** Fanfiction, Theatre Plays and Courses & Lectures. Fanfiction and Courses take ebooks and PDFs from the media-folder scan (like Books); Theatre and Courses take videos. Calibre books tagged as fanfiction (as FanFicFare does) go into Fanfiction.
@@ -59,15 +59,49 @@ Compared with 1.5.0. The database gets a small update on first start (tables for
 - **More External apps settings:** a separate music player and comic / manga viewer, extra arguments for the player and reader, and the file manager used by "Show in folder"; paths that don't exist are pointed out.
 - **New accounts start from `internal/core/default_settings.json`**, built into the program (the week now starts on Monday). The default library view can be any of the views.
 - **When the sidebar is at the top**, the search box, Manual, Online and your profile join it in one bar.
+- **Markers & screenshots:** in GoTracker's video player, 📌 Marker (B) saves the moment with a title and description, and 📷 Screenshot (P) saves the picture, optionally as a marker too. Markers sit along the time bar and in a list to jump back to. Entry pages get **Markers** and **Screenshots** tabs with counts, and a screenshot that is also a marker shows on both.
+- **Screenshots page:** every screenshot and marker, as a grid, large pictures, a list or a film strip, filtered by library, title, kind and words, sorted by date, title or time. Add your own pictures there or on an entry, with or without a title.
+- **Screenshots are private:** they're kept in your own folder (`data/users/<your name>/screenshots/`) and only you can open or see them.
+- **Styled subtitles:** colours, bold, italics and underline from .ass / .ssa and .srt files are kept (one colour per speaker, signs…), unless you turn that off in "Aa Subtitles". The **Aa** button on the video and the **S** key open the subtitle settings, in fullscreen too.
+- **Hover subtitles:** hover previews of your own files show subtitles when the file has them (following your subtitle settings).
+- **Studios:** a Studios page with every studio in your library, studio search, and studio links on entry pages.
+- **Search commands:** type `/a` (anime), `/m` (movies), `/b` (books), `/s` (studios), `/c` (characters & staff), `/t` (tags), `/off` (your library) and more in the search box; the icon changes to match. Type `/` for the list.
+- **Find a character or person:** a search button next to each character, voice actor and staff member's favourite star copies the name and searches your library for it.
+- **Find similar:** entry pages can list titles in your library with similar genres, tags and studios.
+- **Hide or blur an entry:** hidden titles leave the library, home and search; blurred ones keep their place behind a blur. The **Hidden** page lists them, and adult titles that your settings hide.
+- **Copy button** next to the title: copy the title, native or romaji title, title with year, score, genres or everything.
+- **Sources counter** on entry pages: "Sources (10/12 downloaded · 2 issues)", the issues linking to the metadata search.
+- **Local metadata sources:** your Calibre library, a Playnite export, installed Steam / Epic / GOG games, Kodi / Jellyfin .nfo files, ComicInfo in .cbz comics and .epub books can be searched like any metadata site, so adding them fills in tags, covers and descriptions from your own files. Set their paths in Data Providers; the import pages stay as they were.
+- **Browse… buttons** next to every folder or file path in the settings, to pick it instead of typing it.
+- **Your own library can use exactly the metadata sites you choose** (Admin → Libraries), e.g. an "All Books" library that only uses Google Books.
+- **Moving library art (optional, Settings → Appearance):** the open library's sidebar button shows blurred pictures of its titles, drifting slowly.
+- **More notifications:** badges you earn, titles you're in the middle of that haven't moved in a month, and failed automatic backups (for admins). Each can be turned off.
+- **Calendar:** "+3 more" opens the day, a colour legend, times on episodes, ✓ on watched ones, and ← → to change month.
+- **Languages:** German, French, Spanish and Japanese for the interface, with library names, statuses and messages following your language. Descriptions come in your metadata language from TMDB (English when it has no translation), Steam and MangaDex.
+- **Music player:** music keeps playing when you go to another page, in a small player at the bottom; albums are grouped by artist (Artist › Album › songs, with CD / Disc folders), and the scanner finds loose songs and more formats (WMA, AIFF, APE, WavPack…).
+- **Anime trailers on entry pages:** the trailer section now also shows the trailer found for hover previews.
+- **Your own files on entry pages start 5 minutes in** (or where you choose in Settings → Playback & sound), past the opening.
+- **New accounts** have hover videos and the entry page video on, at 5% volume.
 - **Changing to a rougher rating system** (e.g. 10 points to smileys) warns first that scores you change afterwards are saved at the rougher level.
 
 ### Fixes
+- **Hover cards** no longer close as you move the mouse onto them, and moving across other covers on the way doesn't switch them.
+- **"Currently playing"** on hover cards scrolls when it's too long, so the time is always visible (it didn't move with animations reduced).
+- **Hover trailers follow your preview volume** instead of staying muted: YouTube doesn't require muting, browsers only need a click on the page first.
+- The **YouTube and Niconico players on entry pages** can be clicked again.
+- **Saving the progress bar style** no longer goes back to the gradient bar.
+- The **music waveform** shows again after leaving the Music page and coming back.
+- **The music scanner missed songs** in artist folders that also held albums (Brazil.mp3, say), songs in unreadable folders' neighbours, and anything past the first 500 new folders.
+- **Archive of Our Own** searches failed with "time limit exceeded": AO3 sends apps that say who they are to separate servers, which are often full. GoTracker now says so straight away, leaves AO3 alone for 10 minutes instead of retrying, and still doesn't pretend to be a browser.
+- **Niconico trailer search** follows its API's rules more closely: one search at a time with a pause between them, and none for 5 minutes when niconico says it's busy. Settings explains the terms (non-commercial use, niconico's own player).
+- **A Niconico trailer could still show after switching trailer search to YouTube:** the browser reused the earlier answer for a few minutes; trailer lookups are now always asked again.
+- **My sync & accounts** and **Automatic scans** now say they're just for you: each person links their own accounts and sync times; metadata keys and media folders are the server-wide ones.
 - **Back / Forward** no longer flashes the page before its fade-in.
 - **Error messages** in notifications and the console are no longer cut off after 200 characters.
 - **Hover cards** stay a little longer before hiding, and long "Currently playing" lines scroll.
 - **Mica and other glass themes:** the notification menu, pop-ups and the number on the bell are readable.
 - **Scores update straight away:** the colour and the "You" score (or smiley) change as soon as you change your score, without reloading.
-- **Cast and staff:** the favourite stars sit above each card instead of covering the names.
+- **Cast and staff:** the favourite stars sit inside each card, at the bottom right, instead of covering the names.
 - The game **Play now** button uses the play icon instead of a filled-in rocket.
 - A thin **white line** could appear down the description and cast when hovering the sidebar.
 - **Seamless scrolling** frees the pictures and effects of cards far above the screen, and brings them back when you scroll up.

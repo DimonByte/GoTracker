@@ -98,6 +98,7 @@ func (s *Server) adminLibraries(w http.ResponseWriter, r *http.Request) {
 			if c.Like != "" && !c.Like.IsBuiltin() {
 				c.Like = ""
 			}
+			c.Sources = s.knownProviders(r.Form["sources_"+k])
 			c.Hidden = false
 			if c.Name == "" {
 				c.Name = old[key].Name
@@ -129,6 +130,7 @@ func (s *Server) adminLibraries(w http.ResponseWriter, r *http.Request) {
 		if c.Like != "" && !c.Like.IsBuiltin() {
 			c.Like = ""
 		}
+		c.Sources = s.knownProviders(r.Form["new_sources"])
 		out = append(out, c)
 	}
 	if err := s.saveLibraries(out); err != nil {
@@ -187,6 +189,43 @@ func (s *Server) libraryRows() []libraryRow {
 		if c.Hidden && !listed[c.Key] {
 			out = append(out, libraryRow{TypeInfo: c.Key.Info(), Builtin: true, Hidden: true, Count: counts[c.Key], Saved: c})
 		}
+	}
+	return out
+}
+
+// knownProviders keeps the provider keys that exist, once each, in order.
+func (s *Server) knownProviders(keys []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, k := range keys {
+		if seen[k] {
+			continue
+		}
+		for _, p := range s.Reg.All() {
+			if p.Key() == k {
+				seen[k] = true
+				out = append(out, k)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// providerChoice is a metadata site offered for a custom library.
+type providerChoice struct {
+	Key, Name, Types string
+}
+
+// providerChoices lists every metadata site, with what it covers.
+func (s *Server) providerChoices() []providerChoice {
+	var out []providerChoice
+	for _, p := range s.Reg.All() {
+		var ts []string
+		for _, t := range p.Types() {
+			ts = append(ts, t.Info().Name)
+		}
+		out = append(out, providerChoice{p.Key(), p.Name(), strings.Join(ts, ", ")})
 	}
 	return out
 }

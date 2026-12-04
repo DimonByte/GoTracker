@@ -55,9 +55,9 @@
       <thead><tr><th>On</th><th>Provider</th><th>Types</th><th>Credentials</th></tr></thead>
       <tbody>{{range $d.AdminProvs}}<tr>
         <td><input type="checkbox" name="enabled_{{.Key}}" {{if not .Disabled}}checked{{end}} aria-label="Enable {{.Name}}"></td>
-        <td class="strong">{{.Name}}{{with .Notice}}<div class="warn small">⚠ {{.}}</div>{{end}}<div class="test-cell"><button type="button" class="btn small ghost" data-test-provider="{{.Key}}" data-test-url="/admin/providers/test" title="Check that this site answers (uses the saved keys)">{{icon "check"}} Test</button><span class="test-result small" aria-live="polite"></span></div></td>
+        <td class="strong">{{.Name}}{{with .Local}}<div class="muted small">{{icon "folder"}} On this computer · {{.}}</div>{{end}}{{with .Notice}}<div class="warn small">⚠ {{.}}</div>{{end}}<div class="test-cell"><button type="button" class="btn small ghost" data-test-provider="{{.Key}}" data-test-url="/admin/providers/test" title="Check that this site answers (uses the saved keys)">{{icon "check"}} Test</button><span class="test-result small" aria-live="polite"></span></div></td>
         <td class="small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}</td>
-        <td>{{if .KeySetting}}<input type="password" name="{{.KeySetting}}" value="{{.Value}}" placeholder="{{.KeySetting}} ({{if .Required}}required{{else}}optional{{end}})" autocomplete="off">
+        <td>{{if .Pick}}<div class="stack"><input type="text" name="{{.KeySetting}}" value="{{.Value}}" data-pick="{{if eq .Pick "file"}}file{{else}}folder{{end}}" data-ext=".json" placeholder="{{if eq .Key "installedgames"}}auto (their usual folders), or steam=…;epic=…;gog=…{{else if eq .Pick "file"}}the file on this computer{{else}}the folder on this computer (blank = the usual place){{end}}" autocomplete="off" spellcheck="false"></div>{{else if .KeySetting}}<input type="password" name="{{.KeySetting}}" value="{{.Value}}" placeholder="{{.KeySetting}} ({{if .Required}}required{{else}}optional{{end}})" autocomplete="off">
           {{range .Extra}}<input type="password" name="{{.Key}}" value="{{.Value}}" placeholder="{{.Key}}" autocomplete="off">{{end}}{{else}}<span class="muted small">no key needed</span>
           {{range .Extra}}<input type="text" name="{{.Key}}" value="{{.Value}}" placeholder="{{.Key}} (optional, e.g. co.uk)" autocomplete="off">{{end}}{{end}}</td></tr>{{end}}
       </tbody></table></div>
@@ -85,7 +85,8 @@
 {{end}}
 
 <section class="panel" id="sync">
-  <div class="panel-head"><h2>{{icon "sync"}} My sync &amp; connected accounts</h2><span class="muted small">Sign in or paste a key once, then sync on demand or automatically</span></div>
+  <div class="panel-head"><h2>{{icon "sync"}} My sync &amp; connected accounts <span class="chip inline" title="Saved for your account only">{{icon "user"}} Just for you</span></h2><span class="muted small">Sign in or paste a key once, then sync on demand or automatically</span></div>
+  <p class="muted small">Everything in this section belongs to your account only: each person on this GoTracker links their own accounts and picks their own sync times, nobody else can see your usernames or keys, and a sync only changes your own library. Server-wide settings (metadata keys, media folders) are under Global metadata setup and Admin.</p>
   <form method="post" action="/data/autosync" class="row gap wrap autosync">{{template "csrf" $p}}
     <label class="row gap">{{icon "clock"}} Sync linked accounts automatically <select name="auto_sync_hours">
       <option value="0" {{if eq $d.S.AutoSyncHours 0}}selected{{end}}>Never (manual)</option>
@@ -123,7 +124,8 @@
 </section>
 
 <section class="panel" id="autoscan" data-tab-group="sync">
-  <div class="panel-head"><h2>{{icon "clock"}} Automatic scans &amp; imports</h2><span class="muted small">Keep your library up to date by itself</span></div>
+  <div class="panel-head"><h2>{{icon "clock"}} Automatic scans &amp; imports <span class="chip inline" title="Saved for your account only">{{icon "user"}} Just for you</span></h2><span class="muted small">Keep your library up to date by itself</span></div>
+  <p class="muted small">These choices are yours alone and add only to your library. The media folders they look in are shared, set by an admin.</p>
   <form method="post" action="/data/autoscan" class="stack">{{template "csrf" $p}}
     <div class="row gap wrap">
       <label class="check"><input type="checkbox" name="auto_scan_startup" {{if $d.S.AutoScanStartup}}checked{{end}}> Run when GoTracker starts</label>
@@ -207,7 +209,7 @@
       <input type="hidden" name="provider" value="calibre">
       <h3>{{icon "book"}} Calibre library</h3>
       <p class="muted small">The folder that contains <code>metadata.db</code>, for example <code>C:\Users\you\Calibre Library</code>. Books become owned entries linked to their files, with covers, ratings, tags and your “read” column. {{if not $p.User.IsAdmin}}The folder must be inside a media folder an admin allowed.{{end}}</p>
-      <label>Calibre library folder<input name="username" placeholder="C:\Users\you\Calibre Library" required></label>
+      <label>Calibre library folder<input name="username" data-pick="folder" placeholder="C:\Users\you\Calibre Library" required></label>
       <div class="row gap wrap"><label class="check"><input type="checkbox" name="save" checked> Remember for re-sync</label><label class="check"><input type="checkbox" name="fetch"> Also look up online metadata</label><label class="check"><input type="checkbox" name="verbose"> Verbose</label></div>
       <input type="hidden" name="mode" value="merge">
       <div><button class="btn primary">{{icon "import"}} Import Calibre library</button></div>

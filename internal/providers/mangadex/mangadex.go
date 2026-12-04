@@ -101,7 +101,7 @@ func (MangaDex) Search(ctx context.Context, q string, t core.MediaType, adult bo
 	var res []meta.Result
 	for _, m := range out.Data {
 		ti, orig := m.title()
-		res = append(res, meta.Result{ID: m.ID, Title: ti, AltTitle: orig, Year: m.Attributes.Year, Cover: m.cover(), Description: m.Attributes.Description["en"],
+		res = append(res, meta.Result{ID: m.ID, Title: ti, AltTitle: orig, Year: m.Attributes.Year, Cover: m.cover(), Description: meta.PickLang(ctx, m.Attributes.Description),
 			IsAdult: m.Attributes.ContentRating == "erotica" || m.Attributes.ContentRating == "pornographic", URL: "https://mangadex.org/title/" + m.ID,
 			Units: meta.Atoi(m.Attributes.LastChapter)})
 	}
@@ -116,7 +116,7 @@ func (MangaDex) Get(ctx context.Context, id string, t core.MediaType) (*core.Med
 	m := out.Data
 	url := "https://mangadex.org/title/" + m.ID
 	ti, orig := m.title()
-	md := &core.Media{Type: t, Title: ti, OriginalTitle: orig, Description: m.Attributes.Description["en"], Year: m.Attributes.Year, CoverURL: m.cover(),
+	md := &core.Media{Type: t, Title: ti, OriginalTitle: orig, Description: meta.PickLang(ctx, m.Attributes.Description), Year: m.Attributes.Year, CoverURL: m.cover(),
 		IsAdult: m.Attributes.ContentRating == "erotica" || m.Attributes.ContentRating == "pornographic", TotalUnits: meta.Atoi(m.Attributes.LastChapter),
 		Volumes: meta.Atoi(m.Attributes.LastVolume), Language: m.Attributes.OriginalLanguage,
 		AirStatus: map[string]string{"ongoing": "Releasing", "completed": "Finished", "hiatus": "Hiatus", "cancelled": "Cancelled"}[m.Attributes.Status]}

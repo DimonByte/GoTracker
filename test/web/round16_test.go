@@ -133,7 +133,7 @@ func TestNamedSubtitles(t *testing.T) {
 	}
 	ass := "[Script Info]\nTitle: x\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.50,0:00:03.00,Default,,0,0,0,,{\\i1}Hello{\\i0}\\Nthere, you\n"
 	vtt := AssToVTT(ass)
-	if !strings.HasPrefix(vtt, "WEBVTT") || !strings.Contains(vtt, "00:00:01.500 --> 00:00:03.000\nHello\nthere, you") {
+	if !strings.HasPrefix(vtt, "WEBVTT") || !strings.Contains(vtt, "00:00:01.500 --> 00:00:03.000\n<i>Hello</i>\nthere, you") {
 		t.Fatalf("vtt:\n%s", vtt)
 	}
 }

@@ -53,8 +53,28 @@ var (
 		"api4.thetvdb.com":       250 * time.Millisecond,
 		"api.hardcover.app":      1000 * time.Millisecond, // 60/min
 		"api.myanimelist.net":    1000 * time.Millisecond,
+		// niconico's Snapshot Search API: one request at a time, never in
+		// parallel, with a pause between them
+		"snapshot.search.nicovideo.jp": 2 * time.Second,
+	}
+	// Sites that ask apps to back off when they're busy: a "too many requests"
+	// or "unavailable" answer isn't retried, and the site is left alone for
+	// this long (niconico asks for at least 5 minutes after a 503).
+	busyBackoff = map[string]time.Duration{
+		"archiveofourown.org":          10 * time.Minute,
+		"snapshot.search.nicovideo.jp": 5 * time.Minute,
 	}
 )
+
+// ErrBusy is returned for a site that asked GoTracker to back off.
+type ErrBusy struct {
+	Host  string
+	Until time.Time
+}
+
+func (e *ErrBusy) Error() string {
+	return fmt.Sprintf("%s is busy or turning away apps right now; GoTracker will try again after %s", e.Host, e.Until.Format("15:04"))
+}
 
 // wait enforces a minimum spacing between requests to the same host.
 func wait(ctx context.Context, host string) error {
@@ -88,10 +108,19 @@ var (
 	down   = map[string]time.Time{}
 )
 
-func markDown(host string) {
+func markDown(host string) { markDownFor(host, 45*time.Second) }
+
+func markDownFor(host string, d time.Duration) {
 	downMu.Lock()
-	down[host] = time.Now().Add(45 * time.Second)
+	down[host] = time.Now().Add(d)
 	downMu.Unlock()
+}
+
+// downUntil is when a host that was marked down may be asked again.
+func downUntil(host string) time.Time {
+	downMu.Lock()
+	defer downMu.Unlock()
+	return down[host]
 }
 
 func isDown(host string) bool {
@@ -101,9 +130,14 @@ func isDown(host string) bool {
 }
 
 // ResetDown forgets which hosts were unreachable.
+// Sites that asked GoTracker to back off stay left alone until their time is up.
 func ResetDown() {
 	downMu.Lock()
-	down = map[string]time.Time{}
+	for h := range down {
+		if _, busy := busyBackoff[h]; !busy {
+			delete(down, h)
+		}
+	}
 	downMu.Unlock()
 }
 
@@ -145,6 +179,9 @@ func Do(ctx context.Context, method, u string, body []byte, headers map[string]s
 	u = safe
 	host := hostOf(u)
 	if isDown(host) {
+		if _, busy := busyBackoff[host]; busy {
+			return nil, &ErrBusy{host, downUntil(host)}
+		}
 		return nil, fmt.Errorf("%s could not be resolved a moment ago (blocked by DNS/firewall?) — skipped", host)
 	}
 	if _, ok := ctx.Deadline(); !ok {
@@ -204,6 +241,10 @@ func Do(ctx context.Context, method, u string, body []byte, headers map[string]s
 		if err != nil {
 			lastErr = err
 			continue
+		}
+		if b, ok := busyBackoff[host]; ok && (resp.StatusCode == 429 || resp.StatusCode == 503) {
+			markDownFor(host, b) // asked to back off: no retry, and leave the site alone for a while
+			return nil, &ErrBusy{host, time.Now().Add(b)}
 		}
 		if resp.StatusCode == 429 || resp.StatusCode >= 500 || resp.StatusCode == 202 && strings.Contains(host, "boardgamegeek") {
 			lastErr = &HTTPError{resp.StatusCode, u, string(data)}

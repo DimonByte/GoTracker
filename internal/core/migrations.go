@@ -317,4 +317,21 @@ CREATE TABLE file_prefs (
 	PRIMARY KEY (entry_id, rel)
 );
 `,
+	// v11: hide or blur single entries; video markers and screenshots
+	`
+ALTER TABLE entries ADD COLUMN visibility TEXT NOT NULL DEFAULT '';
+CREATE TABLE shots (
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	entry_id INTEGER REFERENCES entries(id) ON DELETE SET NULL,
+	file TEXT NOT NULL DEFAULT '',
+	at REAL NOT NULL DEFAULT -1,
+	marker INTEGER NOT NULL DEFAULT 0,
+	title TEXT NOT NULL DEFAULT '',
+	description TEXT NOT NULL DEFAULT '',
+	image TEXT NOT NULL DEFAULT '',
+	created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX shots_user ON shots(user_id, entry_id, id);
+`,
 }

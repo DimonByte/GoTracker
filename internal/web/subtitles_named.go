@@ -3,7 +3,6 @@ package web
 import (
 	"fmt"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 )
@@ -33,20 +32,34 @@ func MatchNamedSubs(video string, have, all []string) []string {
 	return out
 }
 
-var assTags = regexp.MustCompile(`\{[^}]*\}`)
-
 // AssToVTT turns an ASS / SSA subtitle file into WebVTT, which browsers can
-// show: the dialogue lines with their times; styling and positions are dropped.
+// show: the dialogue lines with their times, keeping colours, bold, italic
+// and underline (see subtitles_style.go); positions and effects are dropped.
 func AssToVTT(txt string) string {
 	var b strings.Builder
 	b.WriteString("WEBVTT\n\n")
 	format := []string{"layer", "start", "end", "style", "name", "marginl", "marginr", "marginv", "effect", "text"}
-	inEvents := false
-	nl := strings.NewReplacer(`\N`, "\n", `\n`, "\n", `\h`, " ")
+	inEvents, inStyles := false, false
+	styleFormat := []string{"name", "fontname", "fontsize", "primarycolour", "secondarycolour", "outlinecolour", "backcolour", "bold", "italic", "underline"}
+	styles := map[string]assStyle{}
 	for _, line := range strings.Split(strings.ReplaceAll(txt, "\r", ""), "\n") {
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "[") {
 			inEvents = strings.EqualFold(line, "[Events]")
+			inStyles = strings.Contains(strings.ToLower(line), "styles]")
+			continue
+		}
+		if inStyles {
+			if strings.HasPrefix(line, "Format:") {
+				styleFormat = nil
+				for _, f := range strings.Split(strings.TrimPrefix(line, "Format:"), ",") {
+					styleFormat = append(styleFormat, strings.ToLower(strings.TrimSpace(f)))
+				}
+			} else if strings.HasPrefix(line, "Style:") {
+				if name, st := parseAssStyle(line, styleFormat); name != "" {
+					styles[name] = st
+				}
+			}
 			continue
 		}
 		if !inEvents {
@@ -66,7 +79,7 @@ func AssToVTT(txt string) string {
 		if len(parts) < len(format) {
 			continue
 		}
-		var start, end, text string
+		var start, end, text, style string
 		for i, f := range format {
 			switch f {
 			case "start":
@@ -75,9 +88,15 @@ func AssToVTT(txt string) string {
 				end = parts[i]
 			case "text":
 				text = parts[i]
+			case "style":
+				style = strings.TrimPrefix(strings.TrimSpace(parts[i]), "*")
 			}
 		}
-		text = strings.TrimSpace(nl.Replace(assTags.ReplaceAllString(text, "")))
+		base, ok := styles[style]
+		if !ok {
+			base = styles["Default"]
+		}
+		text = assText(text, base, styles)
 		if text == "" {
 			continue
 		}

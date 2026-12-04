@@ -26,6 +26,7 @@ import (
 	_ "gotracker/internal/providers/itunes"       // music, podcasts
 	_ "gotracker/internal/providers/kitsu"        // anime, manga
 	_ "gotracker/internal/providers/listennotes"  // podcasts
+	_ "gotracker/internal/providers/local"        // this computer: Calibre, Playnite, installed games, .nfo, ComicInfo, EPUB
 	_ "gotracker/internal/providers/mal"          // anime, manga
 	_ "gotracker/internal/providers/mangabaka"    // manga
 	_ "gotracker/internal/providers/mangadex"     // manga, comics

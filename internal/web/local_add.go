@@ -38,9 +38,32 @@ func readAlbum(dir string, allowed func(string) bool) albumInfo {
 		return a
 	}
 
+	if fi, err := os.Stat(cleanDir); err == nil && !fi.IsDir() {
+		// a single song: its own tags; the "album" is the song's title unless
+		// it's tagged with one
+		a.Files, a.Tracks = []string{cleanDir}, 1
+		if t, err := imports.ReadAudioTags(cleanDir); err == nil && t != nil {
+			a.Album = firstNonEmptyStr(t.Album, t.Title, strings.TrimSuffix(filepath.Base(cleanDir), filepath.Ext(cleanDir)))
+			a.Artist, a.Genre, a.Year = firstNonEmptyStr(t.Artist, t.AlbumArtist), t.Genre, t.Year
+			a.Cover, a.CoverMIME = t.Cover, t.CoverMIME
+		}
+		return a
+	}
 	entries, err := os.ReadDir(cleanDir)
 	if err != nil {
 		return a
+	}
+	// "CD 1", "Disc 2": their songs belong to this album
+	for _, de := range append([]os.DirEntry(nil), entries...) {
+		if de.IsDir() && reDiscDir.MatchString(de.Name()) {
+			if sub, err := os.ReadDir(filepath.Join(cleanDir, de.Name())); err == nil {
+				for _, f := range sub {
+					if !f.IsDir() {
+						entries = append(entries, discEntry{f, de.Name()})
+					}
+				}
+			}
+		}
 	}
 	albums, artists, genres := map[string]int{}, map[string]int{}, map[string]int{}
 	years := map[int]int{}
@@ -50,6 +73,9 @@ func readAlbum(dir string, allowed func(string) bool) albumInfo {
 			continue
 		}
 		p := filepath.Join(cleanDir, de.Name())
+		if dd, ok := de.(discEntry); ok {
+			p = filepath.Join(cleanDir, dd.disc, de.Name())
+		}
 		name := strings.ToLower(de.Name())
 		switch {
 		case mediaKinds[filepath.Ext(name)] == "audio":
@@ -455,4 +481,10 @@ func (s *Server) autoAddMedia(ctx context.Context, u *core.User, t core.MediaTyp
 		sum := s.addLocalItems(ctx, u, t, paths, true, false, j)
 		s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "import", Source: "local", Detail: "Automatic scan (" + t.Info().Name + "): " + sum.String()})
 	}
+}
+
+// discEntry is a file inside an album's "CD 1" / "Disc 2" folder.
+type discEntry struct {
+	os.DirEntry
+	disc string
 }

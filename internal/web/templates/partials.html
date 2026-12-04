@@ -1,5 +1,5 @@
 {{define "card"}}{{$e := .E}}{{$m := $e.Media}}{{$ti := typeInfo $m.Type}}{{$u := .U}}
-<div class="card{{if $m.IsAdult}} adult{{end}}" data-id="{{$e.ID}}" draggable="true" data-status="{{$e.Status}}">
+<div class="card{{if $m.IsAdult}} adult{{end}}{{if eq $e.Visibility "blur"}} ent-blur{{end}}" data-id="{{$e.ID}}" draggable="true" data-status="{{$e.Status}}">
   <label class="card-check" title="Select"><input type="checkbox" class="sel" value="{{$e.ID}}" aria-label="Select {{$m.Title}}"></label>
   <a class="poster" href="/entry/{{$e.ID}}" draggable="false">
     {{if $e.Cover}}<img {{if .Eager}}fetchpriority="high"{{else}}loading="lazy"{{end}} decoding="async" src="{{img $e.Cover}}" alt="" draggable="false">{{else}}<div class="noimg">{{icon $ti.Icon}}<span>{{$m.Title}}</span></div>{{end}}
@@ -94,3 +94,22 @@
   </div>
 </div>
 {{end}}
+
+{{define "shotCard"}}{{$p := .P}}{{$s := .S}}
+<figure class="shot{{if $s.Marker}} is-marker{{end}}{{if not $s.Image}} no-pic{{end}}" data-shot="{{$s.ID}}">
+  {{if $s.Image}}<img loading="lazy" src="/shots/{{$s.ID}}/image" alt="{{or $s.Title $s.Description "Screenshot"}}" data-zoom>{{else}}<a class="shot-time-big" {{with $s.Play}}href="{{.}}"{{end}} title="Jump to this moment">{{icon "play"}} {{$s.When}}</a>{{end}}
+  <figcaption>
+    <div class="shot-head">{{if $s.Marker}}<span class="shot-flag" title="Marker">📌</span>{{end}}<b>{{or $s.Title (and $s.Marker "Marker") "Screenshot"}}</b>
+      {{if and $s.Play (ge $s.At 0.0)}}<a class="chip inline" href="{{$s.Play}}" title="Play from here">{{icon "play"}} {{$s.When}}</a>{{else if ge $s.At 0.0}}<span class="chip inline" title="The video file isn't there any more">{{$s.When}}</span>{{end}}</div>
+    {{if .ShowEntry}}{{if $s.EntryID}}<a class="small" href="/entry/{{$s.EntryID}}#{{if $s.Marker}}markers{{else}}screenshots{{end}}">{{$s.EntryTitle}}</a>{{end}}{{end}}
+    {{with $s.File}}<div class="muted small shot-file" title="{{.}}">{{.}}</div>{{end}}
+    {{with $s.Description}}<p class="small shot-desc">{{.}}</p>{{end}}
+    <details class="pop shot-edit"><summary class="link-btn small">Edit</summary>
+      <div class="pop-body"><form method="post" action="/shots/{{$s.ID}}" class="stack">{{template "csrf" $p}}<input type="hidden" name="back" value="{{.Back}}"><input type="hidden" name="marker_sent" value="1">
+        <input name="title" value="{{$s.Title}}" placeholder="Title" maxlength="200">
+        <textarea name="description" rows="3" placeholder="Description" maxlength="5000">{{$s.Description}}</textarea>
+        {{if ge $s.At 0.0}}<label class="check small"><input type="checkbox" name="marker" {{if $s.Marker}}checked{{end}}> Also a marker (in the Markers tab)</label>{{end}}
+        <div class="row gap"><button class="btn small primary">Save</button><button class="btn small danger" name="delete" value="1" data-confirm="Delete this {{if $s.Image}}screenshot{{else}}marker{{end}}?">{{icon "trash"}} Delete</button></div>
+      </form></div></details>
+  </figcaption>
+</figure>{{end}}

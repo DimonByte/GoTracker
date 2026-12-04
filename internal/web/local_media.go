@@ -82,6 +82,7 @@ type MediaFile struct {
 var mediaKinds = map[string]string{
 	".mp4": "video", ".m4v": "video", ".webm": "video", ".mkv": "video", ".mov": "video", ".avi": "video", ".ts": "video", ".wmv": "video",
 	".mp3": "audio", ".flac": "audio", ".m4a": "audio", ".ogg": "audio", ".opus": "audio", ".wav": "audio", ".aac": "audio", ".m4b": "audio",
+	".wma": "audio", ".aiff": "audio", ".aif": "audio", ".alac": "audio", ".ape": "audio", ".wv": "audio", ".mka": "audio", ".oga": "audio", ".weba": "audio",
 	".pdf": "pdf", ".epub": "epub", ".kepub": "epub", ".cbz": "comic", ".zip": "comic",
 	".mobi": "other", ".azw3": "other", ".cbr": "other", ".cb7": "other", ".djvu": "other", ".fb2": "other",
 }
@@ -370,7 +371,7 @@ func (s *Server) serveSubtitle(w http.ResponseWriter, r *http.Request) {
 		data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 		txt := strings.ReplaceAll(string(data), "\r", "")
 		txt = regexp.MustCompile(`(\d\d:\d\d:\d\d),(\d\d\d)`).ReplaceAllString(txt, "$1.$2")
-		data = []byte("WEBVTT\n\n" + txt)
+		data = []byte("WEBVTT\n\n" + SrtStyled(txt))
 	}
 	if ext := strings.ToLower(filepath.Ext(f.Subs[k])); ext == ".ass" || ext == ".ssa" {
 		data = []byte(AssToVTT(string(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")))))
@@ -412,6 +413,18 @@ func (s *Server) playerPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	data := map[string]any{"E": e, "M": e.Media, "Files": files, "Cur": cur, "Local": isLocalRequest(r), "Prev": -1, "Next": -1, "Set": u.Settings}
+	// markers and screenshots of this file (jump to them; add more)
+	if shots, err := s.Store.ListShots(core.ShotFilter{UserID: u.ID, EntryID: e.ID, Sort: "time", Limit: 500}); err == nil {
+		rel := filepath.ToSlash(cur.Rel)
+		var here []map[string]any
+		for _, sh := range shots {
+			if sh.File == rel && sh.At >= 0 {
+				here = append(here, map[string]any{"id": sh.ID, "at": sh.At, "when": fmtClock(sh.At), "title": sh.Title, "description": sh.Description, "image": shotImg(sh), "marker": sh.Marker})
+			}
+		}
+		data["Marks"] = here
+		data["FileRel"] = rel
+	}
 	// previous / next skip hidden files and other types of the same episode,
 	// staying on the type you're watching
 	ck := variantKey(cur)

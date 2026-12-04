@@ -100,6 +100,7 @@ var icons = map[string]string{
 	"flag":         `<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>`,
 	"select":       `<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m8 12 3 3 5-6"/>`,
 	"move":         `<path d="M7 7h13M16 3l4 4-4 4M17 17H4M8 13l-4 4 4 4"/>`,
+	"building":     `<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01"/>`,
 	"eye":          `<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>`,
 	"download":     `<path d="M12 4v12M7 11l5 5 5-5"/><path d="M5 20h14"/>`,
 	"flame":        `<path d="M12 22c4 0 7-3 7-7 0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-4-2 2-5 5-5 8 0 4 3 7 7 7z"/>`,
@@ -381,6 +382,7 @@ var funcs = template.FuncMap{
 		}
 		return ""
 	},
+	"urlq":     url.QueryEscape,
 	"query":    func(r interface{ URLQuery() url.Values }, k string) string { return r.URLQuery().Get(k) },
 	"round":    func(f float64) int { return int(math.Round(f)) },
 	"fmtf":     func(f float64) string { return strings.TrimSuffix(fmt.Sprintf("%.1f", f), ".0") },
@@ -447,7 +449,7 @@ var funcs = template.FuncMap{
 	"isAdmin":   func(u *core.User) bool { return u != nil && u.IsAdmin },
 	"histValue": histValue,
 	"statusText": func(st core.UserSettings, s core.Status, t core.MediaType, custom string) string {
-		return st.StatusLabelFor(s, t, custom)
+		return TText(st.Language, st.StatusLabelFor(s, t, custom))
 	},
 	"statusColor": func(st core.UserSettings, s core.Status, custom string) template.CSS {
 		return safeColor(st.StatusColorFor(s, custom))
@@ -559,6 +561,7 @@ var funcs = template.FuncMap{
 	"encrypted": core.IsEncrypted,
 	"favKey":    core.FavKey,
 	"t":         func(p *Page, key string) string { return T(pageLang(p), key) },
+	"tx":        func(p *Page, text string) string { return TText(pageLang(p), text) },
 	"languages": Languages,
 	// scoreDetail formats a score stored in an activity's detail (0-100)
 	"scoreDetail": func(rs core.RatingSystem, s string) string {
@@ -571,7 +574,7 @@ var funcs = template.FuncMap{
 	"statusMenu": func(st core.UserSettings, t core.MediaType) []map[string]string {
 		var out []map[string]string
 		for _, s := range core.Statuses {
-			out = append(out, map[string]string{"v": string(s), "l": st.StatusLabelFor(s, t, "")})
+			out = append(out, map[string]string{"v": string(s), "l": TText(st.Language, st.StatusLabelFor(s, t, ""))})
 			for _, c := range st.CustomStatuses {
 				if c.Base == s {
 					out = append(out, map[string]string{"v": string(c.Base) + ":" + c.Key, "l": "↳ " + c.Label})

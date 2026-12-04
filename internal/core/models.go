@@ -81,13 +81,19 @@ type CustomLibrary struct {
 	UnitShort string    `json:"unit_short,omitempty"`
 	Consume   string    `json:"consume,omitempty"` // watch, read, play, listen
 	Like      MediaType `json:"like,omitempty"`    // whose metadata sources to use
+	Sources   []string  `json:"sources,omitempty"` // or exactly these metadata sites (provider keys)
 	Hidden    bool      `json:"hidden,omitempty"`  // a built-in library switched off for everyone
 }
 
 type typeSet struct {
-	list []TypeInfo
-	idx  map[MediaType]TypeInfo
+	list    []TypeInfo
+	idx     map[MediaType]TypeInfo
+	sources map[MediaType][]string
 }
+
+// Sources are the metadata sites a custom library was set to use (provider
+// keys, in order of preference); none = those of the library it's like.
+func (t MediaType) Sources() []string { return types.Load().sources[t] }
 
 var types atomic.Pointer[typeSet]
 
@@ -105,7 +111,7 @@ func SetCustomLibraries(cs []CustomLibrary) {
 	}
 	verbs := map[string][3]string{"watch": {"Watching", "Plan to Watch", "Watched"}, "read": {"Reading", "Plan to Read", "Read"},
 		"play": {"Playing", "Plan to Play", "Played"}, "listen": {"Listening", "Plan to Listen", "Listened"}}
-	set := &typeSet{idx: map[MediaType]TypeInfo{}}
+	set := &typeSet{idx: map[MediaType]TypeInfo{}, sources: map[MediaType][]string{}}
 	add := func(t TypeInfo) {
 		set.list = append(set.list, t)
 		set.idx[t.Key] = t
@@ -141,6 +147,9 @@ func SetCustomLibraries(cs []CustomLibrary) {
 			ConsumeWord: c.Consume, Custom: true}
 		if c.Like != "" && isBuiltin(c.Like) {
 			t.Like = c.Like
+		}
+		if len(c.Sources) > 0 {
+			set.sources[c.Key] = c.Sources
 		}
 		add(t)
 	}
@@ -571,42 +580,62 @@ func (m *Media) TotalMinutes() int {
 	return m.Runtime * m.TotalUnits
 }
 
+// metaCheck is one metadata field a title of its type should have.
+type metaCheck struct {
+	Name string
+	OK   bool
+}
+
+// metaChecks lists the metadata fields a title of this type should have, and
+// whether each is there.
+func (m *Media) metaChecks() []metaCheck {
+	// titles that aren't out yet naturally have no rating, runtime or count
+	upcoming := m.Unreleased()
+	out := []metaCheck{
+		{"cover", m.CoverURL != "" || m.CoverLocal != ""},
+		{"description", strings.TrimSpace(m.Description) != ""},
+	}
+	if !upcoming {
+		out = append(out, metaCheck{"rating", m.AvgRating != 0})
+	}
+	out = append(out, metaCheck{"year", m.Year != 0 || m.ReleaseDate != ""}, metaCheck{"genres", len(m.Genres) > 0})
+	ti := m.Type.Info()
+	if (m.Type == Movie || m.Type == TV || m.Type == Anime || m.Type == Podcast) && !upcoming {
+		out = append(out, metaCheck{"runtime", m.Runtime != 0})
+	}
+	if ti.Unit != "" && m.Type != BoardGame && m.AirStatus != "Releasing" && !upcoming {
+		out = append(out, metaCheck{"total", m.TotalUnits != 0})
+	}
+	if m.Type == Movie || m.Type == TV || m.Type == Anime {
+		out = append(out, metaCheck{"backdrop", m.BackdropURL != "" || m.BackdropLocal != ""})
+	}
+	if HasAgeRatings(m.Type) {
+		out = append(out, metaCheck{"age", strings.TrimSpace(m.AgeRating) != ""})
+	}
+	return out
+}
+
 // MissingFields lists metadata fields that are empty (used by the scanner).
 func (m *Media) MissingFields() []string {
 	var out []string
-	// titles that aren't out yet naturally have no rating, runtime or count
-	upcoming := m.Unreleased()
-	if m.CoverURL == "" && m.CoverLocal == "" {
-		out = append(out, "cover")
-	}
-	if strings.TrimSpace(m.Description) == "" {
-		out = append(out, "description")
-	}
-	if m.AvgRating == 0 && !upcoming {
-		out = append(out, "rating")
-	}
-	if m.Year == 0 && m.ReleaseDate == "" {
-		out = append(out, "year")
-	}
-	if len(m.Genres) == 0 {
-		out = append(out, "genres")
-	}
-	ti := m.Type.Info()
-	if (m.Type == Movie || m.Type == TV || m.Type == Anime || m.Type == Podcast) && m.Runtime == 0 && !upcoming {
-		out = append(out, "runtime")
-	}
-	if ti.Unit != "" && m.Type != BoardGame && m.TotalUnits == 0 && m.AirStatus != "Releasing" && !upcoming {
-		out = append(out, "total")
-	}
-	if m.Type == Movie || m.Type == TV || m.Type == Anime {
-		if m.BackdropURL == "" && m.BackdropLocal == "" {
-			out = append(out, "backdrop")
+	for _, c := range m.metaChecks() {
+		if !c.OK {
+			out = append(out, c.Name)
 		}
 	}
-	if HasAgeRatings(m.Type) && strings.TrimSpace(m.AgeRating) == "" {
-		out = append(out, "age")
-	}
 	return out
+}
+
+// MetaCounts says how many of the fields a title of its type should have are
+// filled in, out of how many (the entry page's "Sources (10/12 downloaded)").
+func (m *Media) MetaCounts() (have, total int) {
+	for _, c := range m.metaChecks() {
+		total++
+		if c.OK {
+			have++
+		}
+	}
+	return
 }
 
 // HasAgeRatings says whether titles of a type normally carry an age rating.
@@ -656,6 +685,7 @@ type Entry struct {
 	Notes       string             `json:"notes,omitempty"`
 	Review      string             `json:"review,omitempty"`     // the reasoning behind the score
 	SubScores   map[string]float64 `json:"sub_scores,omitempty"` // advanced scoring: category → 0-100
+	Visibility  string             `json:"visibility,omitempty"` // "" shown, "hidden" (only on the Hidden page), "blur" (pictures blurred)
 	subRaw      string
 	Tags        []string `json:"tags,omitempty"`
 	LocalPath   string   `json:"local_path,omitempty"` // file or folder on the server with the media
@@ -818,6 +848,7 @@ type UserSettings struct {
 	AnimTilt          bool              `json:"anim_tilt,omitempty"`          // covers tilt toward the mouse
 	NoAnimHoverProg   bool              `json:"no_anim_hover_prog,omitempty"` // progress bar doesn't replay when hovering a cover
 	NoAnimShine       bool              `json:"no_anim_shine,omitempty"`      // no light sweep across covers on hover
+	NavArt            bool              `json:"nav_art,omitempty"`            // the open library's sidebar button shows slowly moving, blurred art of its titles
 	HoverTrailer      bool              `json:"hover_trailer,omitempty"`      // play the trailer in hover previews
 	TrailerVolume     int               `json:"trailer_volume,omitempty"`     // 0 (muted) - 100
 	Sounds            bool              `json:"sounds,omitempty"`             // little sound effects
@@ -889,6 +920,7 @@ type UserSettings struct {
 	SavedTags         []string          `json:"saved_tags,omitempty"`        // tags made in the tag manager (kept even before any entry has them)
 	AutoPruneTags     bool              `json:"auto_prune_tags,omitempty"`   // drop saved tags no entry uses
 	EntryVideo        string            `json:"entry_video,omitempty"`       // entry pages: "" off, "side" next to the background, "replace" instead of it (own files only)
+	EntryVideoStart   int               `json:"entry_video_start,omitempty"` // your own file on entry pages starts this many seconds in (0 = 5 minutes, -1 = the beginning)
 	SearchLibrary     bool              `json:"search_library,omitempty"`    // the search box looks in your library first, whatever library you are in
 	PrivateSearch     bool              `json:"private_search,omitempty"`    // send top-bar searches as a form, so they stay out of the browser's history
 	NotifyOff         bool              `json:"notify_off,omitempty"`        // no notifications at all
@@ -1376,3 +1408,19 @@ func firstNonEmpty(v ...string) string {
 
 // FirstNonEmptyString returns the first non-blank string.
 func FirstNonEmptyString(v ...string) string { return firstNonEmpty(v...) }
+
+// EntryVideoStartSecs is where your own file starts on entry pages, in seconds.
+func (s UserSettings) EntryVideoStartSecs() int {
+	switch {
+	case s.EntryVideoStart < 0:
+		return 0
+	case s.EntryVideoStart == 0:
+		return 300
+	}
+	return s.EntryVideoStart
+}
+
+// EntryVideoStartMin is the same in minutes, for the settings form.
+func (s UserSettings) EntryVideoStartMin() string {
+	return strconv.FormatFloat(float64(s.EntryVideoStartSecs())/60, 'f', -1, 64)
+}

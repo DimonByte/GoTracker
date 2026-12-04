@@ -163,6 +163,17 @@ func Notice(p Provider) string {
 
 // ForType returns enabled providers for a type, in preferred order.
 func (r *Registry) ForType(ctx context.Context, t core.MediaType) []Provider {
+	if src := t.Sources(); len(src) > 0 { // a custom library with its own choice of sites, in that order
+		var out []Provider
+		for _, k := range src {
+			for _, p := range r.providers {
+				if p.Key() == k && r.Enabled(ctx, p) {
+					out = append(out, p)
+				}
+			}
+		}
+		return out
+	}
 	if like := t.Info().Like; like != "" { // a custom library searches like the library it's modelled on
 		t = like
 	}
@@ -535,6 +546,9 @@ func containsProvider(ps []Provider, key string) bool {
 func nativeType(p Provider, t core.MediaType) core.MediaType {
 	if supports(p, t) || len(p.Types()) == 0 {
 		return t
+	}
+	if like := t.Info().Like; like != "" && supports(p, like) { // a custom library: search as the library it's like
+		return like
 	}
 	return p.Types()[0]
 }

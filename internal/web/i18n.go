@@ -20,7 +20,9 @@ import (
 //     <data folder>/locales/<code>.json and picked up when GoTracker starts — no
 //     rebuild needed
 // Each file is a flat JSON object: {"_name": "Deutsch", "nav.home": "Startseite", …}.
-// In templates: {{t . "nav.home"}} where "." is the page.
+// In templates: {{t . "nav.home"}} where "." is the page, and {{tx . "Watching"}}
+// for text that is translated by its English wording ("text:Watching" in a
+// catalog), such as library and status names and messages after saving.
 
 //go:embed locales/*.json
 var localeFS embed.FS
@@ -87,6 +89,24 @@ func T(lang, key string) string {
 		return v
 	}
 	return key
+}
+
+// TText translates a piece of English interface text (a library or status
+// name, a message after saving…) by the catalog key "text:" + the text, and
+// leaves it as it is when the language has no translation for it. Names the
+// admin or user changed aren't in any catalog, so they stay as they were set.
+func TText(lang, text string) string {
+	if text == "" || lang == "" || strings.EqualFold(lang, "en") {
+		return text
+	}
+	locMu.RLock()
+	defer locMu.RUnlock()
+	if c := locales[strings.ToLower(lang)]; c != nil {
+		if v := c["text:"+text]; v != "" {
+			return v
+		}
+	}
+	return text
 }
 
 // Languages lists the available catalogs (code → display name), English first.

@@ -1,0 +1,27 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head">
+  <div><h1>{{icon "photo"}} {{t $p "nav.screenshots"}}</h1>
+  <p class="muted">Screenshots and markers from GoTracker's video player, and pictures of your own. {{$d.Total}} in all. In the player: <b>📌 Marker</b> saves the moment, <b>📷 Screenshot</b> the picture.</p></div>
+  <details class="pop"><summary class="btn primary">{{icon "upload"}} Add screenshots</summary>
+    <div class="pop-body"><form method="post" action="/shots" enctype="multipart/form-data" class="stack" data-shot-upload>{{template "csrf" $p}}
+      <input type="hidden" name="back" value="/screenshots">
+      <input type="file" name="file" accept="image/*" multiple required>
+      <input name="title" placeholder="Title (optional)" maxlength="200">
+      <textarea name="description" rows="3" placeholder="Description (optional)" maxlength="5000"></textarea>
+      <label>For a title in your library (optional)<select name="entry"><option value="">— none —</option>{{range $d.Entries}}<option value="{{.ID}}">{{.Title}}</option>{{end}}</select></label>
+      <p class="muted small">Or add them from an entry's Screenshots tab, to pick any title.</p>
+      <button class="btn primary">{{icon "upload"}} Add</button></form></div></details>
+</div>
+<form method="get" class="shot-filters row gap wrap" data-autosubmit>
+  <input type="search" name="q" value="{{$d.Q}}" placeholder="Search titles and descriptions…" aria-label="Search" class="grow">
+  <select name="only" aria-label="Show"><option value="">Everything</option><option value="shots" {{if eq $d.Only "shots"}}selected{{end}}>Screenshots</option><option value="markers" {{if eq $d.Only "markers"}}selected{{end}}>Markers</option><option value="loose" {{if eq $d.Only "loose"}}selected{{end}}>Not tied to a title</option></select>
+  <select name="type" aria-label="Library"><option value="">Every library</option>{{range types}}<option value="{{.Key}}" {{if eq (printf "%s" .Key) $d.TypeF}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+  <select name="entry" aria-label="Title"><option value="">Every title</option>{{range $d.Entries}}<option value="{{.ID}}" {{if eq (printf "%d" .ID) $d.EntryF}}selected{{end}}>{{.Title}} ({{.N}})</option>{{end}}</select>
+  <select name="sort" aria-label="Sort"><option value="">Newest first</option><option value="old" {{if eq $d.Sort "old"}}selected{{end}}>Oldest first</option><option value="title" {{if eq $d.Sort "title"}}selected{{end}}>By title</option><option value="time" {{if eq $d.Sort "time"}}selected{{end}}>By file and time</option></select>
+  <span class="seg" role="group" aria-label="View">{{range $v := list "grid" "large" "list" "film"}}<button name="view" value="{{$v}}" class="btn small{{if eq $d.View $v}} primary{{else}} ghost{{end}}" title="{{index (dict "grid" "Grid" "large" "Large pictures" "list" "List with descriptions" "film" "Film strip") $v}}">{{index (dict "grid" "▦" "large" "▣" "list" "☰" "film" "🎞") $v}}</button>{{end}}</span>
+  <input type="hidden" name="view" value="{{$d.View}}">
+</form>
+{{if $d.Shots}}
+<div class="shots shots-{{$d.View}}">{{range $d.Shots}}{{template "shotCard" (dict "P" $p "S" . "Back" "/screenshots" "ShowEntry" true)}}{{end}}</div>
+{{else}}<div class="empty"><p>No screenshots or markers{{if or $d.Q $d.Only $d.TypeF $d.EntryF}} match these filters{{else}} yet: play one of your videos in GoTracker and press <b>📷 Screenshot</b> or <b>📌 Marker</b>{{end}}.</p></div>{{end}}
+{{end}}

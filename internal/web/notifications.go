@@ -18,6 +18,8 @@ var notifyKinds = []struct{ Key, Name string }{
 	{"import", "An import or scan finished"},
 	{"release", "Something I plan to watch / read comes out soon"},
 	{"reminder", "A reminder I set is due"},
+	{"badge", "I earned an achievement badge"},
+	{"stalled", "Something I'm in the middle of hasn't moved in a month"},
 }
 
 // notifyWanted says whether a user wants this kind of notification.

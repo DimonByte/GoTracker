@@ -9,11 +9,11 @@ import (
 )
 
 const entryCols = `e.id,e.user_id,e.media_id,e.status,e.score,e.progress,e.repeats,e.owned,e.owned_format,e.favorite,e.private,
-e.start_date,e.end_date,e.playtime_minutes,e.notes,e.tags,e.created_at,e.updated_at,e.local_path,e.priority,e.custom_status,e.custom_cover,e.custom_backdrop,e.review,e.subscores`
+e.start_date,e.end_date,e.playtime_minutes,e.notes,e.tags,e.created_at,e.updated_at,e.local_path,e.priority,e.custom_status,e.custom_cover,e.custom_backdrop,e.review,e.subscores,e.visibility`
 
 func entryDest(e *Entry, score *sql.NullFloat64, tags *string) []any {
 	return []any{&e.ID, &e.UserID, &e.MediaID, &e.Status, score, &e.Progress, &e.Repeats, &e.Owned, &e.OwnedFormat, &e.Favorite, &e.Private,
-		&e.StartDate, &e.EndDate, &e.PlaytimeMin, &e.Notes, tags, &e.CreatedAt, &e.UpdatedAt, &e.LocalPath, &e.Priority, &e.CustomStatus, &e.CustomCover, &e.CustomBackdrop, &e.Review, &e.subRaw}
+		&e.StartDate, &e.EndDate, &e.PlaytimeMin, &e.Notes, tags, &e.CreatedAt, &e.UpdatedAt, &e.LocalPath, &e.Priority, &e.CustomStatus, &e.CustomCover, &e.CustomBackdrop, &e.Review, &e.subRaw, &e.Visibility}
 }
 
 func scanEntryWithMedia(row interface{ Scan(...any) error }) (*Entry, error) {
@@ -79,13 +79,18 @@ type EntryFilter struct {
 	Limit    int
 	Offset   int
 	NoAdult  bool
-	Unrated  bool
+	// NoHidden leaves out entries you've hidden; OnlyHidden lists them (and
+	// adult titles) for the Hidden page
+	NoHidden   bool
+	OnlyHidden bool
+	Unrated    bool
 	// StrayEndDate: a finish date on something that isn't finished (planned,
 	// watching, paused, dropped); repeating keeps the first finish date
 	StrayEndDate bool
 	// advanced filters (zero values = not set; *Set flags mark ranges in use)
 	Tag          string
 	Person       string // in the cast, staff or creators, or a character's name
+	Studio       string // made or published by this studio / network / publisher
 	Format       string // TV, Movie, OVA, Hardcover… (exact, any case)
 	AgeExact     int    // only this minimum age (0 = all ages); used when AgeExactSet
 	AgeExactSet  bool
@@ -142,6 +147,12 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 	if f.NoAdult {
 		where = append(where, "m.is_adult=0")
 	}
+	if f.NoHidden {
+		where = append(where, "e.visibility<>'hidden'")
+	}
+	if f.OnlyHidden { // the Hidden page: hidden entries, and adult titles (hidden when "Show adult titles" is off)
+		where = append(where, "(e.visibility='hidden' OR m.is_adult=1)")
+	}
 	if f.ListID > 0 {
 		where = append(where, "e.id IN (SELECT entry_id FROM list_items WHERE list_id=?)")
 		args = append(args, f.ListID)
@@ -169,6 +180,10 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 		where = append(where, "(m.cast_json LIKE ? OR m.staff LIKE ? OR m.creators LIKE ?)")
 		l := `%"` + strings.ReplaceAll(p, `"`, ``) + `"%`
 		args = append(args, l, l, l)
+	}
+	if st := strings.TrimSpace(f.Studio); st != "" {
+		where = append(where, "m.studios LIKE ?")
+		args = append(args, `%"`+strings.ReplaceAll(st, `"`, ``)+`"%`)
 	}
 	if f.CustomStatus != "" {
 		where = append(where, "e.custom_status=?")
@@ -912,4 +927,20 @@ func (s *Store) ClearStrayEndDates(userID int64, t MediaType) int {
 		}
 	}
 	return n
+}
+
+// SetEntryVisibility hides an entry from the library pages ("hidden"), blurs
+// its pictures ("blur") or shows it normally ("").
+func (s *Store) SetEntryVisibility(userID, id int64, v string) error {
+	if v != "" && v != "hidden" && v != "blur" {
+		return errors.New("unknown visibility")
+	}
+	res, err := s.DB.Exec(`UPDATE entries SET visibility=? WHERE id=? AND user_id=?`, v, id, userID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }

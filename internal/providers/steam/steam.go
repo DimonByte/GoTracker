@@ -98,7 +98,7 @@ func (Steam) Get(ctx context.Context, id string, t core.MediaType) (*core.Media,
 			} `json:"screenshots"`
 		} `json:"data"`
 	}
-	if err := meta.GetJSON(ctx, "https://store.steampowered.com/api/appdetails?l=english&cc="+meta.Region(ctx)+"&appids="+meta.Q(id), &out, nil); err != nil {
+	if err := meta.GetJSON(ctx, "https://store.steampowered.com/api/appdetails?l="+meta.SteamLang(ctx)+"&cc="+meta.Region(ctx)+"&appids="+meta.Q(id), &out, nil); err != nil {
 		return nil, err
 	}
 	r, ok := out[id]

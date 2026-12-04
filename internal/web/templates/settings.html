@@ -13,7 +13,6 @@
     <label>{{icon "calendar"}} Date format<select name="date_format">{{range $k, $v := dict "" "May 24, 2026" "dmy" "24 May 2026" "iso" "2026-05-24" "dmy-num" "24/05/2026" "mdy-num" "05/24/2026" "dmy-dot" "24.05.2026"}}<option value="{{$k}}" {{if eq $k $s.DateFormat}}selected{{end}}>{{$v}}</option>{{end}}</select>
       <label class="check small"><input type="checkbox" name="clock24" {{if $s.Clock24}}checked{{end}}> 24-hour clock (18:30 instead of 6:30 PM)</label></label>
     <label>{{icon "globe"}} Metadata language <span class="muted small">(titles and descriptions from TMDB and others, where they have it)</span><select name="meta_language">{{range $k, $v := dict "" "English" "de" "Deutsch" "fr" "Français" "es" "Español" "it" "Italiano" "pt" "Português" "nl" "Nederlands" "sv" "Svenska" "pl" "Polski" "ru" "Русский" "ja" "日本語" "ko" "한국어" "zh" "中文" "tr" "Türkçe"}}<option value="{{$k}}" {{if eq $k $s.MetaLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
-      <label title="How progress shows on cards and entry pages">Progress bars<select name="progress_style"><option value="" {{if not $s.ProgressStyle}}selected{{end}}>Normal (gradient bar)</option><option value="stepped" {{if eq $s.ProgressStyle "stepped"}}selected{{end}}>Stepped (one step per episode, up to 100)</option><option value="circle" {{if eq $s.ProgressStyle "circle"}}selected{{end}}>Circular</option></select></label>
     <label>{{icon "pin"}} Region <span class="muted small">(age ratings, stores, “Where to watch”)</span><select name="region">{{range $k, $v := dict "" "United States" "GB" "United Kingdom" "CA" "Canada" "AU" "Australia" "NZ" "New Zealand" "IE" "Ireland" "DE" "Germany" "AT" "Austria" "CH" "Switzerland" "FR" "France" "IT" "Italy" "ES" "Spain" "PT" "Portugal" "NL" "Netherlands" "BE" "Belgium" "SE" "Sweden" "NO" "Norway" "DK" "Denmark" "FI" "Finland" "PL" "Poland" "BR" "Brazil" "MX" "Mexico" "IN" "India" "JP" "Japan" "KR" "South Korea" "SG" "Singapore" "PH" "Philippines" "ZA" "South Africa"}}<option value="{{$k}}" {{if eq $k $s.Region}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
     <input type="hidden" name="date_format_sent" value="1">
     <label>{{icon "globe"}} Title language <span class="muted small">(anime &amp; manga)</span><select name="title_language">{{range $k, $v := dict "english" "English (when available)" "romaji" "Romaji" "native" "Native (日本語…)"}}<option value="{{$k}}" {{if eq $k $s.TitleLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
@@ -71,6 +70,7 @@
       <label>Text size<select name="font_size">{{range $k, $v := dict "s" "Small" "m" "Medium" "l" "Large"}}<option value="{{$k}}" {{if eq $k $s.FontSize}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
       <label>Corners<select name="corners">{{range $k, $v := dict "sharp" "Sharp" "rounded" "Rounded" "round" "Extra round"}}<option value="{{$k}}" {{if eq $k $s.Corners}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
       <label>Sidebar position<select name="sidebar_pos">{{range $k, $v := dict "left" "Left (default)" "right" "Right" "top" "Top bar (libraries in a hover menu)"}}<option value="{{$k}}" {{if or (eq $k $s.SidebarPos) (and (eq $k "left") (not $s.SidebarPos))}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+      <label title="How progress shows on cards and entry pages">Progress bars<select name="progress_style"><option value="" {{if not $s.ProgressStyle}}selected{{end}}>Normal (gradient bar)</option><option value="stepped" {{if eq $s.ProgressStyle "stepped"}}selected{{end}}>Stepped (one step per episode, up to 100)</option><option value="circle" {{if eq $s.ProgressStyle "circle"}}selected{{end}}>Circular</option></select></label>
       <label>Card size<select name="card_size">{{range $k, $v := dict "s" "Small" "m" "Medium" "l" "Large"}}<option value="{{$k}}" {{if eq $k $s.CardSize}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
     </div>
     <fieldset><legend>On covers show</legend><div class="row gap wrap">
@@ -102,6 +102,7 @@
       <div class="row gap wrap sub-checks">
         <label class="check"><input type="checkbox" name="anim_hover_prog" {{if not $s.NoAnimHoverProg}}checked{{end}}> Replay a cover's progress bar when you hover it</label>
         <label class="check"><input type="checkbox" name="anim_shine" {{if not $s.NoAnimShine}}checked{{end}}> Light sweep across covers on hover</label>
+        <label class="check"><input type="checkbox" name="nav_art" {{if $s.NavArt}}checked{{end}}> Moving art behind the open library in the sidebar <span class="muted small">(blurred pictures of your titles, drifting slowly)</span></label>
         <label class="check"><input type="checkbox" name="anim_tilt" {{if $s.AnimTilt}}checked{{end}}> Tilt covers toward the mouse (3D)</label>
       </div>
       <label class="check"><input type="checkbox" name="hover_preview" {{if not $s.HoverPreviewOff}}checked{{end}}> Show a preview (background, description, ratings) when you rest the mouse on a cover or row</label>
@@ -135,7 +136,7 @@
           <option value="sites" {{if eq $s.TrailerSearch "sites"}}selected{{end}}>the official trailer from AniList, Kitsu or TMDB only (no YouTube key needed)</option>
           <option value="niconico" {{if eq $s.TrailerSearch "niconico"}}selected{{end}}>Niconico</option>
         </select></label>
-      <p class="muted small">It searches for the title plus the words below, once a month per title, and plays the top result in the site's own player. YouTube is searched only through its official API with a key an admin adds in Admin → Features (YouTube doesn't allow other ways); by using it you agree to the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a> and the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a>. Niconico is searched through its public search API — most videos there have Japanese titles, so words like <b>PV</b> find more than “Trailer”.</p>
+      <p class="muted small">It searches for the title plus the words below, once a month per title, and plays the top result in the site's own player. YouTube is searched only through its official API with a key an admin adds in Admin → Features (YouTube doesn't allow other ways); by using it you agree to the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a> and the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a>. Niconico is searched through its <a href="https://site.nicovideo.jp/search-api-docs/snapshot" target="_blank" rel="noopener">Snapshot Search API</a>, which is for non-commercial use: one search at a time, with a pause between them, naming GoTracker, and none for 5 minutes when niconico is busy. Videos play in niconico's own embedded player, and by using it you agree to the <a href="https://account.nicovideo.jp/rules/account" target="_blank" rel="noopener">niconico Terms of Use</a>. The search results GoTracker shows are GoTracker's responsibility, not niconico's. Most videos there have Japanese titles, so words like <b>PV</b> find more than “Trailer”.</p>
       <details><summary class="muted small">Words added to the title, per library</summary>
         <div class="table-wrap"><table class="table compact"><tbody>{{range $d.TrailerRows}}<tr><td>{{icon .Icon}} {{.Name}}</td><td><input name="suffix_{{.Key}}" value="{{.Value}}" placeholder="{{.Default}}" maxlength="60" aria-label="Words for {{.Name}}"></td></tr>{{end}}</tbody></table></div>
         <p class="muted small">Leave blank for the suggestion shown; type <b>-</b> to search for the title alone.</p></details>
@@ -148,6 +149,7 @@
           <option value="replace" {{if eq $s.EntryVideo "replace"}}selected{{end}}>instead of the background picture</option>
         </select></label>
       <p class="muted small">"Instead of the background" is used for your own files only: YouTube and Niconico videos must be shown in their own player, unhidden, so they always play on the right. A "Go to video" button appears at the top right of the background.</p>
+      <label>Your own file starts at <span class="inline-num"><input type="number" name="entry_video_start" value="{{$s.EntryVideoStartMin}}" min="0" max="360" step="0.5" class="tiny" aria-label="Minutes into the file"> minutes in</span> <span class="muted small">(0 = the beginning; past the opening by default)</span></label>
       <label class="check"><input type="checkbox" name="player_resume" {{if $s.PlayerResume}}checked{{end}}> Continue where I stopped when I play something again (otherwise it starts from the beginning)</label>
       <label class="check"><input type="checkbox" name="player_fullscreen" {{if $s.PlayerFullscreen}}checked{{end}}> Go fullscreen when I start playing</label>
       <label class="check"><input type="checkbox" name="player_best" {{if $s.PlayerBest}}checked{{end}}> When an episode has several versions (1080p and 720p…), open the largest — usually the best quality</label>
@@ -266,14 +268,14 @@
   <div class="panel-head"><h2>{{icon "external"}} External apps</h2></div>
   <p class="muted">Used by “Open externally” and “Show in folder” for local files when you're on the computer running GoTracker. Leave a box empty to use the system's default app. Paste the full path to the program (quotes are removed).</p>
   <form method="post" action="/settings/apps" class="form-grid">{{template "csrf" $p}}
-    <label>Video player<input name="player_app" value="{{$s.PlayerApp}}" placeholder="C:\Program Files\VideoLAN\VLC\vlc.exe"></label>
+    <label>Video player<input name="player_app" data-pick="file" data-ext=".*" value="{{$s.PlayerApp}}" placeholder="C:\Program Files\VideoLAN\VLC\vlc.exe"></label>
     <label>Extra arguments for the video player<input name="player_args" value="{{$s.PlayerArgs}}" placeholder="e.g. --fullscreen" title="Added before the file name. Use quotes for an argument with spaces."></label>
-    <label>Music player <span class="muted small">(empty = the video player)</span><input name="music_app" value="{{$s.MusicApp}}" placeholder="C:\Program Files\foobar2000\foobar2000.exe"></label>
+    <label>Music player <span class="muted small">(empty = the video player)</span><input name="music_app" data-pick="file" data-ext=".*" value="{{$s.MusicApp}}" placeholder="C:\Program Files\foobar2000\foobar2000.exe"></label>
     <span></span>
-    <label>Book reader<input name="reader_app" value="{{$s.ReaderApp}}" placeholder="C:\Program Files\Calibre2\ebook-viewer.exe"></label>
+    <label>Book reader<input name="reader_app" data-pick="file" data-ext=".*" value="{{$s.ReaderApp}}" placeholder="C:\Program Files\Calibre2\ebook-viewer.exe"></label>
     <label>Extra arguments for the reader<input name="reader_args" value="{{$s.ReaderArgs}}" placeholder="e.g. --continue"></label>
-    <label>Comic and manga viewer <span class="muted small">(empty = the book reader)</span><input name="comic_app" value="{{$s.ComicApp}}" placeholder="C:\Program Files\CDisplayEx\CDisplayEx.exe"></label>
-    <label>File manager for “Show in folder” <span class="muted small">(empty = the system's)</span><input name="file_manager_app" value="{{$s.FileManagerApp}}" placeholder="C:\Program Files\Files\Files.exe"></label>
+    <label>Comic and manga viewer <span class="muted small">(empty = the book reader)</span><input name="comic_app" data-pick="file" data-ext=".*" value="{{$s.ComicApp}}" placeholder="C:\Program Files\CDisplayEx\CDisplayEx.exe"></label>
+    <label>File manager for “Show in folder” <span class="muted small">(empty = the system's)</span><input name="file_manager_app" data-pick="file" data-ext=".*" value="{{$s.FileManagerApp}}" placeholder="C:\Program Files\Files\Files.exe"></label>
     <div class="span2"><button class="btn primary">Save</button></div>
   </form>
 </section>

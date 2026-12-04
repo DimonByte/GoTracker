@@ -188,6 +188,7 @@ type adminProvExtra struct{ Key, Value string }
 
 type adminProv struct {
 	Key, Name, KeySetting, Value, Notice string
+	Pick, Local                          string // local providers: "folder"/"file" setting, and what they read
 	Required, Disabled                   bool
 	Types                                []core.MediaType
 	Extra                                []adminProvExtra
@@ -198,6 +199,12 @@ func (s *Server) adminProviderRows() []adminProv {
 	var provs []adminProv
 	for _, p := range s.Reg.All() {
 		pv := adminProv{Key: p.Key(), Name: p.Name(), KeySetting: p.KeySetting(), Required: p.KeyRequired(), Types: p.Types()}
+		if x, ok := p.(interface{ PathSetting() string }); ok {
+			pv.Pick = x.PathSetting()
+		}
+		if x, ok := p.(interface{ Local() string }); ok {
+			pv.Local = x.Local()
+		}
 		if pv.KeySetting != "" {
 			pv.Value = s.Store.GetSetting(pv.KeySetting)
 		}
@@ -228,7 +235,7 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 		"MediaRoots": s.Store.GetSetting("media_roots"), "DataDir": s.Store.DataDir, "FromFlag": DataDirFromFlag, "Pointer": PointerFile,
 		"Update": updCache, "Version": Version, "Repo": UpdateRepo, "UpdateAuto": s.Store.GetSetting("update_check") != "0",
 		"Enrich":      s.Store.GetSetting("enrich_ratings") != "0",
-		"AutoCleanup": s.Store.GetSetting("auto_cleanup") != "0", "Libraries": s.libraryRows(), "Icons": iconNames(), "Builtins": core.AllTypes(), "LastCleanup": s.Store.GetSetting("last_cleanup_result"),
+		"AutoCleanup": s.Store.GetSetting("auto_cleanup") != "0", "Libraries": s.libraryRows(), "Icons": iconNames(), "ProviderChoices": s.providerChoices(), "Builtins": core.AllTypes(), "LastCleanup": s.Store.GetSetting("last_cleanup_result"),
 		"Net": s.networkInfo(), "Verbose": core.Verbose(), "AllowPurge": s.Store.GetSetting("allow_purge") != "0", "YouTubeKey": s.Store.GetSetting("youtube_api_key") != "",
 		"AniList": map[string]string{"id": s.Store.GetSetting("anilist_client_id"), "secret": s.Store.GetSetting("anilist_client_secret"),
 			"name": s.Store.GetSetting("anilist_client_name"), "redirect": s.Store.GetSetting("anilist_redirect_url"), "default": s.anilistRedirect(r)},

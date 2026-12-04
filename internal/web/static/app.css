@@ -1524,12 +1524,18 @@ body.adv-open{overflow:hidden}
 .lib-data .pop-body{width:min(320px,calc(100vw - 32px))}
 
 /* hover preview: what's playing, small and green; long names scroll */
-.hover-pop .hp-now{font-size:11px;color:#3ecf8e;padding:4px 12px 0;white-space:nowrap;overflow:hidden;position:relative}
-.hover-pop .hp-now span{display:inline-block}
-.hover-pop .hp-now.long span{animation:hpMarquee 12s linear infinite}
-@keyframes hpMarquee{0%,12%{transform:translateX(0)}88%,100%{transform:translateX(var(--hp-over,calc(-100% + 300px)))}}
-@media (prefers-reduced-motion:reduce){.hover-pop .hp-now.long span{animation:none}}
-body.no-anim .hover-pop .hp-now.long span{animation:none}
+.hover-pop .hp-now{font-size:11px;color:#3ecf8e;padding:4px 12px 0;white-space:nowrap;display:flex;gap:6px;align-items:baseline}
+.hover-pop .hp-now-clip{flex:1;min-width:0;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 14px),transparent)}
+.hover-pop .hp-now-text{display:inline-block;white-space:nowrap}
+.hover-pop .hp-now-time{flex:none;font-variant-numeric:tabular-nums}
+.hover-pop .hp-now-time:empty{display:none}
+/* long titles scroll to the end and back, so the whole of it can be read
+   (it's information, so it moves even with animations turned down; reduced
+   motion scrolls only while the mouse is on it) */
+.hover-pop .hp-now.long .hp-now-text{animation:hpMarquee var(--hp-dur,12s) ease-in-out infinite alternate}
+@keyframes hpMarquee{0%,15%{transform:translateX(0)}85%,100%{transform:translateX(var(--hp-over,0))}}
+@media (prefers-reduced-motion:reduce){body:not(.force-motion) .hover-pop .hp-now.long:hover .hp-now-text{animation-duration:var(--hp-dur,12s) !important;animation-iteration-count:infinite !important}}
+.hover-pop video.hp-video::cue{font-size:13px;background:rgba(0,0,0,.6)}
 .tabs a.empty-tab{opacity:.55}
 .tabs a em{font-style:normal;font-size:11px;color:var(--text2);margin-left:2px}
 /* one line when it fits, wrapping (still rounded) when the column is narrow */
@@ -1750,7 +1756,7 @@ html.gt-leaving .content { opacity: 0 !important; animation: none !important; }
 
 /* entry pages: the trailer / your own file with the background picture */
 .entry-video { position: absolute; z-index: 1; overflow: hidden; }
-.entry-video.side { top: 44px; right: 0; width: min(420px, 34%); aspect-ratio: 16 / 9; border-radius: 12px; border: 1px solid var(--line2); box-shadow: var(--shadow); background: #000; }
+.entry-video.side { z-index: 5; top: 44px; right: 0; width: min(420px, 34%); aspect-ratio: 16 / 9; border-radius: 12px; border: 1px solid var(--line2); box-shadow: var(--shadow); background: #000; }
 .entry-video.side iframe, .entry-video.side video { width: 100%; height: 100%; border: 0; display: block; object-fit: cover; }
 .entry-video.replace { left: -28px; right: -28px; top: -24px; height: 380px; opacity: .35; pointer-events: none; -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
 .entry-video.replace video { width: 100%; height: 100%; object-fit: cover; pointer-events: auto; cursor: pointer; }
@@ -1805,10 +1811,13 @@ html.gt-leaving .content { opacity: 0 !important; animation: none !important; }
 .gt-far { content-visibility: hidden; }
 .gt-far, .gt-far * { animation: none !important; transition: none !important; }
 
-/* cast & staff: the favourite stars sit above the card, centred, so they never cover a name */
-.people:has(.fav-stars) { row-gap: 20px; padding-top: 10px; }
-.person-cell .fav-stars { top: -11px; left: 50%; right: auto; transform: translateX(-50%); z-index: 1; }
-.person-cell .fav-star { opacity: .85; border: 1px solid var(--line2); background: var(--panel); }
+/* cast & staff: the favourite stars (and "search for this name") sit in a
+   row inside the card, under the name, so they never cover any text */
+.person-cell { display: flex; flex-direction: column; background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.person-cell .person { border: 0; background: none; height: auto; flex: 1; }
+.person-cell .fav-stars { position: static; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; padding: 0 6px 6px; margin-top: -2px; }
+.person-cell .fav-star { opacity: .8; border: 1px solid var(--line2); background: var(--panel); }
+.person-cell .fav-star.find-name .icon { width: 12px; height: 12px; }
 
 /* entry page: hovering the sidebar repainted the faded description and the cast
    grid together, which some GPUs drew with a thin white seam. Keep the sidebar's
@@ -1876,3 +1885,132 @@ body.pb-circle .ep-bar i { display: none; }
 .incog-btn.on { color: #fff; background: #5b3fd6; box-shadow: 0 0 0 2px color-mix(in srgb, #5b3fd6 45%, transparent); }
 body:has(.incog-btn.on) .topbar { box-shadow: inset 0 -2px 0 #5b3fd6; }
 .cal-spans-more { grid-column: 1 / -1; margin: -2px 0 6px; text-align: right; }
+body.no-anim .hover-pop .hp-now.long .hp-now-text{animation:hpMarquee var(--hp-dur,12s) ease-in-out infinite alternate !important}
+
+/* music: albums grouped by artist */
+.mp-artist{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:10px 6px 2px;font-weight:700}
+.mp-artist:first-child{margin-top:0}
+.mp-count{margin:-4px 0 0}
+
+/* music carrying on from the music player, on every other page */
+.mini-music{position:fixed;right:16px;bottom:16px;z-index:240;display:flex;align-items:center;gap:6px;width:min(380px,calc(100vw - 32px));padding:8px 10px;background:var(--panel);border:1px solid var(--line2);border-radius:14px;box-shadow:0 14px 40px rgba(0,0,0,.45);overflow:hidden}
+.mini-music .mm-art{width:40px;height:40px;border-radius:8px;overflow:hidden;flex:none;display:flex;align-items:center;justify-content:center;background:var(--panel2);color:var(--muted);text-decoration:none}
+.mini-music .mm-art img{width:100%;height:100%;object-fit:cover}
+.mini-music .mm-text{flex:1;min-width:0;display:flex;flex-direction:column;color:inherit;text-decoration:none}
+.mini-music .mm-text b,.mini-music .mm-text small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini-music .mm-text b{font-size:13px}.mini-music .mm-text small{font-size:11px;color:var(--text2)}
+.mini-music .mm-btn{border:0;background:none;color:var(--text);font-size:15px;width:30px;height:30px;border-radius:50%;cursor:pointer;flex:none}
+.mini-music .mm-btn:hover{background:color-mix(in srgb,var(--accent) 18%,transparent)}
+.mini-music.mm-wait .mm-btn:nth-of-type(2){background:var(--accent);color:#fff}
+.mini-music .mm-prog{position:absolute;left:0;bottom:0;height:3px;width:0;background:var(--accent)}
+
+/* entry page: copy menu next to the title */
+.detail-head h1 .copy-pop{display:inline-block;vertical-align:middle;margin-left:8px;font-size:14px;font-weight:400}
+.detail-head h1 .copy-pop > summary{list-style:none;opacity:.55}
+.detail-head h1 .copy-pop > summary::-webkit-details-marker{display:none}
+.detail-head h1 .copy-pop:hover > summary,.detail-head h1 .copy-pop[open] > summary{opacity:1}
+.copy-list{display:flex;flex-direction:column;gap:2px;min-width:240px;max-width:380px}
+.copy-list button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;border:0;background:none;color:inherit;padding:6px 8px;border-radius:8px;cursor:pointer;font:inherit}
+.copy-list button:hover{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.copy-list b{font-size:12px}.copy-list span{font-size:12px;color:var(--text2);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* blurred entries (hover to see) */
+.card.ent-blur .poster img,.ent-blur .detail-cover img,.detail.ent-blur .backdrop,tr.ent-blur img{filter:blur(14px);transition:filter .2s}
+.card.ent-blur:hover .poster img,.ent-blur .detail-cover:hover img,tr.ent-blur:hover img{filter:none}
+
+/* studios */
+.studio-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.studio-tile{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;color:inherit;text-decoration:none;transition:transform .15s,border-color .15s}
+.studio-tile:hover{transform:translateY(-2px);border-color:var(--accent)}
+.studio-covers{display:grid;grid-template-columns:repeat(4,1fr);height:96px;background:var(--panel2)}
+.studio-covers img{width:100%;height:100%;object-fit:cover}
+.studio-text{display:flex;flex-direction:column;padding:10px 12px;min-width:0}
+.studio-text b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.studio-text small{font-size:12px}
+
+/* search quick commands: the icon shows where it searches; a chip for /s /c /t */
+.search .search-ic{display:inline-flex;align-items:center;padding-left:10px;color:var(--text2)}
+.search .search-ic .icon{width:15px;height:15px}
+.search .search-cmd{display:inline-flex;align-items:center;white-space:nowrap;font-size:12px;padding:2px 8px;margin-left:6px;border-radius:999px;background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--text);cursor:pointer}
+.search .search-cmd[hidden]{display:none}
+.find-results .fr-cmd{display:flex;gap:10px;align-items:center;width:100%;border:0;background:none;color:inherit;text-align:left;cursor:pointer;font:inherit}
+.find-results .fr-cmd code{min-width:44px;font-size:12px;color:var(--accent)}
+
+/* "Browse…" folder / file picker */
+.pick-btn{margin-top:4px;align-self:flex-start;white-space:nowrap}
+.fs-pick{width:min(640px,94vw)}
+.fs-pick .fs-head{display:flex;justify-content:space-between;align-items:center}
+.fs-pick .fs-roots{display:flex;flex-wrap:wrap;gap:6px}
+.fs-pick .fs-roots .chip{cursor:pointer;border:1px solid var(--line2)}
+.fs-pick .fs-list{height:min(46vh,420px);overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px;display:flex;flex-direction:column}
+.fs-pick .fs-item{text-align:left;border:0;background:none;color:inherit;padding:6px 8px;border-radius:7px;cursor:pointer;font:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fs-pick .fs-item:hover,.fs-pick .fs-item:focus-visible{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.fs-pick .fs-item.file{color:var(--text2)}
+.fs-pick .fs-foot{align-items:center}
+.fs-pick .fs-chosen{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* markers & screenshots */
+.shots{display:grid;gap:12px}
+.shots-grid{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+.shots-large{grid-template-columns:repeat(auto-fill,minmax(420px,1fr))}
+.shots-list{grid-template-columns:1fr}
+.shots-film{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px}
+.shots-film .shot{flex:0 0 min(520px,80vw);scroll-snap-align:start}
+.shot{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.shot img{width:100%;aspect-ratio:16/9;object-fit:cover;background:#000;cursor:zoom-in;display:block}
+.shots-list .shot{flex-direction:row}
+.shots-list .shot img,.shots-list .shot .shot-time-big{width:220px;flex:none}
+.shot .shot-time-big{display:flex;align-items:center;justify-content:center;gap:6px;aspect-ratio:16/9;background:var(--panel2);color:var(--text);font-size:20px;font-weight:700;text-decoration:none}
+.shot figcaption{padding:8px 10px;display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.shot .shot-head{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.shot .shot-head b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.shot .shot-file{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shot .shot-desc{margin:0;white-space:pre-wrap}
+.shots-grid .shot .shot-desc{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.shot-filters{margin-bottom:14px}
+.shot-filters .seg{display:inline-flex;gap:2px}
+.shot-add{margin-top:12px}
+/* player: markers along the time bar and the list beside it */
+.v-markers{position:relative;height:14px;margin:2px 0 6px}
+.v-markers a{position:absolute;top:0;transform:translateX(-50%);font-size:11px;line-height:14px;text-decoration:none;cursor:pointer}
+.v-marker-list{display:flex;flex-direction:column;gap:4px;max-height:260px;overflow:auto}
+.v-marker-list button{display:flex;gap:8px;align-items:center;text-align:left;border:0;background:var(--panel2);color:inherit;border-radius:8px;padding:5px 8px;cursor:pointer;font:inherit}
+.v-marker-list button:hover{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.v-marker-list img{width:64px;height:36px;object-fit:cover;border-radius:4px;flex:none}
+.v-marker-list code{font-size:12px;color:var(--accent)}
+
+/* player: quick subtitle settings on the video */
+.vplayer{position:relative}
+.v-subquick{position:absolute;top:10px;right:10px;z-index:3;border:0;border-radius:8px;padding:4px 9px;font:700 14px/1.2 system-ui,sans-serif;background:rgba(0,0,0,.55);color:#fff;cursor:pointer;opacity:0;transition:opacity .2s}
+.vplayer:hover .v-subquick,.v-subquick:focus-visible{opacity:1}
+.v-subquick:hover{background:rgba(0,0,0,.8)}
+
+/* entry page: "Sources (10/12 downloaded · 2 issues)" */
+.meta-count{font-weight:400}
+.meta-count.has-issues a{color:var(--warn,#e0a030)}
+
+/* calendar refinements: expandable days, legend, more colours */
+.cal-ev.extra{display:none}
+.cal-day.all .cal-ev.extra{display:flex}
+.cal-more{align-self:flex-start;padding:0 4px}
+.cal-legend{display:flex;flex-wrap:wrap;gap:12px;margin:-4px 0 8px}
+.cal-legend span{display:inline-flex;align-items:center;gap:5px}
+.cal-legend i{width:10px;height:10px;border-radius:3px;background:var(--sc,var(--accent));display:inline-block}
+.cal-ev{border-left-color:var(--sc,var(--accent))}
+.cal-ev.t-podcast,.cal-legend .t-podcast{--sc:#b07cff}.cal-ev.t-music,.cal-legend .t-music{--sc:#ff8a5c}.cal-ev.t-vn,.cal-legend .t-vn{--sc:#ff6f91}
+.cal-legend .t-anime{--sc:#7c8cff}.cal-legend .t-tv{--sc:#3ecf8e}.cal-legend .t-movie{--sc:#f0b35a}.cal-legend .t-game{--sc:#e86a9a}.cal-legend .t-book,.cal-legend .t-manga,.cal-legend .t-comic{--sc:#5ab8f0}
+.cal-day.past:not(.today){background:color-mix(in srgb,var(--panel) 70%,var(--bg))}
+.cal-day:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.cal-day.today .cal-num{background:var(--accent);color:#fff;border-radius:999px;padding:0 7px;align-self:flex-start}
+.cal-ev time{font-variant-numeric:tabular-nums}
+
+/* sidebar: moving, blurred art behind the open library (Settings → Appearance) */
+.sidebar nav a.has-art{position:relative;overflow:hidden;isolation:isolate}
+.nav-art{position:absolute;inset:0;z-index:-1;overflow:hidden;border-radius:inherit;pointer-events:none}
+.nav-art-track{display:flex;height:100%;width:max-content;animation:navArt var(--nav-art-dur,90s) linear infinite alternate}
+.nav-art-track img{height:100%;width:180px;object-fit:cover;filter:blur(3px) saturate(1.2);flex:none}
+.nav-art::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,color-mix(in srgb,var(--panel) 78%,transparent),color-mix(in srgb,var(--panel) 45%,transparent))}
+@keyframes navArt{from{transform:translateX(0)}to{transform:translateX(calc(-100% + 220px))}}
+body.no-anim .nav-art-track{animation:none!important}
+@media (prefers-reduced-motion:reduce){body:not(.force-motion) .nav-art-track{animation:none}}
+.shot-filters select{width:auto;flex:0 1 auto}
+.shot-filters input[type=search]{flex:1 1 220px;width:auto}

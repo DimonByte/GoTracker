@@ -189,6 +189,13 @@ func (s *Server) routes() {
 	a("GET /settings/find", s.settingsFind)
 	a("GET /find", s.findAll)
 	a("GET /reminders", s.remindersPage)
+	a("GET /studios", s.studiosPage)
+	a("GET /screenshots", s.screenshotsPage)
+	a("POST /shots", s.shotsPost)
+	a("POST /shots/{id}", s.shotEdit)
+	a("GET /shots/{id}/image", s.shotImage)
+	a("GET /fs/browse", s.fsBrowse)
+	a("GET /localcover/{prov}/{id}", s.localCover)
 	a("POST /entry/{id}/variants", s.entryVariantsPost)
 	a("POST /entry/{id}/variants/reset", s.entryVariantsReset)
 	a("POST /reminders", s.remindersPost)
@@ -242,7 +249,10 @@ func (s *Server) routes() {
 	a("GET /entry/{id}/seasons", s.entrySeasons)
 	a("GET /entry/{id}/preview", s.entryPreview)
 	a("GET /entry/{id}/video.json", s.entryVideo)
+	a("GET /entry/{id}/trailer.json", s.entryTrailer)
+	a("POST /entry/{id}/visibility", s.entryVisibility)
 	a("GET /library/{type}/random", s.libraryRandom)
+	a("GET /library/{type}/art.json", s.libraryArt)
 	a("GET /library/{type}/storage", s.libraryStorageJSON)
 	a("POST /library/{type}/clear-stray-ends", s.clearStrayEndDates)
 	a("POST /local/scan", s.localScan)
@@ -614,8 +624,8 @@ func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
 			}
 		}
 	}
-	p.Flash = r.URL.Query().Get("ok")
-	p.Error = r.URL.Query().Get("err")
+	p.Flash = TText(pageLang(p), r.URL.Query().Get("ok"))
+	p.Error = TText(pageLang(p), r.URL.Query().Get("err"))
 	return p
 }
 

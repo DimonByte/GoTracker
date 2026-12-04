@@ -1,6 +1,7 @@
 package web
 
 import (
+	"gotracker/internal/core"
 	"os"
 	"path/filepath"
 	"sort"
@@ -148,4 +149,23 @@ func subLabel(p, video string) string {
 		return "Subtitles"
 	}
 	return n
+}
+
+// pickSub chooses the subtitle track a hover preview or entry-page clip shows:
+// none when subtitles are off (Settings → Playback), else the one in the
+// preferred language, else the first.
+func pickSub(st core.UserSettings, f MediaFile) *int {
+	if st.PlayerSubs == "off" || len(f.Subs) == 0 {
+		return nil
+	}
+	k := 0
+	if lang := strings.ToLower(strings.TrimSpace(st.PlayerSubLang)); lang != "" {
+		for i, sp := range f.Subs {
+			if strings.Contains(strings.ToLower(subLabel(sp, f.Path)), lang) || strings.Contains(strings.ToLower(filepath.Base(sp)), "."+lang+".") {
+				k = i
+				break
+			}
+		}
+	}
+	return &k
 }

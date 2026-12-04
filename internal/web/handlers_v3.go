@@ -537,7 +537,7 @@ func (s *Server) localPage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) profilePage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	st := s.Store.ComputeStats(u.ID, "")
-	favs, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Favorite: true, Limit: 12, Sort: "score", Desc: true, NoAdult: !u.Settings.ShowAdult})
+	favs, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Favorite: true, Limit: 12, Sort: "score", Desc: true, NoAdult: !u.Settings.ShowAdult, NoHidden: true})
 	s.render(w, "profile", s.page(r, u.DisplayName(), "profile", map[string]any{"P": u.Profile, "S": st, "Favs": favs, "X": s.moreStats(u, "", st.LongestStreak),
 		"Weeks": s.Store.HeatmapYear(u.ID, "", time.Now().Year(), u.Settings.WeekStart)}))
 }
@@ -917,6 +917,7 @@ func (s *Server) entryPreview(w http.ResponseWriter, r *http.Request) {
 				I    int    `json:"i"`
 				Name string `json:"name"`
 				Ep   int    `json:"ep,omitempty"`
+				Sub  *int   `json:"sub,omitempty"` // the subtitle track to show (Settings → Playback: subtitles)
 			}
 			var list []lf
 			next := -1
@@ -926,7 +927,7 @@ func (s *Server) entryPreview(w http.ResponseWriter, r *http.Request) {
 					continue
 				}
 				if len(list) < 500 {
-					list = append(list, lf{f.Index, strings.TrimSuffix(f.Name, filepath.Ext(f.Name)), f.Episode})
+					list = append(list, lf{f.Index, strings.TrimSuffix(f.Name, filepath.Ext(f.Name)), f.Episode, pickSub(u.Settings, f)})
 				}
 				if next < 0 && f.Episode == e.Progress+1 {
 					next = f.Index
@@ -950,7 +951,9 @@ func (s *Server) entryPreview(w http.ResponseWriter, r *http.Request) {
 			out["trailer"], out["trailer_title"], out["trailer_auto"] = f.URL, f.Title, true
 		}
 	}
-	w.Header().Set("Cache-Control", "private, max-age=60")
+	// always asked again: a trailer chosen for one setting (Niconico, say)
+	// mustn't be shown from the browser's copy after switching to YouTube
+	w.Header().Set("Cache-Control", "private, no-cache")
 	writeJSON(w, 200, out)
 }
 

@@ -107,6 +107,7 @@ func (s *Store) CleanImages() int {
 	add(`SELECT cover_local, backdrop_local FROM media`)
 	add(`SELECT custom_cover, custom_backdrop FROM entries`)
 	add(`SELECT file, file FROM attachments`)
+	add(`SELECT image, image FROM shots`)
 	add(`SELECT json_extract(profile,'$.avatar'), '' FROM users`)
 	n := 0
 	root, err := os.OpenRoot(s.ImagesDir())

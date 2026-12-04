@@ -30,6 +30,7 @@ type playerAlbum struct {
 	Artist string `json:"artist,omitempty"`
 	Year   int    `json:"year,omitempty"`
 	Cover  string `json:"cover,omitempty"`
+	First  bool   `json:"-"` // the first album of its artist (a heading goes above it)
 }
 
 // musicPage lists the playable albums (GET /music).
@@ -50,8 +51,26 @@ func (s *Server) musicPage(w http.ResponseWriter, r *http.Request) {
 		}
 		albums = append(albums, a)
 	}
+	// by artist, then oldest album first ("Artist/Album/song.mp3")
+	sort.SliceStable(albums, func(i, j int) bool {
+		a, b := strings.ToLower(albums[i].Artist), strings.ToLower(albums[j].Artist)
+		if a != b {
+			return a != "" && (b == "" || a < b) // "Unknown artist" last
+		}
+		if albums[i].Year != albums[j].Year {
+			return albums[i].Year < albums[j].Year
+		}
+		return strings.ToLower(albums[i].Title) < strings.ToLower(albums[j].Title)
+	})
+	artists := 0
+	for i := range albums {
+		if i == 0 || !strings.EqualFold(albums[i].Artist, albums[i-1].Artist) {
+			albums[i].First = true
+			artists++
+		}
+	}
 	start := r.URL.Query().Get("album")
-	s.render(w, "music", s.page(r, "Music player", "music", map[string]any{"Albums": albums, "Start": start}))
+	s.render(w, "music", s.page(r, "Music player", "music", map[string]any{"Albums": albums, "Start": start, "Artists": artists}))
 }
 
 // musicAlbumJSON lists an album's tracks with their tags (GET /music/album/{id}).

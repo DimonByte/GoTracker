@@ -125,6 +125,7 @@
     <label>{{icon "tag"}} Tag / genre<input name="tag" value="{{$d.Adv.tag}}" placeholder="comfort"></label>
     <label>{{icon "edit"}} Notes contain<input name="notes" value="{{$d.Adv.notes}}"></label>
     <label>{{icon "user"}} Person or character<input name="person" value="{{$d.Adv.person}}" placeholder="Full name"></label>
+    <label>{{icon "building"}} Studio / publisher<input name="studio" value="{{$d.Adv.studio}}" placeholder="e.g. Trigger" list="sg-studios"><datalist id="sg-studios">{{range suggest $p.User.ID "studios"}}<option value="{{.}}">{{end}}</datalist></label>
     <label>{{icon "star"}} My score from–to<span class="pair"><input name="score_min" type="number" step="any" value="{{$d.Adv.score_min}}" placeholder="min"><input name="score_max" type="number" step="any" value="{{$d.Adv.score_max}}" placeholder="max"></span></label>
     <label>{{icon "chart"}} Average rating (out of 10)<span class="pair"><input name="avg_min" type="number" step="0.1" value="{{$d.Adv.avg_min}}" placeholder="min"><input name="avg_max" type="number" step="0.1" value="{{$d.Adv.avg_max}}" placeholder="max"></span></label>
     <label>{{icon "layers"}} Progress<span class="pair"><input name="prog_min" type="number" value="{{$d.Adv.prog_min}}" placeholder="min"><input name="prog_max" type="number" value="{{$d.Adv.prog_max}}" placeholder="max"></span></label>
@@ -176,7 +177,7 @@
     <table class="table mal">
       <thead><tr><th class="selcell"></th><th class="num">#</th><th>Image</th><th>Title</th><th class="num">Score</th><th>Type</th><th class="num">Progress</th><th>Tags</th><th>Priority</th></tr></thead>
       <tbody>{{$i := 0}}{{range $d.Entries}}{{if eq .Status $st}}{{$i = add $i 1}}{{$m := .Media}}
-        <tr data-id="{{.ID}}" draggable="true">
+        <tr data-id="{{.ID}}" draggable="true"{{if eq .Visibility "blur"}} class="ent-blur"{{end}}>
           <td class="selcell"><input type="checkbox" class="sel" value="{{.ID}}" aria-label="Select"></td>
           <td class="num muted">{{$i}}</td>
           <td class="thumb"><a href="/entry/{{.ID}}">{{if .Cover}}<img loading="lazy" src="{{img .Cover}}" alt="">{{end}}</a></td>

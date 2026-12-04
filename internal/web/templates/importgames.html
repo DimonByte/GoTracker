@@ -7,11 +7,11 @@
 
 <form method="post" action="/import/games" class="panel form-grid">{{template "csrf" $p}}
   <label>{{icon "folder"}} Steam folder <span class="muted small">(the one with <code>steamapps</code> in it; other Steam libraries are found from there)</span>
-    <input name="steam_dir" value="{{$d.Steam}}" placeholder="C:\Program Files (x86)\Steam"></label>
+    <input name="steam_dir" data-pick="folder" value="{{$d.Steam}}" placeholder="C:\Program Files (x86)\Steam"></label>
   <label>{{icon "folder"}} Epic Games Launcher manifests folder <span class="muted small">(leave empty to skip Epic)</span>
-    <input name="epic_dir" value="{{$d.Epic}}" placeholder="C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests"></label>
+    <input name="epic_dir" data-pick="folder" value="{{$d.Epic}}" placeholder="C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests"></label>
   <label>{{icon "folder"}} GOG Galaxy games folder <span class="muted small">(where GOG installs games; leave empty to skip GOG)</span>
-    <input name="gog_dir" value="{{$d.GOG}}" placeholder="C:\Program Files (x86)\GOG Galaxy\Games"></label>
+    <input name="gog_dir" data-pick="folder" value="{{$d.GOG}}" placeholder="C:\Program Files (x86)\GOG Galaxy\Games"></label>
   {{if not $p.User.IsAdmin}}<p class="muted small span2">{{icon "info"}} These folders must be inside a media folder an admin allowed (Admin → Media).</p>{{end}}
   <div class="span2"><button class="btn primary">{{icon "scan"}} Save folders &amp; scan</button></div>
 </form>

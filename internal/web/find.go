@@ -25,14 +25,14 @@ type findHit struct {
 func (s *Server) findAll(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	out := map[string][]findHit{"titles": {}, "people": {}, "characters": {}, "tags": {}}
+	out := map[string][]findHit{"titles": {}, "people": {}, "characters": {}, "studios": {}, "tags": {}}
 	if len([]rune(q)) < 2 {
 		writeJSON(w, 200, out)
 		return
 	}
 	lq := strings.ToLower(q)
 	// titles
-	if es, _, err := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Query: q, Limit: 6, Sort: "title", NoAdult: !u.Settings.ShowAdult}); err == nil {
+	if es, _, err := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Query: q, Limit: 6, Sort: "title", NoAdult: !u.Settings.ShowAdult, NoHidden: true}); err == nil {
 		for _, e := range es {
 			sub := e.Media.Type.Info().Name
 			if e.Media.Year > 0 {
@@ -125,6 +125,15 @@ func (s *Server) findAll(w http.ResponseWriter, r *http.Request) {
 			out["characters"] = hs
 		}
 	}
+	// studios, networks, publishers
+	for _, st := range s.Store.StudioCounts(u.ID, u.Settings.ShowAdult) {
+		if len(out["studios"]) == 6 {
+			break
+		}
+		if strings.Contains(strings.ToLower(st.Name), lq) {
+			out["studios"] = append(out["studios"], findHit{st.Name, fmt.Sprintf("Studio · %d %s", st.Count, plural(st.Count, "title", "titles")), "/library/all?studio=" + url.QueryEscape(st.Name), ""})
+		}
+	}
 	// genres and tags
 	kinds := map[string]string{"genre": "Genre", "tag": "Tag", "mine": "Your tag"}
 	for _, t := range s.Store.TagCounts(u.ID, "") {
@@ -136,4 +145,11 @@ func (s *Server) findAll(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, 200, out)
+}
+
+// studiosPage: GET /studios — the studios, networks and publishers of your titles.
+func (s *Server) studiosPage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := s.Store.StudioCounts(u.ID, u.Settings.ShowAdult)
+	s.render(w, "studios", s.page(r, "Studios", "studios", map[string]any{"Studios": st}))
 }

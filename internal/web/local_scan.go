@@ -26,7 +26,8 @@ type scanCandidate struct {
 	Year   int
 	Kind   string // video, audio, epub, pdf, comic
 	Files  int
-	Artist string // music: from the files' tags
+	Artist string // music: from the files' tags (or the folder above the album's)
+	files  []string
 	// the library to add it to: that of an entry with the same title and
 	// year in any of your libraries, else a guess from the files
 	AddType core.MediaType
@@ -45,6 +46,7 @@ var (
 	reBrackets  = regexp.MustCompile(`\[[^\]]*\]|\{[^}]*\}`)
 	reParens    = regexp.MustCompile(`\([^)]*\)`)
 	reJunk      = regexp.MustCompile(`(?i)\b(2160p|1080p|720p|480p|4k|uhd|hdr10?|dv|x26[45]|h\.?26[45]|hevc|avc|av1|10bit|8bit|bluray|blu-ray|bdrip|brrip|web-?dl|web-?rip|webrip|hdtv|dvdrip|remux|aac\d?(\.\d)?|ac3|dts(-hd)?|flac|opus|truehd|atmos|dual[ .-]audio|multi[ .-]?subs?|complete|batch|proper|repack|extended|unrated|remastered)\b`)
+	reDiscDir   = regexp.MustCompile(`(?i)^(cd|disc|disk)\s*\d{1,2}\b`)
 	reSeasonDir = regexp.MustCompile(`(?i)^(season|series|s)\s*\d{1,2}$|^(specials?|extras?|featurettes?|ova|ovas)$`)
 	reEpTail    = regexp.MustCompile(`(?i)(\bs\d{1,2}(e\d{1,4})?\b|\bseason\s*\d+|\s-\s\d{1,4}\b|\bep(isode)?\s*\d+).*$`)
 )
@@ -92,8 +94,14 @@ func (s *Server) scanMediaFolders(u *core.User, limit time.Duration) []scanCandi
 		root = filepath.Clean(root)
 		depth0 := strings.Count(root, string(filepath.Separator))
 		_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-			if err != nil || time.Now().After(deadline) {
-				return filepath.SkipDir
+			if time.Now().After(deadline) {
+				return filepath.SkipAll
+			}
+			if err != nil {
+				if d != nil && d.IsDir() {
+					return filepath.SkipDir // a folder that can't be read
+				}
+				return nil // a file that can't be read: the others in its folder still count
 			}
 			name := d.Name()
 			if d.IsDir() {
@@ -111,7 +119,8 @@ func (s *Server) scanMediaFolders(u *core.User, limit time.Duration) []scanCandi
 			}
 			dir := filepath.Dir(p)
 			// "Show/Season 1/ep.mkv" belongs to "Show"
-			for dir != root && reSeasonDir.MatchString(filepath.Base(dir)) {
+			// "Album/CD 1/track.flac" belongs to "Album"
+			for dir != root && (reSeasonDir.MatchString(filepath.Base(dir)) || kind == "audio" && reDiscDir.MatchString(filepath.Base(dir))) {
 				dir = filepath.Dir(dir)
 			}
 			key, isFile := dir, false
@@ -127,13 +136,43 @@ func (s *Server) scanMediaFolders(u *core.User, limit time.Duration) []scanCandi
 				order = append(order, key)
 			}
 			c.Files++
+			if len(c.files) < 5000 {
+				c.files = append(c.files, p)
+			}
 			return nil
 		})
 	}
-	// a folder whose parent is also a candidate (e.g. "Show/Extras") is folded into the parent
+	// music: "Artist/Album/song.mp3" — each album folder is an album of its
+	// own. Songs loose in a folder that also holds albums (an artist's
+	// folder) are each a single, so the albums aren't swallowed by it.
+	hasChild := map[string]bool{}
+	for _, k := range order {
+		if c := byPath[k]; c.Kind == "audio" {
+			if parent, ok := byPath[filepath.Dir(k)]; ok && parent.Kind == "audio" {
+				hasChild[parent.Path] = true
+			}
+		}
+	}
+	roots := s.mediaRoots()
 	var out []scanCandidate
 	for _, k := range order {
 		c := byPath[k]
+		if c.Kind == "audio" {
+			if hasChild[k] {
+				for _, f := range c.files {
+					t, y := guessTitle(filepath.Base(f), true)
+					out = append(out, scanCandidate{Path: f, Name: filepath.Base(f), Title: t, Year: y, Kind: "audio", Files: 1, Artist: filepath.Base(k)})
+				}
+				continue
+			}
+			// the folder above an album is usually the artist's
+			if up := filepath.Dir(k); c.Artist == "" && up != k && !isMediaRoot(roots, k) && !isMediaRoot(roots, up) {
+				c.Artist = filepath.Base(up)
+			}
+			out = append(out, *c)
+			continue
+		}
+		// a folder whose parent is also a candidate (e.g. "Show/Extras") is folded into the parent
 		if parent, ok := byPath[filepath.Dir(k)]; ok && parent != c {
 			parent.Files += c.Files
 			continue
@@ -141,6 +180,16 @@ func (s *Server) scanMediaFolders(u *core.User, limit time.Duration) []scanCandi
 		out = append(out, *c)
 	}
 	return out
+}
+
+// isMediaRoot says whether dir is one of the media folders itself.
+func isMediaRoot(roots []string, dir string) bool {
+	for _, r := range roots {
+		if strings.EqualFold(filepath.Clean(r), filepath.Clean(dir)) {
+			return true
+		}
+	}
+	return false
 }
 
 func kindFits(kind string, t core.MediaType) bool {
@@ -252,7 +301,7 @@ func (s *Server) localScan(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 			if a := readAlbum(cands[i].Path, func(p string) bool { return s.pathAllowed(u, p) }); a.Album != "" {
-				cands[i].Title, cands[i].Artist = a.Album, a.Artist
+				cands[i].Title, cands[i].Artist = a.Album, firstNonEmptyStr(a.Artist, cands[i].Artist)
 				if a.Year > 0 {
 					cands[i].Year = a.Year
 				}
@@ -264,9 +313,23 @@ func (s *Server) localScan(w http.ResponseWriter, r *http.Request) {
 		f.Type = want
 	}
 	entries, _, _ := s.Store.ListEntries(f)
+	// what's already added (linked to an entry) isn't offered again
+	linked := map[string]bool{}
+	if allLinked, _, err := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, HasLocal: true, Limit: 100000}); err == nil {
+		for _, e := range allLinked {
+			linked[strings.ToLower(filepath.Clean(e.LocalPath))] = true
+		}
+	}
+	kept := cands[:0]
+	for _, c := range cands {
+		if !linked[strings.ToLower(filepath.Clean(c.Path))] {
+			kept = append(kept, c)
+		}
+	}
+	cands = kept
 	matches, unmatched := matchCandidates(cands, entries)
-	if len(unmatched) > 500 {
-		unmatched = unmatched[:500]
+	if len(unmatched) > 3000 {
+		unmatched = unmatched[:3000]
 	}
 	if len(unmatched) > 0 {
 		all := entries
@@ -389,4 +452,37 @@ func suggestLibraries(cands []scanCandidate, entries []*core.Entry, want core.Me
 			c.AddType = core.Book
 		}
 	}
+}
+
+// libraryArt: GET /library/{type}/art.json — up to 16 random pictures
+// (backgrounds, else covers) of the user's titles in a library, for the moving
+// art behind the open library's sidebar button. Hidden and (unless shown)
+// adult titles are left out.
+func (s *Server) libraryArt(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	t := core.MediaType(r.PathValue("type"))
+	if !t.Valid() {
+		writeJSON(w, 200, []string{})
+		return
+	}
+	entries, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: t, Limit: 2000, NoHidden: true, NoAdult: !u.Settings.ShowAdult})
+	rand.Shuffle(len(entries), func(i, j int) { entries[i], entries[j] = entries[j], entries[i] }) // #nosec G404 -- decoration
+	out := []string{}
+	for _, e := range entries {
+		if e.Visibility == "blur" {
+			continue
+		}
+		p := e.Backdrop()
+		if p == "" {
+			p = e.Cover()
+		}
+		if p != "" {
+			out = append(out, cacheImageURL(p))
+		}
+		if len(out) >= 16 {
+			break
+		}
+	}
+	w.Header().Set("Cache-Control", "private, max-age=300")
+	writeJSON(w, 200, out)
 }

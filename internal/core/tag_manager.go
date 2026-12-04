@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/json"
+	"sort"
 	"strings"
 )
 
@@ -145,5 +146,67 @@ func (s *Store) UserTagCounts(userID int64) map[string]int {
 			out[k] = n
 		}
 	}
+	return out
+}
+
+// StudioCount is a studio (network, publisher, developer) and how many of
+// your titles it made, with a few of their covers.
+type StudioCount struct {
+	Name   string
+	Count  int
+	Types  map[MediaType]int
+	Covers []string
+}
+
+// StudioCounts lists the studios of the titles you track, most titles first.
+func (s *Store) StudioCounts(userID int64, showAdult bool) []StudioCount {
+	q := `SELECT m.studios, m.type, m.cover_url FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.studios<>'[]' AND m.studios<>'' AND e.visibility<>'hidden'`
+	if !showAdult {
+		q += ` AND m.is_adult=0`
+	}
+	rows, err := s.DB.Query(q, userID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	by := map[string]*StudioCount{}
+	for rows.Next() {
+		var raw, cover string
+		var t MediaType
+		if rows.Scan(&raw, &t, &cover) != nil {
+			continue
+		}
+		var names []string
+		if json.Unmarshal([]byte(raw), &names) != nil {
+			continue
+		}
+		for _, n := range names {
+			n = strings.TrimSpace(n)
+			if n == "" {
+				continue
+			}
+			k := strings.ToLower(n)
+			c := by[k]
+			if c == nil {
+				c = &StudioCount{Name: n, Types: map[MediaType]int{}}
+				by[k] = c
+			}
+			c.Count++
+			c.Types[t]++
+			if cover != "" && len(c.Covers) < 4 {
+				c.Covers = append(c.Covers, cover)
+			}
+		}
+	}
+	out := make([]StudioCount, 0, len(by))
+	for _, c := range by {
+		out = append(out, *c)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Count != out[j].Count {
+			return out[i].Count > out[j].Count
+		}
+		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
+	})
 	return out
 }

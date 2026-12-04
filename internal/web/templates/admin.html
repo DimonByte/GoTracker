@@ -33,7 +33,7 @@
   <div class="panel-head"><h2>{{icon "play"}} Media folders &amp; metadata options</h2></div>
   <form method="post" action="/admin/media" class="stack">{{template "csrf" $p}}
     <label>Folders users may link local files from (one per line). Admins can link any path; other users only paths inside these.
-      <textarea name="media_roots" rows="4" class="mono" placeholder="D:\Anime&#10;D:\Movies&#10;C:\Users\me\Calibre Library">{{$d.MediaRoots}}</textarea></label>
+      <textarea name="media_roots" data-pick="lines" rows="4" class="mono" placeholder="D:\Anime&#10;D:\Movies&#10;C:\Users\me\Calibre Library">{{$d.MediaRoots}}</textarea></label>
     <label class="check"><input type="checkbox" name="enrich_ratings" {{if $d.Enrich}}checked{{end}}> Collect ratings &amp; age ratings from several sites when adding titles (MyAnimeList, Kitsu, Shikimori, IMDb, TVmaze, Wikidata…)</label>
     <label class="check"><input type="checkbox" name="update_check" {{if $d.UpdateAuto}}checked{{end}}> Check GitHub for new GoTracker versions automatically</label>
     <div><button class="btn primary">Save</button></div>
@@ -45,14 +45,17 @@
   <p class="muted small">Rename or hide the built-in libraries, and add your own — e.g. Light Novels, Audio Dramas, Concerts. A new library can search the metadata sites of a built-in one (“search like”), and the media-folder scan and Calibre import fill it like that library.</p>
   <form method="post" action="/admin/libraries" class="stack">{{template "csrf" $p}}
     <div class="table-wrap"><table class="table libs-table">
-      <thead><tr><th>Library</th><th>One entry is a…</th><th>Icon</th><th>Counts</th><th>Search like</th><th class="num">Entries</th><th></th></tr></thead>
+      <thead><tr><th>Library</th><th>One entry is a…</th><th>Icon</th><th>Counts</th><th>Search like / sources</th><th class="num">Entries</th><th></th></tr></thead>
       <tbody>{{range $d.Libraries}}{{$k := printf "%s" .Key}}<tr{{if .Hidden}} class="muted"{{end}}>
         <td><input type="hidden" name="key" value="{{$k}}"><input name="name_{{$k}}" value="{{if .Builtin}}{{.Saved.Name}}{{else}}{{.Name}}{{end}}" placeholder="{{.Name}}" aria-label="Name of {{.Name}}">{{if .Builtin}}<div class="muted small">built-in</div>{{else}}<div class="muted small">yours</div>{{end}}</td>
         <td><input name="singular_{{$k}}" value="{{if .Builtin}}{{.Saved.Singular}}{{else}}{{.Singular}}{{end}}" placeholder="{{.Singular}}" aria-label="One {{.Name}} entry is a"></td>
         <td><select name="icon_{{$k}}" aria-label="Icon">{{if .Builtin}}<option value="">(default)</option>{{end}}{{$cur := .Saved.Icon}}{{range $d.Icons}}<option {{if eq . $cur}}selected{{end}}>{{.}}</option>{{end}}</select></td>
         <td>{{if .Builtin}}<span class="muted small">{{with .Unit}}{{.}}{{else}}—{{end}}</span>{{else}}<input name="unit_{{$k}}" value="{{.Unit}}" placeholder="Episodes, Chapters… (blank = none)" class="tiny-wide">
           <select name="consume_{{$k}}" aria-label="Wording">{{$c := .ConsumeWord}}<option value="watch" {{if eq $c "watch"}}selected{{end}}>Watch</option><option value="read" {{if eq $c "read"}}selected{{end}}>Read</option><option value="play" {{if eq $c "play"}}selected{{end}}>Play</option><option value="listen" {{if eq $c "listen"}}selected{{end}}>Listen</option></select>{{end}}</td>
-        <td>{{if .Builtin}}<span class="muted small">—</span>{{else}}{{$l := printf "%s" .Like}}<select name="like_{{$k}}" aria-label="Search like"><option value="">nothing (add manually)</option>{{range $d.Builtins}}{{if not .Custom}}<option value="{{.Key}}" {{if eq (printf "%s" .Key) $l}}selected{{end}}>{{.Name}}</option>{{end}}{{end}}</select>{{end}}</td>
+        <td>{{if .Builtin}}<span class="muted small">—</span>{{else}}{{$l := printf "%s" .Like}}<select name="like_{{$k}}" aria-label="Search like"><option value="">nothing (add manually)</option>{{range $d.Builtins}}{{if not .Custom}}<option value="{{.Key}}" {{if eq (printf "%s" .Key) $l}}selected{{end}}>{{.Name}}</option>{{end}}{{end}}</select>
+          {{$src := .Saved.Sources}}<details class="pop lib-sources"><summary class="link-btn small">{{if $src}}{{len $src}} chosen source{{if gt (len $src) 1}}s{{end}}{{else}}Choose sources…{{end}}</summary>
+            <div class="pop-body stack"><p class="muted small">Only these metadata sites, in this order of preference. None ticked = the sites of “search like”.</p>
+            {{range $d.ProviderChoices}}<label class="check small"><input type="checkbox" name="sources_{{$k}}" value="{{.Key}}" {{if has $src .Key}}checked{{end}}> <span>{{.Name}} <span class="muted">· {{.Types}}</span></span></label>{{end}}</div></details>{{end}}</td>
         <td class="num">{{.Count}}</td>
         <td class="nowrap">{{if .Builtin}}<label class="check small"><input type="checkbox" name="hidden_{{$k}}" {{if .Hidden}}checked{{end}}> Hide</label>{{else}}<button class="btn small danger" formaction="/admin/libraries/delete" name="delete_key" value="{{$k}}" data-confirm="Delete the {{.Name}} library? It must be empty.">{{icon "trash"}}</button>{{end}}</td>
       </tr>{{end}}</tbody>
@@ -64,6 +67,9 @@
         <label>Counts<input name="new_unit" placeholder="e.g. Volumes (blank = none)"></label>
         <label>Wording<select name="new_consume"><option value="read">Read / Reading</option><option value="watch">Watch / Watching</option><option value="play">Play / Playing</option><option value="listen">Listen / Listening</option></select></label>
         <label>Search like<select name="new_like"><option value="">nothing (add manually)</option>{{range $d.Builtins}}{{if not .Custom}}<option value="{{.Key}}">{{.Name}}</option>{{end}}{{end}}</select></label>
+        <details class="pop lib-sources"><summary class="btn small ghost">Metadata sources… <span class="muted small">(optional)</span></summary>
+          <div class="pop-body stack"><p class="muted small">E.g. an “All Books” library that only uses Google Books. None ticked = the sites of “search like”.</p>
+          {{range $d.ProviderChoices}}<label class="check small"><input type="checkbox" name="new_sources" value="{{.Key}}"> <span>{{.Name}} <span class="muted">· {{.Types}}</span></span></label>{{end}}</div></details>
         <label>Icon<select name="new_icon">{{range $d.Icons}}<option {{if eq . "box"}}selected{{end}}>{{.}}</option>{{end}}</select></label>
       </div>
     </fieldset>
@@ -119,7 +125,7 @@
   <p class="muted small">Everything lives in <code>{{$d.DataDir}}</code>: <code>gotracker.db</code> (your library), <code>images/</code> (covers &amp; backgrounds), <code>cache/</code> (offline copies of every other image), <code>backups/</code>.
   {{if $d.FromFlag}}<br><span class="warn">GoTracker was started with <code>-data</code> / <code>GOTRACKER_DATA</code>, which overrides a folder chosen here.</span>{{end}}</p>
   <form method="post" action="/admin/datadir" class="row gap wrap" data-confirm="Copy all data to the new folder, verify it, switch to it and restart GoTracker?">{{template "csrf" $p}}
-    <input name="path" placeholder="New folder, e.g. D:\GoTracker" class="grow" required>
+    <input name="path" data-pick="folder" placeholder="New folder, e.g. D:\GoTracker" class="grow" required>
     <label class="check small"><input type="checkbox" name="delete_old"> Delete the old copy after a successful move</label>
     <button class="btn">{{icon "export"}} Move data &amp; restart</button>
   </form>

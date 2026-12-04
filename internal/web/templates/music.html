@@ -3,9 +3,11 @@
   <div class="mp-bg" aria-hidden="true"></div>
   <aside class="mp-library">
     <div class="mp-lib-head"><h1>{{icon "music"}} Music</h1>
-      <input type="search" id="mpFilter" placeholder="Filter albums…" aria-label="Filter albums" autocomplete="off"></div>
+      <input type="search" id="mpFilter" placeholder="Filter albums or artists…" aria-label="Filter albums or artists" autocomplete="off"></div>
     {{if $d.Albums}}
+    <p class="muted small mp-count">{{len $d.Albums}} albums · {{$d.Artists}} artists</p>
     <div class="mp-albums" id="mpAlbums">{{range $d.Albums}}
+      {{if .First}}<h3 class="mp-artist" data-artist="{{lower .Artist}}">{{if .Artist}}{{.Artist}}{{else}}Unknown artist{{end}}</h3>{{end}}
       <button type="button" class="mp-album" data-album="{{.ID}}" data-search="{{lower .Title}} {{lower .Artist}}">
         <span class="mp-album-cover">{{if .Cover}}<img loading="lazy" src="{{.Cover}}" alt="">{{else}}{{icon "music"}}{{end}}</span>
         <span class="mp-album-text"><b>{{.Title}}</b><small>{{.Artist}}{{if .Year}} · {{.Year}}{{end}}</small></span>
