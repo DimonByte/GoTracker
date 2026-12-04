@@ -82,7 +82,7 @@ func (s *Server) forgetIncognito() int {
 // incognitoToggle: POST /incognito — on or off for this browser.
 func (s *Server) incognitoToggle(w http.ResponseWriter, r *http.Request) {
 	back := r.FormValue("back")
-	if !strings.HasPrefix(back, "/") || strings.HasPrefix(back, "//") || strings.HasPrefix(back, "/search") || strings.HasPrefix(back, "/preview") {
+	if !strings.HasPrefix(back, "/") || strings.HasPrefix(back, "//") || strings.HasPrefix(back, "/\\") || strings.HasPrefix(back, "/search") || strings.HasPrefix(back, "/preview") {
 		back = "/"
 	}
 	if r.FormValue("on") == "1" {
