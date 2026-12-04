@@ -50,7 +50,7 @@
   "admin.tab.providers": "Proveedores y claves",
   "admin.tab.media": "Carpetas de medios",
   "admin.tab.images": "Imágenes",
-  "admin.tab.database": "Base de datos y almacenamiento",
+  "admin.tab.database": "Base de datos",
   "admin.tab.updates": "Actualizaciones",
   "common.save": "Guardar",
   "common.cancel": "Cancelar",

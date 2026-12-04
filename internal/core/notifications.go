@@ -54,6 +54,13 @@ func (s *Store) UnseenNotifications(userID int64) int {
 	return n
 }
 
+// UnseenErrors counts the unseen ones that are errors (the bell's red number).
+func (s *Store) UnseenErrors(userID int64) int {
+	var n int
+	_ = s.DB.QueryRow(`SELECT count(*) FROM notifications WHERE user_id=? AND seen=0 AND kind='error'`, userID).Scan(&n)
+	return n
+}
+
 // MarkNotificationsSeen marks them all as seen.
 func (s *Store) MarkNotificationsSeen(userID int64) {
 	_, _ = s.DB.Exec(`UPDATE notifications SET seen=1 WHERE user_id=? AND seen=0`, userID)

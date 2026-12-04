@@ -50,7 +50,7 @@
   "admin.tab.providers": "プロバイダー・キー",
   "admin.tab.media": "メディアフォルダー",
   "admin.tab.images": "画像",
-  "admin.tab.database": "データベース・ストレージ",
+  "admin.tab.database": "データベース",
   "admin.tab.updates": "アップデート",
   "common.save": "保存",
   "common.cancel": "キャンセル",

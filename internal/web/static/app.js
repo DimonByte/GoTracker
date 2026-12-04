@@ -29,6 +29,94 @@
   }
   window.gtFmtDay = fmtDay;
 
+  // ---------- Admin → Storage: what takes up space ----------
+  {
+    const box = $("[data-storage-box]");
+    if (box) {
+      // one colour per part, always in the same order
+      const colors = ["#5b8def", "#9b6bdf", "#3fb6a8", "#7d8597", "#e0a33b", "#d9658b", "#58a55c", "#c77d3a", "#a0a7b4", "#4aa3c9"];
+      const status = $("[data-storage-status]", box), bar = $("[data-storage-bar]", box), rows = $("[data-storage-rows]", box), gt = $("[data-storage-gt]", box);
+      const load = async (fresh) => {
+        status.hidden = false; status.textContent = "Measuring… (counting files can take a few seconds)";
+        try {
+          const j = await fetch("/admin/storage.json" + (fresh ? "?fresh=1" : ""), { credentials: "same-origin" }).then((r) => r.json());
+          const parts = j.parts || [];
+          const total = parts.reduce((a, p) => a + p.Bytes, 0) || 1;
+          bar.replaceChildren(...parts.map((p, i) => {
+            const seg = document.createElement("span");
+            seg.style.flexGrow = String(p.Bytes); seg.style.background = colors[i % colors.length];
+            seg.title = `${p.Label}: ${p.Size} (${Math.round(p.Bytes * 100 / total)}%)`;
+            return seg;
+          }));
+          rows.replaceChildren(...parts.map((p, i) => {
+            const tr = document.createElement("tr");
+            const tick = p.Clear ? `<input type="checkbox" name="clear" value="${escapeHTML(p.Clear)}" aria-label="Clear ${escapeHTML(p.Label)}">` : "";
+            tr.innerHTML = `<td class="stor-tick">${tick}</td><td><span class="stor-key" style="background:${colors[i % colors.length]}"></span>${escapeHTML(p.Label)}</td>`
+              + `<td class="num">${escapeHTML(p.Size)}${p.Partial ? " +" : ""}</td><td class="num">${p.Files ? p.Files.toLocaleString() : "–"}</td>`
+              + `<td class="muted small">${escapeHTML(p.Note)}${p.Partial ? " (still counting: there are more)" : ""}</td>`;
+            return tr;
+          }));
+          gt.textContent = j.gotracker;
+          status.hidden = true;
+        } catch (e) { status.textContent = "Couldn't measure the storage just now."; }
+      };
+      let started = false;
+      const start = () => { if (!started) { started = true; load(false); } };
+      // only measured when the tab is opened (walking big folders takes a moment)
+      if (location.hash === "#storage") start();
+      window.addEventListener("hashchange", () => { if (location.hash === "#storage") start(); });
+      new IntersectionObserver((es, io) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); start(); } }).observe(box);
+      $("[data-storage-refresh]")?.addEventListener("click", () => { started = true; load(true); });
+    }
+  }
+  // the marker / screenshot icons (as in the rest of the app, not emoji)
+  const MARK_SVG = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>';
+  const SHOT_SVG = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>';
+
+  // ---------- statistics: "Show all" on the short lists ----------
+  $$("[data-show-all]").forEach((b) => b.addEventListener("click", () => {
+    const list = b.previousElementSibling;
+    const open = b.dataset.open === "1";
+    $$(".more-row", list).forEach((li) => { li.hidden = open; });
+    b.dataset.open = open ? "" : "1";
+    if (!b.dataset.label) b.dataset.label = b.textContent;
+    b.textContent = open ? b.dataset.label : "Show fewer";
+  }));
+
+  // ---------- "Find similar": drag the priority list, exclude titles ----------
+  {
+    const form = $("[data-sim-form]");
+    if (form) {
+      const list = $("[data-sim-prio]", form);
+      let drag = null;
+      $$("li[draggable]", list).forEach((li) => {
+        li.addEventListener("dragstart", (e) => { drag = li; li.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; });
+        li.addEventListener("dragend", () => { li.classList.remove("dragging"); drag = null; });
+        li.addEventListener("dragover", (e) => {
+          if (!drag || drag === li) return;
+          e.preventDefault();
+          const r = li.getBoundingClientRect();
+          li.parentNode.insertBefore(drag, e.clientY < r.top + r.height / 2 ? li : li.nextSibling);
+        });
+        $("[data-up]", li)?.addEventListener("click", () => { const p = li.previousElementSibling; if (p) list.insertBefore(li, p); });
+        $("[data-down]", li)?.addEventListener("click", () => { const n = li.nextElementSibling; if (n) list.insertBefore(n, li); });
+      });
+      const pack = () => {
+        const items = $$("li[data-v]", list);
+        form.elements.sp.value = items.map((li) => li.dataset.v).join("\x1f");
+        form.elements.soff.value = items.filter((li) => !$("input", li).checked).map((li) => li.dataset.v).join("\x1f");
+      };
+      form.addEventListener("submit", pack);
+      const go = (mut) => { pack(); mut(); form.requestSubmit ? form.requestSubmit() : form.submit(); };
+      $$("[data-sim-exclude]").forEach((b) => b.addEventListener("click", () => go(() => {
+        const i = document.createElement("input"); i.type = "hidden"; i.name = "sx_entry"; i.value = b.dataset.simExclude; form.append(i);
+      })));
+      $$("[data-sim-unexclude]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); go(() => {
+        $$('input[name="sx_entry"]', form).forEach((i) => { if (i.value === a.dataset.simUnexclude) i.remove(); });
+      }); }));
+    }
+  }
+
   // ---------- sidebar: slowly moving, blurred art behind the open library ----------
   if (document.body.dataset.navArt) {
     const a = document.querySelector(".sidebar nav a.active[data-movetype]");
@@ -40,7 +128,7 @@
         const track = document.createElement("span"); track.className = "nav-art-track";
         const pics = list.length < 4 ? list.concat(list, list) : list;
         pics.forEach((src) => { const im = new Image(); im.src = src; im.alt = ""; im.loading = "lazy"; im.decoding = "async"; track.append(im); });
-        track.style.setProperty("--nav-art-dur", `${Math.max(40, pics.length * 12)}s`);
+        track.style.setProperty("--nav-art-dur", `${Math.max(150, pics.length * 35)}s`); // a slow drift
         box.append(track); a.prepend(box); a.classList.add("has-art");
       }).catch(() => {});
     }
@@ -151,14 +239,23 @@
       dropLast(stack, 4);
       setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 400); }, n.kind === "error" ? 12000 : 8000);
     };
-    const setCount = (n) => { count.hidden = !n; count.textContent = n > 99 ? "99+" : n; };
+    // two numbers: the usual one for everything new except errors, and a red
+    // one on the right for new errors
+    const errs = $(".bell-errs", bell);
+    const setCount = (n, e) => {
+      e = Math.min(+e || 0, n);
+      const rest = n - e;
+      count.hidden = !rest; count.textContent = rest > 99 ? "99+" : rest;
+      if (errs) { errs.hidden = !e; errs.textContent = e > 99 ? "99+" : e; }
+      bell.classList.toggle("has-new", n > 0);
+    };
     const poll = async () => {
       if (document.hidden && !first) return;
       try {
         const r = await fetch("/notifications.json?after=" + last, { credentials: "same-origin" });
         if (!r.ok) return;
         const j = await r.json();
-        setCount(j.unseen);
+        setCount(j.unseen, j.errors);
         if (j.items.length) {
           const empty = $(".bell-empty", bell); if (empty) empty.remove();
           const upTo = toasted();
@@ -175,7 +272,7 @@
     setInterval(poll, 30000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
     bell.addEventListener("toggle", () => {
-      if (!bell.open || count.hidden) return;
+      if (!bell.open || !bell.classList.contains("has-new")) return;
       setCount(0);
       post("/notifications", { action: "seen" }).then(() => $$(".bell-item.unseen", items).forEach((i) => i.classList.remove("unseen"))).catch(() => {});
     });
@@ -200,15 +297,37 @@
   // YouTube players follow the trailer volume (Settings → Playback & sound).
   // They start muted (browsers block sound until you've clicked the page) and
   // are unmuted through YouTube's own player API once the player answers.
+  // YouTube's player follows the preview volume. Commands go to the player's
+  // own origin (youtube.com or youtube-nocookie.com: a message sent to the
+  // wrong one is dropped without a word). Browsers only allow sound once you've
+  // clicked or pressed a key on the page; until then a "Sound on" button shows.
   const ytVolume = (f, vol) => {
     if (!(vol > 0)) return;
-    const send = (o) => { try { f.contentWindow?.postMessage(JSON.stringify(o), "https://www.youtube.com"); } catch (e) {} };
+    let origin = "https://www.youtube.com";
+    try { origin = new URL(f.src).origin; } catch (e) {}
+    const send = (o) => { try { f.contentWindow?.postMessage(JSON.stringify(o), origin); } catch (e) {} };
     const cmd = (func, args) => send({ event: "command", func, args: args || [] });
-    let n = 0;
+    let n = 0, muted = null;
+    const onMsg = (e) => {
+      if (e.origin !== origin || e.source !== f.contentWindow) return;
+      try { const d = JSON.parse(e.data); if (d && d.info && typeof d.info.muted === "boolean") muted = d.info.muted; } catch (_) {}
+    };
+    window.addEventListener("message", onMsg);
+    const unmute = () => { send({ event: "listening", id: 1, channel: "widget" }); cmd("setVolume", [vol]); cmd("unMute"); cmd("playVideo"); };
     const tick = () => {
-      if (!f.isConnected || n++ > 8) return;
-      send({ event: "listening", id: 1, channel: "widget" });
-      cmd("setVolume", [vol]); cmd("unMute"); cmd("playVideo");
+      if (!f.isConnected) { window.removeEventListener("message", onMsg); return; }
+      if (n++ > 8) {
+        const blocked = muted === true || (navigator.userActivation && !navigator.userActivation.hasBeenActive);
+        if (blocked && f.parentNode && !f.parentNode.querySelector(".yt-sound")) {
+          const b = document.createElement("button");
+          b.type = "button"; b.className = "yt-sound"; b.textContent = "🔊 Sound on";
+          b.title = "Your browser starts videos muted until you click on the page";
+          b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); unmute(); setTimeout(unmute, 400); b.remove(); });
+          f.insertAdjacentElement("afterend", b);
+        }
+        return;
+      }
+      unmute();
       setTimeout(tick, n < 3 ? 400 : 1000);
     };
     setTimeout(tick, 300);
@@ -218,8 +337,10 @@
   // entry pages: the trailer / your own file next to or instead of the background picture
   const evBox = $("[data-entry-video]");
   if (evBox && !matchMedia("(max-width: 860px)").matches) {
-    fetch(`/entry/${encodeURIComponent(evBox.dataset.entryVideo)}/video.json`, { credentials: "same-origin" }).then((r) => r.ok ? r.json() : null).then((d) => {
-      if (!d || !d.kind || !d.src) return;
+    const tools = $(".bd-tools", evBox);
+    const loadBtn = $("[data-ev-load]", evBox), noneIcon = $("[data-ev-none]", evBox), errIcon = $("[data-ev-err]", evBox);
+    // shows the player; auto = starts by itself (muted), otherwise it waits for a click on play
+    const build = (d, auto) => {
       const local = d.kind === "local";
       // YouTube / Niconico players must stay visible and unchanged: those go on the right
       const mode = d.mode === "replace" && local ? "replace" : "side";
@@ -227,15 +348,19 @@
       wrap.className = "entry-video " + mode;
       if (local) {
         const v = document.createElement("video");
-        v.src = d.src; v.muted = true; v.loop = true; v.autoplay = true; v.playsInline = true; v.preload = "metadata";
+        v.src = d.src; v.loop = true; v.playsInline = true; v.preload = "metadata";
+        if (auto) { v.muted = true; v.autoplay = true; } else v.controls = true;
         // start past the opening (Settings → Playback: "Your own file starts at")
         v.addEventListener("loadedmetadata", () => { const at = +d.start || 0; if (at > 0 && isFinite(v.duration) && v.duration > at + 30) v.currentTime = at; }, { once: true });
         if (typeof d.sub === "string" && d.sub.startsWith("/media/")) {
           const tr = document.createElement("track"); tr.kind = "subtitles"; tr.default = true; tr.label = "Subtitles"; tr.src = d.sub; v.append(tr);
           v.addEventListener("loadedmetadata", () => { for (const t of v.textTracks) t.mode = "showing"; }, { once: true });
         }
-        v.title = "Click for sound";
-        v.addEventListener("click", () => { v.muted = !v.muted; v.title = v.muted ? "Click for sound" : "Click to mute"; });
+        v.addEventListener("error", () => { if (errIcon) errIcon.hidden = false; });
+        if (auto) {
+          v.title = "Click for sound";
+          v.addEventListener("click", () => { v.muted = !v.muted; v.title = v.muted ? "Click for sound" : "Click to mute"; });
+        }
         wrap.append(v);
         if (mode === "replace") { const bd = $(".backdrop", evBox); if (bd) bd.classList.add("has-video"); }
       } else if (/^https:\/\/(www\.youtube(-nocookie)?\.com\/embed\/[\w-]+|embed\.nicovideo\.jp\/watch\/(sm|so|nm)\d+)$/.test(d.src)) {
@@ -245,12 +370,25 @@
         f.referrerPolicy = "strict-origin";
         f.title = d.title || "Trailer";
         const vid = d.src.split("/").pop();
-        f.src = d.kind === "youtube" ? `${d.src}?autoplay=1&mute=1&playsinline=1&rel=0&loop=1&playlist=${encodeURIComponent(vid)}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}` : d.src + "?autoplay=1";
-        if (d.kind === "youtube") f.addEventListener("load", () => ytVolume(f, +d.volume || 0));
+        f.src = d.kind === "youtube"
+          ? `${d.src}?${auto ? "autoplay=1&mute=1&" : ""}playsinline=1&rel=0&loop=1&playlist=${encodeURIComponent(vid)}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`
+          : d.src + (auto ? "?autoplay=1" : "");
+        if (d.kind === "youtube") {
+          f.addEventListener("load", () => {
+            if (auto) ytVolume(f, +d.volume || 0);
+            // YouTube's player says when a video can't be played (removed, private, not embeddable)
+            let origin = "https://www.youtube.com";
+            try { origin = new URL(f.src).origin; } catch (e) {}
+            try { f.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: 1 }), origin); } catch (e) {}
+            window.addEventListener("message", (e) => {
+              if (e.source !== f.contentWindow) return;
+              try { const m = JSON.parse(e.data); if (m && m.event === "onError" && errIcon) errIcon.hidden = false; } catch (_) {}
+            });
+          }, { once: true });
+        }
         wrap.append(f);
-      } else return;
+      } else { if (errIcon) errIcon.hidden = false; return; }
       evBox.prepend(wrap);
-      const tools = $(".bd-tools", evBox);
       if (tools && d.link) {
         const a = document.createElement("a");
         a.className = "btn small ghost"; a.href = d.link;
@@ -259,26 +397,29 @@
         a.title = local ? "Play it in GoTracker's player" : `Watch it on ${d.kind === "youtube" ? "YouTube" : "Niconico"}`;
         tools.prepend(a);
       }
-    }).catch(() => {});
+    };
+    const auto = evBox.dataset.evMode && !evBox.dataset.evClick;
+    fetch(`/entry/${encodeURIComponent(evBox.dataset.entryVideo)}/video.json${auto ? "" : "?load=1"}`, { credentials: "same-origin" })
+      .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then((d) => {
+        if (!d || !d.kind || !d.src) { if (noneIcon) noneIcon.hidden = false; return; }
+        if (auto) return build(d, true);
+        // nothing is loaded from YouTube / Niconico until you click
+        if (!loadBtn) return;
+        loadBtn.hidden = false;
+        loadBtn.title = `Load ${d.title && d.title !== "Trailer" ? "“" + d.title + "”" : "the " + (d.kind === "local" ? "video" : "trailer")} here (it waits for you to press play)`;
+        loadBtn.addEventListener("click", () => { loadBtn.remove(); build(d, false); }, { once: true });
+      })
+      .catch(() => { if (errIcon) errIcon.hidden = false; });
   }
 
-  // cast & staff: search your library for a name (it goes in the top-bar
-  // search, which lists the titles, people and characters it's found in) and
-  // copy it
+  // cast & staff: the search button looks the name up inside GoTracker (your
+  // library and the metadata sites, on the search page)
   document.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-find-name]");
     if (!b) return;
     ev.preventDefault();
-    const name = b.dataset.findName || "";
-    try { navigator.clipboard?.writeText(name); } catch (e) {}
-    const q = $(".topbar form.search input[name=q]") || $("form.search input[name=q]");
-    if (q) {
-      q.value = name;
-      q.focus();
-      q.dispatchEvent(new Event("input", { bubbles: true }));
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      toast(`Copied "${name}" — results are under the search box`);
-    } else { location.href = "/library/all?adv=1&person=" + encodeURIComponent(name); }
+    location.href = "/search?q=" + encodeURIComponent(b.dataset.findName || "");
   });
 
   // ---------- music keeps playing on other pages ----------
@@ -415,21 +556,65 @@
     $$(inp.dataset.filterTiles).forEach((tile) => { tile.hidden = Boolean(q) && !(tile.dataset.search || "").includes(q); });
   }));
 
+  // The player is only loaded when you click "Load the player" (nothing is
+  // fetched from the video site before that); a warning shows when the video
+  // can't be played any more.
+  const trailerPlayer = (box, src, title) => {
+    const f = document.createElement("iframe");
+    f.title = title || "Trailer"; f.allowFullscreen = true; f.referrerPolicy = "strict-origin";
+    f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+    const yt = /youtube(-nocookie)?\.com\/embed\//.test(src);
+    f.src = yt ? `${src}?autoplay=1&rel=0&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}` : src + "?autoplay=1";
+    box.replaceChildren(f);
+    if (yt) f.addEventListener("load", () => {
+      let origin = "https://www.youtube.com";
+      try { origin = new URL(f.src).origin; } catch (e) {}
+      try { f.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: 1 }), origin); } catch (e) {}
+      window.addEventListener("message", (e) => {
+        if (e.source !== f.contentWindow) return;
+        try {
+          const m = JSON.parse(e.data);
+          if (m && m.event === "onError" && !box.parentNode.querySelector(".tr-err")) {
+            const w = document.createElement("p"); w.className = "warn small tr-err";
+            w.textContent = "⚠ This video can't be played here any more (removed, private or not allowed on other sites). Use “Change video” to pick another.";
+            box.after(w);
+          }
+        } catch (_) {}
+      });
+    }, { once: true });
+  };
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-trailer-load]");
+    if (!b) return;
+    const box = b.closest("[data-trailer-src]");
+    const src = box?.dataset.trailerSrc || "";
+    if (!/^https:\/\/(www\.youtube(-nocookie)?\.com\/embed\/[\w-]+|embed\.nicovideo\.jp\/watch\/(sm|so|nm)\d+)$/.test(src)) return;
+    trailerPlayer(box, src, box.dataset.trailerTitle);
+  });
   // entry pages: the Trailer section for titles without one of their own
   // (the video their hover preview plays, found on YouTube or Niconico)
   const trBox = $("[data-trailer-lookup]");
   if (trBox) {
-    fetch(`/entry/${encodeURIComponent(trBox.dataset.trailerLookup)}/trailer.json`, { credentials: "same-origin" }).then((r) => r.ok ? r.json() : null).then((d) => {
-      if (!d || !/^https:\/\/(www\.youtube(-nocookie)?\.com\/embed\/[\w-]+|embed\.nicovideo\.jp\/watch\/(sm|so|nm)\d+)$/.test(d.src || "")) return;
-      const f = document.createElement("iframe");
-      f.title = d.title || "Trailer"; f.loading = "lazy"; f.allowFullscreen = true; f.referrerPolicy = "strict-origin";
-      f.allow = "encrypted-media; fullscreen; picture-in-picture";
-      f.src = d.src;
-      $(".video", trBox).append(f);
+    const none = $("[data-trailer-none]", trBox);
+    fetch(`/entry/${encodeURIComponent(trBox.dataset.trailerLookup)}/trailer.json`, { credentials: "same-origin" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => {
+      if (!d || !/^https:\/\/(www\.youtube(-nocookie)?\.com\/embed\/[\w-]+|embed\.nicovideo\.jp\/watch\/(sm|so|nm)\d+)$/.test(d.src || "")) {
+        if (none) none.lastChild.textContent = " No video was found for this entry. Paste a link under “Change video” to add one.";
+        return;
+      }
+      const box = $(".video", trBox);
+      box.dataset.trailerSrc = d.src; box.dataset.trailerTitle = d.title || "Trailer";
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "tr-load"; b.dataset.trailerLoad = "";
+      b.title = "Nothing is loaded from the video site until you click";
+      b.innerHTML = '<span>▶ Load the player</span>';
+      box.replaceChildren(b);
+      box.hidden = false;
+      none?.remove();
       const note = $("[data-trailer-note]", trBox);
       if (note) note.textContent = `${d.title ? d.title + " · " : ""}found automatically on ${d.kind === "niconico" ? "Niconico" : "YouTube"}`;
-      trBox.hidden = false;
-    }).catch(() => {});
+    }).catch(() => {
+      if (none) { none.classList.add("warn"); none.lastChild.textContent = " Couldn't look for a video just now."; }
+    });
   }
 
   // mobile nav
@@ -472,12 +657,32 @@
           el.style.containIntrinsicSize = `auto ${el.offsetHeight}px`;
           el.querySelectorAll("img[src]").forEach((im) => { im.dataset.farSrc = im.getAttribute("src"); im.removeAttribute("src"); });
           el.classList.add("gt-far");
-        } else if (el.classList.contains("gt-far")) {
-          el.querySelectorAll("img[data-far-src]").forEach((im) => { im.setAttribute("src", im.dataset.farSrc); delete im.dataset.farSrc; });
-          el.classList.remove("gt-far");
+        } else {
+          back(el);
         }
       });
     }, { rootMargin: "300% 0px" });
+    // bring a card's images back. The card is shown first, and the images load
+    // straight away: a lazy image given its address again inside a card that
+    // was hidden sometimes waited for the mouse to pass over it
+    function back(el) {
+      el.classList.remove("gt-far");
+      el.querySelectorAll("img[data-far-src]").forEach((im) => { im.loading = "eager"; im.setAttribute("src", im.dataset.farSrc); delete im.dataset.farSrc; });
+    }
+    // and a safety net: once scrolling stops, any card on screen still
+    // missing its picture gets it back
+    let settle = 0;
+    window.addEventListener("scroll", () => {
+      clearTimeout(settle);
+      settle = setTimeout(() => {
+        const h = innerHeight;
+        list.querySelectorAll("img[data-far-src]").forEach((im) => {
+          const card = im.closest("[data-entries] > *") || im;
+          const r = card.getBoundingClientRect();
+          if (r.bottom > -h && r.top < h * 2) back(card);
+        });
+      }, 150);
+    }, { passive: true });
     const watch = (els) => els.forEach((c) => far.observe(c));
     watch([...list.children]);
     const io = new IntersectionObserver(async (es) => {
@@ -741,7 +946,7 @@
   // a page restored from the back/forward cache may be out of date: reload it
   window.addEventListener("pagehide", () => document.documentElement.classList.add("gt-leaving"));
   window.addEventListener("pageshow", (e) => {
-    if (e.persisted) location.reload();
+    if (e.persisted) { try { sessionStorage.setItem("gt-bf", "1"); } catch (err) {} location.reload(); }
     else document.documentElement.classList.remove("gt-leaving");
   });
 
@@ -1730,7 +1935,9 @@ ${k} = ${g[k]}` : "");
         v.addEventListener("click", playHere);
         const acts = document.createElement("div");
         acts.className = "hp-actions";
-        const b1 = document.createElement("button"); b1.type = "button"; b1.className = "btn small primary"; b1.textContent = "▶ Play here"; b1.addEventListener("click", playHere); acts.append(b1);
+        const b1 = document.createElement("button"); b1.type = "button"; b1.className = "btn small primary"; b1.textContent = "▶ Play here"; b1.title = "Carry on in GoTracker's player from this moment"; b1.addEventListener("click", playHere); acts.append(b1);
+        const b0 = document.createElement("button"); b0.type = "button"; b0.className = "btn small"; b0.textContent = "⏮ Play at start"; b0.title = "Play this file from the beginning";
+        b0.addEventListener("click", () => { location.href = `/play/${entry}?f=${pick.i}&start=1`; }); acts.append(b0);
         if (d.can_open) {
           const b2 = document.createElement("button"); b2.type = "button"; b2.className = "btn small"; b2.textContent = "Open in my player";
           b2.dataset.open = entry; b2.dataset.f = pick.i; b2.title = "Opens the file in your own video player (VLC, mpv…) on this computer";
@@ -1831,8 +2038,9 @@ ${k} = ${g[k]}` : "");
     try {
       const j = await fetch(`/library/${encodeURIComponent(el.dataset.libStorage)}/storage`, { credentials: "same-origin" }).then((r) => r.json());
       if (j.error) throw new Error(j.error);
+      if (el.dataset.short !== undefined) { el.querySelector("span").textContent = j.total; el.title = `metadata ${j.metadata} · images ${j.images} · image cache ${j.cache} · local files ${j.local}`; return; }
       el.querySelector("span").textContent = `Storage: ${j.total} — metadata ${j.metadata} · images ${j.images} · image cache ${j.cache} · local files ${j.local}${j.files ? ` (${j.files} files${j.partial ? ", still counting" : ""})` : ""}`;
-    } catch (e) { el.remove(); }
+    } catch (e) { if (el.dataset.short !== undefined) el.querySelector("span").textContent = "–"; else el.remove(); }
   });
   // popups open toward the left when there's no room on the right, and stay inside the window
   const placePop = (d) => {
@@ -2358,13 +2566,13 @@ Switch anyway?`)) { sel.value = was; return; }
         marks.forEach((m) => {
           const go = () => { v.currentTime = m.at; v.play().catch(() => {}); };
           if (v.duration) {
-            const a = document.createElement("a"); a.textContent = m.marker ? "📌" : "📷"; a.style.left = (m.at / v.duration * 100) + "%";
+            const a = document.createElement("a"); a.innerHTML = m.marker ? MARK_SVG : SHOT_SVG; a.style.left = (m.at / v.duration * 100) + "%";
             a.title = `${fmt(m.at)} ${m.title || ""}${m.description ? " — " + m.description : ""}`; a.addEventListener("click", go); bar.append(a);
           }
           const b = document.createElement("button"); b.type = "button";
           if (m.image) { const im = new Image(); im.src = m.image; im.alt = ""; b.append(im); }
           const c = document.createElement("code"); c.textContent = fmt(m.at);
-          const t = document.createElement("span"); t.textContent = (m.marker ? "📌 " : "📷 ") + (m.title || (m.marker ? "Marker" : "Screenshot")) + (m.description ? " — " + m.description : "");
+          const t = document.createElement("span"); t.innerHTML = m.marker ? MARK_SVG : SHOT_SVG; t.append(" " + (m.title || (m.marker ? "Marker" : "Screenshot")) + (m.description ? " — " + m.description : ""));
           b.append(c, t); b.title = "Jump here"; b.addEventListener("click", go); list.append(b);
         });
       };
@@ -2424,7 +2632,7 @@ Switch anyway?`)) { sel.value = was; return; }
     try {
       const saved = parseFloat(localStorage.getItem(key) || "0");
       // only with Settings → Playback & sound → "Continue where I stopped"
-      if (saved > 30 && vp.dataset.resume) {
+      if (saved > 30 && vp.dataset.resume && !new URLSearchParams(location.search).has("start")) { // "Play at start" skips it
         v.addEventListener("loadedmetadata", () => {
           if (saved < v.duration - 30) { v.currentTime = saved; const r = $("#vResume"); r.hidden = false; r.textContent = `Resumed at ${Math.floor(saved / 60)}:${String(Math.floor(saved % 60)).padStart(2, "0")}`; }
         }, { once: true });
@@ -2435,6 +2643,13 @@ Switch anyway?`)) { sel.value = was; return; }
     let lastSave = 0;
     v.addEventListener("timeupdate", () => { if (Date.now() - lastSave > 5000) { lastSave = Date.now(); try { localStorage.setItem(key, String(v.currentTime)); } catch (e) {} } });
     v.addEventListener("ended", () => { try { localStorage.removeItem(key); } catch (e) {} });
+    // volume: remembered in this browser, so it doesn't jump back to 100%
+    try {
+      const vol = parseFloat(localStorage.getItem("gt-vvol"));
+      if (vol >= 0 && vol <= 1) v.volume = vol;
+      if (localStorage.getItem("gt-vmuted") === "1") v.muted = true;
+    } catch (e) {}
+    v.addEventListener("volumechange", () => { try { localStorage.setItem("gt-vvol", String(v.volume)); localStorage.setItem("gt-vmuted", v.muted ? "1" : "0"); } catch (e) {} });
     // speed
     const sp = $("#vSpeed");
     try { const s = localStorage.getItem("vspeed"); if (s) { sp.value = s; v.playbackRate = parseFloat(s); } } catch (e) {}

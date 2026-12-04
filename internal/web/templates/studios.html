@@ -6,8 +6,8 @@
 </div>
 {{if $d.Studios}}
 <div class="studio-grid">{{range $d.Studios}}
-  <a class="studio-tile" href="/library/all?studio={{urlq .Name}}" data-search="{{lower .Name}}">
-    <span class="studio-covers">{{range .Covers}}<img loading="lazy" src="{{img .}}" alt="">{{end}}</span>
+  <a class="studio-tile" href="/library/all?studio={{.Name}}" data-search="{{lower .Name}}">
+    <span class="studio-covers">{{range .Covers}}<img loading="lazy" decoding="async" width="60" height="90" src="{{img .}}" alt="">{{end}}</span>
     <span class="studio-text"><b>{{.Name}}</b><small class="muted">{{.Count}} {{if eq .Count 1}}title{{else}}titles{{end}}{{range $t, $n := .Types}} · {{$n}} {{(typeInfo $t).Name}}{{end}}</small></span>
   </a>{{end}}
 </div>

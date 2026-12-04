@@ -2,6 +2,7 @@ package core
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -182,8 +183,11 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 		args = append(args, l, l, l)
 	}
 	if st := strings.TrimSpace(f.Studio); st != "" {
-		where = append(where, "m.studios LIKE ?")
-		args = append(args, `%"`+strings.ReplaceAll(st, `"`, ``)+`"%`)
+		// studios are stored as JSON, where "&", "<" and ">" are written &…
+		st = strings.ReplaceAll(st, `"`, ``)
+		enc, _ := json.Marshal(st)
+		where = append(where, "(m.studios LIKE ? OR m.studios LIKE ?)")
+		args = append(args, `%"`+st+`"%`, "%"+string(enc)+"%")
 	}
 	if f.CustomStatus != "" {
 		where = append(where, "e.custom_status=?")

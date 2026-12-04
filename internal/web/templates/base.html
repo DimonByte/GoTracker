@@ -8,6 +8,9 @@
 <link rel="stylesheet" href="/static/app.css?v={{.Version}}">
 {{if .User}}<style>:root{--accent:{{.User.Settings.Accent}}}{{range $k, $v := .User.Settings.StatusColors}}.st-{{$k}}{color:{{$v}} !important}{{end}}</style>{{end}}
   <!-- open entry pages faster: the browser fetches one while the mouse rests on its link -->
+  <!-- pages reached with the browser's Back / Forward show at once instead of
+       fading in (the browser paints them before the fade could start) -->
+  <script>try{var n=performance.getEntriesByType("navigation")[0];if((n&&n.type==="back_forward")||sessionStorage.getItem("gt-bf")){document.documentElement.classList.add("gt-histnav");sessionStorage.removeItem("gt-bf")}}catch(e){}</script>
   <script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/entry/:id"},"eagerness":"moderate"}]}</script>
 </head>
 {{if .Bare}}
@@ -46,6 +49,7 @@
     <a href="/reminders" data-ic="bell" class="{{if eq .Nav "reminders"}}active{{end}}">{{icon "bell"}}<span>Reminders</span></a>
     <a href="/tags" data-ic="tags" class="{{if eq .Nav "tags"}}active{{end}}">{{icon "tag"}}<span>{{t $ "nav.tags"}}</span></a>
     <a href="/screenshots" data-ic="screenshots" class="{{if eq .Nav "screenshots"}}active{{end}}">{{icon "photo"}}<span>{{t $ "nav.screenshots"}}</span></a>
+    <a href="/people" data-ic="people" class="{{if eq .Nav "people"}}active{{end}}">{{icon "users"}}<span>Characters &amp; People</span></a>
     <a href="/studios" data-ic="studios" class="{{if eq .Nav "studios"}}active{{end}}">{{icon "building"}}<span>{{t $ "nav.studios"}}</span></a>
     <a href="/library/all?hidden=1" data-ic="hidden" class="{{if eq .Nav "hidden"}}active{{end}}" title="Entries you've hidden, and adult titles">{{icon "eye-off"}}<span>{{t $ "nav.hidden"}}</span></a>
     </div></div>
@@ -86,7 +90,7 @@
     {{if .User.IsAdmin}}<form method="post" action="/offline/toggle" class="inline">{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}"><button class="btn ghost offline-toggle{{if .Offline}} on{{end}}" title="{{if .Offline}}Offline mode is ON: nothing goes to or comes from the internet. Click to go online.{{else}}Online. Click to switch to offline mode (no data leaves this computer).{{end}}">{{icon "globe"}}<span class="hide-sm">{{if .Offline}}{{t $ "top.offline"}}{{else}}{{t $ "top.online"}}{{end}}</span></button></form>
     {{else if .Offline}}<span class="chip inline offline-pill" title="An admin turned on offline mode">{{icon "globe"}} Offline</span>{{end}}
     {{if not .User.Settings.NotifyOff}}<details class="bell" id="bell">
-      <summary class="icon-btn" title="Notifications" aria-label="Notifications">{{icon "bell"}}<span class="bell-count" hidden></span></summary>
+      <summary class="icon-btn" title="Notifications" aria-label="Notifications">{{icon "bell"}}<span class="bell-count" hidden title="New notifications"></span><span class="bell-errs" hidden title="New errors"></span></summary>
       <div class="menu">
         <div class="menu-head bell-head"><b>Notifications</b><button type="button" class="small" data-nclear>Clear all</button></div>
         <div class="bell-items"><p class="muted small bell-empty">Nothing new. Finished syncs and imports{{if .User.IsAdmin}}, errors{{end}} and upcoming releases show up here.</p></div>

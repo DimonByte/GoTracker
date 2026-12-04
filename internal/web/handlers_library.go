@@ -145,6 +145,7 @@ type libData struct {
 	People     []core.FavPerson
 	Keep       template.URL // "&view=…&sort=…" carried over by the status tabs
 	Hidden     bool         // the Hidden page
+	Similar    *simPage     // "Find similar": the options and why each matched
 	Mean       float64      // mean score 0-100 (0 = nothing scored)
 	MeanN      int
 	TypeTabs   []libTab   // Owned & Inventory: one tab per library
@@ -161,7 +162,13 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	// the default tab: opening a library without choosing a tab shows the one
 	// the user picked (the pin next to the tabs)
 	d.DefaultTab = u.Settings.DefaultTabs[r.URL.Path]
-	if !q.Has("status") && d.DefaultTab != "" {
+	// a studio, person, tag or "similar" link shows everything that matches,
+	// whatever tab the page normally opens on
+	filtered := q.Has("similar") || q.Has("hidden")
+	for _, k := range []string{"studio", "person", "tag", "genre", "q"} {
+		filtered = filtered || q.Get(k) != ""
+	}
+	if !q.Has("status") && d.DefaultTab != "" && !filtered {
 		d.Status = d.DefaultTab
 	}
 	if d.Status == "all" {
@@ -357,7 +364,25 @@ func (s *Server) allLibrariesPage(w http.ResponseWriter, r *http.Request) {
 			all := f
 			all.Limit, all.Offset = 100000, 0
 			list, _, _ := s.Store.ListEntries(all)
-			d.Entries = similarEntries(src, list, 120)
+			q := r.URL.Query()
+			o := parseSimOptions(q)
+			sp := &simPage{Src: src, Opts: o, Features: simFeatures(src, o), Results: similarEntries(src, list, 120, o)}
+			sp.ExTags = strings.Join(q["sx_tag"], ", ")
+			byID := map[int64]*core.Entry{}
+			for _, e := range list {
+				byID[e.ID] = e
+			}
+			for id := range o.ExcludeIDs {
+				if e := byID[id]; e != nil && e.Media != nil {
+					sp.ExList = append(sp.ExList, simItem{id, u.Settings.DisplayTitle(e.Media)})
+				}
+			}
+			sort.Slice(sp.ExList, func(i, j int) bool { return sp.ExList[i].Title < sp.ExList[j].Title })
+			d.Entries = make([]*core.Entry, len(sp.Results))
+			for i, x := range sp.Results {
+				d.Entries[i] = x.E
+			}
+			d.Similar = sp
 			d.Total, d.Pages, d.Page = len(d.Entries), 1, 1
 		}
 	}

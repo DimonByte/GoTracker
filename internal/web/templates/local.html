@@ -31,7 +31,7 @@
     <td class="thumb">{{if $e.Cover}}<img src="{{img $e.Cover}}" alt="">{{end}}</td>
     <td><a class="strong" href="/entry/{{$e.ID}}?tab=files">{{titleOf $u $e.Media}}</a><div class="muted small">{{(typeInfo $e.Media.Type).Singular}}</div></td>
     <td><span class="chip inline" style="color:{{statusColor $u $e.Status $e.CustomStatus}}">{{statusIcon $e.Status $e.CustomStatus}} {{statusText $u $e.Status $e.Media.Type $e.CustomStatus}}</span></td>
-    <td>{{if .OK}}<span class="fk fk-{{.Kind}}">{{.Kind}}</span> {{.Files}}{{else}}<span class="warn small">{{icon "x"}} not reachable</span>{{end}}</td>
+    <td>{{if .OK}}{{if and (eq .Files 0) (eq (print $e.Media.Type) "game")}}<span class="muted small" title="An installed game's folder: it holds the game, not videos or books, so there are no files to open here. It's still reachable.">{{icon "check"}} game folder</span>{{else}}<span class="fk fk-{{.Kind}}">{{.Kind}}</span> {{.Files}}{{end}}{{else}}<span class="warn small">{{icon "x"}} not reachable</span>{{end}}</td>
     <td><code class="path small" data-copy>{{$e.LocalPath}}</code></td>
     <td class="nowrap">{{if .OK}}{{if gt .Files 0}}<a class="btn small primary" href="/play/{{$e.ID}}">{{icon "play"}} Open</a>{{end}}{{end}}
       {{with .Launch}}<a class="btn small" href="{{launchURL .}}">{{icon "rocket"}} Launch</a>{{end}}</td>

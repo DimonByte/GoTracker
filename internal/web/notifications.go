@@ -145,7 +145,7 @@ func (s *Server) notificationsJSON(w http.ResponseWriter, r *http.Request) {
 	if list == nil {
 		list = []core.Notification{}
 	}
-	writeJSON(w, 200, map[string]any{"items": list, "unseen": s.Store.UnseenNotifications(u.ID), "off": u.Settings.NotifyOff})
+	writeJSON(w, 200, map[string]any{"items": list, "unseen": s.Store.UnseenNotifications(u.ID), "errors": s.Store.UnseenErrors(u.ID), "off": u.Settings.NotifyOff})
 }
 
 // notificationsPost: POST /notifications with action=seen|clear.

@@ -905,7 +905,7 @@ func (s *Server) entryPreview(w http.ResponseWriter, r *http.Request) {
 	if m.AvgRating > 0 {
 		out["avg"] = fmt.Sprintf("%.1f", m.AvgRating/10)
 	}
-	if tr := m.Extra["trailer"]; u.Settings.HoverTrailer && (strings.HasPrefix(tr, "https://www.youtube.com/embed/") || strings.HasPrefix(tr, "https://www.youtube-nocookie.com/embed/")) {
+	if tr := trailerOf(m); u.Settings.HoverTrailer && (strings.HasPrefix(tr, "https://www.youtube.com/embed/") || strings.HasPrefix(tr, "https://www.youtube-nocookie.com/embed/")) {
 		out["trailer"] = tr
 	}
 	// your own copy: a clip from one of your files plays in the preview instead

@@ -29,13 +29,16 @@ import (
 
 func init() {
 	register(&prov{key: "nfo", name: "NFO files (Kodi, Jellyfin, Emby)", types: []core.MediaType{core.Movie, core.TV, core.Anime},
-		load:  func(ctx context.Context, _ string) ([]*item, error) { return loadNFO(ctx) },
+		setting: "nfo_dirs", pick: "folder", def: func() string { return "" },
+		load:  func(ctx context.Context, cfg string) ([]*item, error) { return loadNFO(ctx, cfg) },
 		about: "The .nfo files next to films and shows in the media folders: plot, genres, studios, cast, ratings and posters."})
 	register(&prov{key: "comicinfo", name: "ComicInfo.xml (comic files)", types: []core.MediaType{core.Comic, core.Manga},
-		load:  func(ctx context.Context, _ string) ([]*item, error) { return loadComicInfo(ctx) },
+		setting: "comicinfo_dirs", pick: "folder", def: func() string { return "" },
+		load:  func(ctx context.Context, cfg string) ([]*item, error) { return loadComicInfo(ctx, cfg) },
 		about: "The ComicInfo.xml inside .cbz comics in the media folders: series, writers, artists, publisher, genres and the cover."})
 	register(&prov{key: "epublocal", name: "EPUB books (this computer)", types: []core.MediaType{core.Book, core.Fanfic},
-		load:  func(ctx context.Context, _ string) ([]*item, error) { return loadEPUB(ctx) },
+		setting: "epub_dirs", pick: "folder", def: func() string { return "" },
+		load:  func(ctx context.Context, cfg string) ([]*item, error) { return loadEPUB(ctx, cfg) },
 		about: "The details inside .epub books in the media folders: title, authors, description, subjects, publisher and the cover."})
 }
 
@@ -48,11 +51,16 @@ var (
 	walked  map[string][]string // extension → files
 )
 
-// mediaFiles lists the files with these extensions in the media folders.
-func mediaFiles(ctx context.Context, exts ...string) ([]string, error) {
-	roots := strings.TrimSpace(meta.ServerSetting("media_roots"))
+// mediaFiles lists the files with these extensions in dirs (folders set for
+// this provider, separated by ";" or new lines) or, when none are set, in the
+// media folders.
+func mediaFiles(ctx context.Context, dirs string, exts ...string) ([]string, error) {
+	roots := strings.TrimSpace(strings.ReplaceAll(dirs, ";", "\n"))
 	if roots == "" {
-		return nil, errors.New("no media folders are set up (Admin → Media folders)")
+		roots = strings.TrimSpace(meta.ServerSetting("media_roots"))
+	}
+	if roots == "" {
+		return nil, errors.New("no media folders are set up (Admin → Media folders), and no folder is set for this provider")
 	}
 	walkMu.Lock()
 	defer walkMu.Unlock()
@@ -141,8 +149,8 @@ type nfoDoc struct {
 
 var reYearNFO = regexp.MustCompile(`^(\d{4})`)
 
-func loadNFO(ctx context.Context) ([]*item, error) {
-	files, err := mediaFiles(ctx, ".nfo")
+func loadNFO(ctx context.Context, dirs string) ([]*item, error) {
+	files, err := mediaFiles(ctx, dirs, ".nfo")
 	if err != nil {
 		return nil, err
 	}
@@ -288,8 +296,8 @@ type comicInfo struct {
 	Year, PageCount, Count, Volume                                                          int
 }
 
-func loadComicInfo(ctx context.Context) ([]*item, error) {
-	files, err := mediaFiles(ctx, ".cbz")
+func loadComicInfo(ctx context.Context, dirs string) ([]*item, error) {
+	files, err := mediaFiles(ctx, dirs, ".cbz")
 	if err != nil {
 		return nil, err
 	}
@@ -449,8 +457,8 @@ type opfDoc struct {
 
 var reTags = regexp.MustCompile(`<[^>]+>`)
 
-func loadEPUB(ctx context.Context) ([]*item, error) {
-	files, err := mediaFiles(ctx, ".epub")
+func loadEPUB(ctx context.Context, dirs string) ([]*item, error) {
+	files, err := mediaFiles(ctx, dirs, ".epub")
 	if err != nil {
 		return nil, err
 	}

@@ -97,6 +97,9 @@ type foundTrailer struct {
 
 // autoTrailer returns a stored or freshly found video for m ("" when none).
 func (s *Server) autoTrailer(ctx context.Context, set core.UserSettings, m *core.Media) foundTrailer {
+	if v, set := customTrailer(m); set { // chosen by hand on the entry page
+		return foundTrailer{URL: v, Title: "Trailer"}
+	}
 	site := set.TrailerSearch
 	if site != "youtube" && site != "niconico" && site != "sites" {
 		return foundTrailer{}

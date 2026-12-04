@@ -160,7 +160,7 @@ type StudioCount struct {
 
 // StudioCounts lists the studios of the titles you track, most titles first.
 func (s *Store) StudioCounts(userID int64, showAdult bool) []StudioCount {
-	q := `SELECT m.studios, m.type, m.cover_url FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.studios<>'[]' AND m.studios<>'' AND e.visibility<>'hidden'`
+	q := `SELECT m.studios, m.type, CASE WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.studios<>'[]' AND m.studios<>'' AND e.visibility<>'hidden'`
 	if !showAdult {
 		q += ` AND m.is_adult=0`
 	}

@@ -296,6 +296,7 @@ func (s *Server) settingsPlayback(w http.ResponseWriter, r *http.Request) {
 	case "", "side", "replace":
 		st.EntryVideo = v
 	}
+	st.EntryVideoClick = r.FormValue("entry_video_click") == "on"
 	if v, err := strconv.ParseFloat(strings.TrimSpace(r.FormValue("entry_video_start")), 64); err == nil {
 		switch secs := int(v*60 + 0.5); {
 		case secs <= 0:

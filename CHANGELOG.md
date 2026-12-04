@@ -83,8 +83,27 @@ Compared with 1.5.0. The database gets a small update on first start (tables for
 - **Your own files on entry pages start 5 minutes in** (or where you choose in Settings → Playback & sound), past the opening.
 - **New accounts** have hover videos and the entry page video on, at 5% volume.
 - **Changing to a rougher rating system** (e.g. 10 points to smileys) warns first that scores you change afterwards are saved at the rougher level.
+- **Characters & People** (sidebar): everyone in the cast and crew of your titles, searchable by name, character or role. Each person or character has a page in GoTracker with their picture, the titles they're in (and who they play or who plays them), the genres and tags those titles share, a search inside GoTracker, **Open externally** when the metadata site linked them, and otherwise a choice of web searches (Google, DuckDuckGo, YouTube, Wikipedia, AniList, MyAnimeList). Cast and staff on entry pages now open these pages instead of leaving GoTracker, and their search buttons search GoTracker.
+- **Storage** (Admin → Storage, also linked from Settings): a chart and a table of what takes up space (metadata text, cast & characters, episode lists, the rest of the database, covers & backgrounds, cached pictures, screenshots, backups, the error log and your linked local files), with tick boxes to clear the parts that can be fetched again and an option to compact the database. The Database tab now only shows the database itself.
+- **"Find similar" explained and adjustable:** the Similar page says how matches are scored, and lets you drag genres, tags and studios into the order that matters most, switch some off, leave out titles with certain tags or studios, exclude single titles, set a minimum score and keep to one library. "Why each one matched" lists the score and what they share.
+- **Trailer on entry pages, on your terms:** a **Load video** button loads the player only when you ask (Settings → Playback: "Don't start it by itself"), and the Overview's Trailer section loads its player on a click. A crossed-out icon shows when no video is linked, and a warning when it can't be played any more. **Change video** lets you paste the right YouTube or Niconico link, choose "No video", or go back to automatic; refreshing metadata keeps your choice.
+- **Play at start** on the hover card, next to "Play here", plays the file from the beginning.
+- **The bell** shows new errors as a separate red number on the right.
+- **Statistics:** "You liked these more than most" and "Everyone loved these; you didn't" have a **Show all** button, and each library's storage is shown (on its tab, and as a column in the per-library table).
+- **Local metadata sources** (NFO, ComicInfo and EPUB) can each be pointed at their own folders with a **Browse…** button on Data Providers; left empty they use the media folders.
+- **The local video player remembers its volume** (and mute).
 
 ### Fixes
+- **Studios with a space or "&" in the name** listed their titles count but showed no entries when opened (the link's "+" was escaped twice, and "&" is stored escaped).
+- **Stepped and circular progress** drew oddly and the stepped bar disappeared at 100%.
+- **The coloured edge of the active sidebar button** was hidden by the moving art behind the sidebar; it shows again, and the art drifts much more slowly.
+- **Hover card:** moving the mouse onto it no longer switches it to the card underneath; YouTube previews follow the sound setting instead of staying muted (commands went to the wrong player address for privacy-mode videos), and a "Sound on" button shows when the browser still needs a click first.
+- **Back / Forward** in the browser no longer shows a page and then fades it in again.
+- **Covers that disappeared after scrolling far away** come back by themselves instead of waiting for the mouse.
+- **"Clear unreachable"** on Local files only unlinks folders that are really gone: installed games (whose folders hold no videos or books) stay, and are labelled "game folder" instead of "0 files".
+- **Markers** use the app's own icon instead of an emoji.
+- **The Hidden page** explains what's on it.
+- **Studios page pictures** load faster (downloaded covers first).
 - **Hover cards** no longer close as you move the mouse onto them, and moving across other covers on the way doesn't switch them.
 - **"Currently playing"** on hover cards scrolls when it's too long, so the time is always visible (it didn't move with animations reduced).
 - **Hover trailers follow your preview volume** instead of staying muted: YouTube doesn't require muting, browsers only need a click on the page first.

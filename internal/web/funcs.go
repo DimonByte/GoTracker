@@ -39,6 +39,9 @@ var icons = map[string]string{
 	"feather":      `<path d="M20 4C12 4 6 10 6 18v2h2c8 0 12-6 12-14V4z"/><path d="M6 20 15 11M10 12h5"/>`,
 	"mask":         `<path d="M4 5c5 2 11 2 16 0v6c0 5-3.6 8-8 8s-8-3-8-8V5z"/><path d="M8.5 10.5h2M13.5 10.5h2M9 14.5c1.8 1.3 4.2 1.3 6 0"/>`,
 	"school":       `<path d="M2 9 12 4l10 5-10 5L2 9z"/><path d="M6 11v5c3 2.5 9 2.5 12 0v-5M22 9v6"/>`,
+	"alert":        `<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>`,
+	"video-off":    `<path d="M16 16v1a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2m5.7 0H14a2 2 0 0 1 2 2v3.3l1 1L23 7v10"/><path d="M1 1l22 22"/>`,
+	"marker":       `<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>`,
 	"film":         `<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4M3 12h18"/>`,
 	"tv":           `<rect x="2" y="6" width="20" height="14" rx="2"/><path d="m7 2 5 4 5-4"/>`,
 	"anime":        `<path d="M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9z"/><path d="M18.5 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>`,
@@ -375,6 +378,7 @@ var funcs = template.FuncMap{
 		}
 		return ""
 	},
+	"trailerOf": trailerOf,
 	"safeURL": func(s string) template.URL {
 		// http(s) links and paths on this site only ("//host" would be another site)
 		if strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://") || strings.HasPrefix(s, "/") && !strings.HasPrefix(s, "//") && !strings.HasPrefix(s, "/\\") {

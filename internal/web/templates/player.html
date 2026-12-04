@@ -55,8 +55,8 @@
               <button type="button" class="btn small" id="vPicReset">Reset</button>
               <p class="muted small" id="vHdr" hidden>{{icon "info"}} Your screen supports HDR: HDR videos (in a format your browser can decode) play in HDR here.</p>
             </div></details>
-          <button type="button" class="btn small ghost" id="vMark" title="Save this moment as a marker, to jump back to it (B)">📌 Marker</button>
-          <button type="button" class="btn small ghost" id="vShot" title="Save a screenshot of this moment (P)">📷 Screenshot</button>
+          <button type="button" class="btn small ghost" id="vMark" title="Save this moment as a marker, to jump back to it (B)">{{icon "marker"}} Marker</button>
+          <button type="button" class="btn small ghost" id="vShot" title="Save a screenshot of this moment (P)">{{icon "photo"}} Screenshot</button>
           <button type="button" class="btn small ghost" id="vPip" title="Picture in picture">{{icon "copy"}} PiP</button>
           <button type="button" class="btn small ghost" id="vTheater" title="Theatre mode (T)">{{icon "grid"}} Theatre</button>
           <label class="check small"><input type="checkbox" id="vAuto" checked> Auto-play next</label>
@@ -64,7 +64,7 @@
         </div>
         <p class="muted small" id="vResume" hidden></p>
         <div class="v-markers" id="vMarkers" aria-label="Markers along the video"></div>
-        <details class="v-marks-box"{{if $d.Marks}} open{{end}}><summary class="muted small">📌 Markers &amp; screenshots of this file <em id="vMarkCount">{{len $d.Marks}}</em> · <a href="/entry/{{$e.ID}}#markers">all of them</a></summary>
+        <details class="v-marks-box"{{if $d.Marks}} open{{end}}><summary class="muted small">{{icon "marker"}} Markers &amp; screenshots of this file <em id="vMarkCount">{{len $d.Marks}}</em> · <a href="/entry/{{$e.ID}}#markers">all of them</a></summary>
           <div class="v-marker-list" id="vMarkList"></div></details>
         <script type="application/json" id="vMarkData">{{json $d.Marks}}</script>
         <dialog class="modal" id="vMarkDlg"><form method="dialog" class="stack">

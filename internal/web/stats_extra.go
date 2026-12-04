@@ -200,11 +200,12 @@ func (s *Server) moreStats(u *core.User, t core.MediaType, longestStreak int) mo
 	}
 	sort.Slice(x.Higher, func(i, j int) bool { return x.Higher[i].Diff > x.Higher[j].Diff })
 	sort.Slice(x.Lower, func(i, j int) bool { return x.Lower[i].Diff < x.Lower[j].Diff })
-	if len(x.Higher) > 5 {
-		x.Higher = x.Higher[:5]
+	// all of them are kept: the page shows 5 and a "Show all" button
+	if len(x.Higher) > 200 {
+		x.Higher = x.Higher[:200]
 	}
-	if len(x.Lower) > 5 {
-		x.Lower = x.Lower[:5]
+	if len(x.Lower) > 200 {
+		x.Lower = x.Lower[:200]
 	}
 	if !u.Settings.NoBadges {
 		c.units, c.hours, c.rewatches, c.scored, c.dropped = x.UnitsDone, mins/60, x.Rewatches, x.Scored, x.Dropped

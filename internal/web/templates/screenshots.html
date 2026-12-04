@@ -1,7 +1,7 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}
 <div class="page-head">
   <div><h1>{{icon "photo"}} {{t $p "nav.screenshots"}}</h1>
-  <p class="muted">Screenshots and markers from GoTracker's video player, and pictures of your own. {{$d.Total}} in all. In the player: <b>📌 Marker</b> saves the moment, <b>📷 Screenshot</b> the picture.</p></div>
+  <p class="muted">Screenshots and markers from GoTracker's video player, and pictures of your own. {{$d.Total}} in all. In the player: <b>{{icon "marker"}} Marker</b> saves the moment, <b>{{icon "photo"}} Screenshot</b> the picture.</p></div>
   <details class="pop"><summary class="btn primary">{{icon "upload"}} Add screenshots</summary>
     <div class="pop-body"><form method="post" action="/shots" enctype="multipart/form-data" class="stack" data-shot-upload>{{template "csrf" $p}}
       <input type="hidden" name="back" value="/screenshots">
@@ -23,5 +23,5 @@
 </form>
 {{if $d.Shots}}
 <div class="shots shots-{{$d.View}}">{{range $d.Shots}}{{template "shotCard" (dict "P" $p "S" . "Back" "/screenshots" "ShowEntry" true)}}{{end}}</div>
-{{else}}<div class="empty"><p>No screenshots or markers{{if or $d.Q $d.Only $d.TypeF $d.EntryF}} match these filters{{else}} yet: play one of your videos in GoTracker and press <b>📷 Screenshot</b> or <b>📌 Marker</b>{{end}}.</p></div>{{end}}
+{{else}}<div class="empty"><p>No screenshots or markers{{if or $d.Q $d.Only $d.TypeF $d.EntryF}} match these filters{{else}} yet: play one of your videos in GoTracker and press <b>{{icon "photo"}} Screenshot</b> or <b>{{icon "marker"}} Marker</b>{{end}}.</p></div>{{end}}
 {{end}}

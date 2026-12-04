@@ -919,6 +919,7 @@ type UserSettings struct {
 	PlayerResume      bool              `json:"player_resume,omitempty"`     // pick up where you stopped (otherwise start at the beginning)
 	SavedTags         []string          `json:"saved_tags,omitempty"`        // tags made in the tag manager (kept even before any entry has them)
 	AutoPruneTags     bool              `json:"auto_prune_tags,omitempty"`   // drop saved tags no entry uses
+	EntryVideoClick   bool              `json:"entry_video_click,omitempty"` // entry pages: show "Load video" instead of starting the video
 	EntryVideo        string            `json:"entry_video,omitempty"`       // entry pages: "" off, "side" next to the background, "replace" instead of it (own files only)
 	EntryVideoStart   int               `json:"entry_video_start,omitempty"` // your own file on entry pages starts this many seconds in (0 = 5 minutes, -1 = the beginning)
 	SearchLibrary     bool              `json:"search_library,omitempty"`    // the search box looks in your library first, whatever library you are in

@@ -8,6 +8,7 @@
   <a href="/stats" class="{{if not $d.Filter}}active{{end}}">{{icon "layers"}} All</a>
   {{range $p.Types}}<a href="/stats?type={{.Key}}" class="{{if eq $d.Filter .Key}}active{{end}}{{if not (index $p.Counts .Key)}} dim{{end}}">{{icon .Icon}} {{.Name}}{{with index $p.Counts .Key}} <em>{{.}}</em>{{end}}</a>{{end}}
 </nav>
+{{if $d.Filter}}<p class="muted small lib-storage" data-lib-storage="{{$d.Filter}}" title="Metadata in the database, downloaded covers and backgrounds, cached pictures, and the local files linked to entries">{{icon "db"}} <span>Working out storage…</span></p>{{end}}
 
 <div class="tiles">
   <div class="tile"><b>{{$s.TotalEntries}}</b><span>Entries</span></div>
@@ -74,8 +75,8 @@
 <section class="panel">
   <div class="panel-head"><h2>By type</h2></div>
   <div class="table-wrap"><table class="table">
-    <thead><tr><th>Type</th><th class="num">Entries</th><th class="num">Completed</th><th class="num">Episodes / chapters / pages</th><th class="num">Time</th><th class="num">Mean score</th></tr></thead>
-    <tbody>{{range $s.ByType}}<tr><td><a href="/library/{{.Type}}">{{icon (typeInfo .Type).Icon}} {{(typeInfo .Type).Name}}</a></td><td class="num">{{.Count}}</td><td class="num">{{.Completed}}</td><td class="num">{{if (typeInfo .Type).Unit}}{{.Units}}{{else}}–{{end}}</td><td class="num">{{minutes .Minutes}}</td><td class="num">{{if .Scored}}{{scoreF $p.RS .MeanScore}}{{else}}–{{end}}</td></tr>{{end}}</tbody>
+    <thead><tr><th>Type</th><th class="num">Entries</th><th class="num">Completed</th><th class="num">Episodes / chapters / pages</th><th class="num">Time</th><th class="num">Mean score</th><th class="num" title="Metadata, covers, cached pictures and local files">Storage</th></tr></thead>
+    <tbody>{{range $s.ByType}}<tr><td><a href="/library/{{.Type}}">{{icon (typeInfo .Type).Icon}} {{(typeInfo .Type).Name}}</a></td><td class="num">{{.Count}}</td><td class="num">{{.Completed}}</td><td class="num">{{if (typeInfo .Type).Unit}}{{.Units}}{{else}}–{{end}}</td><td class="num">{{minutes .Minutes}}</td><td class="num">{{if .Scored}}{{scoreF $p.RS .MeanScore}}{{else}}–{{end}}</td><td class="num" data-lib-storage="{{.Type}}" data-short><span class="muted">…</span></td></tr>{{end}}</tbody>
   </table></div>
 </section>
 
@@ -145,9 +146,9 @@
 {{if or $d.X.Higher $d.X.Lower}}
 <div class="two-col">
   {{with $d.X.Higher}}<section class="panel"><div class="panel-head"><h2>{{icon "heart"}} You liked these more than most</h2></div>
-    <ul class="disagree">{{range .}}<li><a href="/entry/{{.E.ID}}">{{.E.Media.Title}}</a><span class="muted small">you {{.You}} · everyone {{.Avg}}</span></li>{{end}}</ul></section>{{end}}
+    <ul class="disagree">{{range $i, $_ := .}}<li{{if ge $i 5}} class="more-row" hidden{{end}}><a href="/entry/{{.E.ID}}">{{.E.Media.Title}}</a><span class="muted small">you {{.You}} · everyone {{.Avg}}</span></li>{{end}}</ul>{{if gt (len .) 5}}<button type="button" class="link-btn small" data-show-all>Show all ({{len .}})</button>{{end}}</section>{{end}}
   {{with $d.X.Lower}}<section class="panel"><div class="panel-head"><h2>{{icon "users"}} Everyone loved these; you didn't</h2></div>
-    <ul class="disagree">{{range .}}<li><a href="/entry/{{.E.ID}}">{{.E.Media.Title}}</a><span class="muted small">you {{.You}} · everyone {{.Avg}}</span></li>{{end}}</ul></section>{{end}}
+    <ul class="disagree">{{range $i, $_ := .}}<li{{if ge $i 5}} class="more-row" hidden{{end}}><a href="/entry/{{.E.ID}}">{{.E.Media.Title}}</a><span class="muted small">you {{.You}} · everyone {{.Avg}}</span></li>{{end}}</ul>{{if gt (len .) 5}}<button type="button" class="link-btn small" data-show-all>Show all ({{len .}})</button>{{end}}</section>{{end}}
 </div>
 {{end}}
 {{if or $d.X.Badges $d.X.NextBadges}}

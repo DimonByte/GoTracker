@@ -1,0 +1,28 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head">
+  <div><h1>{{icon "users"}} Characters &amp; People</h1>
+  <p class="muted">Everyone in the cast and crew of the titles you track: {{$d.NPeople}} people and {{$d.NChars}} characters. It comes from the metadata GoTracker keeps with each title (names, pictures, roles), so nothing is looked up online here.</p></div>
+</div>
+<form method="get" action="/people" class="row gap wrap people-filter">
+  <input type="search" name="q" value="{{$d.Q}}" placeholder="Search names, characters…" aria-label="Search people and characters" autocomplete="off" class="grow">
+  <select name="kind" aria-label="Show">
+    <option value="" {{if eq $d.Kind ""}}selected{{end}}>Everyone</option>
+    <option value="person" {{if eq $d.Kind "person"}}selected{{end}}>People (cast &amp; crew)</option>
+    <option value="character" {{if eq $d.Kind "character"}}selected{{end}}>Characters</option>
+  </select>
+  {{with $d.Roles}}<select name="role" aria-label="Role"><option value="">Any role</option>{{range .}}<option value="{{.Name}}" {{if eq $d.Role .Name}}selected{{end}}>{{.Name}} ({{.N}})</option>{{end}}</select>{{end}}
+  <button class="btn primary small">{{icon "search"}} Search</button>
+  {{if or $d.Q $d.Kind $d.Role}}<a class="btn ghost small" href="/people">Reset</a>{{end}}
+</form>
+{{if $d.List}}
+<p class="muted small">{{if gt $d.Total (len $d.List)}}The first {{len $d.List}} of {{$d.Total}}, most titles first — search to narrow it down.{{else}}{{$d.Total}} found, most titles first.{{end}}</p>
+<div class="people-grid">{{range $d.List}}
+  <a class="people-tile k-{{.Kind}}" href="/people/view?kind={{.Kind}}&amp;name={{.Name}}">
+    {{if .Image}}<img loading="lazy" decoding="async" src="{{img .Image}}" alt="" width="72" height="96">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}
+    <span class="pt-text"><b>{{.Name}}</b>{{with .Native}}<small class="muted">{{.}}</small>{{end}}
+      <small class="muted">{{if eq .Kind "character"}}Character{{with .Others}} · {{index . 0}}{{end}}{{else}}{{range $i, $r := .Roles}}{{if lt $i 2}}{{if $i}}, {{end}}{{$r}}{{end}}{{end}}{{end}}</small>
+      <small><em>{{len .Titles}}</em> {{if eq (len .Titles) 1}}title{{else}}titles{{end}}</small></span>
+  </a>{{end}}
+</div>
+{{else}}<div class="empty"><p>{{if or $d.Q $d.Kind $d.Role}}Nobody matches.{{else}}No cast or crew yet: they come with the metadata of your titles (TMDB, AniList, IGDB…).{{end}}</p></div>{{end}}
+{{end}}

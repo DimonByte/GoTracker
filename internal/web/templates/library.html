@@ -5,6 +5,7 @@
     <div>
       <h1>{{if .Type}}{{icon (typeInfo .Type).Icon}} {{end}}{{$d.Heading}}</h1>
       {{with $d.List}}{{if .Description}}<p class="muted">{{.Description}}</p>{{end}}{{end}}
+      {{if $d.Hidden}}<p class="muted">Entries you've hidden (or blurred) one by one, and titles that would be hidden or blurred if “Hide 18+” were on, e.g. adult games. Hidden entries stay out of your libraries, home and search; change one from its page (the eye button next to the title).</p>{{end}}
       <p class="muted small">{{$d.Total}} {{if eq $d.Total 1}}entry{{else}}entries{{end}}{{if $d.MeanN}} · <span class="mean" title="Average of your {{$d.MeanN}} scored entries">{{icon "star"}} Mean score <b style="color:{{scoreColorF $d.Mean}}">{{scoreF $p.RS $d.Mean}}</b>{{with $d.Grade}} <span class="grade" title="Based on your mean score (turn this off in Settings → Preferences)">({{.}})</span>{{end}}</span>{{end}}
         {{if .Type}} · <a class="small" href="/stats?type={{.Type}}" title="Statistics for this library">{{icon "chart"}} Stats</a>{{end}}</p>
       {{if and .Type (ne $p.Nav "owned")}}<p class="muted small lib-storage" data-lib-storage="{{.Type}}" title="Metadata in the database, downloaded covers and backgrounds, cached pictures, and the local files linked to entries">{{icon "db"}} <span>Working out storage…</span></p>{{end}}
@@ -57,7 +58,41 @@
     </div>
   </div>
 
-  {{with $d.TypeTabs}}<nav class="tabs type-tabs" aria-label="Library">{{range .}}<a href="{{.Href}}" class="{{if .Active}}active{{end}}">{{icon .Icon}} {{.Label}} <em>{{.Count}}</em></a>{{end}}</nav>{{end}}
+
+{{with $d.Similar}}{{$sim := .}}
+<section class="panel sim-panel">
+  <details class="sim-how"><summary class="link-btn">{{icon "info"}} How “Find similar” works</summary>
+    <div class="small stack">
+      <p>It only looks in <b>your own libraries</b> (nothing is searched online). Every title is compared with <b>{{$p.User.Settings.DisplayTitle .Src.Media}}</b>:</p>
+      <ul>
+        <li>each <b>genre</b> it shares counts <b>2</b> points, each <b>tag</b> (the site's or yours) <b>1</b>, each <b>studio</b> <b>1.5</b>;</li>
+        <li>those points are multiplied by the feature's place in the <b>priority list</b> below: the top one counts double, the last one as normal; switched-off ones count nothing;</li>
+        <li><b>+1</b> for the same library, <b>+0.5</b> for the same format, <b>+0.5</b> when released within 3 years (only when something is shared);</li>
+        <li>a title needs at least the <b>minimum score</b> to be listed; ones with an excluded tag, genre or studio, or that you excluded, are left out. The best 120 are shown, best first.</li>
+      </ul>
+    </div></details>
+  <form method="get" action="/library/all" class="stack sim-form" data-sim-form>
+    <input type="hidden" name="similar" value="{{.Src.ID}}">
+    <input type="hidden" name="sp" value=""><input type="hidden" name="soff" value="">
+    {{range $id, $_ := .Opts.ExcludeIDs}}<input type="hidden" name="sx_entry" value="{{$id}}">{{end}}
+    <div><b class="small">Priority</b> <span class="muted small">— drag to reorder (top counts most), untick to ignore</span>
+      <ol class="sim-prio" data-sim-prio>{{range .Features}}<li draggable="true" data-v="{{.Value}}" class="sim-{{.Kind}}"><span class="drag" aria-hidden="true">⋮⋮</span><label class="check small"><input type="checkbox" {{if .On}}checked{{end}}> {{.Name}}</label><small class="muted">{{.Kind}}</small>
+        <span class="sim-move"><button type="button" class="link-btn small" data-up title="Move up">▲</button><button type="button" class="link-btn small" data-down title="Move down">▼</button></span></li>{{else}}<li class="muted small">This title has no genres, tags or studios to compare yet.</li>{{end}}</ol></div>
+    <div class="row gap wrap">
+      <label class="grow">Leave out titles with these tags, genres or studios <input name="sx_tag" value="{{.ExTags}}" placeholder="e.g. Ecchi, Horror" list="simTags"></label>
+      <label>Minimum score <input type="number" name="smin" value="{{.Opts.MinScore}}" min="0" max="100" step="0.5" class="tiny"></label>
+      <label class="check small"><input type="checkbox" name="stype" value="1" {{if .Opts.SameType}}checked{{end}}> Only {{(typeInfo .Src.Media.Type).Name}}</label>
+      <button class="btn primary small">{{icon "search"}} Update</button>
+      <a class="btn ghost small" href="/library/all?similar={{.Src.ID}}">Reset</a>
+    </div>
+    <datalist id="simTags">{{range $d.Genres}}<option value="{{.}}">{{end}}</datalist>
+    {{with .ExList}}<p class="small">Left out: {{range .}}<span class="chip inline">{{.Title}} <a href="#" data-sim-unexclude="{{.ID}}" title="Bring it back">✕</a></span> {{end}}</p>{{end}}
+  </form>
+  {{with .Results}}<details class="sim-why"><summary class="link-btn small">Why each one matched ({{len .}})</summary>
+    <table class="table small"><thead><tr><th>Title</th><th class="num">Score</th><th>In common</th><th></th></tr></thead><tbody>
+    {{range .}}<tr><td><a href="/entry/{{.E.ID}}">{{$p.User.Settings.DisplayTitle .E.Media}}</a></td><td class="num">{{printf "%.1f" .Score}}</td><td>{{join .Shared ", "}}</td>
+      <td><button type="button" class="link-btn small" data-sim-exclude="{{.E.ID}}" title="Leave this one out">Exclude</button></td></tr>{{end}}</tbody></table></details>{{end}}
+</section>{{end}}  {{with $d.TypeTabs}}<nav class="tabs type-tabs" aria-label="Library">{{range .}}<a href="{{.Href}}" class="{{if .Active}}active{{end}}">{{icon .Icon}} {{.Label}} <em>{{.Count}}</em></a>{{end}}</nav>{{end}}
   {{if .Type}}
   <nav class="tabs status-tabs">
     {{range $d.Tabs}}<a href="{{.Href}}" {{if .Drop}}data-drop="{{if ne .Key "all"}}{{.Key}}{{end}}"{{end}} class="{{if .Active}}active{{end}}{{if .Warn}} warn-tab{{end}}{{if .Empty}} empty-tab{{end}}"{{with .Tip}} title="{{.}}"{{end}}>{{if eq .Kind "status"}}<span class="st-tab" style="color:{{.Color}}">{{statusIcon (toStatus .Key)}}</span>{{else if eq .Kind "custom"}}<i class="dotc" style="background:{{.Color}}"></i>{{else}}{{icon .Icon}}{{end}}{{.Label}}{{if ne .Kind "unrated"}} <em>{{.Count}}</em>{{end}}</a>{{end}}

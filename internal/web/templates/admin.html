@@ -1,6 +1,6 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$i := $d.Info}}
 <div class="page-head"><div><h1>{{icon "shield"}} {{t $p "admin.title"}}</h1></div><div class="setting-find" role="search"><input type="search" data-setting-find placeholder="Find a setting… (e.g. trailer)" aria-label="Find a setting" autocomplete="off"><div class="setting-find-results" hidden></div></div></div>
-<nav class="tabs anchors" data-section-tabs><a href="#users">{{icon "user"}} {{t $p "admin.tab.users"}}</a><a href="#libraries">{{icon "layers"}} Libraries</a><a href="/data#globalmeta">{{icon "key"}} {{t $p "admin.tab.providers"}}</a><a href="#media">{{icon "folder"}} {{t $p "admin.tab.media"}}</a><a href="#images">{{icon "photo"}} {{t $p "admin.tab.images"}}</a><a href="#database">{{icon "db"}} {{t $p "admin.tab.database"}}</a><a href="#devices">{{icon "globe"}} Phones &amp; devices</a><a href="#features">{{icon "sliders"}} Features</a><a href="#console">{{icon "list"}} Console</a><a href="#updates">{{icon "download"}} {{t $p "admin.tab.updates"}}</a></nav>
+<nav class="tabs anchors" data-section-tabs><a href="#users">{{icon "user"}} {{t $p "admin.tab.users"}}</a><a href="#libraries">{{icon "layers"}} Libraries</a><a href="/data#globalmeta">{{icon "key"}} {{t $p "admin.tab.providers"}}</a><a href="#media">{{icon "folder"}} {{t $p "admin.tab.media"}}</a><a href="#images">{{icon "photo"}} {{t $p "admin.tab.images"}}</a><a href="#storage">{{icon "layers"}} Storage</a><a href="#database">{{icon "db"}} {{t $p "admin.tab.database"}}</a><a href="#devices">{{icon "globe"}} Phones &amp; devices</a><a href="#features">{{icon "sliders"}} Features</a><a href="#console">{{icon "list"}} Console</a><a href="#updates">{{icon "download"}} {{t $p "admin.tab.updates"}}</a></nav>
 
 <section class="panel" id="users">
   <div class="panel-head"><h2>{{icon "user"}} Users</h2></div>
@@ -101,6 +101,26 @@
   </form>
 </section>
 
+<section class="panel" id="storage">
+  <div class="panel-head"><h2>{{icon "layers"}} Storage</h2><button type="button" class="btn small ghost" data-storage-refresh title="Measure again">{{icon "refresh"}} Measure again</button></div>
+  <p class="muted small">What GoTracker's data folder and database hold, for everyone on this server, and the local files entries link to.</p>
+  <div data-storage-box>
+    <p class="muted small" data-storage-status>Measuring… (counting files can take a few seconds)</p>
+    <div class="stor-bar" data-storage-bar role="img" aria-label="Storage breakdown"></div>
+    <form method="post" action="/admin/storage/clear" class="stack" data-confirm="Clear the ticked parts now? A backup first is a good idea (Database → Back up now).">{{template "csrf" $p}}
+      <div class="table-wrap"><table class="table stor-table"><thead><tr><th scope="col" class="stor-tick"><span class="sr-only">Clear</span></th><th scope="col">What</th><th scope="col" class="num">Size</th><th scope="col" class="num">Files</th><th scope="col">About</th></tr></thead>
+        <tbody data-storage-rows></tbody>
+        <tfoot><tr><th></th><th>GoTracker's own data</th><th class="num" data-storage-gt>…</th><th></th><th class="muted small">Everything above but your local files</th></tr></tfoot></table></div>
+      <label class="check small"><input type="checkbox" name="vacuum"> Compact the database afterwards (gives the space freed inside it back to the disk; takes a moment on big libraries)</label>
+      <div class="row gap wrap"><button class="btn danger">{{icon "trash"}} Clear</button><span class="muted small">Only what you tick is cleared. Covers, cast and episode lists come back when the metadata is refreshed or the pictures are shown again; nothing of your tracking is touched.</span></div>
+    </form>
+    <div class="row gap wrap">
+      <form method="post" action="/admin/db/cleanimages">{{template "csrf" $p}}<button class="btn ghost small" title="Covers and backgrounds no title uses any more">{{icon "trash"}} Remove unused images</button></form>
+      <a class="btn ghost small" href="#cleanup">{{icon "trash"}} Clean up unused data…</a>
+    </div>
+  </div>
+</section>
+
 <section class="panel" id="database">
   <div class="panel-head"><h2>{{icon "db"}} Database</h2></div>
   <div class="tiles">
@@ -111,6 +131,7 @@
   </div>
   <div class="help-box small">{{icon "info"}} <b>Database updates:</b> new GoTracker versions may change the database layout (the “schema”). When you start a newer GoTracker it <b>backs the database up first</b> and upgrades it automatically — the tile above then shows “up to date ✓” and the backup appears in the list below (named <code>pre-migrate-…</code>). The SQLite engine itself is built into GoTracker, so updating GoTracker (Admin → Updates) also updates SQLite.
   {{if lt $i.Schema $i.LatestSchema}}<form method="post" action="/admin/db/migrate" class="inline">{{template "csrf" $p}}<button class="btn small primary">{{icon "refresh"}} Apply database update now</button></form>{{end}}</div>
+  <p class="muted small">{{icon "info"}} What the space is used for (metadata, pictures, cached images…) and clearing it: <a href="#storage">Storage</a>.</p>
   <p class="muted small">File: <code>{{$i.Path}}</code> · journal: {{$i.JournalMode}} · <a href="/admin/errlog" target="_blank" rel="noopener" title="Errors and crashes are recorded in err.log in the data folder">{{icon "info"}} Error log (err.log)</a></p>
   {{with $d.CheckText}}<div class="panel inset"><b>Result</b><ul class="checklist">{{range .}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
   <div class="row gap wrap">
@@ -118,8 +139,6 @@
     <a class="btn" href="/admin/db/download">{{icon "export"}} Download database</a>
     <form method="post" action="/admin/db/check">{{template "csrf" $p}}<button class="btn">{{icon "check"}} Check integrity</button></form>
     <form method="post" action="/admin/db/repair" data-confirm="Back up, migrate, repair and compact the database now?">{{template "csrf" $p}}<button class="btn">{{icon "refresh"}} Update &amp; repair</button></form>
-    <form method="post" action="/admin/db/cleanimages">{{template "csrf" $p}}<button class="btn ghost">Clean unused images</button></form>
-    <form method="post" action="/admin/db/clearcache" data-confirm="Delete the offline image cache? Images are downloaded again when viewed.">{{template "csrf" $p}}<button class="btn ghost">Clear image cache ({{bytes $d.CacheBytes}}, {{$d.CacheFiles}} files)</button></form>
   </div>
   <h3>Data folder</h3>
   <p class="muted small">Everything lives in <code>{{$d.DataDir}}</code>: <code>gotracker.db</code> (your library), <code>images/</code> (covers &amp; backgrounds), <code>cache/</code> (offline copies of every other image), <code>backups/</code>.

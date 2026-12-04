@@ -1,7 +1,10 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$ti := typeInfo $m.Type}}{{$u := $p.User.Settings}}
-<div class="detail{{if $m.IsAdult}} adult{{end}}{{if eq $e.Visibility "blur"}} ent-blur{{end}}"{{if $u.EntryVideo}} data-entry-video="{{$e.ID}}"{{end}}>
+<div class="detail{{if $m.IsAdult}} adult{{end}}{{if eq $e.Visibility "blur"}} ent-blur{{end}}" data-entry-video="{{$e.ID}}" data-ev-mode="{{$u.EntryVideo}}"{{if $u.EntryVideoClick}} data-ev-click="1"{{end}}>
   <div class="backdrop" {{if $e.Backdrop}}style="background-image:url('{{img $e.Backdrop}}')"{{end}}></div>
   <div class="bd-tools">
+    <button type="button" class="btn small ghost" data-ev-load hidden title="Load the trailer player here (it doesn't start by itself)">{{icon "play"}} Load video</button>
+    <a class="btn small ghost ev-state" href="#trailer" data-ev-none hidden title="No video is linked to this entry. Overview → Trailer → Change video to add one">{{icon "video-off"}}</a>
+    <a class="btn small ghost ev-state warn" href="#trailer" data-ev-err hidden title="The video couldn't be loaded (removed, private or not allowed elsewhere). Overview → Trailer → Change video to pick another">{{icon "alert"}}</a>
     <details class="pop img-pop"><summary class="btn small ghost" title="Change the background image">{{icon "photo"}} Background image</summary>
       <div class="pop-body stack">{{template "imgForm" (dict "P" $p "E" $e "Kind" "backdrop" "Label" "background")}}
         {{if $e.CustomBackdrop}}<form method="post" action="/entry/{{$e.ID}}/image/clear">{{template "csrf" $p}}<input type="hidden" name="kind" value="backdrop"><button class="btn small wide">Use the default background</button></form>{{end}}
@@ -207,7 +210,7 @@
     {{if or $ti.Unit $d.Seasons}}<a href="#episodes" data-tab="episodes">{{icon "layers"}} {{if eq $ti.ConsumeWord "read"}}Chapters{{else}}Episodes{{end}}{{with $d.EpTotal}} <em>{{.}}</em>{{else}}{{with $m.TotalUnits}} <em>{{.}}</em>{{end}}{{end}}</a>{{end}}
     {{if $d.SeasonTab}}<a href="#seasons" data-tab="seasons">{{icon "layers"}} Seasons{{with $d.SeasonInfo}} <em>{{len .}}</em>{{end}}</a>{{end}}
     <a href="#owned" data-tab="owned">{{icon "owned"}} Owned{{with $d.Inventory}} <em>{{len .}}</em>{{end}}</a>
-    {{if or $d.MarkerCount $d.Files}}<a href="#markers" data-tab="markers">📌 Markers{{with $d.MarkerCount}} <em>{{.}}</em>{{end}}</a>{{end}}
+    {{if or $d.MarkerCount $d.Files}}<a href="#markers" data-tab="markers">{{icon "marker"}} Markers{{with $d.MarkerCount}} <em>{{.}}</em>{{end}}</a>{{end}}
     <a href="#screenshots" data-tab="screenshots">{{icon "photo"}} Screenshots{{with $d.ShotCount}} <em>{{.}}</em>{{end}}</a>
     <a href="#files" data-tab="files">{{icon "folder"}} Files{{with $d.FileCount}} <em>{{.}}</em>{{end}}{{if $d.VariantUndecided}} <em class="warn-dot" title="Some episodes have more than one file">!</em>{{end}}</a>
     <a href="#statistics" data-tab="statistics">{{icon "chart"}} Statistics</a>
@@ -236,14 +239,14 @@
           <div class="panel-head"><h2>{{if or (eq $m.Type "anime") (eq $m.Type "manga") (eq $m.Type "vn")}}Characters &amp; voice actors{{else}}Cast{{end}}</h2>{{with index $m.Sources "cast"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{end}}{{end}}</div>
           <div class="people">{{range $pc := $m.Cast}}
             <div class="person-cell">
-            <a class="person{{if .ActorImage}} with-char{{end}}" {{with .URL}}href="{{safeURL .}}" target="_blank" rel="noopener"{{end}}>
+            <a class="person{{if .ActorImage}} with-char{{end}}" href="{{if and .Character .ActorImage}}/people/view?kind=character&amp;name={{.Character}}{{else}}/people/view?kind=person&amp;name={{.Name}}{{end}}" title="{{if and .Character .ActorImage}}About {{.Character}} (played by {{.Name}}){{else}}About {{.Name}}{{end}}">
               {{if .ActorImage}}<span class="faces"><img loading="lazy" src="{{img .ActorImage}}" alt="" title="{{.Name}}">{{if .Image}}<img class="char-img" loading="lazy" src="{{img .Image}}" alt="" title="{{.Character}}">{{end}}</span>
               {{else}}{{if .Image}}<img loading="lazy" src="{{img .Image}}" alt="" title="{{.Name}}">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}{{end}}
               <span><b>{{personName $u .}}</b>{{with .Character}}<small>as {{.}}</small>{{end}}{{with .Role}}<small class="muted">{{.}}</small>{{end}}</span></a>
               <div class="fav-stars">
-                {{with .Character}}<button type="button" class="fav-star{{if index $d.FavPeople (favKey "character" . $m.ID)}} on{{end}}" data-fav-person data-kind="character" data-name="{{.}}" data-media="{{$m.ID}}" data-image="{{$pc.Image}}" title="Favourite character: {{.}}" aria-label="Favourite character {{.}}">{{icon "star"}}<small>char</small></button><button type="button" class="fav-star find-name" data-find-name="{{.}}" title="Search your library for {{.}} (also copies the name)" aria-label="Search for {{.}}">{{icon "search"}}</button>{{end}}
+                {{with .Character}}<button type="button" class="fav-star{{if index $d.FavPeople (favKey "character" . $m.ID)}} on{{end}}" data-fav-person data-kind="character" data-name="{{.}}" data-media="{{$m.ID}}" data-image="{{$pc.Image}}" title="Favourite character: {{.}}" aria-label="Favourite character {{.}}">{{icon "star"}}<small>char</small></button><button type="button" class="fav-star find-name" data-find-name="{{.}}" title="Search GoTracker for {{.}}: your library and the metadata sites" aria-label="Search for {{.}}">{{icon "search"}}</button>{{if $pc.ActorImage}}<a class="fav-star" href="/people/view?kind=person&amp;name={{$pc.Name}}" title="About {{$pc.Name}}" aria-label="About {{$pc.Name}}">{{icon "user"}}</a>{{else}}<a class="fav-star" href="/people/view?kind=character&amp;name={{.}}" title="About {{.}} (the character)" aria-label="About the character {{.}}">{{icon "mask"}}</a>{{end}}{{end}}
                 <button type="button" class="fav-star{{if index $d.FavPeople (favKey "person" .Name 0)}} on{{end}}" data-fav-person data-kind="person" data-name="{{.Name}}" data-native="{{.Native}}" data-role="{{if .Character}}{{if or (eq $m.Type "anime") (eq $m.Type "vn")}}Voice actor{{else}}Actor{{end}}{{else}}{{.Role}}{{end}}" data-image="{{.Image}}" data-url="{{.URL}}" data-media="{{$m.ID}}" title="Favourite: {{.Name}}" aria-label="Favourite {{.Name}}">{{icon "star"}}{{if .Character}}<small>{{if or (eq $m.Type "anime") (eq $m.Type "vn")}}VA{{else}}actor{{end}}</small>{{end}}</button>
-                <button type="button" class="fav-star find-name" data-find-name="{{.Name}}" title="Search your library for {{.Name}} (also copies the name)" aria-label="Search for {{.Name}}">{{icon "search"}}</button>
+                <button type="button" class="fav-star find-name" data-find-name="{{.Name}}" title="Search GoTracker for {{.Name}}: your library and the metadata sites" aria-label="Search for {{.Name}}">{{icon "search"}}</button>
               </div>
             </div>{{end}}
           </div>
@@ -253,10 +256,10 @@
         <section class="panel">
           <div class="panel-head"><h2>{{with $m.Extra.staff_label}}{{.}}{{else}}Staff &amp; crew{{end}}</h2>{{with index $m.Sources "staff"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{end}}{{end}}</div>
           {{if $m.Extra.staff_label}}
-            <ol class="tracks">{{range $m.Staff}}<li><span>{{.Name}}</span><span class="muted">{{.Role}}</span></li>{{end}}</ol>
+            <ol class="tracks">{{range $m.Staff}}<li><a href="/people/view?kind=person&amp;name={{.Name}}">{{.Name}}</a><span class="muted">{{.Role}}</span></li>{{end}}</ol>
           {{else}}
-            <div class="people">{{range $m.Staff}}<div class="person-cell"><a class="person" {{with .URL}}href="{{safeURL .}}" target="_blank" rel="noopener"{{end}}>{{if .Image}}<img loading="lazy" src="{{img .Image}}" alt="">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}<span><b>{{personName $u .}}</b><small class="muted">{{.Role}}</small></span></a>
-              <div class="fav-stars"><button type="button" class="fav-star{{if index $d.FavPeople (favKey "person" .Name 0)}} on{{end}}" data-fav-person data-kind="person" data-name="{{.Name}}" data-native="{{.Native}}" data-role="{{.Role}}" data-image="{{.Image}}" data-url="{{.URL}}" data-media="{{$m.ID}}" title="Favourite: {{.Name}}" aria-label="Favourite {{.Name}}">{{icon "star"}}</button><button type="button" class="fav-star find-name" data-find-name="{{.Name}}" title="Search your library for {{.Name}} (also copies the name)" aria-label="Search for {{.Name}}">{{icon "search"}}</button></div></div>{{end}}</div>
+            <div class="people">{{range $m.Staff}}<div class="person-cell"><a class="person" href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}">{{if .Image}}<img loading="lazy" src="{{img .Image}}" alt="">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}<span><b>{{personName $u .}}</b><small class="muted">{{.Role}}</small></span></a>
+              <div class="fav-stars"><button type="button" class="fav-star{{if index $d.FavPeople (favKey "person" .Name 0)}} on{{end}}" data-fav-person data-kind="person" data-name="{{.Name}}" data-native="{{.Native}}" data-role="{{.Role}}" data-image="{{.Image}}" data-url="{{.URL}}" data-media="{{$m.ID}}" title="Favourite: {{.Name}}" aria-label="Favourite {{.Name}}">{{icon "star"}}</button><button type="button" class="fav-star find-name" data-find-name="{{.Name}}" title="Search GoTracker for {{.Name}}: your library and the metadata sites" aria-label="Search for {{.Name}}">{{icon "search"}}</button></div></div>{{end}}</div>
           {{end}}
         </section>
         {{end}}
@@ -277,13 +280,24 @@
             <b>{{.Title}}</b>{{if .Year}}<small class="muted">{{.Year}}</small>{{end}}</a>{{end}}</div>
         </section>
         {{end}}
-        {{with $m.Extra.trailer}}
-        <section class="panel"><div class="panel-head"><h2>Trailer</h2></div>
-          <div class="video"><iframe src="{{safeURL .}}" title="Trailer" loading="lazy" allowfullscreen referrerpolicy="strict-origin"></iframe></div></section>
-        {{else}}{{if $u.TrailerSearch}}
-        <section class="panel" data-trailer-lookup="{{$e.ID}}" hidden><div class="panel-head"><h2>Trailer <span class="muted small" data-trailer-note></span></h2></div>
-          <div class="video"></div></section>
-        {{end}}{{end}}
+        {{$tr := trailerOf $m}}{{$custom := index $m.Extra "trailer_custom"}}
+        <section class="panel trailer-panel" id="trailer"{{if and (not $tr) $u.TrailerSearch (ne $custom "none")}} data-trailer-lookup="{{$e.ID}}"{{end}}>
+          <div class="panel-head"><h2>{{icon "film"}} Trailer <span class="muted small" data-trailer-note>{{if eq $custom "none"}}none (you chose “No video”){{else if $custom}}chosen by you{{end}}</span></h2>
+            <details class="pop tr-edit"><summary class="btn small ghost" title="Paste another YouTube or Niconico link when the video is missing or wrong">{{icon "edit"}} Change video</summary>
+              <div class="pop-body stack">
+                <form method="post" action="/entry/{{$e.ID}}/trailer" class="stack">{{template "csrf" $p}}
+                  <label>YouTube or Niconico link <input name="url" value="{{if and $custom (ne $custom "none")}}{{$custom}}{{end}}" placeholder="https://www.youtube.com/watch?v=…" required autocomplete="off" spellcheck="false"></label>
+                  <button class="btn small primary">{{icon "check"}} Use this video</button></form>
+                <div class="row gap wrap">
+                  {{if $custom}}<form method="post" action="/entry/{{$e.ID}}/trailer">{{template "csrf" $p}}<button class="btn small ghost" name="action" value="auto" title="Forget the link you set: use the metadata site's trailer, or the one found automatically">{{icon "refresh"}} Back to automatic</button></form>{{end}}
+                  {{if ne $custom "none"}}<form method="post" action="/entry/{{$e.ID}}/trailer">{{template "csrf" $p}}<button class="btn small ghost" name="action" value="none" title="Show no video for this title, here and in the hover card">{{icon "video-off"}} No video</button></form>{{end}}
+                </div>
+                <p class="muted small">This is saved with the title, so it's the same for everyone on this GoTracker, and refreshing the metadata keeps it.</p>
+              </div></details></div>
+          {{if $tr}}<div class="video" data-trailer-src="{{safeURL $tr}}"><button type="button" class="tr-load" data-trailer-load title="Nothing is loaded from the video site until you click">{{icon "play"}}<span>Load the player</span></button></div>
+          {{else if and $u.TrailerSearch (ne $custom "none")}}<div class="video" hidden></div><p class="muted small tr-none" data-trailer-none>{{icon "video-off"}} Looking for a video…</p>
+          {{else}}<p class="muted small tr-none">{{icon "video-off"}} No video is linked to this entry.{{if not $u.TrailerSearch}} <a href="/settings#playback">Look for trailers automatically</a>, or paste a link under “Change video”.{{end}}</p>{{end}}
+        </section>
         {{if not (or $m.Description $m.Cast $m.Staff)}}<div class="empty"><p>No description or cast yet. <a href="/entry/{{$e.ID}}/enrich">Find metadata</a></p></div>{{end}}
       </div>
 
@@ -344,9 +358,9 @@
 
       <div class="tabpane" data-pane="markers" hidden>
         <section class="panel" id="markers">
-          <div class="panel-head"><h2>📌 Markers</h2><span class="muted small">Moments in your videos to jump back to: add them while playing (📌 Marker in the player).</span></div>
+          <div class="panel-head"><h2>{{icon "marker"}} Markers</h2><span class="muted small">Moments in your videos to jump back to: add them while playing ({{icon "marker"}} Marker in the player).</span></div>
           {{$any := false}}<div class="shots shots-list">{{range $d.Shots}}{{if .Marker}}{{$any = true}}{{template "shotCard" (dict "P" $p "S" . "Back" (printf "/entry/%d#markers" $e.ID))}}{{end}}{{end}}</div>
-          {{if not $any}}<p class="muted">No markers yet.{{if $d.Files}} <a href="/play/{{$e.ID}}">Play it</a> and press <b>📌 Marker</b> at a good moment.{{end}}</p>{{end}}
+          {{if not $any}}<p class="muted">No markers yet.{{if $d.Files}} <a href="/play/{{$e.ID}}">Play it</a> and press <b>{{icon "marker"}} Marker</b> at a good moment.{{end}}</p>{{end}}
         </section>
       </div>
       <div class="tabpane" data-pane="screenshots" hidden>
@@ -473,7 +487,7 @@ Darling in the FranXX E08.mp4</pre>
       <section class="panel">
         <h3>Details</h3>
         <dl class="kv">
-          {{with $m.Studios}}<dt>{{if or (eq $m.Type "book") (eq $m.Type "comic") (eq $m.Type "manga")}}Publisher{{else if eq $m.Type "tv"}}Network{{else if or (eq $m.Type "game") (eq $m.Type "vn")}}Developer{{else if eq $m.Type "music"}}Label{{else}}Studio{{end}}</dt><dd>{{range $i, $st := .}}{{if $i}}, {{end}}<a href="/library/all?studio={{urlq $st}}" title="Everything you track from {{$st}}">{{$st}}</a>{{end}}</dd>{{end}}
+          {{with $m.Studios}}<dt>{{if or (eq $m.Type "book") (eq $m.Type "comic") (eq $m.Type "manga")}}Publisher{{else if eq $m.Type "tv"}}Network{{else if or (eq $m.Type "game") (eq $m.Type "vn")}}Developer{{else if eq $m.Type "music"}}Label{{else}}Studio{{end}}</dt><dd>{{range $i, $st := .}}{{if $i}}, {{end}}<a href="/library/all?studio={{$st}}" title="Everything you track from {{$st}}">{{$st}}</a>{{end}}</dd>{{end}}
           {{range $m.Creators}}<dt>{{with .Role}}{{.}}{{else}}Creator{{end}}</dt><dd>{{if .URL}}<a href="{{safeURL .URL}}" target="_blank" rel="noopener">{{personName $u .}}</a>{{else}}{{personName $u .}}{{end}}</dd>{{end}}
           {{with $m.Platforms}}<dt>Platforms</dt><dd>{{join . ", "}}</dd>{{end}}
           {{with $m.Extra.season}}<dt>Season</dt><dd>{{.}}</dd>{{end}}

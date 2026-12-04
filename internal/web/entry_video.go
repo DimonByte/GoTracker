@@ -18,7 +18,9 @@ func (s *Server) entryVideo(w http.ResponseWriter, r *http.Request) {
 	}
 	m := e.Media
 	out := map[string]any{"mode": u.Settings.EntryVideo, "volume": u.Settings.TrailerVolume}
-	if u.Settings.EntryVideo == "" {
+	// load=1: the entry page's "Load video" button asks even when the video
+	// isn't shown there by itself
+	if u.Settings.EntryVideo == "" && r.URL.Query().Get("load") != "1" {
 		writeJSON(w, 200, out)
 		return
 	}
@@ -54,11 +56,12 @@ func (s *Server) entryVideo(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	tr := m.Extra["trailer"]
+	tr := trailerOf(m)
 	title := "Trailer"
-	if !strings.HasPrefix(tr, "https://www.youtube.com/embed/") && !strings.HasPrefix(tr, "https://www.youtube-nocookie.com/embed/") {
+	_, custom := customTrailer(m)
+	if !strings.HasPrefix(tr, "https://www.youtube.com/embed/") && !strings.HasPrefix(tr, "https://www.youtube-nocookie.com/embed/") && !(custom && strings.HasPrefix(tr, "https://embed.nicovideo.jp/watch/")) {
 		tr = ""
-		if u.Settings.TrailerSearch != "" {
+		if u.Settings.TrailerSearch != "" && !custom {
 			if f := s.autoTrailer(r.Context(), u.Settings, m); f.URL != "" {
 				tr, title = f.URL, f.Title
 			}

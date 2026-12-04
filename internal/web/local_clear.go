@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 
 	"gotracker/internal/core"
@@ -40,11 +41,12 @@ func (s *Server) localClear(w http.ResponseWriter, r *http.Request) {
 		case "selected":
 			drop = want[e.ID]
 		case "unreachable":
+			// only titles whose file or folder is really gone (or can't be
+			// opened) — a folder with nothing playable in it, like an
+			// installed game's, stays
 			if s.pathAllowed(u, e.LocalPath) {
-				_, err := listMediaFiles(e.LocalPath)
+				_, err := os.Stat(e.LocalPath)
 				drop = err != nil
-			} else {
-				drop = true
 			}
 		default:
 			redirectMsg(w, r, back, "", "Choose what to clear")
