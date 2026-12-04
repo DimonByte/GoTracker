@@ -68,18 +68,18 @@ func (s *Server) fsBrowse(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, out)
 		return
 	}
-	if !s.pathAllowed(u, p) {
-		writeJSON(w, 403, map[string]any{"error": "That folder isn't one you can use (ask an admin to add it to the media folders).", "roots": roots})
-		return
-	}
-	// a file's path opens its folder
-	if fi, err := os.Stat(p); err == nil && !fi.IsDir() { // #nosec G703 -- p passed pathAllowed (a media folder, or an admin)
-		p = filepath.Dir(p)
-	}
 	abs, err := filepath.Abs(filepath.Clean(p))
 	if err != nil {
 		writeJSON(w, 400, map[string]any{"error": err.Error(), "roots": roots})
 		return
+	}
+	if !s.pathAllowed(u, abs) {
+		writeJSON(w, 403, map[string]any{"error": "That folder isn't one you can use (ask an admin to add it to the media folders).", "roots": roots})
+		return
+	}
+	// a file's path opens its folder
+	if fi, err := os.Stat(abs); err == nil && !fi.IsDir() { // #nosec G703 -- abs is canonicalized and passed pathAllowed (a media folder, or an admin)
+		abs = filepath.Dir(abs)
 	}
 	ents, err := os.ReadDir(abs)
 	if err != nil {
