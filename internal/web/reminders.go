@@ -82,7 +82,7 @@ func (s *Server) remindersPage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) remindersPost(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	back := "/reminders"
-	if v := r.FormValue("back"); strings.HasPrefix(v, "/") && !strings.HasPrefix(v, "//") {
+	if v := r.FormValue("back"); strings.HasPrefix(v, "/") && !strings.HasPrefix(v, "//") && !strings.HasPrefix(v, "/\\") {
 		back = v
 	}
 	id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
