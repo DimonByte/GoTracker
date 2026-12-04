@@ -217,7 +217,8 @@ func pathWithinRoots(roots []fsItem, p string) bool {
 func underRoot(roots []fsItem, p string) (string, bool) {
 	for _, r := range roots {
 		rel, err := filepath.Rel(r.Path, p)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		// IsLocal: relative, no .. that climbs out, not a reserved name
+		if err != nil || !filepath.IsLocal(rel) {
 			continue
 		}
 		return filepath.Join(r.Path, rel), true
