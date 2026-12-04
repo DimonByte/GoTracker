@@ -709,9 +709,10 @@ func splitArgs(s string) []string {
 
 func (s *Server) localPage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
+	qv := r.URL.Query()
 	moved := s.relocateMoved(u.ID) // files that moved to another media folder
 	f := core.EntryFilter{UserID: u.ID, HasLocal: true, Sort: "title", NoAdult: !u.Settings.ShowAdult}
-	if t := core.MediaType(r.URL.Query().Get("type")); t.Valid() {
+	if t := core.MediaType(qv.Get("type")); t.Valid() {
 		f.Type = t
 	}
 	entries, _, _ := s.Store.ListEntries(f)
@@ -719,18 +720,32 @@ func (s *Server) localPage(w http.ResponseWriter, r *http.Request) {
 		E      *core.Entry
 		OK     bool
 		Files  int
+		Size   int64
 		Kind   string
 		Launch string
+		Rel    string // the path inside its media folder (the full one is in E.LocalPath)
+		Open   string // the Open button's words: "Play ep 19", "Read"…
 	}
+	roots := s.mediaRoots()
+	q := strings.ToLower(strings.TrimSpace(qv.Get("q")))
+	show := qv.Get("show")
 	var rows []row
 	for _, e := range entries {
-		rw := row{E: e}
+		if q != "" && !strings.Contains(strings.ToLower(e.Media.Title+" "+e.LocalPath), q) {
+			continue
+		}
+		rw := row{E: e, Rel: relToRoots(e.LocalPath, roots)}
+		next := false
 		if s.pathAllowed(u, e.LocalPath) {
 			if files, _, err := s.entryMediaFiles(e); err == nil {
 				rw.OK = true
 				for _, f := range files {
 					if !f.Hidden {
 						rw.Files++
+						rw.Size += f.Size
+						if f.Episode == e.Progress+1 {
+							next = true
+						}
 					}
 				}
 				if len(files) > 0 {
@@ -738,12 +753,52 @@ func (s *Server) localPage(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+		switch {
+		case rw.Kind == "video" && next && rw.Files > 1:
+			rw.Open = "Play ep " + strconv.Itoa(e.Progress+1)
+		case rw.Kind == "video":
+			rw.Open = "Play"
+		case rw.Kind == "audio":
+			rw.Open = "Listen"
+		case rw.Kind == "epub" || rw.Kind == "pdf" || rw.Kind == "comic":
+			rw.Open = "Read"
+		default:
+			rw.Open = "Open"
+		}
 		if id := e.Media.ExtID("playnite"); id != "" {
 			rw.Launch = "playnite://playnite/start/" + id
 		} else if id := e.Media.ExtID("steam"); id != "" && e.Media.Type == core.Game {
 			rw.Launch = "steam://rungameid/" + id
 		}
+		empty := rw.OK && rw.Files == 0 && e.Media.Type != core.Game
+		switch show {
+		case "unreachable":
+			if rw.OK {
+				continue
+			}
+		case "empty":
+			if !empty {
+				continue
+			}
+		case "problems":
+			if rw.OK && !empty {
+				continue
+			}
+		default:
+			show = ""
+		}
 		rows = append(rows, rw)
+	}
+	sortBy := qv.Get("sort")
+	switch sortBy {
+	case "recent":
+		sort.SliceStable(rows, func(i, j int) bool { return rows[i].E.UpdatedAt > rows[j].E.UpdatedAt })
+	case "files":
+		sort.SliceStable(rows, func(i, j int) bool { return rows[i].Files > rows[j].Files })
+	case "size":
+		sort.SliceStable(rows, func(i, j int) bool { return rows[i].Size > rows[j].Size })
+	default:
+		sortBy = "title"
 	}
 	// how many entries with local files each library has (for the tabs)
 	counts := map[string]int{}
@@ -759,5 +814,17 @@ func (s *Server) localPage(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = rs.Close()
 	}
-	s.render(w, "local", s.page(r, "Local files", "local", map[string]any{"Rows": rows, "Roots": s.mediaRoots(), "Admin": u.IsAdmin, "Counts": counts, "Total": total, "Moved": moved}))
+	s.render(w, "local", s.page(r, "Local files", "local", map[string]any{"Rows": rows, "Roots": roots, "Admin": u.IsAdmin, "Counts": counts, "Total": total, "Moved": moved,
+		"Q": qv.Get("q"), "Sort": sortBy, "Show": show, "Type": string(f.Type)}))
+}
+
+// relToRoots is path inside the media folder that holds it ("Anime/Frieren"),
+// or the whole path when it's in none of them.
+func relToRoots(p string, roots []string) string {
+	for _, root := range roots {
+		if rel, err := filepath.Rel(root, p); err == nil && rel != "." && !strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel) {
+			return filepath.ToSlash(rel)
+		}
+	}
+	return p
 }

@@ -152,15 +152,29 @@ func (s *Store) UserTagCounts(userID int64) map[string]int {
 // StudioCount is a studio (network, publisher, developer) and how many of
 // your titles it made, with a few of their covers.
 type StudioCount struct {
-	Name   string
-	Count  int
-	Types  map[MediaType]int
-	Covers []string
+	Name     string
+	Count    int
+	Types    map[MediaType]int
+	Statuses map[Status]int
+	Covers   []string
+	ScoreSum float64 // of the titles you scored (0-100)
+	Scored   int
+	Latest   string // when you last added or changed one of its titles
+	// covers by library, for a page filtered to one library
+	TypeCovers map[MediaType][]string
+}
+
+// MeanScore is your mean score (0-100) of its titles, 0 when none is scored.
+func (c StudioCount) MeanScore() float64 {
+	if c.Scored == 0 {
+		return 0
+	}
+	return c.ScoreSum / float64(c.Scored)
 }
 
 // StudioCounts lists the studios of the titles you track, most titles first.
 func (s *Store) StudioCounts(userID int64, showAdult bool) []StudioCount {
-	q := `SELECT m.studios, m.type, CASE WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.studios<>'[]' AND m.studios<>'' AND e.visibility<>'hidden'`
+	q := `SELECT m.studios, m.type, CASE WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END, e.status, COALESCE(e.score, -1), e.updated_at FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.studios<>'[]' AND m.studios<>'' AND e.visibility<>'hidden'`
 	if !showAdult {
 		q += ` AND m.is_adult=0`
 	}
@@ -171,9 +185,11 @@ func (s *Store) StudioCounts(userID int64, showAdult bool) []StudioCount {
 	defer rows.Close()
 	by := map[string]*StudioCount{}
 	for rows.Next() {
-		var raw, cover string
+		var raw, cover, updated string
 		var t MediaType
-		if rows.Scan(&raw, &t, &cover) != nil {
+		var st Status
+		var score float64
+		if rows.Scan(&raw, &t, &cover, &st, &score, &updated) != nil {
 			continue
 		}
 		var names []string
@@ -188,13 +204,24 @@ func (s *Store) StudioCounts(userID int64, showAdult bool) []StudioCount {
 			k := strings.ToLower(n)
 			c := by[k]
 			if c == nil {
-				c = &StudioCount{Name: n, Types: map[MediaType]int{}}
+				c = &StudioCount{Name: n, Types: map[MediaType]int{}, Statuses: map[Status]int{}, TypeCovers: map[MediaType][]string{}}
 				by[k] = c
 			}
 			c.Count++
 			c.Types[t]++
+			c.Statuses[st]++
+			if score >= 0 {
+				c.ScoreSum += score
+				c.Scored++
+			}
+			if updated > c.Latest {
+				c.Latest = updated
+			}
 			if cover != "" && len(c.Covers) < 4 {
 				c.Covers = append(c.Covers, cover)
+			}
+			if cover != "" && len(c.TypeCovers[t]) < 4 {
+				c.TypeCovers[t] = append(c.TypeCovers[t], cover)
 			}
 		}
 	}

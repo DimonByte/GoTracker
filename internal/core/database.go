@@ -58,6 +58,7 @@ func Open(dataDir string) (*Store, error) {
 	if err := db.Ping(); err != nil {
 		return nil, err
 	}
+	s.startupCheck()
 	if err := s.Migrate(); err != nil {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
@@ -252,6 +253,11 @@ func copyFileAtomic(src, dst string) error {
 		_ = os.Remove(tmp)
 		return err
 	}
+	if err := out.Sync(); err != nil {
+		_ = out.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
 	if err := out.Close(); err != nil {
 		_ = os.Remove(tmp)
 		return err
@@ -294,8 +300,10 @@ func (s *Store) BackupTo(path string) error {
 		defer s.enc.mu.Unlock()
 		return s.writeEncrypted(path)
 	}
-	_, err := s.DB.Exec(`VACUUM INTO ?`, path)
-	return err
+	if _, err := s.DB.Exec(`VACUUM INTO ?`, path); err != nil {
+		return err
+	}
+	return syncFile(path) // VACUUM INTO doesn't flush the new file to disk
 }
 
 func sanitizeName(s string) string {
@@ -693,4 +701,21 @@ func readHead(p string, n int) ([]byte, error) {
 	b := make([]byte, n)
 	_, err = io.ReadFull(f, b)
 	return b, err
+}
+
+// startupCheck runs SQLite's quick check when GoTracker starts. The database
+// can't be damaged by GoTracker crashing (WAL journal), but a failing disk, a
+// sync tool or antivirus touching the file, or copying it while it's open can.
+// A problem is recorded for admins, pointing to Check & Repair and the backups.
+func (s *Store) startupCheck() {
+	var res string
+	err := s.DB.QueryRow(`PRAGMA quick_check(1)`).Scan(&res)
+	if err == nil && res == "ok" {
+		return
+	}
+	if err != nil {
+		res = err.Error()
+	}
+	log.Printf("database: the startup check found a problem: %s", res)
+	RecordError("The database check at startup found a problem (" + res + "). Open Admin → Database and press “Update & repair”, or restore one of the backups listed there.")
 }

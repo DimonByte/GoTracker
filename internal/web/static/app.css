@@ -2330,7 +2330,16 @@ fieldset.form-grid{grid-column:1 / -1}
 .quickbar .qb-bar{flex:1 1 120px;min-width:80px}
 .quickbar .qb-bar .ep-bar{flex:1}
 .quickbar .qb-bar .qb-pct{display:inline}
-.quickbar .qb-score{margin-left:auto}
+/* the progress bar fills the space between progress and score, so there is no gap (round progress keeps its size) */
+.quickbar .qb-bar{max-width:none}
+body.pb-circle .quickbar .qb-bar{flex:0 0 auto}
 /* with the trailer at the side, the quick bar also uses the space under the trailer, so it stays one line */
 .detail:has(.entry-video.side){container-type:inline-size}
 .detail:has(.entry-video.side) .quickbar:not(.qb-beside){width:calc(100% + min(440px, 36cqw));max-width:none;flex-wrap:nowrap}
+/* Local files: the selection bar sits above the table, not fixed to the screen */
+.local-selbar{position:static;display:flex;align-items:center;gap:12px;margin:0 0 10px;padding:8px 12px;transform:none}
+.local-selbar[hidden]{display:none}
+.local-table .path{cursor:copy;word-break:break-all}
+.local-table .cell-check{display:flex;align-items:center;justify-content:center;min-width:32px;min-height:32px;cursor:pointer}
+.media-roots code{word-break:break-all}
+label[for=scanType]{white-space:nowrap;align-self:center}

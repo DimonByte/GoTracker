@@ -1254,6 +1254,19 @@
     $$(`${b.dataset.checkAll} input[type=checkbox]`).forEach((c) => (c.checked = b.dataset.v === "1"));
   });
 
+  // Local files: the "N selected · Clear selected" bar shows once something is ticked
+  const selbar = $("[data-local-selbar]");
+  if (selbar) {
+    const upd = () => {
+      const n = $$("#localRows input[type=checkbox]:checked").length;
+      selbar.hidden = n === 0;
+      $("[data-sel-count]", selbar).textContent = n;
+    };
+    document.addEventListener("change", (e) => { if (e.target.closest("#localRows")) upd(); });
+    document.addEventListener("click", (e) => { if (e.target.closest("[data-check-all]")) setTimeout(upd); });
+    upd();
+  }
+
   // a page restored from the back/forward cache may be out of date: reload it
   window.addEventListener("pagehide", () => document.documentElement.classList.add("gt-leaving"));
   // leaving a page lets go of what it was playing and showing: video players

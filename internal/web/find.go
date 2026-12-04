@@ -1,11 +1,13 @@
 package web
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 
 	"gotracker/internal/core"
@@ -148,8 +150,136 @@ func (s *Server) findAll(w http.ResponseWriter, r *http.Request) {
 }
 
 // studiosPage: GET /studios — the studios, networks and publishers of your titles.
+// Filters like a library page: a tab per library, search, sort, pages, and
+// a Filters window (at least N titles, a status).
 func (s *Server) studiosPage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
-	st := s.Store.StudioCounts(u.ID, u.Settings.ShowAdult)
-	s.render(w, "studios", s.page(r, "Studios", "studios", map[string]any{"Studios": st}))
+	qv := r.URL.Query()
+	all := s.Store.StudioCounts(u.ID, u.Settings.ShowAdult)
+	lib := core.MediaType(qv.Get("type"))
+	if !lib.Valid() {
+		lib = ""
+	}
+	q := strings.ToLower(strings.TrimSpace(qv.Get("q")))
+	status := core.Status(qv.Get("status"))
+	if !validStatus(status) {
+		status = ""
+	}
+	minN, _ := strconv.Atoi(qv.Get("min"))
+	sortBy := qv.Get("sort")
+	switch sortBy {
+	case "titles", "name", "score", "recent":
+	default:
+		sortBy = "titles"
+	}
+	desc := qv.Get("dir") != "asc"
+	if qv.Get("dir") == "" && sortBy == "name" {
+		desc = false // A to Z unless asked
+	}
+	per := qv.Get("per")
+	switch per {
+	case "24", "48", "96", "all":
+	default:
+		per = "48"
+	}
+
+	// a tab for each library that has studios, with how many
+	tabs := map[core.MediaType]int{}
+	for _, c := range all {
+		for t := range c.Types {
+			tabs[t]++
+		}
+	}
+	type libTab struct {
+		Key  core.MediaType
+		Name string
+		N    int
+		Icon string
+	}
+	var libs []libTab
+	for _, ti := range core.AllTypes() {
+		if n := tabs[ti.Key]; n > 0 {
+			libs = append(libs, libTab{ti.Key, ti.Name, n, ti.Icon})
+		}
+	}
+
+	type studioView struct {
+		core.StudioCount
+		N     int // titles in the chosen library (or all)
+		Shown []string
+		Link  string
+		Mean  string
+	}
+	rs := core.GetRatingSystem(u.Settings.RatingSystem)
+	var list []studioView
+	for _, c := range all {
+		n, covers := c.Count, c.Covers
+		if lib != "" {
+			n, covers = c.Types[lib], c.TypeCovers[lib]
+		}
+		if n == 0 || n < minN || (status != "" && c.Statuses[status] == 0) {
+			continue
+		}
+		if q != "" && !strings.Contains(strings.ToLower(c.Name), q) {
+			continue
+		}
+		v := studioView{StudioCount: c, N: n, Shown: covers}
+		name := strings.ReplaceAll(url.QueryEscape(c.Name), "+", "%20")
+		v.Link = "/library/all?studio=" + name
+		if lib != "" {
+			v.Link = "/library/" + string(lib) + "?studio=" + name
+		}
+		if status != "" {
+			v.Link += "&status=" + url.QueryEscape(string(status))
+		}
+		if m := c.MeanScore(); m > 0 {
+			v.Mean = rs.FormatShort(m)
+		}
+		list = append(list, v)
+	}
+	sort.SliceStable(list, func(i, j int) bool {
+		a, b := list[i], list[j]
+		an, bn := strings.ToLower(a.Name), strings.ToLower(b.Name)
+		c := 0
+		switch sortBy {
+		case "name":
+			c = cmp.Compare(an, bn)
+		case "score":
+			c = cmp.Compare(a.MeanScore(), b.MeanScore())
+		case "recent":
+			c = cmp.Compare(a.Latest, b.Latest)
+		default:
+			c = cmp.Compare(a.N, b.N)
+		}
+		if desc {
+			c = -c
+		}
+		if c != 0 {
+			return c < 0
+		}
+		return an < bn // ties: A to Z
+	})
+	total := len(list)
+	page, _ := strconv.Atoi(qv.Get("page"))
+	pages := 1
+	if per != "all" {
+		pp, _ := strconv.Atoi(per)
+		pages = max(1, (total+pp-1)/pp)
+		page = min(max(page, 1), pages)
+		list = list[(page-1)*pp : min(page*pp, total)]
+	} else {
+		page = 1
+	}
+	adv := 0
+	if minN > 1 {
+		adv++
+	}
+	if status != "" {
+		adv++
+	}
+	s.render(w, "studios", s.page(r, "Studios", "studios", map[string]any{
+		"Studios": list, "Total": total, "All": len(all), "Libs": libs, "Lib": lib, "Q": qv.Get("q"),
+		"Sort": sortBy, "Desc": desc, "Per": per, "Page": page, "Pages": pages,
+		"Min": minN, "Status": string(status), "Statuses": core.Statuses, "Adv": adv,
+	}))
 }

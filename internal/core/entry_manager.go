@@ -918,8 +918,8 @@ func (s *Store) Genres(userID int64, t MediaType) []string {
 	return out
 }
 
-// SideCounts are the numbers next to Owned, Local files, Favorites, Lists and
-// Upcoming in the sidebar ("owned" counts copies, or owned titles without any).
+// SideCounts are the numbers next to Owned, Local files, Favorites and Lists
+// in the sidebar (Upcoming's is counted by the web server) ("owned" counts copies, or owned titles without any).
 func (s *Store) SideCounts(userID int64) map[string]int {
 	out := map[string]int{}
 	var owned, local, fav int
@@ -931,10 +931,7 @@ func (s *Store) SideCounts(userID int64) map[string]int {
 	}
 	var lists int
 	_ = s.DB.QueryRow(`SELECT count(*) FROM lists WHERE user_id=?`, userID).Scan(&lists)
-	var up int
-	_ = s.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.next_air_at<>'' AND m.next_air_at > ?
-		AND e.status IN ('current','planned','paused','repeating')`, userID, time.Now().UTC().Add(-6*time.Hour).Format(time.RFC3339)).Scan(&up)
-	out["owned"], out["local"], out["favorites"], out["lists"], out["upcoming"] = owned, local, fav, lists, up
+	out["owned"], out["local"], out["favorites"], out["lists"] = owned, local, fav, lists
 	return out
 }
 

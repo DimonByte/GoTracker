@@ -17,6 +17,7 @@ type catalogRow struct {
 	Labels                               []string
 	Linked, Off                          bool
 	Anchor                               string // where to set it up on the page
+	Shared, PerUser                      bool   // set up once for everyone (an admin) / by each account
 }
 
 // syncOnly describes the import/sync sources that are not metadata providers.
@@ -66,7 +67,7 @@ func (s *Server) dataCatalog(r *http.Request, u *core.User, accounts map[string]
 	var order []string
 	for _, p := range s.Reg.All() {
 		c := meta.CapsOf(p)
-		row := &catalogRow{Key: p.Key(), Name: p.Name(), Libraries: meta.TypeNames(c.Libraries), Labels: c.Labels(), Access: accessText(c), Anchor: "mymeta"}
+		row := &catalogRow{Key: p.Key(), Name: p.Name(), Libraries: meta.TypeNames(c.Libraries), Labels: c.Labels(), Access: accessText(c), Anchor: "mymeta", Shared: true}
 		if x, ok := p.(interface{ PathSetting() string }); ok && x.PathSetting() != "" {
 			row.Anchor = "computer" // set up under This computer
 		}
@@ -90,11 +91,14 @@ func (s *Server) dataCatalog(r *http.Request, u *core.User, accounts map[string]
 		row := rows[key]
 		if row == nil {
 			x := syncOnly[sp.Key]
-			row = &catalogRow{Key: key, Name: sp.Name, Libraries: x.libs, Labels: x.caps.Labels(), Access: accessText(x.caps), Anchor: "sync", Status: "Not linked"}
+			row = &catalogRow{Key: key, Name: sp.Name, Libraries: x.libs, Labels: x.caps.Labels(), Access: accessText(x.caps), Anchor: "sync", Status: "Not linked", PerUser: true}
 			rows[key] = row
 			order = append(order, key)
-		} else if !containsStr(row.Labels, "Import") {
-			row.Labels = append(row.Labels, "Import")
+		} else {
+			row.PerUser = true // a metadata site that also links your own account
+			if !containsStr(row.Labels, "Import") {
+				row.Labels = append(row.Labels, "Import")
+			}
 		}
 		if sp.Push && !containsStr(row.Labels, "Two-way sync") {
 			row.Labels = append(row.Labels, "Two-way sync")

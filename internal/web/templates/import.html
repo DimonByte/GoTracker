@@ -16,11 +16,12 @@
 <section class="panel" id="overview">
   <div class="panel-head"><h2>{{icon "db"}} All data providers</h2><span class="muted small">What each source can do, and which libraries it fills</span></div>
   <div class="table-wrap"><table class="table catalog">
-    <thead><tr><th>Provider</th><th>Libraries</th><th>Can do</th><th>Status</th></tr></thead>
+    <thead><tr><th>Provider</th><th>Libraries</th><th>Can do</th><th title="Whether it is set up once for everyone on this server, or by each account">Applies to</th><th>Status</th></tr></thead>
     <tbody>{{range $d.Catalog}}<tr>
       <td class="strong"><a href="#{{.Anchor}}">{{.Name}}</a></td>
       <td class="small">{{.Libraries}}</td>
       <td>{{range .Labels}}<span class="chip inline cap">{{.}}</span> {{end}}</td>
+      <td class="small">{{if and .Shared .PerUser}}<span title="Its metadata is set up by an administrator for everyone; each person links their own account to sync">Both: all users for metadata, per user for your account</span>{{else if .Shared}}<span title="Turned on, and any shared key set, by an administrator for everyone on this server (you can still choose not to use it under My metadata)">All users (Administrator added)</span>{{else}}<span title="Each person links and syncs their own account">Per user</span>{{end}}</td>
       <td><span class="chip inline {{if .Linked}}st-completed{{else if eq .Status "On"}}st-current{{else if eq .Status "Not linked"}}{{else}}st-dropped{{end}}">{{.Status}}</span></td></tr>{{end}}
     </tbody></table></div>
   <p class="muted small">{{icon "info"}} <b>Metadata</b> sources fill in titles, covers, cast and ratings when you search, add or refresh. <b>Import</b> sources bring your lists and history in. <b>Unofficial</b> ones read public pages or an app API the site doesn't document.</p>

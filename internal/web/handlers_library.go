@@ -487,6 +487,60 @@ func (s *Server) favoritesPage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "library", s.page(r, "Favorites", "favorites", d))
 }
 
+type upCount struct {
+	n    int
+	days int
+	ver  string // the library's state when counted (entries and the latest change)
+	at   time.Time
+}
+
+// upcomingDays is how far ahead Upcoming (and its sidebar number) looks.
+func upcomingDays(st core.UserSettings) int {
+	if st.UpcomingDays > 0 {
+		return st.UpcomingDays
+	}
+	return 30
+}
+
+// upcomingCount is the number on the sidebar's Upcoming button: how many
+// titles have an episode or a release within the Upcoming window (what the
+// Upcoming page lists). It's counted again when the library changes, and at
+// least every ten minutes (air dates refresh in the background).
+func (s *Server) upcomingCount(u *core.User) int {
+	days := upcomingDays(u.Settings)
+	var n int
+	var latest string
+	_ = s.Store.DB.QueryRow(`SELECT count(*), coalesce(max(updated_at),'') FROM entries WHERE user_id=?`, u.ID).Scan(&n, &latest)
+	ver := strconv.Itoa(n) + "|" + latest
+	s.upMu.Lock()
+	c, ok := s.upCache[u.ID]
+	s.upMu.Unlock()
+	if ok && c.days == days && c.ver == ver && time.Since(c.at) < 10*time.Minute {
+		return c.n
+	}
+	now := time.Now()
+	seen := map[int64]bool{}
+	for _, ev := range s.Store.CalendarEvents(u.ID, now.Format("2006-01-02"), now.AddDate(0, 0, days+1).Format("2006-01-02")) {
+		if !ev.Watched {
+			seen[ev.EntryID] = true
+		}
+	}
+	s.upMu.Lock()
+	if s.upCache == nil {
+		s.upCache = map[int64]upCount{}
+	}
+	s.upCache[u.ID] = upCount{len(seen), days, ver, now}
+	s.upMu.Unlock()
+	return len(seen)
+}
+
+// resetUpcoming forgets the sidebar's Upcoming numbers (after a change to what's tracked).
+func (s *Server) resetUpcoming() {
+	s.upMu.Lock()
+	s.upCache = nil
+	s.upMu.Unlock()
+}
+
 func (s *Server) upcomingPage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	days := u.Settings.UpcomingDays
@@ -501,6 +555,7 @@ func (s *Server) upcomingPage(w http.ResponseWriter, r *http.Request) {
 	if days <= 0 {
 		days = 30
 	}
+	s.resetUpcoming()
 	now := time.Now()
 	events := s.Store.CalendarEvents(u.ID, now.Format("2006-01-02"), now.AddDate(0, 0, days+1).Format("2006-01-02"))
 	sort.SliceStable(events, func(i, j int) bool { return events[i].Day < events[j].Day })

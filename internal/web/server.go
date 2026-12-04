@@ -41,6 +41,8 @@ var Version = "1.0.0"
 // Server is the HTTP application.
 type Server struct {
 	peopleMu    sync.Mutex
+	upMu        sync.Mutex
+	upCache     map[int64]upCount      // the sidebar's Upcoming number (see upcomingCount)
 	peopleCache map[int64]*peopleIndex // each user's people list, kept for a minute
 	sessions    sessionCache           // recently checked sessions, for image requests
 	Store       *core.Store
@@ -629,6 +631,10 @@ func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
 			p.ErrNew = core.ErrorsSince(time.Unix(p.User.Settings.ErrorsSeen, 0))
 		}
 		p.Side = s.Store.SideCounts(p.User.ID)
+		if p.Side == nil {
+			p.Side = map[string]int{}
+		}
+		p.Side["upcoming"] = s.upcomingCount(p.User)
 		if n := s.dupCount(p.User.ID); n > 0 {
 			if p.Side == nil {
 				p.Side = map[string]int{}

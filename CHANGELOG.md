@@ -1,8 +1,17 @@
-## 1.6.0
+## 2.0.0
 
 Compared with 1.5.0. The database gets a small update on first start (tables for notifications, reminders, episode types, hidden / blurred entries, and markers & screenshots); a backup is made first, as always.
 
+### What happened to older versions (like 1.0)?
+- After a licensing and terms-of-service review, the metadata providers that broke other services' terms of service were removed. Older versions still use them, so running them risks breaking those services' terms, and they have been taken down.
+
 ### New
+- **Local files page:** paths are shown inside their media folder ("Anime/Frieren"; the full path on hover, click to copy), a folder with no files and a link that can't be reached say so with a link to fix them, the button says what it does ("Play ep 19", "Read", "Listen"), progress is shown under the status, and there is a filter, sort (title, recently changed, most files, largest) and a "Needs attention" view. Libraries without local files no longer get a tab, Clear selected appears once something is ticked, and Clear unreachable / Clear all moved to the ⋯ menu.
+- **Studios** filter like a library: a tab per library, search, sort (most titles, name, your mean score, recently changed), pages, and Filters (has titles with a status, made at least N of your titles). Each studio shows your mean score of its titles.
+- **Storage → Cached pictures** says what each picture is: the title it belongs to and whether it's the cover, background, a character, a person or an episode thumbnail (the file name is underneath).
+- **Data Providers → Overview** has an **Applies to** column: "All users (Administrator added)" for sites set up once for the whole server, "Per user" for accounts each person links, or both.
+- **Settings → Preferences: Upcoming looks ahead N days**, also used for the number on the sidebar's Upcoming button.
+- **Database check at startup:** if SQLite's quick check finds damage (a failing disk, a sync tool or antivirus touching the file), admins get an error pointing to Update & repair and the backups.
 - **Back button** on entry pages: goes back to the page you came from, with a short slide.
 - **Activity window:** the activity icon in the top bar is always there and opens a window like the notifications one (instead of growing the bar), listing what is going on — database backups and checks, metadata, pictures, loading the YouTube / Niconico player, jobs with their progress — and warns when duplicates are waiting.
 - **Duplicates** are counted in the background; the sidebar button is highlighted with how many there are.
@@ -122,7 +131,9 @@ Compared with 1.5.0. The database gets a small update on first start (tables for
 - **Entry pages** show your status, progress and score once (in the editor), the progress bar sits next to the progress, decimal scores read the same everywhere ("2.0"), "Background image" is under More, "Remind me" is under More for finished titles, and the trailer isn't shown a second time at the bottom when it already plays at the top.
 
 ### Fixes
-- **Entry quick bar** (status, progress, progress bar and score) is one long bar across the page instead of squeezing onto two lines; next to a trailer it also uses the space below the video.
+- **Entry quick bar** (status, progress, progress bar and score) is one long bar across the page instead of squeezing onto two lines, with no gap before the score; next to a trailer it also uses the space below the video.
+- **Upcoming** number in the sidebar counts only titles coming out within the Upcoming window (30 days unless you change it), the same titles the Upcoming page lists; before, it counted every future episode.
+- **Crash safety:** the encrypted database, backups and re-encrypted backups are flushed to disk before they replace the old file, so a power cut or system crash while saving can't leave an empty or half-written file. The encrypted database keeps its previous copy and opens that one if the main file is damaged.
 - Saving Preferences turned off "Blur 18+ covers" and reset the card size; each Settings tab now saves only its own settings.
 - Design: labels with an icon line up with their fields, Browse and file-picker items use the app's icons instead of emoji, headings and buttons are styled the same everywhere, small buttons are easier to hit, corners follow each theme's roundness, placeholders and muted text have more contrast (especially in light and retro themes), warnings are calmer, long help text no longer runs the full page width, and only one "Find a setting" box shows.
 - The library banner kept its rounded corners when Export / Import was opened, even with sharp corners chosen; it now follows the corner setting.

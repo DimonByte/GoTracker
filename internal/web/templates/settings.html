@@ -30,6 +30,9 @@
         <label class="check"><input type="checkbox" name="notify_reminder" {{if not (index $s.NotifyMute "reminder")}}checked{{end}}> A reminder I set is due (<a href="/reminders">Reminders</a>)</label>
       </div>
     </fieldset>
+    <label class="span2">{{icon "calendar"}} <a href="/upcoming">Upcoming</a> looks ahead
+      <input type="number" name="upcoming_days" min="1" max="730" value="{{if $s.UpcomingDays}}{{$s.UpcomingDays}}{{else}}30{{end}}" class="num-sm" aria-label="Days ahead"> days
+      <span class="muted small">(the number on the sidebar's Upcoming button counts the titles coming out within this many days)</span></label>
     <fieldset class="span2"><legend>{{icon "edit"}} {{tx $p "Tracking"}}</legend>
       <label class="check"><input type="checkbox" name="episode_ratings" {{if $s.EpisodeRatings}}checked{{end}}> Rate every episode / chapter (adds an Episodes tab with a ratings graph)</label>
       <label class="check"><input type="checkbox" name="always_tracker" {{if $s.AlwaysShowTracker}}checked{{end}}> Always show the status / score / progress editor on entry pages</label>

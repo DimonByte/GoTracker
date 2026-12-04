@@ -143,6 +143,10 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request) {
 			if d := formInt(r, "notify_days"); d >= 1 && d <= 60 {
 				st.NotifyDays = d
 			}
+			if d := formInt(r, "upcoming_days"); d >= 1 && d <= 730 {
+				st.UpcomingDays = d
+				s.resetUpcoming()
+			}
 			switch v := r.FormValue("date_on_status"); v {
 			case "", "keep", "today":
 				st.DateOnStatus = v

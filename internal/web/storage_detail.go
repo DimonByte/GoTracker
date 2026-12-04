@@ -115,6 +115,7 @@ func (s *Server) storageDetail(w http.ResponseWriter, r *http.Request) {
 		note = "Deletes the title's downloaded cover and background; it shows the site's pictures until they're downloaded again. Pictures someone uploaded stay."
 	case "cache":
 		var all []storageItem
+		labels := cacheLabels(ctx, db)
 		dl := time.Now().Add(20 * time.Second)
 		_ = filepath.WalkDir(s.cacheDir(), func(p string, d os.DirEntry, err error) error {
 			if err != nil || d.IsDir() {
@@ -126,13 +127,21 @@ func (s *Server) storageDetail(w http.ResponseWriter, r *http.Request) {
 			}
 			if fi, err := d.Info(); err == nil {
 				rel, _ := filepath.Rel(s.cacheDir(), p)
-				all = append(all, storageItem{ID: filepath.ToSlash(rel), Label: d.Name(), Sub: fi.ModTime().Format("2006-01-02"), Bytes: fi.Size()})
+				it := storageItem{ID: filepath.ToSlash(rel), Label: "Not linked from a title (search result or removed title)", Sub: d.Name() + " · " + fi.ModTime().Format("2006-01-02"), Bytes: fi.Size()}
+				// x-<key>.<ext>: say what the picture shows
+				if k := strings.TrimPrefix(strings.TrimSuffix(d.Name(), filepath.Ext(d.Name())), "x-"); k != "" {
+					if l, ok := labels[k]; ok {
+						it.Label = l.Title + " — " + l.What
+						it.Link = "/library/all?q=" + urlq(l.Title)
+					}
+				}
+				all = append(all, it)
 			}
 			return nil
 		})
 		items = all
 		clear = "Delete"
-		note = "Cached pictures are named by a code of the link they came from; each is downloaded again when it's shown."
+		note = "Each cached picture shows the title it belongs to and what it is (cover, character, episode…); its file name is underneath. A deleted picture is downloaded again when it's shown."
 	case "shots":
 		ents, _ := os.ReadDir(filepath.Join(s.Store.DataDir, "users"))
 		dl := time.Now().Add(15 * time.Second)
