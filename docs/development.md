@@ -27,7 +27,11 @@ If Windows' Controlled Folder Access blocks the write (`go run` builds a new tem
 ```
 main.go                         start-up, flags, data folder, restart
 internal/core/                  domain model + SQLite
-  sql_database_controller.go    open, migrations, backups, restore, check & repair
+  database.go                   open, migrations, backups, restore, check & repair
+  models.go                     media, entries, users, people
+  media_types.go status_rating.go  libraries (built-in and custom), statuses, rating systems
+  user_settings.go              user settings, the home page layout, defaults (default_settings.json, embedded)
+  text_dates.go                 date and title helpers
   entry_manager.go              entries, status rules (auto dates), advanced filters, lists, sync accounts
   inventory_manager.go          inventory, photos, episode ratings, bulk edit, category moves, metadata issues
   image_store.go                image folder layout, reorganising, clean-up
@@ -42,18 +46,18 @@ internal/core/                  domain model + SQLite
 internal/meta/                  metadata providers
   metadata_manager.go           provider registry, search, fetch by id, images, terms-of-use notices
   keyed_providers.go            IGDB, TheTVDB, Hardcover (optional keys)
-  more_providers.go             Audible, Giant Bomb, Listen Notes, Metron, Spotify
   episodes.go                   episode lists (TVmaze, TMDB, TheTVDB, Kitsu, AniList)
   mal_official.go               MyAnimeList official API v2
   netguard.go imgcompress.go    SSRF-safe HTTP client + offline mode, image compression
   ratings.go                    multi-site ratings & age ratings, MangaUpdates
   anime.go video.go books.go games.go audio.go
-internal/APIs/                  online sync (API sync controllers)
-  api_sync_controller.go        dispatcher
+internal/providers/<site>/       one folder per metadata site (Audible, Giant Bomb, TMDB…), plus local/ (Calibre, Playnite, NFO…)
+internal/apis/                  online sync
+  online.go                     dispatcher (which service to pull from)
   anilist_sync.go myanimelist_sync.go vndb_sync.go steam_sync.go
-  playstation_sync.go xbox_sync.go trakt_sync.go more_sync.go (Kitsu, Shikimori, Open Library)
+  playstation_sync.go xbox_sync.go trakt_sync.go kitsu_sync.go shikimori_sync.go openlibrary_sync.go
 internal/imports/               files & local libraries
-  data_controller.go            merge engine (parallel metadata prefetch)
+  apply.go                      merge engine (parallel metadata prefetch)
   file_formats.go               Yamtrack, MAL, Trakt, TV Time, Simkl, IMDb, Letterboxd, Goodreads, StoryGraph, CSV
   local_libraries.go            Yamtrack database, Calibre
   playnite.go                   Playnite JSON / CSV
@@ -65,8 +69,16 @@ tray_windows.go                 Windows system tray icon (console hide/show, sto
 .github/workflows/security.yml  CodeQL, govulncheck, gosec, tests, dependency review
 internal/web/                   HTTP server, templates, static assets (embedded)
   unlock.go twofactor.go        encrypted-database unlock page, two-factor login
-  netsettings.go i18n.go        offline mode / image settings, translations (locales/*.json)
+  offline_images.go i18n.go     offline mode / image settings, translations (locales/*.json)
+  entry_actions.go              entry page actions: inventory, uploads, moves, bulk edit, episode ratings
+  handlers_settings.go          Settings (each tab saves only its own part)
+  data_providers.go handlers_data.go  Data Providers: sources, keys, sync accounts, import / export
+  database_admin.go             Admin → Database: backups, migration, whole-database encryption
+  anilist_oauth.go plex_signin.go  "Sign in with AniList / Plex"
+  history.go stats_badges.go    history, Wrapped, quick edit; statistics and badges
   local_scan.go subtitles.go    media-folder scan, subtitle discovery
+test/                           tests, one folder per package; files are named by feature
+                                (test/web: settings, data_providers, entry, library, people…)
 ```
 
 ## Releases

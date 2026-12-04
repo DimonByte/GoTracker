@@ -94,7 +94,7 @@ func tvmazeEpisodesFor(ctx context.Context, m *core.Media) ([]core.Episode, erro
 	if id == "" {
 		for _, k := range []string{"imdb", "tvdb"} {
 			if v := m.ExtID(k); v != "" {
-				if tid, err := tvmazeLookup(ctx, k, v); err == nil {
+				if tid, err := TVMazeLookup(ctx, k, v); err == nil {
 					id = tid
 					break
 				}
@@ -145,7 +145,7 @@ func tmdbEpisodes(ctx context.Context, m *core.Media) ([]core.Episode, error) {
 			Number int `json:"season_number"`
 		} `json:"seasons"`
 	}
-	if err := GetJSON(ctx, tmdbURL(ctx, "/tv/"+url.PathEscape(id), ""), &show, tmdbHeaders(ctx)); err != nil {
+	if err := GetJSON(ctx, TMDBURL(ctx, "/tv/"+url.PathEscape(id), ""), &show, TMDBHeaders(ctx)); err != nil {
 		return nil, err
 	}
 	var eps []core.Episode
@@ -164,7 +164,7 @@ func tmdbEpisodes(ctx context.Context, m *core.Media) ([]core.Episode, error) {
 				Runtime  int    `json:"runtime"`
 			} `json:"episodes"`
 		}
-		if err := GetJSON(ctx, tmdbURL(ctx, fmt.Sprintf("/tv/%s/season/%d", url.PathEscape(id), s.Number), ""), &season, tmdbHeaders(ctx)); err != nil {
+		if err := GetJSON(ctx, TMDBURL(ctx, fmt.Sprintf("/tv/%s/season/%d", url.PathEscape(id), s.Number), ""), &season, TMDBHeaders(ctx)); err != nil {
 			continue
 		}
 		for _, e := range season.Episodes {
@@ -184,7 +184,7 @@ func tvdbEpisodes(ctx context.Context, id string) ([]core.Episode, error) {
 	if id == "" {
 		return nil, nil
 	}
-	h, err := tvdbHeaders(ctx)
+	h, err := TVDBHeaders(ctx)
 	if err != nil {
 		return nil, nil
 	}

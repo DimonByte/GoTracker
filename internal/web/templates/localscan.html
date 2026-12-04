@@ -27,15 +27,18 @@
 <form method="post" action="/local/add" class="panel" data-need-one="add">{{template "csrf" $p}}
   <div class="panel-head"><h2>{{icon "folder"}} Not in your library ({{len .}})</h2>
     <label class="check small"><input type="checkbox" data-checkall="add"> Select all</label></div>
-  <p class="muted small">Tick what you want to add, choose the library, and press <b>Add selected</b>. Each folder (or file) becomes one entry linked to its files.</p>
+  <p class="muted small">Tick what you want to add, check the library on each row (it follows an entry with the same title and year when you have one), and press <b>Add selected</b>. Each folder (or file) becomes one entry linked to its files.</p>
   <div class="table-wrap"><table class="table"><tbody>{{range .}}<tr>
     <td><input type="checkbox" name="add" value="{{.Path}}" aria-label="Add {{.Title}}"></td>
-    <td><b>{{.Title}}</b>{{with .Year}} <span class="muted">({{.}})</span>{{end}}{{with .Artist}} <span class="muted">— {{.}}</span>{{end}}<div class="muted small"><code class="path">{{.Path}}</code></div></td>
+    <td><b>{{.Title}}</b>{{with .Year}} <span class="muted">({{.}})</span>{{end}}{{with .Artist}} <span class="muted">— {{.}}</span>{{end}}<div class="muted small"><code class="path">{{.Path}}</code></div>
+      {{with .SameAs}}<div class="small">{{icon "info"}} Same as <a href="/entry/{{.ID}}?tab=files">{{titleOf $u .Media}}</a> in your {{(typeInfo .Media.Type).Name}} library{{if .LocalPath}} (already linked to other files){{end}}</div>{{end}}</td>
     <td class="num muted small">{{.Files}} {{.Kind}}</td>
+    <td><select name="type:{{.Path}}" aria-label="Library for {{.Title}}" class="scan-type">{{$at := printf "%s" .AddType}}{{range types}}<option value="{{.Key}}" {{if eq (printf "%s" .Key) $at}}selected{{end}}>{{.Name}}</option>{{end}}</select></td>
     <td class="nowrap"><a class="btn small ghost" href="/search?type={{if $d.Want}}{{$d.Want}}{{else if eq .Kind "video"}}{{if gt .Files 1}}tv{{else}}movie{{end}}{{else if eq .Kind "audio"}}music{{else}}book{{end}}&q={{.Title}}">{{icon "search"}} Search</a></td>
   </tr>{{end}}</tbody></table></div>
   <div class="row gap wrap">
-    <label>Add to<select name="type">{{range types}}<option value="{{.Key}}" {{if eq (printf "%s" .Key) (printf "%s" $d.Want)}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+    <label title="Each item is added to the library chosen on its row (picked from a matching entry when there is one). This sets every row at once.">Set every row to<select data-set-all=".scan-type"><option value="">— keep each row's library —</option>{{range types}}<option value="{{.Key}}">{{.Name}}</option>{{end}}</select></label>
+    <input type="hidden" name="type" value="{{if $d.Want}}{{$d.Want}}{{else}}movie{{end}}">
     <label class="check"><input type="checkbox" name="fetch" checked> Look each one up online (cover, description, links)</label>
     <label class="check" title="Only for music: fills in album, artist, year, genre and cover where the file has none. MP3 and FLAC only."><input type="checkbox" name="write_tags"> Music: save what was found into the files' tags</label>
     <button class="btn primary">{{icon "plus"}} Add selected</button>

@@ -30,10 +30,6 @@ Every push and pull request (and a weekly scheduled run) goes through
 [Dependabot](.github/dependabot.yml) also opens pull requests for vulnerable or
 outdated Go modules and GitHub Actions.
 
-To get the most out of this on GitHub, turn on (Settings → Code security):
-**Dependabot alerts**, **Dependabot security updates**, **Code scanning**, **Secret
-scanning** and **Push protection**, and **Private vulnerability reporting**.
-
 ## Running the checks locally
 
 ```sh

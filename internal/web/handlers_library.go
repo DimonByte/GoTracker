@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	apis "gotracker/internal/APIs"
+	apis "gotracker/internal/apis"
 	"gotracker/internal/core"
 	"gotracker/internal/meta"
 )
@@ -49,7 +49,7 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 		if limit <= 0 {
 			limit = 18
 		}
-		f := core.EntryFilter{UserID: u.ID, Limit: limit, NoAdult: noAdult, Desc: true, Type: h.Type}
+		f := core.EntryFilter{UserID: u.ID, Limit: limit, NoAdult: noAdult, NoHidden: true, Desc: true, Type: h.Type}
 		switch h.Key {
 		case "continue":
 			list := []*core.Entry{}
@@ -116,43 +116,65 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 // ---------- library ----------
 
 type libData struct {
-	Entries   []*core.Entry
-	Total     int
-	Counts    map[string]int
-	Status    string
-	Sort      string
-	Desc      bool
-	View      string
-	Query     string
-	Genre     string
-	Genres    []string
-	Page      int
-	Pages     int
-	Per       string // entries per page: 25, 50, 100 or all
-	Tabs      []libTab
-	Grade     string // a friendly label for the mean score
-	BaseURL   string
-	Heading   string
-	ShowType  bool
-	List      *core.List
-	Adv       map[string]string // advanced filter values (for the form)
-	AdvOn     bool
-	Banner    string
-	Custom    string // custom status filter
-	Lists     []core.List
-	Inventory []*core.InventoryItem
-	Totals    map[string]float64
-	People    []core.FavPerson
-	Keep      template.URL // "&view=…&sort=…" carried over by the status tabs
-	Mean      float64      // mean score 0-100 (0 = nothing scored)
-	MeanN     int
-	TypeTabs  []libTab // Owned & Inventory: one tab per library
-	StrayEnd  int      // entries with a finish date that aren't completed
+	Entries    []*core.Entry
+	Total      int
+	Counts     map[string]int
+	Status     string
+	Sort       string
+	Desc       bool
+	View       string
+	Query      string
+	Genre      string
+	Genres     []string
+	Page       int
+	Pages      int
+	Per        string // entries per page: 25, 50, 100 or all
+	Tabs       []libTab
+	Grade      string // a friendly label for the mean score
+	BaseURL    string
+	Heading    string
+	ShowType   bool
+	List       *core.List
+	Adv        map[string]string // advanced filter values (for the form)
+	AdvOn      bool
+	Banner     string
+	Banners    []string // backgrounds to fade between (Settings → Appearance → Library banner)
+	Custom     string   // custom status filter
+	Lists      []core.List
+	Inventory  []*core.InventoryItem
+	Totals     map[string]float64
+	People     []core.FavPerson
+	Keep       template.URL // "&view=…&sort=…" carried over by the status tabs
+	Hidden     bool         // the Hidden page
+	Similar    *simPage     // "Find similar": the options and why each matched
+	Mean       float64      // mean score 0-100 (0 = nothing scored)
+	MeanN      int
+	TypeTabs   []libTab   // Owned & Inventory: one tab per library
+	StrayEnd   int        // entries with a finish date that aren't completed
+	DefaultTab string     // the tab this page opens on when no tab is chosen ("" = All)
+	Grouped    bool       // favourites: grouped
+	FavGroups  []favGroup // favourites: one group per library / kind of person
+	Path       string     // this page's path (the default tab is kept per page)
 }
 
 func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter, *libData) {
 	q := r.URL.Query()
-	d := &libData{Status: q.Get("status"), Sort: q.Get("sort"), View: q.Get("view"), Query: q.Get("q"), Genre: q.Get("genre")}
+	d := &libData{Status: q.Get("status"), Sort: q.Get("sort"), View: q.Get("view"), Query: q.Get("q"), Genre: q.Get("genre"), Path: r.URL.Path}
+	// the default tab: opening a library without choosing a tab shows the one
+	// the user picked (the pin next to the tabs)
+	d.DefaultTab = u.Settings.DefaultTabs[r.URL.Path]
+	// a studio, person, tag or "similar" link shows everything that matches,
+	// whatever tab the page normally opens on
+	filtered := q.Has("similar") || q.Has("hidden")
+	for _, k := range []string{"studio", "person", "tag", "genre", "q"} {
+		filtered = filtered || q.Get(k) != ""
+	}
+	if !q.Has("status") && d.DefaultTab != "" && !filtered {
+		d.Status = d.DefaultTab
+	}
+	if d.Status == "all" {
+		d.Status = ""
+	}
 	// the view sticks: remember the last one chosen for this page, and carry
 	// view/sort/filters over when switching status tabs
 	viewKey := r.URL.Path
@@ -198,7 +220,7 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	}
 	// entries per page: chosen in the toolbar and remembered for every library
 	d.Per = u.Settings.PerPage
-	if v := q.Get("per"); v == "25" || v == "50" || v == "100" || v == "all" {
+	if v := q.Get("per"); v == "25" || v == "50" || v == "100" || v == "all" || v == "scroll" {
 		d.Per = v
 		if u.Settings.PerPage != v {
 			st := u.Settings
@@ -215,11 +237,15 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 		per = 100
 	case "all":
 		per = 0 // no limit
+	case "scroll": // seamless scrolling: 50 at a time, the next 50 load as you reach the end
 	default:
 		d.Per = "50"
 	}
 	f := core.EntryFilter{UserID: u.ID, Status: core.Status(d.Status), Sort: d.Sort, Desc: d.Desc, Query: d.Query, Genre: d.Genre,
-		Limit: per, Offset: (d.Page - 1) * per, NoAdult: !u.Settings.ShowAdult}
+		Limit: per, Offset: (d.Page - 1) * per, NoAdult: !u.Settings.ShowAdult, NoHidden: true}
+	if q.Get("hidden") == "1" { // the Hidden page: what you've hidden, and adult titles
+		f.NoAdult, f.NoHidden, f.OnlyHidden, d.Hidden = false, false, true, true
+	}
 	if d.Status == "unrated" {
 		f.Status, f.Unrated = "", true
 	}
@@ -235,13 +261,19 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	// advanced filters
 	rs := core.GetRatingSystem(u.Settings.RatingSystem)
 	d.Adv = map[string]string{}
-	for _, k := range []string{"tag", "notes", "age_max", "age_min", "score_min", "score_max", "avg_min", "avg_max", "prog_min", "prog_max", "year_from", "year_to", "priority", "local", "source", "nosource", "missing", "owned", "fav"} {
+	for _, k := range []string{"tag", "person", "studio", "format", "age_only", "notes", "age_max", "age_min", "score_min", "score_max", "avg_min", "avg_max", "prog_min", "prog_max", "year_from", "year_to", "priority", "local", "source", "nosource", "missing", "owned", "fav"} {
 		if v := strings.TrimSpace(q.Get(k)); v != "" {
 			d.Adv[k] = v
 			d.AdvOn = true
 		}
 	}
 	num := func(k string) float64 { return parseFloat(d.Adv[k]) }
+	f.Person, f.Format, f.Studio = d.Adv["person"], d.Adv["format"], d.Adv["studio"]
+	if v, ok := d.Adv["age_only"]; ok {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			f.AgeExact, f.AgeExactSet = n, true
+		}
+	}
 	f.Tag, f.Notes, f.Provider, f.NoProvider, f.Missing = d.Adv["tag"], d.Adv["notes"], d.Adv["source"], d.Adv["nosource"], d.Adv["missing"]
 	f.AgeMax, f.AgeMin = int(num("age_max")), int(num("age_min"))
 	if v := num("score_min"); v > 0 {
@@ -294,7 +326,14 @@ func (s *Server) libraryPage(w http.ResponseWriter, r *http.Request) {
 	d.Genres = s.Store.Genres(u.ID, t)
 	d.BaseURL = "/library/" + string(t)
 	d.Heading = t.Info().Name
-	d.Banner = s.bannerFor(u, t)
+	if u.Settings.BannerRotate > 0 {
+		d.Banners = s.bannersFor(u, t, 30)
+		if len(d.Banners) > 0 {
+			d.Banner = d.Banners[0]
+		}
+	} else {
+		d.Banner = s.bannerFor(u, t)
+	}
 	d.Lists = s.Store.Lists(u.ID)
 	for _, c := range u.Settings.CustomStatuses {
 		var n int
@@ -324,7 +363,40 @@ func (s *Server) allLibrariesPage(w http.ResponseWriter, r *http.Request) {
 	if t := core.MediaType(r.URL.Query().Get("type")); t.Valid() {
 		f.Type = t
 	}
-	s.finishLib(d, f)
+	var similarTo *core.Entry
+	if id, err := strconv.ParseInt(r.URL.Query().Get("similar"), 10, 64); err == nil && id > 0 {
+		// "Find similar": everything that matches the other filters, ranked by
+		// how much it has in common with this entry
+		if src, err := s.Store.GetEntry(u.ID, id); err == nil {
+			similarTo = src
+			all := f
+			all.Limit, all.Offset = 100000, 0
+			list, _, _ := s.Store.ListEntries(all)
+			q := r.URL.Query()
+			o := parseSimOptions(q)
+			sp := &simPage{Src: src, Opts: o, Features: simFeatures(src, o), Results: similarEntries(src, list, 120, o)}
+			sp.ExTags = strings.Join(q["sx_tag"], ", ")
+			byID := map[int64]*core.Entry{}
+			for _, e := range list {
+				byID[e.ID] = e
+			}
+			for id := range o.ExcludeIDs {
+				if e := byID[id]; e != nil && e.Media != nil {
+					sp.ExList = append(sp.ExList, simItem{id, u.Settings.DisplayTitle(e.Media)})
+				}
+			}
+			sort.Slice(sp.ExList, func(i, j int) bool { return sp.ExList[i].Title < sp.ExList[j].Title })
+			d.Entries = make([]*core.Entry, len(sp.Results))
+			for i, x := range sp.Results {
+				d.Entries[i] = x.E
+			}
+			d.Similar = sp
+			d.Total, d.Pages, d.Page = len(d.Entries), 1, 1
+		}
+	}
+	if similarTo == nil {
+		s.finishLib(d, f)
+	}
 	d.Counts = s.Store.StatusCounts(u.ID, "")
 	d.Genres = s.Store.Genres(u.ID, "")
 	d.Mean, d.MeanN = s.Store.MeanScore(u.ID, "")
@@ -332,7 +404,17 @@ func (s *Server) allLibrariesPage(w http.ResponseWriter, r *http.Request) {
 	if d.Query != "" {
 		d.Heading = "“" + d.Query + "” in your libraries"
 	}
-	p := s.page(r, "All libraries", "all", d)
+	nav := "all"
+	if similarTo != nil {
+		d.Heading = "Similar to " + u.Settings.DisplayTitle(similarTo.Media)
+	}
+	if d.Hidden {
+		d.Heading, nav = "Hidden", "hidden"
+		if d.Query != "" {
+			d.Heading = "“" + d.Query + "” in Hidden"
+		}
+	}
+	p := s.page(r, d.Heading, nav, d)
 	p.Q = d.Query
 	s.render(w, "library", p)
 }
@@ -360,7 +442,7 @@ func (s *Server) ownedPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d.TypeTabs = append(d.TypeTabs, libTab{Label: "All", Href: template.URL("/owned"), Icon: "layers", Active: f.Type == "", Count: len(all)})
-	for _, ti := range core.Types {
+	for _, ti := range core.AllTypes() {
 		if n, ok := counts[ti.Key]; ok {
 			d.TypeTabs = append(d.TypeTabs, libTab{Label: ti.Name, Href: template.URL("/owned?type=" + string(ti.Key)) /* #nosec G203 -- a built-in type key */, Icon: ti.Icon, Active: f.Type == ti.Key, Count: n})
 		}
@@ -381,12 +463,82 @@ func (s *Server) ownedPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) favoritesPage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
+	// grouped by library and kind of person (remembered)
+	if v := r.URL.Query().Get("group"); v == "1" || v == "0" {
+		if (v == "1") != u.Settings.FavGroup {
+			st := u.Settings
+			st.FavGroup = v == "1"
+			_ = s.Store.SaveUserSettings(u.ID, st)
+			u.Settings = st
+		}
+	}
 	f, d := s.libraryFilter(r, u)
 	f.Favorite = true
+	if u.Settings.FavGroup {
+		f.Limit, f.Offset = 0, 0
+	}
 	s.finishLib(d, f)
 	d.BaseURL, d.Heading, d.ShowType = "/favorites", "Favorites", true
 	d.People = s.Store.FavPeople(u.ID)
+	d.Grouped = u.Settings.FavGroup
+	if d.Grouped {
+		d.FavGroups = favGroups(d.Entries, d.People)
+	}
 	s.render(w, "library", s.page(r, "Favorites", "favorites", d))
+}
+
+type upCount struct {
+	n    int
+	days int
+	ver  string // the library's state when counted (entries and the latest change)
+	at   time.Time
+}
+
+// upcomingDays is how far ahead Upcoming (and its sidebar number) looks.
+func upcomingDays(st core.UserSettings) int {
+	if st.UpcomingDays > 0 {
+		return st.UpcomingDays
+	}
+	return 30
+}
+
+// upcomingCount is the number on the sidebar's Upcoming button: how many
+// titles have an episode or a release within the Upcoming window (what the
+// Upcoming page lists). It's counted again when the library changes, and at
+// least every ten minutes (air dates refresh in the background).
+func (s *Server) upcomingCount(u *core.User) int {
+	days := upcomingDays(u.Settings)
+	var n int
+	var latest string
+	_ = s.Store.DB.QueryRow(`SELECT count(*), coalesce(max(updated_at),'') FROM entries WHERE user_id=?`, u.ID).Scan(&n, &latest)
+	ver := strconv.Itoa(n) + "|" + latest
+	s.upMu.Lock()
+	c, ok := s.upCache[u.ID]
+	s.upMu.Unlock()
+	if ok && c.days == days && c.ver == ver && time.Since(c.at) < 10*time.Minute {
+		return c.n
+	}
+	now := time.Now()
+	seen := map[int64]bool{}
+	for _, ev := range s.Store.CalendarEvents(u.ID, now.Format("2006-01-02"), now.AddDate(0, 0, days+1).Format("2006-01-02")) {
+		if !ev.Watched {
+			seen[ev.EntryID] = true
+		}
+	}
+	s.upMu.Lock()
+	if s.upCache == nil {
+		s.upCache = map[int64]upCount{}
+	}
+	s.upCache[u.ID] = upCount{len(seen), days, ver, now}
+	s.upMu.Unlock()
+	return len(seen)
+}
+
+// resetUpcoming forgets the sidebar's Upcoming numbers (after a change to what's tracked).
+func (s *Server) resetUpcoming() {
+	s.upMu.Lock()
+	s.upCache = nil
+	s.upMu.Unlock()
 }
 
 func (s *Server) upcomingPage(w http.ResponseWriter, r *http.Request) {
@@ -403,6 +555,7 @@ func (s *Server) upcomingPage(w http.ResponseWriter, r *http.Request) {
 	if days <= 0 {
 		days = 30
 	}
+	s.resetUpcoming()
 	now := time.Now()
 	events := s.Store.CalendarEvents(u.ID, now.Format("2006-01-02"), now.AddDate(0, 0, days+1).Format("2006-01-02"))
 	sort.SliceStable(events, func(i, j int) bool { return events[i].Day < events[j].Day })
@@ -453,6 +606,26 @@ func (s *Server) searchType(r *http.Request) core.MediaType {
 // source never blocks the others.
 func (s *Server) searchPage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
+	if r.Method == http.MethodPost {
+		// a private search: read the form as if it were the address
+		_ = r.ParseForm()
+		v := r.PostForm
+		v.Del("csrf")
+		if strings.HasPrefix(v.Get("type"), "web:") {
+			redirect(w, r, "/search?"+v.Encode()) // the web search opens in a new tab from the browser
+			return
+		}
+		if v.Get("type") == "local" {
+			// your library: shown straight away, without the words in the address
+			v.Del("type")
+			r.URL.RawQuery = v.Encode()
+			r.URL.Path = "/library/all"
+			r.SetPathValue("type", "all")
+			s.libraryPage(w, r)
+			return
+		}
+		r.URL.RawQuery = v.Encode()
+	}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	if r.URL.Query().Get("type") == "local" {
 		http.Redirect(w, r, "/library/all?q="+url.QueryEscape(q), http.StatusSeeOther)
@@ -522,12 +695,14 @@ func (s *Server) searchResults(w http.ResponseWriter, r *http.Request) {
 		if len(groups) > 0 {
 			g.Results, g.Err = groups[0].Results, groups[0].Err
 		}
-		searchCacheMu.Lock()
-		if len(searchCache) > 500 {
-			searchCache = map[string]searchCacheEntry{}
+		if !incognito(r) { // incognito searches aren't remembered
+			searchCacheMu.Lock()
+			if len(searchCache) > 500 {
+				searchCache = map[string]searchCacheEntry{}
+			}
+			searchCache[key] = searchCacheEntry{time.Now(), g.Results, g.Err}
+			searchCacheMu.Unlock()
 		}
-		searchCache[key] = searchCacheEntry{time.Now(), g.Results, g.Err}
-		searchCacheMu.Unlock()
 		g.Results = append([]meta.Result(nil), g.Results...)
 	}
 	for i := range g.Results {
@@ -561,18 +736,25 @@ func providerIDKey(provider string) string {
 
 // AddFromProvider fetches metadata (or reuses existing media) and creates the user's entry.
 func (s *Server) AddFromProvider(ctx context.Context, u *core.User, provider, id string, t core.MediaType, status core.Status) (*core.Entry, error) {
+	localPath := ""
 	media, err := s.Store.FindMediaByExternal(providerIDKey(provider), id)
 	if err != nil && provider == "imdb" {
 		media, err = s.Store.FindMediaByExternal("imdb", id)
 	}
 	if err != nil {
-		m, ferr := s.Reg.Fetch(ctx, provider, id, t)
-		if ferr != nil {
-			return nil, ferr
+		m := previewGet(provider, id) // looked at on the preview page just now
+		if m == nil {
+			fm, ferr := s.Reg.Fetch(ctx, provider, id, t)
+			if ferr != nil {
+				return nil, ferr
+			}
+			m = fm
 		}
+		localPath = takeLocalPath(m)
 		if found, err2 := s.Store.FindMediaAny(m); err2 == nil {
 			media = found
 		} else {
+			s.keepLocalCover(ctx, m)
 			meta.CacheImages(ctx, m, s.Store.ImagesDir())
 			if err := s.Store.SaveMedia(m); err != nil {
 				return nil, err
@@ -587,6 +769,9 @@ func (s *Server) AddFromProvider(ctx context.Context, u *core.User, provider, id
 		status = core.Planned
 	}
 	e := &core.Entry{UserID: u.ID, MediaID: media.ID, Status: status, Media: media}
+	if localPath != "" && s.pathAllowed(u, localPath) {
+		e.LocalPath = localPath // from a local provider (Calibre, an .nfo, an installed game…): its files
+	}
 	if err := s.Store.UpdateEntry(e); err != nil {
 		return nil, err
 	}
@@ -864,8 +1049,10 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 	sort.Slice(ratings, func(i, j int) bool {
 		return ratings[i].Count > ratings[j].Count || ratings[i].Provider < ratings[j].Provider && ratings[i].Count == ratings[j].Count
 	})
-	data := map[string]any{"E": e, "M": e.Media, "Acts": acts, "FavPeople": s.Store.FavPeopleKeys(u.ID), "Calendar": buildEntryCalendar(s.Store.ListActivity(u.ID, e.ID, 2000), e.Media, u.Settings.WeekStart), "Lists": s.Store.Lists(u.ID), "InLists": inLists, "Sources": srcs, "Ratings": ratings,
+	metaHave, metaTotal := e.Media.MetaCounts()
+	data := map[string]any{"Reminders": s.Store.Reminders(u.ID, e.ID, false), "ReminderPresets": reminderPresets, "E": e, "M": e.Media, "Acts": acts, "FavPeople": s.Store.FavPeopleKeys(u.ID), "Calendar": buildEntryCalendar(s.Store.ListActivity(u.ID, e.ID, 2000), e.Media, u.Settings.WeekStart), "Lists": s.Store.Lists(u.ID), "InLists": inLists, "Sources": srcs, "Ratings": ratings,
 		"Missing": e.Media.MissingFields(), "Watched": e.WatchedMinutes(),
+		"MetaHave": metaHave, "MetaTotal": metaTotal,
 		"Inventory": s.Store.Inventory(u.ID, e.ID), "InvKit": map[string]any{"Suggest": s.Store.InventorySuggestions(u.ID), "Last": u.Settings.InvLast,
 			"Templates": u.Settings.InvTemplates, "Today": core.Today()}, "Prices": priceLinks(e.Media, ""), "Photos": s.Store.Attachments(u.ID, e.ID, 0), "Tab": r.URL.Query().Get("tab"),
 		"Seasons": e.Media.SeasonsProgress(e.Progress), "Providers": s.Reg.ForType(r.Context(), e.Media.Type), "EditMode": r.URL.Query().Get("edit") == "1"}
@@ -897,25 +1084,38 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 	if l := gameLaunchURL(e.Media); l != "" {
 		data["Launch"] = l
 		// "Play now" starts the game through its launcher instead of opening the folder
-		data["PlayNow"] = &playNowInfo{Label: "Play now", URL: l, Icon: "rocket"}
+		data["PlayNow"] = &playNowInfo{Label: "Play now", URL: l, Icon: "play"}
 	}
 	sn, ep := e.Media.SeasonOf(e.Progress)
 	data["CurSeason"], data["CurEp"] = sn, ep
 	data["X"] = s.buildExtras(u, e)
 	s.fillVoiceActors(e.Media)
 	data["Local"] = isLocalRequest(r)
+	if shots, err := s.Store.ListShots(core.ShotFilter{UserID: u.ID, EntryID: e.ID, Sort: "time", Limit: 1000}); err == nil {
+		data["Shots"] = s.shotViews(u, shots)
+		data["MarkerCount"], data["ShotCount"] = s.Store.ShotCounts(u.ID, e.ID)
+	}
 	if e.LocalPath != "" {
 		if !s.pathAllowed(u, e.LocalPath) {
 			data["FilesErr"] = "This path is outside the media folders an admin allowed (Admin → Media)."
-		} else if files, err := listMediaFiles(e.LocalPath); err != nil {
+		} else if files, groups, err := s.entryMediaFiles(e); err != nil {
 			data["FilesErr"] = "Cannot read it right now: " + err.Error()
 		} else {
+			data["FileCount"] = len(files)
 			if len(files) > 300 {
 				files = files[:300]
 			}
 			data["Files"] = files
+			data["VariantGroups"] = groups
+			undecided := 0
+			for _, g := range groups {
+				if !g.Decided {
+					undecided++
+				}
+			}
+			data["VariantUndecided"] = undecided
 			for i := range files {
-				if files[i].Episode == e.Progress+1 {
+				if files[i].Episode == e.Progress+1 && !files[i].Hidden {
 					data["NextFile"] = &files[i]
 					break
 				}
@@ -1034,7 +1234,28 @@ func (s *Server) entryQuick(w http.ResponseWriter, r *http.Request) {
 	case "progress":
 		e.Progress = formInt(r, "value")
 	case "status":
+		old := e.Status
 		e.Status, e.CustomStatus = splitStatus(r.FormValue("value"))
+		// moving to watching or completed when a start / finish date is already
+		// there: keep it, use today, or ask (Settings → Preferences)
+		if field, date := datesKept(old, e); field != "" {
+			mode := r.FormValue("dates")
+			if mode == "" {
+				mode = u.Settings.DateOnStatus
+			}
+			switch mode {
+			case "today":
+				if field == "start" {
+					e.StartDate = core.Today()
+				} else {
+					e.EndDate = core.Today()
+				}
+			case "keep":
+			default:
+				writeJSON(w, 200, map[string]any{"ask_dates": field, "date": date, "date_text": fmtDate(date), "status": e.Status})
+				return
+			}
+		}
 	case "score":
 		v := strings.TrimSpace(r.FormValue("value"))
 		if f, err := strconv.ParseFloat(v, 64); err == nil && f > 0 {
@@ -1167,6 +1388,7 @@ func (s *Server) entryDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) entryRefresh(w http.ResponseWriter, r *http.Request) {
+	core.Logf("Refreshing entry %s…", r.PathValue("id"))
 	_, e, ok := s.loadEntry(w, r)
 	if !ok {
 		return
@@ -1271,10 +1493,78 @@ func (s *Server) listUpdate(w http.ResponseWriter, r *http.Request) {
 	redirect(w, r, fmt.Sprintf("/lists/%d", l.ID))
 }
 
+// listDelete deletes a list. Its entries stay in the library unless the form
+// asks for them to go too (entries=delete), and then a backup is made first.
 func (s *Server) listDelete(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
-	s.Store.DeleteList(u.ID, pathID(r, "id"))
-	redirectMsg(w, r, "/lists", "List deleted", "")
+	l, err := s.Store.GetList(u.ID, pathID(r, "id"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if r.FormValue("entries") != "delete" {
+		s.Store.DeleteList(u.ID, l.ID)
+		redirectMsg(w, r, "/lists", "List “"+l.Name+"” deleted — its entries stay in your library", "")
+		return
+	}
+	ids := s.Store.ListEntryIDs(u.ID, l.ID)
+	if len(ids) > 0 {
+		if _, err := s.Store.Backup("before-delete-list"); err != nil {
+			redirectMsg(w, r, fmt.Sprintf("/lists/%d", l.ID), "", "Could not make a backup first, so nothing was deleted: "+err.Error())
+			return
+		}
+	}
+	n := 0
+	for _, id := range ids {
+		if s.Store.DeleteEntryBy(u.ID, id, "list") == nil {
+			n++
+		}
+	}
+	s.Store.DeleteList(u.ID, l.ID)
+	s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "delete", Source: "list", Detail: fmt.Sprintf("Deleted the list %s and its %d entries", l.Name, n)})
+	redirectMsg(w, r, "/lists", fmt.Sprintf("List “%s” and its %d entries deleted. A backup was saved first (Admin → Database).", l.Name, n), "")
+}
+
+// listsManage handles the Manage lists table: merge, copy into, empty.
+func (s *Server) listsManage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
+	l, err := s.Store.GetList(u.ID, id)
+	if err != nil {
+		redirectMsg(w, r, "/lists#manage", "", "That list is gone")
+		return
+	}
+	into, _ := strconv.ParseInt(r.FormValue("into"), 10, 64)
+	switch r.FormValue("op") {
+	case "rename":
+		l.Name, l.Description = strings.TrimSpace(r.FormValue("name")), r.FormValue("description")
+		if err := s.Store.SaveList(l); err != nil {
+			redirectMsg(w, r, "/lists#manage", "", err.Error())
+			return
+		}
+		redirectMsg(w, r, "/lists#manage", "Saved “"+l.Name+"”", "")
+	case "copy", "merge":
+		if into == l.ID {
+			redirectMsg(w, r, "/lists#manage", "", "Choose another list")
+			return
+		}
+		n, err := s.Store.CopyListItems(u.ID, l.ID, into)
+		if err != nil {
+			redirectMsg(w, r, "/lists#manage", "", "Choose another list")
+			return
+		}
+		msg := fmt.Sprintf("Copied: %d new entries", n)
+		if r.FormValue("op") == "merge" {
+			s.Store.DeleteList(u.ID, l.ID)
+			msg = fmt.Sprintf("Merged “%s” into the other list (%d new entries); “%s” is gone, its entries stay in your library", l.Name, n, l.Name)
+		}
+		redirectMsg(w, r, "/lists#manage", msg, "")
+	case "clear":
+		_ = s.Store.ClearList(u.ID, l.ID)
+		redirectMsg(w, r, "/lists#manage", "Emptied “"+l.Name+"” — the entries stay in your library", "")
+	default:
+		redirectMsg(w, r, "/lists#manage", "", "Unknown action")
+	}
 }
 
 // splitStatus turns "paused:might-continue" into (paused, "might-continue").
@@ -1299,7 +1589,7 @@ func (s *Server) playNow(u *core.User, e *core.Entry) *playNowInfo {
 	if e.LocalPath == "" || !s.pathAllowed(u, e.LocalPath) {
 		return nil
 	}
-	files, err := listMediaFiles(e.LocalPath)
+	files, _, err := s.entryMediaFiles(e)
 	if err != nil {
 		return nil
 	}
@@ -1311,11 +1601,12 @@ func (s *Server) playNow(u *core.User, e *core.Entry) *playNowInfo {
 	}
 	pick := files[0]
 	for _, f := range files {
-		if f.Episode > 0 && f.Episode == e.Progress+1 {
+		if f.Episode > 0 && f.Episode == e.Progress+1 && !f.Hidden {
 			pick = f
 			break
 		}
 	}
+	pick = preferVariant(files, pick, s.Store.FilePrefs(e.ID)[""].Label)
 	pn := &playNowInfo{URL: fmt.Sprintf("/play/%d?f=%d", e.ID, pick.Index), Icon: "play"}
 	switch pick.Kind {
 	case "video", "audio":
@@ -1363,4 +1654,74 @@ func (s *Server) clearStrayEndDates(w http.ResponseWriter, r *http.Request) {
 	}
 	n := s.Store.ClearStrayEndDates(u.ID, t)
 	redirectMsg(w, r, "/library/"+string(t), fmt.Sprintf("Cleared the finish date of %d %s that %s not completed", n, plural(n, "entry", "entries"), plural(n, "is", "are")), "")
+}
+
+// datesKept says which existing date a status change would keep: "start" when
+// moving to watching / rewatching with a start date already set, "end" when
+// moving to completed with a finish date already set.
+func datesKept(old core.Status, e *core.Entry) (string, string) {
+	if old == e.Status {
+		return "", ""
+	}
+	if (e.Status == core.Current || e.Status == core.Repeating) && e.StartDate != "" && e.StartDate != core.Today() {
+		return "start", e.StartDate
+	}
+	if e.Status == core.Completed && e.EndDate != "" && e.EndDate != core.Today() {
+		return "end", e.EndDate
+	}
+	return "", ""
+}
+
+// favGroup is one heading on the grouped favourites page.
+type favGroup struct {
+	Label, Icon string
+	Entries     []*core.Entry
+	People      []core.FavPerson
+}
+
+// favGroups sorts favourites into Movies, Anime, … and Characters, Actors &
+// voice actors, Musicians and Staff.
+func favGroups(es []*core.Entry, people []core.FavPerson) []favGroup {
+	var out []favGroup
+	byType := map[core.MediaType]int{}
+	for _, t := range core.AllTypes() {
+		byType[t.Key] = -1
+	}
+	for _, e := range es {
+		t := e.Media.Type
+		i, ok := byType[t]
+		if !ok || i < 0 {
+			info := t.Info()
+			out = append(out, favGroup{Label: info.Name, Icon: info.Icon})
+			i = len(out) - 1
+			byType[t] = i
+		}
+		out[i].Entries = append(out[i].Entries, e)
+	}
+	order := map[string]int{}
+	for i, t := range core.AllTypes() {
+		order[t.Name] = i
+	}
+	sort.SliceStable(out, func(i, j int) bool { return order[out[i].Label] < order[out[j].Label] })
+	kinds := []favGroup{{Label: "Characters", Icon: "user"}, {Label: "Actors & voice actors", Icon: "mic"}, {Label: "Musicians", Icon: "music"}, {Label: "Staff members", Icon: "users"}}
+	for _, p := range people {
+		role := strings.ToLower(p.Role)
+		k := 3
+		switch {
+		case p.Kind == "character":
+			k = 0
+		case strings.Contains(role, "actor") || strings.Contains(role, "actress") || strings.Contains(role, "voice") || strings.Contains(role, "cast") || strings.Contains(role, "seiyuu"):
+			k = 1
+		case strings.Contains(role, "music") || strings.Contains(role, "compos") || strings.Contains(role, "singer") || strings.Contains(role, "vocal") ||
+			strings.Contains(role, "band") || strings.Contains(role, "artist") || strings.Contains(role, "theme song") || strings.Contains(role, "performer"):
+			k = 2
+		}
+		kinds[k].People = append(kinds[k].People, p)
+	}
+	for _, g := range kinds {
+		if len(g.People) > 0 {
+			out = append(out, g)
+		}
+	}
+	return out
 }

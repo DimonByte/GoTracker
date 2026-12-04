@@ -27,6 +27,12 @@ type TestResult struct {
 // TestProvider checks that a provider (or rating source) can be reached and
 // answers a simple request, using the keys in ctx (the user's, or the server's).
 func (r *Registry) TestProvider(ctx context.Context, key string) TestResult {
+	return r.TestProviderPath(ctx, key, "")
+}
+
+// TestProviderPath is TestProvider with, for providers that read this
+// computer, the folder or file to try (blank = the saved one).
+func (r *Registry) TestProviderPath(ctx context.Context, key, path string) TestResult {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	t0 := time.Now()
@@ -44,6 +50,12 @@ func (r *Registry) TestProvider(ctx context.Context, key string) TestResult {
 		res.OK = true
 		res.Message = what
 		return res
+	}
+	if p, ok := r.Get(key).(interface {
+		SelfTest(context.Context, string) (string, int, error)
+	}); ok && p != nil {
+		msg, n, err := p.SelfTest(ctx, path)
+		return finish(err, n, msg)
 	}
 	if Offline() {
 		return finish(errors.New("offline mode is on"), 0, "")

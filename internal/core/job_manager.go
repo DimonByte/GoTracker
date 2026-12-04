@@ -104,6 +104,9 @@ type Jobs struct {
 	// Wrap, when set, adds per-user information (such as their own metadata
 	// provider choices) to every job's context.
 	Wrap func(ctx context.Context, userID int64) context.Context
+	// OnDone, when set, is called once a job has finished (done, failed or
+	// cancelled) — used for notifications.
+	OnDone func(j *Job)
 }
 
 // NewJobs creates a job registry.
@@ -158,6 +161,9 @@ func (js *Jobs) Start(userID int64, name string, fn func(ctx context.Context, j 
 		j.Current = ""
 		j.mu.Unlock()
 		cancel()
+		if js.OnDone != nil {
+			js.OnDone(j)
+		}
 	}()
 	return j
 }

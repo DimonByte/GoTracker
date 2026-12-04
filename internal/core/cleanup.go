@@ -11,6 +11,7 @@ import (
 // ratings, and rows left behind by deleted entries in older databases (the
 // foreign keys clean these up today). It returns how many rows went.
 func (s *Store) CleanupOrphans() (media, rows int64) {
+	Logf("Cleaning up unused rows in the database…")
 	// media written in the last hour may belong to an import that hasn't
 	// created its entry yet: leave it for the next pass
 	cutoff := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)

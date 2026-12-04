@@ -120,7 +120,11 @@ func (s *Server) serveCache(w http.ResponseWriter, r *http.Request) {
 	u := r.URL.Query().Get("u")
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
+	had := s.cachedFile(u) != ""
 	p, err := s.ensureCached(ctx, u)
+	if err == nil && !had && incognito(r) {
+		s.noteIncognitoFile(p) // deleted again when incognito ends
+	}
 	if err != nil {
 		if r.URL.Query().Get("strict") == "1" {
 			http.Error(w, "image not available", http.StatusNotFound)

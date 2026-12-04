@@ -1,8 +1,8 @@
 package web_test
 
 import (
-	. "gotracker/internal/web"
 	"compress/gzip"
+	. "gotracker/internal/web"
 	"io"
 	"net/http"
 	"net/http/httptest"

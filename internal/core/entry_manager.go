@@ -2,6 +2,7 @@ package core
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -9,11 +10,11 @@ import (
 )
 
 const entryCols = `e.id,e.user_id,e.media_id,e.status,e.score,e.progress,e.repeats,e.owned,e.owned_format,e.favorite,e.private,
-e.start_date,e.end_date,e.playtime_minutes,e.notes,e.tags,e.created_at,e.updated_at,e.local_path,e.priority,e.custom_status,e.custom_cover,e.custom_backdrop,e.review,e.subscores`
+e.start_date,e.end_date,e.playtime_minutes,e.notes,e.tags,e.created_at,e.updated_at,e.local_path,e.priority,e.custom_status,e.custom_cover,e.custom_backdrop,e.review,e.subscores,e.visibility`
 
 func entryDest(e *Entry, score *sql.NullFloat64, tags *string) []any {
 	return []any{&e.ID, &e.UserID, &e.MediaID, &e.Status, score, &e.Progress, &e.Repeats, &e.Owned, &e.OwnedFormat, &e.Favorite, &e.Private,
-		&e.StartDate, &e.EndDate, &e.PlaytimeMin, &e.Notes, tags, &e.CreatedAt, &e.UpdatedAt, &e.LocalPath, &e.Priority, &e.CustomStatus, &e.CustomCover, &e.CustomBackdrop, &e.Review, &e.subRaw}
+		&e.StartDate, &e.EndDate, &e.PlaytimeMin, &e.Notes, tags, &e.CreatedAt, &e.UpdatedAt, &e.LocalPath, &e.Priority, &e.CustomStatus, &e.CustomCover, &e.CustomBackdrop, &e.Review, &e.subRaw, &e.Visibility}
 }
 
 func scanEntryWithMedia(row interface{ Scan(...any) error }) (*Entry, error) {
@@ -79,12 +80,21 @@ type EntryFilter struct {
 	Limit    int
 	Offset   int
 	NoAdult  bool
-	Unrated  bool
+	// NoHidden leaves out entries you've hidden; OnlyHidden lists them (and
+	// adult titles) for the Hidden page
+	NoHidden   bool
+	OnlyHidden bool
+	Unrated    bool
 	// StrayEndDate: a finish date on something that isn't finished (planned,
 	// watching, paused, dropped); repeating keeps the first finish date
 	StrayEndDate bool
 	// advanced filters (zero values = not set; *Set flags mark ranges in use)
 	Tag          string
+	Person       string // in the cast, staff or creators, or a character's name
+	Studio       string // made or published by this studio / network / publisher
+	Format       string // TV, Movie, OVA, Hardcover… (exact, any case)
+	AgeExact     int    // only this minimum age (0 = all ages); used when AgeExactSet
+	AgeExactSet  bool
 	CustomStatus string
 	Notes        string
 	AgeMax       int // only titles rated for this age or younger (-1 = off)
@@ -138,6 +148,12 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 	if f.NoAdult {
 		where = append(where, "m.is_adult=0")
 	}
+	if f.NoHidden {
+		where = append(where, "e.visibility<>'hidden'")
+	}
+	if f.OnlyHidden { // the Hidden page: hidden entries, and adult titles (hidden when "Show adult titles" is off)
+		where = append(where, "(e.visibility='hidden' OR m.is_adult=1)")
+	}
 	if f.ListID > 0 {
 		where = append(where, "e.id IN (SELECT entry_id FROM list_items WHERE list_id=?)")
 		args = append(args, f.ListID)
@@ -161,6 +177,18 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 		l := `%"` + strings.ReplaceAll(t, `"`, ``) + `%`
 		args = append(args, l, l, l)
 	}
+	if p := strings.TrimSpace(f.Person); p != "" {
+		where = append(where, "(m.cast_json LIKE ? OR m.staff LIKE ? OR m.creators LIKE ?)")
+		l := `%"` + strings.ReplaceAll(p, `"`, ``) + `"%`
+		args = append(args, l, l, l)
+	}
+	if st := strings.TrimSpace(f.Studio); st != "" {
+		// studios are stored as JSON, where "&", "<" and ">" are written &…
+		st = strings.ReplaceAll(st, `"`, ``)
+		enc, _ := json.Marshal(st)
+		where = append(where, "(m.studios LIKE ? OR m.studios LIKE ?)")
+		args = append(args, `%"`+st+`"%`, "%"+string(enc)+"%")
+	}
 	if f.CustomStatus != "" {
 		where = append(where, "e.custom_status=?")
 		args = append(args, f.CustomStatus)
@@ -176,6 +204,14 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 	if f.AgeMin > 0 {
 		where = append(where, "m.age_min>=?")
 		args = append(args, f.AgeMin)
+	}
+	if f.AgeExactSet {
+		where = append(where, "m.age_min=?")
+		args = append(args, f.AgeExact)
+	}
+	if v := strings.TrimSpace(f.Format); v != "" {
+		where = append(where, "m.format=? COLLATE NOCASE")
+		args = append(args, v)
 	}
 	if f.ScoreMin > 0 {
 		where = append(where, "e.score>=?")
@@ -259,6 +295,7 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 		"age":      "(m.age_min < 0) ASC, m.age_min",
 		"priority": "e.priority",
 		"type":     "m.type",
+		"format":   "m.format='', m.format COLLATE NOCASE",
 		// how many people rated / track it: the largest count any site reports
 		// (AniList members, MyAnimeList scorers, TMDB and IMDb votes…)
 		"popular": "coalesce((SELECT max(json_extract(r.value,'$.count')) FROM json_each(CASE WHEN json_valid(m.ratings) THEN m.ratings ELSE '{}' END) r), m.rating_count, 0)",
@@ -677,6 +714,49 @@ func (s *Store) DeleteList(userID, id int64) {
 	_, _ = s.DB.Exec(`DELETE FROM lists WHERE id=? AND user_id=?`, id, userID)
 }
 
+// ListEntryIDs returns the ids of the entries in one of the user's lists.
+func (s *Store) ListEntryIDs(userID, listID int64) []int64 {
+	rows, err := s.DB.Query(`SELECT i.entry_id FROM list_items i JOIN lists l ON l.id=i.list_id WHERE l.id=? AND l.user_id=?`, listID, userID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if rows.Scan(&id) == nil {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// CopyListItems adds every entry of list from to list into (both the user's).
+// It returns how many were new to into.
+func (s *Store) CopyListItems(userID, from, into int64) (int, error) {
+	if _, err := s.GetList(userID, from); err != nil {
+		return 0, err
+	}
+	if _, err := s.GetList(userID, into); err != nil {
+		return 0, err
+	}
+	res, err := s.DB.Exec(`INSERT OR IGNORE INTO list_items(list_id,entry_id,added_at) SELECT ?,entry_id,added_at FROM list_items WHERE list_id=?`, into, from)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return int(n), nil
+}
+
+// ClearList takes every entry out of a list; the entries stay in the library.
+func (s *Store) ClearList(userID, listID int64) error {
+	if _, err := s.GetList(userID, listID); err != nil {
+		return err
+	}
+	_, err := s.DB.Exec(`DELETE FROM list_items WHERE list_id=?`, listID)
+	return err
+}
+
 // SetListMembership adds/removes an entry from a list.
 func (s *Store) SetListMembership(userID, listID, entryID int64, in bool) error {
 	if _, err := s.GetList(userID, listID); err != nil {
@@ -838,8 +918,8 @@ func (s *Store) Genres(userID int64, t MediaType) []string {
 	return out
 }
 
-// SideCounts are the numbers next to Owned, Local files, Favorites, Lists and
-// Upcoming in the sidebar ("owned" counts copies, or owned titles without any).
+// SideCounts are the numbers next to Owned, Local files, Favorites and Lists
+// in the sidebar (Upcoming's is counted by the web server) ("owned" counts copies, or owned titles without any).
 func (s *Store) SideCounts(userID int64) map[string]int {
 	out := map[string]int{}
 	var owned, local, fav int
@@ -851,10 +931,7 @@ func (s *Store) SideCounts(userID int64) map[string]int {
 	}
 	var lists int
 	_ = s.DB.QueryRow(`SELECT count(*) FROM lists WHERE user_id=?`, userID).Scan(&lists)
-	var up int
-	_ = s.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.next_air_at<>'' AND m.next_air_at > ?
-		AND e.status IN ('current','planned','paused','repeating')`, userID, time.Now().UTC().Add(-6*time.Hour).Format(time.RFC3339)).Scan(&up)
-	out["owned"], out["local"], out["favorites"], out["lists"], out["upcoming"] = owned, local, fav, lists, up
+	out["owned"], out["local"], out["favorites"], out["lists"] = owned, local, fav, lists
 	return out
 }
 
@@ -894,4 +971,20 @@ func (s *Store) ClearStrayEndDates(userID int64, t MediaType) int {
 		}
 	}
 	return n
+}
+
+// SetEntryVisibility hides an entry from the library pages ("hidden"), blurs
+// its pictures ("blur") or shows it normally ("").
+func (s *Store) SetEntryVisibility(userID, id int64, v string) error {
+	if v != "" && v != "hidden" && v != "blur" {
+		return errors.New("unknown visibility")
+	}
+	res, err := s.DB.Exec(`UPDATE entries SET visibility=? WHERE id=? AND user_id=?`, v, id, userID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }

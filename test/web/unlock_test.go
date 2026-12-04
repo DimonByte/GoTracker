@@ -1,8 +1,8 @@
 package web_test
 
 import (
-	. "gotracker/internal/web"
 	"errors"
+	. "gotracker/internal/web"
 	"net/http"
 	"net/http/httptest"
 	"net/url"

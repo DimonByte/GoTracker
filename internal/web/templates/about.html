@@ -7,6 +7,19 @@
   {{with $d.License}}<pre class="licence-text">{{.}}</pre>{{else}}<p class="muted">The licence text isn't included in this build; see the LICENSE file on GitHub.</p>{{end}}
 </section>
 
+<section class="panel" id="data-services">
+  <div class="panel-head"><h2>{{icon "globe"}} Data from online services</h2><span class="muted small">Whose it is, its licence, and the notices their terms ask for</span></div>
+  <p class="muted small">GoTracker only asks these services when you search, add, sync or refresh, and only the ones you have switched on. The data stays theirs; GoTracker isn't endorsed by any of them.</p>
+  <div class="table-wrap"><table class="table compact svc-table">
+    <thead><tr><th>Service</th><th>Used for</th><th>Licence / terms</th></tr></thead>
+    <tbody>{{range $d.Services}}<tr>
+      <td class="strong">{{.Name}}</td>
+      <td class="small">{{.Used}}</td>
+      <td class="small">{{.Licence}} · <a href="{{safeURL .Terms}}" target="_blank" rel="noopener">terms {{icon "external"}}</a>{{range .Links}} · <a href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Name}}</a>{{end}}
+        {{with .Notice}}<div class="svc-notice">{{.}}</div>{{end}}</td></tr>{{end}}</tbody>
+  </table></div>
+</section>
+
 <section class="panel" id="third-party">
   <div class="panel-head"><h2>{{icon "layers"}} Open-source software inside GoTracker</h2>
     <a class="btn small" href="/about/licenses.txt" download="THIRD_PARTY_LICENSES.txt">{{icon "download"}} THIRD_PARTY_LICENSES.txt</a></div>

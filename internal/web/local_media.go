@@ -73,11 +73,16 @@ type MediaFile struct {
 	Episode int
 	Size    int64
 	Subs    []string // sidecar subtitle files
+	// episode types (see variants.go)
+	Hidden   bool         // you chose another file for this episode
+	Variant  string       // its type when the episode has more than one file
+	Variants []VariantRef // the other types of the same episode
 }
 
 var mediaKinds = map[string]string{
 	".mp4": "video", ".m4v": "video", ".webm": "video", ".mkv": "video", ".mov": "video", ".avi": "video", ".ts": "video", ".wmv": "video",
 	".mp3": "audio", ".flac": "audio", ".m4a": "audio", ".ogg": "audio", ".opus": "audio", ".wav": "audio", ".aac": "audio", ".m4b": "audio",
+	".wma": "audio", ".aiff": "audio", ".aif": "audio", ".alac": "audio", ".ape": "audio", ".wv": "audio", ".mka": "audio", ".oga": "audio", ".weba": "audio",
 	".pdf": "pdf", ".epub": "epub", ".kepub": "epub", ".cbz": "comic", ".zip": "comic",
 	".mobi": "other", ".azw3": "other", ".cbr": "other", ".cb7": "other", ".djvu": "other", ".fb2": "other",
 }
@@ -147,6 +152,7 @@ func listMediaFiles(root string) ([]MediaFile, error) {
 		return nil, err
 	}
 	var out []MediaFile
+	var subsAll []string // every subtitle file under the folder, wherever it is
 	cache := dirCache{}
 	add := func(p string, size int64) {
 		ext := strings.ToLower(filepath.Ext(p))
@@ -179,6 +185,9 @@ func listMediaFiles(root string) ([]MediaFile, error) {
 				}
 				return nil
 			}
+			if isSub(d.Name()) && len(subsAll) < 5000 {
+				subsAll = append(subsAll, p)
+			}
 			if info, err := d.Info(); err == nil {
 				add(p, info.Size())
 			}
@@ -187,6 +196,13 @@ func listMediaFiles(root string) ([]MediaFile, error) {
 			}
 			return nil
 		})
+	}
+	// subtitles named like the video, in any folder of the entry (not only
+	// next to it or in a Subs folder): "Show S01E02.srt", "Show S01E02.en.ass"
+	for i := range out {
+		if out[i].Kind == "video" {
+			out[i].Subs = MatchNamedSubs(out[i].Name, out[i].Subs, subsAll)
+		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Episode != out[j].Episode && out[i].Episode > 0 && out[j].Episode > 0 && filepath.Dir(out[i].Rel) == filepath.Dir(out[j].Rel) {
@@ -209,7 +225,7 @@ func (s *Server) entryFiles(w http.ResponseWriter, r *http.Request) (*core.User,
 		http.Error(w, "no local files linked (or the folder is not in an allowed media folder)", http.StatusForbidden)
 		return nil, nil, nil, false
 	}
-	files, err := listMediaFiles(e.LocalPath)
+	files, _, err := s.entryMediaFiles(e)
 	if err != nil {
 		http.Error(w, "cannot read "+e.LocalPath+": "+err.Error(), http.StatusNotFound)
 		return nil, nil, nil, false
@@ -355,7 +371,10 @@ func (s *Server) serveSubtitle(w http.ResponseWriter, r *http.Request) {
 		data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 		txt := strings.ReplaceAll(string(data), "\r", "")
 		txt = regexp.MustCompile(`(\d\d:\d\d:\d\d),(\d\d\d)`).ReplaceAllString(txt, "$1.$2")
-		data = []byte("WEBVTT\n\n" + txt)
+		data = []byte("WEBVTT\n\n" + SrtStyled(txt))
+	}
+	if ext := strings.ToLower(filepath.Ext(f.Subs[k])); ext == ".ass" || ext == ".ssa" {
+		data = []byte(AssToVTT(string(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")))))
 	}
 	_, _ = w.Write(data)
 }
@@ -366,23 +385,60 @@ func (s *Server) playerPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	preferred := s.Store.FilePrefs(e.ID)[""].Label
 	cur, ok := fileAt(files, r)
 	if !ok && len(files) > 0 {
-		// default: next unwatched episode, else first file
+		// default: next unwatched episode, else first file (of the type you prefer)
 		cur = files[0]
 		for _, f := range files {
-			if f.Episode == e.Progress+1 {
+			if !f.Hidden {
 				cur = f
 				break
 			}
 		}
+		for _, f := range files {
+			if f.Episode == e.Progress+1 && !f.Hidden {
+				cur = f
+				break
+			}
+		}
+		cur = preferVariant(files, cur, preferred)
 	}
-	data := map[string]any{"E": e, "M": e.Media, "Files": files, "Cur": cur, "Local": isLocalRequest(r), "Prev": -1, "Next": -1}
-	if cur.Index > 0 {
-		data["Prev"] = cur.Index - 1
+	// Settings → Playback: open the largest (highest-quality) version of an episode
+	if !ok && u.Settings.PlayerBest && cur.Kind == "video" && cur.Episode > 0 {
+		for _, f := range files {
+			if f.Kind == "video" && f.Episode == cur.Episode && f.Size > cur.Size {
+				cur = f
+			}
+		}
 	}
-	if cur.Index+1 < len(files) {
-		data["Next"] = cur.Index + 1
+	data := map[string]any{"E": e, "M": e.Media, "Files": files, "Cur": cur, "Local": isLocalRequest(r), "Prev": -1, "Next": -1, "Set": u.Settings}
+	// markers and screenshots of this file (jump to them; add more)
+	if shots, err := s.Store.ListShots(core.ShotFilter{UserID: u.ID, EntryID: e.ID, Sort: "time", Limit: 500}); err == nil {
+		rel := filepath.ToSlash(cur.Rel)
+		var here []map[string]any
+		for _, sh := range shots {
+			if sh.File == rel && sh.At >= 0 {
+				here = append(here, map[string]any{"id": sh.ID, "at": sh.At, "when": fmtClock(sh.At), "title": sh.Title, "description": sh.Description, "image": shotImg(sh), "marker": sh.Marker})
+			}
+		}
+		data["Marks"] = here
+		data["FileRel"] = rel
+	}
+	// previous / next skip hidden files and other types of the same episode,
+	// staying on the type you're watching
+	ck := variantKey(cur)
+	for i := cur.Index - 1; i >= 0; i-- {
+		if f := files[i]; !f.Hidden && (ck == "" || variantKey(f) != ck) {
+			data["Prev"] = preferVariant(files, f, cur.Variant).Index
+			break
+		}
+	}
+	for i := cur.Index + 1; i < len(files); i++ {
+		if f := files[i]; !f.Hidden && (ck == "" || variantKey(f) != ck) {
+			data["Next"] = preferVariant(files, f, cur.Variant).Index
+			break
+		}
 	}
 	// other versions of the same episode (e.g. 1080p and 720p releases)
 	if cur.Kind == "video" && cur.Episode > 0 {
@@ -392,7 +448,7 @@ func (s *Server) playerPage(w http.ResponseWriter, r *http.Request) {
 				versions = append(versions, f)
 			}
 		}
-		if len(versions) > 1 {
+		if len(versions) > 1 && len(cur.Variants) == 0 {
 			data["Versions"] = versions
 		}
 	}
@@ -565,13 +621,26 @@ func (s *Server) openExternally(w http.ResponseWriter, r *http.Request) {
 		target = f.Path
 	}
 	reveal := r.FormValue("reveal") == "1"
-	app := ""
-	if !reveal {
+	app, args := "", ""
+	st := u.Settings
+	if reveal {
+		if st.FileManagerApp != "" {
+			app, target = st.FileManagerApp, filepath.Dir(target)
+		}
+	} else {
 		switch e.Media.Type.Info().ConsumeWord {
 		case "read":
-			app = u.Settings.ReaderApp
-		case "watch", "listen":
-			app = u.Settings.PlayerApp
+			app, args = st.ReaderApp, st.ReaderArgs
+			if (e.Media.Type == core.Comic || e.Media.Type == core.Manga) && st.ComicApp != "" {
+				app = st.ComicApp
+			}
+		case "listen":
+			app, args = st.PlayerApp, st.PlayerArgs
+			if st.MusicApp != "" {
+				app = st.MusicApp
+			}
+		case "watch":
+			app, args = st.PlayerApp, st.PlayerArgs
 		}
 	}
 	if app != "" {
@@ -589,7 +658,7 @@ func (s *Server) openExternally(w http.ResponseWriter, r *http.Request) {
 	var cmd *exec.Cmd
 	switch {
 	case app != "":
-		cmd = exec.Command(app, target) // #nosec G204 -- user's own configured player, validated above
+		cmd = exec.Command(app, append(splitArgs(args), target)...) // #nosec G204 -- user's own configured player and arguments, no shell; local requests only
 	case reveal && runtime.GOOS == "windows":
 		cmd = exec.Command("explorer", "/select,", target) // #nosec G204 -- fixed system opener; target is a linked media file in an allowed folder
 	case reveal && runtime.GOOS == "darwin":
@@ -609,4 +678,153 @@ func (s *Server) openExternally(w http.ResponseWriter, r *http.Request) {
 	}
 	go cmd.Wait()
 	writeJSON(w, 200, map[string]string{"ok": "opened " + filepath.Base(target)})
+}
+
+// splitArgs splits extra program arguments on spaces, keeping "quoted parts"
+// together. No shell is involved.
+func splitArgs(s string) []string {
+	var out []string
+	var cur strings.Builder
+	inQ, have := false, false
+	for _, r := range s {
+		switch {
+		case r == '"':
+			inQ, have = !inQ, true
+		case (r == ' ' || r == '\t') && !inQ:
+			if have {
+				out = append(out, cur.String())
+				cur.Reset()
+				have = false
+			}
+		default:
+			cur.WriteRune(r)
+			have = true
+		}
+	}
+	if have {
+		out = append(out, cur.String())
+	}
+	return out
+}
+
+func (s *Server) localPage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	qv := r.URL.Query()
+	moved := s.relocateMoved(u.ID) // files that moved to another media folder
+	f := core.EntryFilter{UserID: u.ID, HasLocal: true, Sort: "title", NoAdult: !u.Settings.ShowAdult}
+	if t := core.MediaType(qv.Get("type")); t.Valid() {
+		f.Type = t
+	}
+	entries, _, _ := s.Store.ListEntries(f)
+	type row struct {
+		E      *core.Entry
+		OK     bool
+		Files  int
+		Size   int64
+		Kind   string
+		Launch string
+		Rel    string // the path inside its media folder (the full one is in E.LocalPath)
+		Open   string // the Open button's words: "Play ep 19", "Read"…
+	}
+	roots := s.mediaRoots()
+	q := strings.ToLower(strings.TrimSpace(qv.Get("q")))
+	show := qv.Get("show")
+	var rows []row
+	for _, e := range entries {
+		if q != "" && !strings.Contains(strings.ToLower(e.Media.Title+" "+e.LocalPath), q) {
+			continue
+		}
+		rw := row{E: e, Rel: relToRoots(e.LocalPath, roots)}
+		next := false
+		if s.pathAllowed(u, e.LocalPath) {
+			if files, _, err := s.entryMediaFiles(e); err == nil {
+				rw.OK = true
+				for _, f := range files {
+					if !f.Hidden {
+						rw.Files++
+						rw.Size += f.Size
+						if f.Episode == e.Progress+1 {
+							next = true
+						}
+					}
+				}
+				if len(files) > 0 {
+					rw.Kind = files[0].Kind
+				}
+			}
+		}
+		switch {
+		case rw.Kind == "video" && next && rw.Files > 1:
+			rw.Open = "Play ep " + strconv.Itoa(e.Progress+1)
+		case rw.Kind == "video":
+			rw.Open = "Play"
+		case rw.Kind == "audio":
+			rw.Open = "Listen"
+		case rw.Kind == "epub" || rw.Kind == "pdf" || rw.Kind == "comic":
+			rw.Open = "Read"
+		default:
+			rw.Open = "Open"
+		}
+		if id := e.Media.ExtID("playnite"); id != "" {
+			rw.Launch = "playnite://playnite/start/" + id
+		} else if id := e.Media.ExtID("steam"); id != "" && e.Media.Type == core.Game {
+			rw.Launch = "steam://rungameid/" + id
+		}
+		empty := rw.OK && rw.Files == 0 && e.Media.Type != core.Game
+		switch show {
+		case "unreachable":
+			if rw.OK {
+				continue
+			}
+		case "empty":
+			if !empty {
+				continue
+			}
+		case "problems":
+			if rw.OK && !empty {
+				continue
+			}
+		default:
+			show = ""
+		}
+		rows = append(rows, rw)
+	}
+	sortBy := qv.Get("sort")
+	switch sortBy {
+	case "recent":
+		sort.SliceStable(rows, func(i, j int) bool { return rows[i].E.UpdatedAt > rows[j].E.UpdatedAt })
+	case "files":
+		sort.SliceStable(rows, func(i, j int) bool { return rows[i].Files > rows[j].Files })
+	case "size":
+		sort.SliceStable(rows, func(i, j int) bool { return rows[i].Size > rows[j].Size })
+	default:
+		sortBy = "title"
+	}
+	// how many entries with local files each library has (for the tabs)
+	counts := map[string]int{}
+	total := 0
+	if rs, err := s.Store.DB.Query(`SELECT m.type, count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND e.local_path<>'' GROUP BY m.type`, u.ID); err == nil {
+		for rs.Next() {
+			var t string
+			var n int
+			if rs.Scan(&t, &n) == nil {
+				counts[t] = n
+				total += n
+			}
+		}
+		_ = rs.Close()
+	}
+	s.render(w, "local", s.page(r, "Local files", "local", map[string]any{"Rows": rows, "Roots": roots, "Admin": u.IsAdmin, "Counts": counts, "Total": total, "Moved": moved,
+		"Q": qv.Get("q"), "Sort": sortBy, "Show": show, "Type": string(f.Type)}))
+}
+
+// relToRoots is path inside the media folder that holds it ("Anime/Frieren"),
+// or the whole path when it's in none of them.
+func relToRoots(p string, roots []string) string {
+	for _, root := range roots {
+		if rel, err := filepath.Rel(root, p); err == nil && rel != "." && !strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel) {
+			return filepath.ToSlash(rel)
+		}
+	}
+	return p
 }

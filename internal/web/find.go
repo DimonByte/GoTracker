@@ -1,0 +1,285 @@
+package web
+
+import (
+	"cmp"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"sort"
+	"strconv"
+	"strings"
+
+	"gotracker/internal/core"
+)
+
+// Live search under the top bar: titles in your library, people (cast,
+// staff, creators), characters, and genres / tags, as you type.
+
+type findHit struct {
+	Label string `json:"label"`
+	Sub   string `json:"sub,omitempty"`
+	URL   string `json:"url"`
+	Img   string `json:"img,omitempty"`
+}
+
+// findAll: GET /find?q= — JSON groups of matches.
+func (s *Server) findAll(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	out := map[string][]findHit{"titles": {}, "people": {}, "characters": {}, "studios": {}, "tags": {}}
+	if len([]rune(q)) < 2 {
+		writeJSON(w, 200, out)
+		return
+	}
+	lq := strings.ToLower(q)
+	// titles
+	if es, _, err := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Query: q, Limit: 6, Sort: "title", NoAdult: !u.Settings.ShowAdult, NoHidden: true}); err == nil {
+		for _, e := range es {
+			sub := e.Media.Type.Info().Name
+			if e.Media.Year > 0 {
+				sub += fmt.Sprintf(" · %d", e.Media.Year)
+			}
+			out["titles"] = append(out["titles"], findHit{e.Media.Title, sub, fmt.Sprintf("/entry/%d", e.ID), cacheImageURL(e.Media.CoverURL)})
+		}
+	}
+	// people and characters, from the titles you track
+	like := "%" + strings.NewReplacer("%", "", "_", "").Replace(q) + "%"
+	rows, err := s.Store.DB.Query(`SELECT m.cast_json, m.staff, m.creators FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND (m.cast_json LIKE ? OR m.staff LIKE ? OR m.creators LIKE ?) LIMIT 300`, u.ID, like, like, like)
+	if err == nil {
+		type pc struct {
+			name, sub, img string
+			n              int
+		}
+		people, chars := map[string]*pc{}, map[string]*pc{}
+		bump := func(m map[string]*pc, name, sub, img string) {
+			k := strings.ToLower(name)
+			if x := m[k]; x != nil {
+				x.n++
+				if x.img == "" {
+					x.img = img
+				}
+				return
+			}
+			m[k] = &pc{name, sub, img, 1}
+		}
+		for rows.Next() {
+			var c, st, cr string
+			if rows.Scan(&c, &st, &cr) != nil {
+				continue
+			}
+			for i, raw := range []string{c, st, cr} {
+				var ps []core.Person
+				if json.Unmarshal([]byte(raw), &ps) != nil {
+					continue
+				}
+				for _, p := range ps {
+					if strings.Contains(strings.ToLower(p.Name), lq) || strings.Contains(strings.ToLower(p.Native), lq) {
+						img := p.Image
+						if i == 0 && p.ActorImage != "" {
+							img = p.ActorImage
+						}
+						role := p.Role
+						if i == 0 && role == "" {
+							role = "Cast"
+						}
+						bump(people, p.Name, role, img)
+					}
+					if i == 0 && p.Character != "" && strings.Contains(strings.ToLower(p.Character), lq) {
+						img := ""
+						if p.ActorImage != "" {
+							img = p.Image // the picture is the character when an actor photo is separate
+						}
+						bump(chars, p.Character, "Played by "+p.Name, img)
+					}
+				}
+			}
+		}
+		_ = rows.Close()
+		list := func(m map[string]*pc, param string) []findHit {
+			var xs []*pc
+			for _, v := range m {
+				xs = append(xs, v)
+			}
+			sort.Slice(xs, func(i, j int) bool {
+				if xs[i].n != xs[j].n {
+					return xs[i].n > xs[j].n
+				}
+				return xs[i].name < xs[j].name
+			})
+			var hs []findHit
+			for i, x := range xs {
+				if i == 6 {
+					break
+				}
+				sub := x.sub
+				if x.n > 1 {
+					sub = fmt.Sprintf("%s · %d titles", sub, x.n)
+				}
+				hs = append(hs, findHit{x.name, sub, "/library/all?" + param + "=" + url.QueryEscape(x.name), cacheImageURL(x.img)})
+			}
+			return hs
+		}
+		if hs := list(people, "person"); hs != nil {
+			out["people"] = hs
+		}
+		if hs := list(chars, "person"); hs != nil {
+			out["characters"] = hs
+		}
+	}
+	// studios, networks, publishers
+	for _, st := range s.Store.StudioCounts(u.ID, u.Settings.ShowAdult) {
+		if len(out["studios"]) == 6 {
+			break
+		}
+		if strings.Contains(strings.ToLower(st.Name), lq) {
+			out["studios"] = append(out["studios"], findHit{st.Name, fmt.Sprintf("Studio · %d %s", st.Count, plural(st.Count, "title", "titles")), "/library/all?studio=" + url.QueryEscape(st.Name), ""})
+		}
+	}
+	// genres and tags
+	kinds := map[string]string{"genre": "Genre", "tag": "Tag", "mine": "Your tag"}
+	for _, t := range s.Store.TagCounts(u.ID, "") {
+		if len(out["tags"]) == 6 {
+			break
+		}
+		if strings.Contains(strings.ToLower(t.Name), lq) {
+			out["tags"] = append(out["tags"], findHit{t.Name, fmt.Sprintf("%s · %d", kinds[t.Kind], t.Count), "/tags?name=" + url.QueryEscape(t.Name) + "&kind=" + t.Kind, ""})
+		}
+	}
+	writeJSON(w, 200, out)
+}
+
+// studiosPage: GET /studios — the studios, networks and publishers of your titles.
+// Filters like a library page: a tab per library, search, sort, pages, and
+// a Filters window (at least N titles, a status).
+func (s *Server) studiosPage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	qv := r.URL.Query()
+	all := s.Store.StudioCounts(u.ID, u.Settings.ShowAdult)
+	lib := core.MediaType(qv.Get("type"))
+	if !lib.Valid() {
+		lib = ""
+	}
+	q := strings.ToLower(strings.TrimSpace(qv.Get("q")))
+	status := core.Status(qv.Get("status"))
+	if !validStatus(status) {
+		status = ""
+	}
+	minN, _ := strconv.Atoi(qv.Get("min"))
+	sortBy := qv.Get("sort")
+	switch sortBy {
+	case "titles", "name", "score", "recent":
+	default:
+		sortBy = "titles"
+	}
+	desc := qv.Get("dir") != "asc"
+	if qv.Get("dir") == "" && sortBy == "name" {
+		desc = false // A to Z unless asked
+	}
+	per := qv.Get("per")
+	switch per {
+	case "24", "48", "96", "all":
+	default:
+		per = "48"
+	}
+
+	// a tab for each library that has studios, with how many
+	tabs := map[core.MediaType]int{}
+	for _, c := range all {
+		for t := range c.Types {
+			tabs[t]++
+		}
+	}
+	type libTab struct {
+		Key  core.MediaType
+		Name string
+		N    int
+		Icon string
+	}
+	var libs []libTab
+	for _, ti := range core.AllTypes() {
+		if n := tabs[ti.Key]; n > 0 {
+			libs = append(libs, libTab{ti.Key, ti.Name, n, ti.Icon})
+		}
+	}
+
+	type studioView struct {
+		core.StudioCount
+		N     int // titles in the chosen library (or all)
+		Shown []string
+		Link  string
+		Mean  string
+	}
+	rs := core.GetRatingSystem(u.Settings.RatingSystem)
+	var list []studioView
+	for _, c := range all {
+		n, covers := c.Count, c.Covers
+		if lib != "" {
+			n, covers = c.Types[lib], c.TypeCovers[lib]
+		}
+		if n == 0 || n < minN || (status != "" && c.Statuses[status] == 0) {
+			continue
+		}
+		if q != "" && !strings.Contains(strings.ToLower(c.Name), q) {
+			continue
+		}
+		v := studioView{StudioCount: c, N: n, Shown: covers}
+		name := strings.ReplaceAll(url.QueryEscape(c.Name), "+", "%20")
+		v.Link = "/library/all?studio=" + name
+		if lib != "" {
+			v.Link = "/library/" + string(lib) + "?studio=" + name
+		}
+		if status != "" {
+			v.Link += "&status=" + url.QueryEscape(string(status))
+		}
+		if m := c.MeanScore(); m > 0 {
+			v.Mean = rs.FormatShort(m)
+		}
+		list = append(list, v)
+	}
+	sort.SliceStable(list, func(i, j int) bool {
+		a, b := list[i], list[j]
+		an, bn := strings.ToLower(a.Name), strings.ToLower(b.Name)
+		c := 0
+		switch sortBy {
+		case "name":
+			c = cmp.Compare(an, bn)
+		case "score":
+			c = cmp.Compare(a.MeanScore(), b.MeanScore())
+		case "recent":
+			c = cmp.Compare(a.Latest, b.Latest)
+		default:
+			c = cmp.Compare(a.N, b.N)
+		}
+		if desc {
+			c = -c
+		}
+		if c != 0 {
+			return c < 0
+		}
+		return an < bn // ties: A to Z
+	})
+	total := len(list)
+	page, _ := strconv.Atoi(qv.Get("page"))
+	pages := 1
+	if per != "all" {
+		pp, _ := strconv.Atoi(per)
+		pages = max(1, (total+pp-1)/pp)
+		page = min(max(page, 1), pages)
+		list = list[(page-1)*pp : min(page*pp, total)]
+	} else {
+		page = 1
+	}
+	adv := 0
+	if minN > 1 {
+		adv++
+	}
+	if status != "" {
+		adv++
+	}
+	s.render(w, "studios", s.page(r, "Studios", "studios", map[string]any{
+		"Studios": list, "Total": total, "All": len(all), "Libs": libs, "Lib": lib, "Q": qv.Get("q"),
+		"Sort": sortBy, "Desc": desc, "Per": per, "Page": page, "Pages": pages,
+		"Min": minN, "Status": string(status), "Statuses": core.Statuses, "Adv": adv,
+	}))
+}

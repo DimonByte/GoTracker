@@ -5,300 +5,9 @@ package core
 import (
 	"fmt"
 	"math"
-	"strconv"
 	"strings"
 	"time"
 )
-
-// MediaType identifies one of the tracked kinds of media.
-type MediaType string
-
-const (
-	Movie     MediaType = "movie"
-	TV        MediaType = "tv"
-	Anime     MediaType = "anime"
-	Book      MediaType = "book"
-	Comic     MediaType = "comic"
-	Manga     MediaType = "manga"
-	Game      MediaType = "game"
-	VN        MediaType = "vn"
-	Mod       MediaType = "mod"
-	BoardGame MediaType = "boardgame"
-	Music     MediaType = "music"
-	Podcast   MediaType = "podcast"
-)
-
-// TypeInfo describes how a media type is presented and tracked.
-type TypeInfo struct {
-	Key         MediaType
-	Name        string // plural, for navigation
-	Singular    string
-	Icon        string // icon name in the UI icon set
-	Verb        string // "Watching", "Reading", ...
-	PlanLabel   string // "Plan to Watch"
-	DoneLabel   string // "Watched"
-	Unit        string // "Episodes" ("" when the type has no progress counter)
-	UnitShort   string // "ep"
-	Playtime    bool   // track hours played instead of / in addition to units
-	ConsumeWord string // "watch", "read", "play", "listen"
-}
-
-// Types lists every media type in navigation order.
-var Types = []TypeInfo{
-	{Movie, "Movies", "Movie", "film", "Watching", "Plan to Watch", "Watched", "", "", false, "watch"},
-	{TV, "TV Shows", "TV Show", "tv", "Watching", "Plan to Watch", "Watched", "Episodes", "ep", false, "watch"},
-	{Anime, "Anime", "Anime", "anime", "Watching", "Plan to Watch", "Watched", "Episodes", "ep", false, "watch"},
-	{Book, "Books", "Book", "book", "Reading", "Plan to Read", "Read", "Pages", "p", false, "read"},
-	{Comic, "Comics", "Comic", "comic", "Reading", "Plan to Read", "Read", "Issues", "#", false, "read"},
-	{Manga, "Manga", "Manga", "manga", "Reading", "Plan to Read", "Read", "Chapters", "ch", false, "read"},
-	{Game, "Games", "Game", "game", "Playing", "Plan to Play", "Played", "", "", true, "play"},
-	{VN, "Visual Novels", "Visual Novel", "vn", "Reading", "Plan to Read", "Read", "", "", true, "read"},
-	{Mod, "Game Mods", "Game Mod", "mod", "Playing", "Plan to Play", "Played", "", "", true, "play"},
-	{BoardGame, "Board Games", "Board Game", "dice", "Playing", "Plan to Play", "Played", "Plays", "plays", false, "play"},
-	{Music, "Music", "Album", "music", "Listening", "Plan to Listen", "Listened", "Tracks", "tr", false, "listen"},
-	{Podcast, "Podcasts", "Podcast", "mic", "Listening", "Plan to Listen", "Listened", "Episodes", "ep", false, "listen"},
-}
-
-var typeIndex = func() map[MediaType]TypeInfo {
-	m := map[MediaType]TypeInfo{}
-	for _, t := range Types {
-		m[t.Key] = t
-	}
-	return m
-}()
-
-// Info returns presentation info for a type (zero value + Key when unknown).
-func (t MediaType) Info() TypeInfo {
-	if i, ok := typeIndex[t]; ok {
-		return i
-	}
-	return TypeInfo{Key: t, Name: string(t), Singular: string(t), Icon: "box", Verb: "In Progress", PlanLabel: "Planned", DoneLabel: "Completed"}
-}
-
-// Valid reports whether t is a known media type.
-func (t MediaType) Valid() bool { _, ok := typeIndex[t]; return ok }
-
-// ParseType normalises user/import input into a MediaType.
-func ParseType(s string) MediaType {
-	s = strings.ToLower(strings.TrimSpace(s))
-	switch s {
-	case "movie", "movies", "film", "feature", "short", "tvmovie", "tv movie", "video", "tv special":
-		return Movie
-	case "tv", "show", "shows", "series", "tv series", "tvseries", "tv mini series", "tvminiseries", "tv_show", "season", "episode", "tv episode":
-		return TV
-	case "anime":
-		return Anime
-	case "book", "books", "novel", "ebook", "audiobook":
-		return Book
-	case "comic", "comics", "graphic novel":
-		return Comic
-	case "manga", "manhwa", "manhua", "light novel", "one_shot", "one-shot":
-		return Manga
-	case "game", "games", "video game", "videogame":
-		return Game
-	case "vn", "visual novel", "visual_novel", "visualnovel":
-		return VN
-	case "mod", "mods", "game mod", "gamemod":
-		return Mod
-	case "boardgame", "board game", "board games", "boardgames", "tabletop":
-		return BoardGame
-	case "music", "album", "albums", "single", "ep":
-		return Music
-	case "podcast", "podcasts":
-		return Podcast
-	}
-	return MediaType(s)
-}
-
-// Status is the user's consumption state of an entry.
-type Status string
-
-const (
-	Planned   Status = "planned"
-	Current   Status = "current"
-	Completed Status = "completed"
-	Paused    Status = "paused"
-	Dropped   Status = "dropped"
-	Repeating Status = "repeating"
-)
-
-// Statuses in display order.
-var Statuses = []Status{Current, Planned, Completed, Paused, Dropped, Repeating}
-
-// Label returns the type-aware label ("Watching", "Plan to Read", ...).
-func (s Status) Label(t MediaType) string {
-	i := t.Info()
-	switch s {
-	case Planned:
-		return i.PlanLabel
-	case Current:
-		return i.Verb
-	case Completed:
-		return "Completed"
-	case Paused:
-		return "Paused"
-	case Dropped:
-		return "Dropped"
-	case Repeating:
-		switch i.ConsumeWord {
-		case "watch":
-			return "Rewatching"
-		case "read":
-			return "Rereading"
-		case "listen":
-			return "Relistening"
-		}
-		return "Replaying"
-	}
-	return string(s)
-}
-
-// ParseStatus normalises the many spellings used by other trackers.
-func ParseStatus(s string) Status {
-	s = strings.ToLower(strings.TrimSpace(s))
-	s = strings.NewReplacer("_", " ", "-", " ").Replace(s)
-	switch s {
-	case "planned", "planning", "plan to watch", "plan to read", "plan to play", "plan to listen", "plantowatch", "plantoread",
-		"ptw", "to read", "want to read", "wishlist", "watchlist", "want to watch", "want", "backlog", "6", "5":
-		return Planned
-	case "current", "watching", "reading", "playing", "listening", "in progress", "currently reading", "currently watching", "1":
-		return Current
-	case "completed", "complete", "finished", "watched", "read", "played", "beaten", "done", "2":
-		return Completed
-	case "paused", "on hold", "onhold", "hold", "stalled", "3":
-		return Paused
-	case "dropped", "did not finish", "dnf", "abandoned", "4":
-		return Dropped
-	case "repeating", "rewatching", "rereading", "replaying":
-		return Repeating
-	}
-	return ""
-}
-
-// ---------- rating systems ----------
-
-// RatingSystem describes how a 0-100 internal score is shown and entered.
-type RatingSystem struct {
-	Key   string
-	Name  string
-	Max   float64
-	Step  float64
-	Stars bool
-}
-
-// RatingSystems available per user.
-var RatingSystems = []RatingSystem{
-	{"stars5", "5 stars (half stars)", 5, 0.5, true},
-	{"stars5whole", "5 stars (whole)", 5, 1, true},
-	{"point5dec", "5 point decimal (e.g. 4.3)", 5, 0.1, false},
-	{"point10", "10 point (whole numbers)", 10, 1, false},
-	{"point10dec", "10 point decimal (e.g. 8.5)", 10, 0.1, false},
-	{"point100", "100 point", 100, 1, false},
-	{"point3", "3 point smiley", 3, 1, false},
-}
-
-// GuideKeys lists the scores a rating guide describes, best first:
-// 10..1 for 10-point systems, 5..0.5 for half stars, 100..10 for 100-point, etc.
-func (r RatingSystem) GuideKeys() []string {
-	step := r.Step
-	switch {
-	case r.Max >= 100:
-		step = 10
-	case step < 1 && !r.Stars:
-		step = 1
-	}
-	var out []string
-	for v := r.Max; v >= step-1e-9; v -= step {
-		out = append(out, strconv.FormatFloat(v, 'f', -1, 64))
-	}
-	return out
-}
-
-// GetRatingSystem returns the system by key, defaulting to 10 point decimal.
-func GetRatingSystem(key string) RatingSystem {
-	for _, r := range RatingSystems {
-		if r.Key == key {
-			return r
-		}
-	}
-	return RatingSystems[4]
-}
-
-// ToUser converts an internal 0-100 score into the system's scale.
-func (r RatingSystem) ToUser(score float64) float64 {
-	if r.Key == "point3" {
-		switch {
-		case score <= 0:
-			return 0
-		case score < 45:
-			return 1
-		case score < 75:
-			return 2
-		default:
-			return 3
-		}
-	}
-	v := score / 100 * r.Max
-	return math.Round(v/r.Step) * r.Step
-}
-
-// FromUser converts a value in the system's scale into 0-100.
-func (r RatingSystem) FromUser(v float64) float64 {
-	if r.Key == "point3" {
-		switch {
-		case v <= 0:
-			return 0
-		case v < 1.5:
-			return 30
-		case v < 2.5:
-			return 60
-		default:
-			return 90
-		}
-	}
-	if v < 0 {
-		v = 0
-	}
-	if v > r.Max {
-		v = r.Max
-	}
-	return math.Round(v/r.Max*1000) / 10
-}
-
-// Format renders a 0-100 score for display.
-func (r RatingSystem) Format(score float64) string {
-	v := r.ToUser(score)
-	switch r.Key {
-	case "point3":
-		return [...]string{"–", "☹", "😐", "🙂"}[int(v)]
-	case "stars5", "stars5whole":
-		full := int(v)
-		half := v-float64(full) >= 0.5
-		s := strings.Repeat("★", full)
-		if half {
-			s += "½"
-		}
-		return s
-	case "point100", "point10", "stars":
-		return strconv.Itoa(int(math.Round(v)))
-	}
-	return strconv.FormatFloat(v, 'f', 1, 64)
-}
-
-// FormatShort renders a score as a compact number (used on cards).
-func (r RatingSystem) FormatShort(score float64) string {
-	v := r.ToUser(score)
-	switch r.Key {
-	case "point3":
-		return r.Format(score)
-	case "point100", "point10", "stars5whole":
-		return strconv.Itoa(int(math.Round(v)))
-	}
-	s := strconv.FormatFloat(v, 'f', 1, 64)
-	return strings.TrimSuffix(s, ".0")
-}
-
-// ---------- media & entries ----------
 
 // Season is one season of a TV show.
 type Season struct {
@@ -465,42 +174,62 @@ func (m *Media) TotalMinutes() int {
 	return m.Runtime * m.TotalUnits
 }
 
+// metaCheck is one metadata field a title of its type should have.
+type metaCheck struct {
+	Name string
+	OK   bool
+}
+
+// metaChecks lists the metadata fields a title of this type should have, and
+// whether each is there.
+func (m *Media) metaChecks() []metaCheck {
+	// titles that aren't out yet naturally have no rating, runtime or count
+	upcoming := m.Unreleased()
+	out := []metaCheck{
+		{"cover", m.CoverURL != "" || m.CoverLocal != ""},
+		{"description", strings.TrimSpace(m.Description) != ""},
+	}
+	if !upcoming {
+		out = append(out, metaCheck{"rating", m.AvgRating != 0})
+	}
+	out = append(out, metaCheck{"year", m.Year != 0 || m.ReleaseDate != ""}, metaCheck{"genres", len(m.Genres) > 0})
+	ti := m.Type.Info()
+	if (m.Type == Movie || m.Type == TV || m.Type == Anime || m.Type == Podcast) && !upcoming {
+		out = append(out, metaCheck{"runtime", m.Runtime != 0})
+	}
+	if ti.Unit != "" && m.Type != BoardGame && m.AirStatus != "Releasing" && !upcoming {
+		out = append(out, metaCheck{"total", m.TotalUnits != 0})
+	}
+	if m.Type == Movie || m.Type == TV || m.Type == Anime {
+		out = append(out, metaCheck{"backdrop", m.BackdropURL != "" || m.BackdropLocal != ""})
+	}
+	if HasAgeRatings(m.Type) {
+		out = append(out, metaCheck{"age", strings.TrimSpace(m.AgeRating) != ""})
+	}
+	return out
+}
+
 // MissingFields lists metadata fields that are empty (used by the scanner).
 func (m *Media) MissingFields() []string {
 	var out []string
-	// titles that aren't out yet naturally have no rating, runtime or count
-	upcoming := m.Unreleased()
-	if m.CoverURL == "" && m.CoverLocal == "" {
-		out = append(out, "cover")
-	}
-	if strings.TrimSpace(m.Description) == "" {
-		out = append(out, "description")
-	}
-	if m.AvgRating == 0 && !upcoming {
-		out = append(out, "rating")
-	}
-	if m.Year == 0 && m.ReleaseDate == "" {
-		out = append(out, "year")
-	}
-	if len(m.Genres) == 0 {
-		out = append(out, "genres")
-	}
-	ti := m.Type.Info()
-	if (m.Type == Movie || m.Type == TV || m.Type == Anime || m.Type == Podcast) && m.Runtime == 0 && !upcoming {
-		out = append(out, "runtime")
-	}
-	if ti.Unit != "" && m.Type != BoardGame && m.TotalUnits == 0 && m.AirStatus != "Releasing" && !upcoming {
-		out = append(out, "total")
-	}
-	if m.Type == Movie || m.Type == TV || m.Type == Anime {
-		if m.BackdropURL == "" && m.BackdropLocal == "" {
-			out = append(out, "backdrop")
+	for _, c := range m.metaChecks() {
+		if !c.OK {
+			out = append(out, c.Name)
 		}
 	}
-	if HasAgeRatings(m.Type) && strings.TrimSpace(m.AgeRating) == "" {
-		out = append(out, "age")
-	}
 	return out
+}
+
+// MetaCounts says how many of the fields a title of its type should have are
+// filled in, out of how many (the entry page's "Sources (10/12 downloaded)").
+func (m *Media) MetaCounts() (have, total int) {
+	for _, c := range m.metaChecks() {
+		total++
+		if c.OK {
+			have++
+		}
+	}
+	return
 }
 
 // HasAgeRatings says whether titles of a type normally carry an age rating.
@@ -550,6 +279,7 @@ type Entry struct {
 	Notes       string             `json:"notes,omitempty"`
 	Review      string             `json:"review,omitempty"`     // the reasoning behind the score
 	SubScores   map[string]float64 `json:"sub_scores,omitempty"` // advanced scoring: category → 0-100
+	Visibility  string             `json:"visibility,omitempty"` // "" shown, "hidden" (only on the Hidden page), "blur" (pictures blurred)
 	subRaw      string
 	Tags        []string `json:"tags,omitempty"`
 	LocalPath   string   `json:"local_path,omitempty"` // file or folder on the server with the media
@@ -629,279 +359,6 @@ func (u *User) DisplayName() string {
 	return u.Username
 }
 
-// HomeSection is one configurable block on the home page.
-type HomeSection struct {
-	Key     string    `json:"key"`
-	Enabled bool      `json:"enabled"`
-	Type    MediaType `json:"type,omitempty"`  // only this media type ("" = all)
-	Limit   int       `json:"limit,omitempty"` // items shown
-	Title   string    `json:"title,omitempty"` // custom heading
-}
-
-// HomeSectionNames maps keys to display names.
-var HomeSectionNames = map[string]string{
-	"continue":   "Continue (in progress)",
-	"upcoming":   "Upcoming episodes",
-	"heatmap":    "Activity heatmap",
-	"summary":    "Statistics summary",
-	"recent":     "Recently updated",
-	"added":      "Recently added",
-	"planned":    "Up next (planned)",
-	"favorites":  "Favorites",
-	"owned":      "Owned but not started",
-	"activity":   "Activity feed",
-	"typecounts": "Library by type",
-}
-
-// DefaultHomeSections is the default home layout.
-func DefaultHomeSections() []HomeSection {
-	keys := []string{"typecounts", "summary", "heatmap", "continue", "upcoming", "added", "planned", "favorites", "owned", "activity", "recent"}
-	out := make([]HomeSection, len(keys))
-	for i, k := range keys {
-		out[i] = HomeSection{Key: k, Enabled: k != "recent"}
-	}
-	return out
-}
-
-// oldDefaultHome is the layout GoTracker used before 1.2; a home page that was
-// never customised is moved to the new default automatically.
-var oldDefaultHome = []string{"continue", "upcoming", "heatmap", "summary", "recent", "planned", "favorites", "owned", "added", "activity", "typecounts"}
-
-func isOldDefaultHome(h []HomeSection) bool {
-	if len(h) != len(oldDefaultHome) {
-		return false
-	}
-	for i, s := range h {
-		if s.Key != oldDefaultHome[i] || s.Title != "" || s.Type != "" || s.Limit != 0 || s.Enabled != (s.Key != "added" && s.Key != "typecounts") {
-			return false
-		}
-	}
-	return true
-}
-
-// UserSettings are per-user preferences stored as JSON.
-type UserSettings struct {
-	RatingSystem      string            `json:"rating_system"`
-	ShowAdult         bool              `json:"show_adult"`
-	BlurAdult         bool              `json:"blur_adult"`
-	TitleLanguage     string            `json:"title_language"`         // english | romaji | native
-	DefaultView       string            `json:"default_view"`           // grid | list
-	ViewByType        map[string]string `json:"view_by_type,omitempty"` // last view chosen per library
-	ScoreGuide        map[string]string `json:"score_guide,omitempty"`  // what each score means to you, keyed by the score in your rating system
-	CardSize          string            `json:"card_size"`              // s | m | l
-	Accent            string            `json:"accent"`
-	HiddenTypes       []string          `json:"hidden_types"`
-	Home              []HomeSection     `json:"home"`
-	AutoSyncHours     int               `json:"auto_sync_hours"`
-	WeekStart         int               `json:"week_start"`                   // 0 sunday, 1 monday
-	Theme             string            `json:"theme"`                        // midnight, oled, slate, light, sepia, frost, forest, rose, auto
-	FontSize          string            `json:"font_size"`                    // s, m, l
-	Corners           string            `json:"corners"`                      // sharp, rounded, round
-	Compact           bool              `json:"compact"`                      // tighter spacing
-	ReduceMotion      bool              `json:"reduce_motion,omitempty"`      // turn off every animation
-	ForceMotion       bool              `json:"force_motion,omitempty"`       // animate even when the system asks for reduced motion
-	PerPage           string            `json:"per_page,omitempty"`           // library entries per page: 25, 50, 100 or all ("" = 50)
-	ProviderKeys      map[string]string `json:"provider_keys,omitempty"`      // the user's own API keys (override the server's)
-	ProviderOff       map[string]bool   `json:"provider_off,omitempty"`       // metadata providers this user switched off
-	NoRatingCompare   bool              `json:"no_rating_compare,omitempty"`  // hide "you vs. everyone" on entries
-	NoMeanGrade       bool              `json:"no_mean_grade,omitempty"`      // hide the scorer label next to the mean score
-	NoBadges          bool              `json:"no_badges,omitempty"`          // hide achievement badges
-	TabOrder          []string          `json:"tab_order,omitempty"`          // order of the library status tabs
-	SidebarPos        string            `json:"sidebar_pos,omitempty"`        // left (default), right or top
-	AnimTilt          bool              `json:"anim_tilt,omitempty"`          // covers tilt toward the mouse
-	NoAnimHoverProg   bool              `json:"no_anim_hover_prog,omitempty"` // progress bar doesn't replay when hovering a cover
-	NoAnimShine       bool              `json:"no_anim_shine,omitempty"`      // no light sweep across covers on hover
-	HoverTrailer      bool              `json:"hover_trailer,omitempty"`      // play the trailer in hover previews
-	TrailerVolume     int               `json:"trailer_volume,omitempty"`     // 0 (muted) - 100
-	Sounds            bool              `json:"sounds,omitempty"`             // little sound effects
-	SoundVolume       int               `json:"sound_volume,omitempty"`       // 1 - 100 (0 = 40)
-	ErrorsSeen        int64             `json:"errors_seen,omitempty"`        // when this admin last opened the Errors page (unix)
-	SteamDir          string            `json:"steam_dir,omitempty"`          // Steam folder for the installed-games scan
-	EpicDir           string            `json:"epic_dir,omitempty"`           // Epic Games Launcher manifests folder
-	GOGDir            string            `json:"gog_dir,omitempty"`            // GOG Galaxy games folder for the installed-games scan
-	AutoScanStartup   bool              `json:"auto_scan_startup,omitempty"`  // run the automatic scans when GoTracker starts
-	AutoScanHours     int               `json:"auto_scan_hours,omitempty"`    // and every N hours (0 = only at startup)
-	AutoScanGames     bool              `json:"auto_scan_games,omitempty"`    // add newly installed Steam / Epic / GOG games
-	AutoScanTypes     []string          `json:"auto_scan_types,omitempty"`    // add new folders of these types from the media folders
-	AutoSyncStartup   bool              `json:"auto_sync_startup,omitempty"`  // sync linked accounts (Calibre, Plex…) when GoTracker starts
-	LastAutoScan      string            `json:"last_auto_scan,omitempty"`
-	NoAnimHover       bool              `json:"no_anim_hover,omitempty"`     // no card hover / lift animations
-	NoAnimProgress    bool              `json:"no_anim_progress,omitempty"`  // progress bars don't animate
-	NoAnimPage        bool              `json:"no_anim_page,omitempty"`      // pages and cards don't fade in
-	HighContrast      bool              `json:"high_contrast,omitempty"`     // stronger text, borders and focus rings
-	HoverPreviewOff   bool              `json:"hover_preview_off,omitempty"` // no preview when hovering a card
-	HideAgeBadge      bool              `json:"hide_age"`                    // hide age rating on covers
-	HideScoreBadge    bool              `json:"hide_score"`                  // hide my score on covers
-	HideStatusChip    bool              `json:"hide_status"`                 // hide status on covers
-	ShowBackdrops     bool              `json:"backdrops"`                   // blurred backdrop behind library pages
-	Language          string            `json:"ui_language,omitempty"`       // interface language (locale code, "" = English)
-	NameLanguage      string            `json:"name_language"`               // western (first last), romaji (family first), native
-	IconSet           string            `json:"icon_set"`                    // mono, colour, retro, corporate
-	StatusLabels      map[string]string `json:"status_labels,omitempty"`     // override labels per status
-	StatusColors      map[string]string `json:"status_colors,omitempty"`
-	CustomStatuses    []CustomStatus    `json:"custom_statuses,omitempty"`
-	Banner            bool              `json:"banner"`         // faint random backdrop behind library headers
-	BannerOpacity     int               `json:"banner_opacity"` // 0-100
-	BannerBlur        int               `json:"banner_blur"`    // px
-	AlwaysShowTracker bool              `json:"always_tracker"` // show the status/score editor on entry pages without clicking
-	EpisodeRatings    bool              `json:"episode_ratings"`
-	Currency          string            `json:"currency"`
-	InvLast           map[string]string `json:"inv_last,omitempty"`         // last values used when adding a copy
-	AdvancedScoring   bool              `json:"advanced_scoring,omitempty"` // score separate categories (Story, Visuals…)
-	ScoreCategories   []string          `json:"score_categories,omitempty"` // the categories
-	AutoOverall       bool              `json:"auto_overall,omitempty"`     // overall score = average of the categories
-	InvTemplates      []InvTemplate     `json:"inv_templates,omitempty"`    // saved presets for adding copies
-	PlayerApp         string            `json:"player_app"`                 // external video/audio player (e.g. path to vlc)
-	ReaderApp         string            `json:"reader_app"`                 // external book reader (e.g. calibre's ebook-viewer)
-	DateFormat        string            `json:"date_format,omitempty"`      // mdy (May 24, 2026), dmy (24 May 2026), iso (2026-05-24), dmy-num (24/05/2026), mdy-num (05/24/2026)
-	Clock24           bool              `json:"clock24,omitempty"`          // 24-hour times
-	MetaLanguage      string            `json:"meta_language,omitempty"`    // language asked of metadata sites (en, de, ja…)
-	Region            string            `json:"region,omitempty"`           // country for age ratings, stores and streaming (US, GB…)
-	UpcomingDays      int               `json:"upcoming_days,omitempty"`    // how far ahead Upcoming looks (0 = 30 days)
-}
-
-// Normalize fills defaults.
-func (s *UserSettings) Normalize() {
-	if s.RatingSystem == "" {
-		s.RatingSystem = "point10dec"
-	}
-	if s.TitleLanguage == "" {
-		s.TitleLanguage = "english"
-	}
-	if s.DefaultView == "" {
-		s.DefaultView = "grid"
-	}
-	if s.CardSize == "" {
-		s.CardSize = "m"
-	}
-	if s.Accent == "" {
-		s.Accent = "#7c5cff"
-	}
-	if s.Theme == "" {
-		s.Theme = "midnight"
-	}
-	if s.NameLanguage == "" {
-		s.NameLanguage = "western"
-	}
-	if s.IconSet == "" {
-		s.IconSet = "colour"
-	}
-	if s.BannerOpacity == 0 && s.BannerBlur == 0 {
-		s.Banner, s.BannerOpacity, s.BannerBlur = true, 22, 6
-	}
-	if s.Currency == "" {
-		s.Currency = "USD"
-	}
-	if s.FontSize == "" {
-		s.FontSize = "m"
-	}
-	if s.Corners == "" {
-		s.Corners = "rounded"
-	}
-	if len(s.Home) == 0 || isOldDefaultHome(s.Home) {
-		s.Home = DefaultHomeSections()
-	} else {
-		have := map[string]bool{}
-		for _, h := range s.Home {
-			have[h.Key] = true
-		}
-		for _, d := range DefaultHomeSections() {
-			if !have[d.Key] {
-				s.Home = append(s.Home, HomeSection{Key: d.Key})
-			}
-		}
-	}
-}
-
-// TypeHidden reports whether the user hid a type from navigation.
-func (s UserSettings) TypeHidden(t MediaType) bool {
-	for _, h := range s.HiddenTypes {
-		if h == string(t) {
-			return true
-		}
-	}
-	return false
-}
-
-// ---------- helpers ----------
-
-// Now returns the current UTC time as RFC3339.
-func Now() string { return time.Now().UTC().Format(time.RFC3339) }
-
-// Today returns the local date as YYYY-MM-DD.
-func Today() string { return time.Now().Format("2006-01-02") }
-
-// NormDate accepts many date spellings and returns YYYY-MM-DD or "".
-func NormDate(s string) string {
-	s = strings.TrimSpace(s)
-	if s == "" || strings.HasPrefix(s, "0000") {
-		return ""
-	}
-	layouts := []string{
-		"2006-01-02", time.RFC3339, time.RFC3339Nano, "2006-01-02 15:04:05", "2006-01-02T15:04:05", "2006-01-02 15:04:05 -0700",
-		"2006-01-02T15:04:05.000Z", "2006/01/02", "2006/1/2", "01/02/2006", "1/2/2006", "02.01.2006", "Jan 2, 2006", "2 Jan, 2006", "2 Jan 2006",
-		"January 2, 2006", "Jan 2006", "2006-01", "2006", "Mon, 02 Jan 2006 15:04:05 -0700", "Mon, 2 Jan 2006 15:04:05 MST", time.RFC1123Z, time.RFC1123,
-	}
-	for _, l := range layouts {
-		if t, err := time.Parse(l, s); err == nil {
-			if t.Year() < 1800 {
-				return ""
-			}
-			return t.Format("2006-01-02")
-		}
-	}
-	if len(s) >= 10 {
-		if t, err := time.Parse("2006-01-02", s[:10]); err == nil {
-			return t.Format("2006-01-02")
-		}
-	}
-	return ""
-}
-
-// YearOf extracts a year from a date string.
-func YearOf(s string) int {
-	if len(s) >= 4 {
-		if y, err := strconv.Atoi(s[:4]); err == nil && y > 1000 {
-			return y
-		}
-	}
-	return 0
-}
-
-// FormatMinutes renders minutes as "3d 4h", "5h 12m" etc.
-func FormatMinutes(m int) string {
-	if m <= 0 {
-		return "0h"
-	}
-	d := m / 1440
-	h := (m % 1440) / 60
-	mm := m % 60
-	switch {
-	case d > 0:
-		return fmt.Sprintf("%dd %dh", d, h)
-	case h > 0:
-		return fmt.Sprintf("%dh %dm", h, mm)
-	}
-	return fmt.Sprintf("%dm", mm)
-}
-
-// NormTitle lower-cases and strips punctuation for duplicate detection.
-func NormTitle(s string) string {
-	s = strings.ToLower(s)
-	var b strings.Builder
-	for _, r := range s {
-		switch {
-		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r > 127:
-			b.WriteRune(r)
-		case r == '&':
-			b.WriteString("and")
-		}
-	}
-	out := b.String()
-	out = strings.TrimPrefix(out, "the")
-	return out
-}
-
 // NormalizeAge turns a provider's age/content rating into a short label and a minimum age.
 func NormalizeAge(raw string) (string, int) {
 	r := strings.TrimSpace(raw)
@@ -969,16 +426,6 @@ func (m *Media) SetAge(raw, provider, url string) {
 	}
 }
 
-// CustomStatus is a user-defined status label that lives inside one of the
-// built-in statuses (so automatic rules keep working), e.g. "Might Continue"
-// inside Paused.
-type CustomStatus struct {
-	Key   string `json:"key"`
-	Label string `json:"label"`
-	Base  Status `json:"base"`
-	Color string `json:"color,omitempty"`
-}
-
 // Profile is a user's public-ish profile.
 type Profile struct {
 	DisplayName string `json:"display_name,omitempty"`
@@ -986,81 +433,6 @@ type Profile struct {
 	Avatar      string `json:"avatar,omitempty"` // file under images/
 	Location    string `json:"location,omitempty"`
 	Website     string `json:"website,omitempty"`
-}
-
-// DefaultStatusColors are used when the user has not picked their own.
-var DefaultStatusColors = map[string]string{
-	"current": "#3ecf8e", "repeating": "#3ecf8e", "completed": "#8b9cff", "planned": "#c9cfdb", "paused": "#f4cd6b", "dropped": "#f06a6a",
-}
-
-// StatusLabelFor returns the user's label for a status (custom override or the type-aware default).
-func (s UserSettings) StatusLabelFor(st Status, t MediaType, custom string) string {
-	if custom != "" {
-		for _, c := range s.CustomStatuses {
-			if c.Key == custom {
-				return c.Label
-			}
-		}
-	}
-	if l := s.StatusLabels[string(st)]; l != "" {
-		return l
-	}
-	return st.Label(t)
-}
-
-// StatusColorFor returns the colour for a status / custom status.
-func (s UserSettings) StatusColorFor(st Status, custom string) string {
-	if custom != "" {
-		for _, c := range s.CustomStatuses {
-			if c.Key == custom && c.Color != "" {
-				return c.Color
-			}
-		}
-	}
-	if c := s.StatusColors[string(st)]; c != "" {
-		return c
-	}
-	return DefaultStatusColors[string(st)]
-}
-
-// PersonName renders a credit in the user's preferred order/script.
-func (s UserSettings) PersonName(p Person) string {
-	switch s.NameLanguage {
-	case "native":
-		if p.Native != "" {
-			return p.Native
-		}
-	case "romaji":
-		if p.Last != "" && p.First != "" {
-			return p.Last + " " + p.First
-		}
-	}
-	if p.First != "" && p.Last != "" {
-		return p.First + " " + p.Last
-	}
-	return p.Name
-}
-
-// DisplayTitle picks the title in the user's preferred language when known.
-func (s UserSettings) DisplayTitle(m *Media) string {
-	if m == nil {
-		return ""
-	}
-	switch s.TitleLanguage {
-	case "romaji":
-		if v := m.Extra["title_romaji"]; v != "" {
-			return v
-		}
-	case "native":
-		if v := m.Extra["title_native"]; v != "" {
-			return v
-		}
-	case "english":
-		if v := m.Extra["title_english"]; v != "" {
-			return v
-		}
-	}
-	return m.Title
 }
 
 // SeasonOf converts an absolute episode number to (season, episode in season).
@@ -1169,20 +541,6 @@ func (e *Entry) Backdrop() string {
 		return e.Media.Backdrop()
 	}
 	return ""
-}
-
-// PriorityLabels for display.
-var PriorityLabels = []string{"None", "Low", "Medium", "High"}
-
-// DefaultScoreCategories are AniList's advanced-scoring categories.
-var DefaultScoreCategories = []string{"Story", "Characters", "Visuals", "Audio", "Enjoyment"}
-
-// Categories returns the user's score categories (or the defaults).
-func (s UserSettings) Categories() []string {
-	if len(s.ScoreCategories) > 0 {
-		return s.ScoreCategories
-	}
-	return DefaultScoreCategories
 }
 
 // Unreleased reports whether a title isn't out yet (announced, in production,

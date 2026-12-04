@@ -28,6 +28,398 @@
     return `${h}:${pad(date.getMinutes())} ${date.getHours() < 12 ? "AM" : "PM"}`;
   }
   window.gtFmtDay = fmtDay;
+  // covers: once a picture has arrived, the card is drawn again. Some covers
+  // (on Home especially, while the cards fade in) arrived but stayed blank
+  // until the mouse passed over them and the browser redrew the card.
+  document.addEventListener("load", (e) => {
+    const im = e.target;
+    if (!(im instanceof HTMLImageElement) || !im.closest(".poster")) return;
+    im.style.opacity = "0.999";
+    requestAnimationFrame(() => requestAnimationFrame(() => { im.style.opacity = ""; }));
+  }, true);
+  // every request the page starts can be cancelled when you leave it
+  // (requests started after that, like saving where you were, still go out)
+  let pageAbort = new AbortController();
+  const abortAll = () => { try { pageAbort.abort(); } catch (e) {} pageAbort = new AbortController(); };
+  {
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = (input, init = {}) => {
+      if (init.signal || init.keepalive) return nativeFetch(input, init);
+      return nativeFetch(input, { ...init, signal: pageAbort.signal });
+    };
+  }
+
+  // ---------- the sidebar's selection slides to the button you clicked ----------
+  // (Settings → Appearance). The click remembers which button was selected;
+  // the next page draws the selection there and slides it to its new place.
+  {
+    const nav = $(".sidebar nav");
+    const on = () => document.body.classList.contains("anim-nav-slide") && !document.body.classList.contains("no-anim")
+      && !(matchMedia("(prefers-reduced-motion: reduce)").matches && !document.body.classList.contains("force-motion"));
+    if (nav) {
+      nav.addEventListener("click", (e) => {
+        const a = e.target.closest("a[href]");
+        const from = $("a.active", nav);
+        if (!a || !from || a === from || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+        try { sessionStorage.setItem("gt-nav-from", from.getAttribute("href")); } catch (err) {}
+      });
+      let fromHref = null;
+      try { fromHref = sessionStorage.getItem("gt-nav-from"); sessionStorage.removeItem("gt-nav-from"); } catch (e) {}
+      const to = $("a.active", nav);
+      const from = fromHref && [...nav.querySelectorAll("a[href]")].find((a) => a.getAttribute("href") === fromHref);
+      if (on() && to && from && from !== to && from.offsetParent && to.offsetParent && !document.documentElement.classList.contains("gt-histnav")) {
+        const cs = getComputedStyle(to);
+        const fr = from.getBoundingClientRect(), tr = to.getBoundingClientRect();
+        const ghost = document.createElement("div");
+        ghost.className = "nav-slide";
+        Object.assign(ghost.style, { left: tr.left + "px", top: tr.top + "px", width: tr.width + "px", height: tr.height + "px",
+          background: cs.backgroundColor, backgroundImage: cs.backgroundImage, boxShadow: cs.boxShadow, borderRadius: cs.borderRadius,
+          transform: `translate(${fr.left - tr.left}px, ${fr.top - tr.top}px)` });
+        document.body.append(ghost);
+        to.classList.add("nav-sliding-to");
+        requestAnimationFrame(() => requestAnimationFrame(() => { ghost.style.transform = "none"; }));
+        const end = () => { to.classList.remove("nav-sliding-to"); ghost.remove(); };
+        ghost.addEventListener("transitionend", end, { once: true });
+        setTimeout(end, 700);
+      }
+    }
+  }
+
+  // ---------- the activity window in the top bar ----------
+  // Always there: a tick when GoTracker is idle, spinning while it fetches
+  // metadata or pictures, backs up or checks the database, runs one of your
+  // tasks (imports, scans…), or while this page loads things (pictures, the
+  // YouTube player…). Click it for the list; possible duplicates show as a
+  // warning. Page code can add its own work with gtBusy("label") → end().
+  {
+    const box = $("#actInd");
+    const local = new Map(); // label → count, this page's own work
+    window.gtBusy = (label) => {
+      local.set(label, (local.get(label) || 0) + 1);
+      window.gtActRender?.();
+      let ended = false;
+      return () => {
+        if (ended) return;
+        ended = true;
+        const n = (local.get(label) || 1) - 1;
+        if (n <= 0) local.delete(label); else local.set(label, n);
+        window.gtActRender?.();
+      };
+    };
+    if (box) {
+      const items = $(".act-items", box), state = $(".act-state", box), warn = $(".act-warn", box);
+      const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      const L = {
+        metadata: "Getting details from metadata sites", pictures: "Downloading pictures", backup: "Backing up the database",
+        check: "Checking the database", repair: "Repairing and optimising the database", images: "Cleaning up unused pictures", restore: "Restoring a backup",
+      };
+      let pending = 0, busyServer = false, pollTimer = 0, last = null, doneTimer = 0;
+      const pageImgs = () => [...document.images].filter((im) => im.src && !im.complete && im.loading !== "lazy" && im.getBoundingClientRect().bottom > 0 && im.getBoundingClientRect().top < innerHeight).length;
+      const render = () => {
+        const imgs = pageImgs();
+        const busy = busyServer || pending > 0 || imgs > 0 || local.size > 0;
+        const lines = []; // [icon class, html]
+        if (last) {
+          const k = last.kinds || {};
+          for (const [kind, n] of Object.entries(k)) {
+            const label = L[kind] || kind;
+            const extra = kind === "metadata" && last.sites?.length ? ` <span class="muted">· ${esc(last.sites.join(", "))}</span>` : (n > 1 ? ` <span class="muted">· ${n}</span>` : "");
+            lines.push(["spin", esc(label) + extra]);
+          }
+          (last.jobs || []).forEach((j) => lines.push(["spin", `<a href="/jobs/${encodeURIComponent(j.ID)}">${esc(j.Name)}</a>${j.Total ? ` <span class="muted">· ${j.Done}/${j.Total}</span>` : ""}${j.Current ? `<div class="muted small act-sub">${esc(j.Current)}</div>` : ""}`]));
+        }
+        for (const [label, n] of local) lines.push(["spin", esc(label) + (n > 1 ? ` <span class="muted">· ${n}</span>` : "")]);
+        if (pending > 0) lines.push(["spin", `Loading data for this page <span class="muted">· ${pending}</span>`]);
+        if (imgs > 0) lines.push(["spin", `Loading this page's pictures <span class="muted">· ${imgs}</span>`]);
+        const dups = last?.duplicates || 0;
+        if (dups) lines.push(["warn", `<a href="/duplicates">${dups} possible duplicate${dups === 1 ? "" : "s"} in your library</a><div class="muted small act-sub">Merge them, or mark them as not duplicates.</div>`]);
+        warn.hidden = !dups;
+        warn.textContent = dups > 99 ? "99+" : String(dups || "");
+        box.classList.toggle("busy", busy);
+        if (!busy && box.classList.contains("was-busy")) {
+          box.classList.remove("was-busy"); box.classList.add("done");
+          clearTimeout(doneTimer); doneTimer = setTimeout(() => box.classList.remove("done"), 1200);
+        }
+        if (busy) box.classList.add("was-busy");
+        state.textContent = busy ? "Working…" : "Idle";
+        items.innerHTML = lines.length
+          ? lines.map(([ic, h]) => `<div class="act-row ${ic}"><span class="act-ic" aria-hidden="true"></span><div>${h}</div></div>`).join("")
+          : '<p class="muted small bell-empty">Nothing running. Downloads, backups, scans and imports show up here while they run.</p>';
+        box.querySelector("summary").title = busy ? "GoTracker is working — click to see what" : (dups ? `${dups} possible duplicate(s)` : "Activity: idle");
+      };
+      window.gtActRender = render;
+      // video players count while they load
+      const watchPlayer = (el) => {
+        if (el.dataset.gtAct) return;
+        let label = "";
+        if (el.tagName === "IFRAME") {
+          const src = el.getAttribute("src") || "";
+          if (/^https:\/\/www\.youtube(-nocookie)?\.com\/embed\//.test(src)) label = "Loading the YouTube player";
+          else if (/^https:\/\/embed\.nicovideo\.jp\//.test(src)) label = "Loading the Niconico player";
+        } else if (el.tagName === "VIDEO" && el.readyState < 2 && (el.currentSrc || el.getAttribute("src") || el.querySelector("source"))) label = "Loading the video";
+        if (!label) return;
+        el.dataset.gtAct = "1";
+        const end = window.gtBusy(label);
+        el.addEventListener(el.tagName === "VIDEO" ? "loadeddata" : "load", end, { once: true });
+        el.addEventListener("error", end, { once: true });
+        setTimeout(end, 20000);
+      };
+      new MutationObserver((ms) => {
+        for (const m of ms) for (const n of m.addedNodes) {
+          if (n.nodeType !== 1) continue;
+          if (n.matches("iframe, video")) watchPlayer(n);
+          n.querySelectorAll?.("iframe, video").forEach(watchPlayer);
+        }
+      }).observe(document.documentElement, { childList: true, subtree: true });
+      const origFetch = window.fetch;
+      const nativeGet = (u) => origFetch(u, { credentials: "same-origin" }).then((r) => r.json());
+      const poll = async () => {
+        clearTimeout(pollTimer);
+        if (!document.hidden) {
+          try {
+            last = await nativeGet("/activity.json");
+            busyServer = (last?.busy || 0) > 0;
+          } catch (e) { busyServer = false; }
+          render();
+        }
+        pollTimer = setTimeout(poll, busyServer || pending > 0 || box.open ? 1200 : 8000);
+      };
+      // the page's own requests count too (not this window's own)
+      window.fetch = (input, init) => {
+        pending++; render();
+        clearTimeout(pollTimer); pollTimer = setTimeout(poll, 400);
+        return origFetch(input, init).finally(() => { pending = Math.max(0, pending - 1); render(); });
+      };
+      document.addEventListener("load", () => render(), true);
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+      box.addEventListener("toggle", () => { if (box.open) poll(); });
+      document.addEventListener("click", (e) => { if (box.open && !box.contains(e.target)) box.open = false; });
+      poll();
+    }
+  }
+
+  // ---------- library banner: fade to another background every so often ----------
+  // (Settings → Appearance → Library banner → "Fade to another background every…")
+  {
+    const bn = $(".lib-banner[data-banners]");
+    if (bn) {
+      const list = bn.dataset.banners.split("|").filter(Boolean);
+      const every = Math.max(3, +bn.dataset.rotate || 0) * 1000;
+      const target = bn.style.opacity || "";
+      let i = 0, cur = bn, timer = 0;
+      const next = () => {
+        if (document.hidden) { timer = setTimeout(next, every); return; }
+        i = (i + 1) % list.length;
+        const img = new Image();
+        img.onload = img.onerror = () => {
+          const layer = cur.cloneNode(false);
+          layer.removeAttribute("data-banners");
+          layer.style.backgroundImage = `url("${list[i].replace(/"/g, "%22")}")`;
+          layer.style.opacity = "0";
+          cur.classList.add("bn-old");
+          cur.after(layer);
+          const old = cur;
+          cur = layer;
+          requestAnimationFrame(() => requestAnimationFrame(() => { layer.style.opacity = target; old.style.opacity = "0"; }));
+          setTimeout(() => old.remove(), 1800);
+          timer = setTimeout(next, every);
+        };
+        img.src = list[i];
+      };
+      timer = setTimeout(next, every);
+    }
+  }
+
+  // ---------- Admin → Storage: what takes up space ----------
+  {
+    const box = $("[data-storage-box]");
+    if (box) {
+      // one colour per part, always in the same order
+      const colors = ["#5b8def", "#9b6bdf", "#3fb6a8", "#7d8597", "#e0a33b", "#d9658b", "#58a55c", "#c77d3a", "#a0a7b4", "#4aa3c9"];
+      const status = $("[data-storage-status]", box), bar = $("[data-storage-bar]", box), rows = $("[data-storage-rows]", box), gt = $("[data-storage-gt]", box);
+      const load = async (fresh) => {
+        status.hidden = false; status.textContent = "Measuring… (counting files can take a few seconds)";
+        try {
+          const j = await fetch("/admin/storage.json" + (fresh ? "?fresh=1" : ""), { credentials: "same-origin" }).then((r) => r.json());
+          const parts = j.parts || [];
+          const total = parts.reduce((a, p) => a + p.Bytes, 0) || 1;
+          bar.replaceChildren(...parts.map((p, i) => {
+            const seg = document.createElement("span");
+            seg.style.flexGrow = String(p.Bytes); seg.style.background = colors[i % colors.length];
+            seg.title = `${p.Label}: ${p.Size} (${Math.round(p.Bytes * 100 / total)}%)`;
+            return seg;
+          }));
+          rows.replaceChildren(...parts.map((p, i) => {
+            const tr = document.createElement("tr");
+            const tick = p.Clear ? `<input type="checkbox" name="clear" value="${escapeHTML(p.Clear)}" aria-label="Clear ${escapeHTML(p.Label)}">` : "";
+            tr.className = "stor-row";
+            tr.innerHTML = `<td class="stor-tick">${tick}</td><td><button type="button" class="stor-open" data-stor-open="${escapeHTML(p.Key)}" aria-expanded="false" title="See what in it takes the most space"><span class="stor-caret">▸</span><span class="stor-key" style="background:${colors[i % colors.length]}"></span>${escapeHTML(p.Label)}</button></td>`
+              + `<td class="num">${escapeHTML(p.Size)}${p.Partial ? " +" : ""}</td><td class="num">${p.Files ? p.Files.toLocaleString() : "–"}</td>`
+              + `<td class="muted small">${escapeHTML(p.Note)}${p.Partial ? " (still counting: there are more)" : ""}</td>`;
+            return tr;
+          }));
+          gt.textContent = j.gotracker;
+          status.hidden = true;
+        } catch (e) { status.textContent = "Couldn't measure the storage just now."; }
+      };
+      // open a part: its biggest items, each with its own button
+      rows.addEventListener("click", async (e) => {
+        const b = e.target.closest("[data-stor-open]");
+        if (b) {
+          const tr = b.closest("tr");
+          const next = tr.nextElementSibling;
+          if (next?.classList.contains("stor-detail")) { next.remove(); b.setAttribute("aria-expanded", "false"); b.classList.remove("open"); return; }
+          b.setAttribute("aria-expanded", "true"); b.classList.add("open");
+          const row = document.createElement("tr"); row.className = "stor-detail";
+          row.innerHTML = '<td></td><td colspan="4"><p class="muted small">Looking…</p></td>';
+          tr.after(row);
+          const cell = row.lastElementChild;
+          try {
+            const j = await fetch(`/admin/storage/detail?key=${encodeURIComponent(b.dataset.storOpen)}`, { credentials: "same-origin" }).then((r) => r.json());
+            if (j.error) throw new Error(j.error);
+            const items = j.items || [];
+            if (!items.length) { cell.innerHTML = '<p class="muted small">Nothing here.</p>'; return; }
+            const max = items[0].bytes || 1;
+            cell.innerHTML = (j.note ? `<p class="muted small">${escapeHTML(j.note)}</p>` : "")
+              + `<table class="table compact stor-items"><tbody>${items.map((it) => `<tr>
+                  <td class="stor-item-name">${it.link ? `<a href="${escapeHTML(it.link)}">${escapeHTML(it.label)}</a>` : escapeHTML(it.label)}${it.sub ? `<div class="muted small">${escapeHTML(it.sub)}</div>` : ""}</td>
+                  <td class="stor-item-bar"><span style="width:${Math.max(1, Math.round(it.bytes * 100 / max))}%"></span></td>
+                  <td class="num">${escapeHTML(it.size)}</td>
+                  <td>${it.clear ? `<button type="button" class="btn small ghost" data-stor-clear="${escapeHTML(b.dataset.storOpen)}" data-id="${escapeHTML(it.id)}" data-label="${escapeHTML(it.label)}">${escapeHTML(it.clear)}</button>` : ""}</td></tr>`).join("")}</tbody></table>`
+              + (j.total > items.length ? `<p class="muted small">The biggest ${items.length} of ${j.total}.</p>` : "")
+              + (j.partial ? '<p class="muted small">Still counting when it stopped: there are more.</p>' : "");
+          } catch (err) { cell.innerHTML = `<p class="warn small">Couldn't look: ${escapeHTML(err.message)}</p>`; }
+          return;
+        }
+        const c = e.target.closest("[data-stor-clear]");
+        if (!c) return;
+        const word = c.textContent.trim().toLowerCase();
+        if (!confirm(`${c.textContent.trim()} “${c.dataset.label}”?${c.dataset.storClear === "local" ? " Your files aren't deleted, only unlinked." : ""}`)) return;
+        c.disabled = true;
+        try {
+          const j = await post("/admin/storage/clear-item", { key: c.dataset.storClear, id: c.dataset.id });
+          const tr = c.closest("tr");
+          tr.classList.add("stor-gone");
+          c.replaceWith(Object.assign(document.createElement("span"), { className: "muted small", textContent: j.ok || word + "ed" }));
+          toast(j.ok || "Done");
+        } catch (err) { c.disabled = false; toast(err.message); }
+      });
+      let started = false;
+      const start = () => { if (!started) { started = true; load(false); } };
+      // only measured when the tab is opened (walking big folders takes a moment)
+      if (location.hash === "#storage") start();
+      window.addEventListener("hashchange", () => { if (location.hash === "#storage") start(); });
+      new IntersectionObserver((es, io) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); start(); } }).observe(box);
+      $("[data-storage-refresh]")?.addEventListener("click", () => { started = true; load(true); });
+    }
+  }
+  // the marker / screenshot icons (as in the rest of the app, not emoji)
+  const MARK_SVG = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>';
+  const SHOT_SVG = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>';
+
+  // ---------- statistics: "Show all" on the short lists ----------
+  $$("[data-show-all]").forEach((b) => b.addEventListener("click", () => {
+    const list = b.previousElementSibling;
+    const open = b.dataset.open === "1";
+    $$(".more-row", list).forEach((li) => { li.hidden = open; });
+    b.dataset.open = open ? "" : "1";
+    if (!b.dataset.label) b.dataset.label = b.textContent;
+    b.textContent = open ? b.dataset.label : "Show fewer";
+  }));
+
+  // ---------- "Find similar": drag the priority list, exclude titles ----------
+  {
+    const form = $("[data-sim-form]");
+    if (form) {
+      const list = $("[data-sim-prio]", form);
+      let drag = null;
+      $$("li[draggable]", list).forEach((li) => {
+        li.addEventListener("dragstart", (e) => { drag = li; li.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; });
+        li.addEventListener("dragend", () => { li.classList.remove("dragging"); drag = null; });
+        li.addEventListener("dragover", (e) => {
+          if (!drag || drag === li) return;
+          e.preventDefault();
+          const r = li.getBoundingClientRect();
+          li.parentNode.insertBefore(drag, e.clientY < r.top + r.height / 2 ? li : li.nextSibling);
+        });
+        $("[data-up]", li)?.addEventListener("click", () => { const p = li.previousElementSibling; if (p) list.insertBefore(li, p); });
+        $("[data-down]", li)?.addEventListener("click", () => { const n = li.nextElementSibling; if (n) list.insertBefore(n, li); });
+      });
+      const pack = () => {
+        const items = $$("li[data-v]", list);
+        form.elements.sp.value = items.map((li) => li.dataset.v).join("\x1f");
+        form.elements.soff.value = items.filter((li) => !$("input", li).checked).map((li) => li.dataset.v).join("\x1f");
+      };
+      form.addEventListener("submit", pack);
+      const go = (mut) => { pack(); mut(); form.requestSubmit ? form.requestSubmit() : form.submit(); };
+      $$("[data-sim-exclude]").forEach((b) => b.addEventListener("click", () => go(() => {
+        const i = document.createElement("input"); i.type = "hidden"; i.name = "sx_entry"; i.value = b.dataset.simExclude; form.append(i);
+      })));
+      $$("[data-sim-unexclude]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); go(() => {
+        $$('input[name="sx_entry"]', form).forEach((i) => { if (i.value === a.dataset.simUnexclude) i.remove(); });
+      }); }));
+    }
+  }
+
+  // ---------- sidebar: slowly moving, blurred art behind the open library ----------
+  if (document.body.dataset.navArt) {
+    const a = document.querySelector(".sidebar nav a.active[data-movetype]");
+    const key = a && a.dataset.movetype;
+    if (key) {
+      fetch(`/library/${encodeURIComponent(key)}/art.json`, { credentials: "same-origin" }).then((r) => r.json()).then((list) => {
+        if (!Array.isArray(list) || !list.length) return;
+        const box = document.createElement("span"); box.className = "nav-art"; box.setAttribute("aria-hidden", "true");
+        const track = document.createElement("span"); track.className = "nav-art-track";
+        const pics = list.length < 4 ? list.concat(list, list) : list;
+        pics.forEach((src) => { const im = new Image(); im.src = src; im.alt = ""; im.loading = "lazy"; im.decoding = "async"; track.append(im); });
+        track.style.setProperty("--nav-art-dur", `${Math.max(150, pics.length * 35)}s`); // a slow drift
+        box.append(track); a.prepend(box); a.classList.add("has-art");
+      }).catch(() => {});
+    }
+  }
+
+  // ---------- calendar: "+N more" opens the day, a colour legend, arrow keys for months ----------
+  if ($(".cal-grid")) {
+    $$("[data-cal-more]").forEach((b) => {
+      const more = b.textContent;
+      b.addEventListener("click", () => { const d = b.closest(".cal-day"); const all = d.classList.toggle("all"); b.textContent = all ? b.dataset.less : more; });
+    });
+    const legend = $("#calLegend");
+    if (legend) {
+      const seen = new Map();
+      $$(".cal-ev").forEach((a) => { const t = Array.from(a.classList).find((c) => c.startsWith("t-")); if (t && !seen.has(t)) seen.set(t, a.dataset.typeName || t.slice(2)); });
+      seen.forEach((name, t) => { const s = document.createElement("span"); const i = document.createElement("i"); i.className = t; s.append(i, name); legend.append(s); });
+      legend.hidden = seen.size < 2;
+    }
+    const d0 = new Date(), today = `${d0.getFullYear()}-${pad(d0.getMonth() + 1)}-${pad(d0.getDate())}`;
+    $$(".cal-day[data-date]").forEach((d) => { if (d.dataset.date < today) d.classList.add("past"); });
+    document.addEventListener("keydown", (e) => {
+      if (e.target.closest("input, textarea, select") || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "ArrowLeft") $("#calPrev")?.click();
+      if (e.key === "ArrowRight") $("#calNext")?.click();
+    });
+  }
+
+  // ---------- styled subtitles: the colours of .ass / .srt files come as cue classes gt-rrggbb ----------
+  {
+    const seen = new Set();
+    let sheet = null;
+    const scan = (track) => {
+      const cues = track && track.cues;
+      if (!cues) return;
+      let add = "";
+      for (const c of Array.from(cues)) {
+        for (const m of String(c.text || "").matchAll(/<c\.gt-([0-9a-f]{6})>/g)) {
+          if (!seen.has(m[1])) { seen.add(m[1]); add += `html:not(.subs-plain) video::cue(.gt-${m[1]}){color:#${m[1]}}`; }
+        }
+      }
+      if (!add) return;
+      if (!sheet) { sheet = document.createElement("style"); sheet.id = "gtCueColors"; document.head.append(sheet); }
+      sheet.textContent += add;
+    };
+    document.addEventListener("load", (e) => { if (e.target && e.target.tagName === "TRACK") scan(e.target.track); }, true);
+    window.gtCueColors = scan;
+  }
   window.gtFmtTime = fmtTime;
   const applyDates = (root) => {
     $$("time[data-d]", root).forEach((t) => { if (dateFmt) t.textContent = fmtDay(t.dataset.d); });
@@ -67,6 +459,475 @@
     return j;
   }
 
+  // notifications: the bell at the top right, and pop-ups for new ones
+  const bell = $("#bell");
+  if (bell) {
+    const items = $(".bell-items", bell), count = $(".bell-count", bell), stack = $("#ntoasts");
+    const icons = { error: "⚠", sync: "⇄", import: "⤓", release: "📅", job: "•" };
+    let last = 0, first = true;
+    const toasted = () => parseInt(localStorage.getItem("gt-ntoast") || "0", 10);
+    const when = (ts) => { const d = new Date(ts); return isNaN(d) ? "" : d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); };
+    const row = (n) => {
+      const a = document.createElement(n.link ? "a" : "div");
+      if (n.link) a.href = n.link;
+      a.className = "bell-item k-" + n.kind + (n.seen ? "" : " unseen");
+      a.innerHTML = `<span class="bi-ic">${icons[n.kind] || "•"}</span><span class="bi-txt"><b>${escapeHTML(n.title)}</b>${n.body ? `<span class="muted small">${escapeHTML(n.body)}</span>` : ""}<span class="muted small">${when(n.ts)}</span></span>`;
+      return a;
+    };
+    const dropLast = (box, keep) => { while (box.children.length > keep) box.lastElementChild.remove(); };
+    const toast = (n) => {
+      const t = row(n); t.classList.add("ntoast");
+      const x = document.createElement("button"); x.type = "button"; x.className = "nt-x"; x.setAttribute("aria-label", "Dismiss"); x.textContent = "×";
+      x.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); t.remove(); });
+      t.append(x); stack.prepend(t);
+      dropLast(stack, 4);
+      setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 400); }, n.kind === "error" ? 12000 : 8000);
+    };
+    // two numbers: the usual one for everything new except errors, and a red
+    // one on the right for new errors
+    const errs = $(".bell-errs", bell);
+    const setCount = (n, e) => {
+      e = Math.min(+e || 0, n);
+      const rest = n - e;
+      count.hidden = !rest; count.textContent = rest > 99 ? "99+" : rest;
+      if (errs) { errs.hidden = !e; errs.textContent = e > 99 ? "99+" : e; }
+      bell.classList.toggle("has-new", n > 0);
+    };
+    const poll = async () => {
+      if (document.hidden && !first) return;
+      try {
+        const r = await fetch("/notifications.json?after=" + last, { credentials: "same-origin" });
+        if (!r.ok) return;
+        const j = await r.json();
+        setCount(j.unseen, j.errors);
+        if (j.items.length) {
+          const empty = $(".bell-empty", bell); if (empty) empty.remove();
+          const upTo = toasted();
+          // newest first from the server: add oldest first so the newest ends on top
+          [...j.items].reverse().forEach((n) => { items.prepend(row(n)); if (!n.seen && n.id > upTo) toast(n); });
+          dropLast(items, 30);
+          last = Math.max(last, j.items[0].id);
+          localStorage.setItem("gt-ntoast", String(Math.max(upTo, last)));
+        }
+      } catch (_) { /* offline or restarting: try again next time */ }
+      first = false;
+    };
+    poll();
+    setInterval(poll, 30000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+    bell.addEventListener("toggle", () => {
+      if (!bell.open || !bell.classList.contains("has-new")) return;
+      setCount(0);
+      post("/notifications", { action: "seen" }).then(() => $$(".bell-item.unseen", items).forEach((i) => i.classList.remove("unseen"))).catch(() => {});
+    });
+    $("[data-nclear]", bell).addEventListener("click", () => post("/notifications", { action: "clear" }).then(() => { items.innerHTML = '<p class="muted small bell-empty">No notifications.</p>'; setCount(0); }).catch(() => {}));
+    document.addEventListener("click", (e) => { if (bell.open && !bell.contains(e.target)) bell.open = false; });
+  }
+
+  // sidebar at the top: search, Manual, Online, the bell and the profile join
+  // the same bar instead of a second one underneath (wide screens only)
+  {
+    const side = $("#sidebar"), top = $(".topbar"), home = top && top.parentElement, mq = window.matchMedia("(min-width: 861px)");
+    const place = () => {
+      const merge = document.body.classList.contains("side-top") && mq.matches;
+      if (!top || !side) return;
+      if (merge && top.parentElement !== side) { side.append(top); document.body.classList.add("top-merged"); }
+      else if (!merge && top.parentElement === side) { home.prepend(top); document.body.classList.remove("top-merged"); }
+    };
+    place();
+    mq.addEventListener?.("change", place);
+  }
+
+  // YouTube players follow the trailer volume (Settings → Playback & sound).
+  // They start muted (browsers block sound until you've clicked the page) and
+  // are unmuted through YouTube's own player API once the player answers.
+  // YouTube's player follows the preview volume. Commands go to the player's
+  // own origin (youtube.com or youtube-nocookie.com: a message sent to the
+  // wrong one is dropped without a word). Browsers only allow sound once you've
+  // clicked or pressed a key on the page; until then a "Sound on" button shows.
+  // ytPlayer talks to one YouTube player through its own API: it hears what the
+  // player is doing (playing, paused, muted, errors) and can set the volume.
+  const ytPlayer = (f) => {
+    let origin = "https://www.youtube.com";
+    try { origin = new URL(f.src).origin; } catch (e) {}
+    const send = (o) => { try { f.contentWindow?.postMessage(JSON.stringify(o), origin); } catch (e) {} };
+    const cmd = (func, args) => send({ event: "command", func, args: args || [] });
+    const st = { state: null, muted: null, started: false, cbs: [] };
+    const onMsg = (e) => {
+      if (!f.isConnected) { window.removeEventListener("message", onMsg); return; }
+      if (e.origin !== origin || e.source !== f.contentWindow) return;
+      let d; try { d = JSON.parse(e.data); } catch (_) { return; }
+      if (!d) return;
+      if (d.info && typeof d.info.muted === "boolean") st.muted = d.info.muted;
+      if (d.info && typeof d.info.playerState === "number") st.state = d.info.playerState;
+      if (d.event === "onStateChange" && typeof d.info === "number") st.state = d.info;
+      if (st.state === 1) st.started = true;
+      st.cbs.forEach((cb) => cb(d, st));
+    };
+    window.addEventListener("message", onMsg);
+    const listen = () => send({ event: "listening", id: 1, channel: "widget" });
+    return { st, cmd, listen, on: (cb) => st.cbs.push(cb), setVolume: (v) => { listen(); cmd("setVolume", [v]); if (v > 0) cmd("unMute"); else cmd("mute"); } };
+  };
+  // YouTube players follow the trailer volume (Settings → Playback & sound).
+  // Commands go to the player's own origin (youtube.com or
+  // youtube-nocookie.com: a message sent to the wrong one is dropped). Browsers
+  // only allow sound once you've clicked or pressed a key on the page; until
+  // then a "Sound on" button shows. play=false: the player waits for you to
+  // press play, and only then gets the volume.
+  // It asks the player to start only until it has started: once it's playing,
+  // pausing it stays paused (it used to keep asking for a few seconds).
+  const ytVolume = (f, vol, play = true) => {
+    const yt = ytPlayer(f);
+    let n = 0;
+    const apply = () => {
+      yt.listen();
+      if (vol > 0) { yt.cmd("setVolume", [vol]); yt.cmd("unMute"); }
+      if (play && !yt.st.started) yt.cmd("playVideo");
+    };
+    if (!play) {
+      // the first time you press play: the chosen volume
+      let done = false;
+      yt.listen();
+      yt.on((d, st) => { if (!done && st.state === 1) { done = true; if (vol > 0) yt.setVolume(vol); } });
+      return yt;
+    }
+    const tick = () => {
+      if (!f.isConnected) return;
+      if (yt.st.started && yt.st.muted === false) return; // playing with sound: done
+      if (n++ > 8) {
+        const blocked = yt.st.muted === true || (navigator.userActivation && !navigator.userActivation.hasBeenActive);
+        if (vol > 0 && blocked && f.parentNode && !f.parentNode.querySelector(".yt-sound")) {
+          const b = document.createElement("button");
+          b.type = "button"; b.className = "yt-sound"; b.textContent = "🔊 Sound on";
+          b.title = "Your browser starts videos muted until you click on the page";
+          b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); yt.setVolume(vol); setTimeout(() => yt.setVolume(vol), 400); b.remove(); });
+          f.insertAdjacentElement("afterend", b);
+        }
+        return;
+      }
+      if (yt.st.started && vol <= 0) return;
+      apply();
+      setTimeout(tick, n < 3 ? 400 : 1000);
+    };
+    setTimeout(tick, 300);
+    return yt;
+  };
+  window.gtYtVolume = ytVolume;
+
+  // entry pages: the trailer / your own file next to or instead of the background picture
+  const evBox = $("[data-entry-video]");
+  if (evBox && !matchMedia("(max-width: 860px)").matches) {
+    const tools = $(".bd-tools", evBox);
+    const loadBtn = $("[data-ev-load]", evBox), noneIcon = $("[data-ev-none]", evBox), errIcon = $("[data-ev-err]", evBox);
+    // shows the player; auto = starts by itself (muted), otherwise it waits for a click on play
+    const build = (d, auto) => {
+      const local = d.kind === "local";
+      // YouTube / Niconico players must stay visible and unchanged: those go on the right
+      const mode = d.mode === "replace" && local ? "replace" : "side";
+      const wrap = document.createElement("div");
+      wrap.className = "entry-video " + mode;
+      // our own volume slider: YouTube's hides before you reach it in a player this small
+      let vol = parseInt(localStorage.getItem("gt-evvol") ?? "", 10);
+      if (!(vol >= 0 && vol <= 100)) vol = +d.volume || 50;
+      const volBar = (apply, init = vol) => {
+        const bar = document.createElement("div"); bar.className = "ev-vol";
+        const mute = document.createElement("button"); mute.type = "button"; mute.className = "ev-mute";
+        const r = document.createElement("input"); r.type = "range"; r.min = "0"; r.max = "100"; r.value = String(init);
+        r.setAttribute("aria-label", "Volume"); r.title = "Volume";
+        let last = vol || 50;
+        const show = () => { const v = +r.value; mute.textContent = v === 0 ? "🔇" : v < 50 ? "🔉" : "🔊"; mute.title = v === 0 ? "Sound on" : "Mute"; r.style.setProperty("--v", v + "%"); };
+        r.addEventListener("input", () => { const v = +r.value; if (v > 0) last = v; localStorage.setItem("gt-evvol", String(v)); apply(v); show(); });
+        mute.addEventListener("click", () => { r.value = String(+r.value === 0 ? last : 0); r.dispatchEvent(new Event("input")); });
+        show();
+        bar.append(mute, r);
+        return bar;
+      };
+      if (local) {
+        const v = document.createElement("video");
+        v.src = d.src; v.loop = true; v.playsInline = true; v.preload = "metadata";
+        v.volume = vol / 100;
+        if (auto) { v.muted = true; v.autoplay = true; } else v.controls = true;
+        // start past the opening (Settings → Playback: "Your own file starts at")
+        v.addEventListener("loadedmetadata", () => { const at = +d.start || 0; if (at > 0 && isFinite(v.duration) && v.duration > at + 30) v.currentTime = at; }, { once: true });
+        if (typeof d.sub === "string" && d.sub.startsWith("/media/")) {
+          const tr = document.createElement("track"); tr.kind = "subtitles"; tr.default = true; tr.label = "Subtitles"; tr.src = d.sub; v.append(tr);
+          v.addEventListener("loadedmetadata", () => { for (const t of v.textTracks) t.mode = "showing"; }, { once: true });
+        }
+        v.addEventListener("error", () => { if (errIcon) errIcon.hidden = false; });
+        if (auto) {
+          v.title = "Click to play / pause";
+          v.addEventListener("click", () => { if (v.paused) v.play().catch(() => {}); else v.pause(); });
+        }
+        // starting by itself means starting muted (browsers' rule): the slider shows that
+        wrap.append(v, volBar((x) => { v.volume = x / 100; v.muted = x === 0; }, auto ? 0 : vol));
+        if (mode === "replace") { const bd = $(".backdrop", evBox); if (bd) bd.classList.add("has-video"); }
+      } else if (/^https:\/\/(www\.youtube(-nocookie)?\.com\/embed\/[\w-]+|embed\.nicovideo\.jp\/watch\/(sm|so|nm)\d+)$/.test(d.src)) {
+        const f = document.createElement("iframe");
+        f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+        f.allowFullscreen = true;
+        f.referrerPolicy = "strict-origin";
+        f.title = d.title || "Trailer";
+        const vid = d.src.split("/").pop();
+        f.src = d.kind === "youtube"
+          ? `${d.src}?${auto ? "autoplay=1&mute=1&" : ""}playsinline=1&rel=0&loop=1&playlist=${encodeURIComponent(vid)}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`
+          : d.src + (auto ? "?autoplay=1" : "");
+        wrap.append(f);
+        if (d.kind === "youtube") {
+          let yt = null;
+          f.addEventListener("load", () => {
+            yt = ytVolume(f, vol, auto);
+            // YouTube's player says when a video can't be played (removed, private, not embeddable)
+            yt.on((m) => { if (m.event === "onError" && errIcon) errIcon.hidden = false; });
+          }, { once: true });
+          wrap.append(volBar((x) => { yt?.setVolume(x); wrap.querySelector(".yt-sound")?.remove(); }));
+        }
+      } else { if (errIcon) errIcon.hidden = false; return; }
+      evBox.prepend(wrap);
+      // the quick bar reaches under a side player; if a short header puts it beside the player, keep it in its column
+      const qb = $("#quickbar");
+      if (qb && mode === "side") {
+        const fit = () => { qb.classList.remove("qb-beside"); if (qb.getBoundingClientRect().top < wrap.getBoundingClientRect().bottom + 8) qb.classList.add("qb-beside"); };
+        fit(); addEventListener("resize", fit);
+      }
+      if (tools && d.link) {
+        const a = document.createElement("a");
+        a.className = "btn small ghost"; a.href = d.link;
+        if (!local) { a.target = "_blank"; a.rel = "noopener"; }
+        a.textContent = local ? "▶ Open in the player" : `↗ Watch on ${d.kind === "youtube" ? "YouTube" : "Niconico"}`;
+        a.title = local ? "Play it in GoTracker's player" : `Watch it on ${d.kind === "youtube" ? "YouTube" : "Niconico"}`;
+        tools.prepend(a);
+      }
+    };
+    // how it starts (Settings → Playback): by itself; own files by themselves
+    // and YouTube / Niconico loaded but waiting for play; or a Load button
+    const startMode = evBox.dataset.evStart || "";
+    const auto = evBox.dataset.evMode && startMode !== "click";
+    fetch(`/entry/${encodeURIComponent(evBox.dataset.entryVideo)}/video.json${auto ? "" : "?load=1"}`, { credentials: "same-origin" })
+      .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then((d) => {
+        if (!d || !d.kind || !d.src) { if (noneIcon) noneIcon.hidden = false; return; }
+        if (auto) return build(d, d.kind === "local" || startMode !== "local");
+        // nothing is loaded from YouTube / Niconico until you click
+        if (!loadBtn) return;
+        loadBtn.hidden = false;
+        loadBtn.title = `Load ${d.title && d.title !== "Trailer" ? "“" + d.title + "”" : "the " + (d.kind === "local" ? "video" : "trailer")} here (it waits for you to press play)`;
+        loadBtn.addEventListener("click", () => { loadBtn.remove(); build(d, false); }, { once: true });
+      })
+      .catch(() => { if (errIcon) errIcon.hidden = false; });
+  }
+
+  // ---------- music keeps playing on other pages ----------
+  // The music player saves what's playing; every other page carries on from
+  // there in a small player at the bottom (browsers may ask for one click
+  // before sound starts on a new page: then ▶ resumes it).
+  if (!document.getElementById("musicPlayer")) {
+    let st = null;
+    try { st = JSON.parse(localStorage.getItem("gt-mp-state") || "null"); } catch (e) {}
+    if (st && st.playing && Date.now() - (st.ts || 0) < 30000 && Array.isArray(st.queue) && st.queue[st.pos]) {
+      const okSrc = (u) => /^\/media\/\d+\/\d+$/.test(u || "");
+      const bar = document.createElement("div");
+      bar.className = "mini-music"; bar.setAttribute("role", "region"); bar.setAttribute("aria-label", "Music");
+      const art = document.createElement("a"); art.className = "mm-art"; art.href = "/music"; art.title = "Open the music player";
+      if (st.album.cover && st.album.cover.startsWith("/")) { const im = new Image(); im.src = st.album.cover; im.alt = ""; art.append(im); } else art.textContent = "♪";
+      const txt = document.createElement("a"); txt.className = "mm-text"; txt.href = "/music";
+      const tt = document.createElement("b"), ar = document.createElement("small");
+      txt.append(tt, ar);
+      const mk = (label, title) => { const b = document.createElement("button"); b.type = "button"; b.className = "mm-btn"; b.textContent = label; b.title = title; b.setAttribute("aria-label", title); return b; };
+      const bPrev = mk("⏮", "Previous"), bPlay = mk("⏸", "Play / pause"), bNext = mk("⏭", "Next"), bClose = mk("✕", "Stop the music");
+      const prog = document.createElement("i"); prog.className = "mm-prog";
+      bar.append(art, txt, bPrev, bPlay, bNext, bClose, prog);
+      document.body.append(bar);
+      const audio = new Audio();
+      audio.preload = "auto";
+      audio.volume = Math.max(0, Math.min(1, (st.vol ?? 80) / 100));
+      let pos = st.pos;
+      const show = () => { const t = st.queue[pos]; tt.textContent = t.title; ar.textContent = [t.artist || st.album.artist, st.album.title].filter(Boolean).join(" · "); document.body.classList.add("has-mini-music"); };
+      const save = () => { try { st.pos = pos; st.t = audio.currentTime || 0; st.playing = !audio.paused && !audio.ended; st.ts = Date.now(); localStorage.setItem("gt-mp-state", JSON.stringify(st)); } catch (e) {} };
+      const load = (i, at) => {
+        pos = i; const t = st.queue[pos];
+        if (!t || !okSrc(t.src)) return;
+        audio.src = t.src;
+        if (at > 0) audio.addEventListener("loadedmetadata", () => { if (at < (audio.duration || 0) - 1) audio.currentTime = at; }, { once: true });
+        show();
+        audio.play().catch(() => { bPlay.textContent = "▶"; bar.classList.add("mm-wait"); bPlay.title = "Click to carry on playing"; });
+      };
+      const next = (auto) => {
+        if (auto && st.repeat === "one") { audio.currentTime = 0; audio.play().catch(() => {}); return; }
+        if (pos + 1 < st.queue.length) load(pos + 1, 0);
+        else if (st.repeat === "all" || !auto) load(0, 0);
+        else { save(); bar.remove(); document.body.classList.remove("has-mini-music"); }
+      };
+      audio.addEventListener("play", () => { bPlay.textContent = "⏸"; bar.classList.remove("mm-wait"); bPlay.title = "Play / pause"; });
+      audio.addEventListener("pause", () => { bPlay.textContent = "▶"; save(); });
+      audio.addEventListener("ended", () => next(true));
+      audio.addEventListener("error", () => setTimeout(() => next(true), 800));
+      audio.addEventListener("timeupdate", () => { prog.style.width = audio.duration ? (audio.currentTime / audio.duration * 100) + "%" : "0"; });
+      bPlay.addEventListener("click", () => { if (audio.paused) audio.play().catch(() => {}); else audio.pause(); });
+      bNext.addEventListener("click", () => next(false));
+      bPrev.addEventListener("click", () => { if (audio.currentTime > 3 || pos <= 0) audio.currentTime = 0; else load(pos - 1, 0); });
+      bClose.addEventListener("click", () => { audio.pause(); st.playing = false; try { localStorage.setItem("gt-mp-state", JSON.stringify(st)); } catch (e) {} bar.remove(); document.body.classList.remove("has-mini-music"); });
+      setInterval(() => { if (!audio.paused) save(); }, 1000);
+      // leaving the page while it plays: the next page carries on
+      window.addEventListener("pagehide", () => { const playing = !audio.paused; save(); if (playing) { st.playing = true; try { localStorage.setItem("gt-mp-state", JSON.stringify(st)); } catch (e) {} } });
+      if ("mediaSession" in navigator) {
+        try {
+          navigator.mediaSession.metadata = new MediaMetadata({ title: st.queue[pos].title, artist: st.queue[pos].artist || st.album.artist || "", album: st.album.title });
+          navigator.mediaSession.setActionHandler("play", () => audio.play());
+          navigator.mediaSession.setActionHandler("pause", () => audio.pause());
+          navigator.mediaSession.setActionHandler("nexttrack", () => next(false));
+          navigator.mediaSession.setActionHandler("previoustrack", () => bPrev.click());
+        } catch (e) {}
+      }
+      load(pos, st.t || 0);
+    }
+  }
+
+  // ---------- "Browse…" next to boxes that take a folder or file path ----------
+  // The page can't use the computer's own folder dialog (browsers don't hand
+  // out real paths), so this lists the folders of the computer GoTracker runs
+  // on: drives for admins, the media folders for everyone else.
+  const ICON_FOLDER = `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`, ICON_FILE = `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>`;
+  const pickPath = (opts) => new Promise((resolve) => {
+    const dlg = document.createElement("dialog");
+    dlg.className = "modal fs-pick";
+    dlg.innerHTML = `<form method="dialog" class="stack"><div class="fs-head"><b>${opts.file ? "Choose a file" : opts.any ? "Choose a folder or file" : "Choose a folder"}</b><button class="icon-btn" value="cancel" aria-label="Close">✕</button></div>
+      <div class="fs-roots"></div>
+      <div class="fs-path row gap"><button type="button" class="btn small ghost fs-up" title="Up one folder">↑</button><input class="grow fs-input" spellcheck="false" aria-label="Folder"><button type="button" class="btn small fs-go">Go</button></div>
+      <div class="fs-list" role="listbox" aria-label="Folders"></div>
+      <p class="muted small fs-err" hidden></p>
+      <div class="row gap fs-foot"><span class="muted small grow fs-chosen"></span><button class="btn ghost" value="cancel">Cancel</button>${opts.file ? "" : `<button type="button" class="btn primary fs-use">Use this folder</button>`}</div></form>`;
+    document.body.append(dlg);
+    const $d = (s) => dlg.querySelector(s);
+    let cur = "";
+    const done = (v) => { dlg.close(); dlg.remove(); resolve(v); };
+    const open = async (p) => {
+      const qs = new URLSearchParams({ path: p || "" });
+      if (opts.file || opts.any) qs.set("files", opts.ext || ".*");
+      let j = {};
+      try { j = await fetch("/fs/browse?" + qs, { credentials: "same-origin" }).then((r) => r.json()); } catch (e) { j = { error: e.message }; }
+      const roots = $d(".fs-roots"); roots.textContent = "";
+      (j.roots || []).forEach((r) => { const b = document.createElement("button"); b.type = "button"; b.className = "chip inline"; b.textContent = r.name; b.title = r.path; b.addEventListener("click", () => open(r.path)); roots.append(b); });
+      $d(".fs-err").hidden = !j.error; $d(".fs-err").textContent = j.error || "";
+      // nothing chosen yet: start in the home folder (or the only place there is)
+      if (!j.path) { if (!p && j.roots?.length) { const h = j.roots.find((r) => /^home$/i.test(r.name)) || (j.roots.length === 1 && j.roots[0]); if (h) open(h.path); } return; }
+      cur = j.path; $d(".fs-input").value = cur; $d(".fs-chosen").textContent = opts.file ? "" : cur;
+      $d(".fs-up").disabled = !j.parent; $d(".fs-up").onclick = () => j.parent && open(j.parent);
+      const list = $d(".fs-list"); list.textContent = "";
+      (j.items || []).forEach((it) => {
+        const b = document.createElement("button"); b.type = "button"; b.className = "fs-item" + (it.dir ? " dir" : " file");
+        b.innerHTML = it.dir ? ICON_FOLDER : ICON_FILE; b.append(" " + it.name); b.title = it.path;
+        b.addEventListener("click", () => { if (it.dir) open(it.path); else done(it.path); });
+        list.append(b);
+      });
+      if (!j.items?.length) { const e = document.createElement("p"); e.className = "muted small"; e.textContent = "Nothing in here."; list.append(e); }
+    };
+    $d(".fs-go").addEventListener("click", () => open($d(".fs-input").value.trim()));
+    $d(".fs-input").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); open($d(".fs-input").value.trim()); } });
+    $d(".fs-use")?.addEventListener("click", () => cur && done(cur));
+    dlg.addEventListener("close", () => { if (dlg.isConnected) { dlg.remove(); resolve(null); } });
+    dlg.showModal();
+    open(opts.start || "");
+  });
+  $$("[data-pick]").forEach((el) => {
+    const kind = el.dataset.pick;
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "btn small ghost pick-btn";
+    b.innerHTML = (kind === "file" ? ICON_FILE : ICON_FOLDER) + " Browse…";
+    b.title = kind === "file" ? "Pick the program on this computer" : kind === "lines" ? "Add a folder from this computer" : "Pick a folder on this computer";
+    el.insertAdjacentElement("afterend", b);
+    b.addEventListener("click", async () => {
+      const last = kind === "lines" ? (el.value.trim().split("\n").pop() || "") : el.value.trim();
+      // the computer's own dialog when this browser is on the computer GoTracker
+      // runs on; otherwise (or if it can't be shown) GoTracker's folder list
+      let v = null, native = false;
+      if (kind !== "any" && !b.dataset.webOnly) {
+        b.disabled = true;
+        const old = b.innerHTML;
+        b.innerHTML = "⏳ A window opened…";
+        b.title = "Choose in the window that opened on this computer (it may be behind the browser)";
+        try {
+          const j = await post("/fs/native", { kind: kind === "file" ? "file" : "folder", ext: el.dataset.ext || "", start: last });
+          if (j.unavailable) b.dataset.webOnly = "1";
+          else { native = true; v = j.path || null; }
+        } catch (e) { b.dataset.webOnly = "1"; }
+        b.disabled = false; b.innerHTML = old;
+      }
+      if (!native) v = await pickPath({ file: kind === "file", any: kind === "any", ext: el.dataset.ext, start: last });
+      if (!v) return;
+      if (kind === "lines") el.value = (el.value.trim() ? el.value.trim() + "\n" : "") + v;
+      else el.value = v;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  });
+
+  // a filter box over tiles (Studios)
+  $$("[data-filter-tiles]").forEach((inp) => inp.addEventListener("input", () => {
+    const q = inp.value.trim().toLowerCase();
+    $$(inp.dataset.filterTiles).forEach((tile) => { tile.hidden = Boolean(q) && !(tile.dataset.search || "").includes(q); });
+  }));
+
+  // The player is only loaded when you click "Load the player" (nothing is
+  // fetched from the video site before that); a warning shows when the video
+  // can't be played any more.
+  const trailerPlayer = (box, src, title) => {
+    const f = document.createElement("iframe");
+    f.title = title || "Trailer"; f.allowFullscreen = true; f.referrerPolicy = "strict-origin";
+    f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+    const yt = /^https:\/\/www\.youtube(-nocookie)?\.com\/embed\//.test(src);
+    f.src = yt ? `${src}?autoplay=1&rel=0&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}` : src + "?autoplay=1";
+    box.replaceChildren(f);
+    if (yt) f.addEventListener("load", () => {
+      let origin = "https://www.youtube.com";
+      try { origin = new URL(f.src).origin; } catch (e) {}
+      try { f.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: 1 }), origin); } catch (e) {}
+      window.addEventListener("message", (e) => {
+        if (e.source !== f.contentWindow) return;
+        try {
+          const m = JSON.parse(e.data);
+          if (m && m.event === "onError" && !box.parentNode.querySelector(".tr-err")) {
+            const w = document.createElement("p"); w.className = "warn small tr-err";
+            w.textContent = "⚠ This video can't be played here any more (removed, private or not allowed on other sites). Use “Change video” to pick another.";
+            box.after(w);
+          }
+        } catch (_) {}
+      });
+    }, { once: true });
+  };
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-trailer-load]");
+    if (!b) return;
+    const box = b.closest("[data-trailer-src]");
+    const src = box?.dataset.trailerSrc || "";
+    if (!/^https:\/\/(www\.youtube(-nocookie)?\.com\/embed\/[\w-]+|embed\.nicovideo\.jp\/watch\/(sm|so|nm)\d+)$/.test(src)) return;
+    trailerPlayer(box, src, box.dataset.trailerTitle);
+  });
+  // entry pages: the Trailer section for titles without one of their own
+  // (the video their hover preview plays, found on YouTube or Niconico)
+  const trBox = $("[data-trailer-lookup]");
+  if (trBox) {
+    const none = $("[data-trailer-none]", trBox);
+    fetch(`/entry/${encodeURIComponent(trBox.dataset.trailerLookup)}/trailer.json`, { credentials: "same-origin" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => {
+      if (!d || !/^https:\/\/(www\.youtube(-nocookie)?\.com\/embed\/[\w-]+|embed\.nicovideo\.jp\/watch\/(sm|so|nm)\d+)$/.test(d.src || "")) {
+        if (none) none.lastChild.textContent = " No video was found for this entry. Paste a link under “Change video” to add one.";
+        return;
+      }
+      const box = $(".video", trBox);
+      box.dataset.trailerSrc = d.src; box.dataset.trailerTitle = d.title || "Trailer";
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "tr-load"; b.dataset.trailerLoad = "";
+      b.title = "Nothing is loaded from the video site until you click";
+      b.innerHTML = '<span>▶ Load the player</span>';
+      box.replaceChildren(b);
+      box.hidden = false;
+      none?.remove();
+      const note = $("[data-trailer-note]", trBox);
+      if (note) note.textContent = `${d.title ? d.title + " · " : ""}found automatically on ${d.kind === "niconico" ? "Niconico" : "YouTube"}`;
+    }).catch(() => {
+      if (none) { none.classList.add("warn"); none.lastChild.textContent = " Couldn't look for a video just now."; }
+    });
+  }
+
   // mobile nav
   const menu = $("#menuBtn");
   if (menu) {
@@ -84,6 +945,88 @@
       b.closest(".stray-end-chip")?.remove();
       toast("Finish date cleared");
       setTimeout(() => reloadKeep(), 500);
+    } catch (e) { toast(e.message); }
+  });
+
+  // seamless scrolling: the next page is added as you reach the end of the list
+  (() => {
+    const pager = $(".pager[data-seamless]");
+    const list = $("[data-entries]");
+    if (!pager || !list || !("IntersectionObserver" in window)) return;
+    let next = pager.querySelector("a[data-next]")?.href;
+    if (!next) return;
+    pager.innerHTML = '<span class="muted small seamless-status">Scroll for more…</span>';
+    const status = pager.querySelector(".seamless-status");
+    let busy = false;
+    // far from the screen (about three screens away), cards drop their images
+    // and effects, keeping their size so nothing jumps; they come back on the way up
+    const far = new IntersectionObserver((es) => {
+      es.forEach((e) => {
+        const el = e.target;
+        if (!e.isIntersecting) {
+          if (el.classList.contains("gt-far") || !el.offsetHeight) return;
+          el.style.containIntrinsicSize = `auto ${el.offsetHeight}px`;
+          el.querySelectorAll("img[src]").forEach((im) => { im.dataset.farSrc = im.getAttribute("src"); im.removeAttribute("src"); });
+          el.classList.add("gt-far");
+        } else {
+          back(el);
+        }
+      });
+    }, { rootMargin: "300% 0px" });
+    // bring a card's images back. The card is shown first, and the images load
+    // straight away: a lazy image given its address again inside a card that
+    // was hidden sometimes waited for the mouse to pass over it
+    function back(el) {
+      el.classList.remove("gt-far");
+      el.querySelectorAll("img[data-far-src]").forEach((im) => { im.loading = "eager"; im.setAttribute("src", im.dataset.farSrc); delete im.dataset.farSrc; });
+    }
+    // and a safety net: once scrolling stops, any card on screen still
+    // missing its picture gets it back
+    let settle = 0;
+    window.addEventListener("scroll", () => {
+      clearTimeout(settle);
+      settle = setTimeout(() => {
+        const h = innerHeight;
+        list.querySelectorAll("img[data-far-src]").forEach((im) => {
+          const card = im.closest("[data-entries] > *") || im;
+          const r = card.getBoundingClientRect();
+          if (r.bottom > -h && r.top < h * 2) back(card);
+        });
+      }, 150);
+    }, { passive: true });
+    const watch = (els) => els.forEach((c) => far.observe(c));
+    watch([...list.children]);
+    const io = new IntersectionObserver(async (es) => {
+      if (!es.some((e) => e.isIntersecting) || busy || !next) return;
+      busy = true;
+      status.textContent = "Loading more…";
+      try {
+        const doc = new DOMParser().parseFromString(await fetch(next, { credentials: "same-origin" }).then((r) => r.text()), "text/html");
+        const more = doc.querySelector("[data-entries]");
+        if (more) watch([...more.children].map((c) => list.appendChild(document.importNode(c, true))));
+        next = doc.querySelector(".pager a[data-next]")?.href || "";
+        const pg = doc.querySelector(".pager .muted")?.textContent || "";
+        status.textContent = next ? `Scroll for more… (${pg.toLowerCase()})` : "That's everything.";
+        if (!next) io.disconnect();
+      } catch (e) { status.textContent = "Couldn't load more — scroll to try again."; }
+      busy = false;
+    }, { rootMargin: "600px 0px" });
+    io.observe(pager);
+  })();
+
+  // entry page: the heart button
+  document.addEventListener("click", async (ev) => {
+    const b = ev.target.closest("[data-entry-fav]");
+    if (!b) return;
+    ev.preventDefault();
+    try {
+      await post(`/entry/${b.dataset.entryFav}/quick`, { action: "favorite" });
+      const on = !b.classList.contains("on");
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.title = on ? "Remove from favourites" : "Add to favourites";
+      sfx("tick");
+      toast(on ? "Added to favourites" : "Removed from favourites");
     } catch (e) { toast(e.message); }
   });
 
@@ -185,7 +1128,8 @@
   // confirmations
   document.addEventListener("submit", (ev) => {
     const f = ev.target;
-    if (f.dataset.confirm && !confirm(f.dataset.confirm)) ev.preventDefault();
+    const msg = ev.submitter?.dataset.confirm || f.dataset.confirm; // a button can ask its own question
+    if (msg && !confirm(msg)) ev.preventDefault();
   }, true);
 
   // star rating widget (5 stars; half steps when step < 1)
@@ -210,6 +1154,7 @@
     });
     w.addEventListener("mouseleave", () => paint(parseFloat(input.value) || 0));
     $(".clear-score", w).addEventListener("click", () => { input.value = ""; paint(0); });
+    input.addEventListener("gt-sync", () => paint(parseFloat(input.value) || 0)); // value changed elsewhere (quick bar)
     paint(parseFloat(input.value) || 0);
   }); }
   wireStars(document);
@@ -220,6 +1165,7 @@
     const btns = $$("button", w);
     const paint = () => btns.forEach((b) => b.classList.toggle("on", b.dataset.v === input.value && b.dataset.v !== "0"));
     btns.forEach((b) => b.addEventListener("click", () => { input.value = b.dataset.v === "0" ? "" : b.dataset.v; paint(); }));
+    input.addEventListener("gt-sync", paint);
     paint();
   });
 
@@ -249,7 +1195,7 @@
       const r = await fetch(sec.dataset.src, { credentials: "same-origin" });
       sec.innerHTML = r.ok ? await r.text() : `<div class="flash err small">Search failed (${r.status})</div>`;
     } catch (e) {
-      sec.innerHTML = `<div class="flash err small">Search failed: ${e.message}</div>`;
+      sec.innerHTML = `<div class="flash err small">Search failed: ${escapeHTML(e.message)}</div>`;
     }
   });
 
@@ -308,8 +1254,53 @@
     $$(`${b.dataset.checkAll} input[type=checkbox]`).forEach((c) => (c.checked = b.dataset.v === "1"));
   });
 
+  // Local files: the "N selected · Clear selected" bar shows once something is ticked
+  const selbar = $("[data-local-selbar]");
+  if (selbar) {
+    const upd = () => {
+      const n = $$("#localRows input[type=checkbox]:checked").length;
+      selbar.hidden = n === 0;
+      $("[data-sel-count]", selbar).textContent = n;
+    };
+    document.addEventListener("change", (e) => { if (e.target.closest("#localRows")) upd(); });
+    document.addEventListener("click", (e) => { if (e.target.closest("[data-check-all]")) setTimeout(upd); });
+    upd();
+  }
+
   // a page restored from the back/forward cache may be out of date: reload it
-  window.addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
+  window.addEventListener("pagehide", () => document.documentElement.classList.add("gt-leaving"));
+  // leaving a page lets go of what it was playing and showing: video players
+  // (yours and YouTube / Niconico) stop and are emptied, pictures still
+  // downloading are dropped and the page's requests are cancelled, so nothing
+  // keeps playing or loading behind the next page (or in the browser's back /
+  // forward memory). Music isn't touched: it carries on on the next page.
+  window.addEventListener("pagehide", () => {
+    $$("video").forEach((v) => { try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) {} });
+    $$("iframe").forEach((f) => { try { f.src = "about:blank"; f.remove(); } catch (e) {} });
+    $$("img").forEach((im) => { if (!im.complete) im.removeAttribute("src"); });
+    abortAll();
+  });
+  // "← Back" on entry pages: the page slides away to the right, and the one
+  // before it slides back in from the left (where it was scrolled to). Opened
+  // straight from a link elsewhere, it goes to the title's library instead.
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("[data-back]");
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+    let sameSite = false;
+    try { sameSite = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (err) {}
+    if (!sameSite || history.length < 2) return; // the link's own library page
+    e.preventDefault();
+    const calm = document.body.classList.contains("no-anim") || (matchMedia("(prefers-reduced-motion: reduce)").matches && !document.body.classList.contains("force-motion"));
+    try { if (!calm) sessionStorage.setItem("gt-backin", "1"); } catch (err) {}
+    if (calm) { history.back(); return; }
+    document.documentElement.classList.add("gt-backout");
+    setTimeout(() => history.back(), 200);
+  });
+  window.addEventListener("pageshow", (e) => {
+    document.documentElement.classList.remove("gt-backout");
+    if (e.persisted) { try { sessionStorage.setItem("gt-bf", "1"); } catch (err) {} location.reload(); }
+    else document.documentElement.classList.remove("gt-leaving");
+  });
 
   // ---------- top bar search on the web (Google / DuckDuckGo) ----------
   $$("form.search").forEach((f) => f.addEventListener("submit", (e) => {
@@ -353,7 +1344,7 @@
     const sub = document.createElement("div"); sub.className = "ctx-sub";
     sub.innerHTML = "<span class=\"ctx-sublabel\">Set status ▸</span>";
     const subList = document.createElement("div"); subList.className = "ctx-sublist";
-    statusChoices.forEach((s) => { const b = document.createElement("button"); b.type = "button"; b.className = "ctx-item"; b.textContent = s.l; b.addEventListener("click", async () => { closeCtx(); try { await post(`/entry/${id}/quick`, { action: "status", value: s.v }); toast(`Status: ${s.l.replace("↳ ", "")}`); reloadKeep(); } catch (err) { toast(err.message); } }); subList.appendChild(b); });
+    statusChoices.forEach((s) => { const b = document.createElement("button"); b.type = "button"; b.className = "ctx-item"; b.textContent = s.l; b.addEventListener("click", async () => { closeCtx(); try { if (!(await quickStatus(id, s.v))) return; toast(`Status: ${s.l.replace("↳ ", "")}`); reloadKeep(); } catch (err) { toast(err.message); } }); subList.appendChild(b); });
     sub.appendChild(subList); m.appendChild(sub);
     item("Toggle favourite", async () => { const j = await post(`/entry/${id}/quick`, { action: "favorite" }); toast(j.favorite ? "Added to favourites" : "Removed from favourites"); reloadKeep(); });
     sep();
@@ -363,6 +1354,10 @@
     item("Delete entry…", async () => {
       if (!confirm(`Remove “${title}” from your library? This can't be undone.`)) return;
       await post(`/entry/${id}/delete`, {}); toast("Removed"); host.remove();
+    }, "danger");
+    if (document.body.dataset.purge) item("Purge (remove every trace)…", async () => {
+      if (!confirm(`Purge “${title}”?\n\nIt is removed as if it was never added: nothing is written to your history, its activity and history go, and its metadata and pictures too unless someone else tracks it.\n\nThis can't be undone.`)) return;
+      await post(`/entry/${id}/purge`, {}); toast("Purged"); host.remove();
     }, "danger");
     const hint = document.createElement("div"); hint.className = "ctx-hint"; hint.textContent = "Right-click again for the browser menu"; m.appendChild(hint);
     document.body.appendChild(m);
@@ -397,7 +1392,9 @@
     b.disabled = true;
     if (out) { out.className = "test-result small"; out.textContent = "Testing…"; }
     try {
-      const j = await post(b.dataset.testUrl, { key: b.dataset.testProvider });
+      // a folder / file typed in but not saved yet is tested too
+      const pathIn = b.closest("tr")?.querySelector("input[data-pick]");
+      const j = await post(b.dataset.testUrl, pathIn ? { key: b.dataset.testProvider, path: pathIn.value } : { key: b.dataset.testProvider });
       if (out) { out.classList.add(j.ok ? "ok" : "bad"); out.textContent = `${j.ok ? "✓" : "✗"} ${j.message}${j.ms ? ` · ${j.ms} ms` : ""}`; }
     } catch (err) { if (out) { out.classList.add("bad"); out.textContent = "✗ " + err.message; } }
     finally { b.disabled = false; }
@@ -496,6 +1493,14 @@
     toast((await copyText(el.textContent.trim())) ? "Copied" : "Couldn't copy — select it and press Ctrl+C");
   }));
   document.addEventListener("click", async (ev) => {
+    const b = ev.target.closest("[data-copy-text]");
+    if (!b) return;
+    ev.preventDefault();
+    const ok = await copyText(b.dataset.copyText);
+    toast(ok ? `Copied: ${b.dataset.copyText.slice(0, 80)}` : "Couldn't copy — select it and press Ctrl+C");
+    b.closest("details")?.removeAttribute("open");
+  });
+  document.addEventListener("click", async (ev) => {
     const b = ev.target.closest("[data-copy-url]");
     if (!b) return;
     ev.preventDefault();
@@ -537,10 +1542,23 @@
       const end = form.querySelector("input[name=end_date]");
       const prog = form.querySelector("input[name=progress]");
       const flash = (el) => { el.classList.remove("date-flash"); void el.offsetWidth; el.classList.add("date-flash"); };
-      sel.addEventListener("change", () => {
-        const v = sel.value;
+      let prev = sel.value;
+      sel.addEventListener("change", async () => {
+        const v = sel.value, was = prev;
+        prev = v;
+        if (v === was) return;
         if ((v === "current" || v === "repeating") && start && !start.value) { start.value = today(); flash(start); }
+        else if ((v === "current" || v === "repeating") && start && start.value !== today() && !was.startsWith("current") && !was.startsWith("repeating")) {
+          const c = await askDates("start", fmtDay(start.value));
+          if (c === null) { sel.value = prev = was; return; }
+          if (c === "today") { start.value = today(); flash(start); }
+        }
         if (v === "completed") {
+          if (end && end.value && end.value !== today() && !was.startsWith("completed")) {
+            const c = await askDates("end", fmtDay(end.value));
+            if (c === null) { sel.value = prev = was; return; }
+            if (c === "today") { end.value = today(); flash(end); }
+          }
           if (end && !end.value) { end.value = today(); flash(end); }
           if (start && !start.value) { start.value = end ? end.value : today(); flash(start); }
           const tot = prog && parseInt(prog.dataset.total || form.querySelector("#progressInput + span")?.textContent.replace(/\D/g, "") || "0", 10);
@@ -667,20 +1685,89 @@
     });
     vid.addEventListener("ended", () => { const n = $("#nextLink"); if (n) setTimeout(() => (location.href = n.href), 1500); });
   }
-  // EPUB reader
+  // EPUB reader (with reading settings kept in this browser)
   const ep = $(".epub");
   if (ep) {
-    const chs = ep.dataset.chapters.split("|"), frame = $(".epub-frame", ep), pos = $(".epub-pos", ep);
+    const chs = ep.dataset.chapters.split("|"), frame = $(".epub-frame", ep), pos = $(".epub-pos", ep), toc = $(".epub-toc", ep);
+    const DEF = { font: 100, zoom: 100, line: 1.6, family: "", width: "medium", theme: "light", height: "fit", fitimg: true, justify: false, hideside: true };
+    let pr = { ...DEF };
+    try { pr = { ...DEF, ...JSON.parse(localStorage.getItem("epubPrefs") || "{}") }; } catch (e) {}
+    const save = () => { try { localStorage.setItem("epubPrefs", JSON.stringify(pr)); } catch (e) {} };
+    // hide the sidebar for this page only: the saved choice is untouched, so
+    // it is back as soon as the reader is left
+    const sideWas = document.body.classList.contains("side-mini");
+    const side = () => document.body.classList.toggle("side-mini", pr.hideside ? true : sideWas);
+    const css = () => {
+      const fam = { serif: "Georgia, 'Times New Roman', serif", sans: "system-ui, -apple-system, 'Segoe UI', sans-serif", mono: "ui-monospace, Consolas, monospace" }[pr.family];
+      const w = { narrow: "34em", medium: "44em", wide: "60em", full: "none" }[pr.width] || "44em";
+      const th = { light: ["#fff", "#1a1a1a", "#2554c7"], sepia: ["#f4ecd8", "#3b2f22", "#7a4a12"], dark: ["#16181d", "#d9dde4", "#8fb2ff"] }[pr.theme];
+      return `html{font-size:${pr.font}% !important;zoom:${pr.zoom / 100}}` +
+        `body{max-width:${w} !important;margin:0 auto !important;padding:1.2em 1.6em !important;line-height:${pr.line} !important;box-sizing:border-box}` +
+        (fam ? `body,body *:not(code):not(pre){font-family:${fam} !important}` : "") +
+        (th ? `html,body{background:${th[0]} !important;color:${th[1]} !important}body *{color:inherit !important;background-color:transparent !important}a{color:${th[2]} !important}` : "") +
+        (pr.fitimg ? `img,svg,image,video{max-width:100% !important;height:auto !important;object-fit:contain}` : "") +
+        (pr.justify ? `p{text-align:justify !important;hyphens:auto}` : "");
+    };
+    const apply = () => {
+      ep.dataset.height = pr.height;
+      side();
+      frame.style.background = { light: "#fff", sepia: "#f4ecd8", dark: "#16181d" }[pr.theme] || "#fff";
+      try {
+        const doc = frame.contentDocument;
+        if (!doc || !doc.documentElement) return;
+        let st = doc.getElementById("gt-reader-css");
+        if (!st) { st = doc.createElement("style"); st.id = "gt-reader-css"; (doc.head || doc.documentElement).appendChild(st); }
+        st.textContent = css();
+        if (pr.height === "auto") frame.style.height = Math.max(400, doc.documentElement.scrollHeight + 20) + "px";
+        else frame.style.height = "";
+      } catch (e) {}
+      $$("[data-pref]", ep).forEach((el) => {
+        const k = el.dataset.pref;
+        if (el.type === "checkbox") el.checked = !!pr[k]; else el.value = pr[k];
+      });
+      $$("[data-out]", ep).forEach((o) => { const k = o.dataset.out; o.textContent = k === "line" ? Number(pr.line).toFixed(1) : pr[k] + "%"; });
+    };
     let i = 0;
     try { i = Math.min(chs.length - 1, parseInt(localStorage.getItem(ep.dataset.key) || "0", 10) || 0); } catch (e) {}
+    chs.forEach((c, n) => { const o = document.createElement("option"); o.value = n; o.textContent = (n + 1) + ". " + decodeURIComponent(c.split("/").pop().replace(/\.x?html?$/i, "")).replace(/[_-]+/g, " "); toc.appendChild(o); });
     const show = () => {
       frame.src = ep.dataset.base + chs[i].split("/").map(encodeURIComponent).join("/");
-      pos.textContent = `Chapter ${i + 1} of ${chs.length}`;
+      pos.textContent = `${i + 1} / ${chs.length}`;
+      toc.value = String(i);
       try { localStorage.setItem(ep.dataset.key, String(i)); } catch (e) {}
     };
-    $$("[data-ch]", ep).forEach((b) => b.addEventListener("click", () => { i = Math.max(0, Math.min(chs.length - 1, i + parseInt(b.dataset.ch, 10))); show(); window.scrollTo(0, 0); }));
-    document.addEventListener("keydown", (e) => { if (e.key === "ArrowRight") $("[data-ch='1']", ep).click(); if (e.key === "ArrowLeft") $("[data-ch='-1']", ep).click(); });
+    const go = (n) => { i = Math.max(0, Math.min(chs.length - 1, n)); show(); window.scrollTo(0, 0); };
+    frame.addEventListener("load", () => {
+      apply();
+      // the arrow keys work while the book has the focus too
+      try { frame.contentDocument.addEventListener("keydown", key); } catch (e) {}
+    });
+    const key = (e) => {
+      if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+      if (e.key === "ArrowRight") go(i + 1);
+      if (e.key === "ArrowLeft") go(i - 1);
+    };
+    $$("[data-ch]", ep).forEach((b) => b.addEventListener("click", () => go(i + parseInt(b.dataset.ch, 10))));
+    toc.addEventListener("change", () => go(parseInt(toc.value, 10) || 0));
+    document.addEventListener("keydown", key);
+    $$("[data-epub-font]", ep).forEach((b) => b.addEventListener("click", () => { pr.font = Math.max(60, Math.min(250, pr.font + 10 * parseInt(b.dataset.epubFont, 10))); save(); apply(); }));
+    $$("[data-pref]", ep).forEach((el) => el.addEventListener(el.type === "range" ? "input" : "change", () => {
+      const k = el.dataset.pref;
+      pr[k] = el.type === "checkbox" ? el.checked : el.type === "range" ? Number(el.value) : el.value;
+      save(); apply();
+    }));
+    $("[data-epub-reset]", ep)?.addEventListener("click", () => { pr = { ...DEF }; save(); apply(); });
+    $("[data-epub-full]", ep)?.addEventListener("click", () => { if (document.fullscreenElement) document.exitFullscreen(); else ep.requestFullscreen?.(); });
+    window.addEventListener("resize", () => { if (pr.height === "auto") apply(); });
+    apply();
     show();
+  }
+  // other readers (PDF, comics) also get the room: the sidebar hides while
+  // they're open, without changing the saved choice
+  if (!ep && $(".comic, .reader-frame")) {
+    let hide = true;
+    try { hide = JSON.parse(localStorage.getItem("epubPrefs") || "{}").hideside !== false; } catch (e) {}
+    if (hide) document.body.classList.add("side-mini");
   }
   // restart page: reload when the server is back
   if ($("[data-restart]")) {
@@ -726,11 +1813,30 @@
   });
 
   // ---------- generic toggles (filters panel, tracker form) ----------
+  // the library filters open as a window in the middle of the screen, over a blurred page
+  const advBackdrop = () => {
+    let bd = $("#advBackdrop");
+    if (!bd) { bd = document.createElement("div"); bd.id = "advBackdrop"; bd.className = "adv-backdrop"; bd.hidden = true; document.body.appendChild(bd); }
+    return bd;
+  };
+  const openAdv = (el, on) => {
+    el.hidden = !on;
+    advBackdrop().hidden = !on;
+    document.body.classList.toggle("adv-open", on);
+    if (on) el.querySelector("input, select")?.focus();
+  };
+  document.addEventListener("click", (e) => {
+    const el = $("#advFilters");
+    if (!el || el.hidden) return;
+    if (e.target.closest("[data-adv-close]") || e.target.id === "advBackdrop") openAdv(el, false);
+  });
+  document.addEventListener("keydown", (e) => { const el = $("#advFilters"); if (e.key === "Escape" && el && !el.hidden) openAdv(el, false); });
   $$("[data-toggle]").forEach((b) => b.addEventListener("click", () => {
     const el = document.getElementById(b.dataset.toggle);
     if (!el) return;
-    if (el.classList.contains("tracker")) el.classList.toggle("collapsed");
-    else el.hidden = !el.hidden;
+    if (el.classList.contains("tracker")) { el.classList.toggle("collapsed"); b.classList.toggle("on"); return; }
+    if (el.classList.contains("adv-filters")) { openAdv(el, el.hidden); return; }
+    el.hidden = !el.hidden;
     b.classList.toggle("on");
   }));
 
@@ -749,10 +1855,13 @@
   $$("form[data-autosubmit]").forEach((f) => {
     let t;
     f.addEventListener("change", (e) => {
+      if (e.target.closest(".adv-filters")) return; // the filter window applies with its own button
+      if (e.target.matches("[data-spans-toggle]")) return; // the calendar bars switch handles itself
       if (e.target.matches("[data-genre-select]") && e.target.value === "__search") return; // handled below
       if (e.target.matches("select, input[type=checkbox], input[type=number]")) f.requestSubmit();
     });
     f.addEventListener("input", (e) => {
+      if (e.target.closest(".adv-filters")) return;
       if (e.target.matches("input[type=text], input:not([type])")) { clearTimeout(t); t = setTimeout(() => f.requestSubmit(), 600); }
     });
     $$("[data-view]", f).forEach((b) => b.addEventListener("click", () => { f.querySelector("input[name=view]").value = b.dataset.view; f.requestSubmit(); }));
@@ -809,6 +1918,7 @@
     if (op === "tag") { value = prompt("Tag to add to " + ids.length + " entries:"); if (!value) return; }
     if (op === "score") { value = prompt("Score for " + ids.length + " entries (0 clears):"); if (value === null) return; }
     if (op === "delete" && !confirm(`Remove ${ids.length} entries and their history from your library?`)) return;
+    if (op === "clearmeta" && !confirm(`Clear the fetched metadata of ${ids.length} entries? Descriptions, pictures, genres, tags, cast, ratings and episode lists go; your status, scores and notes stay. Fetch it again with Refresh or the Metadata scanner.`)) return;
     try { const j = await post("/entries/bulk", { ids: ids.join(","), op, value }); toast(j.ok); setTimeout(() => reloadKeep(), 500); }
     catch (e) { toast("Error: " + e.message); }
   });
@@ -882,7 +1992,7 @@
       if (prog) prog.value = j.progress;
       if (score) score.value = j.score_user !== undefined ? Math.round(j.score_user * 100) / 100 : "";
       const bar = $(".ep-bar i", qb);
-      if (bar) bar.style.width = j.pct + "%";
+      if (bar) { bar.style.width = j.pct + "%"; bar.parentElement.style.setProperty("--pct", j.pct); }
       const pct = $(".qb-pct", qb);
       if (pct) pct.textContent = j.pct + "%";
       // keep the full form in step, so saving it later doesn't undo a quick change
@@ -890,7 +2000,22 @@
         const tp = tracker.querySelector("[name=progress]");
         if (tp) tp.value = j.progress;
         const ts = tracker.querySelector("input[name=score]");
-        if (ts && score) ts.value = score.value;
+        if (ts && score) { ts.value = score.value; ts.dispatchEvent(new Event("gt-sync")); if (ts.matches(".score-input")) colorScore(ts); }
+      }
+      // the score's colour, without a reload (the quickbar itself shows the score)
+      if (score) { colorScore(score); fmtScore(score); }
+      // the share picture uses the new score, progress and status too
+      const sh = $("[data-share]");
+      if (sh) {
+        try {
+          const d = JSON.parse(sh.dataset.share);
+          d.score = j.score !== undefined ? (j.score_display || "") : "";
+          d.scoreColor = j.score !== undefined ? `hsl(${Math.round(j.score * 1.2)}, 70%, 50%)` : "";
+          d.progress = j.progress;
+          if (j.status_text || j.status_label) d.status = j.status_text || j.status_label;
+          if (j.status_color) d.statusColor = j.status_color;
+          sh.dataset.share = JSON.stringify(d);
+        } catch (e) {}
       }
       if (j.status === "completed" && !String(qb.dataset.status).startsWith("completed")) sfx("complete");
       if (j.status_value && j.status_value !== qb.dataset.status) {
@@ -910,6 +2035,16 @@
       }
       const dc = $(".date-chip");
       if (dc && j.start_text) { const ic = dc.querySelector("svg"); dc.textContent = " " + j.start_text + (j.end_text ? " → " + j.end_text : ""); if (ic) dc.prepend(ic); }
+      // the score's meaning from your score guide, in the tooltip
+      const qs = $(".qb-score", qb);
+      if (qs && score) {
+        let g = {};
+        try { g = JSON.parse(qs.dataset.guide || "{}") || {}; } catch (e) {}
+        const v = parseFloat(score.value);
+        const k = isNaN(v) ? null : [String(v), String(Math.floor(v))].find((x) => g[x]);
+        qs.title = qs.dataset.tipBase + (k ? `
+${k} = ${g[k]}` : "");
+      }
       const warn = $(".qb-warn", qb);
       if (warn) warn.hidden = !(j.status === "completed" && j.score === undefined);
     };
@@ -935,7 +2070,12 @@
     });
     prog?.addEventListener("change", () => send({ action: "progress", value: prog.value || "0" }));
     score?.addEventListener("change", () => { sfx("score", (parseFloat(score.value) || 0) / (parseFloat(score.max) || 10)); send({ action: "score", value: score.value || "0" }); });
-    status?.addEventListener("change", () => send({ action: "status", value: status.value }));
+    status?.addEventListener("change", async () => {
+      qb.classList.add("busy");
+      try { const j = await quickStatus(id, status.value); if (j) sync(j); else status.value = qb.dataset.status; }
+      catch (err) { toast(err.message); }
+      finally { qb.classList.remove("busy"); }
+    });
   }
 
   // ---------- rating guide: show what the chosen score means ----------
@@ -1008,6 +2148,16 @@
     typer.setAttribute("aria-label", "Add a tag");
     input.type = "hidden";
     input.after(box);
+    // suggestions: typing shows matches; the most used ones are one click away
+    const dl = input.dataset.list && document.getElementById(input.dataset.list);
+    let quick = null;
+    if (dl) {
+      typer.setAttribute("list", dl.id);
+      typer.addEventListener("input", () => { if ([...dl.options].some((o) => o.value === typer.value)) { add(); } });
+      quick = document.createElement("div");
+      quick.className = "chips-quick";
+      box.after(quick);
+    }
     let items = input.value.split(",").map((x) => x.trim()).filter(Boolean);
     let dragFrom = -1;
     const sync = () => { input.value = items.join(", "); };
@@ -1045,6 +2195,17 @@
         box.append(c);
       });
       box.append(typer);
+      if (quick) {
+        quick.textContent = "";
+        const have = new Set(items.map((x) => x.toLowerCase()));
+        const opts = [...dl.options].map((o) => o.value).filter((v) => !have.has(v.toLowerCase())).slice(0, 14);
+        if (opts.length) { const l = document.createElement("span"); l.className = "muted small"; l.textContent = "Add:"; quick.append(l); }
+        opts.forEach((v) => {
+          const b = document.createElement("button"); b.type = "button"; b.className = "chip-suggest"; b.textContent = "+ " + v;
+          b.addEventListener("click", () => { items.push(v); sync(); render(); });
+          quick.append(b);
+        });
+      }
     };
     const add = () => {
       typer.value.split(",").map((x) => x.trim()).filter(Boolean).forEach((v) => {
@@ -1086,9 +2247,36 @@
   if (document.body.classList.contains("hover-preview") && matchMedia("(hover: hover)").matches) {
     const cache = new Map();
     let timer = null, pop = null, current = null;
-    const hide = () => { clearTimeout(timer); timer = null; current = null; if (pop) { pop.hidden = true; const v = pop.querySelector(".hp-video"); if (v) { if (v.tagName === "VIDEO") { v.pause(); v.removeAttribute("src"); v.load(); } v.remove(); } pop.querySelector(".hp-video-wrap")?.remove(); } };
+    const hide = () => { clearTimeout(timer); clearTimeout(hideTimer); timer = null; current = null; if (pop) { pop.hidden = true; const v = pop.querySelector(".hp-video"); if (v) { if (v.tagName === "VIDEO") { v.pause(); v.removeAttribute("src"); v.load(); } v.remove(); } pop.classList.remove("has-yt"); } };
+    // a link under a trailer to watch it on the site itself
+    const watchOn = (site, url) => {
+      const a = document.createElement("div"); a.className = "hp-actions";
+      const l = document.createElement("a"); l.className = "btn small"; l.href = url; l.target = "_blank"; l.rel = "noopener"; l.textContent = `Watch on ${site} ↗`;
+      a.append(l); return a;
+    };
+    // the "Currently playing" line: the words scroll sideways when they don't
+    // fit (so the whole title can be read); the time stays fixed on the right
+    const nowLine = (text) => {
+      const box = document.createElement("div"); box.className = "hp-now";
+      const clip = document.createElement("span"); clip.className = "hp-now-clip";
+      const span = document.createElement("span"); span.className = "hp-now-text"; span.textContent = text;
+      const time = document.createElement("span"); time.className = "hp-now-time";
+      clip.append(span); box.append(clip, time); box.title = text;
+      const check = () => {
+        const over = span.scrollWidth - clip.clientWidth;
+        box.classList.toggle("long", over > 4);
+        box.style.setProperty("--hp-over", `-${Math.max(0, over + 8)}px`);
+        box.style.setProperty("--hp-dur", `${Math.max(6, Math.min(30, (over + 8) / 18 + 4))}s`);
+      };
+      if (window.ResizeObserver) new ResizeObserver(check).observe(clip);
+      requestAnimationFrame(check); setTimeout(check, 300);
+      return { box, span, time, check };
+    };
+    let hideTimer = null;
+    const hideSoon = () => { clearTimeout(hideTimer); hideTimer = setTimeout(hide, 1400); };
+    const stay = () => { clearTimeout(hideTimer); hideTimer = null; };
     const place = (el) => {
-      const r = el.getBoundingClientRect(), w = 340, gap = 12;
+      const r = el.getBoundingClientRect(), w = 360, gap = 12;
       let left = r.right + gap;
       if (left + w > window.innerWidth - 8) left = Math.max(8, r.left - w - gap);
       let top = Math.min(Math.max(8, r.top), window.innerHeight - pop.offsetHeight - 8);
@@ -1096,6 +2284,7 @@
       pop.style.top = Math.max(8, top) + "px";
     };
     const show = async (el, id) => {
+      pop?.classList.remove("has-subs");
       let d = cache.get(id);
       if (!d) {
         try {
@@ -1112,22 +2301,79 @@
       const trailerVol = document.body.dataset.trailer;
       const body = document.createElement("div"); body.className = "hp-body";
       if (d.local && trailerVol !== undefined && /^\/media\/\d+\/\d+$/.test(d.local)) {
-        // your own file: a silent clip from about a fifth of the way in
+        // your own file: the first, a random one, or the next one you haven't watched
+        const mode = document.body.dataset.hoverStart || "";
+        const files = Array.isArray(d.locals) && d.locals.length ? d.locals : [{ i: parseInt(d.local.split("/").pop(), 10), name: "" }];
+        let pick = files[0], resumeAt = 0;
+        if (mode === "random") pick = files[Math.floor(Math.random() * files.length)];
+        if (mode === "resume") {
+          pick = files.find((f) => f.i === d.next) || files[0];
+          try { resumeAt = parseFloat(localStorage.getItem(`pos-${d.entry}-${pick.i}`) || "0") || 0; } catch (e) {}
+        }
         const v = document.createElement("video");
         v.className = "hp-video";
         v.muted = true; v.autoplay = true; v.loop = true; v.playsInline = true; v.preload = "metadata";
-        v.src = d.local;
+        v.src = `/media/${d.entry || d.local.split("/")[2]}/${pick.i}`;
+        v.addEventListener("error", () => v.remove(), { once: true });
+        if (Number.isInteger(pick.sub)) { // subtitles, as in GoTracker's player (Settings → Playback)
+          const tr = document.createElement("track");
+          tr.kind = "subtitles"; tr.default = true; tr.srclang = "und"; tr.label = "Subtitles";
+          tr.src = `/media/${d.entry || d.local.split("/")[2]}/${pick.i}/sub/${pick.sub}`;
+          v.append(tr);
+          v.addEventListener("loadedmetadata", () => { for (const t of v.textTracks) t.mode = "showing"; }, { once: true });
+          pop.classList.add("has-subs");
+        }
         const lvol = parseInt(trailerVol, 10) || 0;
         v.addEventListener("loadedmetadata", () => {
-          if (isFinite(v.duration) && v.duration > 60) v.currentTime = Math.floor(v.duration * 0.2);
+          const dur = isFinite(v.duration) ? v.duration : 0;
+          if (mode === "resume" && resumeAt > 5 && resumeAt < dur - 5) v.currentTime = resumeAt;
+          else if (mode === "random" && dur > 60) v.currentTime = Math.floor(dur * (0.1 + Math.random() * 0.75));
+          else if (dur > 60) v.currentTime = Math.floor(dur * 0.2);
           if (lvol > 0) { // with sound, at the trailer volume; browsers allow it once you've clicked the page
             v.volume = Math.min(1, lvol / 100);
             v.muted = false;
             v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
           } else v.play().catch(() => {});
         }, { once: true });
-        v.addEventListener("error", () => v.remove(), { once: true });
         pop.append(v);
+        pop.classList.add("has-yt"); // the card takes the mouse so you can click what's playing
+        const entry = d.entry || d.local.split("/")[2];
+        const playHere = () => { location.href = `/play/${entry}?f=${pick.i}&t=${Math.floor(v.currentTime || 0)}`; };
+        v.title = "Click to keep watching in GoTracker's player";
+        v.style.cursor = "pointer";
+        v.addEventListener("click", playHere);
+        const acts = document.createElement("div");
+        acts.className = "hp-actions";
+        const b1 = document.createElement("button"); b1.type = "button"; b1.className = "btn small primary"; b1.textContent = "▶ Play here"; b1.title = "Carry on in GoTracker's player from this moment"; b1.addEventListener("click", playHere); acts.append(b1);
+        const b0 = document.createElement("button"); b0.type = "button"; b0.className = "btn small"; b0.textContent = "⏮ Play at start"; b0.title = "Play this file from the beginning";
+        b0.addEventListener("click", () => { location.href = `/play/${entry}?f=${pick.i}&start=1`; }); acts.append(b0);
+        if (d.can_open) {
+          const b2 = document.createElement("button"); b2.type = "button"; b2.className = "btn small"; b2.textContent = "Open in my player";
+          b2.dataset.open = entry; b2.dataset.f = pick.i; b2.title = "Opens the file in your own video player (VLC, mpv…) on this computer";
+          acts.append(b2);
+        }
+        pop.append(acts);
+        // what's playing, in small green text (scrolls when it's long; the time stays visible)
+        const what = pick.ep ? `Local episode ${pick.ep}` : "Local file";
+        const nl = nowLine(`Currently playing: ${what}${pick.name ? " · " + pick.name : ""}`);
+        const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+        const paint = () => { nl.time.textContent = fmt(v.currentTime || 0); };
+        v.addEventListener("timeupdate", paint);
+        pop.append(nl.box);
+        paint();
+        if (bg && bg.startsWith("/")) { body.classList.add("with-bg"); body.style.setProperty("--hp-bg", `url("${bg.replace(/"/g, "%22")}")`); }
+      } else if (d.trailer && trailerVol !== undefined && /^https:\/\/embed\.nicovideo\.jp\/watch\/(sm|so|nm)\d+$/.test(d.trailer)) {
+        // Niconico's own embedded player, as Niconico provides it
+        const f = document.createElement("iframe");
+        f.className = "hp-video";
+        f.allow = "autoplay; encrypted-media; fullscreen";
+        f.referrerPolicy = "strict-origin";
+        f.title = "Video (Niconico)";
+        f.src = d.trailer + "?autoplay=1";
+        pop.append(f);
+        pop.classList.add("has-yt");
+        pop.append(watchOn("Niconico", "https://www.nicovideo.jp/watch/" + d.trailer.split("/").pop()));
+        pop.append(nowLine(`Currently playing: ${d.trailer_title || "Video"} (Niconico${d.trailer_auto ? ", found automatically" : ""})`).box);
         if (bg && bg.startsWith("/")) { body.classList.add("with-bg"); body.style.setProperty("--hp-bg", `url("${bg.replace(/"/g, "%22")}")`); }
       } else if (d.trailer && trailerVol !== undefined && /^https:\/\/www\.youtube(-nocookie)?\.com\/embed\/[\w-]+/.test(d.trailer)) {
         // the trailer plays where the picture was; the picture moves behind the text, blurred and faint
@@ -1137,20 +2383,15 @@
         f.allow = "autoplay; encrypted-media";
         f.referrerPolicy = "strict-origin";
         f.title = "Trailer";
-        f.src = `${d.trailer.split("?")[0]}?autoplay=1&mute=1&controls=0&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0&cc_load_policy=0&showinfo=0&loop=1&playlist=${encodeURIComponent(vid)}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
-        f.tabIndex = -1;
+        // YouTube's player as YouTube shows it (its title, logo and links stay visible and
+        // clickable, as YouTube's terms require), at least 200 px tall
+        f.src = `${d.trailer.split("?")[0]}?autoplay=1&mute=1&playsinline=1&rel=0&iv_load_policy=3&loop=1&playlist=${encodeURIComponent(vid)}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
         const vol = parseInt(trailerVol, 10) || 0;
-        f.addEventListener("load", () => {
-          if (vol <= 0) return;
-          const cmd = (func, args) => f.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args: args || [] }), "https://www.youtube.com");
-          setTimeout(() => { cmd("unMute"); cmd("setVolume", [vol]); }, 600);
-        });
-        // YouTube always draws its title bar and logo: the frame is enlarged inside a
-        // clipped box so they fall outside it, and it can't be clicked
-        const wrap = document.createElement("div");
-        wrap.className = "hp-video-wrap";
-        wrap.append(f);
-        pop.append(wrap);
+        f.addEventListener("load", () => ytVolume(f, vol));
+        pop.append(f);
+        pop.classList.add("has-yt"); // the card takes the mouse so the player can be used
+        pop.append(watchOn("YouTube", "https://www.youtube.com/watch?v=" + encodeURIComponent(vid)));
+        pop.append(nowLine(`Currently playing: ${d.trailer_title || "Trailer"} (YouTube${d.trailer_auto ? ", found automatically" : ""})`).box);
         if (bg && bg.startsWith("/")) { body.classList.add("with-bg"); body.style.setProperty("--hp-bg", `url("${bg.replace(/"/g, "%22")}")`); }
       } else if (bg && bg.startsWith("/")) { const im = document.createElement("div"); im.className = "hp-img"; im.style.backgroundImage = `url("${bg.replace(/"/g, "%22")}")`; pop.append(im); }
       const h = document.createElement("b"); h.textContent = d.title; body.append(h);
@@ -1173,17 +2414,45 @@
       place(el);
     };
     document.addEventListener("mouseover", (e) => {
+      if (pop && !pop.hidden && pop.contains(e.target)) { clearTimeout(timer); timer = null; stay(); return; }
       const el = e.target.closest(".card[data-id], tr[data-id]");
-      if (!el || document.body.classList.contains("selecting") || el === current) return;
+      if (!el || document.body.classList.contains("selecting")) return;
+      if (el === current) { if (pop && !pop.hidden) { clearTimeout(timer); timer = null; stay(); } return; }
+      clearTimeout(timer);
+      if (pop && !pop.hidden) {
+        // a preview is open: crossing other cards on the way to it doesn't
+        // close it; resting on another card for a moment opens that one instead
+        timer = setTimeout(() => { hide(); current = el; show(el, el.dataset.id); }, 800);
+        return;
+      }
       hide();
       current = el;
       timer = setTimeout(() => show(el, el.dataset.id), 900);
     });
     document.addEventListener("mouseout", (e) => {
       const el = e.target.closest(".card[data-id], tr[data-id]");
-      if (el && (!e.relatedTarget || !el.contains(e.relatedTarget))) hide();
+      // moving onto the preview (to use the YouTube player) keeps it open
+      // leaving the card or the preview closes it after a moment, so you can
+      // move from one to the other (and click what's playing)
+      if (el && el === current && (!e.relatedTarget || !el.contains(e.relatedTarget)) && !(pop && pop.contains(e.relatedTarget))) { if (pop && !pop.hidden) hideSoon(); else hide(); }
+      if (pop && e.target.closest?.(".hover-pop") && !(e.relatedTarget && (pop.contains(e.relatedTarget) || current?.contains(e.relatedTarget)))) hideSoon();
     });
-    ["scroll", "mousedown", "keydown", "dragstart"].forEach((ev) => window.addEventListener(ev, hide, { passive: true, capture: true }));
+    document.addEventListener("mouseover", (e) => { if (pop && !pop.hidden && (pop.contains(e.target) || current?.contains(e.target))) stay(); });
+    ["scroll", "mousedown", "keydown", "dragstart"].forEach((ev) => window.addEventListener(ev, (e) => { if (pop && e.target instanceof Node && pop.contains(e.target)) return; hide(); }, { passive: true, capture: true }));
+    // the top bar and the sidebar: a card about to open doesn't, and one that's
+    // open (and maybe playing) closes after the mouse has rested there a second
+    {
+      let away = null;
+      $$(".topbar, #sidebar").forEach((zone) => {
+        zone.addEventListener("mouseenter", () => {
+          clearTimeout(timer); timer = null;
+          if (!pop || pop.hidden) hide(); // nothing open yet: don't open anything
+          clearTimeout(away);
+          away = setTimeout(() => { if (!(pop && pop.matches(":hover"))) hide(); }, 1000);
+        });
+        zone.addEventListener("mouseleave", () => clearTimeout(away));
+      });
+    }
   }
 
   // ---------- Settings / Admin: one tab at a time ----------
@@ -1192,8 +2461,9 @@
     try {
       const j = await fetch(`/library/${encodeURIComponent(el.dataset.libStorage)}/storage`, { credentials: "same-origin" }).then((r) => r.json());
       if (j.error) throw new Error(j.error);
+      if (el.dataset.short !== undefined) { el.querySelector("span").textContent = j.total; el.title = `metadata ${j.metadata} · images ${j.images} · image cache ${j.cache} · local files ${j.local}`; return; }
       el.querySelector("span").textContent = `Storage: ${j.total} — metadata ${j.metadata} · images ${j.images} · image cache ${j.cache} · local files ${j.local}${j.files ? ` (${j.files} files${j.partial ? ", still counting" : ""})` : ""}`;
-    } catch (e) { el.remove(); }
+    } catch (e) { if (el.dataset.short !== undefined) el.querySelector("span").textContent = "–"; else el.remove(); }
   });
   // popups open toward the left when there's no room on the right, and stay inside the window
   const placePop = (d) => {
@@ -1315,6 +2585,252 @@
     else $$('a[data-tab="episodes"]').forEach((a) => a.addEventListener("click", () => epList.dataset.load && loadEpisodes(false), { once: true }));
   }
   $("[data-ep-refresh]")?.addEventListener("click", () => loadEpisodes(true));
+  // ---------- Share: a picture of your progress, statistics or badges ----------
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-share]");
+    if (!b) return;
+    let d;
+    try { d = JSON.parse(b.dataset.share); } catch (e) { return; }
+    shareCard(d);
+  });
+  async function shareCard(d) {
+    const W = 1200, H = 630, c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const g = c.getContext("2d");
+    const css = getComputedStyle(document.body);
+    const v = (n, f) => css.getPropertyValue(n).trim() || f;
+    const bg = v("--bg", "#0f1115"), panel = v("--panel", "#181b22"), text = v("--strong", "#ffffff"), muted = v("--muted", "#9aa3b2"), accent = v("--accent", "#7c9cff");
+    const font = css.fontFamily || "system-ui, sans-serif";
+    const load = (src) => new Promise((res) => { if (!src) return res(null); const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+    const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
+    const fit = (s, max) => { if (g.measureText(s).width <= max) return s; while (s.length > 1 && g.measureText(s + "…").width > max) s = s.slice(0, -1); return s + "…"; };
+    const wrap = (s, max, lines) => { const out = []; let cur = ""; for (const w of String(s).split(/\s+/)) { const t = cur ? cur + " " + w : w; if (g.measureText(t).width > max && cur) { out.push(cur); cur = w; } else cur = t; } if (cur) out.push(cur); if (out.length > lines) { out.length = lines; out[lines - 1] = fit(out[lines - 1] + "…", max); } return out; };
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    const grad = g.createLinearGradient(0, 0, W, H); grad.addColorStop(0, accent + "33"); grad.addColorStop(1, "transparent");
+    g.fillStyle = grad; g.fillRect(0, 0, W, H);
+    g.fillStyle = panel; rr(40, 40, W - 80, H - 80, 28); g.fill();
+    g.textBaseline = "top";
+    if (d.kind === "entry") {
+      const im = await load(d.cover);
+      const cx = 80, cy = 80, cw = 314, ch = 470;
+      g.save(); rr(cx, cy, cw, ch, 18); g.clip();
+      if (im) { const s = Math.max(cw / im.width, ch / im.height); g.drawImage(im, cx + (cw - im.width * s) / 2, cy + (ch - im.height * s) / 2, im.width * s, im.height * s); }
+      else { g.fillStyle = bg; g.fillRect(cx, cy, cw, ch); }
+      g.restore();
+      const x = 440, mw = W - x - 90;
+      g.fillStyle = muted; g.font = `500 24px ${font}`; g.fillText(fit(d.sub || "", mw), x, 90);
+      g.fillStyle = text; g.font = `700 54px ${font}`;
+      const tl = wrap(d.title || "", mw, 3); tl.forEach((l, i) => g.fillText(l, x, 130 + i * 64));
+      let y = 130 + tl.length * 64 + 24;
+      g.fillStyle = d.statusColor || accent; g.font = `600 30px ${font}`; g.fillText(d.status + (d.repeats > 0 ? `  ·  ×${d.repeats + 1}` : ""), x, y); y += 60;
+      if (d.total > 0 || d.progress > 0) {
+        const pct = d.total > 0 ? Math.min(1, d.progress / d.total) : 0;
+        g.fillStyle = text; g.font = `600 28px ${font}`;
+        g.fillText(`${d.progress}${d.total ? " / " + d.total : ""} ${(d.unit || "").toLowerCase()}${d.total ? "  ·  " + Math.round(pct * 100) + "%" : ""}`, x, y); y += 46;
+        g.fillStyle = bg; rr(x, y, mw, 18, 9); g.fill();
+        if (pct > 0) { g.fillStyle = accent; rr(x, y, Math.max(18, mw * pct), 18, 9); g.fill(); }
+        y += 50;
+      }
+      if (d.score) { g.fillStyle = muted; g.font = `500 24px ${font}`; g.fillText("My score", x, y); g.fillStyle = d.scoreColor || text; g.font = `700 46px ${font}`; g.fillText(d.score, x, y + 30); }
+    } else {
+      g.fillStyle = muted; g.font = `500 24px ${font}`; g.fillText(d.sub || "", 80, 78);
+      g.fillStyle = text; g.font = `700 50px ${font}`; g.fillText(fit(d.title || "", W - 160), 80, 110);
+      const t = d.tiles || [], n = t.length / 2, tw = (W - 160 - (n - 1) * 16) / n;
+      for (let i = 0; i < n; i++) {
+        const tx = 80 + i * (tw + 16);
+        g.fillStyle = bg; rr(tx, 190, tw, 120, 16); g.fill();
+        g.fillStyle = text; g.font = `700 40px ${font}`; g.fillText(fit(t[i * 2], tw - 30), tx + 18, 210);
+        g.fillStyle = muted; g.font = `500 19px ${font}`; g.fillText(fit(t[i * 2 + 1], tw - 30), tx + 18, 266);
+      }
+      g.fillStyle = text; g.font = `600 26px ${font}`; g.fillText("Badges" + (d.badgeCount ? "  ·  " + d.badgeCount : ""), 80, 345);
+      let bx = 80, by = 390;
+      g.font = `500 20px ${font}`;
+      for (const name of (d.badges || [])) {
+        const w = g.measureText(name).width + 36;
+        if (bx + w > W - 80) { bx = 80; by += 50; }
+        if (by > H - 110) break;
+        g.fillStyle = accent + "2a"; rr(bx, by, w, 38, 19); g.fill();
+        g.fillStyle = text; g.fillText("★ " + name, bx + 12, by + 8);
+        bx += w + 10;
+      }
+      if (!(d.badges || []).length) { g.fillStyle = muted; g.fillText("No badges yet", 80, 390); }
+    }
+    g.fillStyle = muted; g.font = `600 20px ${font}`; g.textAlign = "right"; g.fillText("GoTracker", W - 70, H - 72); g.textAlign = "left";
+    const blob = await new Promise((r) => c.toBlob(r, "image/png"));
+    if (!blob) { toast("Couldn't make the picture"); return; }
+    const url = URL.createObjectURL(blob);
+    const name = (d.title || "gotracker").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").toLowerCase() + ".png";
+    const dlg = document.createElement("dialog"); dlg.className = "share-dlg";
+    const im = document.createElement("img"); im.src = url; im.alt = "Picture to share";
+    const row = document.createElement("div"); row.className = "row gap wrap";
+    const mk = (label, cls, fn) => { const x = document.createElement("button"); x.type = "button"; x.className = "btn " + cls; x.textContent = label; x.addEventListener("click", fn); row.append(x); return x; };
+    mk("Download", "primary", () => { const a = document.createElement("a"); a.href = url; a.download = name; a.click(); });
+    if (navigator.clipboard && window.ClipboardItem) mk("Copy picture", "", async () => { try { await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); toast("Copied: paste it anywhere"); } catch (e) { toast("Your browser didn't allow copying, so use Download"); } });
+    const file = new File([blob], name, { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) mk("Share…", "", () => navigator.share({ files: [file], title: d.title }).catch(() => {}));
+    mk("Close", "ghost", () => dlg.close());
+    dlg.append(im, row);
+    dlg.addEventListener("close", () => { URL.revokeObjectURL(url); dlg.remove(); });
+    document.body.append(dlg);
+    dlg.showModal();
+  }
+  // ---------- warn before switching to a less precise rating system ----------
+  $$("select[data-rating-warn]").forEach((sel) => {
+    let was = sel.value;
+    sel.addEventListener("change", () => {
+      const lv = (v) => parseFloat(sel.querySelector(`option[value="${v}"]`)?.dataset.levels) || 0;
+      if (lv(sel.value) < lv(was)) {
+        const from = sel.querySelector(`option[value="${was}"]`).textContent, to = sel.selectedOptions[0].textContent;
+        if (!confirm(`“${to}” is less precise than “${from}”.
+
+Your scores are kept as they are, but any score you change while using it is saved at the new, rougher level. For example a 7.5 can become a 9 if you set it with smileys and later switch back.
+
+Switch anyway?`)) { sel.value = was; return; }
+      }
+      was = sel.value;
+    });
+  });
+  // calendar: the bars switch on and off (unticked sends spans=0)
+  $$("input[data-spans-toggle]").forEach((cb) => cb.addEventListener("change", () => {
+    const u = new URL(location.href);
+    if (cb.checked) u.searchParams.delete("spans"); else u.searchParams.set("spans", "0");
+    location.href = u.toString();
+  }));
+  // ---------- a select that sets many others at once ----------
+  $$("select[data-set-all]").forEach((s) => s.addEventListener("change", () => {
+    if (!s.value) return;
+    $$(s.dataset.setAll).forEach((x) => { x.value = s.value; });
+  }));
+  // ---------- reminders: custom text / exact time boxes, sent with the browser's time zone ----------
+  $$("form[data-reminder-form]").forEach((f) => {
+    const txt = f.querySelector("[data-reminder-text]"), inn = f.querySelector("[data-reminder-in]");
+    const custom = f.querySelector(".reminder-custom"), at = f.querySelector(".reminder-at");
+    const upd = () => { custom.hidden = txt.value !== "custom"; at.hidden = inn.value !== ""; at.querySelector("input").required = inn.value === ""; };
+    txt.addEventListener("change", upd); inn.addEventListener("change", upd); upd();
+    f.addEventListener("submit", () => {
+      const v = f.querySelector("[name=due]").value;
+      if (inn.value === "" && v) { const d = new Date(v); if (!isNaN(d)) f.querySelector("[name=due_iso]").value = d.toISOString().replace(/\.\d+Z$/, "Z"); }
+    });
+  });
+  // ---------- Top-bar live search: titles, people, characters, tags ----------
+  (() => {
+    const form = $(".topbar form.search");
+    const inp = form?.querySelector('input[name="q"]');
+    const box = $("#findResults");
+    if (!form || !inp || !box) return;
+    const groups = [["titles", "In your library"], ["people", "People"], ["characters", "Characters"], ["studios", "Studios"], ["tags", "Genres & tags"]];
+    let t = null, seq = 0;
+    // ---- quick commands: "/a Frieren" searches anime, "/s Trigger" studios… ----
+    const sel = form.querySelector('select[name="type"]');
+    const cmdChip = form.querySelector(".search-cmd");
+    const icBox = form.querySelector(".search-ic");
+    const icons = $("#searchIcons");
+    const has = (v) => !!sel?.querySelector(`option[value="${v}"]`);
+    const CMDS = [
+      ["a", "anime", "Anime"], ["m", "movie", "Movies"], ["tv", "tv", "TV shows"], ["b", "book", "Books"],
+      ["ma", "manga", "Manga"], ["co", "comic", "Comics"], ["g", "game", "Games"], ["vn", "vn", "Visual novels"],
+      ["mu", "music", "Music"], ["p", "podcast", "Podcasts"], ["bg", "boardgame", "Board games"], ["f", "fanfic", "Fanfiction"],
+      ["th", "theatre", "Theatre"], ["cr", "course", "Courses"], ["mod", "mod", "Mods"],
+      ["off", "local", "Your library (offline)"], ["l", "local", "Your library (offline)"],
+      ["s", "studios", "Studios & publishers"], ["c", "people", "Characters & staff"], ["t", "tags", "Genres & tags"],
+      ["web", "web:google", "The web (Google)"], ["ddg", "web:ddg", "The web (DuckDuckGo)"],
+    ];
+    let mode = ""; // studios | people | tags: your library only, one kind of result
+    const paintIcon = () => {
+      if (!icBox || !icons) return;
+      const k = mode || (sel?.value || "").replace(/^web:.*/, "web");
+      const src = icons.content.querySelector(`[data-k="${k}"]`);
+      icBox.textContent = "";
+      if (src) icBox.append(...[...src.childNodes].map((n) => n.cloneNode(true)));
+      icBox.title = mode ? CMDS.find((c) => c[1] === mode)?.[2] || "" : sel?.selectedOptions[0]?.textContent || "";
+    };
+    const setMode = (m, label) => {
+      mode = m;
+      if (cmdChip) { cmdChip.hidden = !m; cmdChip.textContent = m ? label + " ✕" : ""; cmdChip.title = "Click (or Backspace in an empty box) to search everything again"; }
+      paintIcon();
+    };
+    const applyCmd = () => {
+      const m = /^\/([a-z]+)\s/i.exec(inp.value);
+      if (!m) return false;
+      const c = CMDS.find((x) => x[0] === m[1].toLowerCase());
+      if (!c) return false;
+      inp.value = inp.value.slice(m[0].length);
+      if (["studios", "people", "tags"].includes(c[1])) { if (has("local")) sel.value = "local"; setMode(c[1], c[2]); }
+      else if (sel && has(c[1])) { sel.value = c[1]; setMode("", ""); sel.dispatchEvent(new Event("change", { bubbles: true })); }
+      return true;
+    };
+    const showHelp = () => {
+      box.textContent = "";
+      const h = document.createElement("div"); h.className = "fr-head"; h.textContent = "Quick commands — type one, then a space"; box.append(h);
+      CMDS.filter((c, i) => CMDS.findIndex((x) => x[1] === c[1]) === i && (["studios", "people", "tags"].includes(c[1]) || has(c[1]))).forEach((c) => {
+        const b = document.createElement("button"); b.type = "button"; b.className = "fr-hit fr-cmd";
+        const k = document.createElement("code"); k.textContent = "/" + c[0];
+        const sp = document.createElement("span"); sp.textContent = c[2];
+        b.append(k, sp);
+        b.addEventListener("click", () => { inp.value = "/" + c[0] + " "; applyCmd(); inp.focus(); box.hidden = true; });
+        box.append(b);
+      });
+      box.hidden = false;
+    };
+    sel?.addEventListener("change", () => { if (sel.value !== "local") setMode("", ""); paintIcon(); });
+    cmdChip?.addEventListener("click", () => { setMode("", ""); inp.focus(); });
+    inp.addEventListener("keydown", (e) => { if (e.key === "Backspace" && !inp.value && mode) setMode("", ""); });
+    form.addEventListener("submit", (e) => {
+      applyCmd();
+      const q = inp.value.trim();
+      if (!mode || !q) return;
+      // studios / people / tags: straight to your library, filtered
+      e.preventDefault();
+      location.href = mode === "studios" ? "/library/all?studio=" + encodeURIComponent(q)
+        : mode === "people" ? "/library/all?person=" + encodeURIComponent(q)
+        : "/tags?name=" + encodeURIComponent(q);
+    }, true);
+    paintIcon();
+    const run = async () => {
+      if (applyCmd()) { /* the command is now the scope */ }
+      if (/^\/[a-z]*$/i.test(inp.value)) { showHelp(); return; }
+      const q = inp.value.trim();
+      if (q.length < 2) { box.hidden = true; return; }
+      const my = ++seq;
+      try {
+        const j = await fetch(`/find?q=${encodeURIComponent(q)}`, { credentials: "same-origin" }).then((r) => r.json());
+        if (my !== seq) return;
+        box.textContent = "";
+        let n = 0;
+        const only = { studios: ["studios"], people: ["people", "characters"], tags: ["tags"] }[mode];
+        groups.forEach(([k, label]) => {
+          if (!j[k]?.length || (only && !only.includes(k))) return;
+          const h = document.createElement("div"); h.className = "fr-head"; h.textContent = label; box.append(h);
+          j[k].forEach((x) => {
+            const a = document.createElement("a"); a.href = x.url; a.className = "fr-hit"; n++;
+            if (x.img) { const im = document.createElement("img"); im.src = x.img; im.alt = ""; im.loading = "lazy"; a.append(im); }
+            else { const s = document.createElement("span"); s.className = "fr-noimg"; a.append(s); }
+            const d = document.createElement("span"); const b = document.createElement("b"); b.textContent = x.label; d.append(b);
+            if (x.sub) { const sm = document.createElement("small"); sm.textContent = x.sub; d.append(sm); }
+            a.append(d); box.append(a);
+          });
+        });
+        const all = document.createElement("button"); all.type = "submit"; all.className = "fr-all";
+        all.textContent = n ? `Search online for “${q}” →` : `Nothing in your library matches “${q}”. Search online →`;
+        box.append(all);
+        box.hidden = false;
+      } catch (e) { box.hidden = true; }
+    };
+    inp.addEventListener("input", () => { clearTimeout(t); t = setTimeout(run, 180); });
+    inp.addEventListener("focus", () => { if (box.childElementCount && inp.value.trim().length >= 2) box.hidden = false; });
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { box.hidden = true; return; }
+      if (e.key === "ArrowDown" && !box.hidden) { e.preventDefault(); box.querySelector("a,button")?.focus(); }
+    });
+    box.addEventListener("keydown", (e) => {
+      const items = [...box.querySelectorAll("a,button")];
+      const i = items.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") { e.preventDefault(); items[Math.min(i + 1, items.length - 1)]?.focus(); }
+      if (e.key === "ArrowUp") { e.preventDefault(); if (i <= 0) inp.focus(); else items[i - 1].focus(); }
+      if (e.key === "Escape") { box.hidden = true; inp.focus(); }
+    });
+    document.addEventListener("click", (e) => { if (!form.contains(e.target)) box.hidden = true; });
+  })();
   // ---------- Find a setting ----------
   $$("input[data-setting-find]").forEach((inp) => {
     const box = inp.parentElement.querySelector(".setting-find-results");
@@ -1425,6 +2941,16 @@
     finally { b.disabled = false; b.classList.remove("spin"); }
   }));
 
+  // ---------- scores: show decimal rating systems the same way everywhere ("2.0", not "2") ----------
+  function fmtScore(inp) {
+    const st = parseFloat(inp.step);
+    if (!(st > 0 && st < 1) || inp.value === "") return;
+    const dec = String(inp.step).split(".")[1]?.length || 1;
+    const v = parseFloat(inp.value);
+    if (!isNaN(v)) inp.value = v.toFixed(dec);
+  }
+  $$(".qb-scoreval").forEach((i) => { fmtScore(i); i.addEventListener("blur", () => fmtScore(i)); });
+
   // ---------- import page: source cards ----------
   const wireCards = (form, out) => {
     if (!form) return;
@@ -1458,18 +2984,105 @@
   const vp = $("#vplayer"), v = $("#video");
   if (vp && v) {
     const key = vp.dataset.key;
+    // ---- markers & screenshots: save a moment / a picture, jump back to them ----
+    (() => {
+      const page = $(".player-page");
+      let marks = [];
+      try { marks = JSON.parse($("#vMarkData")?.textContent || "null") || []; } catch (e) {}
+      const bar = $("#vMarkers"), list = $("#vMarkList"), count = $("#vMarkCount");
+      const fmt = (t) => { t = Math.floor(t); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0"); };
+      const paint = () => {
+        if (!bar || !list) return;
+        bar.textContent = ""; list.textContent = "";
+        marks.sort((a, b) => a.at - b.at);
+        if (count) count.textContent = marks.length;
+        marks.forEach((m) => {
+          const go = () => { v.currentTime = m.at; v.play().catch(() => {}); };
+          if (v.duration) {
+            const a = document.createElement("a"); a.innerHTML = m.marker ? MARK_SVG : SHOT_SVG; a.style.left = (m.at / v.duration * 100) + "%";
+            a.title = `${fmt(m.at)} ${m.title || ""}${m.description ? " — " + m.description : ""}`; a.addEventListener("click", go); bar.append(a);
+          }
+          const b = document.createElement("button"); b.type = "button";
+          if (m.image) { const im = new Image(); im.src = m.image; im.alt = ""; b.append(im); }
+          const c = document.createElement("code"); c.textContent = fmt(m.at);
+          const t = document.createElement("span"); t.innerHTML = m.marker ? MARK_SVG : SHOT_SVG; t.append(" " + (m.title || (m.marker ? "Marker" : "Screenshot")) + (m.description ? " — " + m.description : ""));
+          b.append(c, t); b.title = "Jump here"; b.addEventListener("click", go); list.append(b);
+        });
+      };
+      v.addEventListener("loadedmetadata", paint);
+      paint();
+      const dlg = $("#vMarkDlg");
+      const ask = (kind, preview) => new Promise((resolve) => {
+        if (!dlg) { resolve({ title: "", description: "", also: kind === "marker" }); return; }
+        $("#vMarkDlgTitle").textContent = (kind === "marker" ? "New marker at " : "Screenshot at ") + fmt(v.currentTime);
+        $("#vMarkTitle").value = ""; $("#vMarkDesc").value = "";
+        const pv = $("#vMarkPreview"); pv.hidden = !preview; if (preview) pv.src = preview;
+        $("#vMarkAlsoWrap").hidden = kind === "marker"; $("#vMarkAlso").checked = false;
+        dlg.returnValue = "";
+        dlg.addEventListener("close", () => resolve(dlg.returnValue === "ok" ? { title: $("#vMarkTitle").value.trim(), description: $("#vMarkDesc").value.trim(), also: kind === "marker" || $("#vMarkAlso").checked } : null), { once: true });
+        dlg.showModal(); $("#vMarkTitle").focus();
+      });
+      const save = async (fd) => {
+        fd.append("csrf", document.body.dataset.csrf || "");
+        fd.append("entry", page?.dataset.entry || ""); fd.append("file", page?.dataset.fileRel || "");
+        const r = await fetch("/shots", { method: "POST", body: fd, credentials: "same-origin", headers: { Accept: "application/json", "X-CSRF-Token": document.body.dataset.csrf || "" } });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || r.statusText);
+        return j;
+      };
+      const addMarker = async () => {
+        const at = v.currentTime; const wasPaused = v.paused; v.pause();
+        const a = await ask("marker");
+        if (!wasPaused) v.play().catch(() => {});
+        if (!a) return;
+        const fd = new FormData(); fd.append("at", at); fd.append("marker", "1"); fd.append("title", a.title); fd.append("description", a.description);
+        try { const j = await save(fd); marks.push(j); paint(); toast(`Marker saved at ${fmt(at)}`); } catch (e) { toast(e.message); }
+      };
+      const addShot = async () => {
+        const at = v.currentTime; const wasPaused = v.paused; v.pause();
+        const cv = document.createElement("canvas"); cv.width = v.videoWidth || 1280; cv.height = v.videoHeight || 720;
+        try { cv.getContext("2d").drawImage(v, 0, 0, cv.width, cv.height); } catch (e) { toast("This video can't be captured in the browser"); return; }
+        const blob = await new Promise((res) => cv.toBlob(res, "image/jpeg", 0.9));
+        if (!blob) { toast("Couldn't take the screenshot"); return; }
+        const url = URL.createObjectURL(blob);
+        const a = await ask("shot", url);
+        URL.revokeObjectURL(url);
+        if (!wasPaused) v.play().catch(() => {});
+        if (!a) return;
+        const fd = new FormData(); fd.append("file", blob, `screenshot-${Math.floor(at)}.jpg`); fd.append("at", at);
+        fd.append("title", a.title); fd.append("description", a.description); if (a.also) fd.append("marker", "1");
+        try { const j = await save(fd); marks.push(j); paint(); toast(`Screenshot saved${a.also ? " (and marked)" : ""} — see the Screenshots page`); } catch (e) { toast(e.message); }
+      };
+      $("#vMark")?.addEventListener("click", addMarker);
+      $("#vShot")?.addEventListener("click", addShot);
+      document.addEventListener("keydown", (e) => {
+        if (e.target.closest("input, textarea, select, dialog") || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key === "b" || e.key === "B") { e.preventDefault(); addMarker(); }
+        if (e.key === "p" || e.key === "P") { e.preventDefault(); addShot(); }
+      });
+    })();
     // resume
     try {
       const saved = parseFloat(localStorage.getItem(key) || "0");
-      if (saved > 30) {
+      // only with Settings → Playback & sound → "Continue where I stopped"
+      if (saved > 30 && vp.dataset.resume && !new URLSearchParams(location.search).has("start")) { // "Play at start" skips it
         v.addEventListener("loadedmetadata", () => {
           if (saved < v.duration - 30) { v.currentTime = saved; const r = $("#vResume"); r.hidden = false; r.textContent = `Resumed at ${Math.floor(saved / 60)}:${String(Math.floor(saved % 60)).padStart(2, "0")}`; }
         }, { once: true });
       }
     } catch (e) {}
+    const startAt = parseFloat(new URLSearchParams(location.search).get("t") || "0");
+    if (startAt > 0) v.addEventListener("loadedmetadata", () => { if (startAt < v.duration) v.currentTime = startAt; }, { once: true });
     let lastSave = 0;
     v.addEventListener("timeupdate", () => { if (Date.now() - lastSave > 5000) { lastSave = Date.now(); try { localStorage.setItem(key, String(v.currentTime)); } catch (e) {} } });
     v.addEventListener("ended", () => { try { localStorage.removeItem(key); } catch (e) {} });
+    // volume: remembered in this browser, so it doesn't jump back to 100%
+    try {
+      const vol = parseFloat(localStorage.getItem("gt-vvol"));
+      if (vol >= 0 && vol <= 1) v.volume = vol;
+      if (localStorage.getItem("gt-vmuted") === "1") v.muted = true;
+    } catch (e) {}
+    v.addEventListener("volumechange", () => { try { localStorage.setItem("gt-vvol", String(v.volume)); localStorage.setItem("gt-vmuted", v.muted ? "1" : "0"); } catch (e) {} });
     // speed
     const sp = $("#vSpeed");
     try { const s = localStorage.getItem("vspeed"); if (s) { sp.value = s; v.playbackRate = parseFloat(s); } } catch (e) {}
@@ -1494,9 +3107,47 @@
       setTimeout(() => { Array.from(v.textTracks).forEach((t) => (t.mode = t.label === f.name ? "showing" : "disabled")); fillSubs(); }, 200);
       toast("Subtitles loaded: " + f.name);
     });
-    const sz = $("#vSubSize"), style = document.createElement("style");
-    document.head.appendChild(style);
-    sz.addEventListener("change", () => (style.textContent = `video::cue{font-size:${sz.value}%}`));
+    // how subtitles look (saved in this browser)
+    {
+      const style = document.createElement("style");
+      document.head.appendChild(style);
+      const ids = { size: "vsSize", color: "vsColor", bg: "vsBg", bgColor: "vsBgColor", edge: "vsEdge", pos: "vsPos", font: "vsFont", bold: "vsBold", keep: "vsKeep" };
+      const defaults = { size: "100", color: "#ffffff", bg: "0.8", bgColor: "#000000", edge: "outline", pos: "bottom", font: "", bold: false, keep: true };
+      let st = {};
+      try { st = JSON.parse(localStorage.getItem("gt-subs") || "{}"); } catch (_) { st = {}; }
+      st = Object.assign({}, defaults, st);
+      const el = (k) => $("#" + ids[k]);
+      const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
+      const lineFor = { bottom: "auto", raised: -3, middle: 50, top: 0 };
+      const placeCues = () => Array.from(v.textTracks).forEach((t) => { if (t.cues) Array.from(t.cues).forEach((c) => {
+        if (st.pos === "middle") { c.snapToLines = false; c.line = 50; } else { c.snapToLines = true; c.line = lineFor[st.pos] ?? "auto"; }
+      }); });
+      const apply = () => {
+        const edge = { none: "none", outline: "-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 0 3px #000", shadow: "2px 2px 4px rgba(0,0,0,.9)", raised: "0 1px 0 #444, 0 2px 0 #222" }[st.edge] || "none";
+        style.textContent = `video::cue{font-size:${parseInt(st.size, 10) || 100}%;color:${st.color};background-color:${rgba(st.bgColor, st.bg)};text-shadow:${edge};${st.font ? `font-family:${st.font};` : ""}font-weight:${st.bold ? 700 : 400}}video::cue(b){font-weight:700}video::cue(i){font-style:italic}video::cue(u){text-decoration:underline}`;
+        document.documentElement.classList.toggle("subs-plain", !st.keep);
+        const out = $("#vsSizeOut"); if (out) out.textContent = st.size + "%";
+        placeCues();
+      };
+      Object.keys(ids).forEach((k) => {
+        const i = el(k); if (!i) return;
+        if (i.type === "checkbox") i.checked = !!st[k]; else i.value = st[k];
+        i.addEventListener("input", () => { st[k] = i.type === "checkbox" ? i.checked : i.value; localStorage.setItem("gt-subs", JSON.stringify(st)); apply(); });
+      });
+      const reset = $("#vsReset");
+      if (reset) reset.addEventListener("click", () => { st = Object.assign({}, defaults); localStorage.removeItem("gt-subs"); Object.keys(ids).forEach((k) => { const i = el(k); if (i) { if (i.type === "checkbox") i.checked = !!st[k]; else i.value = st[k]; } }); apply(); });
+      // cues load after the track does: place them as they arrive
+      Array.from(v.textTracks).forEach((t) => t.addEventListener("cuechange", placeCues));
+      v.textTracks.addEventListener?.("addtrack", (e) => e.track.addEventListener("cuechange", placeCues));
+      apply();
+    }
+    // the "Aa" button on the video opens the subtitle look (works in fullscreen too)
+    $("#vSubQuick")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const d = $(".vsubstyle"); if (!d) return;
+      d.open = !d.open;
+      if (d.open) d.scrollIntoView({ block: "nearest" });
+    });
     // subtitle offset: shift every cue of the showing track
     let applied = 0;
     $("#vSubShift").addEventListener("change", (e) => {
@@ -1504,11 +3155,74 @@
       Array.from(v.textTracks).forEach((t) => { if (t.cues) Array.from(t.cues).forEach((c) => { c.startTime = Math.max(0, c.startTime + d); c.endTime = Math.max(0, c.endTime + d); }); });
       applied = want;
     });
+    $("#vType")?.addEventListener("change", (e) => {
+      try { localStorage.setItem(key, String(v.currentTime)); } catch (err) {}
+      const sel = e.target, to = String(sel.value), label = sel.selectedOptions[0]?.dataset.label || "";
+      // remember the type, so the next episodes start with it
+      post(`/entry/${sel.dataset.entry}/variants`, { prefer: label }).catch(() => {}).finally(() => { if (/^\/play\/\d+\?f=\d+$/.test(to)) location.href = to; });
+    });
     $("#vVersion")?.addEventListener("change", (e) => { try { localStorage.setItem(key, String(v.currentTime)); } catch (err) {} const to = String(e.target.value); if (/^\/play\/\d+\?f=\d+$/.test(to)) location.href = to; });
     $("#vPip").addEventListener("click", () => { if (document.pictureInPictureElement) document.exitPictureInPicture(); else v.requestPictureInPicture?.(); });
     const theater = () => document.body.classList.toggle("theater");
     $("#vTheater").addEventListener("click", theater);
     v.addEventListener("ended", (e) => { if (!$("#vAuto").checked) e.stopImmediatePropagation(); }, true);
+    const o = vp.dataset;
+    // picture: brightness, contrast, colour and fit, remembered on this device
+    let pic = {};
+    try { pic = JSON.parse(localStorage.getItem("vpic") || "{}") || {}; } catch (e) {}
+    const vb = $("#vBright"), vc = $("#vContrast"), vs = $("#vSat"), vf = $("#vFit"), va = $("#vAmbient");
+    const applyPic = () => {
+      v.style.filter = `brightness(${pic.b ?? 100}%) contrast(${pic.c ?? 100}%) saturate(${pic.s ?? 100}%)`;
+      v.style.objectFit = pic.fit || o.fit || "contain";
+      vp.classList.toggle("ambient", pic.amb ?? vp.classList.contains("ambient"));
+      try { localStorage.setItem("vpic", JSON.stringify(pic)); } catch (e) {}
+    };
+    if (vb) {
+      vb.value = pic.b ?? 100; vc.value = pic.c ?? 100; vs.value = pic.s ?? 100; vf.value = pic.fit || o.fit || "contain"; va.checked = pic.amb ?? vp.classList.contains("ambient");
+      vb.addEventListener("input", () => { pic.b = +vb.value; applyPic(); });
+      vc.addEventListener("input", () => { pic.c = +vc.value; applyPic(); });
+      vs.addEventListener("input", () => { pic.s = +vs.value; applyPic(); });
+      vf.addEventListener("change", () => { pic.fit = vf.value; applyPic(); });
+      va.addEventListener("change", () => { pic.amb = va.checked; applyPic(); });
+      $("#vPicReset").addEventListener("click", () => { pic = {}; vb.value = vc.value = vs.value = 100; vf.value = o.fit || "contain"; applyPic(); });
+      if (matchMedia("(dynamic-range: high)").matches) $("#vHdr").hidden = false;
+    }
+    applyPic();
+    // ambient light: a tiny, blurred copy of the picture behind the player
+    const glow = document.createElement("canvas");
+    glow.className = "vglow"; glow.width = 32; glow.height = 18; glow.setAttribute("aria-hidden", "true");
+    vp.prepend(glow);
+    const sizeGlow = () => { glow.style.height = v.offsetHeight + "px"; };
+    v.addEventListener("loadedmetadata", sizeGlow);
+    addEventListener("resize", sizeGlow);
+    sizeGlow();
+    const gctx = glow.getContext("2d");
+    setInterval(() => { if (!v.paused && vp.classList.contains("ambient") && !document.hidden) { try { gctx.drawImage(v, 0, 0, 32, 18); } catch (e) {} } }, 200);
+    // fullscreen when you start playing (Settings → Playback & sound)
+    let fsDone = false;
+    v.addEventListener("play", () => {
+      if (!o.fs || fsDone || document.fullscreenElement) return;
+      fsDone = true;
+      vp.requestFullscreen?.().catch(() => toast("Press F for fullscreen"));
+    });
+    // subtitles: off, the first track, or a preferred language
+    setTimeout(() => {
+      const tt = Array.from(v.textTracks);
+      if (!tt.length) return;
+      let pick = -1;
+      if (o.sublang) { const want = o.sublang.toLowerCase(); pick = tt.findIndex((t) => (t.language || "").toLowerCase() === want || (t.label || "").toLowerCase().includes(want)); }
+      if (pick < 0 && o.subs === "on") pick = 0;
+      if (o.subs === "off") pick = -1;
+      else if (pick < 0 && !o.sublang) return; // the browser's own default
+      tt.forEach((t, i) => (t.mode = i === pick ? "showing" : "disabled"));
+      fillSubs();
+    }, 400);
+    // skip intro
+    const skipBtn = $("#vSkip"), skipBy = parseInt(o.skip, 10) || 0;
+    const doSkip = () => { if (skipBy > 0) { v.currentTime = Math.min((v.duration || 1e9) - 1, v.currentTime + skipBy); toast(`Skipped ${skipBy} s`); } };
+    skipBtn?.addEventListener("click", doSkip);
+    v.addEventListener("timeupdate", () => { if (skipBtn) skipBtn.hidden = v.currentTime > 600; });
+    document.addEventListener("keydown", (e) => { if (e.key.toLowerCase() === "s" && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) doSkip(); });
     document.addEventListener("keydown", (e) => {
       if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
       const k = e.key.toLowerCase();
@@ -1519,6 +3233,7 @@
       else if (k === "arrowdown") { e.preventDefault(); v.volume = Math.max(0, v.volume - 0.1); }
       else if (k === "f") document.fullscreenElement ? document.exitFullscreen() : vp.requestFullscreen?.();
       else if (k === "m") v.muted = !v.muted;
+      else if (k === "s") { const d = $(".vsubstyle"); if (d) { d.open = !d.open; if (d.open) d.querySelector("input, select")?.focus(); } }
       else if (k === "t") theater();
       else if (k === "c") { const tt = Array.from(v.textTracks); const on = tt.findIndex((t) => t.mode === "showing"); tt.forEach((t, i) => (t.mode = i === (on + 1) % (tt.length + 1) ? "showing" : "disabled")); fillSubs(); }
       else if (k === "]" || k === "[") { const opts = Array.from(sp.options).map((o) => o.value); let i = opts.indexOf(sp.value) + (k === "]" ? 1 : -1); i = Math.max(0, Math.min(opts.length - 1, i)); sp.value = opts[i]; sp.dispatchEvent(new Event("change")); toast(`${sp.value}×`); }
@@ -1526,10 +3241,240 @@
     });
   }
 
+  // ---------- a status change that would keep (or replace) a date ----------
+  function fmtDay(iso) {
+    const d = new Date(iso + "T12:00:00");
+    return isNaN(d) ? iso : d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  }
+  function askDates(field, dateText) {
+    const mode = document.body.dataset.dateMode || "";
+    if (mode === "keep" || mode === "today") return Promise.resolve(mode);
+    return new Promise((resolve) => {
+      const what = field === "start" ? "start date" : "finish date";
+      const d = document.createElement("dialog");
+      d.className = "modal ask-dates";
+      d.innerHTML = '<div class="ask-pad"><h3></h3><p class="muted"></p><div class="row gap wrap"><button type="button" class="btn primary" data-v="keep"></button><button type="button" class="btn" data-v="today">Use today</button><button type="button" class="btn ghost" data-v="">Cancel</button></div><label class="check small"><input type="checkbox"> Always do this (change it in Settings → Preferences)</label></div>';
+      d.querySelector("h3").textContent = `It already has a ${what}`;
+      d.querySelector("p").textContent = `The ${what} is ${dateText}. Keep it, or replace it with today's date?`;
+      d.querySelector('[data-v="keep"]').textContent = `Keep ${dateText}`;
+      let done = false;
+      const finish = (v) => {
+        if (done) return;
+        done = true;
+        if (v && d.querySelector("input").checked) {
+          document.body.dataset.dateMode = v;
+          post("/settings/date-mode", { mode: v }).then(() => toast("Saved — change it in Settings → Preferences")).catch((err) => toast(err.message));
+        }
+        d.close(); d.remove(); resolve(v || null);
+      };
+      d.addEventListener("click", (e) => { const b = e.target.closest("[data-v]"); if (b) finish(b.dataset.v); else if (e.target === d) finish(""); });
+      d.addEventListener("cancel", (e) => { e.preventDefault(); finish(""); });
+      document.body.append(d);
+      d.showModal();
+      d.querySelector("[data-v]").focus();
+    });
+  }
+  async function quickStatus(id, value) {
+    let j = await post(`/entry/${id}/quick`, { action: "status", value });
+    if (j.ask_dates) {
+      const c = await askDates(j.ask_dates, j.date_text || j.date);
+      if (!c) return null;
+      j = await post(`/entry/${id}/quick`, { action: "status", value, dates: c });
+    }
+    return j;
+  }
+
+  // ---------- the tab a library opens on ----------
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-default-tab]");
+    if (!b) return;
+    try {
+      await post("/library/default-tab", { path: b.dataset.path, status: b.dataset.defaultTab });
+      toast(b.dataset.defaultTab === "all" ? "This library opens on All again" : "This library now opens on this tab");
+      setTimeout(() => location.reload(), 500);
+    } catch (err) { toast(err.message); }
+  });
+
+  // ---------- cover / background from the clipboard ----------
+  const uploadImg = async (entry, kind, blob) => {
+    if (!/^\d+$/.test(String(entry))) return;
+    const ext = (blob.type.split("/")[1] || "png").replace(/[^a-z0-9]/g, "") || "png";
+    const fd = new FormData();
+    fd.set("csrf", csrf); fd.set("kind", kind === "backdrop" ? "backdrop" : "cover"); fd.set("file", blob, "clipboard." + ext);
+    toast("Uploading…");
+    const r = await fetch(`/entry/${entry}/upload`, { method: "POST", body: fd, headers: { "X-CSRF-Token": csrf }, credentials: "same-origin" });
+    if (!r.ok) throw new Error(r.statusText);
+    toast(kind === "backdrop" ? "Background replaced" : "Cover replaced");
+    setTimeout(() => location.reload(), 400);
+  };
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-paste-img]");
+    if (!b) return;
+    if (!navigator.clipboard?.read) { toast("This browser can't read the clipboard from a button here — press Ctrl+V while this menu is open"); return; }
+    try {
+      for (const it of await navigator.clipboard.read()) {
+        const t = it.types.find((x) => x.startsWith("image/"));
+        if (t) { await uploadImg(b.dataset.entry, b.dataset.pasteImg, await it.getType(t)); return; }
+      }
+      toast("There's no picture on the clipboard");
+    } catch (err) { toast("Couldn't read the clipboard — press Ctrl+V while this menu is open"); }
+  });
+  document.addEventListener("paste", (e) => {
+    const b = document.querySelector("details.img-pop[open] [data-paste-img]");
+    if (!b) return;
+    const f = Array.from(e.clipboardData?.files || []).find((x) => x.type.startsWith("image/"));
+    if (!f) { toast("There's no picture on the clipboard"); return; }
+    e.preventDefault();
+    uploadImg(b.dataset.entry, b.dataset.pasteImg, f).catch((err) => toast(err.message));
+  });
+
+  // ---------- Admin → Console: follow the log as it's written ----------
+  const con = $("#consoleOut");
+  if (con) {
+    let total = 0, stick = true;
+    con.addEventListener("scroll", () => { stick = con.scrollTop + con.clientHeight >= con.scrollHeight - 30; });
+    const load = async () => {
+      if (document.hidden || !con.isConnected) return;
+      try {
+        const r = await fetch(`/admin/console?after=${total}`, { credentials: "same-origin" });
+        const j = await r.json();
+        if (j.total < total) { con.textContent = ""; total = 0; return load(); }
+        if (j.lines && j.lines.length) { con.textContent += (con.textContent ? "\n" : "") + j.lines.join("\n"); total = j.total; if (stick) con.scrollTop = con.scrollHeight; }
+      } catch (e) {}
+    };
+    load();
+    setInterval(load, 2000);
+  }
+
+  // ---------- performance: no animations while the tab isn't visible ----------
+  const vis = () => document.body.classList.toggle("page-hidden", document.hidden);
+  document.addEventListener("visibilitychange", vis);
+  vis();
+
   // keyboard: "/" focuses search
   document.addEventListener("keydown", (e) => {
     if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) {
       const q = $(".search input"); if (q) { e.preventDefault(); q.focus(); }
     }
   });
+})();
+
+// ---------- Wrapped: save as a picture / share ----------
+(() => {
+  const card = document.getElementById("wrCard");
+  if (!card) return;
+  const draw = () => {
+    const d = card.dataset, W = 1080, H = 1350;
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const g = c.getContext("2d");
+    const bg = g.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, "#4b2bd4"); bg.addColorStop(.55, "#7c5cff"); bg.addColorStop(1, "#e2569f");
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    const font = (w, px) => w + " " + px + "px system-ui, -apple-system, Segoe UI, sans-serif";
+    const fit = (txt, w, px, max) => { g.font = font(w, px); while (g.measureText(txt).width > max && px > 18) { px -= 2; g.font = font(w, px); } return px; };
+    g.fillStyle = "#fff"; g.textBaseline = "top";
+    g.globalAlpha = .85; g.font = font(700, 30);
+    g.fillText(((d.year || "") + " WRAPPED" + (d.lib ? " · " + d.lib.toUpperCase() : "")), 80, 80);
+    g.globalAlpha = 1;
+    fit(d.time || "", 800, 92, W - 160); g.fillText(d.time || "", 80, 130);
+    fit(d.persona || "", 800, 64, W - 160); g.fillText(d.persona || "", 80, 260);
+    g.globalAlpha = .9; g.font = font(400, 30);
+    // wrap the blurb
+    let y = 350, line = "";
+    for (const w of (d.blurb || "").split(" ")) {
+      if (g.measureText(line + w).width > W - 160) { g.fillText(line, 80, y); y += 40; line = ""; }
+      line += w + " ";
+    }
+    if (line) { g.fillText(line, 80, y); y += 40; }
+    g.globalAlpha = 1;
+    // stat tiles
+    const st = (d.stats || "").split("|"); y += 30;
+    for (let i = 0; i < st.length / 2 && i < 4; i++) {
+      const x = 80 + (i % 2) * 470, ty = y + Math.floor(i / 2) * 150;
+      g.fillStyle = "rgba(255,255,255,.14)"; g.beginPath(); g.roundRect ? g.roundRect(x, ty, 450, 130, 22) : g.rect(x, ty, 450, 130); g.fill();
+      g.fillStyle = "#fff"; g.font = font(850, 56); g.fillText(st[i * 2], x + 28, ty + 18);
+      g.font = font(500, 26); g.globalAlpha = .85; g.fillText(st[i * 2 + 1], x + 28, ty + 84); g.globalAlpha = 1;
+    }
+    y += 320;
+    const top = (d.top || "").split("|").filter(Boolean);
+    if (top.length) {
+      g.font = font(700, 28); g.globalAlpha = .85; g.fillText("TOP " + top.length, 80, y); g.globalAlpha = 1; y += 46;
+      top.forEach((t, i) => { fit((i + 1) + ".  " + t, 650, 38, W - 160); g.fillText((i + 1) + ".  " + t, 80, y); y += 54; });
+    }
+    if (d.genres) { y += 16; g.globalAlpha = .9; fit(d.genres, 500, 28, W - 160); g.fillText(d.genres, 80, y); g.globalAlpha = 1; }
+    g.globalAlpha = .7; g.font = font(600, 24); g.fillText("GoTracker", 80, H - 80); g.globalAlpha = 1;
+    return c;
+  };
+  const blob = () => new Promise(res => draw().toBlob(res, "image/png"));
+  const name = () => "gotracker-wrapped-" + (card.dataset.year || "") + (card.dataset.lib ? "-" + card.dataset.lib.toLowerCase().replace(/\W+/g, "-") : "") + ".png";
+  const save = async () => {
+    const b = await blob(); if (!b) return;
+    const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name();
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.parentNode && a.parentNode.removeChild(a); }, 500);
+  };
+  document.querySelector("[data-wr-save]")?.addEventListener("click", save);
+  document.querySelector("[data-wr-share]")?.addEventListener("click", async (ev) => {
+    const btn = ev.currentTarget;
+    try {
+      const b = await blob();
+      const f = b && new File([b], name(), { type: "image/png" });
+      if (f && navigator.canShare && navigator.canShare({ files: [f] })) {
+        await navigator.share({ files: [f], title: (card.dataset.year || "") + " Wrapped" });
+        return;
+      }
+      if (b && navigator.clipboard && window.ClipboardItem) {
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": b })]);
+        const old = btn.innerHTML; btn.textContent = "✓ Picture copied — paste it anywhere";
+        setTimeout(() => { btn.innerHTML = old; }, 2500);
+        return;
+      }
+    } catch (e) { if (e && e.name === "AbortError") return; }
+    save(); // no share sheet or clipboard: download it instead
+  });
+})();
+
+// ---------- Unsaved changes bar ----------
+// Long settings forms keep one Save button at the bottom; once something in
+// one changes, a bar at the bottom of the window offers Save / Discard, and
+// leaving the page asks first.
+(() => {
+  const forms = [...document.querySelectorAll("form[method=post]")].filter((f) =>
+    f.hasAttribute("data-savebar") ||
+    (!f.hasAttribute("data-autosubmit") && !f.hasAttribute("data-no-savebar") && f.closest("section.panel") &&
+     f.querySelectorAll("input:not([type=hidden]):not([type=file]),select,textarea").length >= 8 &&
+     [...f.querySelectorAll("button:not([type=button])")].some((b) => b.classList.contains("primary"))));
+  if (!forms.length) return;
+  const dirty = new Set();
+  let submitting = false;
+  const bar = document.createElement("div");
+  bar.className = "savebar"; bar.hidden = true; bar.setAttribute("role", "region"); bar.setAttribute("aria-label", "Unsaved changes");
+  bar.innerHTML = '<span class="savebar-msg"></span><button type="button" class="btn ghost small" data-sb-discard>Discard</button><button type="button" class="btn primary small" data-sb-save>Save</button>';
+  document.body.append(bar);
+  const nameOf = (f) => f.closest("section.panel")?.querySelector("h2")?.textContent.trim().replace(/\s+/g, " ").replace(/\(.*$/, "").trim() || "this form";
+  const update = () => {
+    bar.hidden = !dirty.size;
+    const list = [...dirty].map(nameOf);
+    bar.querySelector(".savebar-msg").textContent = "Unsaved changes in " + (list.length > 1 ? list.length + " sections" : list[0] || "");
+    document.body.classList.toggle("has-savebar", !!dirty.size);
+  };
+  forms.forEach((f) => {
+    const mark = (e) => { if (e.target.closest("[data-setting-find]")) return; dirty.add(f); update(); };
+    f.addEventListener("input", mark);
+    f.addEventListener("change", mark);
+    f.addEventListener("submit", () => { submitting = true; });
+    f.addEventListener("reset", () => setTimeout(() => { dirty.delete(f); update(); }, 0));
+  });
+  const first = () => [...dirty][0];
+  bar.querySelector("[data-sb-save]").addEventListener("click", () => {
+    const f = first(); if (!f) return;
+    // show the section being saved, then submit it with its own Save button
+    const sec = f.closest("section.panel[id]");
+    if (sec && sec.hidden) { history.replaceState(null, "", "#" + sec.id); window.dispatchEvent(new HashChangeEvent("hashchange")); }
+    const btn = [...f.querySelectorAll("button:not([type=button])")].find((b) => b.classList.contains("primary"));
+    submitting = true;
+    if (f.requestSubmit) f.requestSubmit(btn || undefined); else f.submit();
+  });
+  bar.querySelector("[data-sb-discard]").addEventListener("click", () => { const f = first(); if (f) f.reset(); });
+  window.addEventListener("beforeunload", (e) => { if (dirty.size && !submitting) { e.preventDefault(); e.returnValue = ""; } });
+  document.addEventListener("submit", (e) => { if (!forms.includes(e.target)) submitting = false; }, true);
 })();

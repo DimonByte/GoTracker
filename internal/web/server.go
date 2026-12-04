@@ -40,16 +40,20 @@ var Version = "1.0.0"
 
 // Server is the HTTP application.
 type Server struct {
-	sessions   sessionCache // recently checked sessions, for image requests
-	Store      *core.Store
-	Reg        *meta.Registry
-	Jobs       *core.Jobs
-	pages      map[string]*template.Template
-	secret     []byte
-	mux        *http.ServeMux
-	loginMu    sync.Mutex
-	loginFails map[string][]time.Time
-	scanMu     sync.Mutex
+	peopleMu    sync.Mutex
+	upMu        sync.Mutex
+	upCache     map[int64]upCount      // the sidebar's Upcoming number (see upcomingCount)
+	peopleCache map[int64]*peopleIndex // each user's people list, kept for a minute
+	sessions    sessionCache           // recently checked sessions, for image requests
+	Store       *core.Store
+	Reg         *meta.Registry
+	Jobs        *core.Jobs
+	pages       map[string]*template.Template
+	secret      []byte
+	mux         *http.ServeMux
+	loginMu     sync.Mutex
+	loginFails  map[string][]time.Time
+	scanMu      sync.Mutex
 	// Restart, when set by main, restarts the whole process (used after moving the data folder).
 	Restart func()
 	// Shutdown, when set by main, stops GoTracker cleanly (Admin → Shut down).
@@ -63,6 +67,8 @@ const userKey ctxKey = 1
 // New builds the server.
 func New(st *core.Store) (*Server, error) {
 	s := &Server{Store: st, Jobs: core.NewJobs(), loginFails: map[string][]time.Time{}}
+	s.loadLibraries()
+	core.SetVerbose(s.Store.GetSetting("verbose_console") != "0")
 	// background jobs (scans, imports, refreshes) use the user's own provider choices
 	s.Jobs.Wrap = func(ctx context.Context, userID int64) context.Context {
 		if u, err := st.GetUser(userID); err == nil {
@@ -70,6 +76,12 @@ func New(st *core.Store) (*Server, error) {
 		}
 		return ctx
 	}
+	suggestStore = st
+	if st.GetSetting("incognito_files") != "" {
+		go s.forgetIncognito() // pictures from an incognito session GoTracker was stopped during
+	}
+	s.Jobs.OnDone = s.jobFinished
+	core.OnError = s.errNotify
 	s.Reg = meta.NewRegistry(st.GetSetting)
 	s.applyNetSettings()
 	LoadLocales(st.DataDir)
@@ -106,7 +118,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
-	h.Set("Content-Security-Policy", "default-src 'self'; img-src * data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; media-src 'self' blob:; connect-src 'self'")
+	if incognito(r) && !strings.HasPrefix(r.URL.Path, "/static/") {
+		h.Set("Cache-Control", "no-store") // incognito: the browser keeps no copy of pages
+	}
+	h.Set("Content-Security-Policy", "default-src 'self'; img-src * data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://embed.nicovideo.jp; media-src 'self' blob:; connect-src 'self'")
 	if gw, ok := gzipWriter(w, r); ok {
 		defer gw.Close()
 		w = gw
@@ -170,14 +185,38 @@ func (s *Server) routes() {
 	a("GET /upcoming", s.upcomingPage)
 	a("GET /calendar", s.calendarPage)
 	a("GET /tags", s.tagsPage)
+	a("POST /tags/manage", s.tagsManage)
 	a("GET /about", s.aboutPage)
 	a("GET /about/licenses.txt", s.aboutLicenses)
 	a("GET /music", s.musicPage)
 	a("GET /music/album/{id}", s.musicAlbumJSON)
 	a("GET /settings/find", s.settingsFind)
+	a("GET /find", s.findAll)
+	a("GET /reminders", s.remindersPage)
+	a("GET /studios", s.studiosPage)
+	a("GET /people", s.peoplePage)
+	a("GET /welcome", s.welcomePage)
+	a("POST /welcome", s.welcomePost)
+	a("GET /activity.json", s.activityJSON)
+	a("GET /people/view", s.personPage)
+	a("POST /people/edit", s.personEditSave)
+	a("POST /people/hide", s.personHide)
+	a("GET /screenshots", s.screenshotsPage)
+	a("POST /shots", s.shotsPost)
+	a("POST /shots/{id}", s.shotEdit)
+	a("GET /shots/{id}/image", s.shotImage)
+	a("GET /fs/browse", s.fsBrowse)
+	a("POST /fs/native", s.fsNative)
+	a("GET /localcover/{prov}/{id}", s.localCover)
+	a("POST /entry/{id}/variants", s.entryVariantsPost)
+	a("POST /entry/{id}/variants/reset", s.entryVariantsReset)
+	a("POST /reminders", s.remindersPost)
 	a("GET /search", s.searchPage)
+	a("POST /search", s.searchPage) // private searching: the words aren't in the address bar
+	a("POST /incognito", s.incognitoToggle)
 	a("GET /search/results", s.searchResults)
 	a("POST /add", s.addPost)
+	a("GET /preview", s.previewPage)
 	a("GET /manual", s.manualPage)
 	a("POST /manual", s.manualPost)
 	a("GET /entry/{id}", s.entryPage)
@@ -206,6 +245,7 @@ func (s *Server) routes() {
 	a("GET /lists/{id}", s.listPage)
 	a("POST /lists/{id}", s.listUpdate)
 	a("POST /lists/{id}/delete", s.listDelete)
+	a("POST /lists/manage", s.listsManage)
 	a("GET /stats", s.statsPage)
 	a("GET /history", s.historyPage)
 	a("POST /history/clear", s.historyClear)
@@ -221,12 +261,18 @@ func (s *Server) routes() {
 	a("GET /entry/{id}/episodes", s.entryEpisodes)
 	a("GET /entry/{id}/seasons", s.entrySeasons)
 	a("GET /entry/{id}/preview", s.entryPreview)
+	a("GET /entry/{id}/video.json", s.entryVideo)
+	a("GET /entry/{id}/trailer.json", s.entryTrailer)
+	a("POST /entry/{id}/visibility", s.entryVisibility)
+	a("POST /entry/{id}/trailer", s.entryTrailerSet)
 	a("GET /library/{type}/random", s.libraryRandom)
+	a("GET /library/{type}/art.json", s.libraryArt)
 	a("GET /library/{type}/storage", s.libraryStorageJSON)
 	a("POST /library/{type}/clear-stray-ends", s.clearStrayEndDates)
 	a("POST /local/scan", s.localScan)
 	a("POST /local/link", s.localLink)
 	a("POST /local/add", s.localAdd)
+	a("POST /local/clear", s.localClear)
 	a("POST /settings/apps", s.settingsApps)
 	a("GET /duplicates", s.duplicatesPage)
 	a("POST /duplicates", s.duplicatesPost)
@@ -238,6 +284,9 @@ func (s *Server) routes() {
 	a("POST /entry/{id}/image/clear", s.entryImageClear)
 	a("POST /attachment/{id}/delete", s.attachmentDelete)
 	a("POST /entry/{id}/move", s.entryMove)
+	a("POST /entry/{id}/purge", s.entryPurge)
+	a("POST /library/default-tab", s.libraryDefaultTab)
+	a("POST /library/clear-metadata", s.libraryClearMeta)
 	a("POST /entries/bulk", s.entriesBulk)
 	a("POST /entry/{id}/episode", s.episodeRate)
 	a("GET /entry/{id}/field", s.fieldValue)
@@ -248,6 +297,10 @@ func (s *Server) routes() {
 	a("POST /settings/statuses", s.settingsStatuses)
 	a("POST /settings/providers", s.settingsProviders)
 	a("POST /settings/delete-library", s.settingsDeleteLibrary)
+	a("POST /settings/playback", s.settingsPlayback)
+	a("POST /settings/date-mode", s.settingsDateMode)
+	a("GET /notifications.json", s.notificationsJSON)
+	a("POST /notifications", s.notificationsPost)
 	a("POST /settings/providers/test", s.providerTest)
 	a("POST /settings/language", s.settingsLanguage)
 	a("GET /import/games", s.gameScanPage)
@@ -300,6 +353,7 @@ func (s *Server) routes() {
 	ad("POST /admin/db/encrypt", s.dbEncrypt)
 	ad("POST /admin/images", s.adminImages)
 	ad("POST /admin/images/compress", s.adminCompressImages)
+	ad("POST /admin/images/cache-all", s.adminCacheAll)
 	ad("POST /offline/toggle", s.toggleOffline)
 	ad("POST /admin/db/decrypt", s.dbDecrypt)
 	ad("POST /admin/db/passphrase", s.dbPassphrase)
@@ -307,14 +361,25 @@ func (s *Server) routes() {
 	ad("POST /admin/db/repair", s.dbRepair)
 	ad("POST /admin/db/cleanimages", s.dbCleanImages)
 	ad("POST /admin/db/clearcache", s.clearCache)
+	ad("GET /admin/storage.json", s.storageJSON)
+	ad("POST /admin/storage/clear", s.storageClear)
+	ad("GET /admin/storage/detail", s.storageDetail)
+	ad("POST /admin/storage/clear-item", s.storageClearItem)
 	ad("POST /admin/cleanup", s.adminCleanup)
+	ad("POST /admin/libraries", s.adminLibraries)
+	ad("POST /admin/libraries/delete", s.adminLibraryDelete)
 	ad("POST /admin/datadir", s.moveDataDir)
 	ad("POST /admin/backup2", s.adminBackup2)
 	ad("POST /admin/db/migrate", s.dbMigrate)
 	ad("POST /admin/restart", s.restartNow)
 	ad("POST /admin/shutdown", s.shutdownNow)
+	ad("POST /admin/network", s.adminNetwork)
+	ad("GET /admin/console", s.adminConsole)
+	ad("POST /admin/console", s.adminConsoleSave)
+	ad("POST /admin/features", s.adminFeatures)
 	ad("POST /admin/update-check", s.updateCheck)
 	ad("POST /admin/media", s.adminMedia)
+	ad("POST /admin/media-roots", s.adminMediaRoots)
 	m.HandleFunc("GET /ping", s.ping)
 
 	// JSON API (bearer token)
@@ -478,12 +543,44 @@ func (s *Server) requireAPI(next http.HandlerFunc) http.Handler {
 }
 
 func (s *Server) setSession(w http.ResponseWriter, r *http.Request, u *core.User) error {
-	tok, err := s.Store.CreateSession(u.ID, r.UserAgent())
+	return s.setSessionFor(w, r, u, r.FormValue("remember"))
+}
+
+// rememberTTL is how long "Keep me signed in" lasts. "browser" ends the
+// sign-in when the browser closes (and after 12 hours at most).
+func rememberTTL(v string) (time.Duration, bool) {
+	switch v {
+	case "browser":
+		return 12 * time.Hour, false
+	case "1d":
+		return 24 * time.Hour, true
+	case "7d":
+		return 7 * 24 * time.Hour, true
+	case "90d":
+		return 90 * 24 * time.Hour, true
+	case "365d":
+		return 365 * 24 * time.Hour, true
+	}
+	return core.SessionTTL, true // 30 days
+}
+
+// setSessionFor signs a user in for as long as the "Keep me signed in" choice.
+func (s *Server) setSessionFor(w http.ResponseWriter, r *http.Request, u *core.User, remember string) error {
+	ttl, persist := rememberTTL(remember)
+	tok, err := s.Store.CreateSessionTTL(u.ID, r.UserAgent(), ttl)
 	if err != nil {
 		return err
 	}
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: tok, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, // #nosec G124 -- Secure is set whenever the site is served over HTTPS; a local http:// install would never get a Secure cookie back
-		Secure: isHTTPS(r), Expires: time.Now().Add(core.SessionTTL)})
+	c := &http.Cookie{Name: cookieName, Value: tok, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r)} // #nosec G124 -- Secure is set whenever the site is served over HTTPS; a local http:// install would never get a Secure cookie back
+	if persist {
+		c.Expires = time.Now().Add(ttl)
+	}
+	http.SetCookie(w, c)
+	// the login form starts on the same choice next time
+	if remember == "" {
+		return nil
+	}
+	http.SetCookie(w, &http.Cookie{Name: "gt_remember", Value: remember, Path: "/login", MaxAge: 400 * 24 * 3600, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r)}) // #nosec G124 -- only a preference (no secret); Secure whenever served over HTTPS
 	return nil
 }
 
@@ -512,14 +609,19 @@ type Page struct {
 	Side        map[string]int // sidebar counts for the collections
 	VaultLocked bool
 	Theme       string
+	Purge       bool // purging entries is allowed on this server
+	Incognito   bool // this browser is in incognito mode
+	PrivSearch  bool // the top-bar search is sent as a form (not in the address bar)
 }
 
 func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
-	p := &Page{Title: title, Nav: nav, Data: data, Version: Version, Req: r, CSRF: s.csrfFor(r), Offline: meta.Offline()}
+	p := &Page{Title: title, Nav: nav, Data: data, Version: Version, Req: r, CSRF: s.csrfFor(r), Offline: meta.Offline(), Purge: s.purgeAllowed()}
 	p.User = s.currentUser(r)
+	p.Incognito = incognito(r)
+	p.PrivSearch = privateSearch(r, p.User)
 	if p.User != nil {
 		p.RS = core.GetRatingSystem(p.User.Settings.RatingSystem)
-		for _, t := range core.Types {
+		for _, t := range core.AllTypes() {
 			if !p.User.Settings.TypeHidden(t.Key) {
 				p.Types = append(p.Types, t)
 			}
@@ -529,6 +631,16 @@ func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
 			p.ErrNew = core.ErrorsSince(time.Unix(p.User.Settings.ErrorsSeen, 0))
 		}
 		p.Side = s.Store.SideCounts(p.User.ID)
+		if p.Side == nil {
+			p.Side = map[string]int{}
+		}
+		p.Side["upcoming"] = s.upcomingCount(p.User)
+		if n := s.dupCount(p.User.ID); n > 0 {
+			if p.Side == nil {
+				p.Side = map[string]int{}
+			}
+			p.Side["duplicates"] = n
+		}
 		if en, unlocked := s.Store.VaultState(p.User.ID); en && !unlocked {
 			p.VaultLocked = true
 		}
@@ -541,8 +653,8 @@ func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
 			}
 		}
 	}
-	p.Flash = r.URL.Query().Get("ok")
-	p.Error = r.URL.Query().Get("err")
+	p.Flash = TText(pageLang(p), r.URL.Query().Get("ok"))
+	p.Error = TText(pageLang(p), r.URL.Query().Get("err"))
 	return p
 }
 
@@ -555,7 +667,11 @@ func (s *Server) render(w http.ResponseWriter, name string, p *Page) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	// pages always come fresh from the server (going "Back" after saving used
 	// to show the browser's old copy, e.g. without a new age rating)
-	w.Header().Set("Cache-Control", "no-cache")
+	if p.Incognito {
+		w.Header().Set("Cache-Control", "no-store") // incognito: the browser keeps no copy
+	} else {
+		w.Header().Set("Cache-Control", "no-cache")
+	}
 	if err := t.ExecuteTemplate(w, "base", p); err != nil {
 		log.Printf("page %s failed to render: %v", name, err)
 	}

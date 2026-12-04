@@ -191,13 +191,23 @@ func OpenEncrypted(dataDir, pass string) (*Store, error) {
 		}
 	}
 	path := filepath.Join(dataDir, EncryptedDBName)
-	data, err := os.ReadFile(path) // #nosec G304 -- gotracker.db.enc in the data folder
+	plain, salt, key, err := openEncFile(path, pass)
 	if err != nil {
-		return nil, err
-	}
-	plain, salt, key, err := openDB(data, pass)
-	if err != nil {
-		return nil, err
+		// a crash while saving, or a damaged file: the previous copy, if it opens
+		// with the same passphrase (a wrong passphrase fails for both)
+		p2, s2, k2, err2 := openEncFile(path+".prev", pass)
+		if err2 != nil {
+			if errors.Is(err2, ErrWrongPassphrase) {
+				return nil, err2 // the previous copy is fine: the passphrase is what's wrong
+			}
+			return nil, err
+		}
+		log.Printf("database: %s could not be opened (%v); using the previous copy", EncryptedDBName, err)
+		RecordError("The encrypted database file could not be opened after a crash, so the copy saved just before it was used. The last few seconds of changes may be missing.")
+		if _, serr := os.Stat(path); serr == nil {
+			_ = os.Rename(path, path+".damaged-"+time.Now().Format("20060102-150405"))
+		}
+		plain, salt, key = p2, s2, k2
 	}
 	db, err := openMemory(plain)
 	for i := range plain {
@@ -285,12 +295,24 @@ func (s *Store) writeEncrypted(path string) error {
 	if err != nil {
 		return err
 	}
-	tmp := path + ".partial"
-	if err := os.WriteFile(tmp, out, 0o600); err != nil {
-		_ = os.Remove(tmp)
-		return err
+	if path == s.enc.path {
+		// the live database: keep the last good copy as .prev, so a crash in the
+		// middle of saving (or a damaged file) can still be recovered at startup
+		if err := writeFileSynced(path+".next", out, 0o600); err != nil {
+			return err
+		}
+		if _, err := os.Stat(path); err == nil {
+			if err := os.Rename(path, path+".prev"); err != nil {
+				return err
+			}
+		}
+		if err := os.Rename(path+".next", path); err != nil {
+			return err
+		}
+		syncDir(filepath.Dir(path))
+		return nil
 	}
-	return os.Rename(tmp, path)
+	return writeFileSynced(path, out, 0o600)
 }
 
 // EncryptDatabase turns on whole-database encryption: the database is written to
@@ -321,7 +343,7 @@ func (s *Store) EncryptDatabase(pass string, deleteOldBackups bool) error {
 		return err
 	}
 	encPath := filepath.Join(s.DataDir, EncryptedDBName)
-	if err := os.WriteFile(encPath+".partial", out, 0o600); err != nil {
+	if err := writeFileSynced(encPath+".partial", out, 0o600); err != nil {
 		return err
 	}
 	// verify before deleting anything
@@ -368,8 +390,12 @@ func (s *Store) DecryptDatabase(pass string) error {
 	if _, err := s.DB.Exec(`VACUUM INTO ?`, plainPath); err != nil {
 		return err
 	}
+	if err := syncFile(plainPath); err != nil {
+		return err
+	}
 	close(s.enc.stop)
 	_ = s.DB.Close()
+	wipeFile(s.enc.path + ".prev")
 	return os.Rename(s.enc.path, s.enc.path+".disabled-"+time.Now().Format("20060102-150405"))
 }
 
@@ -406,6 +432,8 @@ func (s *Store) ChangeDatabasePassphrase(oldPass, newPass string) error {
 		s.enc.mu.Unlock()
 		return err
 	}
+	// the previous copy kept for crash recovery still opens with the old passphrase
+	wipeFile(s.enc.path + ".prev")
 	// re-encrypt the encrypted backups so they open with the new passphrase
 	ents, _ := os.ReadDir(s.BackupsDir())
 	for _, e := range ents {
@@ -420,9 +448,7 @@ func (s *Store) ChangeDatabasePassphrase(oldPass, newPass string) error {
 		}
 		out, err := sealDB(key, salt, plain)
 		if err == nil {
-			if err = os.WriteFile(p+".partial", out, 0o600); err == nil {
-				err = os.Rename(p+".partial", p)
-			}
+			err = writeFileSynced(p, out, 0o600)
 		}
 		if err != nil {
 			log.Printf("backup %s: re-encrypting failed: %v", e.Name(), err)
@@ -459,4 +485,13 @@ func (s *Store) Passphrase() string {
 		return ""
 	}
 	return s.enc.pass
+}
+
+// openEncFile reads and decrypts an encrypted database file.
+func openEncFile(path, pass string) (plain, salt, key []byte, err error) {
+	data, err := os.ReadFile(path) // #nosec G304 -- gotracker.db.enc (or its previous copy) in the data folder
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return openDB(data, pass)
 }

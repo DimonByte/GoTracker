@@ -2,6 +2,8 @@ package meta
 
 import (
 	"context"
+	"fmt"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -10,7 +12,7 @@ import (
 
 // Data providers that live in their own folder (internal/providers/<name>)
 // register themselves here from an init function; NewRegistry adds them after
-// the built-in ones. See internal/providers/README.md.
+// the built-in ones. See internal/providers/providers.go.
 
 var (
 	regMu      sync.Mutex
@@ -47,13 +49,13 @@ func Atoi(s string) int { return atoiSafe(s) }
 
 // Caps says what a data provider can do. Shown on the Data Providers page.
 type Caps struct {
-	Metadata bool // search and details for adding titles
-	SignIn   bool // sign in with your account (OAuth)
-	APIKey   bool // takes an API key / client id
-	KeyFree  bool // works without any key
-	Scrape   bool // reads public web pages or an unofficial API
-	Import   bool // imports your list or history
-	Sync     bool // can send changes back
+	Metadata  bool // search and details for adding titles
+	SignIn    bool // sign in with your account (OAuth)
+	APIKey    bool // takes an API key / client id
+	KeyFree   bool // works without any key
+	Scrape    bool // reads public web pages or an unofficial API
+	Import    bool // imports your list or history
+	Sync      bool // can send changes back
 	Libraries []core.MediaType
 }
 
@@ -101,4 +103,37 @@ func TypeNames(ts []core.MediaType) string {
 		out = append(out, t.Info().Name)
 	}
 	return strings.Join(out, ", ")
+}
+
+// getFrom asks one provider (by key) for a title's details; an error when
+// that provider isn't available.
+func (r *Registry) getFrom(ctx context.Context, key, id string, t core.MediaType) (*core.Media, error) {
+	p := r.byKey[key]
+	if p == nil {
+		return nil, fmt.Errorf("%s isn't available", key)
+	}
+	return p.Get(ctx, id, t)
+}
+
+// malRating asks MyAnimeList (when it's available) for the score, age rating
+// and theme songs.
+func (r *Registry) malRating(ctx context.Context, id string, t core.MediaType) (MALInfo, error) {
+	p, ok := r.byKey["mal"].(interface {
+		RatingInfo(ctx context.Context, id string, t core.MediaType) (MALInfo, error)
+	})
+	if !ok {
+		return MALInfo{}, fmt.Errorf("MyAnimeList isn't available")
+	}
+	return p.RatingInfo(ctx, id, t)
+}
+
+var reYouTubeID = regexp.MustCompile(`^[\w-]{11}$`)
+
+// YouTubeEmbed turns a YouTube video id (as AniList, Kitsu and TMDB give it)
+// into the address of YouTube's own embedded player; "" for anything else.
+func YouTubeEmbed(id string) string {
+	if !reYouTubeID.MatchString(id) {
+		return ""
+	}
+	return "https://www.youtube-nocookie.com/embed/" + id
 }

@@ -7,6 +7,11 @@
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/app.css?v={{.Version}}">
 {{if .User}}<style>:root{--accent:{{.User.Settings.Accent}}}{{range $k, $v := .User.Settings.StatusColors}}.st-{{$k}}{color:{{$v}} !important}{{end}}</style>{{end}}
+  <!-- open entry pages faster: the browser fetches one while the mouse rests on its link -->
+  <!-- pages reached with the browser's Back / Forward show at once instead of
+       fading in (the browser paints them before the fade could start) -->
+  <script>try{var n=performance.getEntriesByType("navigation")[0];if(sessionStorage.getItem("gt-backin")){document.documentElement.classList.add("gt-backin");sessionStorage.removeItem("gt-backin");sessionStorage.removeItem("gt-bf")}else if((n&&n.type==="back_forward")||sessionStorage.getItem("gt-bf")){document.documentElement.classList.add("gt-histnav");sessionStorage.removeItem("gt-bf")}}catch(e){}</script>
+  <script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/entry/:id"},"eagerness":"moderate"}]}</script>
 </head>
 {{if .Bare}}
 <body class="bare">
@@ -20,7 +25,7 @@
 </main>
 </body>
 {{else}}{{$s := .User.Settings}}
-<body data-datefmt="{{$s.DateFormat}}"{{if $s.Clock24}} data-clock24="1"{{end}} class="cards-{{$s.CardSize}} ic-{{$s.IconSet}}{{if $s.BlurAdult}} blur-adult{{end}}{{if $s.Compact}} compact{{end}}{{if $s.HideAgeBadge}} hide-age{{end}}{{if $s.HideScoreBadge}} hide-score{{end}}{{if $s.HideStatusChip}} hide-status{{end}}{{if $s.ReduceMotion}} no-anim{{end}}{{if $s.ForceMotion}} force-motion{{end}}{{if $s.NoAnimHover}} no-anim-hover{{end}}{{if $s.NoAnimProgress}} no-anim-progress{{end}}{{if $s.NoAnimPage}} no-anim-page{{end}}{{if $s.HighContrast}} high-contrast{{end}}{{if not $s.HoverPreviewOff}} hover-preview{{end}}{{if eq $s.SidebarPos "right"}} side-right{{else if eq $s.SidebarPos "top"}} side-top{{end}}{{if $s.AnimTilt}} anim-tilt{{end}}{{if not $s.NoAnimHoverProg}} anim-hover-prog{{end}}{{if not $s.NoAnimShine}} anim-shine{{end}}" data-csrf="{{.CSRF}}"{{if $s.HoverTrailer}} data-trailer="{{$s.TrailerVolume}}"{{end}}{{if $s.Sounds}} data-sounds="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}"{{end}}>
+<body data-hover-start="{{$s.HoverStart}}" data-date-mode="{{$s.DateOnStatus}}"{{if .Purge}} data-purge="1"{{end}} data-datefmt="{{$s.DateFormat}}"{{if $s.Clock24}} data-clock24="1"{{end}} class="cards-{{$s.CardSize}} ic-{{$s.IconSet}}{{with $s.ProgressStyle}} pb-{{.}}{{end}}{{if $s.BlurAdult}} blur-adult{{end}}{{if $s.Compact}} compact{{end}}{{if $s.HideAgeBadge}} hide-age{{end}}{{if $s.HideScoreBadge}} hide-score{{end}}{{if $s.HideStatusChip}} hide-status{{end}}{{if $s.ReduceMotion}} no-anim{{end}}{{if $s.ForceMotion}} force-motion{{end}}{{if $s.NoAnimHover}} no-anim-hover{{end}}{{if $s.NoAnimProgress}} no-anim-progress{{end}}{{if $s.NoAnimPage}} no-anim-page{{end}}{{if $s.HighContrast}} high-contrast{{end}}{{if $s.ReadableHover}} readable-hover{{end}}{{if not $s.HoverPreviewOff}} hover-preview{{end}}{{if eq $s.SidebarPos "right"}} side-right{{else if eq $s.SidebarPos "top"}} side-top{{end}}{{if $s.AnimTilt}} anim-tilt{{end}}{{if not $s.NoAnimHoverProg}} anim-hover-prog{{end}}{{if not $s.NoAnimShine}} anim-shine{{end}}{{if not $s.NoAnimNavSlide}} anim-nav-slide{{end}}" data-csrf="{{.CSRF}}"{{if $s.HoverTrailer}} data-trailer="{{$s.TrailerVolume}}"{{end}}{{if $s.NavArt}} data-nav-art="1"{{end}}{{if $s.Sounds}} data-sounds="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}"{{end}}>
 <script type="application/json" id="gtStatuses">{{statusMenu $s .Type}}</script>
 <script>try{if(localStorage.getItem("sideMini")==="1")document.body.classList.add("side-mini")}catch(e){}</script>
 <aside class="sidebar" id="sidebar">
@@ -30,7 +35,7 @@
     <a href="/" data-ic="home" class="{{if eq .Nav "home"}}active{{end}}">{{icon "home"}}<span>{{t $ "nav.home"}}</span></a>
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "layers"}}<span>{{t $ "nav.library"}}</span></div><div class="nav-items">
     {{range .Types}}
-      <a href="/library/{{.Key}}" data-ic="{{.Key}}" data-movetype="{{.Key}}" class="{{if eq $.Nav (printf "%s" .Key)}}active{{end}}">{{icon .Icon}}<span>{{.Name}}</span>{{with index $.Counts .Key}}<em>{{.}}</em>{{end}}</a>
+      <a href="/library/{{.Key}}" data-ic="{{.Key}}" data-movetype="{{.Key}}" class="{{if eq $.Nav (printf "%s" .Key)}}active{{end}}">{{icon .Icon}}<span>{{tx $ .Name}}</span>{{with index $.Counts .Key}}<em>{{.}}</em>{{end}}</a>
     {{end}}
     </div></div>
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "box"}}<span>{{t $ "nav.collections"}}</span></div><div class="nav-items">
@@ -41,7 +46,12 @@
     <a href="/lists" data-ic="lists" class="{{if eq .Nav "lists"}}active{{end}}">{{icon "list"}}<span>{{t $ "nav.lists"}}</span>{{with index $.Side "lists"}}<em>{{.}}</em>{{end}}</a>
     <a href="/upcoming" data-ic="upcoming" class="{{if eq .Nav "upcoming"}}active{{end}}">{{icon "calendar"}}<span>{{t $ "nav.upcoming"}}</span>{{with index $.Side "upcoming"}}<em>{{.}}</em>{{end}}</a>
     <a href="/calendar" data-ic="calendar" class="{{if eq .Nav "calendar"}}active{{end}}">{{icon "calendar"}}<span>{{t $ "nav.calendar"}}</span></a>
+    <a href="/reminders" data-ic="bell" class="{{if eq .Nav "reminders"}}active{{end}}">{{icon "bell"}}<span>{{tx $ "Reminders"}}</span></a>
     <a href="/tags" data-ic="tags" class="{{if eq .Nav "tags"}}active{{end}}">{{icon "tag"}}<span>{{t $ "nav.tags"}}</span></a>
+    <a href="/screenshots" data-ic="screenshots" class="{{if eq .Nav "screenshots"}}active{{end}}">{{icon "photo"}}<span>{{t $ "nav.screenshots"}}</span></a>
+    <a href="/people" data-ic="people" class="{{if eq .Nav "people"}}active{{end}}">{{icon "users"}}<span>{{tx $ "Characters & People"}}</span></a>
+    <a href="/studios" data-ic="studios" class="{{if eq .Nav "studios"}}active{{end}}">{{icon "building"}}<span>{{t $ "nav.studios"}}</span></a>
+    <a href="/library/all?hidden=1" data-ic="hidden" class="{{if eq .Nav "hidden"}}active{{end}}" title="Entries you've hidden, and adult titles">{{icon "eye-off"}}<span>{{t $ "nav.hidden"}}</span></a>
     </div></div>
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "chart"}}<span>{{t $ "nav.insights"}}</span></div><div class="nav-items">
     <a href="/stats" data-ic="stats" class="{{if eq .Nav "stats"}}active{{end}}">{{icon "chart"}}<span>{{t $ "nav.stats"}}</span></a>
@@ -51,8 +61,8 @@
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "wrench"}}<span>{{t $ "nav.tools"}}</span></div><div class="nav-items">
     <a href="/data" data-ic="import" class="{{if eq .Nav "import"}}active{{end}}">{{icon "db"}}<span>{{t $ "nav.import"}}</span></a>
     <a href="/metadata" data-ic="scanner" class="{{if eq .Nav "scanner"}}active{{end}}">{{icon "wand"}}<span>{{t $ "nav.metadata"}}</span></a>
-    <a href="/duplicates" data-ic="duplicates" class="{{if eq .Nav "duplicates"}}active{{end}}">{{icon "copy"}}<span>{{t $ "nav.duplicates"}}</span></a>
-    {{if .User.IsAdmin}}<a href="/errors" data-ic="errors" class="nav-errors{{if eq .Nav "errors"}} active{{end}}{{if .ErrNew}} has-new{{end}}" title="{{if .ErrNew}}{{.ErrNew}} new problem(s) — click to see them{{else}}Problems GoTracker ran into{{end}}">{{icon "info"}}<span>Errors</span>{{with .ErrNew}}<em class="dot err">{{.}}</em>{{end}}</a>{{end}}
+    <a href="/duplicates" data-ic="duplicates" class="{{if eq .Nav "duplicates"}}active{{end}}{{if index $.Side "duplicates"}} has-dups{{end}}">{{icon "copy"}}<span>{{t $ "nav.duplicates"}}</span>{{with index $.Side "duplicates"}}<em class="dot warn" title="{{.}} possible duplicate(s) to look at">{{.}}</em>{{end}}</a>
+    {{if .User.IsAdmin}}<a href="/errors" data-ic="errors" class="nav-errors{{if eq .Nav "errors"}} active{{end}}{{if .ErrNew}} has-new{{end}}" title="{{if .ErrNew}}{{.ErrNew}} new problem(s) — click to see them{{else}}Problems GoTracker ran into{{end}}">{{icon "info"}}<span>{{tx $ "Errors"}}</span>{{with .ErrNew}}<em class="dot err">{{.}}</em>{{end}}</a>{{end}}
     {{if .User.IsAdmin}}<a href="/admin" data-ic="admin" class="{{if eq .Nav "admin"}}active{{end}}">{{icon "shield"}}<span>{{t $ "nav.admin"}}</span>{{if .Update}}<em class="dot" title="Update available">1</em>{{end}}</a>{{end}}
     </div></div>
   </nav>
@@ -61,18 +71,39 @@
 <div class="main">
   <header class="topbar">
     <button class="icon-btn menu-btn" id="menuBtn" aria-label="Menu">{{icon "menu"}}</button>
-    <form class="search" action="/search" method="get">
-      <select name="type" aria-label="Search in">
-        {{range .Types}}<option value="{{.Key}}" {{if eq $.Type .Key}}selected{{end}}>{{.Name}}</option>{{end}}
-        <option value="local" {{if eq .Nav "all"}}selected{{end}}>{{t $ "top.search_mine"}}</option>
+    <form class="search" action="/search" method="{{if .PrivSearch}}post{{else}}get{{end}}"{{if .PrivSearch}} title="Private search: what you type isn't kept in the address bar or the browser's history"{{end}}>{{if .PrivSearch}}{{template "csrf" .}}{{end}}
+      {{$mine := false}}{{with .User}}{{$mine = .Settings.SearchLibrary}}{{end}}
+      {{if .Offline}}<input type="hidden" name="type" value="local"><span class="search-scope" title="Offline mode is on, so search looks in your library only">{{icon "db"}} {{t $ "top.search_mine"}}</span>
+      {{else}}<span class="search-ic" aria-hidden="true">{{icon "search"}}</span><template id="searchIcons">{{range .Types}}<i data-k="{{.Key}}">{{icon .Icon}}</i>{{end}}<i data-k="local">{{icon "db"}}</i><i data-k="studios">{{icon "building"}}</i><i data-k="people">{{icon "user"}}</i><i data-k="tags">{{icon "tag"}}</i><i data-k="web">{{icon "globe"}}</i></template><select name="type" aria-label="Search in">
+        {{range .Types}}<option value="{{.Key}}" {{if and (not $mine) (eq $.Type .Key)}}selected{{end}}>{{tx $ .Name}}</option>{{end}}
+        <option value="local" {{if or $mine (eq .Nav "all")}}selected{{end}}>{{t $ "top.search_mine"}}</option>
         <optgroup label="The web (opens a new tab)"><option value="web:google">Google</option><option value="web:ddg">DuckDuckGo</option></optgroup>
-      </select>
-      <input name="q" value="{{.Q}}" placeholder="Search {{if .Type}}{{(typeInfo .Type).Name}}{{else}}anime, movies, books…{{end}} online" autocomplete="off">
+      </select>{{end}}
+      <span class="search-cmd" hidden></span><input name="q" value="{{.Q}}" title="Quick commands: type / for the list (/a anime, /b books, /s studios, /c characters &amp; staff, /off your library…)" placeholder="{{if or .Offline $mine}}Search your library…{{else}}Search {{if .Type}}{{(typeInfo .Type).Name}}{{else}}anime, movies, books…{{end}} online{{end}}" autocomplete="off">
       <button class="icon-btn" aria-label="Search">{{icon "search"}}</button>
+      <div class="find-results" id="findResults" hidden></div>
     </form>
+    <div class="setting-find top-setting-find" role="search"><input type="search" data-setting-find placeholder="Settings…" aria-label="Find a setting" autocomplete="off" title="Find a setting"><div class="setting-find-results" hidden></div></div>
+    <form method="post" action="/incognito" class="inline">{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}"><input type="hidden" name="on" value="{{if .Incognito}}0{{else}}1{{end}}">
+      <button class="icon-btn incog-btn{{if .Incognito}} on{{end}}" title="{{if .Incognito}}Incognito is ON for this browser: searches and previews aren't remembered and their pictures are deleted when you turn it off. Click to turn it off.{{else}}Incognito: searches and previews aren't remembered, and their pictures are deleted afterwards. Lasts until you turn it off or close the browser.{{end}}" aria-label="Incognito {{if .Incognito}}on{{else}}off{{end}}" aria-pressed="{{if .Incognito}}true{{else}}false{{end}}">{{icon "eye-off"}}</button></form>
     <a class="btn ghost" href="/manual{{if .Type}}?type={{.Type}}{{end}}" title="Add an entry manually">{{icon "plus"}}<span class="hide-sm">{{t $ "top.manual"}}</span></a>
     {{if .User.IsAdmin}}<form method="post" action="/offline/toggle" class="inline">{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}"><button class="btn ghost offline-toggle{{if .Offline}} on{{end}}" title="{{if .Offline}}Offline mode is ON: nothing goes to or comes from the internet. Click to go online.{{else}}Online. Click to switch to offline mode (no data leaves this computer).{{end}}">{{icon "globe"}}<span class="hide-sm">{{if .Offline}}{{t $ "top.offline"}}{{else}}{{t $ "top.online"}}{{end}}</span></button></form>
     {{else if .Offline}}<span class="chip inline offline-pill" title="An admin turned on offline mode">{{icon "globe"}} Offline</span>{{end}}
+    <details class="act-ind" id="actInd">
+      <summary class="icon-btn" title="Activity" aria-label="What GoTracker is doing"><span class="act-spin" aria-hidden="true"></span><span class="act-done" aria-hidden="true">{{icon "check"}}</span><span class="act-warn" hidden></span></summary>
+      <div class="menu act-menu">
+        <div class="menu-head bell-head"><b>{{t $ "act.title"}}</b><span class="muted small act-state"></span></div>
+        <div class="act-items"><p class="muted small bell-empty">{{t $ "act.idle"}}</p></div>
+      </div>
+    </details>
+    {{if not .User.Settings.NotifyOff}}<details class="bell" id="bell">
+      <summary class="icon-btn" title="Notifications" aria-label="Notifications">{{icon "bell"}}<span class="bell-count" hidden title="New notifications"></span><span class="bell-errs" hidden title="New errors"></span></summary>
+      <div class="menu">
+        <div class="menu-head bell-head"><b>Notifications</b><button type="button" class="small" data-nclear>Clear all</button></div>
+        <div class="bell-items"><p class="muted small bell-empty">Nothing new. Finished syncs and imports{{if .User.IsAdmin}}, errors{{end}} and upcoming releases show up here.</p></div>
+        <a href="/settings#notifications" class="small">{{icon "settings"}} Notification settings</a>
+      </div>
+    </details>{{end}}
     <details class="usermenu">
       <summary class="userbtn" title="{{.User.DisplayName}}">
         {{if .User.Profile.Avatar}}<img src="/img/{{.User.Profile.Avatar}}" alt="" class="avatar-sm">{{else}}<span class="avatar-sm initials">{{slice .User.Username 0 1 | upper}}</span>{{end}}
@@ -81,13 +112,14 @@
       <div class="menu">
         <div class="menu-head"><b>{{.User.DisplayName}}</b><span class="muted small">@{{.User.Username}}{{if .User.IsAdmin}} · admin{{end}}</span></div>
         <a href="/profile">{{icon "user"}} {{t $ "menu.profile"}}</a>
-        <a href="/settings">{{icon "settings"}} {{t $ "menu.settings"}}</a>
-        <a href="/about">{{icon "info"}} {{t $ "menu.about"}}</a>
         <a href="/settings#appearance">{{icon "palette"}} {{t $ "menu.appearance"}}</a>
+        <a href="/settings">{{icon "settings"}} {{t $ "menu.settings"}}</a>
+        <a href="/data">{{icon "db"}} {{tx $ "Data Providers"}}</a>
+        {{if .User.IsAdmin}}<a href="/admin">{{icon "shield"}} {{t $ "menu.admin"}}</a>{{end}}
+        <a href="/about">{{icon "info"}} {{t $ "menu.about"}}</a>
         <a href="/history">{{icon "clock"}} {{t $ "menu.history"}}</a>
         <form method="post" action="/settings/language" class="menu-lang" data-autosubmit>{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}">
           <label title="Interface language">{{icon "globe"}}<select name="lang" aria-label="Interface language">{{$cur := .User.Settings.Language}}{{range languages}}<option value="{{.Code}}" {{if or (eq .Code $cur) (and (eq .Code "en") (not $cur))}}selected{{end}}>{{.Name}}</option>{{end}}</select></label></form>
-        {{if .User.IsAdmin}}<a href="/admin">{{icon "shield"}} {{t $ "menu.admin"}}</a>{{end}}
         <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>{{icon "logout"}} {{t $ "menu.signout"}}</button></form>
       </div>
     </details>
@@ -110,15 +142,18 @@
     <optgroup label="Status">{{range statuses}}<option value="status|{{.}}">Set status: {{statusText $s . "" ""}}</option>{{range customFor $s .}}<option value="status|{{.Base}}:{{.Key}}">Set status: {{.Label}}</option>{{end}}{{end}}</optgroup>
     <optgroup label="Priority"><option value="priority|3">Priority: High</option><option value="priority|2">Priority: Medium</option><option value="priority|1">Priority: Low</option><option value="priority|0">Priority: None</option></optgroup>
     <optgroup label="Flags"><option value="owned|1">Mark owned</option><option value="owned|0">Mark not owned</option><option value="favorite|1">Add to favorites</option><option value="favorite|0">Remove from favorites</option></optgroup>
+    <optgroup label="Add an owned copy (Owned &amp; Inventory)"><option value="inventory|digital">Add a copy: Digital</option>{{range $i, $t := $s.InvTemplates}}<option value="inventory|{{$i}}">Add a copy using “{{$t.Name}}”</option>{{end}}</optgroup>
     <optgroup label="Move to category">{{range types}}<option value="move|{{.Key}}">Move to {{.Name}}</option>{{end}}</optgroup>
     <option value="tag|">Add a tag…</option>
     <option value="score|">Set score…</option>
+    <option value="clearmeta|">Clear metadata (fetch it again later)…</option>
     <option value="delete|">Remove from library…</option>
   </select>
   <button class="btn primary small" id="bulkApply">{{icon "check"}} Apply</button>
   <button class="btn ghost small" id="bulkClear">Clear</button>
 </div>
 <div class="toast" id="toast"></div>
+<div class="ntoasts" id="ntoasts" aria-live="polite"></div>
 <script src="/static/app.js?v={{.Version}}"></script>
 </body>
 {{end}}

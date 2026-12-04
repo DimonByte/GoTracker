@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	apis "gotracker/internal/APIs"
+	apis "gotracker/internal/apis"
 	"gotracker/internal/core"
 	"gotracker/internal/meta"
 )
@@ -36,6 +36,12 @@ var icons = map[string]string{
 	"pause":        `<path d="M8 5v14M16 5v14"/>`,
 	"tray":         `<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/>`,
 	"home":         `<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>`,
+	"feather":      `<path d="M20 4C12 4 6 10 6 18v2h2c8 0 12-6 12-14V4z"/><path d="M6 20 15 11M10 12h5"/>`,
+	"mask":         `<path d="M4 5c5 2 11 2 16 0v6c0 5-3.6 8-8 8s-8-3-8-8V5z"/><path d="M8.5 10.5h2M13.5 10.5h2M9 14.5c1.8 1.3 4.2 1.3 6 0"/>`,
+	"school":       `<path d="M2 9 12 4l10 5-10 5L2 9z"/><path d="M6 11v5c3 2.5 9 2.5 12 0v-5M22 9v6"/>`,
+	"alert":        `<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>`,
+	"video-off":    `<path d="M16 16v1a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2m5.7 0H14a2 2 0 0 1 2 2v3.3l1 1L23 7v10"/><path d="M1 1l22 22"/>`,
+	"marker":       `<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>`,
 	"film":         `<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4M3 12h18"/>`,
 	"tv":           `<rect x="2" y="6" width="20" height="14" rx="2"/><path d="m7 2 5 4 5-4"/>`,
 	"anime":        `<path d="M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9z"/><path d="M18.5 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>`,
@@ -82,6 +88,9 @@ var icons = map[string]string{
 	"eye-off":      `<path d="M17.9 17.9A10 10 0 0 1 12 20c-7 0-10-8-10-8a18 18 0 0 1 5-5.9M9.9 4.2A9 9 0 0 1 12 4c7 0 10 8 10 8a18 18 0 0 1-2.2 3.2M1 1l22 22"/>`,
 	"sync":         `<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>`,
 	"play":         `<path d="m6 3 14 9-14 9z"/>`,
+	"share":        `<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>`,
+	"more":         `<circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>`,
+	"floppy":       `<path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/>`,
 	"tag":          `<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>`,
 	"filter":       `<path d="M3 4h18l-7 8v6l-4 2v-8z"/>`,
 	"photo":        `<rect x="3" y="5" width="18" height="15" rx="2"/><circle cx="9" cy="11" r="2"/><path d="m21 17-5-5-9 8"/>`,
@@ -92,10 +101,12 @@ var icons = map[string]string{
 	"zoom":         `<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/>`,
 	"sliders":      `<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>`,
 	"palette":      `<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.5-.8 1.5-1.6 0-1.1-.9-1.4-.9-2.5 0-.9.7-1.4 1.6-1.4H17a4 4 0 0 0 4-4c0-4.7-4-8.5-9-8.5z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>`,
+	"bell":         `<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>`,
 	"globe":        `<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>`,
 	"flag":         `<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>`,
 	"select":       `<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m8 12 3 3 5-6"/>`,
 	"move":         `<path d="M7 7h13M16 3l4 4-4 4M17 17H4M8 13l-4 4 4 4"/>`,
+	"building":     `<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01"/>`,
 	"eye":          `<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>`,
 	"download":     `<path d="M12 4v12M7 11l5 5 5-5"/><path d="M5 20h14"/>`,
 	"flame":        `<path d="M12 22c4 0 7-3 7-7 0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-4-2 2-5 5-5 8 0 4 3 7 7 7z"/>`,
@@ -137,7 +148,7 @@ var funcs = template.FuncMap{
 	"typeInfo":    func(t core.MediaType) core.TypeInfo { return t.Info() },
 	"statusLabel": func(s core.Status, t core.MediaType) string { return s.Label(t) },
 	"statuses":    func() []core.Status { return core.Statuses },
-	"types":       func() []core.TypeInfo { return core.Types },
+	"types":       func() []core.TypeInfo { return core.AllTypes() },
 	"score": func(rs core.RatingSystem, v *float64) string {
 		if v == nil {
 			return ""
@@ -162,6 +173,20 @@ var funcs = template.FuncMap{
 		}
 		return strings.TrimSuffix(fmt.Sprintf("%.1f", u), ".0")
 	},
+	// scoreMeaning: what the user's own score guide says about a score
+	// ("8 = Very good"), for tooltips
+	"scoreMeaning": func(guide map[string]string, rs core.RatingSystem, v *float64) string {
+		if v == nil || len(guide) == 0 {
+			return ""
+		}
+		u := rs.ToUser(*v)
+		for _, k := range []string{strings.TrimSuffix(fmt.Sprintf("%.1f", u), ".0"), fmt.Sprintf("%.0f", math.Floor(u))} {
+			if g := strings.TrimSpace(guide[k]); g != "" {
+				return k + " = " + g
+			}
+		}
+		return ""
+	},
 	"avg": func(v float64) string {
 		if v <= 0 {
 			return ""
@@ -185,6 +210,28 @@ var funcs = template.FuncMap{
 			return 0
 		}
 		return a / b
+	},
+	// localIcon: a play button for files that play (videos, games, music),
+	// a floppy disk for the rest (books, comics, documents…)
+	"keyLabel": keyLabel,
+	"localIcon": func(t core.MediaType) string {
+		switch t {
+		case core.Movie, core.TV, core.Anime, core.Game, core.VN, core.Music, core.Podcast, core.Course:
+			return "play"
+		}
+		return "floppy"
+	},
+	"mod": func(a, b int) int {
+		if b == 0 {
+			return 0
+		}
+		return a % b
+	},
+	"divf": func(a, b float64) float64 {
+		if b == 0 {
+			return 0
+		}
+		return math.Round(a / b)
 	},
 	"pct": func(a, b int) int {
 		if b <= 0 {
@@ -350,6 +397,7 @@ var funcs = template.FuncMap{
 		}
 		return ""
 	},
+	"trailerOf": trailerOf,
 	"safeURL": func(s string) template.URL {
 		// http(s) links and paths on this site only ("//host" would be another site)
 		if strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://") || strings.HasPrefix(s, "/") && !strings.HasPrefix(s, "//") && !strings.HasPrefix(s, "/\\") {
@@ -357,6 +405,7 @@ var funcs = template.FuncMap{
 		}
 		return ""
 	},
+	"urlq":     url.QueryEscape,
 	"query":    func(r interface{ URLQuery() url.Values }, k string) string { return r.URLQuery().Get(k) },
 	"round":    func(f float64) int { return int(math.Round(f)) },
 	"fmtf":     func(f float64) string { return strings.TrimSuffix(fmt.Sprintf("%.1f", f), ".0") },
@@ -423,7 +472,7 @@ var funcs = template.FuncMap{
 	"isAdmin":   func(u *core.User) bool { return u != nil && u.IsAdmin },
 	"histValue": histValue,
 	"statusText": func(st core.UserSettings, s core.Status, t core.MediaType, custom string) string {
-		return st.StatusLabelFor(s, t, custom)
+		return TText(st.Language, st.StatusLabelFor(s, t, custom))
 	},
 	"statusColor": func(st core.UserSettings, s core.Status, custom string) template.CSS {
 		return safeColor(st.StatusColorFor(s, custom))
@@ -510,6 +559,9 @@ var funcs = template.FuncMap{
 	"seasonsOf":    func(m *core.Media) string { return seasonsString(m.Seasons) },
 	"base":         filepath.Base,
 	"list":         func(v ...string) []string { return v },
+	"append":       func(xs []string, v string) []string { return append(append([]string(nil), xs...), v) },
+	"slashPath":    filepath.ToSlash,
+	"took":         tookText,
 	"list5":        func() []string { return []string{"", "New / sealed", "Like new", "Good", "Fair", "Worn"} },
 	"deref": func(v *float64) float64 {
 		if v == nil {
@@ -528,9 +580,11 @@ var funcs = template.FuncMap{
 		return f
 	},
 	"themes":    func() any { return Themes },
+	"suggest":   suggestions,
 	"encrypted": core.IsEncrypted,
 	"favKey":    core.FavKey,
 	"t":         func(p *Page, key string) string { return T(pageLang(p), key) },
+	"tx":        func(p *Page, text string) string { return TText(pageLang(p), text) },
 	"languages": Languages,
 	// scoreDetail formats a score stored in an activity's detail (0-100)
 	"scoreDetail": func(rs core.RatingSystem, s string) string {
@@ -543,7 +597,7 @@ var funcs = template.FuncMap{
 	"statusMenu": func(st core.UserSettings, t core.MediaType) []map[string]string {
 		var out []map[string]string
 		for _, s := range core.Statuses {
-			out = append(out, map[string]string{"v": string(s), "l": st.StatusLabelFor(s, t, "")})
+			out = append(out, map[string]string{"v": string(s), "l": TText(st.Language, st.StatusLabelFor(s, t, ""))})
 			for _, c := range st.CustomStatuses {
 				if c.Base == s {
 					out = append(out, map[string]string{"v": string(c.Base) + ":" + c.Key, "l": "↳ " + c.Label})

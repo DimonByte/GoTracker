@@ -1,3 +1,194 @@
+## 2.0.0
+
+Compared with 1.5.0. The database gets a small update on first start (tables for notifications, reminders, episode types, hidden / blurred entries, and markers & screenshots); a backup is made first, as always.
+
+### What happened to older versions (like 1.0)?
+- After a licensing and terms-of-service review, the metadata providers that broke other services' terms of service were removed. Older versions still use them, so running them risks breaking those services' terms, and they have been taken down.
+
+### New
+- **Local files page:** paths are shown inside their media folder ("Anime/Frieren"; the full path on hover, click to copy), a folder with no files and a link that can't be reached say so with a link to fix them, the button says what it does ("Play ep 19", "Read", "Listen"), progress is shown under the status, and there is a filter, sort (title, recently changed, most files, largest) and a "Needs attention" view. Libraries without local files no longer get a tab, Clear selected appears once something is ticked, and Clear unreachable / Clear all moved to the ⋯ menu.
+- **Studios** filter like a library: a tab per library, search, sort (most titles, name, your mean score, recently changed), pages, and Filters (has titles with a status, made at least N of your titles). Each studio shows your mean score of its titles.
+- **Storage → Cached pictures** says what each picture is: the title it belongs to and whether it's the cover, background, a character, a person or an episode thumbnail (the file name is underneath).
+- **Data Providers → Overview** has an **Applies to** column: "All users (Administrator added)" for sites set up once for the whole server, "Per user" for accounts each person links, or both.
+- **Settings → Preferences: Upcoming looks ahead N days**, also used for the number on the sidebar's Upcoming button.
+- **Database check at startup:** if SQLite's quick check finds damage (a failing disk, a sync tool or antivirus touching the file), admins get an error pointing to Update & repair and the backups.
+- **Back button** on entry pages: goes back to the page you came from, with a short slide.
+- **Activity window:** the activity icon in the top bar is always there and opens a window like the notifications one (instead of growing the bar), listing what is going on — database backups and checks, metadata, pictures, loading the YouTube / Niconico player, jobs with their progress — and warns when duplicates are waiting.
+- **Duplicates** are counted in the background; the sidebar button is highlighted with how many there are.
+- **Characters & People** opens on Characters, has pages ("Page 1 of 130"), the library page's search, sort and per-page choices, and filters (library, role, with or without a picture, in at least N titles, favourites). Cast names and their search buttons on an entry page open the person's or character's page.
+- **Rotating library banners** (Settings → Appearance): the background art on a library page can fade to another random title's art every few seconds or minutes (0 = never).
+- **Metadata services on the About page:** each site and service GoTracker can use (TMDB, MusicBrainz, Wikidata, YouTube, Niconico…), what it is used for, its licence or terms and the credit it asks for.
+- **Data Providers → This computer:** media folders, the sources on this computer (Calibre, Playnite, installed Steam / Epic / GOG games) with an example path for your system and a Test button that checks the path you typed, and bringing them into your library — each in one place instead of two. "Automatic scans & sync" is now one setting group, with a choice to fill new entries only from this computer's metadata (much faster).
+- **Native file and folder dialogs:** Browse opens your system's own dialog when the browser is on the computer running GoTracker (Windows, macOS, and Linux with zenity or kdialog), and the web browser elsewhere.
+- **Manage lists** (Lists → Manage lists): rename, copy one list into another, merge, empty or delete lists. Deleting a list keeps its titles unless you choose to delete them too (a backup is made first).
+- **Open file externally** button next to Play now on entries with local files. The local-files badge on covers is a disk for books, comics and documents and a play button for videos, games and music.
+- **Data Providers** in the user menu.
+- **Wrapped:** look at one library at a time, more slides (the names behind your year, library by library, different titles, active days), and save or share your Wrapped as a picture.
+- **Badge dates:** earned badges show when they were achieved ("Achieved 12 Jan 2026"); badges earned before this version show "Achieved by" the day dates started being kept, and "finish N" badges use the date the Nth was finished.
+- **EPUB reading settings:** text size (A− / A+), zoom, line spacing, font, page width, colours (light, sepia, dark or the book's own), fit the window or scroll the page, scale pictures to fit, justify, a chapter list and full screen. The sidebar hides while reading and comes back when you leave (can be turned off).
+- **First-time setup page:** after creating an account (and any time from Settings → "First-time setup"), one page for the usual first choices: language, rating system, which libraries to show, the theme and adult titles; for admins the metadata keys, YouTube key and media folders; then links to import from a file, an online account or this computer. Every step can be skipped.
+- **Wikidata** as a keyless metadata source for Movies and TV: titles, dates, genres, cast and crew, runtime, episode and season counts, and the IMDb, TMDB and TVDB ids, with the opening of the Wikipedia article as the description. Wikipedia text is credited with its license (CC BY-SA 4.0) and a link to the article; a poster or logo from Wikimedia Commons is only used when Commons states its license, and shows its author and license. Requests to all Wikimedia sites share one limit, one at a time.
+- **Volume slider** on the entry page video (your own files and YouTube) — YouTube hides its own slider in small players. The setting "How it starts" gains a choice where your own files start by themselves and YouTube loads but waits for you to press play.
+- **Characters & People:** search also matches the titles people appear in (search "Bloom Into You" to see its characters); change a person's or character's picture (upload, link, or back to the site's), zoom it, edit their native name and description, favourite them, or remove them from the list (and show them again under "Removed").
+- **Admin → Storage:** open a part to see what in it takes the most space — per title for metadata, cast and episodes, per file for images, cache and backups, per folder for linked local files — and clear items one by one. Unlinking a local file never deletes it.
+- **Sidebar selection slides** to the button you click instead of jumping there (Settings → Appearance → animations, on by default). With background art on sidebar buttons, the art unblurs a little when hovered.
+- **New libraries:** Fanfiction, Theatre Plays and Courses & Lectures. Fanfiction and Courses take ebooks and PDFs from the media-folder scan (like Books); Theatre and Courses take videos. Calibre books tagged as fanfiction (as FanFicFare does) go into Fanfiction.
+- **Your own libraries** (Admin → Libraries): add libraries (e.g. Light Novels), choose what one entry is called, what it counts, its icon, and which built-in library's metadata sites it searches; rename or hide the built-in ones. A library can be deleted once it is empty.
+- **Archive of Our Own** as a metadata source for Fanfiction: title, author, fandoms, rating, tags, chapters, words and kudos. AO3 has no API, so GoTracker reads a work's public page — only when you search, add or refresh, never the story text, and at most one page every 5 seconds.
+- **Seamless scrolling:** choose it in a library's per-page menu and the next 50 load as you reach the end.
+- **Filters** open as a window in the middle of the screen, with the page blurred behind it; changes apply when you press Apply.
+- **Heart button** on entry pages to add or remove a favourite, and a **Background** button to view the background picture full size.
+- **Add an owned copy to many entries at once:** select entries, then "Add a copy" as Digital or from one of your saved templates — a real copy in Owned & Inventory, not just the owned flag.
+- **Automatic Digital copies (optional, Settings → Preferences):** when your local files are the whole entry (every episode, the book's file), a Digital copy is added to Owned & Inventory once.
+- **Hover previews of your own files** can start at a random file and moment, or where you left off (the next episode, at the spot you stopped), and show what's playing in small green text ("Currently playing: Local episode 3 at 10:51"), scrolling when it's long.
+- **Local Files** shows how many entries each library has there.
+- **Playback & sound** is its own section in Settings (hover videos, preview sound, sound effects), instead of being under Appearance.
+- **Use GoTracker from your phone** (Admin → Phones & devices): one switch lets phones and other devices on your home network connect (with the risks explained first), shows the address to open, and has step-by-step instructions for Windows, Linux, macOS and Docker firewalls and adding it to your home screen.
+- **Console** (Admin → Console): what GoTracker prints in its terminal, live in the browser, with step-by-step messages (getting metadata, saving to the database, backups, exports, automatic syncs, scans) that can be turned off, and a button to save it as a text file for bug reports.
+- **No trailer? Look one up** (Settings → Playback & sound): hover previews of titles without a trailer or files can find one on YouTube (through its official API, with a key an admin adds) or Niconico, searching the title plus words you choose per library ("Trailer", "Gameplay Trailer", "Book Review"…).
+- **Video player options:** go fullscreen when you start playing, open the best-quality version of an episode, subtitles always on / off or in a preferred language, a "Skip intro" button (S), picture fit, brightness / contrast / colour, and an ambient-light glow around the video.
+- **Purge an entry** (entry page and right-click menu): removes it as if it never existed — no history line, its activity and history go, and its metadata and pictures too when nobody else tracks it. Admins can turn this off (Admin → Features).
+- **Default tab per library:** press the pin next to the status tabs and that library opens on that tab (Completed, Watching…) from then on.
+- **Every status tab is shown**, even when it's empty ("Paused 0").
+- **Already has a date?** Moving something to Watching or Completed that already has a start / finish date asks whether to keep it or use today — or always does one of them (Settings → Preferences).
+- **Favourites can be grouped**: Movies, Anime, Manga… then Characters, Actors & voice actors, Musicians and Staff.
+- **Media distribution chart** on the Statistics page (formats when looking at one library), and library icons on the Statistics tabs.
+- **Entry pictures:** "Background image" (top right of the background) and "Cover image" (under the cover) menus, each able to **paste a picture from the clipboard**, and a small button to show the background full size.
+- **Easier reading (optional, Settings → Appearance):** hovering the title and details on an entry page blurs and dims the background picture.
+- **Notifications** (the bell at the top right): finished syncs and imports, errors (for admins) and titles you plan to watch, read or play that come out within a few days you choose, with a short pop-up when something new arrives. Each kind, or all of them, can be turned off (Settings → Preferences → Notifications).
+- **Clear only part of your history:** the Activity page's Clear history button now asks how much — the last hour, today, the last week, month, year or everything.
+- **Subtitles found by name:** the media folder scanner links subtitle files named like the video ("Show S01E02.en.srt", "Show S01E02 [English].ass") anywhere in the title's folder, not only next to it or in a Subs folder. ASS / SSA subtitles now work too.
+- **Videos start from the beginning** when you play them again, unless you turn on "Resume where I stopped" (Settings → Playback & sound).
+- **Hover previews stay open** for a moment when the mouse leaves, so you can click what's playing: "Play here" continues a local file in GoTracker's player from the same spot, "Open in my player" opens it in VLC, mpv… (on the computer running GoTracker), and trailers get a "Watch on YouTube / Niconico" link.
+- **Search your library by default** (Settings → Preferences): the search box looks in your library whatever library you're in. In offline mode it always does, and says so.
+- **Entry pages: Lists, Category, Duplicate and Remove are buttons next to Edit metadata**, opening their menus there, instead of filling the side column.
+- **Your score's meaning in its tooltip:** hovering your score shows what that score means to you (from your score guide), e.g. "8 = Very good".
+- **New themes:** Classic dark and 2000's dark, plus Ocean, Dusk, Mocha, Terminal, Paper and Mint.
+- **Preview before adding:** search results have a Preview button that shows the title on GoTracker (description, cast, trailer, details) without adding it; add it from there when you're sure.
+- **Search everything from the top bar:** as you type, matching titles in your library, people (cast, staff, creators), characters and genres / tags appear under the search box. A small **settings search** sits next to it. Libraries can be filtered by a person or character, and by **format**, and sorted by format.
+- **Only this age rating:** the library filters can show exactly one age rating (only 17+ / M, without 18+), next to "At least".
+- **Suggestions in the metadata editor:** Country, Language, Format and Status offer common values and the ones you already use; Genres, Tags, Studios, Platforms and your own tags add them with one click.
+- **Clear metadata** for a whole library or for selected entries (descriptions, pictures, genres, cast, episode lists), keeping your own data.
+- **Local Files:** clear all, the ticked ones or the unreachable ones from the list (your files stay where they are), a link to the media folder settings, and a **Files** count on each entry's Files tab.
+- **Moved media folders:** when a title's folder can't be reached but the same folder is in one of the current media folders (a new drive letter, a moved folder), GoTracker relinks it — after saving the media folders and whenever you open Local Files.
+- **Scanning the media folders** picks the library for each new item from an entry with the same title and year in any of your libraries (or a guess from the files), per row.
+- **Episodes with more than one file** (Subbed and Dubbed, say): keep one of them, or keep both as types with names of your own; the player switches with **Episode type** and remembers the one you picked.
+- **Tag manager** (Tags & Genres): add, rename, merge and remove your tags, remove unused ones (or automatically), and remove a genre or tag from the titles you track.
+- **Reminders:** "Watch this", "Rate this" or your own note, from an entry ("Remind me") or the new Reminders page, for an hour from now, tonight, tomorrow, the weekend or any time. They ring in the bell; mark them done or snooze them.
+- **Calendar bars:** each title you started and finished is a bar from its start to its finish date across the calendar, several at once in rows; still-running ones reach today. Finished entries say how long they took ("Took 3 weeks to watch").
+- **Share a picture** of your progress on a title, or of your statistics and badges: download it, copy it or share it.
+- **Many more badges:** binges, vintage titles, epics, shorts, sequels, countries, languages, your best year, notes, tags and local files.
+- **Entry page video (optional, Settings → Playback & sound):** the official trailer, or the next episode from your files, plays beside the background picture or (for your own files) in place of it, with a button to go to it.
+- **Trailers without a YouTube key:** the official trailer from AniList, Kitsu or TMDB is used, played in YouTube's own player. Titles from these sites now keep their trailer.
+- **Subtitle style:** size, colour, background, outline, font, bold and position, from the player's "Aa Subtitles" menu.
+- **Progress bar styles** (Settings → Appearance): the gradient bar, stepped (one step per episode) or a ring.
+- **Download everything for offline use** (Admin → Images): every cover, background, cast, character, staff and episode picture at once.
+- **Keep me signed in:** choose on the sign-in page for how long — until the browser closes, a day, a week, 30 or 90 days, or a year.
+- **Privacy:** private searching sends top-bar searches as a form, so they stay out of the address bar and browser history; **incognito** (the crossed-out eye in the top bar) also stops searches and previews being remembered, deletes the pictures they loaded when you turn it off, and tells the browser not to keep pages.
+- **More External apps settings:** a separate music player and comic / manga viewer, extra arguments for the player and reader, and the file manager used by "Show in folder"; paths that don't exist are pointed out.
+- **New accounts start from `internal/core/default_settings.json`**, built into the program (the week now starts on Monday). The default library view can be any of the views.
+- **When the sidebar is at the top**, the search box, Manual, Online and your profile join it in one bar.
+- **Markers & screenshots:** in GoTracker's video player, 📌 Marker (B) saves the moment with a title and description, and 📷 Screenshot (P) saves the picture, optionally as a marker too. Markers sit along the time bar and in a list to jump back to. Entry pages get **Markers** and **Screenshots** tabs with counts, and a screenshot that is also a marker shows on both.
+- **Screenshots page:** every screenshot and marker, as a grid, large pictures, a list or a film strip, filtered by library, title, kind and words, sorted by date, title or time. Add your own pictures there or on an entry, with or without a title.
+- **Screenshots are private:** they're kept in your own folder (`data/users/<your name>/screenshots/`) and only you can open or see them.
+- **Styled subtitles:** colours, bold, italics and underline from .ass / .ssa and .srt files are kept (one colour per speaker, signs…), unless you turn that off in "Aa Subtitles". The **Aa** button on the video and the **S** key open the subtitle settings, in fullscreen too.
+- **Hover subtitles:** hover previews of your own files show subtitles when the file has them (following your subtitle settings).
+- **Studios:** a Studios page with every studio in your library, studio search, and studio links on entry pages.
+- **Search commands:** type `/a` (anime), `/m` (movies), `/b` (books), `/s` (studios), `/c` (characters & staff), `/t` (tags), `/off` (your library) and more in the search box; the icon changes to match. Type `/` for the list.
+- **Find a character or person:** a search button next to each character, voice actor and staff member's favourite star copies the name and searches your library for it.
+- **Find similar:** entry pages can list titles in your library with similar genres, tags and studios.
+- **Hide or blur an entry:** hidden titles leave the library, home and search; blurred ones keep their place behind a blur. The **Hidden** page lists them, and adult titles that your settings hide.
+- **Copy button** next to the title: copy the title, native or romaji title, title with year, score, genres or everything.
+- **Sources counter** on entry pages: "Sources (10/12 downloaded · 2 issues)", the issues linking to the metadata search.
+- **Local metadata sources:** your Calibre library, a Playnite export, installed Steam / Epic / GOG games, Kodi / Jellyfin .nfo files, ComicInfo in .cbz comics and .epub books can be searched like any metadata site, so adding them fills in tags, covers and descriptions from your own files. Set their paths in Data Providers; the import pages stay as they were.
+- **Browse… buttons** next to every folder or file path in the settings, to pick it instead of typing it.
+- **Your own library can use exactly the metadata sites you choose** (Admin → Libraries), e.g. an "All Books" library that only uses Google Books.
+- **Moving library art (optional, Settings → Appearance):** the open library's sidebar button shows blurred pictures of its titles, drifting slowly.
+- **More notifications:** badges you earn, titles you're in the middle of that haven't moved in a month, and failed automatic backups (for admins). Each can be turned off.
+- **Calendar:** "+3 more" opens the day, a colour legend, times on episodes, ✓ on watched ones, and ← → to change month.
+- **Languages:** German, French, Spanish and Japanese for the interface, with library names, statuses and messages following your language. Descriptions come in your metadata language from TMDB (English when it has no translation), Steam and MangaDex.
+- **Music player:** music keeps playing when you go to another page, in a small player at the bottom; albums are grouped by artist (Artist › Album › songs, with CD / Disc folders), and the scanner finds loose songs and more formats (WMA, AIFF, APE, WavPack…).
+- **Anime trailers on entry pages:** the trailer section now also shows the trailer found for hover previews.
+- **Your own files on entry pages start 5 minutes in** (or where you choose in Settings → Playback & sound), past the opening.
+- **New accounts** have hover videos and the entry page video on, at 5% volume.
+- **Changing to a rougher rating system** (e.g. 10 points to smileys) warns first that scores you change afterwards are saved at the rougher level.
+- **Characters & People** (sidebar): everyone in the cast and crew of your titles, searchable by name, character or role. Each person or character has a page in GoTracker with their picture, the titles they're in (and who they play or who plays them), the genres and tags those titles share, a search inside GoTracker, **Open externally** when the metadata site linked them, and otherwise a choice of web searches (Google, DuckDuckGo, YouTube, Wikipedia, AniList, MyAnimeList). Cast and staff on entry pages now open these pages instead of leaving GoTracker, and their search buttons search GoTracker.
+- **Storage** (Admin → Storage, also linked from Settings): a chart and a table of what takes up space (metadata text, cast & characters, episode lists, the rest of the database, covers & backgrounds, cached pictures, screenshots, backups, the error log and your linked local files), with tick boxes to clear the parts that can be fetched again and an option to compact the database. The Database tab now only shows the database itself.
+- **"Find similar" explained and adjustable:** the Similar page says how matches are scored, and lets you drag genres, tags and studios into the order that matters most, switch some off, leave out titles with certain tags or studios, exclude single titles, set a minimum score and keep to one library. "Why each one matched" lists the score and what they share.
+- **Trailer on entry pages, on your terms:** a **Load video** button loads the player only when you ask (Settings → Playback: "Don't start it by itself"), and the Overview's Trailer section loads its player on a click. A crossed-out icon shows when no video is linked, and a warning when it can't be played any more. **Change video** lets you paste the right YouTube or Niconico link, choose "No video", or go back to automatic; refreshing metadata keeps your choice.
+- **Play at start** on the hover card, next to "Play here", plays the file from the beginning.
+- **The bell** shows new errors as a separate red number on the right.
+- **Statistics:** "You liked these more than most" and "Everyone loved these; you didn't" have a **Show all** button, and each library's storage is shown (on its tab, and as a column in the per-library table).
+- **Local metadata sources** (NFO, ComicInfo and EPUB) can each be pointed at their own folders with a **Browse…** button on Data Providers; left empty they use the media folders.
+- **The local video player remembers its volume** (and mute).
+- **Unsaved changes bar:** long settings forms (Settings, Data Providers, Administration) show a bar at the bottom when something has changed, with Save and Discard, and the browser warns before leaving with unsaved changes.
+- **Data Providers → My metadata** is split into sites that take a key (with "Get a key" links and named key fields such as "API key" or "Client secret" instead of setting names), sites that need no key (a compact grid with a Test button each) and sources on this computer. Calibre and Playnite are one row each in the Overview.
+- **Tidier pages:** a library's "Clear metadata" and "Clear library" moved into a ⋯ menu; an entry page's rarer actions (find / replace metadata, refresh, category, duplicate, remove) are in a "More" menu; Administration adds users in a compact form, keeps backups under Database, and links to Data Providers for keys and this computer's sources; Settings and Administration tabs wrap instead of scrolling, with links to other pages marked ↗.
+- **Home** now starts with "Continue"; home pages still on the old default order are moved to the new one.
+- **One place for each account:** AniList, Trakt, Steam, Plex and the other accounts are set up only under Data Providers → My sync & accounts. Each card shows whether it's linked, which libraries it fills and when it last synced, and has **Save & sync now** (with options for entries that already exist). Import data links there instead of asking for the same username again. Linked accounts are listed first.
+- **Settings in their place:** a new **Scoring** tab (rating system, advanced scoring, the rating guide); Preferences starts with **Language & region**; Privacy has private searching and 18+ content (showing and blurring); Inventory has the Digital-copy switch; Appearance has the libraries shown in the sidebar. "Delete a library" is in each library's ⋯ menu only.
+- **Administration:** the AniList API client, the Steam and Last.fm keys and the media-server switch moved to My sync & accounts ("Account sync for everyone"); the YouTube key to Global metadata; the update check to Updates.
+- **Entry pages** show your status, progress and score once (in the editor), the progress bar sits next to the progress, decimal scores read the same everywhere ("2.0"), "Background image" is under More, "Remind me" is under More for finished titles, and the trailer isn't shown a second time at the bottom when it already plays at the top.
+
+### Fixes
+- **Entry quick bar** (status, progress, progress bar and score) is one long bar across the page instead of squeezing onto two lines, with no gap before the score; next to a trailer it also uses the space below the video.
+- **Upcoming** number in the sidebar counts only titles coming out within the Upcoming window (30 days unless you change it), the same titles the Upcoming page lists; before, it counted every future episode.
+- **Crash safety:** the encrypted database, backups and re-encrypted backups are flushed to disk before they replace the old file, so a power cut or system crash while saving can't leave an empty or half-written file. The encrypted database keeps its previous copy and opens that one if the main file is damaged.
+- Saving Preferences turned off "Blur 18+ covers" and reset the card size; each Settings tab now saves only its own settings.
+- Design: labels with an icon line up with their fields, Browse and file-picker items use the app's icons instead of emoji, headings and buttons are styled the same everywhere, small buttons are easier to hit, corners follow each theme's roundness, placeholders and muted text have more contrast (especially in light and retro themes), warnings are calmer, long help text no longer runs the full page width, and only one "Find a setting" box shows.
+- The library banner kept its rounded corners when Export / Import was opened, even with sharp corners chosen; it now follows the corner setting.
+- Calibre's Test button searched for a book called "Dune" in the saved folder; it now checks the folder you typed and says how many books it found.
+- A Steam path ending in "steamapps" wasn't recognised.
+- Missing translations for many labels (Owned, Files, Screenshots, Activity, Remind me, Share, Settings sections…).
+- Pausing the entry page video could start it again a few seconds later (GoTracker kept asking YouTube to play while it set the volume).
+- Cast on entry pages: the voice actor's and the character's names are now separate links, underlined under the cursor, each with its own search button; only the favourite buttons stay below. A voice actor's page no longer shows the character's picture for anime, manga and visual novels.
+- Tags on a character's page were squeezed together.
+- Some random picks on the Home page didn't show their cover until hovered.
+- Leaving a page now stops its videos and trailers, and cancels picture and data downloads still in progress.
+- The hover card no longer opens from something you hovered before, once the cursor has rested on the top bar or sidebar for a second.
+- **Studios with a space or "&" in the name** listed their titles count but showed no entries when opened (the link's "+" was escaped twice, and "&" is stored escaped).
+- **Stepped and circular progress** drew oddly and the stepped bar disappeared at 100%.
+- **The coloured edge of the active sidebar button** was hidden by the moving art behind the sidebar; it shows again, and the art drifts much more slowly.
+- **Hover card:** moving the mouse onto it no longer switches it to the card underneath; YouTube previews follow the sound setting instead of staying muted (commands went to the wrong player address for privacy-mode videos), and a "Sound on" button shows when the browser still needs a click first.
+- **Back / Forward** in the browser no longer shows a page and then fades it in again.
+- **Covers that disappeared after scrolling far away** come back by themselves instead of waiting for the mouse.
+- **"Clear unreachable"** on Local files only unlinks folders that are really gone: installed games (whose folders hold no videos or books) stay, and are labelled "game folder" instead of "0 files".
+- **Markers** use the app's own icon instead of an emoji.
+- **The Hidden page** explains what's on it.
+- **Studios page pictures** load faster (downloaded covers first).
+- **Hover cards** no longer close as you move the mouse onto them, and moving across other covers on the way doesn't switch them.
+- **"Currently playing"** on hover cards scrolls when it's too long, so the time is always visible (it didn't move with animations reduced).
+- **Hover trailers follow your preview volume** instead of staying muted: YouTube doesn't require muting, browsers only need a click on the page first.
+- The **YouTube and Niconico players on entry pages** can be clicked again.
+- **Saving the progress bar style** no longer goes back to the gradient bar.
+- The **music waveform** shows again after leaving the Music page and coming back.
+- **The music scanner missed songs** in artist folders that also held albums (Brazil.mp3, say), songs in unreadable folders' neighbours, and anything past the first 500 new folders.
+- **Archive of Our Own** searches failed with "time limit exceeded": AO3 sends apps that say who they are to separate servers, which are often full. GoTracker now says so straight away, leaves AO3 alone for 10 minutes instead of retrying, and still doesn't pretend to be a browser.
+- **Niconico trailer search** follows its API's rules more closely: one search at a time with a pause between them, and none for 5 minutes when niconico says it's busy. Settings explains the terms (non-commercial use, niconico's own player).
+- **A Niconico trailer could still show after switching trailer search to YouTube:** the browser reused the earlier answer for a few minutes; trailer lookups are now always asked again.
+- **My sync & accounts** and **Automatic scans** now say they're just for you: each person links their own accounts and sync times; metadata keys and media folders are the server-wide ones.
+- **Back / Forward** no longer flashes the page before its fade-in.
+- **Error messages** in notifications and the console are no longer cut off after 200 characters.
+- **Hover cards** stay a little longer before hiding, and long "Currently playing" lines scroll.
+- **Mica and other glass themes:** the notification menu, pop-ups and the number on the bell are readable.
+- **Scores update straight away:** the colour and the "You" score (or smiley) change as soon as you change your score, without reloading.
+- **Cast and staff:** the favourite stars sit inside each card, at the bottom right, instead of covering the names.
+- The game **Play now** button uses the play icon instead of a filled-in rocket.
+- A thin **white line** could appear down the description and cast when hovering the sidebar.
+- **Seamless scrolling** frees the pictures and effects of cards far above the screen, and brings them back when you scroll up.
+- **Calibre re-sync after moving a book** to another library (e.g. Fanfiction) added it again; it now updates it where you put it.
+- **Favourite / owned / local-file badges** on covers sat lower than the corner when there was no score.
+- The **quick status / score / progress bar** on entry pages is one slim pill, as wide as it needs (it wraps neatly only when the column is narrow).
+- The **"From a file"** button in Export / Import ran past the menu.
+- **Hover trailers** now use YouTube's player as YouTube requires: unmodified (its title and logo were being cropped off), clickable, and at least 200 px tall.
+- The **activity calendar** on the home page no longer stretches to the edge of the screen.
+- The **"You · everyone" score comparison** is now the same height as the pills next to it.
+- **Faster pages:** entry pages start loading while the mouse rests on a link, long lists skip drawing rows that are off screen, and animations pause while the tab is in the background.
+
+### For developers
+- **Releases wait for every check:** "Build & release" now runs the whole Security workflow (CodeQL, govulncheck, gosec, vet & test) first and only builds and publishes when all of it passes. Before, a release could be published while gosec and the tests were still running.
+- Every data provider now lives in its own folder under `internal/providers/` (AniList, MyAnimeList, Kitsu, MangaDex, TMDB, TVmaze, TheTVDB, Steam, VNDB, IGDB, Open Library, Google Books, MusicBrainz, iTunes and the rest) and registers itself; `internal/providers/providers.go` lists them. Helpers they share, and lookups the rating and episode code also uses, stay in `internal/meta`. The order sites are tried in is unchanged (a test checks it). Syncing and importing lists still live in `internal/APIs` and `internal/imports`.
+
 ## 1.5.0
 
 Compared with 1.4.0. No database update is needed.

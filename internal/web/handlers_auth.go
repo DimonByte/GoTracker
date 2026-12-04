@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strconv"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -54,7 +54,7 @@ func (s *Server) setupPost(w http.ResponseWriter, r *http.Request) {
 		_ = s.Store.SetSetting("allow_registration", "1")
 	}
 	_ = s.setSession(w, r, u)
-	redirectMsg(w, r, "/", "Account created — search for something to add, or import your lists.", "")
+	redirectMsg(w, r, "/welcome", "Account created. A few quick choices first (each one can be skipped).", "")
 }
 
 func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
@@ -62,7 +62,13 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, "/setup")
 		return
 	}
-	p := s.page(r, "Sign in", "", map[string]any{"Next": r.URL.Query().Get("next"), "AllowRegister": s.Store.GetSetting("allow_registration") == "1"})
+	remember := "30d"
+	if c, err := r.Cookie("gt_remember"); err == nil {
+		if _, ok := rememberTTL(c.Value); ok || c.Value == "browser" {
+			remember = c.Value
+		}
+	}
+	p := s.page(r, "Sign in", "", map[string]any{"Next": r.URL.Query().Get("next"), "AllowRegister": s.Store.GetSetting("allow_registration") == "1", "Remember": remember})
 	p.Bare = true
 	s.render(w, "login", p)
 }
@@ -182,9 +188,12 @@ type adminProvExtra struct{ Key, Value string }
 
 type adminProv struct {
 	Key, Name, KeySetting, Value, Notice string
+	Pick, Local                          string // local providers: "folder"/"file" setting, and what they read
+	Example                              string // local providers: an example path for this OS
 	Required, Disabled                   bool
 	Types                                []core.MediaType
 	Extra                                []adminProvExtra
+	KeyURL                               string
 }
 
 // adminProviderRows lists every metadata provider with the server's keys.
@@ -192,6 +201,16 @@ func (s *Server) adminProviderRows() []adminProv {
 	var provs []adminProv
 	for _, p := range s.Reg.All() {
 		pv := adminProv{Key: p.Key(), Name: p.Name(), KeySetting: p.KeySetting(), Required: p.KeyRequired(), Types: p.Types()}
+		pv.KeyURL = providerKeyURL[p.Key()]
+		if x, ok := p.(interface{ PathExample() string }); ok {
+			pv.Example = x.PathExample()
+		}
+		if x, ok := p.(interface{ PathSetting() string }); ok {
+			pv.Pick = x.PathSetting()
+		}
+		if x, ok := p.(interface{ Local() string }); ok {
+			pv.Local = x.Local()
+		}
 		if pv.KeySetting != "" {
 			pv.Value = s.Store.GetSetting(pv.KeySetting)
 		}
@@ -221,8 +240,9 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 		"CacheBytes": cacheBytes, "CacheFiles": cacheFiles,
 		"MediaRoots": s.Store.GetSetting("media_roots"), "DataDir": s.Store.DataDir, "FromFlag": DataDirFromFlag, "Pointer": PointerFile,
 		"Update": updCache, "Version": Version, "Repo": UpdateRepo, "UpdateAuto": s.Store.GetSetting("update_check") != "0",
-		"Enrich": s.Store.GetSetting("enrich_ratings") != "0",
-		"AutoCleanup": s.Store.GetSetting("auto_cleanup") != "0", "LastCleanup": s.Store.GetSetting("last_cleanup_result"),
+		"Enrich":      s.Store.GetSetting("enrich_ratings") != "0",
+		"AutoCleanup": s.Store.GetSetting("auto_cleanup") != "0", "Libraries": s.libraryRows(), "Icons": iconNames(), "ProviderChoices": s.providerChoices(), "Builtins": core.AllTypes(), "LastCleanup": s.Store.GetSetting("last_cleanup_result"),
+		"Net": s.networkInfo(), "Verbose": core.Verbose(), "AllowPurge": s.Store.GetSetting("allow_purge") != "0", "YouTubeKey": s.Store.GetSetting("youtube_api_key") != "",
 		"AniList": map[string]string{"id": s.Store.GetSetting("anilist_client_id"), "secret": s.Store.GetSetting("anilist_client_secret"),
 			"name": s.Store.GetSetting("anilist_client_name"), "redirect": s.Store.GetSetting("anilist_redirect_url"), "default": s.anilistRedirect(r)},
 		"MALClient": s.Store.GetSetting("mal_client_id"),
@@ -285,18 +305,51 @@ func (s *Server) adminUserUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// adminSettings saves the sign-up switch (Users) and the backup schedule
+// (Database); each form sends only its own part.
 func (s *Server) adminSettings(w http.ResponseWriter, r *http.Request) {
-	v := "0"
-	if r.FormValue("allow_registration") == "on" {
-		v = "1"
+	back := "/admin"
+	if r.Form.Has("registration_form") || !r.Form.Has("auto_backup_hours") {
+		v := "0"
+		if r.FormValue("allow_registration") == "on" {
+			v = "1"
+		}
+		_ = s.Store.SetSetting("allow_registration", v)
+		back = "/admin#users"
 	}
-	_ = s.Store.SetSetting("allow_registration", v)
-	_ = s.Store.SetSetting("auto_backup_hours", strings.TrimSpace(r.FormValue("auto_backup_hours")))
-	redirectMsg(w, r, "/admin", "Settings saved", "")
+	if r.Form.Has("auto_backup_hours") {
+		h := strings.TrimSpace(r.FormValue("auto_backup_hours"))
+		if n, err := strconv.Atoi(h); err != nil || n < 0 {
+			h = "0"
+		}
+		_ = s.Store.SetSetting("auto_backup_hours", h)
+		back = "/admin#database"
+	}
+	redirectMsg(w, r, back, "Settings saved", "")
 }
 
 func (s *Server) adminProviders(w http.ResponseWriter, r *http.Request) {
+	// the sources on this computer are saved from their own form (This
+	// computer); the metadata sites from Global metadata
+	scope := r.FormValue("scope")
+	if scope == "accounts" {
+		// account sync (admins): the AniList API client, keys some imports
+		// need, and who may reach media servers on the local network
+		for _, k := range []string{"anilist_client_id", "anilist_client_secret", "anilist_client_name", "anilist_redirect_url", "steam_api_key", "lastfm_api_key"} {
+			_ = s.Store.SetSetting(k, strings.TrimSpace(r.FormValue(k)))
+		}
+		_ = s.Store.SetSetting("media_servers_users", boolSetting(r.FormValue("media_servers_users") == "on"))
+		redirectMsg(w, r, "/data#sync", "Saved", "")
+		return
+	}
+	isLocal := func(p meta.Provider) bool {
+		x, ok := p.(interface{ PathSetting() string })
+		return ok && x.PathSetting() != ""
+	}
 	for _, p := range s.Reg.All() {
+		if (scope == "local" && !isLocal(p)) || (scope == "global" && isLocal(p)) {
+			continue
+		}
 		if k := p.KeySetting(); k != "" {
 			_ = s.Store.SetSetting(k, strings.TrimSpace(r.FormValue(k)))
 		}
@@ -306,6 +359,10 @@ func (s *Server) adminProviders(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = s.Store.SetSetting("provider_disabled_"+p.Key(), v)
 	}
+	if scope == "local" {
+		redirectMsg(w, r, "/data#computer", "Saved", "")
+		return
+	}
 	for _, p := range s.Reg.All() {
 		if x, ok := p.(interface{ ExtraKeys() []string }); ok {
 			for _, k := range x.ExtraKeys() {
@@ -313,16 +370,53 @@ func (s *Server) adminProviders(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	for _, k := range []string{"anilist_client_id", "anilist_client_secret", "anilist_client_name", "anilist_redirect_url"} {
-		_ = s.Store.SetSetting(k, strings.TrimSpace(r.FormValue(k)))
+	// YouTube (trailer look-ups): a blank box keeps the saved key
+	if k := strings.TrimSpace(r.FormValue("youtube_api_key")); k != "" {
+		_ = s.Store.SetSetting("youtube_api_key", k)
 	}
-	_ = s.Store.SetSetting("steam_api_key", strings.TrimSpace(r.FormValue("steam_api_key")))
-	_ = s.Store.SetSetting("lastfm_api_key", strings.TrimSpace(r.FormValue("lastfm_api_key")))
-	_ = s.Store.SetSetting("media_servers_users", boolSetting(r.FormValue("media_servers_users") == "on"))
+	if r.FormValue("youtube_api_key_clear") == "on" {
+		_ = s.Store.SetSetting("youtube_api_key", "")
+	}
 	redirectMsg(w, r, "/data#globalmeta", "Providers saved", "")
 }
 
+// adminMediaRoots: POST /admin/media-roots — the media folders (Data
+// Providers → This computer).
+func (s *Server) adminMediaRoots(w http.ResponseWriter, r *http.Request) {
+	var roots []string
+	for _, l := range strings.Split(r.FormValue("media_roots"), "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			if abs, err := core.CleanAbs(l); err == nil {
+				roots = append(roots, abs)
+			}
+		}
+	}
+	_ = s.Store.SetSetting("media_roots", strings.Join(roots, "\n"))
+	msg := "Media folders saved"
+	if n := s.relocateMoved(0); n > 0 {
+		msg += fmt.Sprintf(". Found %d titles in the new media folders and relinked them", n)
+	}
+	redirectMsg(w, r, "/data#computer", msg, "")
+}
+
 func (s *Server) adminMedia(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	if !r.Form.Has("media_roots") { // the folders moved to Data Providers → This computer
+		// Metadata options and Updates each send only their own switch
+		part := r.FormValue("part")
+		if part != "meta" {
+			_ = s.Store.SetSetting("update_check", boolSetting(r.FormValue("update_check") == "on"))
+		}
+		if part != "updates" {
+			_ = s.Store.SetSetting("enrich_ratings", boolSetting(r.FormValue("enrich_ratings") == "on"))
+		}
+		back := "/admin#media"
+		if part == "updates" {
+			back = "/admin#updates"
+		}
+		redirectMsg(w, r, back, "Saved", "")
+		return
+	}
 	var roots []string
 	for _, l := range strings.Split(r.FormValue("media_roots"), "\n") {
 		if l = strings.TrimSpace(l); l != "" {
@@ -342,7 +436,11 @@ func (s *Server) adminMedia(w http.ResponseWriter, r *http.Request) {
 		v = "0"
 	}
 	_ = s.Store.SetSetting("enrich_ratings", v)
-	redirectMsg(w, r, "/admin#media", "Saved", "")
+	msg := "Saved"
+	if n := s.relocateMoved(0); n > 0 {
+		msg += fmt.Sprintf(". Found %d titles in the new media folders and relinked them", n)
+	}
+	redirectMsg(w, r, "/admin#media", msg, "")
 }
 
 func imageQuality(v string) int {

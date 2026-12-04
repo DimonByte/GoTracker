@@ -63,7 +63,7 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 		}
 		if (!has("MyAnimeList") || ageWeak() || m.Extra["op"] == "" && m.Type == core.Anime) && allowed(ctx, "mal") && settingCtx(ctx, "mal_client_id") != "" {
 			run(func(c context.Context) {
-				if mi, err := malRating(c, mal, m.Type); err == nil {
+				if mi, err := r.malRating(c, mal, m.Type); err == nil {
 					set(func() {
 						if mi.Score > 0 {
 							m.SetRating("MyAnimeList", mi.Score, mi.Count, mi.Page)
@@ -132,7 +132,7 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 		}
 		if aid := m.ExtID("anidb"); aid != "" && (!has("AniDB") || ageWeak()) && allowed(ctx, "anidb") && settingCtx(ctx, "anidb_client") != "" {
 			run(func(c context.Context) {
-				if a, err := (AniDB{}).Get(c, aid, m.Type); err == nil {
+				if a, err := r.getFrom(c, "anidb", aid, m.Type); err == nil {
 					set(func() {
 						if rt, ok := a.Ratings["AniDB"]; ok {
 							m.SetRating("AniDB", rt.Score, rt.Count, rt.URL)
@@ -150,14 +150,14 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 				if strings.EqualFold(m.Format, "movie") {
 					kind = core.Movie
 				}
-				if t, err := (TMDB{}).Get(c, tm, kind); err == nil && t.AgeRating != "" {
+				if t, err := r.getFrom(c, "tmdb", tm, kind); err == nil && t.AgeRating != "" {
 					set(func() { m.SetAge(t.AgeRating, "TMDB", "") })
 				}
 			})
 		}
 		if (!has("AniList") || m.Extra["recs"] == "" && m.Extra["score_dist"] == "") && allowed(ctx, "anilist") {
 			run(func(c context.Context) {
-				if al, err := (AniList{}).Get(c, "mal:"+mal, m.Type); err == nil {
+				if al, err := r.getFrom(c, "anilist", "mal:"+mal, m.Type); err == nil {
 					set(func() {
 						for k, v := range al.Ratings {
 							if _, ok := m.Ratings[k]; !ok {
@@ -192,7 +192,7 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 		}
 		if m.Type == core.TV && !has("TVmaze") && allowed(ctx, "tvmaze") {
 			run(func(c context.Context) {
-				var s tvmShow
+				var s TvmShow
 				if GetJSON(c, "https://api.tvmaze.com/lookup/shows?imdb="+url.QueryEscape(imdb), &s, nil) == nil && s.ID > 0 {
 					set(func() {
 						m.SetRating("TVmaze", s.Rating.Average*10, 0, s.URL)
@@ -212,7 +212,7 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 		}
 		if tm := m.ExtID("tmdb"); tm != "" && (!has("TMDB") || ageWeak()) && allowed(ctx, "tmdb") && settingCtx(ctx, "tmdb_api_key") != "" {
 			run(func(c context.Context) {
-				if t, err := (TMDB{}).Get(c, tm, m.Type); err == nil {
+				if t, err := r.getFrom(c, "tmdb", tm, m.Type); err == nil {
 					set(func() {
 						if rt, ok := t.Ratings["TMDB"]; ok {
 							m.SetRating("TMDB", rt.Score, rt.Count, rt.URL)
@@ -254,8 +254,8 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 		}
 		if !has("Google Books") && allowed(ctx, "googlebooks") {
 			run(func(c context.Context) {
-				var out struct{ Items []gbVolume }
-				if GetJSON(c, "https://www.googleapis.com/books/v1/volumes?q=isbn:"+url.QueryEscape(isbn)+gbKey(ctx), &out, nil) == nil && len(out.Items) > 0 {
+				var out struct{ Items []GbVolume }
+				if GetJSON(c, "https://www.googleapis.com/books/v1/volumes?q=isbn:"+url.QueryEscape(isbn)+GbKey(ctx), &out, nil) == nil && len(out.Items) > 0 {
 					vi := out.Items[0].VolumeInfo
 					set(func() {
 						m.SetRating("Google Books", vi.AverageRating*20, vi.RatingsCount, firstNonEmpty(vi.CanonicalLink, vi.InfoLink))
@@ -290,122 +290,6 @@ func wikidataAge(ctx context.Context, imdb string) string {
 		return ""
 	}
 	return out.Results.Bindings[0].L.Value
-}
-
-// ======================= MangaUpdates (no key) =======================
-
-// MangaUpdates provider (manga, manhwa, manhua, comics).
-type MangaUpdates struct{}
-
-func (MangaUpdates) Key() string             { return "mangaupdates" }
-func (MangaUpdates) Name() string            { return "MangaUpdates" }
-func (MangaUpdates) Types() []core.MediaType { return []core.MediaType{core.Manga, core.Comic} }
-func (MangaUpdates) KeySetting() string      { return "" }
-func (MangaUpdates) KeyRequired() bool       { return false }
-
-type muSeries struct {
-	SeriesID    int64  `json:"series_id"`
-	Title       string `json:"title"`
-	URL         string `json:"url"`
-	Description string `json:"description"`
-	Image       struct {
-		URL struct {
-			Original string `json:"original"`
-			Thumb    string `json:"thumb"`
-		} `json:"url"`
-	} `json:"image"`
-	Type           string  `json:"type"`
-	Year           string  `json:"year"`
-	BayesianRating float64 `json:"bayesian_rating"`
-	RatingVotes    int     `json:"rating_votes"`
-	Genres         []struct {
-		Genre string `json:"genre"`
-	} `json:"genres"`
-	Associated []struct {
-		Title string `json:"title"`
-	} `json:"associated"`
-	Authors []struct {
-		Name string `json:"name"`
-		Type string `json:"type"`
-	} `json:"authors"`
-	Publishers []struct {
-		PublisherName string `json:"publisher_name"`
-		Type          string `json:"type"`
-	} `json:"publishers"`
-	LatestChapter int    `json:"latest_chapter"`
-	Completed     bool   `json:"completed"`
-	Status        string `json:"status"`
-}
-
-func (s muSeries) adult() bool {
-	for _, g := range s.Genres {
-		switch g.Genre {
-		case "Hentai", "Adult", "Smut":
-			return true
-		}
-	}
-	return false
-}
-
-func (MangaUpdates) Search(ctx context.Context, q string, t core.MediaType, adult bool) ([]Result, error) {
-	var out struct {
-		Results []struct {
-			Record muSeries `json:"record"`
-		} `json:"results"`
-	}
-	body := map[string]any{"search": q, "perpage": 20}
-	if !adult {
-		body["exclude_genre"] = []string{"Hentai", "Adult", "Smut"}
-	}
-	if err := PostJSON(ctx, "https://api.mangaupdates.com/v1/series/search", body, &out, nil); err != nil {
-		return nil, err
-	}
-	var res []Result
-	for _, r := range out.Results {
-		s := r.Record
-		res = append(res, Result{ID: strconv.FormatInt(s.SeriesID, 10), Title: s.Title, Year: atoiSafe(s.Year), Cover: firstNonEmpty(s.Image.URL.Original, s.Image.URL.Thumb),
-			Description: CleanText(s.Description), Rating: s.BayesianRating * 10, Format: s.Type, IsAdult: s.adult(), URL: s.URL})
-	}
-	return res, nil
-}
-
-func (MangaUpdates) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, error) {
-	var s muSeries
-	if err := GetJSON(ctx, "https://api.mangaupdates.com/v1/series/"+url.PathEscape(id), &s, nil); err != nil {
-		return nil, err
-	}
-	md := &core.Media{Type: t, Title: s.Title, Description: s.Description, CoverURL: s.Image.URL.Original, Year: atoiSafe(s.Year), Format: s.Type,
-		TotalUnits: s.LatestChapter, IsAdult: s.adult()}
-	if !s.Completed {
-		md.AirStatus = "Releasing"
-	} else {
-		md.AirStatus = "Finished"
-	}
-	for _, a := range s.Associated {
-		if len(md.AltTitles) < 8 {
-			md.AltTitles = append(md.AltTitles, a.Title)
-		}
-	}
-	for _, g := range s.Genres {
-		md.Genres = append(md.Genres, g.Genre)
-	}
-	for _, a := range s.Authors {
-		md.Creators = append(md.Creators, core.Person{Name: a.Name, Role: a.Type})
-	}
-	for _, p := range s.Publishers {
-		if p.Type == "Original" && len(md.Studios) < 2 {
-			md.Studios = append(md.Studios, p.PublisherName)
-		}
-	}
-	if md.IsAdult {
-		md.SetAge("18+", "MangaUpdates", s.URL)
-	}
-	md.AddID("mangaupdates", id, s.URL)
-	for _, f := range []string{"title", "description", "cover", "genres", "year", "total"} {
-		md.SetSource(f, "MangaUpdates", s.URL)
-	}
-	md.SetRating("MangaUpdates", s.BayesianRating*10, s.RatingVotes, s.URL)
-	return md, nil
 }
 
 // armIDs adds AniDB, TMDB and IMDb ids for an anime from the ARM mapping

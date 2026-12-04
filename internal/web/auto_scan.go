@@ -19,6 +19,7 @@ var schedulerStarted atomic.Bool
 
 // autoScanPass runs each user's automatic scans when they are due.
 func (s *Server) autoScanPass(ctx context.Context) {
+	core.Logf("Automatic scan: checking which libraries are due…")
 	startup := schedulerStarted.CompareAndSwap(false, true)
 	users, _ := s.Store.ListUsers()
 	for _, u := range users {
@@ -59,6 +60,9 @@ func (s *Server) startAutoScan(u *core.User) *core.Job {
 				s.autoAddMedia(ctx, u, mt, j)
 			}
 		}
+		if n := s.digitalCopyPass(u); n > 0 {
+			j.Logf("Added a Digital copy to %d entries whose local files are complete", n)
+		}
 		return nil
 	})
 }
@@ -73,6 +77,10 @@ func (s *Server) autoScanSave(w http.ResponseWriter, r *http.Request) {
 	st.AutoScanHours = formInt(r, "auto_scan_hours")
 	st.AutoScanGames = r.FormValue("auto_scan_games") == "on"
 	st.AutoSyncStartup = r.FormValue("auto_sync_startup") == "on"
+	if r.Form.Has("auto_sync_hours") {
+		st.AutoSyncHours = formInt(r, "auto_sync_hours")
+	}
+	st.SyncLocalMeta = r.FormValue("sync_local_meta") == "on"
 	st.AutoScanTypes = nil
 	for _, t := range r.Form["auto_scan_types"] {
 		if core.MediaType(t).Valid() {
@@ -89,5 +97,5 @@ func (s *Server) autoScanSave(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, "/jobs/"+job.ID)
 		return
 	}
-	redirectMsg(w, r, "/data#autoscan", "Automatic scans saved", "")
+	redirectMsg(w, r, "/data#autoscan", "Automatic scans & sync saved", "")
 }

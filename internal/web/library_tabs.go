@@ -2,7 +2,9 @@ package web
 
 import (
 	"html/template"
+	"net/http"
 	"net/url"
+	"strings"
 
 	"gotracker/internal/core"
 )
@@ -15,6 +17,7 @@ type libTab struct {
 	Color                 template.CSS
 	Count                 int
 	Active, Warn, Drop    bool
+	Empty                 bool // a status tab with nothing in it (shown faint)
 }
 
 // defaultTabOrder is the built-in order of the library status tabs.
@@ -69,6 +72,9 @@ func buildTabs(st core.UserSettings, t core.MediaType, d *libData, noScore, stra
 	keep := string(d.Keep)
 	href := func(status string) template.URL {
 		if status == "" {
+			if d.DefaultTab != "" { // the library opens on another tab: "All" has to say so
+				return template.URL("?status=all" + keep) // #nosec G203 -- Keep comes from url.Values.Encode
+			}
 			return template.URL("?" + keep) // #nosec G203 -- Keep comes from url.Values.Encode
 		}
 		return template.URL("?status=" + url.QueryEscape(status) + keep) // #nosec G203 -- the status is query-escaped; Keep comes from url.Values.Encode
@@ -95,10 +101,9 @@ func buildTabs(st core.UserSettings, t core.MediaType, d *libData, noScore, stra
 		default:
 			s := core.Status(k)
 			n := d.Counts[k]
-			if n > 0 || s == core.Current || s == core.Planned || s == core.Completed {
-				out = append(out, libTab{Key: k, Kind: "status", Label: st.StatusLabelFor(s, t, ""), Href: href(k), Color: safeColor(st.StatusColorFor(s, "")),
-					Count: n, Active: d.Status == k, Drop: true})
-			}
+			// every status has its tab, even when nothing is in it yet ("Paused 0")
+			out = append(out, libTab{Key: k, Kind: "status", Label: st.StatusLabelFor(s, t, ""), Href: href(k), Color: safeColor(st.StatusColorFor(s, "")),
+				Count: n, Active: d.Status == k, Drop: true, Empty: n == 0})
 			for _, c := range st.CustomStatuses {
 				if c.Base != s {
 					continue
@@ -139,4 +144,34 @@ func tabOrderRows(st core.UserSettings) []tabOrderRow {
 		out = append(out, tabOrderRow{k, tabLabel(st, k)})
 	}
 	return out
+}
+
+// libraryDefaultTab saves the tab a library page opens on (POST /library/default-tab).
+func (s *Server) libraryDefaultTab(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	path, status := r.FormValue("path"), r.FormValue("status")
+	if !strings.HasPrefix(path, "/library/") && path != "/owned" && path != "/favorites" {
+		writeJSON(w, 400, map[string]string{"error": "not a library page"})
+		return
+	}
+	if len(status) > 80 || strings.ContainsAny(status, "&?#/") {
+		writeJSON(w, 400, map[string]string{"error": "bad tab"})
+		return
+	}
+	st := u.Settings
+	m := map[string]string{}
+	for k, v := range st.DefaultTabs {
+		m[k] = v
+	}
+	if status == "" || status == "all" {
+		delete(m, path)
+	} else {
+		m[path] = status
+	}
+	st.DefaultTabs = m
+	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
+		writeJSON(w, 500, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]string{"ok": "saved"})
 }

@@ -36,3 +36,26 @@ func MatchCandidates(c []ScanCandidate, e []*core.Entry) ([]scanMatch, []ScanCan
 
 // ListMediaFiles lists the playable/readable files under a folder.
 func ListMediaFiles(root string) ([]MediaFile, error) { return listMediaFiles(root) }
+
+// TookText says how long a title took ("Took 3 weeks to watch").
+func TookText(start, end, word string) string { return tookText(start, end, word) }
+
+// FindMoved looks for a moved folder under the media folders.
+func FindMoved(old string, roots []string) string { return findMoved(old, roots) }
+
+// AnnotateVariants names the types of episodes with more than one file and
+// returns how many such episodes there are.
+func AnnotateVariants(files []MediaFile, prefs map[string]core.FilePref) int {
+	return len(annotateVariants(files, prefs))
+}
+
+// RememberTTL is how long "Keep me signed in" lasts.
+var RememberTTL = rememberTTL
+
+// SplitArgs splits extra program arguments.
+func SplitArgs(s string) []string { return splitArgs(s) }
+
+// SuggestLibraries picks the library for each new item from the media folders.
+func SuggestLibraries(c []ScanCandidate, e []*core.Entry, want core.MediaType) {
+	suggestLibraries(c, e, want)
+}

@@ -360,6 +360,8 @@ func ParseCalibre(dir string) ([]Item, error) {
 				it.Type = core.Manga
 			case lt == "comic" || lt == "comics" || lt == "graphic novel":
 				it.Type = core.Comic
+			case lt == "fanfiction" || lt == "fanfic" || lt == "fan fiction" || strings.Contains(lt, "archiveofourown") || lt == "ao3" || strings.Contains(lt, "fanfiction.net"):
+				it.Type = core.Fanfic
 			case lt == "read" || lt == "finished":
 				it.Status = core.Completed
 			case lt == "reading" || lt == "currently-reading":

@@ -1,0 +1,17 @@
+{
+  "_comment": "Settings every new account starts with. Edit this file and rebuild: it is built into the program. Any setting from Settings can go here, by its json name in internal/core/models.go (UserSettings). Users can still change their own afterwards.",
+  "week_start": 1,
+  "default_view": "grid",
+  "rating_system": "point10dec",
+  "title_language": "english",
+  "theme": "midnight",
+  "accent": "#7c5cff",
+  "card_size": "m",
+  "font_size": "m",
+  "corners": "rounded",
+  "icon_set": "colour",
+  "currency": "USD",
+  "hover_trailer": true,
+  "entry_video": "side",
+  "trailer_volume": 5
+}

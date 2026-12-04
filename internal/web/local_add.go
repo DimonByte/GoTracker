@@ -38,9 +38,32 @@ func readAlbum(dir string, allowed func(string) bool) albumInfo {
 		return a
 	}
 
+	if fi, err := os.Stat(cleanDir); err == nil && !fi.IsDir() {
+		// a single song: its own tags; the "album" is the song's title unless
+		// it's tagged with one
+		a.Files, a.Tracks = []string{cleanDir}, 1
+		if t, err := imports.ReadAudioTags(cleanDir); err == nil && t != nil {
+			a.Album = firstNonEmptyStr(t.Album, t.Title, strings.TrimSuffix(filepath.Base(cleanDir), filepath.Ext(cleanDir)))
+			a.Artist, a.Genre, a.Year = firstNonEmptyStr(t.Artist, t.AlbumArtist), t.Genre, t.Year
+			a.Cover, a.CoverMIME = t.Cover, t.CoverMIME
+		}
+		return a
+	}
 	entries, err := os.ReadDir(cleanDir)
 	if err != nil {
 		return a
+	}
+	// "CD 1", "Disc 2": their songs belong to this album
+	for _, de := range append([]os.DirEntry(nil), entries...) {
+		if de.IsDir() && reDiscDir.MatchString(de.Name()) {
+			if sub, err := os.ReadDir(filepath.Join(cleanDir, de.Name())); err == nil {
+				for _, f := range sub {
+					if !f.IsDir() {
+						entries = append(entries, discEntry{f, de.Name()})
+					}
+				}
+			}
+		}
 	}
 	albums, artists, genres := map[string]int{}, map[string]int{}, map[string]int{}
 	years := map[int]int{}
@@ -50,6 +73,9 @@ func readAlbum(dir string, allowed func(string) bool) albumInfo {
 			continue
 		}
 		p := filepath.Join(cleanDir, de.Name())
+		if dd, ok := de.(discEntry); ok {
+			p = filepath.Join(cleanDir, dd.disc, de.Name())
+		}
 		name := strings.ToLower(de.Name())
 		switch {
 		case mediaKinds[filepath.Ext(name)] == "audio":
@@ -114,6 +140,7 @@ func (s *Server) localAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var paths []string
+	byType := map[core.MediaType][]string{}
 	for _, p := range r.Form["add"] {
 		// a full path inside a media folder the admin allowed; no ".." anywhere
 		absP, err := filepath.Abs(filepath.Clean(p))
@@ -122,17 +149,39 @@ func (s *Server) localAdd(w http.ResponseWriter, r *http.Request) {
 		}
 		if s.pathAllowed(u, absP) {
 			paths = append(paths, absP)
+			pt := core.MediaType(r.FormValue("type:" + p))
+			if !pt.Valid() {
+				pt = t
+			}
+			byType[pt] = append(byType[pt], absP)
 		}
 	}
 	if len(paths) == 0 {
 		redirectMsg(w, r, "/local", "", "Tick at least one item to add")
 		return
 	}
-	fetch, writeTags := r.FormValue("fetch") == "on", r.FormValue("write_tags") == "on" && t == core.Music
-	job := s.Jobs.Start(u.ID, "Add from media folders: "+t.Info().Name, func(ctx context.Context, j *core.Job) error {
+	fetch, wantTags := r.FormValue("fetch") == "on", r.FormValue("write_tags") == "on"
+	name := "Add from media folders: " + t.Info().Name
+	if len(byType) > 1 {
+		name = "Add from media folders"
+	} else {
+		for k := range byType {
+			name = "Add from media folders: " + k.Info().Name
+		}
+	}
+	job := s.Jobs.Start(u.ID, name, func(ctx context.Context, j *core.Job) error {
 		meta.ResetDown()
-		sum := s.addLocalItems(ctx, u, t, paths, fetch, writeTags, j)
-		s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "import", Source: "local", Detail: "Media folders (" + t.Info().Name + "): " + sum.String()})
+		for _, ti := range core.AllTypes() {
+			ps := byType[ti.Key]
+			if len(ps) == 0 {
+				continue
+			}
+			sum := s.addLocalItems(ctx, u, ti.Key, ps, fetch, wantTags && ti.Key == core.Music, j)
+			s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "import", Source: "local", Detail: "Media folders (" + ti.Name + "): " + sum.String()})
+		}
+		if n := s.digitalCopyPass(u); n > 0 {
+			j.Logf("Added a Digital copy to %d entries whose local files are complete", n)
+		}
 		return nil
 	})
 	redirect(w, r, "/jobs/"+job.ID)
@@ -140,6 +189,9 @@ func (s *Server) localAdd(w http.ResponseWriter, r *http.Request) {
 
 // addLocalItems adds folders / files from the media folders to one library.
 func (s *Server) addLocalItems(ctx context.Context, u *core.User, t core.MediaType, paths []string, fetch, writeTags bool, j *core.Job) imports.Summary {
+	if u.Settings.SyncLocalMeta {
+		fetch = false // "Use only this computer's metadata"
+	}
 	opt := imports.Options{UserID: u.ID, Mode: "merge", FetchMeta: fetch, ImagesDir: s.Store.ImagesDir()}
 	var items []imports.Item
 	var tmpCovers []string
@@ -432,4 +484,10 @@ func (s *Server) autoAddMedia(ctx context.Context, u *core.User, t core.MediaTyp
 		sum := s.addLocalItems(ctx, u, t, paths, true, false, j)
 		s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "import", Source: "local", Detail: "Automatic scan (" + t.Info().Name + "): " + sum.String()})
 	}
+}
+
+// discEntry is a file inside an album's "CD 1" / "Disc 2" folder.
+type discEntry struct {
+	os.DirEntry
+	disc string
 }

@@ -1,0 +1,72 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}{{$s := $d.S}}
+<div class="page-head">
+  <div><h1>{{icon "wand"}} Set up GoTracker</h1>
+  <p class="muted">The first choices most people make. Each step saves on its own, you can skip any of them, and everything can be changed again in Settings{{if $p.User.IsAdmin}}, Data Providers and Admin{{end}}.</p></div>
+  {{if $d.Done}}<span class="chip inline">{{icon "check"}} Done before — you're running it again</span>{{end}}
+</div>
+<ol class="welcome-steps">
+  <li><a href="#step-prefs">{{icon "sliders"}} Your preferences</a></li>
+  {{if $p.User.IsAdmin}}<li><a href="#step-meta">{{icon "key"}} Metadata &amp; media folders</a></li>{{end}}
+  <li><a href="#step-import">{{icon "upload"}} Bring in what you track</a></li>
+  <li><a href="#step-done">{{icon "check"}} Done</a></li>
+</ol>
+
+<section class="panel welcome-step" id="step-prefs">
+  <div class="panel-head"><h2><span class="step-n">1</span> Your preferences</h2><span class="muted small">Just for your account</span></div>
+  <form method="post" action="/welcome" class="stack">{{template "csrf" $p}}<input type="hidden" name="step" value="prefs">
+    <div class="form-grid">
+      <label>{{t $p "settings.language"}}<select name="ui_language">{{range languages}}<option value="{{if ne .Code "en"}}{{.Code}}{{end}}" {{if or (eq .Code $s.Language) (and (eq .Code "en") (not $s.Language))}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+      <label>Rating system<select name="rating_system">{{range $d.RatingSystems}}<option value="{{.Key}}" {{if eq .Key $s.RatingSystem}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+      <label>Title language <span class="muted small">(anime &amp; manga)</span><select name="title_language">{{range $k, $v := dict "english" "English (when available)" "romaji" "Romaji" "native" "Native (日本語…)"}}<option value="{{$k}}" {{if eq $k $s.TitleLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+      <label>Metadata language <span class="muted small">(titles and descriptions, where the sites have it)</span><select name="meta_language">{{range $k, $v := dict "" "English" "de" "Deutsch" "fr" "Français" "es" "Español" "it" "Italiano" "pt" "Português" "nl" "Nederlands" "ja" "日本語" "ko" "한국어" "zh" "中文"}}<option value="{{$k}}" {{if eq $k $s.MetaLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+      <label>Region <span class="muted small">(age ratings, “Where to watch”)</span><select name="region">{{range $k, $v := dict "" "United States" "GB" "United Kingdom" "CA" "Canada" "AU" "Australia" "DE" "Germany" "FR" "France" "ES" "Spain" "IT" "Italy" "NL" "Netherlands" "JP" "Japan" "KR" "South Korea" "BR" "Brazil" "IN" "India"}}<option value="{{$k}}" {{if eq $k $s.Region}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+      <label>Date format<select name="date_format">{{range $k, $v := dict "" "May 24, 2026" "dmy" "24 May 2026" "iso" "2026-05-24" "dmy-num" "24/05/2026" "mdy-num" "05/24/2026" "dmy-dot" "24.05.2026"}}<option value="{{$k}}" {{if eq $k $s.DateFormat}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+    </div>
+    <fieldset><legend>Libraries in the sidebar <span class="muted small">(untick what you'll never track; they can come back later)</span></legend>
+      <div class="row gap wrap">{{range types}}<label class="check"><input type="checkbox" name="types" value="{{.Key}}" {{if not ($s.TypeHidden .Key)}}checked{{end}}> {{icon .Icon}} {{.Name}}</label>{{end}}</div></fieldset>
+    <fieldset><legend>Look</legend>
+      <div class="theme-grid">{{range themes}}<label class="theme-opt"><input type="radio" name="theme" value="{{.Key}}" {{if eq .Key $s.Theme}}checked{{end}}><span class="sw" style="background:{{.Swatch}}"></span>{{.Name}}</label>{{end}}</div></fieldset>
+    <label class="check"><input type="checkbox" name="show_adult" {{if $s.ShowAdult}}checked{{end}}> Show adult titles in my library and searches</label>
+    <div class="row gap wrap"><button class="btn primary">{{icon "check"}} Save &amp; continue</button><a class="btn ghost" href="#{{if $p.User.IsAdmin}}step-meta{{else}}step-import{{end}}">Skip</a></div>
+  </form>
+</section>
+
+{{if $p.User.IsAdmin}}
+<section class="panel welcome-step" id="step-meta">
+  <div class="panel-head"><h2><span class="step-n">2</span> Where the details come from</h2><span class="muted small">Admins · for everyone on this GoTracker</span></div>
+  <p class="small">Covers, descriptions, cast and episode lists come from metadata sites. Many work straight away, with nothing to set up:</p>
+  <p class="row gap wrap">{{range $d.Free}}<span class="chip inline" title="{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}">{{icon "check"}} {{.Name}}</span>{{end}}</p>
+  <form method="post" action="/welcome" class="stack">{{template "csrf" $p}}<input type="hidden" name="step" value="keys">
+    {{with $d.Keys}}<p class="small">A few of the best ones need a free key. Paste the ones you have (you can add the rest later under Data Providers):</p>
+    <div class="table-wrap"><table class="table compact"><tbody>{{range .}}<tr>
+      <td class="strong">{{.Name}}<div class="muted small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}</div></td>
+      <td><input type="password" name="{{.KeySetting}}" placeholder="{{if .Value}}•••••••• (saved){{else}}{{.KeySetting}}{{end}}" autocomplete="off">
+        {{range .Extra}}<input type="password" name="{{.Key}}" placeholder="{{if .Value}}•••••••• (saved){{else}}{{.Key}}{{end}}" autocomplete="off">{{end}}</td></tr>{{end}}
+      <tr><td class="strong">YouTube<div class="muted small">trailers for titles without one</div></td><td><input type="password" name="youtube_api_key" placeholder="{{if $d.YouTubeKey}}•••••••• (saved){{else}}AIza… (optional){{end}}" autocomplete="off"></td></tr>
+    </tbody></table></div>
+    <p class="muted small">Boxes left empty keep what's saved. How to get each key: Data Providers → Global metadata.</p>{{end}}
+    <label>Media folders <span class="muted small">(where your videos, books, comics and music are; one per line — GoTracker only reads them)</span>
+      <textarea name="media_roots" rows="3" data-pick="lines" placeholder="D:\Videos&#10;D:\Books">{{$d.MediaRoots}}</textarea></label>
+    <div class="row gap wrap"><button class="btn primary">{{icon "check"}} Save &amp; continue</button><a class="btn ghost" href="#step-import">Skip</a></div>
+  </form>
+</section>
+{{end}}
+
+<section class="panel welcome-step" id="step-import">
+  <div class="panel-head"><h2><span class="step-n">{{if $p.User.IsAdmin}}3{{else}}2{{end}}</span> Bring in what you already track</h2></div>
+  <div class="welcome-import">
+    <a class="welcome-card" href="/data#import">{{icon "upload"}}<b>Import a file</b><span class="muted small">An export from MyAnimeList, AniList, Trakt, Letterboxd, Goodreads, IMDb lists, Steam, another GoTracker…</span></a>
+    <a class="welcome-card" href="/data#account">{{icon "user"}}<b>From an online account</b><span class="muted small">Connect AniList, Trakt, Simkl and others, or read public lists with just a username</span></a>
+    <a class="welcome-card" href="/data#computer">{{icon "folder"}}<b>From this computer</b><span class="muted small">Your media folders, a Calibre library, installed Steam / Epic games, Playnite</span></a>
+    <a class="welcome-card" href="/manual">{{icon "plus"}}<b>Start from scratch</b><span class="muted small">Search for a title and add it, one at a time</span></a>
+  </div>
+  <p class="muted small">Imports run in the background; the bell at the top tells you when they're done.</p>
+</section>
+
+<section class="panel welcome-step" id="step-done">
+  <div class="panel-head"><h2>{{icon "check"}} That's it</h2></div>
+  <form method="post" action="/welcome" class="row gap wrap">{{template "csrf" $p}}<input type="hidden" name="step" value="done">
+    <button class="btn primary">{{icon "home"}} Go to my Home page</button>
+    <span class="muted small">This page stays under Settings → “First-time setup” if you want it again.</span></form>
+</section>
+{{end}}

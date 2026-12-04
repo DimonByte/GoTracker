@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"gotracker/internal/core"
 	"io/fs"
 	"log"
 	"net/http"
@@ -160,6 +161,7 @@ func (s *Server) Cleanup(dry bool) (cleanupResult, error) {
 
 // cleanupPass is the daily automatic cleanup (called by the scheduler).
 func (s *Server) cleanupPass() {
+	core.Logf("Daily cleanup of unused data…")
 	if s.Store.GetSetting("auto_cleanup") == "0" {
 		return
 	}

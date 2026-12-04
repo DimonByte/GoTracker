@@ -1,9 +1,9 @@
 package web_test
 
 import (
-	. "gotracker/internal/web"
 	"bytes"
 	"fmt"
+	. "gotracker/internal/web"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -87,10 +87,10 @@ func TestEveryPageRenders(t *testing.T) {
 	}
 	pages := []string{"/", "/?customize=1", "/library/tv", "/library/tv?view=list", "/library/tv?view=mal", "/library/tv?view=detail", "/library/tv?view=wall", "/library/tv?view=large", "/library/movie?status=noscore", "/metadata?tab=scan", "/library/anime?status=paused:might-continue",
 		"/library/tv?tag=comfort&score_min=5&age_max=17&priority=3&local=1", "/owned", "/local", "/favorites", "/lists", "/upcoming", "/stats", "/stats?year=2025",
-		"/stats?type=tv", "/history", fmt.Sprintf("/history?day=%s", core.Today()), "/wrapped", "/search?type=tv&q=test", "/manual?type=mod",
+		"/stats?type=tv", "/reminders", "/calendar", "/calendar?spans=0", "/library/tv?format=TV&age_only=13&person=Jane+Actor&sort=format", "/find?q=jane", "/history", fmt.Sprintf("/history?day=%s", core.Today()), "/wrapped", "/search?type=tv&q=test", "/manual?type=mod",
 		fmt.Sprintf("/entry/%d", e.ID), fmt.Sprintf("/entry/%d?tab=owned", e.ID), fmt.Sprintf("/entry/%d/quickedit", e.ID),
 		fmt.Sprintf("/entry/%d/quickedit?status=completed", e.ID), fmt.Sprintf("/entry/%d/edit", e.ID), fmt.Sprintf("/entry/%d/enrich", e.ID),
-		"/metadata", "/metadata?issue=missing-backdrop", "/errors", "/import/games", "/import/games?scan=1", "/duplicates", "/data", "/settings", "/about", "/about/licenses.txt", "/calendar", "/calendar?m=2026-01&type=tv", "/music", "/upcoming?days=60", "/owned?type=tv", "/library/tv/storage", "/export/yamtrack?type=tv", "/export/csv?type=tv", "/tags", "/tags?name=Drama&kind=genre", "/tags?q=a&kind=mine", "/settings/find?q=trailer", "/admin", "/api-docs", "/profile",
+		"/metadata", "/metadata?issue=missing-backdrop", "/errors", "/import/games", "/import/games?scan=1", "/duplicates", "/data", "/settings", "/about", "/about/licenses.txt", "/library/fanfic", "/library/theatre", "/library/course", "/library/tv?per=scroll", "/local?type=anime", "/favorites?group=1", "/favorites?group=0", "/stats?type=tv", "/calendar", "/calendar?m=2026-01&type=tv", "/music", "/upcoming?days=60", "/owned?type=tv", "/library/tv/storage", "/export/yamtrack?type=tv", "/export/csv?type=tv", "/tags", "/tags?name=Drama&kind=genre", "/tags?q=a&kind=mine", "/settings/find?q=trailer", "/admin", "/api-docs", "/profile",
 		fmt.Sprintf("/entry/%d/preview", e.ID), "/library/tv?sort=age", "/search?type=mod&q=test&all=1", fmt.Sprintf("/entry/%d/enrich?all=1", e.ID),
 		fmt.Sprintf("/entry/%d?tab=episodes", e.ID), fmt.Sprintf("/entry/%d/episodes", e.ID), fmt.Sprintf("/entry/%d/seasons", e.ID), fmt.Sprintf("/entry/%d/lists.json", e.ID), "/library/all", "/library/all?q=test",
 		fmt.Sprintf("/entry/%d", 999999)}
@@ -112,5 +112,15 @@ func TestEveryPageRenders(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), "render") || strings.Contains(logs.String(), "template") {
 		t.Errorf("render errors:\n%s", logs.String())
+	}
+}
+
+// The new pages open.
+func TestFeaturePagesRender(t *testing.T) {
+	c, _, _ := newClient(t)
+	for _, p := range []string{"/screenshots", "/screenshots?view=film&only=markers", "/studios", "/library/all?hidden=1", "/calendar", "/library/anime/art.json", "/stats", "/settings", "/admin"} {
+		if code := c.do("GET", p, nil).Code; code != 200 {
+			t.Errorf("%s: %d", p, code)
+		}
 	}
 }

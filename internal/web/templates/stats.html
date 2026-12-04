@@ -1,11 +1,14 @@
 {{define "content"}}{{$p := .}}{{$s := .Data.S}}{{$d := .Data}}
 <div class="page-head">
-  <div><h1>{{icon "chart"}} Statistics</h1><p class="muted">{{if $d.Filter}}{{(typeInfo $d.Filter).Name}}{{else}}Everything you track{{end}}</p></div>
+  <div><h1>{{icon "chart"}} Statistics</h1><p class="muted">{{if $d.Filter}}{{icon (typeInfo $d.Filter).Icon}} {{(typeInfo $d.Filter).Name}}{{else}}Everything you track{{end}}</p></div>
+  {{$bn := list}}{{range $d.X.Badges}}{{$bn = append $bn .Name}}{{end}}
+  <button type="button" class="btn ghost" data-share="{{json (dict "kind" "stats" "title" (printf "%s's statistics" $p.User.Username) "sub" (or (and $d.Filter (typeInfo $d.Filter).Name) "Everything I track") "tiles" (list (printf "%d" $s.TotalEntries) "Entries" (printf "%d" $s.TotalCompleted) "Completed" (days $s.TotalMinutes) "Days spent" (or (and $s.MeanScore $d.MeanFmt) "–") "Mean score" (printf "%d" $s.LongestStreak) "Longest streak" (printf "%d%%" $d.X.CompletionRate) "Completion rate") "badges" $bn "badgeCount" (printf "%d of %d badges" $d.X.EarnedCount $d.X.TotalCount))}}" title="Make a picture of your statistics and badges to share">{{icon "export"}} Share</button>
 </div>
 <nav class="tabs">
-  <a href="/stats" class="{{if not $d.Filter}}active{{end}}">All</a>
-  {{range $p.Types}}<a href="/stats?type={{.Key}}" class="{{if eq $d.Filter .Key}}active{{end}}{{if not (index $p.Counts .Key)}} dim{{end}}">{{.Name}}{{with index $p.Counts .Key}} <em>{{.}}</em>{{end}}</a>{{end}}
+  <a href="/stats" class="{{if not $d.Filter}}active{{end}}">{{icon "layers"}} All</a>
+  {{range $p.Types}}<a href="/stats?type={{.Key}}" class="{{if eq $d.Filter .Key}}active{{end}}{{if not (index $p.Counts .Key)}} dim{{end}}">{{icon .Icon}} {{.Name}}{{with index $p.Counts .Key}} <em>{{.}}</em>{{end}}</a>{{end}}
 </nav>
+{{if $d.Filter}}<p class="muted small lib-storage" data-lib-storage="{{$d.Filter}}" title="Metadata in the database, downloaded covers and backgrounds, cached pictures, and the local files linked to entries">{{icon "db"}} <span>Working out storage…</span></p>{{end}}
 
 <div class="tiles">
   <div class="tile"><b>{{$s.TotalEntries}}</b><span>Entries</span></div>
@@ -56,11 +59,24 @@
   </section>
 </div>
 
+{{with $d.Pie}}
+<section class="panel pie-panel">
+  <div class="panel-head"><h2>{{icon "chart"}} {{.Title}}</h2><span class="muted small">{{.Total}} entries</span></div>
+  <div class="pie-wrap">
+    <svg class="donut" viewBox="0 0 200 200" role="img" aria-label="{{.Title}}: {{range $i, $s := .Slices}}{{if $i}}, {{end}}{{.Label}} {{.N}} ({{.Pct}}%){{end}}">
+      {{range .Slices}}<path d="{{.Path}}" fill="{{.Color}}" data-tip="{{.Label}}: {{.N}} entries ({{.Pct}}%)"><title>{{.Label}}: {{.N}} ({{.Pct}}%)</title></path>{{end}}
+      <text x="100" y="98" text-anchor="middle" class="donut-total">{{.Total}}</text><text x="100" y="118" text-anchor="middle" class="donut-sub">entries</text>
+    </svg>
+    <ul class="pie-legend">{{range .Slices}}<li>{{if .Href}}<a href="{{.Href}}">{{end}}<i style="background:{{.Color}}"></i>{{icon .Icon}}<span class="pl-name">{{.Label}}</span><b>{{.N}}</b><span class="muted small">{{.Pct}}%</span>{{if .Href}}</a>{{end}}</li>{{end}}</ul>
+  </div>
+</section>
+{{end}}
+
 <section class="panel">
   <div class="panel-head"><h2>By type</h2></div>
   <div class="table-wrap"><table class="table">
-    <thead><tr><th>Type</th><th class="num">Entries</th><th class="num">Completed</th><th class="num">Episodes / chapters / pages</th><th class="num">Time</th><th class="num">Mean score</th></tr></thead>
-    <tbody>{{range $s.ByType}}<tr><td><a href="/library/{{.Type}}">{{icon (typeInfo .Type).Icon}} {{(typeInfo .Type).Name}}</a></td><td class="num">{{.Count}}</td><td class="num">{{.Completed}}</td><td class="num">{{if (typeInfo .Type).Unit}}{{.Units}}{{else}}–{{end}}</td><td class="num">{{minutes .Minutes}}</td><td class="num">{{if .Scored}}{{scoreF $p.RS .MeanScore}}{{else}}–{{end}}</td></tr>{{end}}</tbody>
+    <thead><tr><th>Type</th><th class="num">Entries</th><th class="num">Completed</th><th class="num">Episodes / chapters / pages</th><th class="num">Time</th><th class="num">Mean score</th><th class="num" title="Metadata, covers, cached pictures and local files">Storage</th></tr></thead>
+    <tbody>{{range $s.ByType}}<tr><td><a href="/library/{{.Type}}">{{icon (typeInfo .Type).Icon}} {{(typeInfo .Type).Name}}</a></td><td class="num">{{.Count}}</td><td class="num">{{.Completed}}</td><td class="num">{{if (typeInfo .Type).Unit}}{{.Units}}{{else}}–{{end}}</td><td class="num">{{minutes .Minutes}}</td><td class="num">{{if .Scored}}{{scoreF $p.RS .MeanScore}}{{else}}–{{end}}</td><td class="num" data-lib-storage="{{.Type}}" data-short><span class="muted">…</span></td></tr>{{end}}</tbody>
   </table></div>
 </section>
 
@@ -130,19 +146,19 @@
 {{if or $d.X.Higher $d.X.Lower}}
 <div class="two-col">
   {{with $d.X.Higher}}<section class="panel"><div class="panel-head"><h2>{{icon "heart"}} You liked these more than most</h2></div>
-    <ul class="disagree">{{range .}}<li><a href="/entry/{{.E.ID}}">{{.E.Media.Title}}</a><span class="muted small">you {{.You}} · everyone {{.Avg}}</span></li>{{end}}</ul></section>{{end}}
+    <ul class="disagree">{{range $i, $_ := .}}<li{{if ge $i 5}} class="more-row" hidden{{end}}><a href="/entry/{{.E.ID}}">{{.E.Media.Title}}</a><span class="muted small">you {{.You}} · everyone {{.Avg}}</span></li>{{end}}</ul>{{if gt (len .) 5}}<button type="button" class="link-btn small" data-show-all>Show all ({{len .}})</button>{{end}}</section>{{end}}
   {{with $d.X.Lower}}<section class="panel"><div class="panel-head"><h2>{{icon "users"}} Everyone loved these; you didn't</h2></div>
-    <ul class="disagree">{{range .}}<li><a href="/entry/{{.E.ID}}">{{.E.Media.Title}}</a><span class="muted small">you {{.You}} · everyone {{.Avg}}</span></li>{{end}}</ul></section>{{end}}
+    <ul class="disagree">{{range $i, $_ := .}}<li{{if ge $i 5}} class="more-row" hidden{{end}}><a href="/entry/{{.E.ID}}">{{.E.Media.Title}}</a><span class="muted small">you {{.You}} · everyone {{.Avg}}</span></li>{{end}}</ul>{{if gt (len .) 5}}<button type="button" class="link-btn small" data-show-all>Show all ({{len .}})</button>{{end}}</section>{{end}}
 </div>
 {{end}}
 {{if or $d.X.Badges $d.X.NextBadges}}
-<section class="panel">
+<section class="panel" id="badges">
   <div class="panel-head"><h2>{{icon "star"}} Badges</h2><span class="muted small">Turn these off in Settings → Preferences</span></div>
-  {{with $d.X.Badges}}<div class="badges">{{range .}}<div class="badge-award" title="{{.Desc}} — earned"><span class="ba-icon">{{icon .Icon}}</span><b>{{.Name}}</b></div>{{end}}</div>{{else}}<p class="muted small">No badges yet — the first ones come quickly.</p>{{end}}
+  {{with $d.X.Badges}}<div class="badges">{{range .}}<div class="badge-award" title="{{.Desc}} — earned"><span class="ba-icon">{{icon .Icon}}</span><b>{{.Name}}</b>{{if .Day}}<small class="muted ba-date">{{if .Approx}}{{tx $p "Achieved by"}}{{else}}{{tx $p "Achieved"}}{{end}} {{date .Day}}</small>{{end}}</div>{{end}}</div>{{else}}<p class="muted small">No badges yet — the first ones come quickly.</p>{{end}}
   {{with $d.X.NextBadges}}<h3>Next up</h3>
   <div class="badges next">{{range .}}<div class="badge-award locked" title="{{.Desc}}: {{.Have}} of {{.Need}}"><span class="ba-icon">{{icon .Icon}}</span><b>{{.Name}}</b><span class="ba-prog"><i style="width:{{.Pct}}%"></i></span><small class="muted">{{.Have}} / {{.Need}}</small></div>{{end}}</div>{{end}}
   {{with $d.X.AllBadges}}<details class="all-badges" id="all-badges"><summary class="btn small ghost">{{icon "star"}} All badges — {{$d.X.EarnedCount}} of {{$d.X.TotalCount}} earned</summary>
-    {{range .}}<div class="badge-group"><h3>{{.Name}}</h3><div class="badges mini">{{range .Badges}}<div class="badge-award{{if not .Earned}} locked{{end}}" title="{{.Desc}}{{if not .Earned}} — {{.Have}} of {{.Need}}{{else}} — earned{{end}}"><span class="ba-icon">{{if .Earned}}{{icon .Icon}}{{else}}{{icon "lock"}}{{end}}</span><b>{{.Name}}</b>{{if not .Earned}}<small class="muted">{{.Desc}}</small><span class="ba-prog"><i style="width:{{.Pct}}%"></i></span>{{end}}</div>{{end}}</div></div>{{end}}
+    {{range .}}<div class="badge-group"><h3>{{.Name}}</h3><div class="badges mini">{{range .Badges}}<div class="badge-award{{if not .Earned}} locked{{end}}" title="{{.Desc}}{{if not .Earned}} — {{.Have}} of {{.Need}}{{else}} — earned{{end}}"><span class="ba-icon">{{if .Earned}}{{icon .Icon}}{{else}}{{icon "lock"}}{{end}}</span><b>{{.Name}}</b>{{if .Day}}<small class="muted ba-date">{{if .Approx}}{{tx $p "Achieved by"}}{{else}}{{tx $p "Achieved"}}{{end}} {{date .Day}}</small>{{end}}{{if not .Earned}}<small class="muted">{{.Desc}}</small><span class="ba-prog"><i style="width:{{.Pct}}%"></i></span>{{end}}</div>{{end}}</div></div>{{end}}
   </details>{{end}}
 </section>
 {{end}}

@@ -277,4 +277,61 @@ ALTER TABLE entries ADD COLUMN subscores TEXT NOT NULL DEFAULT '';
 	`
 ALTER TABLE media_episodes ADD COLUMN thumb_alt TEXT NOT NULL DEFAULT '';
 `,
+	// v8: notifications (errors, finished syncs and imports, upcoming releases)
+	`
+CREATE TABLE notifications (
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	ts TEXT NOT NULL,
+	kind TEXT NOT NULL DEFAULT '',
+	title TEXT NOT NULL DEFAULT '',
+	body TEXT NOT NULL DEFAULT '',
+	link TEXT NOT NULL DEFAULT '',
+	dedupe TEXT NOT NULL DEFAULT '',
+	seen INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX notifications_user ON notifications(user_id, id);
+CREATE UNIQUE INDEX notifications_dedupe ON notifications(user_id, dedupe) WHERE dedupe <> '';
+`,
+	// v9: reminders ("Watch this", "Rate this") that ring in the bell
+	`
+CREATE TABLE reminders (
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	entry_id INTEGER REFERENCES entries(id) ON DELETE CASCADE,
+	text TEXT NOT NULL DEFAULT '',
+	due TEXT NOT NULL,
+	done INTEGER NOT NULL DEFAULT 0,
+	announced INTEGER NOT NULL DEFAULT 0,
+	created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX reminders_user ON reminders(user_id, done, due);
+`,
+	// v10: which file to use when an episode has more than one (episode types)
+	`
+CREATE TABLE file_prefs (
+	entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+	rel TEXT NOT NULL,
+	hidden INTEGER NOT NULL DEFAULT 0,
+	label TEXT NOT NULL DEFAULT '',
+	PRIMARY KEY (entry_id, rel)
+);
+`,
+	// v11: hide or blur single entries; video markers and screenshots
+	`
+ALTER TABLE entries ADD COLUMN visibility TEXT NOT NULL DEFAULT '';
+CREATE TABLE shots (
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	entry_id INTEGER REFERENCES entries(id) ON DELETE SET NULL,
+	file TEXT NOT NULL DEFAULT '',
+	at REAL NOT NULL DEFAULT -1,
+	marker INTEGER NOT NULL DEFAULT 0,
+	title TEXT NOT NULL DEFAULT '',
+	description TEXT NOT NULL DEFAULT '',
+	image TEXT NOT NULL DEFAULT '',
+	created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX shots_user ON shots(user_id, entry_id, id);
+`,
 }

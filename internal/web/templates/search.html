@@ -5,7 +5,7 @@
   <a class="btn" href="/manual?type={{.Type}}&title={{$d.Query}}">{{icon "plus"}} Can’t find it? Add manually</a>
 </div>
 {{if $p.Offline}}<div class="flash info">{{icon "globe"}} Offline mode is on, so online sources aren't searched. Your own libraries are: choose “My libraries (offline)” in the search bar.</div>{{end}}
-<form class="toolbar" method="get" action="/search">
+<form class="toolbar" method="{{if $p.PrivSearch}}post{{else}}get{{end}}" action="/search">{{if $p.PrivSearch}}{{template "csrf" $p}}{{end}}
   <input type="hidden" name="type" value="{{.Type}}">
   <input name="q" value="{{$d.Query}}" class="grow" placeholder="Title…" autofocus>
   <select name="provider"><option value="">All sources</option>{{range $d.Providers}}<option value="{{.Key}}" {{if eq .Key $d.Provider}}selected{{end}}>{{.Name}}</option>{{end}}</select>
@@ -49,6 +49,7 @@
         {{if .LocalEntryID}}
           <a class="btn small wide" href="/entry/{{.LocalEntryID}}">{{icon "check"}} In library</a>
         {{else}}
+        <a class="btn small ghost wide preview-btn" href="/preview?provider={{.Provider}}&id={{.ID}}&type={{.Type}}" title="See the details on GoTracker before adding">{{icon "eye"}} Preview</a>
         <form method="post" action="/add" class="add-form">{{template "csrf" $p}}
           <input type="hidden" name="provider" value="{{.Provider}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="type" value="{{.Type}}">
           <select name="status" aria-label="Status">{{template "statusOptions" (dict "U" $p.User.Settings "T" .Type "S" "planned")}}</select>

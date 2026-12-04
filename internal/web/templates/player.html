@@ -1,5 +1,5 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$c := $d.Cur}}
-<div class="player-page" data-entry="{{$e.ID}}" data-episode="{{$c.Episode}}" data-progress="{{$e.Progress}}" data-kind="{{$c.Kind}}">
+<div class="player-page" data-file-rel="{{$d.FileRel}}" data-entry="{{$e.ID}}" data-episode="{{$c.Episode}}" data-progress="{{$e.Progress}}" data-kind="{{$c.Kind}}">
   <div class="player-top">
     <a class="btn ghost small" href="/entry/{{$e.ID}}#files">← {{$m.Title}}</a>
     <div class="player-title"><b>{{if $c.Episode}}Episode {{$c.Episode}} · {{end}}{{$c.Name}}</b></div>
@@ -14,23 +14,67 @@
   <div class="player-layout">
     <div class="stage">
     {{if eq $c.Kind "video"}}
-      <div class="vplayer" id="vplayer" data-key="pos-{{$e.ID}}-{{$c.Index}}">
+      {{$set := $d.Set}}<div class="vplayer{{if $set.PlayerAmbient}} ambient{{end}}" id="vplayer" data-key="pos-{{$e.ID}}-{{$c.Index}}"{{if $set.PlayerFullscreen}} data-fs="1"{{end}}{{if $set.PlayerResume}} data-resume="1"{{end}} data-subs="{{$set.PlayerSubs}}" data-sublang="{{$set.PlayerSubLang}}" data-fit="{{$set.PlayerFit}}" data-skip="{{$set.PlayerSkip}}">
         <video id="video" controls autoplay preload="metadata" src="/media/{{$e.ID}}/{{$c.Index}}" {{with $e.Backdrop}}poster="{{img .}}"{{end}}>
           {{range $k, $s := $c.Subs}}<track kind="subtitles" src="/media/{{$e.ID}}/{{$c.Index}}/sub/{{$k}}" label="{{subLabel $s $c.Path}}" {{if eq $k 0}}default{{end}}>{{end}}
         </video>
+        {{if $c.Subs}}<button type="button" class="v-subquick" id="vSubQuick" title="Subtitle look: size, colour, position (S)" aria-label="Subtitle settings">Aa</button>{{end}}
         <div class="vcontrols">
-          <label title="Playback speed">{{icon "clock"}}<select id="vSpeed" aria-label="Speed">{{range $v := list "0.5" "0.75" "1" "1.25" "1.5" "1.75" "2" "2.5" "3"}}<option value="{{$v}}" {{if eq $v "1"}}selected{{end}}>{{$v}}×</option>{{end}}</select></label>
+          <label class="icon-only" title="Playback speed">{{icon "clock"}}<select id="vSpeed" aria-label="Speed">{{range $v := list "0.5" "0.75" "1" "1.25" "1.5" "1.75" "2" "2.5" "3"}}<option value="{{$v}}" {{if eq $v "1"}}selected{{end}}>{{$v}}×</option>{{end}}</select></label>
           <label title="Subtitles">CC<select id="vSubs" aria-label="Subtitles"><option value="-1">Off</option></select></label>
           <label class="filebtn" title="Load a subtitle file (.srt / .vtt) from your device">{{icon "upload"}} Subtitle file<input type="file" id="vSubFile" accept=".srt,.vtt,text/vtt"></label>
-          <label title="Subtitle size">Aa<select id="vSubSize" aria-label="Subtitle size"><option value="80">Small</option><option value="100" selected>Normal</option><option value="130">Large</option><option value="170">Huge</option></select></label>
+          <details class="pop vsubstyle"><summary class="btn small ghost" title="How subtitles look: size, colours, background, position, font (S)">Aa Subtitles</summary>
+            <div class="pop-body stack">
+              <label>Size <span class="muted small" id="vsSizeOut">100%</span><input type="range" id="vsSize" min="50" max="250" step="10" value="100"></label>
+              <label>Text colour <input type="color" id="vsColor" value="#ffffff"></label>
+              <label>Background
+                <select id="vsBg"><option value="0">None</option><option value="0.5">See-through</option><option value="0.8" selected>Dark</option><option value="1">Solid</option></select></label>
+              <label>Background colour <input type="color" id="vsBgColor" value="#000000"></label>
+              <label>Edge
+                <select id="vsEdge"><option value="none">None</option><option value="outline" selected>Outline</option><option value="shadow">Drop shadow</option><option value="raised">Raised</option></select></label>
+              <label>Position
+                <select id="vsPos"><option value="bottom" selected>Bottom</option><option value="raised">A little higher</option><option value="middle">Middle</option><option value="top">Top</option></select></label>
+              <label>Font
+                <select id="vsFont"><option value="">Default</option><option value="system-ui, sans-serif">Sans-serif</option><option value="Georgia, serif">Serif</option><option value="ui-monospace, Consolas, monospace">Monospace</option><option value="'Comic Sans MS', 'Comic Neue', cursive">Casual</option></select></label>
+              <label class="check small"><input type="checkbox" id="vsBold"> Bold</label>
+              <label class="check small" title="Subtitle files (.ass, .srt) can colour lines, e.g. one colour per speaker or for signs"><input type="checkbox" id="vsKeep" checked> Keep the file's own colours, bold &amp; italics</label>
+              <button type="button" class="btn small" id="vsReset">Reset</button>
+              <p class="muted small">Saved in this browser for every video.</p>
+            </div></details>
           <label title="Shift subtitles earlier/later">Sync<input type="number" id="vSubShift" value="0" step="0.25" class="tiny" aria-label="Subtitle offset (seconds)"><span class="muted small">s</span></label>
-          {{if $d.Versions}}<label title="Other versions / quality">{{icon "layers"}}<select id="vVersion" aria-label="Version">{{range $d.Versions}}<option value="/play/{{$e.ID}}?f={{.Index}}" {{if eq .Index $c.Index}}selected{{end}}>{{.Name}} ({{fsize .Size}})</option>{{end}}</select></label>{{end}}
+          {{if $c.Variants}}<label title="Play episode type: the other files of this episode (switches at the same point)">{{icon "layers"}} Episode type <select id="vType" data-entry="{{$e.ID}}" aria-label="Play episode type"><option value="/play/{{$e.ID}}?f={{$c.Index}}" data-label="{{$c.Variant}}" selected>{{$c.Variant}}</option>{{range $c.Variants}}<option value="/play/{{$e.ID}}?f={{.Index}}" data-label="{{.Label}}">{{.Label}}</option>{{end}}</select></label>{{end}}
+          {{if $d.Versions}}<label class="icon-only" title="Other versions / quality">{{icon "layers"}}<select id="vVersion" aria-label="Version">{{range $d.Versions}}<option value="/play/{{$e.ID}}?f={{.Index}}" {{if eq .Index $c.Index}}selected{{end}}>{{.Name}} ({{fsize .Size}})</option>{{end}}</select></label>{{end}}
+          {{if gt $set.PlayerSkip 0}}<button type="button" class="btn small" id="vSkip" title="Jump {{$set.PlayerSkip}} seconds ahead (S)">{{icon "chevron"}} Skip intro</button>{{end}}
+          <details class="pop vpic"><summary class="btn small ghost" title="Picture: brightness, contrast, colour, fit and ambient light">{{icon "sliders"}} Picture</summary>
+            <div class="pop-body stack">
+              <label>Brightness <input type="range" id="vBright" min="50" max="150" value="100"></label>
+              <label>Contrast <input type="range" id="vContrast" min="50" max="150" value="100"></label>
+              <label>Colour <input type="range" id="vSat" min="0" max="200" value="100"></label>
+              <label>Fit<select id="vFit"><option value="contain">Whole picture</option><option value="cover">Fill the screen (crops)</option><option value="fill">Stretch</option></select></label>
+              <label class="check small"><input type="checkbox" id="vAmbient"> Ambient light (a soft glow of the picture around the video)</label>
+              <button type="button" class="btn small" id="vPicReset">Reset</button>
+              <p class="muted small" id="vHdr" hidden>{{icon "info"}} Your screen supports HDR: HDR videos (in a format your browser can decode) play in HDR here.</p>
+            </div></details>
+          <button type="button" class="btn small ghost" id="vMark" title="Save this moment as a marker, to jump back to it (B)">{{icon "marker"}} Marker</button>
+          <button type="button" class="btn small ghost" id="vShot" title="Save a screenshot of this moment (P)">{{icon "photo"}} Screenshot</button>
           <button type="button" class="btn small ghost" id="vPip" title="Picture in picture">{{icon "copy"}} PiP</button>
           <button type="button" class="btn small ghost" id="vTheater" title="Theatre mode (T)">{{icon "grid"}} Theatre</button>
           <label class="check small"><input type="checkbox" id="vAuto" checked> Auto-play next</label>
-          <details class="keys"><summary class="muted small">{{icon "info"}} Keys</summary><p class="small">Space/K play · ←/→ 10 s · J/L 10 s · ↑/↓ volume · F fullscreen · M mute · C subtitles · [ ] speed · T theatre · N next</p></details>
+          <details class="keys"><summary class="muted small">{{icon "info"}} Keys</summary><p class="small">Space/K play · ←/→ 10 s · J/L 10 s · ↑/↓ volume · F fullscreen · M mute · C subtitles · [ ] speed · T theatre · N next · S skip intro · B marker · P screenshot</p></details>
         </div>
         <p class="muted small" id="vResume" hidden></p>
+        <div class="v-markers" id="vMarkers" aria-label="Markers along the video"></div>
+        <details class="v-marks-box"{{if $d.Marks}} open{{end}}><summary class="muted small">{{icon "marker"}} Markers &amp; screenshots of this file <em id="vMarkCount">{{len $d.Marks}}</em> · <a href="/entry/{{$e.ID}}#markers">all of them</a></summary>
+          <div class="v-marker-list" id="vMarkList"></div></details>
+        <script type="application/json" id="vMarkData">{{json $d.Marks}}</script>
+        <dialog class="modal" id="vMarkDlg"><form method="dialog" class="stack">
+          <b id="vMarkDlgTitle">New marker</b>
+          <img id="vMarkPreview" alt="" hidden style="max-width:100%;border-radius:8px">
+          <input id="vMarkTitle" placeholder="Title (e.g. Best fight)" maxlength="200">
+          <textarea id="vMarkDesc" rows="3" placeholder="Description (optional)" maxlength="5000"></textarea>
+          <label class="check small" id="vMarkAlsoWrap"><input type="checkbox" id="vMarkAlso"> Also save it as a marker (to jump back to)</label>
+          <div class="row gap"><button class="btn primary" value="ok">Save</button><button class="btn ghost" value="cancel">Cancel</button></div>
+        </form></dialog>
       </div>
       <p class="muted small">Browsers can't play every format (for example HEVC/x265 MKV or AVI). If nothing plays, use <b>Open externally</b> to watch in VLC. It's marked watched once you pass 85%.</p>
     {{else if eq $c.Kind "audio"}}
@@ -40,7 +84,25 @@
     {{else if eq $c.Kind "epub"}}
       {{if $d.Chapters}}
       <div class="epub" data-base="/media/{{$e.ID}}/{{$c.Index}}/zip/" data-chapters="{{join $d.Chapters "|"}}" data-key="epub-{{$e.ID}}-{{$c.Index}}">
-        <div class="row gap between epub-bar"><button class="btn small" data-ch="-1">‹ Previous chapter</button><span class="muted small epub-pos"></span><button class="btn small" data-ch="1">Next chapter ›</button></div>
+        <div class="row gap between epub-bar"><button class="btn small" data-ch="-1">‹ {{tx $p "Previous chapter"}}</button>
+          <span class="row gap epub-mid"><select class="epub-toc" aria-label="{{tx $p "Chapter"}}"></select><span class="muted small epub-pos"></span>
+          <button type="button" class="btn small ghost" data-epub-font="-1" title="{{tx $p "Smaller text"}}">A−</button><button type="button" class="btn small ghost" data-epub-font="1" title="{{tx $p "Bigger text"}}">A+</button>
+          <details class="pop epub-set"><summary class="btn small ghost" title="{{tx $p "Reading settings"}}">{{icon "sliders"}} {{tx $p "Settings"}}</summary>
+            <div class="pop-body stack epub-form">
+              <label>{{tx $p "Text size"}} <output data-out="font">100%</output><input type="range" min="60" max="250" step="5" data-pref="font"></label>
+              <label>{{tx $p "Zoom"}} <output data-out="zoom">100%</output><input type="range" min="50" max="250" step="5" data-pref="zoom"></label>
+              <label>{{tx $p "Line spacing"}} <output data-out="line">1.6</output><input type="range" min="1" max="2.4" step="0.1" data-pref="line"></label>
+              <label>{{tx $p "Font"}}<select data-pref="family"><option value="">{{tx $p "The book's own"}}</option><option value="serif">Serif</option><option value="sans">Sans-serif</option><option value="mono">Monospace</option></select></label>
+              <label>{{tx $p "Page width"}}<select data-pref="width"><option value="narrow">{{tx $p "Narrow"}}</option><option value="medium">{{tx $p "Medium"}}</option><option value="wide">{{tx $p "Wide"}}</option><option value="full">{{tx $p "Full width"}}</option></select></label>
+              <label>{{tx $p "Colours"}}<select data-pref="theme"><option value="light">{{tx $p "Light"}}</option><option value="sepia">{{tx $p "Sepia"}}</option><option value="dark">{{tx $p "Dark"}}</option><option value="book">{{tx $p "The book's own"}}</option></select></label>
+              <label>{{tx $p "Height"}}<select data-pref="height"><option value="fit">{{tx $p "Fit the window"}}</option><option value="auto">{{tx $p "As long as the chapter (scroll the page)"}}</option></select></label>
+              <label class="check"><input type="checkbox" data-pref="fitimg"> {{tx $p "Scale pictures to fit"}}</label>
+              <label class="check"><input type="checkbox" data-pref="justify"> {{tx $p "Justify text"}}</label>
+              <label class="check"><input type="checkbox" data-pref="hideside"> {{tx $p "Hide the sidebar while reading (it comes back when you leave)"}}</label>
+              <button type="button" class="btn small ghost" data-epub-reset>{{icon "refresh"}} {{tx $p "Reset"}}</button>
+            </div></details>
+          <button type="button" class="btn small ghost" data-epub-full title="{{tx $p "Full screen"}}">{{icon "grid"}}</button></span>
+          <button class="btn small" data-ch="1">{{tx $p "Next chapter"}} ›</button></div>
         <iframe class="reader-frame epub-frame" title="Book" sandbox="allow-same-origin"></iframe>
       </div>
       {{end}}

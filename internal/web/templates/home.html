@@ -49,7 +49,7 @@
     <div class="shelf">{{range .Entries}}{{template "card" (dict "U" $p.User.Settings "E" . "RS" $p.RS "ShowType" true)}}{{end}}</div>
     {{end}}
   {{end}}
-  {{with .Weeks}}<div class="panel">{{template "heatmap" .}}</div>{{end}}
+  {{with .Weeks}}<div class="panel heat-panel">{{template "heatmap" .}}</div>{{end}}
   {{with .Stats}}
   <div class="tiles">
     <div class="tile"><b>{{.TotalEntries}}</b><span>Entries</span></div>

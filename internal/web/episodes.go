@@ -31,8 +31,14 @@ func (s *Server) episodeListData(u *core.User, e *core.Entry, eps []core.Episode
 		d["Ratings"] = s.Store.EpisodeRatings(u.ID, e.ID)
 	}
 	if e.LocalPath != "" && s.pathAllowed(u, e.LocalPath) {
-		if files, err := listMediaFiles(e.LocalPath); err == nil {
-			d["Files"] = episodeFileLinks(e.ID, eps, files)
+		if files, _, err := s.entryMediaFiles(e); err == nil {
+			visible := files[:0:0]
+			for _, f := range files {
+				if !f.Hidden {
+					visible = append(visible, f)
+				}
+			}
+			d["Files"] = episodeFileLinks(e.ID, eps, visible)
 		}
 	}
 	return d

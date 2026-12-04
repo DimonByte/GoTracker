@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>A self-hosted tracker for everything you watch, read, play and listen to — in one small executable.</b><br>
-  No Docker. No database server. No Python. Download, run, done.
+  No Docker. No database server. No Python — Download, run, done.
 </p>
 
 <p align="center">
@@ -18,20 +18,22 @@
 
 <p align="center">
   <img src="docs/screenshots/library.jpg" alt="Anime library" width="49%">
-  <img src="docs/screenshots/entry.jpg" alt="Entry details" width="49%">
+  <img src="docs/screenshots/entry.jpg" alt="Entry page with the trailer playing" width="49%">
 </p>
 
 ---
 
 ## Why is this a thing?
 
-I wanted a tracker that I control, but I hate needing Docker containers for something this basic. Thus GoTracker was born.
+I wanted a all-in-one advanced media tracker that I control, but I hate installing Docker containers on my local machine. Thus GoTracker was born.
 
 GoTracker is one executable that holds its own web server, database engine and every asset. Run it, and your browser opens. Your whole library is one SQLite file you can back up, move or open with any SQLite tool.
 
-## What it tracks
+## What it tracks (Libraries List)
 
 Movies · TV · Anime · Books · Comics · Manga · Games · Visual Novels · Game Mods · Board Games · Music · Podcasts
+
+(You can also inventory owned items in these libraries)
 
 ## Quick start
 
@@ -44,7 +46,7 @@ More: [install & command-line options](docs/configuration.md) · [build it yours
 
 ## Highlights
 
-- **Tracking**: custom statuses, priorities, seasons, per-episode ratings, advanced scoring, reviews, an inventory of what you own, drag & drop and bulk edits. → [All features](docs/features.md)
+- **Tracking**: custom statuses, priorities, auto-filling start and end dates when changing a entry's status, seasons & episode count and metadata, per-episode ratings, advanced scoring, reviews, an inventory of what you own, drag & drop and bulk edits. → [All features](docs/features.md)
 - **Metadata from 25+ sites**, each field linking to its source, with ratings side by side and age ratings. Most sources need no API key. → [Sources & their terms](docs/providers.md)
 - **Import & sync** from AniList, MyAnimeList, Trakt, Steam, Letterboxd, Goodreads, Yamtrack, Calibre, Playnite and more. Imports merge and never duplicate. → [Import, export & sync](docs/importing.md)
 - **Your own files**: a built-in video player (subtitles, auto-next, marks episodes watched) and an EPUB/PDF/CBZ reader. → [Watch & read](docs/local-files.md)
@@ -71,7 +73,7 @@ Security issues: see [SECURITY.md](SECURITY.md).
 
 ## Where is my data?
 
-One folder: `%AppData%\GoTracker` on Windows, `~/Library/Application Support/GoTracker` on macOS, `~/.config/GoTracker` on Linux. Your library is the single file `gotracker.db` inside it, a normal SQLite database. Details, portable mode and backups: [Data folder & backups](docs/data-and-backups.md).
+One folder: `%AppData%\GoTracker` on Windows, `~/Library/Application Support/GoTracker` on macOS, `~/.config/GoTracker` on Linux. Your library is the single file `gotracker.db` inside it, a normal SQLite database that is optionally encrypted. Details, portable mode and backups: [Data folder & backups](docs/data-and-backups.md).
 
 ## Screenshots
 
@@ -83,19 +85,21 @@ One folder: `%AppData%\GoTracker` on Windows, `~/Library/Application Support/GoT
 | **Entry extras**: recommendations, opening & ending themes, how people scored it, where to watch | **Right-click** any cover for quick actions (right-click again for the browser's menu) |
 | ![Badges](docs/screenshots/badges.jpg) | ![Detailed list](docs/screenshots/detail-view.jpg) |
 | **Badges** for milestones, with progress toward the next ones | **Views**: covers, large covers, cover wall, detailed list, compact list or the classic list |
-| ![Glass theme](docs/screenshots/theme-glass.jpg) | ![Aero Glass theme with the top bar](docs/screenshots/theme-aero.jpg) |
-| **Glass** theme (also Mica and Acrylic) | **Aero Glass** theme with the sidebar as a **top bar**: hover an icon for its menu |
+| ![Theme picker](docs/screenshots/theme-glass.jpg) | ![Aero Glass theme with the top bar](docs/screenshots/theme-aero.jpg) |
+| **Themes**: 23 to pick from, including **Glass** (shown in most of these screenshots), Mica and Acrylic | **Aero Glass** theme with the sidebar as a **top bar**: hover an icon for its menu |
 | ![Wrapped](docs/screenshots/wrapped.jpg) | ![History](docs/screenshots/history.jpg) |
 | **Wrapped**: your year in review | **History**: every change, old → new value, and where it came from |
 | ![Quick edit](docs/screenshots/quick-edit.jpg) | ![Reader](docs/screenshots/reader.jpg) |
 | **Quick edit**: drag a cover onto a status tab, or press ✎ | **Built-in reader & player** for your own files |
 | ![Light theme](docs/screenshots/library-light.jpg) | ![Search](docs/screenshots/search-light.jpg) |
-| **Themes**: 14 themes plus follow-system, accent colour, text size, corners | **Search** goes to the right sites for the tab you're on, and results stream in as each site answers |
+| **Light** theme, plus follow-system, accent colour, text size and corners | **Search** goes to the right sites for the tab you're on, and results stream in as each site answers |
 | ![Episodes](docs/screenshots/episodes.jpg) | ![Classic list](docs/screenshots/mal-list.jpg) |
 | **Episodes**: thumbnails, synopses, per-episode ratings and a ▶ play button when the file is on your computer | **Classic list view** in the MyAnimeList style, grouped by status, with your mean score |
-| ![Import](docs/screenshots/import.jpg) | ![Hover preview](docs/screenshots/hover-preview.jpg) |
-| **Import**: pick where your data comes from; files, accounts, Calibre and Playnite | **Hover preview**: rest the mouse on a cover for the background, description, ratings and progress |
-| ![Metadata scanner](docs/screenshots/scanner.jpg) | |
-| **Metadata scanner**: fix missing details in bulk, choosing which sites to ask | |
+| ![Data Providers](docs/screenshots/import.jpg) | ![Hover preview](docs/screenshots/hover-preview.jpg) |
+| **Data Providers**: every metadata site, account and import in one place, with what each can do | **Hover preview**: rest the mouse on a cover for the background, description, ratings and progress |
+| ![Metadata scanner](docs/screenshots/scanner.jpg) | ![Sync & accounts](docs/screenshots/data-providers.jpg) |
+| **Metadata scanner**: fix missing details in bulk, choosing which sites to ask | **Sync & accounts**: link AniList, MyAnimeList, Steam and more, then sync by hand or on a schedule |
+| ![Characters & People](docs/screenshots/people.jpg) | ![Games](docs/screenshots/games.jpg) |
+| **Characters & People**: everyone in the cast and crew of what you track | **Large covers** view, here for games with playtime |
 | ![2000's theme](docs/screenshots/theme-2000s.jpg) | ![Classic theme](docs/screenshots/theme-classic.jpg) |
 | **2000's** theme: glossy blue, bevelled buttons, Tahoma | **Classic** theme: the clean blue-and-white tracker look |

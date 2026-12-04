@@ -1,36 +1,59 @@
 [← Back to the README](../README.md)
 
-# Encryption, 2FA & security
+# Security & Data Protection
 
-How your data is protected. If GoTracker itself is broken, see [Recovering data without GoTracker](recovery.md).
+Understand how your data is protected. If GoTracker itself becomes unusable, please see [Recovering data without GoTracker](recovery.md) for manual recovery steps.
 
-## Accounts
-- Passwords are hashed with bcrypt. Logins use HttpOnly sessions and CSRF protection, and failed logins are rate-limited.
-- **Multiple users**, each with their own library, settings, history and stats.
+---
 
-## Per-user vault
+## Account-Level Security
 
-Turn it on when you create your account, or later in Settings → Account.
+*   **Password Handling:** Passwords are secured using **bcrypt** hashing.
+*   **Session Security:** Logins utilize `HttpOnly` sessions and comprehensive CSRF protection. Failed login attempts are rate-limited to mitigate brute-force attacks.
+*   **Isolation:** Each user account is fully isolated. You have multiple independent users, each maintaining their own library, settings, history, and statistics.
 
-- **Per-user encrypted vault**: AES-256-GCM with a key derived from *your* password. Other users are never affected. ⚠️ If the password is lost, that data **cannot be recovered**.
+## Encryption Methods
 
-  | Encrypted when the vault is on | Not encrypted by the vault (so search, sorting and stats work) |
-  |---|---|
-  | ✅ Notes and reviews on every entry | Titles in your library, status, score, progress, dates |
-  | ✅ Your tags | History, activity, statistics, per-episode ratings |
-  | ✅ Inventory location, store and notes | Prices and purchase dates (used for totals) |
-  | ✅ Linked-account tokens and keys | Profile, settings, favourites |
-  | | Server-wide provider keys an admin sets |
+GoTracker offers two primary ways to encrypt your stored data, giving you flexibility based on your privacy needs.
 
-## Whole-database encryption
+### 1. Per-User Encrypted Vault
 
-- **Encrypt the whole database** (Admin → Database): covers everything in the right-hand column too, for every user — which titles you have, statuses, scores, dates, history, activity, episode ratings, favourites, profiles and settings. The database is stored as `gotracker.db.enc` (AES-256-GCM, scrypt key) and GoTracker unlocks it into memory when it starts, so search and statistics keep working. You enter the passphrase on an unlock page in the browser, or set `GOTRACKER_DB_PASSPHRASE`. Backups are encrypted as well; changes are saved within about 2 seconds. Images are not encrypted. ⚠️ A lost passphrase can't be recovered.
-## Two-factor login
+This feature should be activated when you create your account (or later in `Settings → Account`).
 
-- **Two-factor login**: a 6-digit code from an authenticator app (Aegis, 2FAS, Google/Microsoft Authenticator, 1Password, Bitwarden…), plus 8 one-time recovery codes. Settings → Account.
-## Network & web protections
+*   **Mechanism:** AES-256-GCM encryption, using a key derived solely from *your* password. This ensures other users' data remains completely unaffected.
+*   **Critical Warning:** If you lose the vault password, the encrypted data **cannot be recovered**.
+*   **What is protected?**
+    *   ✅ Notes and reviews on every entry
+    *   ✅ Your custom tags
+    *   ✅ Inventory location, store, and notes
+    *   ✅ Linked-account tokens and API keys
+*   **What remains unencrypted?** (Required for functionality, searching, and statistics)
+    *   Titles in your library, status, score, and progress dates
+    *   History, activity, and episode ratings
+    *   Prices and purchase dates (used for calculating totals)
+    *   Profile, general settings, and favorite items
 
-- Pages are served compressed, with strict security headers (CSP, no framing, no referrer, permissions policy).
-- **Offline mode**: the Online/Offline switch in the top bar (admins) stops every request to the internet — metadata, sync, update checks and image downloads. Pages show only what's stored.
-- **No requests to your network**: GoTracker refuses to fetch from private or local addresses (a cover URL typed into Edit metadata can't be used to probe your LAN), only redirects within itself, and checks every imported cover file really is an image.
-- Checked on every push by CodeQL, govulncheck and gosec (0 findings; deliberate exceptions are annotated in the code with the reason). See [SECURITY.md](../SECURITY.md) for how to report a vulnerability.
+### 2. Whole-Database Encryption (Admin Feature)
+
+(Access via `Admin → Database` settings)
+
+*   **Scope:** Encrypts *everything* in the database, covering all columns for every user—including titles, statuses, scores, dates, history, activity, and preferences.
+*   **Mechanism:** The database is stored as `gotracker.db.enc` (AES-256-GCM, scrypt key). GoTracker decrypts the data into memory upon startup, allowing search and statistics to function normally.
+*   **Process:** You provide the passphrase either on a browser unlock page or via the `GOTRACKER_DB_PASSPHRASE` environment variable.
+*   **Limitations:** Backups are encrypted. Images are *not* encrypted.
+*   ⚠️ **Critical Warning:** A lost database passphrase results in permanent data loss.
+
+## Multi-Factor & Network Protections
+
+### Two-Factor Authentication (2FA)
+
+Secure your account with a 6-digit code from an authenticator app (e.g., Aegis, 2FA, Google/Microsoft Authenticator, 1Password, Bitwarden...). Always set up the 8 one-time recovery codes in `Settings → Account`.
+
+### Network & Web Security Hardening
+
+*   **Security Headers:** Pages are served compressed and include strict security headers (CSP, no framing, no referrer, permissions policy) to mitigate common web vulnerabilities.
+*   **Offline Mode:** The dedicated toggle in the top bar (Admin only) allows you to completely sever all internet requests (metadata, sync, updates, image downloads), ensuring that the application only shows locally stored data.
+*   **Private Network Guard:** GoTracker actively prevents requests to local or private IP addresses. This prevents "cover URLs" typed into metadata from being used to probe or interact with your private local area network (LAN).
+*   **Code Auditing:** Every push is rigorously checked using industry-standard tools (CodeQL, govulncheck, gosec) to ensure code quality and security. (Current findings: 0. Deliberate exceptions are thoroughly annotated in the code.)
+
+See [SECURITY.md](../SECURITY.md) for details on how to report a vulnerability.

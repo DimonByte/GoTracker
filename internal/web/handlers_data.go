@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	apis "gotracker/internal/APIs"
+	apis "gotracker/internal/apis"
 	"gotracker/internal/core"
 	"gotracker/internal/imports"
 	"gotracker/internal/meta"
@@ -19,10 +19,19 @@ import (
 
 // ---------- import / export ----------
 
-var syncProviders = []struct {
+// syncProvider is one account a user can link under My sync & accounts.
+type syncProvider struct {
 	Key, Name, UserLabel, TokenLabel, Help string
 	Push                                   bool
-}{
+}
+
+// syncCard is a sync provider as the page shows it, with the libraries it fills.
+type syncCard struct {
+	syncProvider
+	Types string
+}
+
+var syncProviders = []syncProvider{
 	{"anilist", "AniList", "Username", "Access token (optional, enables two-way sync)", "Pull works with just a username. For push: create a client at anilist.co/settings/developer with redirect URL https://anilist.co/api/v2/oauth/pin, open https://anilist.co/api/v2/oauth/authorize?client_id=YOUR_ID&response_type=token and paste the token.", true},
 	{"malonline", "MyAnimeList", "Username", "", "Your list must be public.", false},
 	{"vndb", "VNDB", "Username or user id (u12345)", "API token (optional, for private lists)", "", false},
@@ -45,6 +54,7 @@ var syncProviders = []struct {
 }
 
 func (s *Server) importFile(w http.ResponseWriter, r *http.Request) {
+	core.Logf("Importing a file (%s)…", r.FormValue("format"))
 	u := s.currentUser(r)
 	if err := r.ParseMultipartForm(64 << 20); err != nil {
 		redirectMsg(w, r, "/data#import", "", "Upload failed: "+err.Error())
@@ -158,6 +168,10 @@ func (s *Server) parseYamtrackUpload(files []imports.File, user string, j *core.
 }
 
 func (s *Server) startOnlineJob(userID int64, provider, username, token string, opt imports.Options, verbose bool) *core.Job {
+	core.Logf("Syncing from %s…", provider)
+	if s.localMetaOnly(userID) {
+		opt.FetchMeta = false // "Use only this computer's metadata"
+	}
 	return s.Jobs.Start(userID, "Sync: "+imports.FormatName(provider), func(ctx context.Context, j *core.Job) error {
 		j.SetVerbose(verbose)
 		meta.ResetDown() // a retry must really retry, not reuse the last failure
@@ -191,7 +205,7 @@ func (s *Server) startOnlineJob(userID int64, provider, username, token string, 
 			if apis.LocalServer(provider) {
 				u, uerr := s.Store.GetUser(userID)
 				if uerr != nil || !(u.IsAdmin || s.Store.GetSetting("media_servers_users") == "1") {
-					return fmt.Errorf("only admins can connect media servers on the local network (an admin can allow everyone under Data Providers → Global)")
+					return fmt.Errorf("only admins can connect media servers on the local network (an admin can allow everyone under Data Providers → My sync & accounts)")
 				}
 				ctx = meta.AllowLocal(ctx)
 			}
@@ -216,6 +230,11 @@ func (s *Server) syncSave(w http.ResponseWriter, r *http.Request) {
 		a.Token = old.Token
 	}
 	_ = s.Store.SaveSyncAccount(a)
+	if r.FormValue("run") == "1" {
+		job := s.startOnlineJob(u.ID, a.Provider, a.Username, a.Token, syncOptions(r, u.ID, s.Store.ImagesDir()), r.FormValue("verbose") == "on")
+		redirect(w, r, "/jobs/"+job.ID)
+		return
+	}
 	redirectMsg(w, r, "/data#sync", "Linked "+imports.FormatName(a.Provider), "")
 }
 
@@ -226,8 +245,18 @@ func (s *Server) syncRun(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, "/data#sync", "", "Not linked")
 		return
 	}
-	job := s.startOnlineJob(u.ID, a.Provider, a.Username, a.Token, imports.Options{UserID: u.ID, Mode: "merge", FetchMeta: r.FormValue("fetch") != "off", ImagesDir: s.Store.ImagesDir()}, r.FormValue("verbose") == "on")
+	job := s.startOnlineJob(u.ID, a.Provider, a.Username, a.Token, syncOptions(r, u.ID, s.Store.ImagesDir()), r.FormValue("verbose") == "on")
 	redirect(w, r, "/jobs/"+job.ID)
+}
+
+// syncOptions reads a sync card's options: what to do with entries that are
+// already there, and whether to download full metadata for new titles.
+func syncOptions(r *http.Request, userID int64, images string) imports.Options {
+	mode := r.FormValue("mode")
+	if mode != "overwrite" && mode != "skip" {
+		mode = "merge"
+	}
+	return imports.Options{UserID: userID, Mode: mode, FetchMeta: r.FormValue("fetch") != "off", ImagesDir: images}
 }
 
 func (s *Server) syncDelete(w http.ResponseWriter, r *http.Request) {
@@ -237,6 +266,7 @@ func (s *Server) syncDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) exportData(w http.ResponseWriter, r *http.Request) {
+	core.Logf("Exporting %s%s…", r.PathValue("kind"), map[bool]string{true: " (" + r.URL.Query().Get("type") + ")", false: ""}[r.URL.Query().Get("type") != ""])
 	u := s.currentUser(r)
 	stamp := time.Now().Format("2006-01-02")
 	switch r.PathValue("kind") {
@@ -464,4 +494,11 @@ func errIf(b bool, msg string) string {
 func urlq(s string) string {
 	r := strings.NewReplacer("%", "%25", "&", "%26", "#", "%23", "+", "%2B", " ", "%20", "\n", "%0A", "?", "%3F", "=", "%3D")
 	return r.Replace(s)
+}
+
+// localMetaOnly reports whether the user wants new entries from syncs, scans
+// and imports filled only from what is on this computer (no online lookups).
+func (s *Server) localMetaOnly(userID int64) bool {
+	u, err := s.Store.GetUser(userID)
+	return err == nil && u.Settings.SyncLocalMeta
 }

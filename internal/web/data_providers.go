@@ -17,6 +17,7 @@ type catalogRow struct {
 	Labels                               []string
 	Linked, Off                          bool
 	Anchor                               string // where to set it up on the page
+	Shared, PerUser                      bool   // set up once for everyone (an admin) / by each account
 }
 
 // syncOnly describes the import/sync sources that are not metadata providers.
@@ -41,7 +42,7 @@ var syncOnly = map[string]struct {
 }
 
 // sameService maps a sync key to the metadata provider it belongs to.
-var sameService = map[string]string{"malonline": "mal", "traktonline": "trakt"}
+var sameService = map[string]string{"malonline": "mal", "traktonline": "trakt", "calibre": "calibrelocal", "playnite": "playnitelocal"}
 
 func accessText(c meta.Caps) string {
 	var parts []string
@@ -66,7 +67,10 @@ func (s *Server) dataCatalog(r *http.Request, u *core.User, accounts map[string]
 	var order []string
 	for _, p := range s.Reg.All() {
 		c := meta.CapsOf(p)
-		row := &catalogRow{Key: p.Key(), Name: p.Name(), Libraries: meta.TypeNames(c.Libraries), Labels: c.Labels(), Access: accessText(c), Anchor: "mymeta"}
+		row := &catalogRow{Key: p.Key(), Name: p.Name(), Libraries: meta.TypeNames(c.Libraries), Labels: c.Labels(), Access: accessText(c), Anchor: "mymeta", Shared: true}
+		if x, ok := p.(interface{ PathSetting() string }); ok && x.PathSetting() != "" {
+			row.Anchor = "computer" // set up under This computer
+		}
 		row.Off = !s.Reg.Enabled(r.Context(), p)
 		switch {
 		case row.Off && p.KeyRequired() && meta.Setting(r.Context(), p.KeySetting()) == "":
@@ -87,11 +91,14 @@ func (s *Server) dataCatalog(r *http.Request, u *core.User, accounts map[string]
 		row := rows[key]
 		if row == nil {
 			x := syncOnly[sp.Key]
-			row = &catalogRow{Key: key, Name: sp.Name, Libraries: x.libs, Labels: x.caps.Labels(), Access: accessText(x.caps), Anchor: "sync", Status: "Not linked"}
+			row = &catalogRow{Key: key, Name: sp.Name, Libraries: x.libs, Labels: x.caps.Labels(), Access: accessText(x.caps), Anchor: "sync", Status: "Not linked", PerUser: true}
 			rows[key] = row
 			order = append(order, key)
-		} else if !containsStr(row.Labels, "Import") {
-			row.Labels = append(row.Labels, "Import")
+		} else {
+			row.PerUser = true // a metadata site that also links your own account
+			if !containsStr(row.Labels, "Import") {
+				row.Labels = append(row.Labels, "Import")
+			}
 		}
 		if sp.Push && !containsStr(row.Labels, "Two-way sync") {
 			row.Labels = append(row.Labels, "Two-way sync")
@@ -139,11 +146,29 @@ func (s *Server) dataPage(w http.ResponseWriter, r *http.Request) {
 			jobs = append(jobs, j)
 		}
 	}
+	// linked accounts first, each with the libraries it fills
+	types := map[string]string{}
+	for _, f := range imports.Formats {
+		types[f.Key] = f.Types
+	}
+	sp := make([]syncCard, 0, len(syncProviders))
+	for _, p := range syncProviders {
+		if p.Key == "calibre" || p.Key == "playnite" {
+			continue // under This computer
+		}
+		sp = append(sp, syncCard{p, types[p.Key]})
+	}
+	sort.SliceStable(sp, func(i, j int) bool {
+		_, a := accounts[sp[i].Key]
+		_, b := accounts[sp[j].Key]
+		return a && !b
+	})
 	data := map[string]any{
-		"Formats": imports.Formats, "Jobs": jobs, "SyncProviders": syncProviders, "Accounts": accounts,
+		"Formats": imports.Formats, "Jobs": jobs, "SyncProviders": sp, "Accounts": accounts,
 		"Catalog": s.dataCatalog(r, u, accounts), "History": hist, "S": u.Settings,
 		"UserProvs": s.userProviders(u), "Extra": meta.ExtraSources(""),
 		"LocalOK":    u.IsAdmin || s.Store.GetSetting("media_servers_users") == "1",
+		"MediaRoots": s.mediaRoots(), "CalibrePath": s.Store.GetSetting("calibre_library"), "PlaynitePath": s.Store.GetSetting("playnite_export"),
 		"PlexSignIn": true,
 	}
 	if len(hist) > 0 {
@@ -156,6 +181,7 @@ func (s *Server) dataPage(w http.ResponseWriter, r *http.Request) {
 		data["SteamKey"] = s.Store.GetSetting("steam_api_key")
 		data["LastFMKey"] = s.Store.GetSetting("lastfm_api_key")
 		data["MediaServersUsers"] = s.Store.GetSetting("media_servers_users") == "1"
+		data["YouTubeKey"] = s.Store.GetSetting("youtube_api_key") != ""
 	}
 	s.render(w, "import", s.page(r, "Data Providers", "import", data))
 }

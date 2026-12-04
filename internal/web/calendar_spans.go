@@ -1,0 +1,139 @@
+package web
+
+import (
+	"fmt"
+	"time"
+
+	"gotracker/internal/core"
+)
+
+// Calendar bars: each title you started and finished (or are still on) is a
+// bar from its start date to its finish date, under the days of each week.
+// Several titles at once stack as separate rows.
+
+type calSpan struct {
+	EntryID  int64
+	Title    string
+	Type     core.MediaType
+	Status   core.Status
+	From, To string // the whole span, YYYY-MM-DD
+	Col, End int    // grid columns inside one week (1-based, End exclusive)
+	OpenL    bool   // continues from the week before
+	OpenR    bool   // continues into the next week
+	Ongoing  bool   // not finished yet
+}
+
+// calendarSpans returns the start → finish spans that touch [from, to).
+func (s *Server) calendarSpans(userID int64, from, to string, t core.MediaType) []calSpan {
+	today := time.Now().Format("2006-01-02")
+	q := `SELECT e.id, m.title, m.type, e.status, substr(e.start_date,1,10), substr(e.end_date,1,10)
+		FROM entries e JOIN media m ON m.id=e.media_id
+		WHERE e.user_id=? AND e.start_date<>'' AND substr(e.start_date,1,10) < ?`
+	args := []any{userID, to}
+	if t != "" {
+		q += ` AND m.type=?`
+		args = append(args, t)
+	}
+	rows, err := s.Store.DB.Query(q, args...)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []calSpan
+	for rows.Next() {
+		var sp calSpan
+		var st string
+		if rows.Scan(&sp.EntryID, &sp.Title, &sp.Type, &st, &sp.From, &sp.To) != nil {
+			continue
+		}
+		sp.Status = core.Status(st)
+		if sp.To == "" || sp.To < sp.From {
+			switch sp.Status {
+			case core.Current, core.Repeating:
+				sp.To, sp.Ongoing = today, true
+			default:
+				sp.To = sp.From // no finish date: just the day it started
+			}
+		}
+		if sp.To < from {
+			continue
+		}
+		out = append(out, sp)
+	}
+	return out
+}
+
+// weekSpans cuts the spans to one week (starting on weekStart), sorted so
+// longer bars come first.
+func weekSpans(all []calSpan, weekStart time.Time) []calSpan {
+	ws := weekStart.Format("2006-01-02")
+	we := weekStart.AddDate(0, 0, 6).Format("2006-01-02")
+	var out []calSpan
+	for _, sp := range all {
+		if sp.To < ws || sp.From > we {
+			continue
+		}
+		c := sp
+		f, _ := time.ParseInLocation("2006-01-02", maxStr(sp.From, ws), time.Local)
+		l, _ := time.ParseInLocation("2006-01-02", minStr(sp.To, we), time.Local)
+		c.Col = int(f.Sub(weekStart).Hours()/24+0.5) + 1
+		c.End = int(l.Sub(weekStart).Hours()/24+0.5) + 2
+		c.OpenL, c.OpenR = sp.From < ws, sp.To > we
+		out = append(out, c)
+	}
+	// longest first, then by start, so the rows pack neatly
+	for i := 1; i < len(out); i++ {
+		for j := i; j > 0 && (out[j].End-out[j].Col > out[j-1].End-out[j-1].Col); j-- {
+			out[j], out[j-1] = out[j-1], out[j]
+		}
+	}
+	return out
+}
+
+func maxStr(a, b string) string {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func minStr(a, b string) string {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+// tookText says how long a title took, from its start and finish dates:
+// "Took 3 weeks to watch", "Finished in a day".
+func tookText(start, end, word string) string {
+	if len(start) < 10 || len(end) < 10 {
+		return ""
+	}
+	a, err1 := time.Parse("2006-01-02", start[:10])
+	b, err2 := time.Parse("2006-01-02", end[:10])
+	if err1 != nil || err2 != nil || b.Before(a) {
+		return ""
+	}
+	days := int(b.Sub(a).Hours()/24) + 1 // both days count
+	switch word {
+	case "":
+		word = "finish"
+	case "listen":
+		word = "listen to"
+	}
+	var n string
+	switch {
+	case days == 1:
+		return "Finished in a single day"
+	case days < 14:
+		n = fmt.Sprintf("%d days", days)
+	case days < 60:
+		n = fmt.Sprintf("%d weeks", (days+3)/7)
+	case days < 730:
+		n = fmt.Sprintf("%d months", (days+15)/30)
+	default:
+		n = fmt.Sprintf("%.1f years", float64(days)/365.25)
+	}
+	return "Took " + n + " to " + word
+}

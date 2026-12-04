@@ -1,0 +1,47 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="lib-head">
+  <div class="page-head">
+    <div><h1>{{icon "building"}} {{t $p "nav.studios"}}</h1>
+    <p class="muted small">Who made the titles you track: studios, networks, publishers and developers ("produced by"). {{$d.Total}} {{if eq $d.Total 1}}studio{{else}}studios{{end}}{{if ne $d.Total $d.All}} of {{$d.All}}{{end}}.</p></div>
+  </div>
+  {{if $d.Libs}}<nav class="tabs status-tabs" aria-label="Library">
+    <a href="/studios" class="{{if not $d.Lib}}active{{end}}">{{icon "layers"}} All <em>{{$d.All}}</em></a>
+    {{range $d.Libs}}<a href="/studios?type={{.Key}}" class="{{if eq (printf "%s" .Key) $d.Lib}}active{{end}}">{{icon .Icon}} {{.Name}} <em>{{.N}}</em></a>{{end}}
+  </nav>{{end}}
+</div>
+
+{{if $d.All}}
+<form class="toolbar" method="get" action="/studios" id="libFilters" data-autosubmit>
+  {{if $d.Lib}}<input type="hidden" name="type" value="{{$d.Lib}}">{{end}}
+  <input name="q" value="{{$d.Q}}" placeholder="Filter studios, networks, publishers…" class="grow" aria-label="Filter studios" autocomplete="off">
+  <select name="sort" aria-label="Sort">
+    {{range $k, $v := dict "titles" "Most titles" "name" "Name" "score" "My mean score" "recent" "Recently changed"}}<option value="{{$k}}" {{if eq $k $d.Sort}}selected{{end}}>{{$v}}</option>{{end}}
+  </select>
+  <select name="dir" aria-label="Direction"><option value="desc" {{if $d.Desc}}selected{{end}}>↓ Desc</option><option value="asc" {{if not $d.Desc}}selected{{end}}>↑ Asc</option></select>
+  <select name="per" aria-label="Per page">{{range (list "24" "48" "96" "all")}}<option value="{{.}}" {{if eq . $d.Per}}selected{{end}}>{{if eq . "all"}}All{{else}}{{.}}{{end}} per page</option>{{end}}</select>
+  <button type="button" class="btn ghost{{if $d.Adv}} on{{end}}" data-toggle="advFilters">{{icon "filter"}} Filters{{if $d.Adv}} • {{$d.Adv}}{{end}}</button>
+  <div class="adv-filters" id="advFilters" hidden role="dialog" aria-modal="true" aria-label="Filters">
+    <div class="adv-head span-all"><h2>{{icon "filter"}} Filters</h2><button type="button" class="icon-btn" data-adv-close aria-label="Close filters">{{icon "x"}}</button></div>
+    <label>{{icon "flag"}} Has titles that are<select name="status"><option value="">any status</option>{{range $d.Statuses}}<option value="{{.}}" {{if eq (printf "%s" .) $d.Status}}selected{{end}}>{{statusLabel . $d.Lib}}</option>{{end}}</select></label>
+    <label>{{icon "layers"}} Made at least<select name="min"><option value="">any number of titles</option>{{range (list "2" "3" "5" "10")}}<option value="{{.}}" {{if eq . (printf "%d" $d.Min)}}selected{{end}}>{{.}} of my titles</option>{{end}}</select></label>
+    <div class="adv-foot span-all"><a class="btn ghost small" href="/studios{{if $d.Lib}}?type={{$d.Lib}}{{end}}">{{icon "x"}} Clear filters</a>
+      <button class="btn primary">{{icon "check"}} Apply filters</button></div>
+  </div>
+</form>
+{{end}}
+
+{{if $d.Studios}}
+<div class="studio-grid">{{range $d.Studios}}
+  <a class="studio-tile" href="{{.Link}}">
+    <span class="studio-covers">{{range .Shown}}<img loading="lazy" decoding="async" width="60" height="90" src="{{img .}}" alt="">{{end}}</span>
+    <span class="studio-text"><b>{{.Name}}</b><small class="muted">{{.N}} {{if eq .N 1}}title{{else}}titles{{end}}{{if not $d.Lib}}{{range $t, $n := .Types}} · {{$n}} {{(typeInfo $t).Name}}{{end}}{{end}}{{with .Mean}} · ★ {{.}}{{end}}</small></span>
+  </a>{{end}}
+</div>
+{{if gt $d.Pages 1}}<div class="pager">
+  {{if gt $d.Page 1}}<a class="btn" href="?{{pageQuery $p.Req (sub $d.Page 1)}}">← Prev</a>{{end}}
+  <span class="muted">Page {{$d.Page}} of {{$d.Pages}}</span>
+  {{if lt $d.Page $d.Pages}}<a class="btn" href="?{{pageQuery $p.Req (add $d.Page 1)}}" data-next>Next →</a>{{end}}
+</div>{{end}}
+{{else if $d.All}}<div class="empty"><p>No studio matches. <a href="/studios">Clear the filters</a></p></div>
+{{else}}<div class="empty"><p>No studios yet: they come with the metadata of your titles (TMDB, AniList, IGDB…).</p></div>{{end}}
+{{end}}

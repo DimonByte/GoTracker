@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // ErrUnsafePath is returned when a name would leave its base folder.
@@ -36,11 +37,16 @@ func CleanAbs(p string) (string, error) {
 	if p == "" || strings.ContainsRune(p, 0) {
 		return "", ErrUnsafePath
 	}
-	abs, err := filepath.Abs(p)
-	if err != nil {
+	if !filepath.IsAbs(p) {
 		return "", ErrUnsafePath
 	}
-	return filepath.Clean(abs), nil
+	normalized := strings.ReplaceAll(p, "\\", "/")
+	for _, part := range strings.Split(normalized, "/") {
+		if part == ".." {
+			return "", ErrUnsafePath
+		}
+	}
+	return filepath.Clean(p), nil
 }
 
 // LogSafe makes user-supplied text safe to log: control characters (including
@@ -54,8 +60,12 @@ func LogSafe(s string) string {
 		}
 		return r
 	}, s)
-	if len(s) > 200 {
-		s = s[:200] + "…"
+	if len(s) > 4000 {
+		cut := 4000
+		for cut > 0 && !utf8.RuneStart(s[cut]) {
+			cut-- // don't split a character
+		}
+		s = s[:cut] + "…"
 	}
 	return s
 }

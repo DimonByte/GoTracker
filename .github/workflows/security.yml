@@ -14,11 +14,14 @@ name: Security
 
 on:
   push:
-    branches: [main, develop]
+    # main is checked by "Build & release", which runs this whole workflow first
+    # and only builds and publishes once every check here has passed
+    branches: [develop]
   pull_request:
   schedule:
     - cron: "23 4 * * 1"   # Mondays 04:23 UTC
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read

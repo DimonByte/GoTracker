@@ -76,8 +76,7 @@ func (s *Store) CreateUser(username, password string, admin bool) (*User, error)
 	if err != nil {
 		return nil, err
 	}
-	var st UserSettings
-	st.Normalize()
+	st := DefaultUserSettings()
 	sj, _ := json.Marshal(st)
 	res, err := s.DB.Exec(`INSERT INTO users(username,password_hash,is_admin,settings,created_at) VALUES(?,?,?,?,?)`, username, string(h), admin, string(sj), Now())
 	if err != nil {
@@ -192,12 +191,17 @@ func (s *Store) SaveUserSettings(userID int64, st UserSettings) error {
 
 // CreateSession starts a login session and returns the raw cookie token.
 func (s *Store) CreateSession(userID int64, ua string) (string, error) {
+	return s.CreateSessionTTL(userID, ua, SessionTTL)
+}
+
+// CreateSessionTTL starts a login session that lasts ttl.
+func (s *Store) CreateSessionTTL(userID int64, ua string, ttl time.Duration) (string, error) {
 	tok := RandomToken(32)
 	if len(ua) > 200 {
 		ua = ua[:200]
 	}
 	_, err := s.DB.Exec(`INSERT INTO sessions(token_hash,user_id,created_at,expires_at,user_agent) VALUES(?,?,?,?,?)`,
-		hashToken(tok), userID, Now(), time.Now().UTC().Add(SessionTTL).Format("2006-01-02 15:04:05"), ua)
+		hashToken(tok), userID, Now(), time.Now().UTC().Add(ttl).Format("2006-01-02 15:04:05"), ua)
 	return tok, err
 }
 

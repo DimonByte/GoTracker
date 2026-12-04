@@ -187,3 +187,28 @@ func TestStrayEndDates(t *testing.T) {
 		}
 	}
 }
+
+// Admins can rename and hide built-in libraries and add their own.
+func TestCustomLibraries(t *testing.T) {
+	defer SetCustomLibraries(nil)
+	SetCustomLibraries([]CustomLibrary{
+		{Key: "c-light-novels", Name: "Light Novels", Singular: "Light Novel", Unit: "Volumes", Consume: "read", Like: Book},
+		{Key: Podcast, Hidden: true},
+		{Key: Movie, Name: "Films"},
+		{Key: "bad key!", Name: "Nope"},
+	})
+	ln := MediaType("c-light-novels")
+	if !ln.Valid() || ln.Info().Like != Book || ln.Info().Verb != "Reading" || ln.Info().Unit != "Volumes" || !ln.Info().Custom {
+		t.Fatalf("custom library: %+v", ln.Info())
+	}
+	if Movie.Info().Name != "Films" {
+		t.Fatalf("renamed built-in: %q", Movie.Info().Name)
+	}
+	listed := map[MediaType]bool{}
+	for _, ti := range AllTypes() {
+		listed[ti.Key] = true
+	}
+	if listed[Podcast] || !Podcast.Valid() || listed["bad key!"] || !listed[Fanfic] || !listed[Theatre] || !listed[Course] {
+		t.Fatalf("libraries listed: %v", listed)
+	}
+}

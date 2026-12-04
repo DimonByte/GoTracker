@@ -3,6 +3,8 @@
   <input type="hidden" name="next" value="{{.Data.Next}}">
   <label>Username<input name="username" required autocomplete="username" autofocus></label>
   <label>Password<input type="password" name="password" required autocomplete="current-password"></label>
+  <label>Keep me signed in<select name="remember">{{$rm := .Data.Remember}}
+    <option value="browser" {{if eq $rm "browser"}}selected{{end}}>No: ask every time I open the browser</option><option value="1d" {{if eq $rm "1d"}}selected{{end}}>For a day</option><option value="7d" {{if eq $rm "7d"}}selected{{end}}>For a week</option><option value="30d" {{if eq $rm "30d"}}selected{{end}}>For 30 days</option><option value="90d" {{if eq $rm "90d"}}selected{{end}}>For 90 days</option><option value="365d" {{if eq $rm "365d"}}selected{{end}}>For a year</option></select></label>
   <button class="btn primary wide">Sign in</button>
 </form>
 {{if .Data.AllowRegister}}<p class="muted center">No account? <a href="/register">Create one</a></p>{{end}}
