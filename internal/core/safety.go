@@ -37,11 +37,16 @@ func CleanAbs(p string) (string, error) {
 	if p == "" || strings.ContainsRune(p, 0) {
 		return "", ErrUnsafePath
 	}
-	abs, err := filepath.Abs(p)
-	if err != nil {
+	if !filepath.IsAbs(p) {
 		return "", ErrUnsafePath
 	}
-	return filepath.Clean(abs), nil
+	normalized := strings.ReplaceAll(p, "\\", "/")
+	for _, part := range strings.Split(normalized, "/") {
+		if part == ".." {
+			return "", ErrUnsafePath
+		}
+	}
+	return filepath.Clean(p), nil
 }
 
 // LogSafe makes user-supplied text safe to log: control characters (including
