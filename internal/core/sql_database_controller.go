@@ -286,6 +286,7 @@ func core0(s string) string { return LogSafe(s) }
 
 // BackupTo writes a consistent copy of the database to path (VACUUM INTO).
 func (s *Store) BackupTo(path string) error {
+	defer Begin("backup", "")()
 	_ = os.Remove(path)
 	if s.enc != nil {
 		// encrypted database: the copy is encrypted with the same key
@@ -359,6 +360,7 @@ func (s *Store) pendingRestorePath() string { return filepath.Join(s.DataDir, "r
 // The current database is backed up first. Data is copied table by table so the
 // running server keeps working without a restart.
 func (s *Store) RestoreFrom(candidate string) error {
+	defer Begin("restore", "")()
 	// An encrypted backup is decrypted to a temporary file for the restore.
 	if head, err := readHead(candidate, len(dbMagic)); err == nil && string(head) == string(dbMagic) {
 		if s.enc == nil {
@@ -551,6 +553,7 @@ type CheckResult struct {
 
 // Check runs SQLite integrity and foreign key checks plus GoTracker consistency checks.
 func (s *Store) Check() CheckResult {
+	defer Begin("check", "")()
 	r := CheckResult{OK: true}
 	rows, err := s.DB.Query(`PRAGMA integrity_check`)
 	if err != nil {
@@ -614,6 +617,7 @@ func (s *Store) Check() CheckResult {
 // Repair backs up the database, then fixes everything Check can find,
 // rebuilds indexes and compacts the file.
 func (s *Store) Repair() CheckResult {
+	defer Begin("repair", "")()
 	Logf("Checking and repairing the database…")
 	r := CheckResult{OK: true}
 	if p, err := s.Backup("pre-repair"); err != nil {

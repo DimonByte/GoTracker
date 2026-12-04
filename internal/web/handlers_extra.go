@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"net/http"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -109,7 +110,23 @@ func (s *Server) wrappedPage(w http.ResponseWriter, r *http.Request) {
 	if year < 1970 || year > 2200 {
 		year = time.Now().Year()
 	}
-	wr := s.Store.ComputeWrapped(u.ID, year)
+	typ := core.MediaType(r.URL.Query().Get("type"))
+	if !typ.Valid() {
+		typ = ""
+	}
+	wr := s.Store.ComputeWrapped(u.ID, year, typ)
+	// the libraries with activity this year, for the filter
+	var libs []core.TypeInfo
+	if lr, err := s.Store.DB.Query(`SELECT DISTINCT m.type FROM activity a JOIN media m ON m.id=a.media_id WHERE a.user_id=? AND substr(a.day,1,4)=?`, u.ID, strconv.Itoa(year)); err == nil {
+		for lr.Next() {
+			var t core.MediaType
+			if lr.Scan(&t) == nil && t.Valid() {
+				libs = append(libs, t.Info())
+			}
+		}
+		_ = lr.Close()
+	}
+	sort.Slice(libs, func(i, j int) bool { return libs[i].Name < libs[j].Name })
 	var years []int
 	rows, err := s.Store.DB.Query(`SELECT DISTINCT substr(day,1,4) FROM activity WHERE user_id=? ORDER BY 1 DESC`, u.ID)
 	if err == nil {
@@ -130,7 +147,7 @@ func (s *Server) wrappedPage(w http.ResponseWriter, r *http.Request) {
 			maxMonth = kv.Value
 		}
 	}
-	p := s.page(r, fmt.Sprintf("%d Wrapped", year), "wrapped", map[string]any{"W": wr, "Years": years, "MaxMonth": maxMonth})
+	p := s.page(r, fmt.Sprintf("%d Wrapped", year), "wrapped", map[string]any{"W": wr, "Years": years, "MaxMonth": maxMonth, "Libs": libs, "Type": string(typ)})
 	s.render(w, "wrapped", p)
 }
 
@@ -208,6 +225,17 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	}
 	if v, err := strconv.Atoi(r.FormValue("banner_blur")); err == nil {
 		st.BannerBlur = clamp(v, 0, 40)
+	}
+	if v, err := strconv.ParseFloat(strings.TrimSpace(r.FormValue("banner_rotate")), 64); err == nil {
+		if r.FormValue("banner_rotate_unit") == "min" {
+			v *= 60
+		}
+		st.BannerRotate = clamp(int(v+0.5), 0, 24*3600)
+		if st.BannerRotate > 0 && st.BannerRotate < 3 {
+			st.BannerRotate = 3
+		}
+	} else if r.Form.Has("banner_rotate") {
+		st.BannerRotate = 0
 	}
 	_ = s.Store.SaveUserSettings(u.ID, st)
 	redirectMsg(w, r, "/settings#appearance", "Appearance saved", "")

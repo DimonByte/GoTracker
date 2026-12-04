@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -214,31 +215,95 @@ func containsFold(xs []string, v string) bool {
 // peoplePage: GET /people — search everyone in your titles' cast and crew.
 func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
-	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
-	kind := r.URL.Query().Get("kind")
-	role := strings.TrimSpace(r.URL.Query().Get("role"))
+	qv := r.URL.Query()
+	q := strings.ToLower(strings.TrimSpace(qv.Get("q")))
+	// characters first: that's what most people look for
+	kind := qv.Get("kind")
+	switch kind {
+	case "person", "character", "all":
+	default:
+		kind = "character"
+	}
+	role := strings.TrimSpace(qv.Get("role"))
+	lib := core.MediaType(qv.Get("type"))
+	if !lib.Valid() {
+		lib = ""
+	}
+	pic := qv.Get("pic") // "yes" | "no" | ""
+	favOnly := qv.Get("fav") == "1"
+	minTitles, _ := strconv.Atoi(qv.Get("min"))
+	sortBy := qv.Get("sort")
+	switch sortBy {
+	case "name", "recent", "titles":
+	default:
+		sortBy = "titles"
+	}
+	desc := qv.Get("dir") != "asc"
+	if qv.Get("dir") == "" && sortBy == "name" {
+		desc = false
+	}
+	per, _ := strconv.Atoi(qv.Get("per"))
+	switch per {
+	case 24, 48, 96, 192:
+	default:
+		per = 48
+	}
+	page, _ := strconv.Atoi(qv.Get("page"))
+	if page < 1 {
+		page = 1
+	}
 	x := s.peopleOf(u)
 	hidden := s.peopleHidden(u)
-	showHidden := r.URL.Query().Get("hidden") == "1"
+	showHidden := qv.Get("hidden") == "1"
+	favs := s.Store.FavPeopleKeys(u.ID)
+	isFav := func(p *personAgg) bool {
+		if p.Kind == "person" {
+			return favs[core.FavKey("person", p.Name, 0)]
+		}
+		for _, t := range p.Titles {
+			if favs[core.FavKey("character", p.Name, t.MediaID)] {
+				return true
+			}
+		}
+		return false
+	}
 	var out []*personAgg
 	nPeople, nChars := 0, 0
 	roles := map[string]int{}
+	libs := map[core.MediaType]int{}
 	for _, p := range x.list {
-		if p.Kind == "person" {
-			nPeople++
-			for _, rl := range p.Roles {
-				roles[rl]++
-			}
-		} else {
-			nChars++
-		}
 		if hidden[p.Key()] != showHidden {
 			continue
 		}
-		if kind != "" && p.Kind != kind {
+		if p.Kind == "person" {
+			nPeople++
+		} else {
+			nChars++
+		}
+		if kind != "all" && p.Kind != kind {
 			continue
 		}
+		for _, t := range p.Titles {
+			libs[t.Type]++
+		}
+		if p.Kind == "person" {
+			for _, rl := range p.Roles {
+				roles[rl]++
+			}
+		}
 		if role != "" && !containsFold(p.Roles, role) {
+			continue
+		}
+		if lib != "" && !p.inType(lib) {
+			continue
+		}
+		if (pic == "yes" && p.Image == "") || (pic == "no" && p.Image != "") {
+			continue
+		}
+		if minTitles > 1 && len(p.Titles) < minTitles {
+			continue
+		}
+		if favOnly && !isFav(p) {
 			continue
 		}
 		// names, who they play / are played by, and their titles
@@ -247,9 +312,53 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, p)
 	}
+	latest := func(p *personAgg) int {
+		y := 0
+		for _, t := range p.Titles {
+			if t.Year > y {
+				y = t.Year
+			}
+		}
+		return y
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		var less bool
+		switch sortBy {
+		case "name":
+			if strings.EqualFold(a.Name, b.Name) {
+				return false
+			}
+			less = strings.ToLower(a.Name) < strings.ToLower(b.Name)
+		case "recent":
+			ya, yb := latest(a), latest(b)
+			if ya == yb {
+				return len(a.Titles) > len(b.Titles)
+			}
+			less = ya < yb
+		default:
+			if len(a.Titles) == len(b.Titles) {
+				return strings.ToLower(a.Name) < strings.ToLower(b.Name)
+			}
+			less = len(a.Titles) < len(b.Titles)
+		}
+		if desc {
+			return !less
+		}
+		return less
+	})
 	total := len(out)
-	if len(out) > 300 {
-		out = out[:300]
+	pages := (total + per - 1) / per
+	if pages < 1 {
+		pages = 1
+	}
+	if page > pages {
+		page = pages
+	}
+	if from := (page - 1) * per; from < total {
+		out = out[from:min(total, from+per)]
+	} else {
+		out = nil
 	}
 	var roleList []tagCount
 	for k, n := range roles {
@@ -258,13 +367,36 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sort.Slice(roleList, func(i, j int) bool { return roleList[i].N > roleList[j].N })
-	if len(roleList) > 20 {
-		roleList = roleList[:20]
+	if len(roleList) > 30 {
+		roleList = roleList[:30]
+	}
+	var libList []core.TypeInfo
+	for _, t := range core.AllTypes() {
+		if libs[t.Key] > 0 {
+			libList = append(libList, t)
+		}
+	}
+	adv := 0
+	for _, v := range []bool{role != "", lib != "", pic != "", favOnly, minTitles > 1} {
+		if v {
+			adv++
+		}
 	}
 	s.render(w, "people", s.page(r, "Characters & People", "people", map[string]any{
-		"List": out, "Total": total, "Q": r.URL.Query().Get("q"), "Kind": kind, "Role": role, "Roles": roleList,
+		"List": out, "Total": total, "Q": qv.Get("q"), "Kind": kind, "Role": role, "Roles": roleList, "Lib": string(lib), "Libs": libList,
+		"Pic": pic, "Fav": favOnly, "Min": minTitles, "Sort": sortBy, "Desc": desc, "Per": per, "Page": page, "Pages": pages, "Adv": adv,
 		"NPeople": nPeople, "NChars": nChars, "Hidden": len(hidden), "ShowHidden": showHidden,
 	}))
+}
+
+// inType: is one of their titles in this library?
+func (p *personAgg) inType(t core.MediaType) bool {
+	for _, x := range p.Titles {
+		if x.Type == t {
+			return true
+		}
+	}
+	return false
 }
 
 // personPage: GET /people/view?kind=person|character&name=… — one person or

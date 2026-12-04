@@ -1,21 +1,22 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$ti := typeInfo $m.Type}}{{$u := $p.User.Settings}}
 <div class="detail{{if $m.IsAdult}} adult{{end}}{{if eq $e.Visibility "blur"}} ent-blur{{end}}" data-entry-video="{{$e.ID}}" data-ev-mode="{{$u.EntryVideo}}"{{with $u.EntryVideoStartMode}} data-ev-start="{{.}}"{{end}}>
+  <a class="btn small ghost ent-back" href="/library/{{$m.Type}}" data-back title="{{t $p "entry.back_title"}}">{{icon "chevron"}} {{t $p "entry.back"}}</a>
   <div class="backdrop" {{if $e.Backdrop}}style="background-image:url('{{img $e.Backdrop}}')"{{end}}></div>
   <div class="bd-tools">
-    <button type="button" class="btn small ghost" data-ev-load hidden title="Load the trailer player here (it doesn't start by itself)">{{icon "play"}} Load video</button>
+    <button type="button" class="btn small ghost" data-ev-load hidden title="Load the trailer player here (it doesn't start by itself)">{{icon "play"}} {{tx $p "Load video"}}</button>
     <a class="btn small ghost ev-state" href="#trailer" data-ev-none hidden title="No video is linked to this entry. Overview → Trailer → Change video to add one">{{icon "video-off"}}</a>
     <a class="btn small ghost ev-state warn" href="#trailer" data-ev-err hidden title="The video couldn't be loaded (removed, private or not allowed elsewhere). Overview → Trailer → Change video to pick another">{{icon "alert"}}</a>
-    <details class="pop img-pop"><summary class="btn small ghost" title="Change the background image">{{icon "photo"}} Background image</summary>
+    <details class="pop img-pop"><summary class="btn small ghost" title="Change the background image">{{icon "photo"}} {{tx $p "Background image"}}</summary>
       <div class="pop-body stack">{{template "imgForm" (dict "P" $p "E" $e "Kind" "backdrop" "Label" "background")}}
         {{if $e.CustomBackdrop}}<form method="post" action="/entry/{{$e.ID}}/image/clear">{{template "csrf" $p}}<input type="hidden" name="kind" value="backdrop"><button class="btn small wide">Use the default background</button></form>{{end}}
       </div></details>
-    <details class="pop remind-pop"><summary class="btn small ghost" title="Set a reminder about this title">{{icon "bell"}} Remind me{{with $d.Reminders}} <em>{{len .}}</em>{{end}}</summary>
+    <details class="pop remind-pop"><summary class="btn small ghost" title="Set a reminder about this title">{{icon "bell"}} {{tx $p "Remind me"}}{{with $d.Reminders}} <em>{{len .}}</em>{{end}}</summary>
       <div class="pop-body stack">{{template "reminderForm" (dict "P" $p "Entry" $e.ID "Presets" $d.ReminderPresets "Back" (printf "/entry/%d" $e.ID))}}
         {{with $d.Reminders}}<div class="reminder-list compact">{{range .}}{{template "reminderRow" (dict "P" $p "R" .)}}{{end}}</div>{{end}}
         <a class="small" href="/reminders">All reminders →</a></div></details>
     {{$sc := ""}}{{if $e.Score}}{{$sc = score $p.RS $e.Score}}{{end}}
-    <button type="button" class="btn small ghost" data-share="{{json (dict "kind" "entry" "title" (titleOf $u $m) "sub" (printf "%s%s" $ti.Singular (or (and $m.Year (printf " · %d" $m.Year)) "")) "status" (statusText $u $e.Status $m.Type $e.CustomStatus) "statusColor" (statusColor $u $e.Status $e.CustomStatus) "progress" $e.Progress "total" $m.TotalUnits "unit" $ti.Unit "score" $sc "scoreColor" (scoreColor $e.Score) "cover" (img $e.Cover) "repeats" $e.Repeats)}}" title="Make a picture of your progress to share">{{icon "export"}} Share</button>
-    <a class="btn small ghost" href="/library/all?similar={{$e.ID}}" title="Titles in your libraries with the same genres, tags, studios…">{{icon "layers"}} Find similar</a>
+    <button type="button" class="btn small ghost" data-share="{{json (dict "kind" "entry" "title" (titleOf $u $m) "sub" (printf "%s%s" $ti.Singular (or (and $m.Year (printf " · %d" $m.Year)) "")) "status" (statusText $u $e.Status $m.Type $e.CustomStatus) "statusColor" (statusColor $u $e.Status $e.CustomStatus) "progress" $e.Progress "total" $m.TotalUnits "unit" $ti.Unit "score" $sc "scoreColor" (scoreColor $e.Score) "cover" (img $e.Cover) "repeats" $e.Repeats)}}" title="Make a picture of your progress to share">{{icon "export"}} {{tx $p "Share"}}</button>
+    <a class="btn small ghost" href="/library/all?similar={{$e.ID}}" title="Titles in your libraries with the same genres, tags, studios…">{{icon "layers"}} {{tx $p "Find similar"}}</a>
     <details class="pop vis-pop"><summary class="btn small ghost icon-only" title="Hide or blur this entry" aria-label="Hide or blur this entry">{{icon (or (and (eq $e.Visibility "hidden") "eye-off") "eye")}}</summary>
       <div class="pop-body stack"><form method="post" action="/entry/{{$e.ID}}/visibility" class="stack">{{template "csrf" $p}}
         <label class="check"><input type="radio" name="v" value="" {{if not $e.Visibility}}checked{{end}}> Show normally</label>
@@ -27,7 +28,7 @@
   <div class="detail-top">
     <div class="detail-cover">
       {{if $e.Cover}}<img src="{{img $e.Cover}}" alt="Cover of {{$m.Title}}" data-zoom title="Click to enlarge">{{else}}<div class="noimg tall">{{icon $ti.Icon}}</div>{{end}}
-      <details class="pop img-pop cover-pop"><summary class="btn small ghost wide" title="Change the cover image">{{icon "photo"}} Cover image</summary>
+      <details class="pop img-pop cover-pop"><summary class="btn small ghost wide" title="Change the cover image">{{icon "photo"}} {{tx $p "Cover image"}}</summary>
         <div class="pop-body stack">{{template "imgForm" (dict "P" $p "E" $e "Kind" "cover" "Label" "cover")}}
           {{if $e.CustomCover}}<form method="post" action="/entry/{{$e.ID}}/image/clear">{{template "csrf" $p}}<input type="hidden" name="kind" value="cover"><button class="btn small wide">Use the default cover</button></form>{{end}}
           {{if $e.Cover}}<button type="button" class="btn small wide" data-zoom-src="{{img $e.Cover}}">{{icon "zoom"}} View the cover full size</button>{{end}}
@@ -100,6 +101,7 @@
         <form method="post" action="/entry/{{$e.ID}}/refresh">{{template "csrf" $p}}<button class="btn small" title="Re-fetch ratings, episode counts and anything missing from linked sources">{{icon "refresh"}} Refresh</button></form>
         {{if and (eq $m.Type "music") $e.LocalPath}}<a class="btn small play-now" href="/music?album={{$e.ID}}">{{icon "music"}} Play in music player</a>{{end}}
         {{with $d.PlayNow}}{{if .URL}}<a class="btn small play-now" href="{{launchURL .URL}}">{{icon .Icon}} {{.Label}}</a>{{else}}<button type="button" class="btn small play-now" data-open="{{$e.ID}}">{{icon .Icon}} {{.Label}}</button>{{end}}{{end}}
+        {{if and $e.LocalPath $d.Local}}{{if or (not $d.PlayNow) $d.PlayNow.URL}}<button type="button" class="btn small play-now open-ext" data-open="{{$e.ID}}" title="{{tx $p "Open it in the program your computer uses for it"}}">{{icon "external"}} {{tx $p "Open file externally"}}</button>{{end}}{{end}}
         <button type="button" class="btn small ghost fav-toggle{{if $e.Favorite}} on{{end}}" data-entry-fav="{{$e.ID}}" aria-pressed="{{if $e.Favorite}}true{{else}}false{{end}}" title="{{if $e.Favorite}}Remove from favourites{{else}}Add to favourites{{end}}">{{icon "heart"}} <span>Favourite</span></button>
         <details class="pop" id="lists"><summary class="btn small ghost" title="Add it to your lists">{{icon "list"}} Lists{{with $d.InLists}} <em>{{len .}}</em>{{end}}</summary>
           <form method="post" action="/entry/{{$e.ID}}/lists" class="pop-body stack">{{template "csrf" $p}}
@@ -206,15 +208,15 @@
   </form>
 
   <nav class="tabs entry-tabs" data-tabs>
-    <a href="#overview" data-tab="overview">{{icon "info"}} Overview</a>
-    {{if or $ti.Unit $d.Seasons}}<a href="#episodes" data-tab="episodes">{{icon "layers"}} {{if eq $ti.ConsumeWord "read"}}Chapters{{else}}Episodes{{end}}{{with $d.EpTotal}} <em>{{.}}</em>{{else}}{{with $m.TotalUnits}} <em>{{.}}</em>{{end}}{{end}}</a>{{end}}
-    {{if $d.SeasonTab}}<a href="#seasons" data-tab="seasons">{{icon "layers"}} Seasons{{with $d.SeasonInfo}} <em>{{len .}}</em>{{end}}</a>{{end}}
-    <a href="#owned" data-tab="owned">{{icon "owned"}} Owned{{with $d.Inventory}} <em>{{len .}}</em>{{end}}</a>
-    {{if or $d.MarkerCount $d.Files}}<a href="#markers" data-tab="markers">{{icon "marker"}} Markers{{with $d.MarkerCount}} <em>{{.}}</em>{{end}}</a>{{end}}
-    <a href="#screenshots" data-tab="screenshots">{{icon "photo"}} Screenshots{{with $d.ShotCount}} <em>{{.}}</em>{{end}}</a>
-    <a href="#files" data-tab="files">{{icon "folder"}} Files{{with $d.FileCount}} <em>{{.}}</em>{{end}}{{if $d.VariantUndecided}} <em class="warn-dot" title="Some episodes have more than one file">!</em>{{end}}</a>
-    <a href="#statistics" data-tab="statistics">{{icon "chart"}} Statistics</a>
-    <a href="#activity" data-tab="activity">{{icon "clock"}} Activity</a>
+    <a href="#overview" data-tab="overview">{{icon "info"}} {{tx $p "Overview"}}</a>
+    {{if or $ti.Unit $d.Seasons}}<a href="#episodes" data-tab="episodes">{{icon "layers"}} {{if eq $ti.ConsumeWord "read"}}{{tx $p "Chapters"}}{{else}}{{tx $p "Episodes"}}{{end}}{{with $d.EpTotal}} <em>{{.}}</em>{{else}}{{with $m.TotalUnits}} <em>{{.}}</em>{{end}}{{end}}</a>{{end}}
+    {{if $d.SeasonTab}}<a href="#seasons" data-tab="seasons">{{icon "layers"}} {{tx $p "Seasons"}}{{with $d.SeasonInfo}} <em>{{len .}}</em>{{end}}</a>{{end}}
+    <a href="#owned" data-tab="owned">{{icon "owned"}} {{tx $p "Owned"}}{{with $d.Inventory}} <em>{{len .}}</em>{{end}}</a>
+    {{if or $d.MarkerCount $d.Files}}<a href="#markers" data-tab="markers">{{icon "marker"}} {{tx $p "Markers"}}{{with $d.MarkerCount}} <em>{{.}}</em>{{end}}</a>{{end}}
+    <a href="#screenshots" data-tab="screenshots">{{icon "photo"}} {{tx $p "Screenshots"}}{{with $d.ShotCount}} <em>{{.}}</em>{{end}}</a>
+    <a href="#files" data-tab="files">{{icon "folder"}} {{tx $p "Files"}}{{with $d.FileCount}} <em>{{.}}</em>{{end}}{{if $d.VariantUndecided}} <em class="warn-dot" title="Some episodes have more than one file">!</em>{{end}}</a>
+    <a href="#statistics" data-tab="statistics">{{icon "chart"}} {{tx $p "Statistics"}}</a>
+    <a href="#activity" data-tab="activity">{{icon "clock"}} {{tx $p "Activity"}}</a>
   </nav>
 
   <div class="detail-grid">
@@ -228,7 +230,7 @@
         </section>{{end}}{{end}}
         {{if $m.Description}}
         <section class="panel">
-          <div class="panel-head"><h2>Description</h2>{{with index $m.Sources "description"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{else}}<span class="src">{{.Provider}}</span>{{end}}{{end}}</div>
+          <div class="panel-head"><h2>{{tx $p "Description"}}</h2>{{with index $m.Sources "description"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{else}}<span class="src">{{.Provider}}</span>{{end}}{{end}}</div>
           <div class="prose clamp-lines" id="desc">{{paragraphs $m.Description}}</div>
           <button type="button" class="link-btn" data-expand="desc">Show more</button>
           {{with $m.Extra.background}}<details><summary class="muted small">Background</summary><div class="prose">{{paragraphs .}}</div></details>{{end}}
@@ -236,7 +238,7 @@
         {{end}}
         {{if $m.Cast}}
         <section class="panel">
-          <div class="panel-head"><h2>{{if or (eq $m.Type "anime") (eq $m.Type "manga") (eq $m.Type "vn")}}Characters &amp; voice actors{{else}}Cast{{end}}</h2>{{with index $m.Sources "cast"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{end}}{{end}}</div>
+          <div class="panel-head"><h2>{{if or (eq $m.Type "anime") (eq $m.Type "manga") (eq $m.Type "vn")}}{{tx $p "Characters & voice actors"}}{{else}}{{tx $p "Cast"}}{{end}}</h2>{{with index $m.Sources "cast"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{end}}{{end}}</div>
           <div class="people">{{range $pc := $m.Cast}}
             {{$drawn := or (eq $m.Type "anime") (eq $m.Type "manga") (eq $m.Type "vn")}}
             {{$charImg := ""}}{{$personImg := .Image}}{{if .ActorImage}}{{$charImg = .Image}}{{$personImg = .ActorImage}}{{else if and $drawn .Character}}{{$charImg = .Image}}{{$personImg = ""}}{{end}}
@@ -248,8 +250,8 @@
                 {{if not (or $personImg (and .Character $charImg))}}<a href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}"><span class="avatar">{{icon "user"}}</span></a>{{end}}
               </span>
               <span class="pc-names">
-                <span class="pc-name"><a class="pc-link strong" href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}{{if .Character}} ({{if $drawn}}voice actor{{else}}actor{{end}}){{end}}">{{personName $u .}}</a><button type="button" class="pc-find" data-find-name="{{.Name}}" title="Search GoTracker for {{.Name}}: your library and the metadata sites" aria-label="Search for {{.Name}}">{{icon "search"}}</button></span>
-                {{with .Character}}<span class="pc-name pc-char"><span class="muted">as</span> <a class="pc-link" href="/people/view?kind=character&amp;name={{.}}" title="About {{.}} (the character)">{{.}}</a><button type="button" class="pc-find" data-find-name="{{.}}" title="Search GoTracker for {{.}}: your library and the metadata sites" aria-label="Search for {{.}}">{{icon "search"}}</button></span>{{end}}
+                <span class="pc-name"><a class="pc-link strong" href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}{{if .Character}} ({{if $drawn}}voice actor{{else}}actor{{end}}){{end}}">{{personName $u .}}</a><a class="pc-find" href="/people/view?kind=person&amp;name={{.Name}}" data-find-name="{{.Name}}" title="Open {{.Name}}'s page in Characters &amp; People" aria-label="Open {{.Name}}'s page">{{icon "search"}}</a></span>
+                {{with .Character}}<span class="pc-name pc-char"><span class="muted">as</span> <a class="pc-link" href="/people/view?kind=character&amp;name={{.}}" title="About {{.}} (the character)">{{.}}</a><a class="pc-find" href="/people/view?kind=character&amp;name={{.}}" data-find-name="{{.}}" title="Open {{.}}'s page in Characters &amp; People" aria-label="Open {{.}}'s page">{{icon "search"}}</a></span>{{end}}
                 {{with .Role}}<small class="muted">{{.}}</small>{{end}}
               </span>
             </div>
@@ -263,12 +265,12 @@
         {{end}}
         {{if $m.Staff}}
         <section class="panel">
-          <div class="panel-head"><h2>{{with $m.Extra.staff_label}}{{.}}{{else}}Staff &amp; crew{{end}}</h2>{{with index $m.Sources "staff"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{end}}{{end}}</div>
+          <div class="panel-head"><h2>{{with $m.Extra.staff_label}}{{.}}{{else}}{{tx $p "Staff & crew"}}{{end}}</h2>{{with index $m.Sources "staff"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{end}}{{end}}</div>
           {{if $m.Extra.staff_label}}
             <ol class="tracks">{{range $m.Staff}}<li><a href="/people/view?kind=person&amp;name={{.Name}}">{{.Name}}</a><span class="muted">{{.Role}}</span></li>{{end}}</ol>
           {{else}}
             <div class="people">{{range $m.Staff}}<div class="person-cell"><div class="person"><span class="faces"><a href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}">{{if .Image}}<img loading="lazy" src="{{img .Image}}" alt="{{.Name}}">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}</a></span>
-                <span class="pc-names"><span class="pc-name"><a class="pc-link strong" href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}">{{personName $u .}}</a><button type="button" class="pc-find" data-find-name="{{.Name}}" title="Search GoTracker for {{.Name}}: your library and the metadata sites" aria-label="Search for {{.Name}}">{{icon "search"}}</button></span><small class="muted">{{.Role}}</small></span></div>
+                <span class="pc-names"><span class="pc-name"><a class="pc-link strong" href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}">{{personName $u .}}</a><a class="pc-find" href="/people/view?kind=person&amp;name={{.Name}}" data-find-name="{{.Name}}" title="Open {{.Name}}'s page in Characters &amp; People" aria-label="Open {{.Name}}'s page">{{icon "search"}}</a></span><small class="muted">{{.Role}}</small></span></div>
               <div class="fav-stars"><button type="button" class="fav-star{{if index $d.FavPeople (favKey "person" .Name 0)}} on{{end}}" data-fav-person data-kind="person" data-name="{{.Name}}" data-native="{{.Native}}" data-role="{{.Role}}" data-image="{{.Image}}" data-url="{{.URL}}" data-media="{{$m.ID}}" title="Favourite: {{.Name}}" aria-label="Favourite {{.Name}}">{{icon "star"}}</button></div></div>{{end}}</div>
           {{end}}
         </section>
@@ -292,7 +294,7 @@
         {{end}}
         {{$tr := trailerOf $m}}{{$custom := index $m.Extra "trailer_custom"}}
         <section class="panel trailer-panel" id="trailer"{{if and (not $tr) $u.TrailerSearch (ne $custom "none")}} data-trailer-lookup="{{$e.ID}}"{{end}}>
-          <div class="panel-head"><h2>{{icon "film"}} Trailer <span class="muted small" data-trailer-note>{{if eq $custom "none"}}none (you chose “No video”){{else if $custom}}chosen by you{{end}}</span></h2>
+          <div class="panel-head"><h2>{{icon "film"}} {{tx $p "Trailer"}} <span class="muted small" data-trailer-note>{{if eq $custom "none"}}none (you chose “No video”){{else if $custom}}chosen by you{{end}}</span></h2>
             <details class="pop tr-edit"><summary class="btn small ghost" title="Paste another YouTube or Niconico link when the video is missing or wrong">{{icon "edit"}} Change video</summary>
               <div class="pop-body stack">
                 <form method="post" action="/entry/{{$e.ID}}/trailer" class="stack">{{template "csrf" $p}}
@@ -315,7 +317,7 @@
       <div class="tabpane" data-pane="episodes" hidden>
         {{if or (eq $m.Type "tv") (eq $m.Type "anime")}}
         <section class="panel">
-          <div class="panel-head"><h2>{{icon "list"}} Episodes</h2><button type="button" class="btn small ghost" data-ep-refresh title="Fetch the episode list again">{{icon "refresh"}} Refresh list</button></div>
+          <div class="panel-head"><h2>{{icon "list"}} {{tx $p "Episodes"}}</h2><button type="button" class="btn small ghost" data-ep-refresh title="Fetch the episode list again">{{icon "refresh"}} Refresh list</button></div>
           <div id="epList" class="ep-list" data-entry="{{$e.ID}}" {{if not $d.Episodes}}data-load="1"{{end}}>{{if $d.Episodes}}{{template "eplist" $d.EpList}}{{end}}</div>
         </section>
         {{end}}
@@ -336,7 +338,7 @@
       {{if $d.SeasonTab}}
       <div class="tabpane" data-pane="seasons" hidden>
         <section class="panel">
-          <div class="panel-head"><h2>{{icon "layers"}} Seasons</h2><a class="btn small ghost" href="/entry/{{$e.ID}}/edit#seasons">{{icon "edit"}} Edit seasons</a></div>
+          <div class="panel-head"><h2>{{icon "layers"}} {{tx $p "Seasons"}}</h2><a class="btn small ghost" href="/entry/{{$e.ID}}/edit#seasons">{{icon "edit"}} Edit seasons</a></div>
           <div id="seasonList" data-entry="{{$e.ID}}" {{if not $d.SeasonInfo}}data-load="1"{{end}}>{{if $d.SeasonInfo}}{{template "seasoncards" (dict "E" $e "Seasons" $d.SeasonInfo)}}{{end}}</div>
           <p class="muted small">Seasons are worked out from your total progress (e.g. episode 13 of a 12+12 show is S2E1). If the split is wrong, fix it under <a href="/entry/{{$e.ID}}/edit#seasons">Edit metadata → Seasons</a>.</p>
         </section>
@@ -368,14 +370,14 @@
 
       <div class="tabpane" data-pane="markers" hidden>
         <section class="panel" id="markers">
-          <div class="panel-head"><h2>{{icon "marker"}} Markers</h2><span class="muted small">Moments in your videos to jump back to: add them while playing ({{icon "marker"}} Marker in the player).</span></div>
+          <div class="panel-head"><h2>{{icon "marker"}} {{tx $p "Markers"}}</h2><span class="muted small">Moments in your videos to jump back to: add them while playing ({{icon "marker"}} Marker in the player).</span></div>
           {{$any := false}}<div class="shots shots-list">{{range $d.Shots}}{{if .Marker}}{{$any = true}}{{template "shotCard" (dict "P" $p "S" . "Back" (printf "/entry/%d#markers" $e.ID))}}{{end}}{{end}}</div>
           {{if not $any}}<p class="muted">No markers yet.{{if $d.Files}} <a href="/play/{{$e.ID}}">Play it</a> and press <b>{{icon "marker"}} Marker</b> at a good moment.{{end}}</p>{{end}}
         </section>
       </div>
       <div class="tabpane" data-pane="screenshots" hidden>
         <section class="panel" id="screenshots">
-          <div class="panel-head"><h2>{{icon "photo"}} Screenshots</h2><a class="btn small ghost" href="/screenshots?entry={{$e.ID}}">Open in Screenshots →</a></div>
+          <div class="panel-head"><h2>{{icon "photo"}} {{tx $p "Screenshots"}}</h2><a class="btn small ghost" href="/screenshots?entry={{$e.ID}}">Open in Screenshots →</a></div>
           {{$any := false}}<div class="shots shots-grid">{{range $d.Shots}}{{if .Image}}{{$any = true}}{{template "shotCard" (dict "P" $p "S" . "Back" (printf "/entry/%d#screenshots" $e.ID))}}{{end}}{{end}}</div>
           {{if not $any}}<p class="muted">No screenshots yet.</p>{{end}}
           <form method="post" action="/shots" enctype="multipart/form-data" class="row gap wrap shot-add">{{template "csrf" $p}}<input type="hidden" name="entry" value="{{$e.ID}}"><input type="hidden" name="back" value="/entry/{{$e.ID}}#screenshots">
@@ -435,7 +437,7 @@ Darling in the FranXX E08.mp4</pre>
 
       <div class="tabpane" data-pane="statistics" hidden>
         <section class="panel">
-          <div class="panel-head"><h2>{{icon "chart"}} Statistics</h2></div>
+          <div class="panel-head"><h2>{{icon "chart"}} {{tx $p "Statistics"}}</h2></div>
           <div class="tiles">
             <div class="tile"><b>{{if $d.Watched}}{{minutes $d.Watched}}{{else}}–{{end}}</b><span>Time spent</span></div>
             {{if $ti.Unit}}<div class="tile"><b>{{$e.ProgressPct}}%</b><span>Progress ({{$e.Progress}}{{if $m.TotalUnits}}/{{$m.TotalUnits}}{{end}})</span></div>{{end}}
@@ -463,7 +465,7 @@ Darling in the FranXX E08.mp4</pre>
 
       <div class="tabpane" data-pane="activity" hidden>
         <section class="panel">
-          <div class="panel-head"><h2>{{icon "clock"}} Activity</h2><a class="btn small ghost" href="/history?q={{$m.Title}}">Full change history →</a></div>
+          <div class="panel-head"><h2>{{icon "clock"}} {{tx $p "Activity"}}</h2><a class="btn small ghost" href="/history?q={{$m.Title}}">Full change history →</a></div>
           {{if $d.Acts}}
           <ul class="history">{{range $d.Acts}}
             <li><time>{{date .Day}}{{if sameDay .CreatedAt .Day}} · <time data-dt="{{.CreatedAt}}" data-only="time">{{localTime .CreatedAt}}</time>{{end}}</time>
@@ -587,7 +589,7 @@ Darling in the FranXX E08.mp4</pre>
     <input type="hidden" name="repeats" value="{{$e.Repeats}}"><input type="hidden" name="owned_format" value="{{$e.OwnedFormat}}">
   </div>
   <div class="row gap wrap toggles">
-    <label class="check"><input type="checkbox" name="owned" {{if $e.Owned}}checked{{end}}> {{icon "owned"}} Owned</label>
+    <label class="check"><input type="checkbox" name="owned" {{if $e.Owned}}checked{{end}}> {{icon "owned"}} {{tx $p "Owned"}}</label>
     <label class="check"><input type="checkbox" name="favorite" {{if $e.Favorite}}checked{{end}}> {{icon "heart"}} Favorite</label>
     {{if $e.Private}}<input type="hidden" name="private" value="on">{{end}}
   </div>

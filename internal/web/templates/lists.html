@@ -1,12 +1,37 @@
-{{define "content"}}{{$p := .}}
-<div class="page-head"><div><h1>{{icon "list"}} Lists</h1><p class="muted">Your own collections — “Comfort shows”, “2025 backlog”, “Mods for my Skyrim build”…</p></div></div>
+{{define "content"}}{{$p := .}}{{$ls := .Data.Lists}}
+<div class="page-head"><div><h1>{{icon "list"}} {{tx $p "Lists"}}</h1><p class="muted">Your own collections — “Comfort shows”, “2025 backlog”, “Mods for my Skyrim build”…</p></div>
+  {{if $ls}}<a class="btn ghost" href="#manage">{{icon "sliders"}} {{tx $p "Manage lists"}}</a>{{end}}</div>
 <form method="post" action="/lists" class="panel row gap wrap">{{template "csrf" $p}}
   <input name="name" placeholder="New list name" required class="grow"><input name="description" placeholder="Description (optional)" class="grow"><button class="btn primary">{{icon "plus"}} Create list</button>
 </form>
-{{if not .Data.Lists}}{{template "empty" "No lists yet. Add titles to lists from their detail page."}}{{end}}
+{{if not $ls}}{{template "empty" "No lists yet. Add titles to lists from their detail page."}}{{end}}
 <div class="list-grid">
-{{range .Data.Lists}}<a class="list-card" href="/lists/{{.ID}}">
+{{range $ls}}<a class="list-card" href="/lists/{{.ID}}">
   <div class="list-covers">{{range .Covers}}{{if .}}<img loading="lazy" src="{{img .}}" alt="">{{end}}{{end}}</div>
   <b>{{.Name}}</b><span class="muted small">{{.Count}} entries{{with .Description}} · {{truncate . 60}}{{end}}</span></a>{{end}}
 </div>
+
+{{if $ls}}
+<section class="panel" id="manage">
+  <div class="panel-head"><h2>{{icon "sliders"}} {{tx $p "Manage lists"}}</h2><span class="muted small">Deleting, emptying or merging a list never removes titles from your library unless you choose to.</span></div>
+  <div class="table-wrap"><table class="table compact manage-lists">
+    <thead><tr><th>{{tx $p "Name"}}</th><th>{{tx $p "Entries"}}</th><th>{{tx $p "Combine"}}</th><th>{{tx $p "Remove"}}</th></tr></thead>
+    <tbody>{{range $l := $ls}}<tr>
+      <td><form method="post" action="/lists/manage" class="row gap wrap">{{template "csrf" $p}}<input type="hidden" name="id" value="{{$l.ID}}"><input type="hidden" name="op" value="rename">
+        <input name="name" value="{{$l.Name}}" required aria-label="Name" class="grow"><input name="description" value="{{$l.Description}}" placeholder="Description" aria-label="Description" class="grow">
+        <button class="btn small">{{icon "check"}} {{tx $p "Save"}}</button></form></td>
+      <td><a href="/lists/{{$l.ID}}">{{$l.Count}}</a></td>
+      <td>{{if gt (len $ls) 1}}<form method="post" action="/lists/manage" class="row gap wrap">{{template "csrf" $p}}<input type="hidden" name="id" value="{{$l.ID}}">
+        <select name="op" aria-label="Action"><option value="copy">Copy entries into…</option><option value="merge">Merge into… (and delete this list)</option></select>
+        <select name="into" aria-label="Other list">{{range $ls}}{{if ne .ID $l.ID}}<option value="{{.ID}}">{{.Name}}</option>{{end}}{{end}}</select>
+        <button class="btn small">{{icon "check"}} {{tx $p "Go"}}</button></form>{{else}}<span class="muted small">—</span>{{end}}</td>
+      <td><div class="row gap wrap">
+        {{if $l.Count}}<form method="post" action="/lists/manage" data-confirm="Take every entry out of “{{$l.Name}}”? They stay in your library.">{{template "csrf" $p}}<input type="hidden" name="id" value="{{$l.ID}}"><input type="hidden" name="op" value="clear"><button class="btn small ghost">{{icon "x"}} {{tx $p "Empty"}}</button></form>{{end}}
+        <form method="post" action="/lists/{{$l.ID}}/delete" data-confirm="Delete the list “{{$l.Name}}”? Its entries stay in your library.">{{template "csrf" $p}}<input type="hidden" name="entries" value="keep"><button class="btn small danger" title="Entries stay in your library">{{icon "trash"}} {{tx $p "Delete list"}}</button></form>
+      </div></td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  <p class="muted small">To delete a list <i>and</i> the titles in it, open the list → Edit list.</p>
+</section>
+{{end}}
 {{end}}

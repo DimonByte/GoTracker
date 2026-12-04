@@ -81,7 +81,7 @@ func (s *Server) aboutPage(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, "about", s.page(r, "About", "about", map[string]any{
 		"Version": Version, "Repo": UpdateRepo, "GoVersion": runtime.Version(), "Platform": runtime.GOOS + "/" + runtime.GOARCH,
-		"License": strings.TrimSpace(LicenseText), "Modules": mods, "Kinds": kinds,
+		"License": strings.TrimSpace(LicenseText), "Modules": mods, "Kinds": kinds, "Services": dataServices,
 	}))
 }
 

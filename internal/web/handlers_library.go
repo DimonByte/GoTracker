@@ -138,7 +138,8 @@ type libData struct {
 	Adv        map[string]string // advanced filter values (for the form)
 	AdvOn      bool
 	Banner     string
-	Custom     string // custom status filter
+	Banners    []string // backgrounds to fade between (Settings → Appearance → Library banner)
+	Custom     string   // custom status filter
 	Lists      []core.List
 	Inventory  []*core.InventoryItem
 	Totals     map[string]float64
@@ -325,7 +326,14 @@ func (s *Server) libraryPage(w http.ResponseWriter, r *http.Request) {
 	d.Genres = s.Store.Genres(u.ID, t)
 	d.BaseURL = "/library/" + string(t)
 	d.Heading = t.Info().Name
-	d.Banner = s.bannerFor(u, t)
+	if u.Settings.BannerRotate > 0 {
+		d.Banners = s.bannersFor(u, t, 30)
+		if len(d.Banners) > 0 {
+			d.Banner = d.Banners[0]
+		}
+	} else {
+		d.Banner = s.bannerFor(u, t)
+	}
 	d.Lists = s.Store.Lists(u.ID)
 	for _, c := range u.Settings.CustomStatuses {
 		var n int
@@ -1430,10 +1438,78 @@ func (s *Server) listUpdate(w http.ResponseWriter, r *http.Request) {
 	redirect(w, r, fmt.Sprintf("/lists/%d", l.ID))
 }
 
+// listDelete deletes a list. Its entries stay in the library unless the form
+// asks for them to go too (entries=delete), and then a backup is made first.
 func (s *Server) listDelete(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
-	s.Store.DeleteList(u.ID, pathID(r, "id"))
-	redirectMsg(w, r, "/lists", "List deleted", "")
+	l, err := s.Store.GetList(u.ID, pathID(r, "id"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if r.FormValue("entries") != "delete" {
+		s.Store.DeleteList(u.ID, l.ID)
+		redirectMsg(w, r, "/lists", "List “"+l.Name+"” deleted — its entries stay in your library", "")
+		return
+	}
+	ids := s.Store.ListEntryIDs(u.ID, l.ID)
+	if len(ids) > 0 {
+		if _, err := s.Store.Backup("before-delete-list"); err != nil {
+			redirectMsg(w, r, fmt.Sprintf("/lists/%d", l.ID), "", "Could not make a backup first, so nothing was deleted: "+err.Error())
+			return
+		}
+	}
+	n := 0
+	for _, id := range ids {
+		if s.Store.DeleteEntryBy(u.ID, id, "list") == nil {
+			n++
+		}
+	}
+	s.Store.DeleteList(u.ID, l.ID)
+	s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "delete", Source: "list", Detail: fmt.Sprintf("Deleted the list %s and its %d entries", l.Name, n)})
+	redirectMsg(w, r, "/lists", fmt.Sprintf("List “%s” and its %d entries deleted. A backup was saved first (Admin → Database).", l.Name, n), "")
+}
+
+// listsManage handles the Manage lists table: merge, copy into, empty.
+func (s *Server) listsManage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
+	l, err := s.Store.GetList(u.ID, id)
+	if err != nil {
+		redirectMsg(w, r, "/lists#manage", "", "That list is gone")
+		return
+	}
+	into, _ := strconv.ParseInt(r.FormValue("into"), 10, 64)
+	switch r.FormValue("op") {
+	case "rename":
+		l.Name, l.Description = strings.TrimSpace(r.FormValue("name")), r.FormValue("description")
+		if err := s.Store.SaveList(l); err != nil {
+			redirectMsg(w, r, "/lists#manage", "", err.Error())
+			return
+		}
+		redirectMsg(w, r, "/lists#manage", "Saved “"+l.Name+"”", "")
+	case "copy", "merge":
+		if into == l.ID {
+			redirectMsg(w, r, "/lists#manage", "", "Choose another list")
+			return
+		}
+		n, err := s.Store.CopyListItems(u.ID, l.ID, into)
+		if err != nil {
+			redirectMsg(w, r, "/lists#manage", "", "Choose another list")
+			return
+		}
+		msg := fmt.Sprintf("Copied: %d new entries", n)
+		if r.FormValue("op") == "merge" {
+			s.Store.DeleteList(u.ID, l.ID)
+			msg = fmt.Sprintf("Merged “%s” into the other list (%d new entries); “%s” is gone, its entries stay in your library", l.Name, n, l.Name)
+		}
+		redirectMsg(w, r, "/lists#manage", msg, "")
+	case "clear":
+		_ = s.Store.ClearList(u.ID, l.ID)
+		redirectMsg(w, r, "/lists#manage", "Emptied “"+l.Name+"” — the entries stay in your library", "")
+	default:
+		redirectMsg(w, r, "/lists#manage", "", "Unknown action")
+	}
 }
 
 // splitStatus turns "paused:might-continue" into (paused, "might-continue").

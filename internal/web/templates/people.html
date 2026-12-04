@@ -1,30 +1,52 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}
-<div class="page-head">
-  <div><h1>{{icon "users"}} Characters &amp; People</h1>
-  <p class="muted">Everyone in the cast and crew of the titles you track: {{$d.NPeople}} people and {{$d.NChars}} characters. It comes from the metadata GoTracker keeps with each title (names, pictures, roles), so nothing is looked up online here.</p></div>
+<div class="lib-head">
+  <div class="page-head">
+    <div><h1>{{icon "users"}} {{t $p "people.title"}}</h1>
+    <p class="muted small">{{$d.Total}} found · everyone in the cast and crew of the titles you track, from the metadata GoTracker keeps with each title — nothing is looked up online here.</p></div>
+  </div>
+  <nav class="tabs status-tabs" aria-label="Show">
+    <a href="/people?kind=character{{if $d.ShowHidden}}&amp;hidden=1{{end}}" class="{{if eq $d.Kind "character"}}active{{end}}">{{icon "mask"}} Characters <em>{{$d.NChars}}</em></a>
+    <a href="/people?kind=person{{if $d.ShowHidden}}&amp;hidden=1{{end}}" class="{{if eq $d.Kind "person"}}active{{end}}">{{icon "user"}} People <em>{{$d.NPeople}}</em></a>
+    <a href="/people?kind=all{{if $d.ShowHidden}}&amp;hidden=1{{end}}" class="{{if eq $d.Kind "all"}}active{{end}}">{{icon "users"}} Everyone <em>{{add $d.NChars $d.NPeople}}</em></a>
+    {{if $d.ShowHidden}}<a href="/people?kind={{$d.Kind}}" title="Back to the list">{{icon "eye"}} Back to the list</a>{{else if $d.Hidden}}<a href="/people?kind={{$d.Kind}}&amp;hidden=1" title="People and characters you removed from this list">{{icon "eye-off"}} Removed <em>{{$d.Hidden}}</em></a>{{end}}
+  </nav>
 </div>
-<form method="get" action="/people" class="row gap wrap people-filter">
-  <input type="search" name="q" value="{{$d.Q}}" placeholder="Search names, characters or titles (e.g. a show's name)…" aria-label="Search people, characters or titles" autocomplete="off" class="grow">
-  <select name="kind" aria-label="Show">
-    <option value="" {{if eq $d.Kind ""}}selected{{end}}>Everyone</option>
-    <option value="person" {{if eq $d.Kind "person"}}selected{{end}}>People (cast &amp; crew)</option>
-    <option value="character" {{if eq $d.Kind "character"}}selected{{end}}>Characters</option>
-  </select>
-  {{with $d.Roles}}<select name="role" aria-label="Role"><option value="">Any role</option>{{range .}}<option value="{{.Name}}" {{if eq $d.Role .Name}}selected{{end}}>{{.Name}} ({{.N}})</option>{{end}}</select>{{end}}
+
+<form class="toolbar" method="get" action="/people" id="libFilters" data-autosubmit>
+  <input type="hidden" name="kind" value="{{$d.Kind}}">
   {{if $d.ShowHidden}}<input type="hidden" name="hidden" value="1">{{end}}
-  <button class="btn primary small">{{icon "search"}} Search</button>
-  {{if or $d.Q $d.Kind $d.Role $d.ShowHidden}}<a class="btn ghost small" href="/people">Reset</a>{{end}}
-  {{if $d.ShowHidden}}<span class="chip inline">{{icon "eye-off"}} Showing the ones you removed</span>{{else if $d.Hidden}}<a class="btn ghost small" href="/people?hidden=1" title="People and characters you removed from this list">{{icon "eye-off"}} Removed ({{$d.Hidden}})</a>{{end}}
+  <input name="q" value="{{$d.Q}}" placeholder="Search names, characters or titles (e.g. a show's name)…" class="grow" aria-label="Search people, characters or titles" autocomplete="off">
+  <select name="sort" aria-label="Sort">
+    {{range $k, $v := dict "titles" "Most titles" "name" "Name" "recent" "Latest title"}}<option value="{{$k}}" {{if eq $k $d.Sort}}selected{{end}}>{{$v}}</option>{{end}}
+  </select>
+  <select name="dir" aria-label="Direction"><option value="desc" {{if $d.Desc}}selected{{end}}>↓ Desc</option><option value="asc" {{if not $d.Desc}}selected{{end}}>↑ Asc</option></select>
+  <select name="per" aria-label="Per page">{{range (list "24" "48" "96" "192")}}<option value="{{.}}" {{if eq . (printf "%d" $d.Per)}}selected{{end}}>{{.}} per page</option>{{end}}</select>
+  <button type="button" class="btn ghost{{if $d.Adv}} on{{end}}" data-toggle="advFilters">{{icon "filter"}} Filters{{if $d.Adv}} • {{$d.Adv}}{{end}}</button>
+  <div class="adv-filters" id="advFilters" hidden role="dialog" aria-modal="true" aria-label="Filters">
+    <div class="adv-head span-all"><h2>{{icon "filter"}} Filters</h2><button type="button" class="icon-btn" data-adv-close aria-label="Close filters">{{icon "x"}}</button></div>
+    <label>{{icon "layers"}} In a library<select name="type"><option value="">Any library</option>{{range $d.Libs}}<option value="{{.Key}}" {{if eq (printf "%s" .Key) $d.Lib}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+    {{if ne $d.Kind "character"}}<label>{{icon "user"}} Role<select name="role"><option value="">Any role</option>{{range $d.Roles}}<option value="{{.Name}}" {{if eq $d.Role .Name}}selected{{end}}>{{.Name}} ({{.N}})</option>{{end}}</select></label>{{end}}
+    <label>{{icon "photo"}} Picture<select name="pic"><option value="">With or without</option><option value="yes" {{if eq $d.Pic "yes"}}selected{{end}}>Only with a picture</option><option value="no" {{if eq $d.Pic "no"}}selected{{end}}>Only without one</option></select></label>
+    <label>{{icon "layers"}} In at least<select name="min"><option value="">any number of titles</option>{{range (list "2" "3" "5" "10")}}<option value="{{.}}" {{if eq . (printf "%d" $d.Min)}}selected{{end}}>{{.}} titles</option>{{end}}</select></label>
+    <label class="check"><input type="checkbox" name="fav" value="1" {{if $d.Fav}}checked{{end}}> {{icon "star"}} Only my favourites</label>
+    <div class="adv-foot span-all"><a class="btn ghost small" href="/people?kind={{$d.Kind}}{{if $d.ShowHidden}}&amp;hidden=1{{end}}">{{icon "x"}} Clear filters</a>
+      <button class="btn primary">{{icon "check"}} Apply filters</button></div>
+  </div>
 </form>
+
 {{if $d.List}}
-<p class="muted small">{{if gt $d.Total (len $d.List)}}The first {{len $d.List}} of {{$d.Total}}, most titles first — search to narrow it down.{{else}}{{$d.Total}} found, most titles first.{{end}}</p>
 <div class="people-grid">{{range $d.List}}
   <a class="people-tile k-{{.Kind}}" href="/people/view?kind={{.Kind}}&amp;name={{.Name}}">
     {{if .Image}}<img loading="lazy" decoding="async" src="{{img .Image}}" alt="" width="72" height="96">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}
     <span class="pt-text"><b>{{.Name}}</b>{{with .Native}}<small class="muted">{{.}}</small>{{end}}
       <small class="muted">{{if eq .Kind "character"}}Character{{with .Others}} · {{index . 0}}{{end}}{{else}}{{range $i, $r := .Roles}}{{if lt $i 2}}{{if $i}}, {{end}}{{$r}}{{end}}{{end}}{{end}}</small>
-      <small><em>{{len .Titles}}</em> {{if eq (len .Titles) 1}}title{{else}}titles{{end}}</small></span>
+      <small><em>{{len .Titles}}</em> {{if eq (len .Titles) 1}}title{{else}}titles{{end}}{{with index .Titles 0}} · {{.Title}}{{end}}</small></span>
   </a>{{end}}
 </div>
-{{else}}<div class="empty"><p>{{if or $d.Q $d.Kind $d.Role}}Nobody matches.{{else}}No cast or crew yet: they come with the metadata of your titles (TMDB, AniList, IGDB…).{{end}}</p></div>{{end}}
+{{if gt $d.Pages 1}}<div class="pager">
+  {{if gt $d.Page 1}}<a class="btn" href="?{{pageQuery $p.Req (sub $d.Page 1)}}">← Prev</a>{{end}}
+  <span class="muted">Page {{$d.Page}} of {{$d.Pages}}</span>
+  {{if lt $d.Page $d.Pages}}<a class="btn" href="?{{pageQuery $p.Req (add $d.Page 1)}}" data-next>Next →</a>{{end}}
+</div>{{end}}
+{{else}}<div class="empty"><p>{{if or $d.Q $d.Adv}}Nobody matches.{{else}}No cast or crew yet: they come with the metadata of your titles (TMDB, AniList, IGDB…).{{end}}</p></div>{{end}}
 {{end}}

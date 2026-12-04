@@ -77,6 +77,10 @@ func (s *Server) autoScanSave(w http.ResponseWriter, r *http.Request) {
 	st.AutoScanHours = formInt(r, "auto_scan_hours")
 	st.AutoScanGames = r.FormValue("auto_scan_games") == "on"
 	st.AutoSyncStartup = r.FormValue("auto_sync_startup") == "on"
+	if r.Form.Has("auto_sync_hours") {
+		st.AutoSyncHours = formInt(r, "auto_sync_hours")
+	}
+	st.SyncLocalMeta = r.FormValue("sync_local_meta") == "on"
 	st.AutoScanTypes = nil
 	for _, t := range r.Form["auto_scan_types"] {
 		if core.MediaType(t).Valid() {
@@ -93,5 +97,5 @@ func (s *Server) autoScanSave(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, "/jobs/"+job.ID)
 		return
 	}
-	redirectMsg(w, r, "/data#autoscan", "Automatic scans saved", "")
+	redirectMsg(w, r, "/data#autoscan", "Automatic scans & sync saved", "")
 }

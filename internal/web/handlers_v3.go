@@ -686,8 +686,18 @@ func (s *Server) dbMigrate(w http.ResponseWriter, r *http.Request) {
 
 // bannerFor picks a random background from the user's library for a type.
 func (s *Server) bannerFor(u *core.User, t core.MediaType) string {
+	if l := s.bannersFor(u, t, 1); len(l) > 0 {
+		return l[0]
+	}
+	return ""
+}
+
+// bannersFor: up to n different backgrounds from the user's library, in a
+// random order (the first is shown; the rest are faded to in turn when
+// "Switch background every…" is set).
+func (s *Server) bannersFor(u *core.User, t core.MediaType, n int) []string {
 	if !u.Settings.Banner {
-		return ""
+		return nil
 	}
 	allowAdult := u.Settings.ShowAdult && !u.Settings.BlurAdult
 	q := `SELECT CASE WHEN e.custom_backdrop<>'' THEN '/img/'||e.custom_backdrop WHEN m.backdrop_local<>'' THEN '/img/'||m.backdrop_local ELSE m.backdrop_url END
@@ -700,9 +710,9 @@ func (s *Server) bannerFor(u *core.User, t core.MediaType) string {
 	if !allowAdult {
 		q += ` AND m.is_adult=0 AND m.age_min<18`
 	}
-	rows, err := s.Store.DB.Query(q+` LIMIT 200`, args...)
+	rows, err := s.Store.DB.Query(q+` LIMIT 400`, args...)
 	if err != nil {
-		return ""
+		return nil
 	}
 	defer rows.Close()
 	var list []string
@@ -713,10 +723,19 @@ func (s *Server) bannerFor(u *core.User, t core.MediaType) string {
 		}
 		list = append(list, v)
 	}
-	if len(list) == 0 {
-		return ""
+	rand.Shuffle(len(list), func(i, j int) { list[i], list[j] = list[j], list[i] }) // #nosec G404 -- picking random banner images, not security
+	seen := map[string]bool{}
+	var out []string
+	for _, v := range list {
+		if v != "" && !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+			if len(out) >= n {
+				break
+			}
+		}
 	}
-	return list[rand.Intn(len(list))] // #nosec G404 -- picking a random banner image, not security
+	return out
 }
 
 var _ = meta.Notice

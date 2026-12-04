@@ -16,14 +16,17 @@ import (
 
 func init() {
 	register(&prov{key: "calibrelocal", name: "Calibre (this computer)", types: []core.MediaType{core.Book, core.Comic, core.Manga, core.Fanfic},
-		setting: "calibre_library", pick: "folder", def: defaultCalibre, load: loadCalibre,
-		about: "Your Calibre library: titles, authors, tags, series, descriptions, ratings and covers."})
+		setting: "calibre_library", pick: "folder", def: defaultCalibre, load: loadCalibre, noun: "books",
+		example: map[string]string{"windows": `C:\Users\you\Calibre Library  (the folder with metadata.db in it)`, "": "~/Calibre Library  (the folder with metadata.db in it)"},
+		about:   "Your Calibre library: titles, authors, tags, series, descriptions, ratings and covers."})
 	register(&prov{key: "playnitelocal", name: "Playnite (export file)", types: []core.MediaType{core.Game},
-		setting: "playnite_export", pick: "file", load: loadPlaynite,
-		about: "The playnite-export.json made in Playnite (see Data Providers → From a folder on this computer)."})
+		setting: "playnite_export", pick: "file", load: loadPlaynite, noun: "games",
+		example: map[string]string{"windows": `C:\Users\you\Documents\playnite-export.json`, "": "~/playnite-export.json"},
+		about:   "The playnite-export.json made in Playnite (see Data Providers → From a folder on this computer)."})
 	register(&prov{key: "installedgames", name: "Installed games (Steam, Epic, GOG)", types: []core.MediaType{core.Game},
-		setting: "installed_games_dirs", pick: "folder", def: func() string { return "auto" }, load: loadInstalled,
-		about: "Games installed on this computer through Steam, the Epic Games Launcher and GOG Galaxy."})
+		setting: "installed_games_dirs", pick: "folder", def: func() string { return "auto" }, load: loadInstalled, noun: "installed games",
+		example: map[string]string{"windows": `steam=C:\Program Files (x86)\Steam;epic=C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests;gog=C:\Program Files (x86)\GOG Galaxy\Games`, "darwin": "steam=~/Library/Application Support/Steam", "": "steam=~/.steam/steam"},
+		about:   "Games installed on this computer through Steam, the Epic Games Launcher and GOG Galaxy."})
 }
 
 // itemMedia turns what an importer read into metadata.
@@ -135,19 +138,26 @@ func loadInstalled(_ context.Context, cfg string) ([]*item, error) {
 		}
 	}
 	var games []imports.InstalledGame
+	var errs []string
 	if d := dirs["steam"]; d != "" {
 		if g, err := imports.ScanSteam(d); err == nil {
 			games = append(games, g...)
+		} else {
+			errs = append(errs, err.Error())
 		}
 	}
 	if d := dirs["epic"]; d != "" {
 		if g, err := imports.ScanEpic(d); err == nil {
 			games = append(games, g...)
+		} else {
+			errs = append(errs, err.Error())
 		}
 	}
 	if d := dirs["gog"]; d != "" {
 		if g, err := imports.ScanGOG(d); err == nil {
 			games = append(games, g...)
+		} else {
+			errs = append(errs, err.Error())
 		}
 	}
 	var out []*item
@@ -165,6 +175,9 @@ func loadInstalled(_ context.Context, cfg string) ([]*item, error) {
 			}
 		}
 		out = append(out, x)
+	}
+	if len(out) == 0 && len(errs) > 0 {
+		return nil, errors.New(strings.Join(errs, "; "))
 	}
 	return out, nil
 }

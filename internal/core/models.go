@@ -848,6 +848,7 @@ type UserSettings struct {
 	AnimTilt          bool              `json:"anim_tilt,omitempty"`          // covers tilt toward the mouse
 	NoAnimHoverProg   bool              `json:"no_anim_hover_prog,omitempty"` // progress bar doesn't replay when hovering a cover
 	NoAnimShine       bool              `json:"no_anim_shine,omitempty"`      // no light sweep across covers on hover
+	SyncLocalMeta     bool              `json:"sync_local_meta,omitempty"`    // imports and syncs fill new entries from this computer's sources only (faster)
 	NoAnimNavSlide    bool              `json:"no_anim_nav_slide,omitempty"`  // the sidebar's selection jumps instead of sliding
 	NavArt            bool              `json:"nav_art,omitempty"`            // the open library's sidebar button shows slowly moving, blurred art of its titles
 	HoverTrailer      bool              `json:"hover_trailer,omitempty"`      // play the trailer in hover previews
@@ -879,10 +880,11 @@ type UserSettings struct {
 	StatusLabels      map[string]string `json:"status_labels,omitempty"`     // override labels per status
 	StatusColors      map[string]string `json:"status_colors,omitempty"`
 	CustomStatuses    []CustomStatus    `json:"custom_statuses,omitempty"`
-	Banner            bool              `json:"banner"`         // faint random backdrop behind library headers
-	BannerOpacity     int               `json:"banner_opacity"` // 0-100
-	BannerBlur        int               `json:"banner_blur"`    // px
-	AlwaysShowTracker bool              `json:"always_tracker"` // show the status/score editor on entry pages without clicking
+	Banner            bool              `json:"banner"`                  // faint random backdrop behind library headers
+	BannerOpacity     int               `json:"banner_opacity"`          // 0-100
+	BannerBlur        int               `json:"banner_blur"`             // px
+	BannerRotate      int               `json:"banner_rotate,omitempty"` // seconds between fading to another background (0 = never)
+	AlwaysShowTracker bool              `json:"always_tracker"`          // show the status/score editor on entry pages without clicking
 	EpisodeRatings    bool              `json:"episode_ratings"`
 	Currency          string            `json:"currency"`
 	InvLast           map[string]string `json:"inv_last,omitempty"`           // last values used when adding a copy

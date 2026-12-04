@@ -1,6 +1,6 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$u := $p.User.Settings}}
 <div class="lib-head{{if $d.Banner}} has-banner{{end}}">
-  {{with $d.Banner}}<div class="lib-banner" style="background-image:url('{{img .}}');opacity:{{div $u.BannerOpacity 1}}%;--blur:{{$u.BannerBlur}}px"></div>{{end}}
+  {{with $d.Banner}}<div class="lib-banner" style="background-image:url('{{img .}}');opacity:{{div $u.BannerOpacity 1}}%;--blur:{{$u.BannerBlur}}px"{{if and $u.BannerRotate (gt (len $d.Banners) 1)}} data-banners="{{range $i, $b := $d.Banners}}{{if $i}}|{{end}}{{img $b}}{{end}}" data-rotate="{{$u.BannerRotate}}"{{end}}></div>{{end}}
   <div class="page-head">
     <div>
       <h1>{{if .Type}}{{icon (typeInfo .Type).Icon}} {{end}}{{$d.Heading}}</h1>
@@ -52,7 +52,11 @@
           <div class="pop-body"><form method="post" action="/lists/{{.ID}}" class="stack">{{template "csrf" $p}}
             <label>Name<input name="name" value="{{.Name}}"></label><label>Description<textarea name="description" rows="2">{{.Description}}</textarea></label>
             <button class="btn primary">{{icon "check"}} Save</button></form>
-            <form method="post" action="/lists/{{.ID}}/delete" data-confirm="Delete this list? Entries stay in your library.">{{template "csrf" $p}}<button class="btn danger wide">{{icon "trash"}} Delete list</button></form>
+            <form method="post" action="/lists/{{.ID}}/delete" class="stack" data-confirm="Delete this list?">{{template "csrf" $p}}
+              <label class="check"><input type="radio" name="entries" value="keep" checked> {{tx $p "Keep its entries in my library"}}</label>
+              <label class="check"><input type="radio" name="entries" value="delete"> {{tx $p "Delete its entries too (a backup is made first)"}}</label>
+              <button class="btn danger wide">{{icon "trash"}} {{tx $p "Delete list"}}</button></form>
+            <a class="btn ghost wide" href="/lists#manage">{{icon "list"}} {{tx $p "Manage lists"}}</a>
           </div></details>
       {{end}}
     </div>

@@ -32,8 +32,7 @@
 <section class="panel" id="media">
   <div class="panel-head"><h2>{{icon "play"}} Media folders &amp; metadata options</h2></div>
   <form method="post" action="/admin/media" class="stack">{{template "csrf" $p}}
-    <label>Folders users may link local files from (one per line). Admins can link any path; other users only paths inside these.
-      <textarea name="media_roots" data-pick="lines" rows="4" class="mono" placeholder="D:\Anime&#10;D:\Movies&#10;C:\Users\me\Calibre Library">{{$d.MediaRoots}}</textarea></label>
+    <p class="help-box small">{{icon "folder"}} The media folders are now set under <a href="/data#computer">Data Providers → This computer</a>, with the other sources on this computer (Calibre, Playnite, installed games…).</p>
     <label class="check"><input type="checkbox" name="enrich_ratings" {{if $d.Enrich}}checked{{end}}> Collect ratings &amp; age ratings from several sites when adding titles (MyAnimeList, Kitsu, Shikimori, IMDb, TVmaze, Wikidata…)</label>
     <label class="check"><input type="checkbox" name="update_check" {{if $d.UpdateAuto}}checked{{end}}> Check GitHub for new GoTracker versions automatically</label>
     <div><button class="btn primary">Save</button></div>

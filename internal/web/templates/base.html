@@ -10,7 +10,7 @@
   <!-- open entry pages faster: the browser fetches one while the mouse rests on its link -->
   <!-- pages reached with the browser's Back / Forward show at once instead of
        fading in (the browser paints them before the fade could start) -->
-  <script>try{var n=performance.getEntriesByType("navigation")[0];if((n&&n.type==="back_forward")||sessionStorage.getItem("gt-bf")){document.documentElement.classList.add("gt-histnav");sessionStorage.removeItem("gt-bf")}}catch(e){}</script>
+  <script>try{var n=performance.getEntriesByType("navigation")[0];if(sessionStorage.getItem("gt-backin")){document.documentElement.classList.add("gt-backin");sessionStorage.removeItem("gt-backin");sessionStorage.removeItem("gt-bf")}else if((n&&n.type==="back_forward")||sessionStorage.getItem("gt-bf")){document.documentElement.classList.add("gt-histnav");sessionStorage.removeItem("gt-bf")}}catch(e){}</script>
   <script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/entry/:id"},"eagerness":"moderate"}]}</script>
 </head>
 {{if .Bare}}
@@ -46,10 +46,10 @@
     <a href="/lists" data-ic="lists" class="{{if eq .Nav "lists"}}active{{end}}">{{icon "list"}}<span>{{t $ "nav.lists"}}</span>{{with index $.Side "lists"}}<em>{{.}}</em>{{end}}</a>
     <a href="/upcoming" data-ic="upcoming" class="{{if eq .Nav "upcoming"}}active{{end}}">{{icon "calendar"}}<span>{{t $ "nav.upcoming"}}</span>{{with index $.Side "upcoming"}}<em>{{.}}</em>{{end}}</a>
     <a href="/calendar" data-ic="calendar" class="{{if eq .Nav "calendar"}}active{{end}}">{{icon "calendar"}}<span>{{t $ "nav.calendar"}}</span></a>
-    <a href="/reminders" data-ic="bell" class="{{if eq .Nav "reminders"}}active{{end}}">{{icon "bell"}}<span>Reminders</span></a>
+    <a href="/reminders" data-ic="bell" class="{{if eq .Nav "reminders"}}active{{end}}">{{icon "bell"}}<span>{{tx $ "Reminders"}}</span></a>
     <a href="/tags" data-ic="tags" class="{{if eq .Nav "tags"}}active{{end}}">{{icon "tag"}}<span>{{t $ "nav.tags"}}</span></a>
     <a href="/screenshots" data-ic="screenshots" class="{{if eq .Nav "screenshots"}}active{{end}}">{{icon "photo"}}<span>{{t $ "nav.screenshots"}}</span></a>
-    <a href="/people" data-ic="people" class="{{if eq .Nav "people"}}active{{end}}">{{icon "users"}}<span>Characters &amp; People</span></a>
+    <a href="/people" data-ic="people" class="{{if eq .Nav "people"}}active{{end}}">{{icon "users"}}<span>{{tx $ "Characters & People"}}</span></a>
     <a href="/studios" data-ic="studios" class="{{if eq .Nav "studios"}}active{{end}}">{{icon "building"}}<span>{{t $ "nav.studios"}}</span></a>
     <a href="/library/all?hidden=1" data-ic="hidden" class="{{if eq .Nav "hidden"}}active{{end}}" title="Entries you've hidden, and adult titles">{{icon "eye-off"}}<span>{{t $ "nav.hidden"}}</span></a>
     </div></div>
@@ -61,8 +61,8 @@
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "wrench"}}<span>{{t $ "nav.tools"}}</span></div><div class="nav-items">
     <a href="/data" data-ic="import" class="{{if eq .Nav "import"}}active{{end}}">{{icon "db"}}<span>{{t $ "nav.import"}}</span></a>
     <a href="/metadata" data-ic="scanner" class="{{if eq .Nav "scanner"}}active{{end}}">{{icon "wand"}}<span>{{t $ "nav.metadata"}}</span></a>
-    <a href="/duplicates" data-ic="duplicates" class="{{if eq .Nav "duplicates"}}active{{end}}">{{icon "copy"}}<span>{{t $ "nav.duplicates"}}</span></a>
-    {{if .User.IsAdmin}}<a href="/errors" data-ic="errors" class="nav-errors{{if eq .Nav "errors"}} active{{end}}{{if .ErrNew}} has-new{{end}}" title="{{if .ErrNew}}{{.ErrNew}} new problem(s) — click to see them{{else}}Problems GoTracker ran into{{end}}">{{icon "info"}}<span>Errors</span>{{with .ErrNew}}<em class="dot err">{{.}}</em>{{end}}</a>{{end}}
+    <a href="/duplicates" data-ic="duplicates" class="{{if eq .Nav "duplicates"}}active{{end}}{{if index $.Side "duplicates"}} has-dups{{end}}">{{icon "copy"}}<span>{{t $ "nav.duplicates"}}</span>{{with index $.Side "duplicates"}}<em class="dot warn" title="{{.}} possible duplicate(s) to look at">{{.}}</em>{{end}}</a>
+    {{if .User.IsAdmin}}<a href="/errors" data-ic="errors" class="nav-errors{{if eq .Nav "errors"}} active{{end}}{{if .ErrNew}} has-new{{end}}" title="{{if .ErrNew}}{{.ErrNew}} new problem(s) — click to see them{{else}}Problems GoTracker ran into{{end}}">{{icon "info"}}<span>{{tx $ "Errors"}}</span>{{with .ErrNew}}<em class="dot err">{{.}}</em>{{end}}</a>{{end}}
     {{if .User.IsAdmin}}<a href="/admin" data-ic="admin" class="{{if eq .Nav "admin"}}active{{end}}">{{icon "shield"}}<span>{{t $ "nav.admin"}}</span>{{if .Update}}<em class="dot" title="Update available">1</em>{{end}}</a>{{end}}
     </div></div>
   </nav>
@@ -89,9 +89,12 @@
     <a class="btn ghost" href="/manual{{if .Type}}?type={{.Type}}{{end}}" title="Add an entry manually">{{icon "plus"}}<span class="hide-sm">{{t $ "top.manual"}}</span></a>
     {{if .User.IsAdmin}}<form method="post" action="/offline/toggle" class="inline">{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}"><button class="btn ghost offline-toggle{{if .Offline}} on{{end}}" title="{{if .Offline}}Offline mode is ON: nothing goes to or comes from the internet. Click to go online.{{else}}Online. Click to switch to offline mode (no data leaves this computer).{{end}}">{{icon "globe"}}<span class="hide-sm">{{if .Offline}}{{t $ "top.offline"}}{{else}}{{t $ "top.online"}}{{end}}</span></button></form>
     {{else if .Offline}}<span class="chip inline offline-pill" title="An admin turned on offline mode">{{icon "globe"}} Offline</span>{{end}}
-    <details class="act-ind" id="actInd" hidden>
-      <summary class="icon-btn" title="GoTracker is fetching from the internet" aria-label="What GoTracker is doing"><span class="act-spin" aria-hidden="true"></span><span class="act-done" aria-hidden="true">{{icon "check"}}</span></summary>
-      <div class="menu act-menu"><div class="menu-head"><b>Working on</b></div><div class="act-items small"></div></div>
+    <details class="act-ind" id="actInd">
+      <summary class="icon-btn" title="Activity" aria-label="What GoTracker is doing"><span class="act-spin" aria-hidden="true"></span><span class="act-done" aria-hidden="true">{{icon "check"}}</span><span class="act-warn" hidden></span></summary>
+      <div class="menu act-menu">
+        <div class="menu-head bell-head"><b>{{t $ "act.title"}}</b><span class="muted small act-state"></span></div>
+        <div class="act-items"><p class="muted small bell-empty">{{t $ "act.idle"}}</p></div>
+      </div>
     </details>
     {{if not .User.Settings.NotifyOff}}<details class="bell" id="bell">
       <summary class="icon-btn" title="Notifications" aria-label="Notifications">{{icon "bell"}}<span class="bell-count" hidden title="New notifications"></span><span class="bell-errs" hidden title="New errors"></span></summary>
@@ -111,6 +114,7 @@
         <a href="/profile">{{icon "user"}} {{t $ "menu.profile"}}</a>
         <a href="/settings#appearance">{{icon "palette"}} {{t $ "menu.appearance"}}</a>
         <a href="/settings">{{icon "settings"}} {{t $ "menu.settings"}}</a>
+        <a href="/data">{{icon "db"}} {{tx $ "Data Providers"}}</a>
         {{if .User.IsAdmin}}<a href="/admin">{{icon "shield"}} {{t $ "menu.admin"}}</a>{{end}}
         <a href="/about">{{icon "info"}} {{t $ "menu.about"}}</a>
         <a href="/history">{{icon "clock"}} {{t $ "menu.history"}}</a>

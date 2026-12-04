@@ -89,6 +89,7 @@ func (s *Store) OrganizeImages() {
 
 // CleanImages deletes stored images that nothing references any more.
 func (s *Store) CleanImages() int {
+	defer Begin("images", "")()
 	used := map[string]bool{}
 	add := func(q string) {
 		rows, err := s.DB.Query(q)

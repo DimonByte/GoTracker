@@ -84,7 +84,25 @@
     {{else if eq $c.Kind "epub"}}
       {{if $d.Chapters}}
       <div class="epub" data-base="/media/{{$e.ID}}/{{$c.Index}}/zip/" data-chapters="{{join $d.Chapters "|"}}" data-key="epub-{{$e.ID}}-{{$c.Index}}">
-        <div class="row gap between epub-bar"><button class="btn small" data-ch="-1">‹ Previous chapter</button><span class="muted small epub-pos"></span><button class="btn small" data-ch="1">Next chapter ›</button></div>
+        <div class="row gap between epub-bar"><button class="btn small" data-ch="-1">‹ {{tx $p "Previous chapter"}}</button>
+          <span class="row gap epub-mid"><select class="epub-toc" aria-label="{{tx $p "Chapter"}}"></select><span class="muted small epub-pos"></span>
+          <button type="button" class="btn small ghost" data-epub-font="-1" title="{{tx $p "Smaller text"}}">A−</button><button type="button" class="btn small ghost" data-epub-font="1" title="{{tx $p "Bigger text"}}">A+</button>
+          <details class="pop epub-set"><summary class="btn small ghost" title="{{tx $p "Reading settings"}}">{{icon "sliders"}} {{tx $p "Settings"}}</summary>
+            <div class="pop-body stack epub-form">
+              <label>{{tx $p "Text size"}} <output data-out="font">100%</output><input type="range" min="60" max="250" step="5" data-pref="font"></label>
+              <label>{{tx $p "Zoom"}} <output data-out="zoom">100%</output><input type="range" min="50" max="250" step="5" data-pref="zoom"></label>
+              <label>{{tx $p "Line spacing"}} <output data-out="line">1.6</output><input type="range" min="1" max="2.4" step="0.1" data-pref="line"></label>
+              <label>{{tx $p "Font"}}<select data-pref="family"><option value="">{{tx $p "The book's own"}}</option><option value="serif">Serif</option><option value="sans">Sans-serif</option><option value="mono">Monospace</option></select></label>
+              <label>{{tx $p "Page width"}}<select data-pref="width"><option value="narrow">{{tx $p "Narrow"}}</option><option value="medium">{{tx $p "Medium"}}</option><option value="wide">{{tx $p "Wide"}}</option><option value="full">{{tx $p "Full width"}}</option></select></label>
+              <label>{{tx $p "Colours"}}<select data-pref="theme"><option value="light">{{tx $p "Light"}}</option><option value="sepia">{{tx $p "Sepia"}}</option><option value="dark">{{tx $p "Dark"}}</option><option value="book">{{tx $p "The book's own"}}</option></select></label>
+              <label>{{tx $p "Height"}}<select data-pref="height"><option value="fit">{{tx $p "Fit the window"}}</option><option value="auto">{{tx $p "As long as the chapter (scroll the page)"}}</option></select></label>
+              <label class="check"><input type="checkbox" data-pref="fitimg"> {{tx $p "Scale pictures to fit"}}</label>
+              <label class="check"><input type="checkbox" data-pref="justify"> {{tx $p "Justify text"}}</label>
+              <label class="check"><input type="checkbox" data-pref="hideside"> {{tx $p "Hide the sidebar while reading (it comes back when you leave)"}}</label>
+              <button type="button" class="btn small ghost" data-epub-reset>{{icon "refresh"}} {{tx $p "Reset"}}</button>
+            </div></details>
+          <button type="button" class="btn small ghost" data-epub-full title="{{tx $p "Full screen"}}">{{icon "grid"}}</button></span>
+          <button class="btn small" data-ch="1">{{tx $p "Next chapter"}} ›</button></div>
         <iframe class="reader-frame epub-frame" title="Book" sandbox="allow-same-origin"></iframe>
       </div>
       {{end}}

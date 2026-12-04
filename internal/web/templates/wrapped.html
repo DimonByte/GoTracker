@@ -1,12 +1,20 @@
 {{define "content"}}{{$p := .}}{{$w := .Data.W}}{{$d := .Data}}
 <div class="page-head">
   <div><h1>{{icon "star"}} GoTracker Wrapped</h1><p class="muted">Your year in watching, reading, playing and listening.</p></div>
-  <nav class="seg years">{{range $d.Years}}<a href="/wrapped?year={{.}}" class="{{if eq . $w.Year}}on{{end}}">{{.}}</a>{{end}}</nav>
+  <nav class="seg years">{{range $d.Years}}<a href="/wrapped?year={{.}}{{with $d.Type}}&amp;type={{.}}{{end}}" class="{{if eq . $w.Year}}on{{end}}">{{.}}</a>{{end}}</nav>
+</div>
+<div class="row gap wrap wr-tools">
+  {{if $d.Libs}}<nav class="seg wr-libs" aria-label="{{tx $p "Library"}}"><a href="/wrapped?year={{$w.Year}}" class="{{if not $d.Type}}on{{end}}">{{icon "layers"}} {{tx $p "All libraries"}}</a>{{range $d.Libs}}<a href="/wrapped?year={{$w.Year}}&amp;type={{.Key}}" class="{{if eq (printf "%s" .Key) $d.Type}}on{{end}}">{{icon .Icon}} {{.Name}}</a>{{end}}</nav>{{end}}
+  {{if $w.HasData}}<span class="grow"></span>
+  <button type="button" class="btn" data-wr-save>{{icon "download"}} {{tx $p "Save as picture"}}</button>
+  <button type="button" class="btn primary" data-wr-share>{{icon "share"}} {{tx $p "Share"}}</button>{{end}}
 </div>
 {{if not $w.HasData}}
   {{template "empty" (printf "No activity recorded in %d yet. Track a few things (or import your history) and come back!" $w.Year)}}
 {{else}}
-<div class="wrapped">
+<div class="wrapped" id="wrCard" data-year="{{$w.Year}}" data-lib="{{if $d.Type}}{{(typeInfo $w.Type).Name}}{{end}}" data-time="{{minutes $w.Minutes}}" data-persona="{{$w.Persona}}" data-blurb="{{$w.PersonaBlurb}}"
+  data-stats="{{$w.Completed}}|{{tx $p "finished"}}|{{$w.Titles}}|{{tx $p "titles"}}|{{$w.ActiveDays}}|{{tx $p "active days"}}|{{$w.LongestStreak}}|{{tx $p "day best streak"}}"
+  data-top="{{range $i, $t := $w.TopTitles}}{{if $i}}|{{end}}{{$t.Title}}{{end}}" data-genres="{{range $i, $g := $w.TopGenres}}{{if $i}}, {{end}}{{$g.Key}}{{end}}">
   <section class="slide s1">
     <div class="kicker">{{$w.Year}} Wrapped</div>
     <h2 class="huge">{{days $w.Minutes}} days</h2>
@@ -26,6 +34,8 @@
       <div><b>{{$w.Started}}</b><span>started</span></div>
       <div><b>{{$w.Updates}}</b><span>updates</span></div>
       <div><b>{{$w.LongestStreak}}</b><span>day best streak</span></div>
+      <div><b>{{$w.Titles}}</b><span>different titles</span></div>
+      <div><b>{{$w.ActiveDays}}</b><span>active days</span></div>
     </div>
     {{if $w.BusiestMonth}}<p class="lead">{{$w.BusiestMonth}} was your busiest month{{if $w.BusiestDay}}, and {{date $w.BusiestDay}} your biggest day ({{$w.BusiestDayN}} updates){{end}}.</p>{{end}}
   </section>
@@ -45,6 +55,21 @@
     {{$max := (index $w.ByType 0).Minutes}}
     <div class="hbars light">{{range $w.ByType}}<div class="hbar"><span class="hbar-label">{{(typeInfo .Type).Name}}</span><span class="hbar-track"><i style="width:{{pct .Minutes $max}}%"></i></span><span class="hbar-val">{{minutes .Minutes}}</span></div>{{end}}</div>
     {{if $w.TopGenres}}<p class="lead">Top genres: {{range $i, $g := $w.TopGenres}}{{if $i}}, {{end}}<b>{{$g.Key}}</b>{{end}}.</p>{{end}}
+  </section>
+  {{end}}
+
+  {{if $w.TopCreators}}
+  <section class="slide s5b">
+    <div class="kicker">The names behind your year</div>
+    <h2 class="huge">{{$w.TopCreator}}</h2>
+    <p class="lead">{{if gt (len $w.TopCreators) 1}}…followed by {{range $i, $c := $w.TopCreators}}{{if $i}}{{if gt $i 1}}, {{end}}<b>{{$c.Key}}</b>{{end}}{{end}}.{{else}}showed up more than anyone else in what you tracked.{{end}}</p>
+  </section>
+  {{end}}
+
+  {{if and (not $d.Type) (gt (len $w.ByType) 1)}}
+  <section class="slide s5c">
+    <div class="kicker">Library by library</div>
+    <div class="wr-tiles">{{range $w.ByType}}<a href="/wrapped?year={{$w.Year}}&amp;type={{.Type}}"><b>{{if .Minutes}}{{hours .Minutes}}h{{else}}{{.Units}}{{end}}</b><span>{{icon (typeInfo .Type).Icon}} {{(typeInfo .Type).Name}}</span></a>{{end}}</div>
   </section>
   {{end}}
 

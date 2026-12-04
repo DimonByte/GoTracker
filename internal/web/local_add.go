@@ -189,6 +189,9 @@ func (s *Server) localAdd(w http.ResponseWriter, r *http.Request) {
 
 // addLocalItems adds folders / files from the media folders to one library.
 func (s *Server) addLocalItems(ctx context.Context, u *core.User, t core.MediaType, paths []string, fetch, writeTags bool, j *core.Job) imports.Summary {
+	if u.Settings.SyncLocalMeta {
+		fetch = false // "Use only this computer's metadata"
+	}
 	opt := imports.Options{UserID: u.ID, Mode: "merge", FetchMeta: fetch, ImagesDir: s.Store.ImagesDir()}
 	var items []imports.Item
 	var tmpCovers []string

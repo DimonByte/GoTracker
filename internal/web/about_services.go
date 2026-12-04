@@ -1,0 +1,59 @@
+package web
+
+// The online services GoTracker reads metadata, pictures and videos from:
+// whose data it is, under what licence, and the notices their terms ask
+// apps to show. Shown on About → "Data from online services".
+//
+// Only what each service's own terms page says is written here; where a
+// page doesn't name a licence, the data stays the service's and is used
+// under its API terms (linked).
+
+type dataService struct {
+	Name, Used, Licence, Notice, Terms string
+	Links                              []serviceLink // extra links a service asks for
+}
+
+type serviceLink struct{ Name, URL string }
+
+var dataServices = []dataService{
+	{Name: "TMDB", Used: "Movies, TV and anime details, pictures, cast", Licence: "TMDB's own data, used under the TMDB API Terms of Use (non-commercial)",
+		Notice: "This product uses the TMDB API but is not endorsed or certified by TMDB.", Terms: "https://www.themoviedb.org/api-terms-of-use"},
+	{Name: "TheTVDB", Used: "TV, movie and anime details and episode lists", Licence: "Used under TheTVDB's API terms",
+		Notice: "Metadata provided by TheTVDB. Please consider adding missing information or subscribing.", Terms: "https://thetvdb.com/api-information",
+		Links: []serviceLink{{"TheTVDB.com", "https://thetvdb.com"}}},
+	{Name: "TVmaze", Used: "TV details, episodes and air times", Licence: "CC BY-SA 4.0",
+		Notice: "TV data from TVmaze.com, licensed CC BY-SA 4.0.", Terms: "https://www.tvmaze.com/api",
+		Links: []serviceLink{{"TVmaze.com", "https://www.tvmaze.com"}, {"CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0/"}}},
+	{Name: "Wikidata", Used: "Movie and TV details, IMDb ids, age ratings", Licence: "CC0 (public domain)", Terms: "https://www.wikidata.org/wiki/Wikidata:Licensing"},
+	{Name: "Wikipedia", Used: "Descriptions from Wikidata titles", Licence: "CC BY-SA 4.0",
+		Notice: "Descriptions taken from Wikipedia are credited on each title with a link to the article.", Terms: "https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use",
+		Links: []serviceLink{{"CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0/"}}},
+	{Name: "Wikimedia Commons", Used: "Posters and logos for Wikidata titles", Licence: "Each file's own licence",
+		Notice: "Each picture shows its author and licence on the title's page, linking to its Commons page.", Terms: "https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia"},
+	{Name: "MusicBrainz", Used: "Music details", Licence: "Core data CC0; supplementary data CC BY-NC-SA 3.0",
+		Notice: "Music data from MusicBrainz.", Terms: "https://musicbrainz.org/doc/About/Data_License"},
+	{Name: "Cover Art Archive", Used: "Album covers", Licence: "Not stated by the service; covers belong to their owners", Terms: "https://musicbrainz.org/doc/Cover_Art_Archive/API"},
+	{Name: "IGDB", Used: "Game and visual novel details", Licence: "Free for non-commercial use under the Twitch Developer Services Agreement", Terms: "https://api-docs.igdb.com/",
+		Links: []serviceLink{{"Twitch Developer Services Agreement", "https://www.twitch.tv/p/legal/developer-agreement/"}}},
+	{Name: "AniList", Used: "Anime and manga details, characters", Licence: "Used under AniList's API terms", Terms: "https://docs.anilist.co/guide/terms-of-use"},
+	{Name: "MyAnimeList", Used: "Anime and manga details, list sync", Licence: "Used under the MyAnimeList API License and Developer Agreement (non-commercial)", Terms: "https://myanimelist.net/static/apiagreement.html"},
+	{Name: "Kitsu", Used: "Anime and manga details", Licence: "Used under Kitsu's API terms", Terms: "https://kitsu.docs.apiary.io/"},
+	{Name: "MangaDex", Used: "Manga and comics details", Licence: "Used under MangaDex's Acceptable Usage Policy", Notice: "Manga data from MangaDex.", Terms: "https://api.mangadex.org/docs/",
+		Links: []serviceLink{{"MangaDex", "https://mangadex.org"}}},
+	{Name: "VNDB", Used: "Visual novel details", Licence: "Database ODbL 1.0, contents DbCL 1.0 (some parts have their own terms); API free for non-commercial use", Terms: "https://vndb.org/d17",
+		Links: []serviceLink{{"ODbL 1.0", "https://opendatacommons.org/licenses/odbl/1-0/"}}},
+	{Name: "Open Library", Used: "Book details and covers", Licence: "The Internet Archive claims no new rights over the data", Terms: "https://openlibrary.org/developers/licensing"},
+	{Name: "Google Books", Used: "Book, comic and manga details", Licence: "Used under the Google Books API terms", Notice: "Powered by Google — each Google Books result links to its Google Books page.", Terms: "https://developers.google.com/books/branding"},
+	{Name: "Comic Vine", Used: "Comics details", Licence: "Used under Comic Vine's API terms (non-commercial)", Notice: "Comics data from Comic Vine; titles link back to it.", Terms: "https://comicvine.gamespot.com/api/"},
+	{Name: "Giant Bomb", Used: "Game details", Licence: "Used under Giant Bomb's API terms (non-commercial)", Terms: "https://www.giantbomb.com/api/"},
+	{Name: "Steam", Used: "Game details, installed and owned games", Licence: "Valve's data, shown for your personal use under the Steam Web API Terms of Use", Notice: "Steam data from Valve; GoTracker isn't endorsed by Valve.", Terms: "https://steamcommunity.com/dev/apiterms",
+		Links: []serviceLink{{"Steam", "https://store.steampowered.com"}}},
+	{Name: "BoardGameGeek", Used: "Board game details", Licence: "Used under BoardGameGeek's XML API terms", Terms: "https://boardgamegeek.com/using_the_xml_api"},
+	{Name: "Spotify", Used: "Music details (with your key)", Licence: "Spotify's content, used under the Spotify Developer Terms", Terms: "https://developer.spotify.com/terms"},
+	{Name: "Listen Notes", Used: "Podcast details (with your key)", Licence: "Used under the Listen Notes API terms", Notice: "Powered by Listen Notes.", Terms: "https://www.listennotes.com/api/terms/"},
+	{Name: "Trakt", Used: "Movie and TV details, list sync", Licence: "Used under Trakt's API terms", Terms: "https://trakt.docs.apiary.io/"},
+	{Name: "YouTube", Used: "Trailers (embedded player) and trailer search (with your key)", Licence: "Videos belong to their owners; played in YouTube's own player",
+		Notice: "By watching trailers or using trailer search here you agree to the YouTube Terms of Service; Google's Privacy Policy applies.", Terms: "https://www.youtube.com/t/terms",
+		Links: []serviceLink{{"YouTube Terms of Service", "https://www.youtube.com/t/terms"}, {"Google Privacy Policy", "https://policies.google.com/privacy"}}},
+	{Name: "Niconico", Used: "Trailers (embedded player)", Licence: "Videos belong to their owners; played in Niconico's own embedded player, under Niconico's terms", Terms: "https://www.nicovideo.jp/"},
+}

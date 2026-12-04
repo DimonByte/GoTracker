@@ -88,6 +88,8 @@ var icons = map[string]string{
 	"eye-off":      `<path d="M17.9 17.9A10 10 0 0 1 12 20c-7 0-10-8-10-8a18 18 0 0 1 5-5.9M9.9 4.2A9 9 0 0 1 12 4c7 0 10 8 10 8a18 18 0 0 1-2.2 3.2M1 1l22 22"/>`,
 	"sync":         `<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>`,
 	"play":         `<path d="m6 3 14 9-14 9z"/>`,
+	"share":        `<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>`,
+	"floppy":       `<path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/>`,
 	"tag":          `<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>`,
 	"filter":       `<path d="M3 4h18l-7 8v6l-4 2v-8z"/>`,
 	"photo":        `<rect x="3" y="5" width="18" height="15" rx="2"/><circle cx="9" cy="11" r="2"/><path d="m21 17-5-5-9 8"/>`,
@@ -207,6 +209,21 @@ var funcs = template.FuncMap{
 			return 0
 		}
 		return a / b
+	},
+	// localIcon: a play button for files that play (videos, games, music),
+	// a floppy disk for the rest (books, comics, documents…)
+	"localIcon": func(t core.MediaType) string {
+		switch t {
+		case core.Movie, core.TV, core.Anime, core.Game, core.VN, core.Music, core.Podcast, core.Course:
+			return "play"
+		}
+		return "floppy"
+	},
+	"mod": func(a, b int) int {
+		if b == 0 {
+			return 0
+		}
+		return a % b
 	},
 	"divf": func(a, b float64) float64 {
 		if b == 0 {

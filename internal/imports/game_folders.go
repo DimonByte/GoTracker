@@ -59,6 +59,11 @@ func ScanSteam(steamDir string) ([]InstalledGame, error) {
 	if steamDir == "" {
 		return nil, errors.New("no Steam folder set")
 	}
+	// the steamapps folder itself (…\Steam\steamapps) is fine too
+	steamDir = filepath.Clean(steamDir)
+	if strings.EqualFold(filepath.Base(steamDir), "steamapps") {
+		steamDir = filepath.Dir(steamDir)
+	}
 	libs := []string{steamDir}
 	if b, err := os.ReadFile(filepath.Join(steamDir, "steamapps", "libraryfolders.vdf")); err == nil { // #nosec G304 G703 -- a folder the user chose and was allowed to use
 		for _, m := range vdfPath.FindAllStringSubmatch(string(b), -1) {

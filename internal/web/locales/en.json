@@ -67,5 +67,10 @@
   "entry.find_similar": "Find similar",
   "entry.sources": "Sources",
   "entry.markers": "Markers",
-  "entry.screenshots": "Screenshots"
+  "entry.screenshots": "Screenshots",
+  "entry.back": "Back",
+  "entry.back_title": "Back to the page you came from",
+  "act.title": "Activity",
+  "act.idle": "Nothing running. Downloads, backups, scans and imports show up here while they run.",
+  "people.title": "Characters & People"
 }

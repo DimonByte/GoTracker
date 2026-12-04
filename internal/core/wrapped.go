@@ -8,6 +8,9 @@ import (
 // Wrapped is a "year in review" summary (like Spotify Wrapped).
 type Wrapped struct {
 	Year          int
+	Type          MediaType // "" = every library
+	Titles        int       // different titles with activity
+	TopCreator    string
 	Minutes       int
 	Days          float64
 	Completed     int
@@ -46,13 +49,19 @@ type WrappedTitle struct {
 	Day     string
 }
 
-// ComputeWrapped builds the year-in-review for a user.
-func (s *Store) ComputeWrapped(userID int64, year int) Wrapped {
+// ComputeWrapped builds the year-in-review for a user, for every library or
+// (with typ) just one.
+func (s *Store) ComputeWrapped(userID int64, year int, typ ...MediaType) Wrapped {
 	w := Wrapped{Year: year}
+	t := MediaType("")
+	if len(typ) > 0 {
+		t = typ[0]
+	}
+	w.Type = t
 	from, to := time.Date(year, 1, 1, 0, 0, 0, 0, time.Local).Format("2006-01-02"), time.Date(year, 12, 31, 0, 0, 0, 0, time.Local).Format("2006-01-02")
 	rows, err := s.DB.Query(`SELECT a.entry_id, a.day, a.kind, a.amount, a.minutes, coalesce(m.title,''), coalesce(m.type,''),
 		coalesce(CASE WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END,''), coalesce(m.genres,'[]'), coalesce(m.creators,'[]')
-		FROM activity a LEFT JOIN media m ON m.id=a.media_id WHERE a.user_id=? AND a.day BETWEEN ? AND ? ORDER BY a.day, a.id`, userID, from, to)
+		FROM activity a LEFT JOIN media m ON m.id=a.media_id WHERE a.user_id=? AND a.day BETWEEN ? AND ? AND (?='' OR m.type=?) ORDER BY a.day, a.id`, userID, from, to, t, t)
 	if err != nil {
 		return w
 	}
@@ -174,6 +183,10 @@ func (s *Store) ComputeWrapped(userID int64, year int) Wrapped {
 	}
 	w.TopGenres = topN(genres, 5)
 	w.TopCreators = topN(creators, 5)
+	w.Titles = len(list)
+	if len(w.TopCreators) > 0 {
+		w.TopCreator = w.TopCreators[0].Key
+	}
 	if len(list) > 0 {
 		f := list[0].WrappedTitle
 		l := list[len(list)-1].WrappedTitle
@@ -193,8 +206,8 @@ func (s *Store) ComputeWrapped(userID int64, year int) Wrapped {
 	}
 	// finished this year, best rated
 	erows, err := s.DB.Query(`SELECT e.id, m.title, m.type, CASE WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END, e.score, e.end_date
-		FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND e.status='completed' AND e.end_date BETWEEN ? AND ?
-		ORDER BY e.score IS NULL, e.score DESC LIMIT 5`, userID, from, to)
+		FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND e.status='completed' AND e.end_date BETWEEN ? AND ? AND (?='' OR m.type=?)
+		ORDER BY e.score IS NULL, e.score DESC LIMIT 5`, userID, from, to, t, t)
 	if err == nil {
 		for erows.Next() {
 			var t WrappedTitle
@@ -207,8 +220,8 @@ func (s *Store) ComputeWrapped(userID int64, year int) Wrapped {
 		}
 		_ = erows.Close()
 	}
-	_ = s.DB.QueryRow(`SELECT count(*) FROM entries WHERE user_id=? AND status='completed' AND end_date BETWEEN ? AND ?`, userID, from, to).Scan(&w.Completed)
-	_ = s.DB.QueryRow(`SELECT count(*) FROM entries WHERE user_id=? AND start_date BETWEEN ? AND ?`, userID, from, to).Scan(&w.Started)
+	_ = s.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND e.status='completed' AND e.end_date BETWEEN ? AND ? AND (?='' OR m.type=?)`, userID, from, to, t, t).Scan(&w.Completed)
+	_ = s.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND e.start_date BETWEEN ? AND ? AND (?='' OR m.type=?)`, userID, from, to, t, t).Scan(&w.Started)
 	w.Persona, w.PersonaBlurb = persona(w)
 	return w
 }

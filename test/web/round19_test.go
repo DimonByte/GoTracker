@@ -63,7 +63,7 @@ func TestPeoplePages(t *testing.T) {
 	_ = st.SaveMedia(m)
 	e := &core.Entry{UserID: u.ID, MediaID: m.ID, Status: core.Current}
 	_ = st.UpdateEntry(e)
-	list := c.do("GET", "/people", nil).Body.String()
+	list := c.do("GET", "/people?kind=all", nil).Body.String()
 	for _, want := range []string{"Voice Person", "Hero Kun", "Direct Or"} {
 		if !strings.Contains(list, want) {
 			t.Fatalf("%q missing from /people", want)

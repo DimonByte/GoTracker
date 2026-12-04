@@ -21,6 +21,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -47,6 +49,45 @@ type prov struct {
 	def       func() string
 	load      func(ctx context.Context, cfg string) ([]*item, error)
 	about     string
+	example   map[string]string // an example of the setting, per OS ("windows", "darwin", "" = others)
+	noun      string            // what it finds: "books", "games"…
+}
+
+// PathExample is an example of the folder or file to set, for this computer's OS.
+func (p *prov) PathExample() string {
+	if v, ok := p.example[runtime.GOOS]; ok {
+		return v
+	}
+	return p.example[""]
+}
+
+// SelfTest reads the folder or file (cfg, or the saved one when cfg is "")
+// and says what it found — "Test" on Data Providers. It doesn't need the
+// internet, and it isn't cached, so it also checks a path not saved yet.
+func (p *prov) SelfTest(ctx context.Context, cfg string) (string, int, error) {
+	cfg = strings.Trim(strings.TrimSpace(cfg), `"`)
+	if cfg == "" {
+		cfg = p.cfg()
+	}
+	if cfg == "" && p.setting != "" && p.def == nil {
+		return "", 0, errors.New("no folder set yet")
+	}
+	items, err := p.load(ctx, cfg)
+	if err != nil {
+		return "", len(items), err
+	}
+	where := cfg
+	if where == "" || where == "auto" {
+		where = "the usual places"
+	}
+	noun := p.noun
+	if noun == "" {
+		noun = "titles"
+	}
+	if len(items) == 0 {
+		return "", 0, errors.New("read " + where + ", but found no " + noun + " there")
+	}
+	return "found " + strconv.Itoa(len(items)) + " " + noun + " in " + where, len(items), nil
 }
 
 func (p *prov) Key() string             { return p.key }

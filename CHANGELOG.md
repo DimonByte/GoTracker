@@ -3,9 +3,22 @@
 Compared with 1.5.0. The database gets a small update on first start (tables for notifications, reminders, episode types, hidden / blurred entries, and markers & screenshots); a backup is made first, as always.
 
 ### New
+- **Back button** on entry pages: goes back to the page you came from, with a short slide.
+- **Activity window:** the activity icon in the top bar is always there and opens a window like the notifications one (instead of growing the bar), listing what is going on — database backups and checks, metadata, pictures, loading the YouTube / Niconico player, jobs with their progress — and warns when duplicates are waiting.
+- **Duplicates** are counted in the background; the sidebar button is highlighted with how many there are.
+- **Characters & People** opens on Characters, has pages ("Page 1 of 130"), the library page's search, sort and per-page choices, and filters (library, role, with or without a picture, in at least N titles, favourites). Cast names and their search buttons on an entry page open the person's or character's page.
+- **Rotating library banners** (Settings → Appearance): the background art on a library page can fade to another random title's art every few seconds or minutes (0 = never).
+- **Metadata services on the About page:** each site and service GoTracker can use (TMDB, MusicBrainz, Wikidata, YouTube, Niconico…), what it is used for, its licence or terms and the credit it asks for.
+- **Data Providers → This computer:** media folders, the sources on this computer (Calibre, Playnite, installed Steam / Epic / GOG games) with an example path for your system and a Test button that checks the path you typed, and bringing them into your library — each in one place instead of two. "Automatic scans & sync" is now one setting group, with a choice to fill new entries only from this computer's metadata (much faster).
+- **Native file and folder dialogs:** Browse opens your system's own dialog when the browser is on the computer running GoTracker (Windows, macOS, and Linux with zenity or kdialog), and the web browser elsewhere.
+- **Manage lists** (Lists → Manage lists): rename, copy one list into another, merge, empty or delete lists. Deleting a list keeps its titles unless you choose to delete them too (a backup is made first).
+- **Open file externally** button next to Play now on entries with local files. The local-files badge on covers is a disk for books, comics and documents and a play button for videos, games and music.
+- **Data Providers** in the user menu.
+- **Wrapped:** look at one library at a time, more slides (the names behind your year, library by library, different titles, active days), and save or share your Wrapped as a picture.
+- **Badge dates:** earned badges show when they were achieved ("Achieved 12 Jan 2026"); badges earned before this version show "Achieved by" the day dates started being kept, and "finish N" badges use the date the Nth was finished.
+- **EPUB reading settings:** text size (A− / A+), zoom, line spacing, font, page width, colours (light, sepia, dark or the book's own), fit the window or scroll the page, scale pictures to fit, justify, a chapter list and full screen. The sidebar hides while reading and comes back when you leave (can be turned off).
 - **First-time setup page:** after creating an account (and any time from Settings → "First-time setup"), one page for the usual first choices: language, rating system, which libraries to show, the theme and adult titles; for admins the metadata keys, YouTube key and media folders; then links to import from a file, an online account or this computer. Every step can be skipped.
 - **Wikidata** as a keyless metadata source for Movies and TV: titles, dates, genres, cast and crew, runtime, episode and season counts, and the IMDb, TMDB and TVDB ids, with the opening of the Wikipedia article as the description. Wikipedia text is credited with its license (CC BY-SA 4.0) and a link to the article; a poster or logo from Wikimedia Commons is only used when Commons states its license, and shows its author and license. Requests to all Wikimedia sites share one limit, one at a time.
-- **Activity icon** in the top bar: spins while metadata or pictures are being downloaded or a job is running, lists what's going on, and shows a tick when it's done.
 - **Volume slider** on the entry page video (your own files and YouTube) — YouTube hides its own slider in small players. The setting "How it starts" gains a choice where your own files start by themselves and YouTube loads but waits for you to press play.
 - **Characters & People:** search also matches the titles people appear in (search "Bloom Into You" to see its characters); change a person's or character's picture (upload, link, or back to the site's), zoom it, edit their native name and description, favourite them, or remove them from the list (and show them again under "Removed").
 - **Admin → Storage:** open a part to see what in it takes the most space — per title for metadata, cast and episodes, per file for images, cache and backups, per folder for linked local files — and clear items one by one. Unlinking a local file never deletes it.
@@ -101,6 +114,10 @@ Compared with 1.5.0. The database gets a small update on first start (tables for
 - **The local video player remembers its volume** (and mute).
 
 ### Fixes
+- The library banner kept its rounded corners when Export / Import was opened, even with sharp corners chosen; it now follows the corner setting.
+- Calibre's Test button searched for a book called "Dune" in the saved folder; it now checks the folder you typed and says how many books it found.
+- A Steam path ending in "steamapps" wasn't recognised.
+- Missing translations for many labels (Owned, Files, Screenshots, Activity, Remind me, Share, Settings sections…).
 - Pausing the entry page video could start it again a few seconds later (GoTracker kept asking YouTube to play while it set the volume).
 - Cast on entry pages: the voice actor's and the character's names are now separate links, underlined under the cursor, each with its own search button; only the favourite buttons stay below. A voice actor's page no longer shows the character's picture for anime, manga and visual novels.
 - Tags on a character's page were squeezed together.

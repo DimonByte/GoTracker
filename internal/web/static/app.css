@@ -648,7 +648,7 @@ body.selecting .selcell input { display: inline-block; }
 .dotc { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c, var(--accent)); }
 
 /* library header banner */
-.lib-head { position: relative; border-radius: 16px; margin-bottom: 14px; }
+.lib-head { position: relative; border-radius: var(--radius); margin-bottom: 14px; }
 .lib-head.has-banner { padding: 26px 22px 14px; overflow: hidden; }
 .lib-banner { position: absolute; inset: calc(var(--blur, 0px) * -2); background-size: cover; background-position: center 30%; filter: blur(var(--blur, 0px)); pointer-events: none; -webkit-mask-image: linear-gradient(to bottom, #000 30%, transparent); mask-image: linear-gradient(to bottom, #000 30%, transparent); }
 .lib-head > *:not(.lib-banner) { position: relative; }
@@ -2095,13 +2095,29 @@ html.gt-histnav .content, html.gt-histnav .grid .card, html.gt-histnav .shelf .c
 .entry-video .ev-vol input[type=range]{flex:1;accent-color:var(--accent);height:4px;margin:0}
 
 /* the activity icon in the top bar */
-.act-ind { position: relative; }
+.act-ind { position: relative; margin-left: auto; }
+.act-ind + .bell { margin-left: 8px; }
+.act-ind > summary { list-style: none; position: relative; cursor: pointer; }
+.act-ind > summary::-webkit-details-marker { display: none; }
 .act-ind .act-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--accent) 30%, transparent); border-top-color: var(--accent); display: none; animation: spin .8s linear infinite; }
 .act-ind.busy .act-spin { display: inline-block; }
-.act-ind .act-done { display: none; color: var(--ok, #3fb950); }
-.act-ind.done .act-done { display: inline-flex; animation: gtPop .25s ease-out; }
-.act-menu { min-width: 260px; right: 0; }
-.act-items p { margin: 4px 0; }
+.act-ind .act-done { display: inline-flex; color: var(--ok, #3fb950); opacity: .75; }
+.act-ind.busy .act-done { display: none; }
+.act-ind.done .act-done { opacity: 1; animation: gtPop .25s ease-out; }
+.act-warn { position: absolute; top: -2px; right: -4px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--warn); color: #1b1300; font-size: 10.5px; font-weight: 700; line-height: 17px; text-align: center; box-shadow: 0 0 0 2px var(--bg); }
+.act-ind .menu { position: absolute; right: 0; top: calc(100% + 8px); width: min(360px, 92vw); max-height: 70vh; overflow: auto; background: var(--panel); border: 1px solid var(--line2); border-radius: 12px; box-shadow: var(--shadow); padding: 6px; z-index: 60; display: flex; flex-direction: column; gap: 2px; }
+.act-ind .menu .bell-head { display: flex; flex-direction: row; justify-content: space-between; align-items: center; padding: 6px 8px; text-align: left; }
+.act-ind .bell-empty { padding: 8px 10px; margin: 0; }
+.act-ind .menu > a { display: flex; align-items: center; gap: 8px; padding: 8px 10px; color: var(--text2); border-top: 1px solid var(--line); margin-top: 4px; }
+.act-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 8px; font-size: 13px; }
+.act-row:hover { background: var(--bg2); }
+.act-row .act-ic { flex: none; width: 12px; height: 12px; margin-top: 3px; border-radius: 50%; }
+.act-row.spin .act-ic { border: 2px solid color-mix(in srgb, var(--accent) 30%, transparent); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+.act-row.warn .act-ic { background: var(--warn); }
+.act-row a { color: inherit; }
+.act-sub { margin-top: 2px; }
+.sidebar nav a em.dot.warn { background: var(--warn); color: #1b1300; }
+.sidebar nav a.has-dups .icon { color: var(--warn); }
 
 /* sidebar art: a little sharper (and less covered) under the mouse */
 .nav-art-track img{transition:filter .35s ease}
@@ -2160,3 +2176,50 @@ html.gt-histnav .content, html.gt-histnav .grid .card, html.gt-histnav .shelf .c
 .welcome-card{display:flex;flex-direction:column;gap:4px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--bg2);color:inherit;text-decoration:none;transition:border-color .15s,transform .15s}
 .welcome-card:hover{border-color:var(--accent);transform:translateY(-1px)}
 .welcome-card .icon{width:22px;height:22px;color:var(--accent)}
+
+/* "← Back" on entry pages, and the slide back */
+.ent-back{position:absolute;top:4px;left:0;z-index:3;background:rgba(10,12,18,.55);backdrop-filter:blur(6px)}
+.ent-back .icon{transform:rotate(90deg)}
+html.gt-backout .content{transition:transform .2s ease-in,opacity .2s ease-in;transform:translateX(40px);opacity:0}
+html.gt-backin .content{animation:gtBackIn .3s cubic-bezier(.2,.7,.2,1) both !important}
+@keyframes gtBackIn{from{transform:translateX(-40px);opacity:0}to{transform:none;opacity:1}}
+@media (max-width: 860px){.detail-top{padding-top:44px}}
+
+/* library banner fading to another background */
+.lib-banner{transition:opacity 1.6s ease}
+.lib-banner.bn-old{z-index:0}
+
+/* About → data from online services */
+.svc-table td{vertical-align:top}
+.svc-notice{margin-top:4px;padding:4px 8px;border-left:2px solid var(--accent);color:var(--text2);font-style:italic}
+
+/* the library banner clips itself to the header's corners (the theme's
+   radius), so opening Export/Import (which lets the header overflow) keeps them */
+.lib-banner{clip-path:inset(calc(var(--blur,0px)*2) round var(--radius))}
+
+/* Wrapped: library filter, share/save, the extra slides */
+.wr-tools{margin:-4px 0 16px;align-items:center}
+.wr-libs{flex-wrap:wrap}
+.s5b{background:linear-gradient(135deg,#7c2d12,#eab308)}
+.s5c{background:linear-gradient(135deg,#064e3b,#0ea5e9)}
+.wr-tiles a{background:rgba(255,255,255,.1);border-radius:14px;padding:16px;display:flex;flex-direction:column;text-decoration:none}
+.wr-tiles a:hover{background:rgba(255,255,255,.18)}
+.wr-tiles a span .icon{width:14px;height:14px;vertical-align:-2px}
+
+/* EPUB reader settings */
+.epub-bar{flex-wrap:wrap;align-items:center}
+.epub-mid{align-items:center;flex-wrap:wrap}
+.epub-toc{max-width:240px}
+.epub-form{min-width:260px}
+.epub-form label{display:flex;flex-direction:column;gap:4px}
+.epub-form label.check{flex-direction:row}
+.epub-form output{float:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+.epub[data-height="fit"] .epub-frame{height:calc(100vh - 170px)}
+.epub:fullscreen{background:var(--bg);padding:12px;overflow:auto}
+.epub:fullscreen .epub-frame{height:calc(100vh - 70px)}
+
+/* the web folder picker: room around its contents (the dialog itself has none) */
+.fs-pick>form{padding:16px 18px 14px;gap:10px}
+.fs-pick .fs-list .muted{margin:10px}
+.fs-pick .fs-chosen{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.fs-pick .fs-item{flex-shrink:0;line-height:1.4}

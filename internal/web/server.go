@@ -202,6 +202,7 @@ func (s *Server) routes() {
 	a("POST /shots/{id}", s.shotEdit)
 	a("GET /shots/{id}/image", s.shotImage)
 	a("GET /fs/browse", s.fsBrowse)
+	a("POST /fs/native", s.fsNative)
 	a("GET /localcover/{prov}/{id}", s.localCover)
 	a("POST /entry/{id}/variants", s.entryVariantsPost)
 	a("POST /entry/{id}/variants/reset", s.entryVariantsReset)
@@ -240,6 +241,7 @@ func (s *Server) routes() {
 	a("GET /lists/{id}", s.listPage)
 	a("POST /lists/{id}", s.listUpdate)
 	a("POST /lists/{id}/delete", s.listDelete)
+	a("POST /lists/manage", s.listsManage)
 	a("GET /stats", s.statsPage)
 	a("GET /history", s.historyPage)
 	a("POST /history/clear", s.historyClear)
@@ -373,6 +375,7 @@ func (s *Server) routes() {
 	ad("POST /admin/features", s.adminFeatures)
 	ad("POST /admin/update-check", s.updateCheck)
 	ad("POST /admin/media", s.adminMedia)
+	ad("POST /admin/media-roots", s.adminMediaRoots)
 	m.HandleFunc("GET /ping", s.ping)
 
 	// JSON API (bearer token)
@@ -624,6 +627,12 @@ func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
 			p.ErrNew = core.ErrorsSince(time.Unix(p.User.Settings.ErrorsSeen, 0))
 		}
 		p.Side = s.Store.SideCounts(p.User.ID)
+		if n := s.dupCount(p.User.ID); n > 0 {
+			if p.Side == nil {
+				p.Side = map[string]int{}
+			}
+			p.Side["duplicates"] = n
+		}
 		if en, unlocked := s.Store.VaultState(p.User.ID); en && !unlocked {
 			p.VaultLocked = true
 		}

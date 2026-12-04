@@ -85,38 +85,94 @@
     }
   }
 
-  // ---------- the activity icon in the top bar ----------
-  // Spins while GoTracker is fetching metadata or pictures from the internet
-  // or running one of your tasks (imports, scans…), or while this page is
-  // still loading things; a tick shows for a moment when it's all done.
+  // ---------- the activity window in the top bar ----------
+  // Always there: a tick when GoTracker is idle, spinning while it fetches
+  // metadata or pictures, backs up or checks the database, runs one of your
+  // tasks (imports, scans…), or while this page loads things (pictures, the
+  // YouTube player…). Click it for the list; possible duplicates show as a
+  // warning. Page code can add its own work with gtBusy("label") → end().
   {
     const box = $("#actInd");
-    if (box) {
-      const items = $(".act-items", box);
-      const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-      let pending = 0, busyServer = false, shown = false, doneTimer = 0, pollTimer = 0, last = null;
-      const pageBusy = () => pending > 0 || [...document.images].some((im) => im.src && !im.complete && im.loading !== "lazy" && im.getBoundingClientRect().bottom > 0 && im.getBoundingClientRect().top < innerHeight);
-      const render = () => {
-        const busy = busyServer || pageBusy();
-        if (busy) {
-          clearTimeout(doneTimer);
-          box.hidden = false; box.classList.add("busy"); box.classList.remove("done"); shown = true;
-        } else if (shown && box.classList.contains("busy")) {
-          box.classList.remove("busy"); box.classList.add("done");
-          clearTimeout(doneTimer);
-          doneTimer = setTimeout(() => { if (!box.open) { box.hidden = true; box.classList.remove("done"); shown = false; } }, 2500);
-        }
-        const lines = [];
-        if (last) {
-          if (last.metadata) lines.push(`Getting metadata (${last.metadata} ${last.metadata === 1 ? "request" : "requests"})`);
-          if (last.pictures) lines.push(`Downloading ${last.pictures} ${last.pictures === 1 ? "picture" : "pictures"}`);
-          if (last.sites?.length) lines.push(`From ${last.sites.join(", ")}`);
-          (last.jobs || []).forEach((j) => lines.push(`<a href="/jobs/${encodeURIComponent(j.ID)}">${esc(j.Name)}${j.Total ? ` — ${j.Done}/${j.Total}` : ""}</a>`));
-        }
-        if (pageBusy()) lines.push("Loading this page's pictures and details");
-        items.innerHTML = lines.length ? lines.map((l) => `<p>${l.startsWith("<a") ? l : esc(l)}</p>`).join("") : '<p class="muted">All done.</p>';
-        box.querySelector("summary").title = busyServer || pageBusy() ? "GoTracker is working: " + items.textContent : "Done";
+    const local = new Map(); // label → count, this page's own work
+    window.gtBusy = (label) => {
+      local.set(label, (local.get(label) || 0) + 1);
+      window.gtActRender?.();
+      let ended = false;
+      return () => {
+        if (ended) return;
+        ended = true;
+        const n = (local.get(label) || 1) - 1;
+        if (n <= 0) local.delete(label); else local.set(label, n);
+        window.gtActRender?.();
       };
+    };
+    if (box) {
+      const items = $(".act-items", box), state = $(".act-state", box), warn = $(".act-warn", box);
+      const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      const L = {
+        metadata: "Getting details from metadata sites", pictures: "Downloading pictures", backup: "Backing up the database",
+        check: "Checking the database", repair: "Repairing and optimising the database", images: "Cleaning up unused pictures", restore: "Restoring a backup",
+      };
+      let pending = 0, busyServer = false, pollTimer = 0, last = null, doneTimer = 0;
+      const pageImgs = () => [...document.images].filter((im) => im.src && !im.complete && im.loading !== "lazy" && im.getBoundingClientRect().bottom > 0 && im.getBoundingClientRect().top < innerHeight).length;
+      const render = () => {
+        const imgs = pageImgs();
+        const busy = busyServer || pending > 0 || imgs > 0 || local.size > 0;
+        const lines = []; // [icon class, html]
+        if (last) {
+          const k = last.kinds || {};
+          for (const [kind, n] of Object.entries(k)) {
+            const label = L[kind] || kind;
+            const extra = kind === "metadata" && last.sites?.length ? ` <span class="muted">· ${esc(last.sites.join(", "))}</span>` : (n > 1 ? ` <span class="muted">· ${n}</span>` : "");
+            lines.push(["spin", esc(label) + extra]);
+          }
+          (last.jobs || []).forEach((j) => lines.push(["spin", `<a href="/jobs/${encodeURIComponent(j.ID)}">${esc(j.Name)}</a>${j.Total ? ` <span class="muted">· ${j.Done}/${j.Total}</span>` : ""}${j.Current ? `<div class="muted small act-sub">${esc(j.Current)}</div>` : ""}`]));
+        }
+        for (const [label, n] of local) lines.push(["spin", esc(label) + (n > 1 ? ` <span class="muted">· ${n}</span>` : "")]);
+        if (pending > 0) lines.push(["spin", `Loading data for this page <span class="muted">· ${pending}</span>`]);
+        if (imgs > 0) lines.push(["spin", `Loading this page's pictures <span class="muted">· ${imgs}</span>`]);
+        const dups = last?.duplicates || 0;
+        if (dups) lines.push(["warn", `<a href="/duplicates">${dups} possible duplicate${dups === 1 ? "" : "s"} in your library</a><div class="muted small act-sub">Merge them, or mark them as not duplicates.</div>`]);
+        warn.hidden = !dups;
+        warn.textContent = dups > 99 ? "99+" : String(dups || "");
+        box.classList.toggle("busy", busy);
+        if (!busy && box.classList.contains("was-busy")) {
+          box.classList.remove("was-busy"); box.classList.add("done");
+          clearTimeout(doneTimer); doneTimer = setTimeout(() => box.classList.remove("done"), 1200);
+        }
+        if (busy) box.classList.add("was-busy");
+        state.textContent = busy ? "Working…" : "Idle";
+        items.innerHTML = lines.length
+          ? lines.map(([ic, h]) => `<div class="act-row ${ic}"><span class="act-ic" aria-hidden="true"></span><div>${h}</div></div>`).join("")
+          : '<p class="muted small bell-empty">Nothing running. Downloads, backups, scans and imports show up here while they run.</p>';
+        box.querySelector("summary").title = busy ? "GoTracker is working — click to see what" : (dups ? `${dups} possible duplicate(s)` : "Activity: idle");
+      };
+      window.gtActRender = render;
+      // video players count while they load
+      const watchPlayer = (el) => {
+        if (el.dataset.gtAct) return;
+        let label = "";
+        if (el.tagName === "IFRAME") {
+          const src = el.getAttribute("src") || "";
+          if (/youtube(-nocookie)?\.com\/embed\//.test(src)) label = "Loading the YouTube player";
+          else if (/nicovideo\.jp\//.test(src)) label = "Loading the Niconico player";
+        } else if (el.tagName === "VIDEO" && el.readyState < 2 && (el.currentSrc || el.getAttribute("src") || el.querySelector("source"))) label = "Loading the video";
+        if (!label) return;
+        el.dataset.gtAct = "1";
+        const end = window.gtBusy(label);
+        el.addEventListener(el.tagName === "VIDEO" ? "loadeddata" : "load", end, { once: true });
+        el.addEventListener("error", end, { once: true });
+        setTimeout(end, 20000);
+      };
+      new MutationObserver((ms) => {
+        for (const m of ms) for (const n of m.addedNodes) {
+          if (n.nodeType !== 1) continue;
+          if (n.matches("iframe, video")) watchPlayer(n);
+          n.querySelectorAll?.("iframe, video").forEach(watchPlayer);
+        }
+      }).observe(document.documentElement, { childList: true, subtree: true });
+      const origFetch = window.fetch;
+      const nativeGet = (u) => origFetch(u, { credentials: "same-origin" }).then((r) => r.json());
       const poll = async () => {
         clearTimeout(pollTimer);
         if (!document.hidden) {
@@ -126,11 +182,9 @@
           } catch (e) { busyServer = false; }
           render();
         }
-        pollTimer = setTimeout(poll, busyServer || pageBusy() ? 1200 : 8000);
+        pollTimer = setTimeout(poll, busyServer || pending > 0 || box.open ? 1200 : 8000);
       };
-      // the page's own requests count too (not this icon's own)
-      const origFetch = window.fetch;
-      const nativeGet = (u) => origFetch(u, { credentials: "same-origin", keepalive: false, signal: undefined }).then((r) => r.json());
+      // the page's own requests count too (not this window's own)
       window.fetch = (input, init) => {
         pending++; render();
         clearTimeout(pollTimer); pollTimer = setTimeout(poll, 400);
@@ -138,7 +192,41 @@
       };
       document.addEventListener("load", () => render(), true);
       document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+      box.addEventListener("toggle", () => { if (box.open) poll(); });
+      document.addEventListener("click", (e) => { if (box.open && !box.contains(e.target)) box.open = false; });
       poll();
+    }
+  }
+
+  // ---------- library banner: fade to another background every so often ----------
+  // (Settings → Appearance → Library banner → "Fade to another background every…")
+  {
+    const bn = $(".lib-banner[data-banners]");
+    if (bn) {
+      const list = bn.dataset.banners.split("|").filter(Boolean);
+      const every = Math.max(3, +bn.dataset.rotate || 0) * 1000;
+      const target = bn.style.opacity || "";
+      let i = 0, cur = bn, timer = 0;
+      const next = () => {
+        if (document.hidden) { timer = setTimeout(next, every); return; }
+        i = (i + 1) % list.length;
+        const img = new Image();
+        img.onload = img.onerror = () => {
+          const layer = cur.cloneNode(false);
+          layer.removeAttribute("data-banners");
+          layer.style.backgroundImage = `url("${list[i].replace(/"/g, "%22")}")`;
+          layer.style.opacity = "0";
+          cur.classList.add("bn-old");
+          cur.after(layer);
+          const old = cur;
+          cur = layer;
+          requestAnimationFrame(() => requestAnimationFrame(() => { layer.style.opacity = target; old.style.opacity = "0"; }));
+          setTimeout(() => old.remove(), 1800);
+          timer = setTimeout(next, every);
+        };
+        img.src = list[i];
+      };
+      timer = setTimeout(next, every);
     }
   }
 
@@ -622,15 +710,6 @@
       .catch(() => { if (errIcon) errIcon.hidden = false; });
   }
 
-  // cast & staff: the search button looks the name up inside GoTracker (your
-  // library and the metadata sites, on the search page)
-  document.addEventListener("click", (ev) => {
-    const b = ev.target.closest("[data-find-name]");
-    if (!b) return;
-    ev.preventDefault();
-    location.href = "/search?q=" + encodeURIComponent(b.dataset.findName || "");
-  });
-
   // ---------- music keeps playing on other pages ----------
   // The music player saves what's playing; every other page carries on from
   // there in a small player at the bottom (browsers may ask for one click
@@ -722,7 +801,8 @@
       const roots = $d(".fs-roots"); roots.textContent = "";
       (j.roots || []).forEach((r) => { const b = document.createElement("button"); b.type = "button"; b.className = "chip inline"; b.textContent = r.name; b.title = r.path; b.addEventListener("click", () => open(r.path)); roots.append(b); });
       $d(".fs-err").hidden = !j.error; $d(".fs-err").textContent = j.error || "";
-      if (!j.path) { if (!p && j.roots?.length === 1) open(j.roots[0].path); return; }
+      // nothing chosen yet: start in the home folder (or the only place there is)
+      if (!j.path) { if (!p && j.roots?.length) { const h = j.roots.find((r) => /^home$/i.test(r.name)) || (j.roots.length === 1 && j.roots[0]); if (h) open(h.path); } return; }
       cur = j.path; $d(".fs-input").value = cur; $d(".fs-chosen").textContent = opts.file ? "" : cur;
       $d(".fs-up").disabled = !j.parent; $d(".fs-up").onclick = () => j.parent && open(j.parent);
       const list = $d(".fs-list"); list.textContent = "";
@@ -750,7 +830,22 @@
     el.insertAdjacentElement("afterend", b);
     b.addEventListener("click", async () => {
       const last = kind === "lines" ? (el.value.trim().split("\n").pop() || "") : el.value.trim();
-      const v = await pickPath({ file: kind === "file", any: kind === "any", ext: el.dataset.ext, start: last });
+      // the computer's own dialog when this browser is on the computer GoTracker
+      // runs on; otherwise (or if it can't be shown) GoTracker's folder list
+      let v = null, native = false;
+      if (kind !== "any" && !b.dataset.webOnly) {
+        b.disabled = true;
+        const old = b.innerHTML;
+        b.innerHTML = "⏳ A window opened…";
+        b.title = "Choose in the window that opened on this computer (it may be behind the browser)";
+        try {
+          const j = await post("/fs/native", { kind: kind === "file" ? "file" : "folder", ext: el.dataset.ext || "", start: last });
+          if (j.unavailable) b.dataset.webOnly = "1";
+          else { native = true; v = j.path || null; }
+        } catch (e) { b.dataset.webOnly = "1"; }
+        b.disabled = false; b.innerHTML = old;
+      }
+      if (!native) v = await pickPath({ file: kind === "file", any: kind === "any", ext: el.dataset.ext, start: last });
       if (!v) return;
       if (kind === "lines") el.value = (el.value.trim() ? el.value.trim() + "\n" : "") + v;
       else el.value = v;
@@ -1165,7 +1260,24 @@
     $$("img").forEach((im) => { if (!im.complete) im.removeAttribute("src"); });
     abortAll();
   });
+  // "← Back" on entry pages: the page slides away to the right, and the one
+  // before it slides back in from the left (where it was scrolled to). Opened
+  // straight from a link elsewhere, it goes to the title's library instead.
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("[data-back]");
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+    let sameSite = false;
+    try { sameSite = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (err) {}
+    if (!sameSite || history.length < 2) return; // the link's own library page
+    e.preventDefault();
+    const calm = document.body.classList.contains("no-anim") || (matchMedia("(prefers-reduced-motion: reduce)").matches && !document.body.classList.contains("force-motion"));
+    try { if (!calm) sessionStorage.setItem("gt-backin", "1"); } catch (err) {}
+    if (calm) { history.back(); return; }
+    document.documentElement.classList.add("gt-backout");
+    setTimeout(() => history.back(), 200);
+  });
   window.addEventListener("pageshow", (e) => {
+    document.documentElement.classList.remove("gt-backout");
     if (e.persisted) { try { sessionStorage.setItem("gt-bf", "1"); } catch (err) {} location.reload(); }
     else document.documentElement.classList.remove("gt-leaving");
   });
@@ -1260,7 +1372,9 @@
     b.disabled = true;
     if (out) { out.className = "test-result small"; out.textContent = "Testing…"; }
     try {
-      const j = await post(b.dataset.testUrl, { key: b.dataset.testProvider });
+      // a folder / file typed in but not saved yet is tested too
+      const pathIn = b.closest("tr")?.querySelector("input[data-pick]");
+      const j = await post(b.dataset.testUrl, pathIn ? { key: b.dataset.testProvider, path: pathIn.value } : { key: b.dataset.testProvider });
       if (out) { out.classList.add(j.ok ? "ok" : "bad"); out.textContent = `${j.ok ? "✓" : "✗"} ${j.message}${j.ms ? ` · ${j.ms} ms` : ""}`; }
     } catch (err) { if (out) { out.classList.add("bad"); out.textContent = "✗ " + err.message; } }
     finally { b.disabled = false; }
@@ -1551,20 +1665,89 @@
     });
     vid.addEventListener("ended", () => { const n = $("#nextLink"); if (n) setTimeout(() => (location.href = n.href), 1500); });
   }
-  // EPUB reader
+  // EPUB reader (with reading settings kept in this browser)
   const ep = $(".epub");
   if (ep) {
-    const chs = ep.dataset.chapters.split("|"), frame = $(".epub-frame", ep), pos = $(".epub-pos", ep);
+    const chs = ep.dataset.chapters.split("|"), frame = $(".epub-frame", ep), pos = $(".epub-pos", ep), toc = $(".epub-toc", ep);
+    const DEF = { font: 100, zoom: 100, line: 1.6, family: "", width: "medium", theme: "light", height: "fit", fitimg: true, justify: false, hideside: true };
+    let pr = { ...DEF };
+    try { pr = { ...DEF, ...JSON.parse(localStorage.getItem("epubPrefs") || "{}") }; } catch (e) {}
+    const save = () => { try { localStorage.setItem("epubPrefs", JSON.stringify(pr)); } catch (e) {} };
+    // hide the sidebar for this page only: the saved choice is untouched, so
+    // it is back as soon as the reader is left
+    const sideWas = document.body.classList.contains("side-mini");
+    const side = () => document.body.classList.toggle("side-mini", pr.hideside ? true : sideWas);
+    const css = () => {
+      const fam = { serif: "Georgia, 'Times New Roman', serif", sans: "system-ui, -apple-system, 'Segoe UI', sans-serif", mono: "ui-monospace, Consolas, monospace" }[pr.family];
+      const w = { narrow: "34em", medium: "44em", wide: "60em", full: "none" }[pr.width] || "44em";
+      const th = { light: ["#fff", "#1a1a1a", "#2554c7"], sepia: ["#f4ecd8", "#3b2f22", "#7a4a12"], dark: ["#16181d", "#d9dde4", "#8fb2ff"] }[pr.theme];
+      return `html{font-size:${pr.font}% !important;zoom:${pr.zoom / 100}}` +
+        `body{max-width:${w} !important;margin:0 auto !important;padding:1.2em 1.6em !important;line-height:${pr.line} !important;box-sizing:border-box}` +
+        (fam ? `body,body *:not(code):not(pre){font-family:${fam} !important}` : "") +
+        (th ? `html,body{background:${th[0]} !important;color:${th[1]} !important}body *{color:inherit !important;background-color:transparent !important}a{color:${th[2]} !important}` : "") +
+        (pr.fitimg ? `img,svg,image,video{max-width:100% !important;height:auto !important;object-fit:contain}` : "") +
+        (pr.justify ? `p{text-align:justify !important;hyphens:auto}` : "");
+    };
+    const apply = () => {
+      ep.dataset.height = pr.height;
+      side();
+      frame.style.background = { light: "#fff", sepia: "#f4ecd8", dark: "#16181d" }[pr.theme] || "#fff";
+      try {
+        const doc = frame.contentDocument;
+        if (!doc || !doc.documentElement) return;
+        let st = doc.getElementById("gt-reader-css");
+        if (!st) { st = doc.createElement("style"); st.id = "gt-reader-css"; (doc.head || doc.documentElement).appendChild(st); }
+        st.textContent = css();
+        if (pr.height === "auto") frame.style.height = Math.max(400, doc.documentElement.scrollHeight + 20) + "px";
+        else frame.style.height = "";
+      } catch (e) {}
+      $$("[data-pref]", ep).forEach((el) => {
+        const k = el.dataset.pref;
+        if (el.type === "checkbox") el.checked = !!pr[k]; else el.value = pr[k];
+      });
+      $$("[data-out]", ep).forEach((o) => { const k = o.dataset.out; o.textContent = k === "line" ? Number(pr.line).toFixed(1) : pr[k] + "%"; });
+    };
     let i = 0;
     try { i = Math.min(chs.length - 1, parseInt(localStorage.getItem(ep.dataset.key) || "0", 10) || 0); } catch (e) {}
+    chs.forEach((c, n) => { const o = document.createElement("option"); o.value = n; o.textContent = (n + 1) + ". " + decodeURIComponent(c.split("/").pop().replace(/\.x?html?$/i, "")).replace(/[_-]+/g, " "); toc.appendChild(o); });
     const show = () => {
       frame.src = ep.dataset.base + chs[i].split("/").map(encodeURIComponent).join("/");
-      pos.textContent = `Chapter ${i + 1} of ${chs.length}`;
+      pos.textContent = `${i + 1} / ${chs.length}`;
+      toc.value = String(i);
       try { localStorage.setItem(ep.dataset.key, String(i)); } catch (e) {}
     };
-    $$("[data-ch]", ep).forEach((b) => b.addEventListener("click", () => { i = Math.max(0, Math.min(chs.length - 1, i + parseInt(b.dataset.ch, 10))); show(); window.scrollTo(0, 0); }));
-    document.addEventListener("keydown", (e) => { if (e.key === "ArrowRight") $("[data-ch='1']", ep).click(); if (e.key === "ArrowLeft") $("[data-ch='-1']", ep).click(); });
+    const go = (n) => { i = Math.max(0, Math.min(chs.length - 1, n)); show(); window.scrollTo(0, 0); };
+    frame.addEventListener("load", () => {
+      apply();
+      // the arrow keys work while the book has the focus too
+      try { frame.contentDocument.addEventListener("keydown", key); } catch (e) {}
+    });
+    const key = (e) => {
+      if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+      if (e.key === "ArrowRight") go(i + 1);
+      if (e.key === "ArrowLeft") go(i - 1);
+    };
+    $$("[data-ch]", ep).forEach((b) => b.addEventListener("click", () => go(i + parseInt(b.dataset.ch, 10))));
+    toc.addEventListener("change", () => go(parseInt(toc.value, 10) || 0));
+    document.addEventListener("keydown", key);
+    $$("[data-epub-font]", ep).forEach((b) => b.addEventListener("click", () => { pr.font = Math.max(60, Math.min(250, pr.font + 10 * parseInt(b.dataset.epubFont, 10))); save(); apply(); }));
+    $$("[data-pref]", ep).forEach((el) => el.addEventListener(el.type === "range" ? "input" : "change", () => {
+      const k = el.dataset.pref;
+      pr[k] = el.type === "checkbox" ? el.checked : el.type === "range" ? Number(el.value) : el.value;
+      save(); apply();
+    }));
+    $("[data-epub-reset]", ep)?.addEventListener("click", () => { pr = { ...DEF }; save(); apply(); });
+    $("[data-epub-full]", ep)?.addEventListener("click", () => { if (document.fullscreenElement) document.exitFullscreen(); else ep.requestFullscreen?.(); });
+    window.addEventListener("resize", () => { if (pr.height === "auto") apply(); });
+    apply();
     show();
+  }
+  // other readers (PDF, comics) also get the room: the sidebar hides while
+  // they're open, without changing the saved choice
+  if (!ep && $(".comic, .reader-frame")) {
+    let hide = true;
+    try { hide = JSON.parse(localStorage.getItem("epubPrefs") || "{}").hideside !== false; } catch (e) {}
+    if (hide) document.body.classList.add("side-mini");
   }
   // restart page: reload when the server is back
   if ($("[data-restart]")) {
@@ -3157,5 +3340,79 @@ Switch anyway?`)) { sel.value = was; return; }
     if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) {
       const q = $(".search input"); if (q) { e.preventDefault(); q.focus(); }
     }
+  });
+})();
+
+// ---------- Wrapped: save as a picture / share ----------
+(() => {
+  const card = document.getElementById("wrCard");
+  if (!card) return;
+  const draw = () => {
+    const d = card.dataset, W = 1080, H = 1350;
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const g = c.getContext("2d");
+    const bg = g.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, "#4b2bd4"); bg.addColorStop(.55, "#7c5cff"); bg.addColorStop(1, "#e2569f");
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    const font = (w, px) => w + " " + px + "px system-ui, -apple-system, Segoe UI, sans-serif";
+    const fit = (txt, w, px, max) => { g.font = font(w, px); while (g.measureText(txt).width > max && px > 18) { px -= 2; g.font = font(w, px); } return px; };
+    g.fillStyle = "#fff"; g.textBaseline = "top";
+    g.globalAlpha = .85; g.font = font(700, 30);
+    g.fillText(((d.year || "") + " WRAPPED" + (d.lib ? " · " + d.lib.toUpperCase() : "")), 80, 80);
+    g.globalAlpha = 1;
+    fit(d.time || "", 800, 92, W - 160); g.fillText(d.time || "", 80, 130);
+    fit(d.persona || "", 800, 64, W - 160); g.fillText(d.persona || "", 80, 260);
+    g.globalAlpha = .9; g.font = font(400, 30);
+    // wrap the blurb
+    let y = 350, line = "";
+    for (const w of (d.blurb || "").split(" ")) {
+      if (g.measureText(line + w).width > W - 160) { g.fillText(line, 80, y); y += 40; line = ""; }
+      line += w + " ";
+    }
+    if (line) { g.fillText(line, 80, y); y += 40; }
+    g.globalAlpha = 1;
+    // stat tiles
+    const st = (d.stats || "").split("|"); y += 30;
+    for (let i = 0; i < st.length / 2 && i < 4; i++) {
+      const x = 80 + (i % 2) * 470, ty = y + Math.floor(i / 2) * 150;
+      g.fillStyle = "rgba(255,255,255,.14)"; g.beginPath(); g.roundRect ? g.roundRect(x, ty, 450, 130, 22) : g.rect(x, ty, 450, 130); g.fill();
+      g.fillStyle = "#fff"; g.font = font(850, 56); g.fillText(st[i * 2], x + 28, ty + 18);
+      g.font = font(500, 26); g.globalAlpha = .85; g.fillText(st[i * 2 + 1], x + 28, ty + 84); g.globalAlpha = 1;
+    }
+    y += 320;
+    const top = (d.top || "").split("|").filter(Boolean);
+    if (top.length) {
+      g.font = font(700, 28); g.globalAlpha = .85; g.fillText("TOP " + top.length, 80, y); g.globalAlpha = 1; y += 46;
+      top.forEach((t, i) => { fit((i + 1) + ".  " + t, 650, 38, W - 160); g.fillText((i + 1) + ".  " + t, 80, y); y += 54; });
+    }
+    if (d.genres) { y += 16; g.globalAlpha = .9; fit(d.genres, 500, 28, W - 160); g.fillText(d.genres, 80, y); g.globalAlpha = 1; }
+    g.globalAlpha = .7; g.font = font(600, 24); g.fillText("GoTracker", 80, H - 80); g.globalAlpha = 1;
+    return c;
+  };
+  const blob = () => new Promise(res => draw().toBlob(res, "image/png"));
+  const name = () => "gotracker-wrapped-" + (card.dataset.year || "") + (card.dataset.lib ? "-" + card.dataset.lib.toLowerCase().replace(/\W+/g, "-") : "") + ".png";
+  const save = async () => {
+    const b = await blob(); if (!b) return;
+    const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name();
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.parentNode && a.parentNode.removeChild(a); }, 500);
+  };
+  document.querySelector("[data-wr-save]")?.addEventListener("click", save);
+  document.querySelector("[data-wr-share]")?.addEventListener("click", async (ev) => {
+    const btn = ev.currentTarget;
+    try {
+      const b = await blob();
+      const f = b && new File([b], name(), { type: "image/png" });
+      if (f && navigator.canShare && navigator.canShare({ files: [f] })) {
+        await navigator.share({ files: [f], title: (card.dataset.year || "") + " Wrapped" });
+        return;
+      }
+      if (b && navigator.clipboard && window.ClipboardItem) {
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": b })]);
+        const old = btn.innerHTML; btn.textContent = "✓ Picture copied — paste it anywhere";
+        setTimeout(() => { btn.innerHTML = old; }, 2500);
+        return;
+      }
+    } catch (e) { if (e && e.name === "AbortError") return; }
+    save(); // no share sheet or clipboard: download it instead
   });
 })();

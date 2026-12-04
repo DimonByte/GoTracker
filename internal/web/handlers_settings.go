@@ -404,7 +404,7 @@ func (s *Server) providerTest(w http.ResponseWriter, r *http.Request) {
 
 // adminProviderTest checks a provider with the server-wide keys.
 func (s *Server) adminProviderTest(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, s.Reg.TestProvider(meta.WithUser(r.Context(), nil, nil), r.FormValue("key")))
+	writeJSON(w, 200, s.Reg.TestProviderPath(meta.WithUser(r.Context(), nil, nil), r.FormValue("key"), r.FormValue("path")))
 }
 
 // settingsDeleteLibrary removes every entry of one media type from the user's

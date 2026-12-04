@@ -189,6 +189,7 @@ type adminProvExtra struct{ Key, Value string }
 type adminProv struct {
 	Key, Name, KeySetting, Value, Notice string
 	Pick, Local                          string // local providers: "folder"/"file" setting, and what they read
+	Example                              string // local providers: an example path for this OS
 	Required, Disabled                   bool
 	Types                                []core.MediaType
 	Extra                                []adminProvExtra
@@ -199,6 +200,9 @@ func (s *Server) adminProviderRows() []adminProv {
 	var provs []adminProv
 	for _, p := range s.Reg.All() {
 		pv := adminProv{Key: p.Key(), Name: p.Name(), KeySetting: p.KeySetting(), Required: p.KeyRequired(), Types: p.Types()}
+		if x, ok := p.(interface{ PathExample() string }); ok {
+			pv.Example = x.PathExample()
+		}
 		if x, ok := p.(interface{ PathSetting() string }); ok {
 			pv.Pick = x.PathSetting()
 		}
@@ -310,7 +314,17 @@ func (s *Server) adminSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) adminProviders(w http.ResponseWriter, r *http.Request) {
+	// the sources on this computer are saved from their own form (This
+	// computer); the metadata sites from Global metadata
+	scope := r.FormValue("scope")
+	isLocal := func(p meta.Provider) bool {
+		x, ok := p.(interface{ PathSetting() string })
+		return ok && x.PathSetting() != ""
+	}
 	for _, p := range s.Reg.All() {
+		if (scope == "local" && !isLocal(p)) || (scope == "global" && isLocal(p)) {
+			continue
+		}
 		if k := p.KeySetting(); k != "" {
 			_ = s.Store.SetSetting(k, strings.TrimSpace(r.FormValue(k)))
 		}
@@ -319,6 +333,10 @@ func (s *Server) adminProviders(w http.ResponseWriter, r *http.Request) {
 			v = "0"
 		}
 		_ = s.Store.SetSetting("provider_disabled_"+p.Key(), v)
+	}
+	if scope == "local" {
+		redirectMsg(w, r, "/data#computer", "Saved", "")
+		return
 	}
 	for _, p := range s.Reg.All() {
 		if x, ok := p.(interface{ ExtraKeys() []string }); ok {
@@ -336,7 +354,41 @@ func (s *Server) adminProviders(w http.ResponseWriter, r *http.Request) {
 	redirectMsg(w, r, "/data#globalmeta", "Providers saved", "")
 }
 
+// adminMediaRoots: POST /admin/media-roots — the media folders (Data
+// Providers → This computer).
+func (s *Server) adminMediaRoots(w http.ResponseWriter, r *http.Request) {
+	var roots []string
+	for _, l := range strings.Split(r.FormValue("media_roots"), "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			if abs, err := core.CleanAbs(l); err == nil {
+				roots = append(roots, abs)
+			}
+		}
+	}
+	_ = s.Store.SetSetting("media_roots", strings.Join(roots, "\n"))
+	msg := "Media folders saved"
+	if n := s.relocateMoved(0); n > 0 {
+		msg += fmt.Sprintf(". Found %d titles in the new media folders and relinked them", n)
+	}
+	redirectMsg(w, r, "/data#computer", msg, "")
+}
+
 func (s *Server) adminMedia(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	if !r.Form.Has("media_roots") { // the folders moved to Data Providers → This computer
+		v := "1"
+		if r.FormValue("update_check") != "on" {
+			v = "0"
+		}
+		_ = s.Store.SetSetting("update_check", v)
+		v = "1"
+		if r.FormValue("enrich_ratings") != "on" {
+			v = "0"
+		}
+		_ = s.Store.SetSetting("enrich_ratings", v)
+		redirectMsg(w, r, "/admin#media", "Saved", "")
+		return
+	}
 	var roots []string
 	for _, l := range strings.Split(r.FormValue("media_roots"), "\n") {
 		if l = strings.TrimSpace(l); l != "" {

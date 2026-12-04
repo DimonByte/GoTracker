@@ -29,15 +29,21 @@ import (
 
 func init() {
 	register(&prov{key: "nfo", name: "NFO files (Kodi, Jellyfin, Emby)", types: []core.MediaType{core.Movie, core.TV, core.Anime},
-		setting: "nfo_dirs", pick: "folder", def: func() string { return "" },
+		setting: "nfo_dirs", pick: "folder", def: func() string { return "" }, noun: "films and shows",
+		example: map[string]string{"windows": `D:\Videos\Movies;D:\Videos\TV`, "": "/media/videos"},
+
 		load:  func(ctx context.Context, cfg string) ([]*item, error) { return loadNFO(ctx, cfg) },
 		about: "The .nfo files next to films and shows in the media folders: plot, genres, studios, cast, ratings and posters."})
 	register(&prov{key: "comicinfo", name: "ComicInfo.xml (comic files)", types: []core.MediaType{core.Comic, core.Manga},
-		setting: "comicinfo_dirs", pick: "folder", def: func() string { return "" },
+		setting: "comicinfo_dirs", pick: "folder", def: func() string { return "" }, noun: "comics",
+		example: map[string]string{"windows": `D:\Comics`, "": "/media/comics"},
+
 		load:  func(ctx context.Context, cfg string) ([]*item, error) { return loadComicInfo(ctx, cfg) },
 		about: "The ComicInfo.xml inside .cbz comics in the media folders: series, writers, artists, publisher, genres and the cover."})
 	register(&prov{key: "epublocal", name: "EPUB books (this computer)", types: []core.MediaType{core.Book, core.Fanfic},
-		setting: "epub_dirs", pick: "folder", def: func() string { return "" },
+		setting: "epub_dirs", pick: "folder", def: func() string { return "" }, noun: "books",
+		example: map[string]string{"windows": `D:\Books`, "": "/media/books"},
+
 		load:  func(ctx context.Context, cfg string) ([]*item, error) { return loadEPUB(ctx, cfg) },
 		about: "The details inside .epub books in the media folders: title, authors, description, subjects, publisher and the cover."})
 }

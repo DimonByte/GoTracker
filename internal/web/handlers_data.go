@@ -160,6 +160,9 @@ func (s *Server) parseYamtrackUpload(files []imports.File, user string, j *core.
 
 func (s *Server) startOnlineJob(userID int64, provider, username, token string, opt imports.Options, verbose bool) *core.Job {
 	core.Logf("Syncing from %s…", provider)
+	if s.localMetaOnly(userID) {
+		opt.FetchMeta = false // "Use only this computer's metadata"
+	}
 	return s.Jobs.Start(userID, "Sync: "+imports.FormatName(provider), func(ctx context.Context, j *core.Job) error {
 		j.SetVerbose(verbose)
 		meta.ResetDown() // a retry must really retry, not reuse the last failure
@@ -467,4 +470,11 @@ func errIf(b bool, msg string) string {
 func urlq(s string) string {
 	r := strings.NewReplacer("%", "%25", "&", "%26", "#", "%23", "+", "%2B", " ", "%20", "\n", "%0A", "?", "%3F", "=", "%3D")
 	return r.Replace(s)
+}
+
+// localMetaOnly reports whether the user wants new entries from syncs, scans
+// and imports filled only from what is on this computer (no online lookups).
+func (s *Server) localMetaOnly(userID int64) bool {
+	u, err := s.Store.GetUser(userID)
+	return err == nil && u.Settings.SyncLocalMeta
 }

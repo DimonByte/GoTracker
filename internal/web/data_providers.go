@@ -144,6 +144,7 @@ func (s *Server) dataPage(w http.ResponseWriter, r *http.Request) {
 		"Catalog": s.dataCatalog(r, u, accounts), "History": hist, "S": u.Settings,
 		"UserProvs": s.userProviders(u), "Extra": meta.ExtraSources(""),
 		"LocalOK":    u.IsAdmin || s.Store.GetSetting("media_servers_users") == "1",
+		"MediaRoots": s.mediaRoots(), "CalibrePath": s.Store.GetSetting("calibre_library"), "PlaynitePath": s.Store.GetSetting("playnite_export"),
 		"PlexSignIn": true,
 	}
 	if len(hist) > 0 {

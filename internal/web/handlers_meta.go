@@ -465,6 +465,7 @@ func (s *Server) duplicatesPage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) duplicatesPost(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	_ = r.ParseForm() // errors surface as missing form values below
+	defer forgetDupCount(u.ID)
 	var ids []int64
 	for _, v := range r.Form["ids"] {
 		if id, err := strconv.ParseInt(v, 10, 64); err == nil {

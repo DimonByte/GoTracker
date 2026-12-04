@@ -714,6 +714,49 @@ func (s *Store) DeleteList(userID, id int64) {
 	_, _ = s.DB.Exec(`DELETE FROM lists WHERE id=? AND user_id=?`, id, userID)
 }
 
+// ListEntryIDs returns the ids of the entries in one of the user's lists.
+func (s *Store) ListEntryIDs(userID, listID int64) []int64 {
+	rows, err := s.DB.Query(`SELECT i.entry_id FROM list_items i JOIN lists l ON l.id=i.list_id WHERE l.id=? AND l.user_id=?`, listID, userID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if rows.Scan(&id) == nil {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// CopyListItems adds every entry of list from to list into (both the user's).
+// It returns how many were new to into.
+func (s *Store) CopyListItems(userID, from, into int64) (int, error) {
+	if _, err := s.GetList(userID, from); err != nil {
+		return 0, err
+	}
+	if _, err := s.GetList(userID, into); err != nil {
+		return 0, err
+	}
+	res, err := s.DB.Exec(`INSERT OR IGNORE INTO list_items(list_id,entry_id,added_at) SELECT ?,entry_id,added_at FROM list_items WHERE list_id=?`, into, from)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return int(n), nil
+}
+
+// ClearList takes every entry out of a list; the entries stay in the library.
+func (s *Store) ClearList(userID, listID int64) error {
+	if _, err := s.GetList(userID, listID); err != nil {
+		return err
+	}
+	_, err := s.DB.Exec(`DELETE FROM list_items WHERE list_id=?`, listID)
+	return err
+}
+
 // SetListMembership adds/removes an entry from a list.
 func (s *Store) SetListMembership(userID, listID, entryID int64, in bool) error {
 	if _, err := s.GetList(userID, listID); err != nil {
