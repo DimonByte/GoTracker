@@ -114,6 +114,7 @@ func (s *Server) localAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var paths []string
+	byType := map[core.MediaType][]string{}
 	for _, p := range r.Form["add"] {
 		// a full path inside a media folder the admin allowed; no ".." anywhere
 		absP, err := filepath.Abs(filepath.Clean(p))
@@ -122,20 +123,39 @@ func (s *Server) localAdd(w http.ResponseWriter, r *http.Request) {
 		}
 		if s.pathAllowed(u, absP) {
 			paths = append(paths, absP)
+			pt := core.MediaType(r.FormValue("type:" + p))
+			if !pt.Valid() {
+				pt = t
+			}
+			byType[pt] = append(byType[pt], absP)
 		}
 	}
 	if len(paths) == 0 {
 		redirectMsg(w, r, "/local", "", "Tick at least one item to add")
 		return
 	}
-	fetch, writeTags := r.FormValue("fetch") == "on", r.FormValue("write_tags") == "on" && t == core.Music
-	job := s.Jobs.Start(u.ID, "Add from media folders: "+t.Info().Name, func(ctx context.Context, j *core.Job) error {
+	fetch, wantTags := r.FormValue("fetch") == "on", r.FormValue("write_tags") == "on"
+	name := "Add from media folders: " + t.Info().Name
+	if len(byType) > 1 {
+		name = "Add from media folders"
+	} else {
+		for k := range byType {
+			name = "Add from media folders: " + k.Info().Name
+		}
+	}
+	job := s.Jobs.Start(u.ID, name, func(ctx context.Context, j *core.Job) error {
 		meta.ResetDown()
-		sum := s.addLocalItems(ctx, u, t, paths, fetch, writeTags, j)
+		for _, ti := range core.AllTypes() {
+			ps := byType[ti.Key]
+			if len(ps) == 0 {
+				continue
+			}
+			sum := s.addLocalItems(ctx, u, ti.Key, ps, fetch, wantTags && ti.Key == core.Music, j)
+			s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "import", Source: "local", Detail: "Media folders (" + ti.Name + "): " + sum.String()})
+		}
 		if n := s.digitalCopyPass(u); n > 0 {
 			j.Logf("Added a Digital copy to %d entries whose local files are complete", n)
 		}
-		s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "import", Source: "local", Detail: "Media folders (" + t.Info().Name + "): " + sum.String()})
 		return nil
 	})
 	redirect(w, r, "/jobs/"+job.ID)

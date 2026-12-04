@@ -12,11 +12,22 @@
   {{range $p.Types}}{{$n := index $d.Counts (printf "%s" .Key)}}<a href="/local?type={{.Key}}" class="{{if eq ($p.Req.URL.Query.Get "type") (printf "%s" .Key)}}active{{end}}{{if not $n}} empty-tab{{end}}">{{icon .Icon}} {{.Name}} <em>{{$n}}</em></a>{{end}}
 </nav>
 {{if not $d.Roots}}<div class="flash info">{{icon "info"}} {{if $d.Admin}}Add your media folders in <a href="/admin#media">Admin → Media folders</a> so “Find in media folders” can match titles automatically, and so other users can link files.{{else}}Ask an admin to add media folders so you can link files.{{end}}</div>
-{{else}}<p class="muted small">Media folders: {{range $i, $r := $d.Roots}}{{if $i}}, {{end}}<code>{{$r}}</code>{{end}}</p>{{end}}
+{{else}}<p class="muted small">Media folders: {{range $i, $r := $d.Roots}}{{if $i}}, {{end}}<code>{{$r}}</code>{{end}}
+  · {{if $d.Admin}}<a href="/admin#media">{{icon "settings"}} Change media folders</a>{{else}}an admin can change them in Admin → Media folders{{end}}</p>{{end}}
+{{with $d.Moved}}<div class="flash ok">{{icon "check"}} {{.}} title{{if gt . 1}}s{{end}} had moved to another media folder and {{if gt . 1}}were{{else}}was{{end}} relinked to the new location.</div>{{end}}
 {{if not $d.Rows}}{{template "empty" "Nothing linked yet. Open an entry → Files → Link, or import Calibre / Playnite."}}{{else}}
+<form method="post" action="/local/clear" id="localClear">{{template "csrf" $p}}<input type="hidden" name="type" value="{{$p.Req.URL.Query.Get "type"}}">
+<div class="row gap wrap local-clear">
+  <span class="muted small">{{icon "info"}} Clearing only removes titles from this list (unlinks them). Your files stay where they are.</span>
+  <button class="btn small" name="mode" value="selected" data-confirm="Remove the ticked titles from the local files list? Your files aren't deleted.">{{icon "x"}} Clear selected</button>
+  <button class="btn small" name="mode" value="unreachable" data-confirm="Remove every title whose files or folder can't be reached from the list? Your files aren't deleted.">{{icon "x"}} Clear unreachable</button>
+  <button class="btn small danger" name="mode" value="all" data-confirm="Remove every title{{with $p.Req.URL.Query.Get "type"}} in this library{{end}} from the local files list? Your files aren't deleted, but you'll need to link or scan them again.">{{icon "trash"}} Clear all{{with $p.Req.URL.Query.Get "type"}} in this library{{end}}</button>
+</div>
+</form>
 <div class="table-wrap"><table class="table">
-  <thead><tr><th></th><th>Title</th><th>Status</th><th>Files</th><th>Path</th><th></th></tr></thead>
-  <tbody>{{range $d.Rows}}{{$e := .E}}<tr>
+  <thead><tr><th><input type="checkbox" data-check-all="#localRows" data-v="1" title="Tick all" aria-label="Tick all" onclick="this.dataset.v=this.checked?'1':'0'"></th><th></th><th>Title</th><th>Status</th><th>Files</th><th>Path</th><th></th></tr></thead>
+  <tbody id="localRows">{{range $d.Rows}}{{$e := .E}}<tr>
+    <td><input type="checkbox" name="ids" value="{{$e.ID}}" form="localClear" aria-label="Select"></td>
     <td class="thumb">{{if $e.Cover}}<img src="{{img $e.Cover}}" alt="">{{end}}</td>
     <td><a class="strong" href="/entry/{{$e.ID}}?tab=files">{{titleOf $u $e.Media}}</a><div class="muted small">{{(typeInfo $e.Media.Type).Singular}}</div></td>
     <td><span class="chip inline" style="color:{{statusColor $u $e.Status $e.CustomStatus}}">{{statusIcon $e.Status $e.CustomStatus}} {{statusText $u $e.Status $e.Media.Type $e.CustomStatus}}</span></td>

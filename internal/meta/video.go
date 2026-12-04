@@ -148,3 +148,39 @@ func TMDBHeaders(ctx context.Context) map[string]string {
 	}
 	return nil
 }
+
+// TMDBVideo is one of a title's videos on TMDB.
+type TMDBVideo struct {
+	Key      string `json:"key"`
+	Site     string `json:"site"`
+	Type     string `json:"type"`
+	Official bool   `json:"official"`
+	Name     string `json:"name"`
+}
+
+// BestTMDBTrailer picks the official YouTube trailer (then a teaser, then any
+// trailer) and returns YouTube's embed address, or "".
+func BestTMDBTrailer(vs []TMDBVideo) string {
+	best, score := "", -1
+	for _, v := range vs {
+		if !strings.EqualFold(v.Site, "YouTube") || YouTubeEmbed(v.Key) == "" {
+			continue
+		}
+		sc := 0
+		switch v.Type {
+		case "Trailer":
+			sc = 4
+		case "Teaser":
+			sc = 2
+		default:
+			continue
+		}
+		if v.Official {
+			sc++
+		}
+		if sc > score {
+			best, score = YouTubeEmbed(v.Key), sc
+		}
+	}
+	return best
+}

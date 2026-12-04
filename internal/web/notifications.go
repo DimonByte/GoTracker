@@ -17,6 +17,7 @@ var notifyKinds = []struct{ Key, Name string }{
 	{"sync", "A sync with another site finished"},
 	{"import", "An import or scan finished"},
 	{"release", "Something I plan to watch / read comes out soon"},
+	{"reminder", "A reminder I set is due"},
 }
 
 // notifyWanted says whether a user wants this kind of notification.
@@ -65,8 +66,8 @@ func (s *Server) jobFinished(j *core.Job) {
 	if len(snap.Log) > 0 {
 		body = snap.Log[len(snap.Log)-1]
 	}
-	if len(body) > 300 {
-		body = body[:300] + "…"
+	if r := []rune(body); len(r) > 1000 {
+		body = string(r[:1000]) + "…"
 	}
 	s.notify(j.UserID, core.Notification{Kind: kind, Title: title, Body: body, Link: "/jobs/" + snap.ID}, "")
 }
@@ -81,8 +82,8 @@ func (s *Server) errNotify(text string) {
 	}
 	errNotifyLast = time.Now()
 	errNotifyMu.Unlock()
-	if len(text) > 300 {
-		text = text[:300] + "…"
+	if r := []rune(text); len(r) > 2000 {
+		text = string(r[:2000]) + "…"
 	}
 	users, _ := s.Store.ListUsers()
 	for _, u := range users {
@@ -137,6 +138,7 @@ func (s *Server) releaseNotices() {
 func (s *Server) notificationsJSON(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+	s.ringReminders(u)
 	list := s.Store.Notifications(u.ID, after, 30)
 	if list == nil {
 		list = []core.Notification{}

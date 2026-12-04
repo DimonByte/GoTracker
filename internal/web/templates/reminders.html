@@ -1,0 +1,20 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head">
+  <div><h1>{{icon "bell"}} Reminders</h1>
+  <p class="muted">Notes to yourself that ring in the bell at the time you pick. Set one for a title from its page (“Remind me”), or a general one here.</p></div>
+</div>
+<section class="panel">
+  <div class="panel-head"><h2>{{icon "plus"}} New reminder</h2></div>
+  {{template "reminderForm" (dict "P" $p "Entry" 0 "Presets" $d.Presets "Back" "/reminders")}}
+</section>
+<section class="panel">
+  <div class="panel-head"><h2>{{icon "clock"}} Coming up <span class="muted small">({{len $d.Open}})</span></h2></div>
+  {{if $d.Open}}<div class="reminder-list">{{range $d.Open}}{{template "reminderRow" (dict "P" $p "R" .)}}{{end}}</div>
+  {{else}}<p class="muted">Nothing to remember right now.</p>{{end}}
+</section>
+{{if $d.Done}}<section class="panel">
+  <div class="panel-head"><h2>{{icon "check"}} Done <span class="muted small">({{len $d.Done}})</span></h2>
+    <form method="post" action="/reminders" class="inline" data-confirm="Remove every finished reminder?">{{template "csrf" $p}}<input type="hidden" name="action" value="clear-done"><button class="btn small ghost">{{icon "trash"}} Clear done</button></form></div>
+  <div class="reminder-list done">{{range $d.Done}}{{template "reminderRow" (dict "P" $p "R" .)}}{{end}}</div>
+</section>{{end}}
+{{end}}

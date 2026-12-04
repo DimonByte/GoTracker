@@ -22,8 +22,25 @@
           <label title="Playback speed">{{icon "clock"}}<select id="vSpeed" aria-label="Speed">{{range $v := list "0.5" "0.75" "1" "1.25" "1.5" "1.75" "2" "2.5" "3"}}<option value="{{$v}}" {{if eq $v "1"}}selected{{end}}>{{$v}}×</option>{{end}}</select></label>
           <label title="Subtitles">CC<select id="vSubs" aria-label="Subtitles"><option value="-1">Off</option></select></label>
           <label class="filebtn" title="Load a subtitle file (.srt / .vtt) from your device">{{icon "upload"}} Subtitle file<input type="file" id="vSubFile" accept=".srt,.vtt,text/vtt"></label>
-          <label title="Subtitle size">Aa<select id="vSubSize" aria-label="Subtitle size"><option value="80">Small</option><option value="100" selected>Normal</option><option value="130">Large</option><option value="170">Huge</option></select></label>
+          <details class="pop vsubstyle"><summary class="btn small ghost" title="How subtitles look: size, colours, background, position, font">Aa Subtitles</summary>
+            <div class="pop-body stack">
+              <label>Size <span class="muted small" id="vsSizeOut">100%</span><input type="range" id="vsSize" min="50" max="250" step="10" value="100"></label>
+              <label>Text colour <input type="color" id="vsColor" value="#ffffff"></label>
+              <label>Background
+                <select id="vsBg"><option value="0">None</option><option value="0.5">See-through</option><option value="0.8" selected>Dark</option><option value="1">Solid</option></select></label>
+              <label>Background colour <input type="color" id="vsBgColor" value="#000000"></label>
+              <label>Edge
+                <select id="vsEdge"><option value="none">None</option><option value="outline" selected>Outline</option><option value="shadow">Drop shadow</option><option value="raised">Raised</option></select></label>
+              <label>Position
+                <select id="vsPos"><option value="bottom" selected>Bottom</option><option value="raised">A little higher</option><option value="middle">Middle</option><option value="top">Top</option></select></label>
+              <label>Font
+                <select id="vsFont"><option value="">Default</option><option value="system-ui, sans-serif">Sans-serif</option><option value="Georgia, serif">Serif</option><option value="ui-monospace, Consolas, monospace">Monospace</option><option value="'Comic Sans MS', 'Comic Neue', cursive">Casual</option></select></label>
+              <label class="check small"><input type="checkbox" id="vsBold"> Bold</label>
+              <button type="button" class="btn small" id="vsReset">Reset</button>
+              <p class="muted small">Saved in this browser for every video.</p>
+            </div></details>
           <label title="Shift subtitles earlier/later">Sync<input type="number" id="vSubShift" value="0" step="0.25" class="tiny" aria-label="Subtitle offset (seconds)"><span class="muted small">s</span></label>
+          {{if $c.Variants}}<label title="Play episode type: the other files of this episode (switches at the same point)">{{icon "layers"}} Episode type <select id="vType" data-entry="{{$e.ID}}" aria-label="Play episode type"><option value="/play/{{$e.ID}}?f={{$c.Index}}" data-label="{{$c.Variant}}" selected>{{$c.Variant}}</option>{{range $c.Variants}}<option value="/play/{{$e.ID}}?f={{.Index}}" data-label="{{.Label}}">{{.Label}}</option>{{end}}</select></label>{{end}}
           {{if $d.Versions}}<label title="Other versions / quality">{{icon "layers"}}<select id="vVersion" aria-label="Version">{{range $d.Versions}}<option value="/play/{{$e.ID}}?f={{.Index}}" {{if eq .Index $c.Index}}selected{{end}}>{{.Name}} ({{fsize .Size}})</option>{{end}}</select></label>{{end}}
           {{if gt $set.PlayerSkip 0}}<button type="button" class="btn small" id="vSkip" title="Jump {{$set.PlayerSkip}} seconds ahead (S)">{{icon "chevron"}} Skip intro</button>{{end}}
           <details class="pop vpic"><summary class="btn small ghost" title="Picture: brightness, contrast, colour, fit and ambient light">{{icon "sliders"}} Picture</summary>

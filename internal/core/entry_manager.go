@@ -85,6 +85,10 @@ type EntryFilter struct {
 	StrayEndDate bool
 	// advanced filters (zero values = not set; *Set flags mark ranges in use)
 	Tag          string
+	Person       string // in the cast, staff or creators, or a character's name
+	Format       string // TV, Movie, OVA, Hardcover… (exact, any case)
+	AgeExact     int    // only this minimum age (0 = all ages); used when AgeExactSet
+	AgeExactSet  bool
 	CustomStatus string
 	Notes        string
 	AgeMax       int // only titles rated for this age or younger (-1 = off)
@@ -161,6 +165,11 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 		l := `%"` + strings.ReplaceAll(t, `"`, ``) + `%`
 		args = append(args, l, l, l)
 	}
+	if p := strings.TrimSpace(f.Person); p != "" {
+		where = append(where, "(m.cast_json LIKE ? OR m.staff LIKE ? OR m.creators LIKE ?)")
+		l := `%"` + strings.ReplaceAll(p, `"`, ``) + `"%`
+		args = append(args, l, l, l)
+	}
 	if f.CustomStatus != "" {
 		where = append(where, "e.custom_status=?")
 		args = append(args, f.CustomStatus)
@@ -176,6 +185,14 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 	if f.AgeMin > 0 {
 		where = append(where, "m.age_min>=?")
 		args = append(args, f.AgeMin)
+	}
+	if f.AgeExactSet {
+		where = append(where, "m.age_min=?")
+		args = append(args, f.AgeExact)
+	}
+	if v := strings.TrimSpace(f.Format); v != "" {
+		where = append(where, "m.format=? COLLATE NOCASE")
+		args = append(args, v)
 	}
 	if f.ScoreMin > 0 {
 		where = append(where, "e.score>=?")
@@ -259,6 +276,7 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 		"age":      "(m.age_min < 0) ASC, m.age_min",
 		"priority": "e.priority",
 		"type":     "m.type",
+		"format":   "m.format='', m.format COLLATE NOCASE",
 		// how many people rated / track it: the largest count any site reports
 		// (AniList members, MyAnimeList scorers, TMDB and IMDb votes…)
 		"popular": "coalesce((SELECT max(json_extract(r.value,'$.count')) FROM json_each(CASE WHEN json_valid(m.ratings) THEN m.ratings ELSE '{}' END) r), m.rating_count, 0)",

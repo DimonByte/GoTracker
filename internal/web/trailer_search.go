@@ -5,7 +5,9 @@ import (
 	"errors"
 	"html"
 	"net/http"
+	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -96,11 +98,11 @@ type foundTrailer struct {
 // autoTrailer returns a stored or freshly found video for m ("" when none).
 func (s *Server) autoTrailer(ctx context.Context, set core.UserSettings, m *core.Media) foundTrailer {
 	site := set.TrailerSearch
-	if site != "youtube" && site != "niconico" {
+	if site != "youtube" && site != "niconico" && site != "sites" {
 		return foundTrailer{}
 	}
 	if site == "youtube" && s.Store.GetSetting("youtube_api_key") == "" {
-		return foundTrailer{}
+		site = "sites" // no key: only the official trailers the metadata sites list
 	}
 	q := strings.TrimSpace(m.Title + " " + trailerSuffix(set, m.Type))
 	// stored: "site|query|url|title|date"
@@ -122,9 +124,14 @@ func (s *Server) autoTrailer(ctx context.Context, set core.UserSettings, m *core
 	defer cancel()
 	var f foundTrailer
 	var err error
-	if site == "youtube" {
+	// first the official trailer the metadata sites list (AniList, Kitsu, TMDB:
+	// no YouTube key needed), then a search on the chosen site
+	f = sitesTrailer(ctx, m)
+	switch {
+	case f.URL != "" || site == "sites":
+	case site == "youtube":
 		f, err = youtubeSearch(ctx, s.Store.GetSetting("youtube_api_key"), q)
-	} else {
+	default:
 		f, err = niconicoSearch(ctx, q)
 	}
 	if err != nil {
@@ -190,4 +197,75 @@ func niconicoSearch(ctx context.Context, q string) (foundTrailer, error) {
 		}
 	}
 	return foundTrailer{}, nil
+}
+
+// sitesTrailer asks the metadata sites that list official trailers (AniList
+// and Kitsu for anime, TMDB for movies and shows when it has a key) for this
+// title's trailer. They give a YouTube id, played in YouTube's own player,
+// so no YouTube key or search is needed.
+func sitesTrailer(ctx context.Context, m *core.Media) foundTrailer {
+	title := m.Title + " (official trailer)"
+	if id, err := strconv.Atoi(m.ExtID("anilist")); err == nil && id > 0 {
+		var out struct {
+			Media struct {
+				Trailer *struct{ ID, Site string } `json:"trailer"`
+			} `json:"Media"`
+		}
+		if meta.AniListGQL(ctx, `query($id:Int){Media(id:$id){trailer{id site}}}`, map[string]any{"id": id}, "", &out) == nil && out.Media.Trailer != nil && strings.EqualFold(out.Media.Trailer.Site, "youtube") {
+			if v := meta.YouTubeEmbed(out.Media.Trailer.ID); v != "" {
+				return foundTrailer{v, title}
+			}
+		}
+	} else if m.Type == core.Anime || m.Type == core.Manga {
+		// no AniList id yet: the best AniList match for the title
+		var out struct {
+			Page struct {
+				Media []struct {
+					Trailer *struct{ ID, Site string } `json:"trailer"`
+				} `json:"media"`
+			} `json:"Page"`
+		}
+		typ := "ANIME"
+		if m.Type == core.Manga {
+			typ = "MANGA"
+		}
+		if meta.AniListGQL(ctx, `query($q:String,$t:MediaType){Page(perPage:1){media(search:$q,type:$t){trailer{id site}}}}`, map[string]any{"q": m.Title, "t": typ}, "", &out) == nil {
+			for _, x := range out.Page.Media {
+				if x.Trailer != nil && strings.EqualFold(x.Trailer.Site, "youtube") {
+					if v := meta.YouTubeEmbed(x.Trailer.ID); v != "" {
+						return foundTrailer{v, title}
+					}
+				}
+			}
+		}
+	}
+	if id := m.ExtID("kitsu"); id != "" && (m.Type == core.Anime) {
+		var out struct {
+			Data struct {
+				Attributes struct {
+					YoutubeVideoID string `json:"youtubeVideoId"`
+				} `json:"attributes"`
+			} `json:"data"`
+		}
+		if meta.GetJSON(ctx, "https://kitsu.io/api/edge/anime/"+url.PathEscape(id), &out, map[string]string{"Accept": "application/vnd.api+json"}) == nil {
+			if v := meta.YouTubeEmbed(out.Data.Attributes.YoutubeVideoID); v != "" {
+				return foundTrailer{v, title}
+			}
+		}
+	}
+	if id := m.ExtID("tmdb"); id != "" && meta.Setting(ctx, "tmdb_api_key") != "" {
+		kind := "tv"
+		if m.Type == core.Movie || strings.EqualFold(m.Format, "movie") {
+			kind = "movie"
+		}
+		var out struct {
+			Results []meta.TMDBVideo `json:"results"`
+		}
+		if meta.GetJSON(ctx, meta.TMDBURL(ctx, "/"+kind+"/"+url.PathEscape(id)+"/videos", ""), &out, meta.TMDBHeaders(ctx)) == nil {
+			if v := meta.BestTMDBTrailer(out.Results); v != "" {
+				return foundTrailer{v, title}
+			}
+		}
+	}
+	return foundTrailer{}
 }

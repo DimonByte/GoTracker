@@ -204,6 +204,12 @@ var funcs = template.FuncMap{
 		}
 		return a / b
 	},
+	"divf": func(a, b float64) float64 {
+		if b == 0 {
+			return 0
+		}
+		return math.Round(a / b)
+	},
 	"pct": func(a, b int) int {
 		if b <= 0 {
 			return 0
@@ -528,6 +534,9 @@ var funcs = template.FuncMap{
 	"seasonsOf":    func(m *core.Media) string { return seasonsString(m.Seasons) },
 	"base":         filepath.Base,
 	"list":         func(v ...string) []string { return v },
+	"append":       func(xs []string, v string) []string { return append(append([]string(nil), xs...), v) },
+	"slashPath":    filepath.ToSlash,
+	"took":         tookText,
 	"list5":        func() []string { return []string{"", "New / sealed", "Like new", "Good", "Fair", "Worn"} },
 	"deref": func(v *float64) float64 {
 		if v == nil {
@@ -546,6 +555,7 @@ var funcs = template.FuncMap{
 		return f
 	},
 	"themes":    func() any { return Themes },
+	"suggest":   suggestions,
 	"encrypted": core.IsEncrypted,
 	"favKey":    core.FavKey,
 	"t":         func(p *Page, key string) string { return T(pageLang(p), key) },

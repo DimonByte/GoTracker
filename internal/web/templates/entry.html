@@ -1,11 +1,17 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$ti := typeInfo $m.Type}}{{$u := $p.User.Settings}}
-<div class="detail{{if $m.IsAdult}} adult{{end}}">
+<div class="detail{{if $m.IsAdult}} adult{{end}}"{{if $u.EntryVideo}} data-entry-video="{{$e.ID}}"{{end}}>
   <div class="backdrop" {{if $e.Backdrop}}style="background-image:url('{{img $e.Backdrop}}')"{{end}}></div>
   <div class="bd-tools">
     <details class="pop img-pop"><summary class="btn small ghost" title="Change the background image">{{icon "photo"}} Background image</summary>
       <div class="pop-body stack">{{template "imgForm" (dict "P" $p "E" $e "Kind" "backdrop" "Label" "background")}}
         {{if $e.CustomBackdrop}}<form method="post" action="/entry/{{$e.ID}}/image/clear">{{template "csrf" $p}}<input type="hidden" name="kind" value="backdrop"><button class="btn small wide">Use the default background</button></form>{{end}}
       </div></details>
+    <details class="pop remind-pop"><summary class="btn small ghost" title="Set a reminder about this title">{{icon "bell"}} Remind me{{with $d.Reminders}} <em>{{len .}}</em>{{end}}</summary>
+      <div class="pop-body stack">{{template "reminderForm" (dict "P" $p "Entry" $e.ID "Presets" $d.ReminderPresets "Back" (printf "/entry/%d" $e.ID))}}
+        {{with $d.Reminders}}<div class="reminder-list compact">{{range .}}{{template "reminderRow" (dict "P" $p "R" .)}}{{end}}</div>{{end}}
+        <a class="small" href="/reminders">All reminders →</a></div></details>
+    {{$sc := ""}}{{if $e.Score}}{{$sc = score $p.RS $e.Score}}{{end}}
+    <button type="button" class="btn small ghost" data-share="{{json (dict "kind" "entry" "title" (titleOf $u $m) "sub" (printf "%s%s" $ti.Singular (or (and $m.Year (printf " · %d" $m.Year)) "")) "status" (statusText $u $e.Status $m.Type $e.CustomStatus) "statusColor" (statusColor $u $e.Status $e.CustomStatus) "progress" $e.Progress "total" $m.TotalUnits "unit" $ti.Unit "score" $sc "scoreColor" (scoreColor $e.Score) "cover" (img $e.Cover) "repeats" $e.Repeats)}}" title="Make a picture of your progress to share">{{icon "export"}} Share</button>
     {{if $e.Backdrop}}<button type="button" class="btn small ghost icon-only" data-zoom-src="{{img $e.Backdrop}}" title="Show the background image full size" aria-label="Show the background image full size">{{icon "zoom"}}</button>{{end}}
   </div>
   <div class="detail-top">
@@ -43,6 +49,7 @@
         {{if gt $e.Priority 0}}<span class="chip inline big prio-text p{{$e.Priority}}" title="The priority you gave it (sort and filter your library by it)">{{icon "flag"}} {{priority $e.Priority}} priority</span>{{end}}
         {{if $e.HasStrayEndDate}}<span class="chip inline big warn-chip stray-end-chip" title="The finish date is meant for completed entries — this one is {{statusText $u $e.Status $m.Type $e.CustomStatus}}">{{icon "info"}} Finished {{date $e.EndDate}}, but not completed <button type="button" class="link-btn" data-clear-end="{{$e.ID}}">Clear finish date</button></span>{{end}}
         {{if $e.StartDate}}<span class="chip inline big date-chip" title="Started {{dateText $e.StartDate}}{{if $e.EndDate}}, finished {{dateText $e.EndDate}}{{else}} (not finished yet){{end}} — set automatically when the status changes, or under Notes, review &amp; dates">{{icon "play"}} {{date $e.StartDate}}{{if $e.EndDate}} → {{date $e.EndDate}}{{end}}</span>{{end}}
+        {{if and $e.StartDate $e.EndDate}}{{with took $e.StartDate $e.EndDate $ti.ConsumeWord}}<span class="chip inline big took-chip" title="From the start date to the finish date">{{icon "clock"}} {{.}}</span>{{end}}{{end}}
       </div>
       <div class="quickbar" id="quickbar" data-entry="{{$e.ID}}" data-status="{{$e.Status}}">
         <label class="qb-item" title="Your status — changes save right away">{{icon "flag"}}<select class="qb-status" aria-label="Status">{{template "statusOptions" (dict "U" $u "T" $m.Type "S" $e.Status "C" $e.CustomStatus)}}</select></label>
@@ -62,7 +69,7 @@
           <button type="button" class="mini" data-qb="score+" data-d="{{$p.RS.Step}}" aria-label="Raise score">{{icon "plus"}}</button>
         </div>
         {{if and $ti.Unit (gt $m.TotalUnits 0) (ne $m.Type "movie")}}<div class="entry-progress qb-bar" title="{{$e.Progress}} of {{$m.TotalUnits}}">
-          <div class="ep-bar"><i style="width:{{$e.ProgressPct}}%"></i></div>
+          <div class="ep-bar" style="--pct:{{$e.ProgressPct}};{{if and $m.TotalUnits (le $m.TotalUnits 100)}}--steps:{{$m.TotalUnits}}{{end}}"><i style="width:{{$e.ProgressPct}}%"></i></div>
           <span class="small qb-pct">{{$e.ProgressPct}}%</span></div>{{end}}
       </div>
       {{if $m.NextAirAt}}<div class="next-air">{{icon "calendar"}} Episode {{$m.NextEpisode}}{{with $m.Extra.next_episode_label}} ({{.}}){{end}} airs {{localTime $m.NextAirAt}} · <b>{{until $m.NextAirAt}}</b></div>{{end}}
@@ -171,7 +178,7 @@
     {{if encrypted $e.Notes}}<p class="muted small">{{icon "lock"}} Notes and tags are encrypted — <a href="/settings#privacy">unlock your vault</a> to view or edit them.</p>
     {{else}}<label>Notes <span class="muted small">(general: where you left off, reminders…)</span><textarea name="notes" rows="3" placeholder="Where you left off, things to remember…">{{$e.Notes}}</textarea></label>
     <label>{{icon "message"}} Review <span class="muted small">(why you gave it this score)</span><textarea name="review" rows="5" placeholder="What worked, what didn't, and why it earned its score…">{{$e.Review}}</textarea></label>
-    <label>{{icon "tag"}} Your tags <span class="muted small">(Enter or comma to add · drag to reorder · × to remove)</span><input name="tags" value="{{join $e.Tags ", "}}" data-chips></label>{{end}}
+    <label>{{icon "tag"}} Your tags <span class="muted small">(Enter or comma to add · drag to reorder · × to remove)</span><input name="tags" value="{{join $e.Tags ", "}}" data-chips data-list="sg-tags"><datalist id="sg-tags">{{range suggest $p.User.ID "tags"}}<option value="{{.}}">{{end}}</datalist></label>{{end}}
     <div class="row gap between wrap">
       <button class="btn primary">{{icon "check"}} Save</button>
       <span class="muted small">{{if $d.Watched}}Time spent: {{minutes $d.Watched}} · {{end}}Added {{date $e.CreatedAt}}{{if $d.AniListPush}} · syncs to AniList{{end}}</span>
@@ -183,7 +190,7 @@
     {{if or $ti.Unit $d.Seasons}}<a href="#episodes" data-tab="episodes">{{icon "layers"}} {{if eq $ti.ConsumeWord "read"}}Chapters{{else}}Episodes{{end}}{{with $d.EpTotal}} <em>{{.}}</em>{{else}}{{with $m.TotalUnits}} <em>{{.}}</em>{{end}}{{end}}</a>{{end}}
     {{if $d.SeasonTab}}<a href="#seasons" data-tab="seasons">{{icon "layers"}} Seasons{{with $d.SeasonInfo}} <em>{{len .}}</em>{{end}}</a>{{end}}
     <a href="#owned" data-tab="owned">{{icon "owned"}} Owned{{with $d.Inventory}} <em>{{len .}}</em>{{end}}</a>
-    <a href="#files" data-tab="files">{{icon "folder"}} Files</a>
+    <a href="#files" data-tab="files">{{icon "folder"}} Files{{with $d.FileCount}} <em>{{.}}</em>{{end}}{{if $d.VariantUndecided}} <em class="warn-dot" title="Some episodes have more than one file">!</em>{{end}}</a>
     <a href="#statistics" data-tab="statistics">{{icon "chart"}} Statistics</a>
     <a href="#activity" data-tab="activity">{{icon "clock"}} Activity</a>
   </nav>
@@ -321,14 +328,27 @@
             <div class="row gap wrap path-row"><code class="path" data-copy title="Click to copy">{{$e.LocalPath}}</code>
             {{if $d.Local}}<button class="btn small" data-open="{{$e.ID}}" data-reveal="1">{{icon "external"}} Show in folder</button>{{end}}</div>
             {{with $d.FilesErr}}<p class="warn small">{{.}}</p>{{end}}
+            {{with $d.VariantGroups}}
+            <details class="variant-box"{{if $d.VariantUndecided}} open{{end}}><summary><b>{{icon "layers"}} {{len .}} episode{{if gt (len .) 1}}s have{{else}} has{{end}} more than one file</b>{{if $d.VariantUndecided}} <span class="muted small">— choose which to keep</span>{{end}}</summary>
+              <p class="muted small">Keep one file (the other stays on disk but is hidden here and in the player), or keep both as different types — for example Subbed and Dubbed — and switch between them in the player with “Episode type”. Ticking “every episode” does the same for all episodes that have these types.</p>
+              {{range $g := .}}<form method="post" action="/entry/{{$e.ID}}/variants" class="variant-group">{{template "csrf" $p}}<input type="hidden" name="key" value="{{$g.Key}}">
+                <div class="vg-head"><b>Season {{$g.Season}} · Episode {{$g.Episode}}</b>{{if $g.Decided}} <span class="chip inline small">chosen</span>{{end}}</div>
+                {{range $g.Files}}<label class="vg-file{{if .Hidden}} hidden-file{{end}}"><input type="radio" name="keep" value="{{slashPath .Rel}}" {{if and $g.Decided (not .Hidden) (not .Variants)}}checked{{end}}>
+                  <span class="vg-name"><span class="fn" title="{{.Rel}}">{{.Rel}}</span> <span class="muted small">{{fsize .Size}}</span></span>
+                  <input name="label:{{slashPath .Rel}}" value="{{.Variant}}" maxlength="40" aria-label="Type name for {{.Name}}" title="Name of this type, shown in the player" class="vg-label"></label>{{end}}
+                <label class="vg-file"><input type="radio" name="keep" value="all" {{if or (not $g.Decided) (index $g.Files 0).Variants}}checked{{end}}> <span>Keep all of them, as the types named on the right</span></label>
+                <div class="row gap wrap"><label class="check small"><input type="checkbox" name="scope" value="all"> Do the same for every episode</label><button class="btn small primary">Save</button></div>
+              </form>{{end}}
+              <form method="post" action="/entry/{{$e.ID}}/variants/reset" class="inline">{{template "csrf" $p}}<button class="btn small ghost">{{icon "refresh"}} Show every file again</button></form>
+            </details>{{end}}
             {{if $d.Files}}
-            <ul class="filelist">{{range $d.Files}}<li>
+            <ul class="filelist">{{range $d.Files}}{{if not .Hidden}}<li>
               <span class="fk fk-{{.Kind}}">{{.Kind}}</span>
-              <span class="fn" title="{{.Rel}}">{{if .Episode}}<b>Ep {{.Episode}}</b> · {{end}}{{.Rel}}</span>
+              <span class="fn" title="{{.Rel}}">{{if .Episode}}<b>Ep {{.Episode}}</b> · {{end}}{{.Rel}}{{with .Variant}} <span class="chip inline small">{{.}}</span>{{end}}</span>
               <span class="muted small">{{fsize .Size}}</span>
               {{if ne .Kind "other"}}<a class="mini" href="/play/{{$e.ID}}?f={{.Index}}" title="Open in GoTracker">{{icon "play"}}</a>{{end}}
               {{if $d.Local}}<button class="mini" data-open="{{$e.ID}}" data-f="{{.Index}}" title="Open externally">{{icon "external"}}</button>{{end}}
-            </li>{{end}}</ul>
+            </li>{{end}}{{end}}</ul>
             {{end}}
           {{else}}<p class="muted small">Link the file or folder where this lives on your computer to play/read it here or open it in VLC, Calibre, etc.</p>{{end}}
           <form method="post" action="/entry/{{$e.ID}}/local" class="row gap wrap">{{template "csrf" $p}}

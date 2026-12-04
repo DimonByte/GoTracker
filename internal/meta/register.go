@@ -3,6 +3,7 @@ package meta
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -124,4 +125,15 @@ func (r *Registry) malRating(ctx context.Context, id string, t core.MediaType) (
 		return MALInfo{}, fmt.Errorf("MyAnimeList isn't available")
 	}
 	return p.RatingInfo(ctx, id, t)
+}
+
+var reYouTubeID = regexp.MustCompile(`^[\w-]{11}$`)
+
+// YouTubeEmbed turns a YouTube video id (as AniList, Kitsu and TMDB give it)
+// into the address of YouTube's own embedded player; "" for anything else.
+func YouTubeEmbed(id string) string {
+	if !reYouTubeID.MatchString(id) {
+		return ""
+	}
+	return "https://www.youtube-nocookie.com/embed/" + id
 }

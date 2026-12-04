@@ -8,6 +8,13 @@ import (
 	"gotracker/internal/core"
 )
 
+// calWeek is one row of the month: its days and the start → finish bars.
+type calWeek struct {
+	Days  []calDay
+	Spans []calSpan
+	More  []string // titles of the bars left out (too many that week)
+}
+
 type calDay struct {
 	Date    string
 	Num     int
@@ -48,19 +55,33 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	today := now.Format("2006-01-02")
-	var weeks [][]calDay
+	showSpans := r.URL.Query().Get("spans") != "0"
+	var spans []calSpan
+	if showSpans {
+		spans = s.calendarSpans(u.ID, start.Format("2006-01-02"), end.Format("2006-01-02"), t)
+	}
+	var weeks []calWeek
 	for d := start; d.Before(end); d = d.AddDate(0, 0, 7) {
-		var wk []calDay
+		var wk calWeek
 		for i := 0; i < 7; i++ {
 			day := d.AddDate(0, 0, i)
 			k := day.Format("2006-01-02")
-			wk = append(wk, calDay{Date: k, Num: day.Day(), InMonth: day.Month() == month.Month(), Today: k == today, Events: byDay[k]})
+			wk.Days = append(wk.Days, calDay{Date: k, Num: day.Day(), InMonth: day.Month() == month.Month(), Today: k == today, Events: byDay[k]})
+		}
+		if showSpans {
+			wk.Spans = weekSpans(spans, d)
+			if len(wk.Spans) > 6 { // the rest are named in the "+n more" tooltip
+				for _, sp := range wk.Spans[6:] {
+					wk.More = append(wk.More, sp.Title)
+				}
+				wk.Spans = wk.Spans[:6]
+			}
 		}
 		weeks = append(weeks, wk)
 	}
 	var names []string
 	for i := 0; i < 7; i++ {
-		names = append(names, time.Weekday((u.Settings.WeekStart+i)%7).String()[:3])
+		names = append(names, time.Weekday((u.Settings.WeekStart + i) % 7).String()[:3])
 	}
 	// the agenda: from today on (or the whole month when looking at another one)
 	from := month.Format("2006-01-02")
@@ -76,7 +97,7 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, "calendar", s.page(r, "Calendar", "calendar", map[string]any{
 		"Month": month.Format("January 2006"), "Prev": month.AddDate(0, -1, 0).Format("2006-01"), "Next": month.AddDate(0, 1, 0).Format("2006-01"),
-		"This": now.Format("2006-01"), "Weeks": weeks, "DayNames": names, "Count": count, "Agenda": agenda, "Filter": t, "M": month.Format("2006-01"),
+		"This": now.Format("2006-01"), "Weeks": weeks, "DayNames": names, "Count": count, "Agenda": agenda, "Filter": t, "M": month.Format("2006-01"), "Spans": showSpans, "SpanCount": len(spans),
 	}))
 }
 
@@ -102,7 +123,7 @@ func (s *Server) tagsPage(w http.ResponseWriter, r *http.Request) {
 		}
 		shown = append(shown, c)
 	}
-	data := map[string]any{"Tags": shown, "Total": len(all), "Query": q.Get("q"), "Kind": kind, "Filter": t}
+	data := map[string]any{"Tags": shown, "Total": len(all), "Query": q.Get("q"), "Kind": kind, "Filter": t, "Mine": s.myTags(u), "AutoPrune": u.Settings.AutoPruneTags}
 	if name := strings.TrimSpace(q.Get("name")); name != "" {
 		f := core.EntryFilter{UserID: u.ID, Type: t, Sort: "title", Limit: 1000}
 		if q.Get("kind") == "mine" {
@@ -125,7 +146,7 @@ func (s *Server) tagsPage(w http.ResponseWriter, r *http.Request) {
 		for _, e := range entries {
 			byType[e.Media.Type]++
 		}
-		data["Name"], data["Entries"], data["Count"], data["ByType"] = name, entries, total, byType
+		data["Name"], data["Entries"], data["Count"], data["ByType"], data["NameKind"] = name, entries, total, byType, q.Get("kind")
 	}
 	s.render(w, "tags", s.page(r, "Tags & genres", "tags", data))
 }

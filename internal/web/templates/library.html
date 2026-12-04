@@ -24,6 +24,8 @@
           <a class="btn small" href="/data?type={{.Type}}#import">{{icon "upload"}} From a file <span class="muted small">(MAL, AniList, Yamtrack, Trakt, Letterboxd, Goodreads, CSV…)</span></a>
           <a class="btn small" href="/data#account">{{icon "user"}} From an online account</a>
         </div></details>
+      <form method="post" action="/library/clear-metadata" class="inline" data-confirm="Clear the metadata of every title in {{$tn}}? Descriptions, pictures, genres, tags, cast, ratings and episode lists go; titles, your status, scores, progress and notes stay. Manual entries{{if not $p.User.IsAdmin}} and titles other users also track{{end}} are kept. Fetch it again with the Metadata scanner.">{{template "csrf" $p}}<input type="hidden" name="type" value="{{.Type}}">
+        <button class="btn ghost" title="Empty the fetched metadata of this library so it can be fetched again cleanly">{{icon "wand"}} Clear metadata</button></form>
       <details class="pop lib-clear"><summary class="btn ghost danger-text" title="Remove every entry in this library">{{icon "trash"}} Clear library</summary>
         <form method="post" action="/settings/delete-library" class="pop-body stack" data-confirm="Delete every entry in {{$tn}}? A backup is made first.">{{template "csrf" $p}}
           <p class="warn small">{{icon "info"}} This removes <b>every entry in {{$tn}}</b> ({{$d.Total}}), with its history, scores and owned copies. Local media files are unaffected. A database backup is made first so an admin can restore it.</p>
@@ -103,7 +105,7 @@
   {{if $d.Genres}}<select name="genre" aria-label="Genre" data-genre-select><option value="">All genres</option><option value="__search">🔍 Search genres…</option>{{range $d.Genres}}<option {{if eq . $d.Genre}}selected{{end}}>{{.}}</option>{{end}}</select>
   <datalist id="genreList">{{range $d.Genres}}<option value="{{.}}">{{end}}</datalist>{{end}}
   <select name="sort" aria-label="Sort">
-    {{range $k, $v := dict "updated" "Last updated" "added" "Date added" "title" "Title" "score" "My score" "rating" "Average rating" "year" "Release year" "progress" "Progress" "finished" "Date finished" "started" "Date started" "playtime" "Playtime" "age" "Age rating" "priority" "Priority" "status" "Status (finished first)" "popular" "Popularity (most people)"}}
+    {{range $k, $v := dict "updated" "Last updated" "added" "Date added" "title" "Title" "score" "My score" "rating" "Average rating" "year" "Release year" "progress" "Progress" "finished" "Date finished" "started" "Date started" "playtime" "Playtime" "age" "Age rating" "priority" "Priority" "format" "Format" "status" "Status (finished first)" "popular" "Popularity (most people)"}}
     <option value="{{$k}}" {{if eq $k $d.Sort}}selected{{end}}>{{$v}}</option>{{end}}
   </select>
   <select name="per" aria-label="Entries per page" title="{{if eq $d.View "mal"}}The classic list always shows everything, grouped by status{{else}}Entries per page{{end}}" {{if eq $d.View "mal"}}disabled{{end}}>{{range (list "25" "50" "100" "all")}}<option value="{{.}}" {{if eq . $d.Per}}selected{{end}}>{{if eq . "all"}}All{{else}}{{.}}{{end}} per page</option>{{end}}<option value="scroll" {{if eq "scroll" $d.Per}}selected{{end}}>Seamless scrolling</option></select>
@@ -122,12 +124,17 @@
     <div class="adv-head span-all"><h2>{{icon "filter"}} Filters</h2><button type="button" class="icon-btn" data-adv-close aria-label="Close filters">{{icon "x"}}</button></div>
     <label>{{icon "tag"}} Tag / genre<input name="tag" value="{{$d.Adv.tag}}" placeholder="comfort"></label>
     <label>{{icon "edit"}} Notes contain<input name="notes" value="{{$d.Adv.notes}}"></label>
+    <label>{{icon "user"}} Person or character<input name="person" value="{{$d.Adv.person}}" placeholder="Full name"></label>
     <label>{{icon "star"}} My score from–to<span class="pair"><input name="score_min" type="number" step="any" value="{{$d.Adv.score_min}}" placeholder="min"><input name="score_max" type="number" step="any" value="{{$d.Adv.score_max}}" placeholder="max"></span></label>
     <label>{{icon "chart"}} Average rating (out of 10)<span class="pair"><input name="avg_min" type="number" step="0.1" value="{{$d.Adv.avg_min}}" placeholder="min"><input name="avg_max" type="number" step="0.1" value="{{$d.Adv.avg_max}}" placeholder="max"></span></label>
     <label>{{icon "layers"}} Progress<span class="pair"><input name="prog_min" type="number" value="{{$d.Adv.prog_min}}" placeholder="min"><input name="prog_max" type="number" value="{{$d.Adv.prog_max}}" placeholder="max"></span></label>
     <label>{{icon "calendar"}} Release year<span class="pair"><input name="year_from" type="number" value="{{$d.Adv.year_from}}" placeholder="from"><input name="year_to" type="number" value="{{$d.Adv.year_to}}" placeholder="to"></span></label>
     <label>{{icon "shield"}} Age rating
       <select name="age_max"><option value="">Any</option>{{range $k, $v := dict "7" "Kids (≤ PG)" "13" "≤ 13+" "16" "≤ 16+" "17" "≤ 17+ / M"}}<option value="{{$k}}" {{if eq $k $d.Adv.age_max}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+    <label title="Only titles with exactly this age rating (17+ shows 17+ / M titles only, not 18+)">{{icon "shield"}} Only
+      <select name="age_only"><option value="">Any</option>{{range $k, $v := dict "0" "All ages" "7" "Kids / PG" "13" "13+" "16" "16+" "17" "17+ / M" "18" "18+"}}<option value="{{$k}}" {{if eq $k $d.Adv.age_only}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+    <label>{{icon "layers"}} Format
+      <select name="format"><option value="">Any</option>{{range suggest $p.User.ID "format"}}<option {{if eq . $d.Adv.format}}selected{{end}}>{{.}}</option>{{end}}</select></label>
     <label>{{icon "shield"}} At least
       <select name="age_min"><option value="">Any</option>{{range $k, $v := dict "13" "13+" "16" "16+" "17" "17+ / M" "18" "18+ only"}}<option value="{{$k}}" {{if eq $k $d.Adv.age_min}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
     <label>{{icon "flag"}} Priority<select name="priority"><option value="">Any</option><option value="3" {{if eq $d.Adv.priority "3"}}selected{{end}}>High</option><option value="2" {{if eq $d.Adv.priority "2"}}selected{{end}}>Medium</option><option value="1" {{if eq $d.Adv.priority "1"}}selected{{end}}>Low</option></select></label>

@@ -293,4 +293,28 @@ CREATE TABLE notifications (
 CREATE INDEX notifications_user ON notifications(user_id, id);
 CREATE UNIQUE INDEX notifications_dedupe ON notifications(user_id, dedupe) WHERE dedupe <> '';
 `,
+	// v9: reminders ("Watch this", "Rate this") that ring in the bell
+	`
+CREATE TABLE reminders (
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	entry_id INTEGER REFERENCES entries(id) ON DELETE CASCADE,
+	text TEXT NOT NULL DEFAULT '',
+	due TEXT NOT NULL,
+	done INTEGER NOT NULL DEFAULT 0,
+	announced INTEGER NOT NULL DEFAULT 0,
+	created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX reminders_user ON reminders(user_id, done, due);
+`,
+	// v10: which file to use when an episode has more than one (episode types)
+	`
+CREATE TABLE file_prefs (
+	entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+	rel TEXT NOT NULL,
+	hidden INTEGER NOT NULL DEFAULT 0,
+	label TEXT NOT NULL DEFAULT '',
+	PRIMARY KEY (entry_id, rel)
+);
+`,
 }

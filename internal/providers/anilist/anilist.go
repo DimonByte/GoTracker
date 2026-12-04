@@ -175,7 +175,7 @@ func (AniList) Search(ctx context.Context, q string, t core.MediaType, adult boo
 const alFields = `
 id idMal type format status title{romaji english native} synonyms description(asHtml:false)
 startDate{year month day} endDate{year month day} season seasonYear episodes duration chapters volumes
-coverImage{extraLarge large} bannerImage genres tags{name rank isMediaSpoiler isAdult} averageScore meanScore popularity isAdult countryOfOrigin siteUrl
+coverImage{extraLarge large} bannerImage genres tags{name rank isMediaSpoiler isAdult} averageScore meanScore popularity isAdult countryOfOrigin siteUrl trailer{id site}
 studios{edges{isMain node{name}}}
 staff(perPage:16,sort:RELEVANCE){edges{role node{name{full native first last} image{medium} siteUrl}}}
 characters(perPage:18,sort:[ROLE,RELEVANCE]){edges{role node{name{full native first last} image{medium} siteUrl} voiceActors(language:JAPANESE,sort:RELEVANCE){name{full native first last} image{medium} siteUrl}}}
@@ -262,6 +262,11 @@ func alToMedia(m alMedia) *core.Media {
 		CoverURL: meta.FirstNonEmpty(m.CoverImage.ExtraLarge, m.CoverImage.Large), BackdropURL: m.BannerImage, Genres: m.Genres, IsAdult: m.IsAdult,
 		Country: m.CountryOfOrigin, Format: strings.ReplaceAll(m.Format, "_", " "), AirStatus: alStatus(m.Status),
 		Extra: map[string]string{"title_romaji": m.Title.Romaji, "title_english": m.Title.English, "title_native": m.Title.Native},
+	}
+	if m.Trailer != nil && strings.EqualFold(m.Trailer.Site, "youtube") {
+		if v := meta.YouTubeEmbed(m.Trailer.ID); v != "" {
+			md.Extra["trailer"] = v
+		}
 	}
 	if m.Season != "" {
 		md.Extra["season"] = fmt.Sprintf("%s %d", strings.Title(strings.ToLower(m.Season)), m.SeasonYear)

@@ -46,6 +46,7 @@ type kitsuItem struct {
 		VolumeCount       int                                       `json:"volumeCount"`
 		NSFW              bool                                      `json:"nsfw"`
 		AgeRating         string                                    `json:"ageRating"`
+		YoutubeVideoID    string                                    `json:"youtubeVideoId"`
 	} `json:"attributes"`
 }
 
@@ -110,6 +111,12 @@ func (Kitsu) Get(ctx context.Context, id string, t core.MediaType) (*core.Media,
 		}
 	}
 	md.SetAge(a.AgeRating, "Kitsu", url)
+	if v := meta.YouTubeEmbed(a.YoutubeVideoID); v != "" {
+		if md.Extra == nil {
+			md.Extra = map[string]string{}
+		}
+		md.Extra["trailer"] = v
+	}
 	md.AddID("kitsu", out.Data.ID, url)
 	for _, f := range []string{"title", "description", "cover", "backdrop", "genres", "year", "total", "runtime"} {
 		md.SetSource(f, "Kitsu", url)

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -165,6 +166,12 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	st.FontSize = r.FormValue("font_size")
 	st.Corners = r.FormValue("corners")
 	st.CardSize = r.FormValue("card_size")
+	if r.Form.Has("progress_style") {
+		switch v := r.FormValue("progress_style"); v {
+		case "", "stepped", "circle":
+			st.ProgressStyle = v
+		}
+	}
 	if a := strings.TrimSpace(r.FormValue("accent")); strings.HasPrefix(a, "#") && len(a) == 7 {
 		st.Accent = a
 	}
@@ -209,7 +216,28 @@ func (s *Server) settingsApps(w http.ResponseWriter, r *http.Request) {
 	st := u.Settings
 	st.PlayerApp = strings.Trim(strings.TrimSpace(r.FormValue("player_app")), `"`)
 	st.ReaderApp = strings.Trim(strings.TrimSpace(r.FormValue("reader_app")), `"`)
+	st.MusicApp = strings.Trim(strings.TrimSpace(r.FormValue("music_app")), `"`)
+	st.ComicApp = strings.Trim(strings.TrimSpace(r.FormValue("comic_app")), `"`)
+	st.FileManagerApp = strings.Trim(strings.TrimSpace(r.FormValue("file_manager_app")), `"`)
+	st.PlayerArgs = strings.TrimSpace(r.FormValue("player_args"))
+	st.ReaderArgs = strings.TrimSpace(r.FormValue("reader_args"))
+	// say which paths don't exist, but save anyway (a drive may be unplugged)
+	var missing []string
+	for _, a := range []string{st.PlayerApp, st.MusicApp, st.ReaderApp, st.ComicApp, st.FileManagerApp} {
+		if a == "" {
+			continue
+		}
+		if abs, err := core.CleanAbs(a); err != nil {
+			missing = append(missing, a)
+		} else if fi, err := os.Stat(abs); err != nil || fi.IsDir() {
+			missing = append(missing, a)
+		}
+	}
 	_ = s.Store.SaveUserSettings(u.ID, st)
+	if len(missing) > 0 {
+		redirectMsg(w, r, "/settings#apps", "", "Saved, but these programs weren't found: "+strings.Join(missing, ", "))
+		return
+	}
 	redirectMsg(w, r, "/settings#apps", "Saved", "")
 }
 
@@ -248,7 +276,7 @@ func (s *Server) settingsPlayback(w http.ResponseWriter, r *http.Request) {
 		st.SoundVolume = clamp(v, 1, 100)
 	}
 	switch v := r.FormValue("trailer_search"); v {
-	case "", "youtube", "niconico":
+	case "", "youtube", "niconico", "sites":
 		st.TrailerSearch = v
 	}
 	suf := map[string]string{}
@@ -263,6 +291,10 @@ func (s *Server) settingsPlayback(w http.ResponseWriter, r *http.Request) {
 	st.PlayerAmbient = r.FormValue("player_ambient") == "on"
 	st.PlayerBest = r.FormValue("player_best") == "on"
 	st.PlayerResume = r.FormValue("player_resume") == "on"
+	switch v := r.FormValue("entry_video"); v {
+	case "", "side", "replace":
+		st.EntryVideo = v
+	}
 	switch v := r.FormValue("player_subs"); v {
 	case "", "on", "off":
 		st.PlayerSubs = v

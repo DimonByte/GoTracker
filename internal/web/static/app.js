@@ -123,6 +123,60 @@
     document.addEventListener("click", (e) => { if (bell.open && !bell.contains(e.target)) bell.open = false; });
   }
 
+  // sidebar at the top: search, Manual, Online, the bell and the profile join
+  // the same bar instead of a second one underneath (wide screens only)
+  {
+    const side = $("#sidebar"), top = $(".topbar"), home = top && top.parentElement, mq = window.matchMedia("(min-width: 861px)");
+    const place = () => {
+      const merge = document.body.classList.contains("side-top") && mq.matches;
+      if (!top || !side) return;
+      if (merge && top.parentElement !== side) { side.append(top); document.body.classList.add("top-merged"); }
+      else if (!merge && top.parentElement === side) { home.prepend(top); document.body.classList.remove("top-merged"); }
+    };
+    place();
+    mq.addEventListener?.("change", place);
+  }
+
+  // entry pages: the trailer / your own file next to or instead of the background picture
+  const evBox = $("[data-entry-video]");
+  if (evBox && !matchMedia("(max-width: 860px)").matches) {
+    fetch(`/entry/${encodeURIComponent(evBox.dataset.entryVideo)}/video.json`, { credentials: "same-origin" }).then((r) => r.ok ? r.json() : null).then((d) => {
+      if (!d || !d.kind || !d.src) return;
+      const local = d.kind === "local";
+      // YouTube / Niconico players must stay visible and unchanged: those go on the right
+      const mode = d.mode === "replace" && local ? "replace" : "side";
+      const wrap = document.createElement("div");
+      wrap.className = "entry-video " + mode;
+      if (local) {
+        const v = document.createElement("video");
+        v.src = d.src; v.muted = true; v.loop = true; v.autoplay = true; v.playsInline = true; v.preload = "metadata";
+        v.title = "Click for sound";
+        v.addEventListener("click", () => { v.muted = !v.muted; v.title = v.muted ? "Click for sound" : "Click to mute"; });
+        wrap.append(v);
+        if (mode === "replace") { const bd = $(".backdrop", evBox); if (bd) bd.classList.add("has-video"); }
+      } else if (/^https:\/\/(www\.youtube(-nocookie)?\.com\/embed\/[\w-]+|embed\.nicovideo\.jp\/watch\/(sm|so|nm)\d+)$/.test(d.src)) {
+        const f = document.createElement("iframe");
+        f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+        f.allowFullscreen = true;
+        f.referrerPolicy = "strict-origin";
+        f.title = d.title || "Trailer";
+        const vid = d.src.split("/").pop();
+        f.src = d.kind === "youtube" ? `${d.src}?autoplay=1&mute=1&playsinline=1&rel=0&loop=1&playlist=${encodeURIComponent(vid)}` : d.src + "?autoplay=1";
+        wrap.append(f);
+      } else return;
+      evBox.prepend(wrap);
+      const tools = $(".bd-tools", evBox);
+      if (tools && d.link) {
+        const a = document.createElement("a");
+        a.className = "btn small ghost"; a.href = d.link;
+        if (!local) { a.target = "_blank"; a.rel = "noopener"; }
+        a.innerHTML = "▶ Go to video";
+        a.title = local ? "Play it in GoTracker's player" : `Watch it on ${d.kind === "youtube" ? "YouTube" : "Niconico"}`;
+        tools.prepend(a);
+      }
+    }).catch(() => {});
+  }
+
   // mobile nav
   const menu = $("#menuBtn");
   if (menu) {
@@ -153,6 +207,24 @@
     pager.innerHTML = '<span class="muted small seamless-status">Scroll for more…</span>';
     const status = pager.querySelector(".seamless-status");
     let busy = false;
+    // far from the screen (about three screens away), cards drop their images
+    // and effects, keeping their size so nothing jumps; they come back on the way up
+    const far = new IntersectionObserver((es) => {
+      es.forEach((e) => {
+        const el = e.target;
+        if (!e.isIntersecting) {
+          if (el.classList.contains("gt-far") || !el.offsetHeight) return;
+          el.style.containIntrinsicSize = `auto ${el.offsetHeight}px`;
+          el.querySelectorAll("img[src]").forEach((im) => { im.dataset.farSrc = im.getAttribute("src"); im.removeAttribute("src"); });
+          el.classList.add("gt-far");
+        } else if (el.classList.contains("gt-far")) {
+          el.querySelectorAll("img[data-far-src]").forEach((im) => { im.setAttribute("src", im.dataset.farSrc); delete im.dataset.farSrc; });
+          el.classList.remove("gt-far");
+        }
+      });
+    }, { rootMargin: "300% 0px" });
+    const watch = (els) => els.forEach((c) => far.observe(c));
+    watch([...list.children]);
     const io = new IntersectionObserver(async (es) => {
       if (!es.some((e) => e.isIntersecting) || busy || !next) return;
       busy = true;
@@ -160,7 +232,7 @@
       try {
         const doc = new DOMParser().parseFromString(await fetch(next, { credentials: "same-origin" }).then((r) => r.text()), "text/html");
         const more = doc.querySelector("[data-entries]");
-        if (more) [...more.children].forEach((c) => list.appendChild(document.importNode(c, true)));
+        if (more) watch([...more.children].map((c) => list.appendChild(document.importNode(c, true))));
         next = doc.querySelector(".pager a[data-next]")?.href || "";
         const pg = doc.querySelector(".pager .muted")?.textContent || "";
         status.textContent = next ? `Scroll for more… (${pg.toLowerCase()})` : "That's everything.";
@@ -285,7 +357,8 @@
   // confirmations
   document.addEventListener("submit", (ev) => {
     const f = ev.target;
-    if (f.dataset.confirm && !confirm(f.dataset.confirm)) ev.preventDefault();
+    const msg = ev.submitter?.dataset.confirm || f.dataset.confirm; // a button can ask its own question
+    if (msg && !confirm(msg)) ev.preventDefault();
   }, true);
 
   // star rating widget (5 stars; half steps when step < 1)
@@ -310,6 +383,7 @@
     });
     w.addEventListener("mouseleave", () => paint(parseFloat(input.value) || 0));
     $(".clear-score", w).addEventListener("click", () => { input.value = ""; paint(0); });
+    input.addEventListener("gt-sync", () => paint(parseFloat(input.value) || 0)); // value changed elsewhere (quick bar)
     paint(parseFloat(input.value) || 0);
   }); }
   wireStars(document);
@@ -320,6 +394,7 @@
     const btns = $$("button", w);
     const paint = () => btns.forEach((b) => b.classList.toggle("on", b.dataset.v === input.value && b.dataset.v !== "0"));
     btns.forEach((b) => b.addEventListener("click", () => { input.value = b.dataset.v === "0" ? "" : b.dataset.v; paint(); }));
+    input.addEventListener("gt-sync", paint);
     paint();
   });
 
@@ -409,7 +484,11 @@
   });
 
   // a page restored from the back/forward cache may be out of date: reload it
-  window.addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
+  window.addEventListener("pagehide", () => document.documentElement.classList.add("gt-leaving"));
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) location.reload();
+    else document.documentElement.classList.remove("gt-leaving");
+  });
 
   // ---------- top bar search on the web (Google / DuckDuckGo) ----------
   $$("form.search").forEach((f) => f.addEventListener("submit", (e) => {
@@ -886,6 +965,7 @@
     let t;
     f.addEventListener("change", (e) => {
       if (e.target.closest(".adv-filters")) return; // the filter window applies with its own button
+      if (e.target.matches("[data-spans-toggle]")) return; // the calendar bars switch handles itself
       if (e.target.matches("[data-genre-select]") && e.target.value === "__search") return; // handled below
       if (e.target.matches("select, input[type=checkbox], input[type=number]")) f.requestSubmit();
     });
@@ -947,6 +1027,7 @@
     if (op === "tag") { value = prompt("Tag to add to " + ids.length + " entries:"); if (!value) return; }
     if (op === "score") { value = prompt("Score for " + ids.length + " entries (0 clears):"); if (value === null) return; }
     if (op === "delete" && !confirm(`Remove ${ids.length} entries and their history from your library?`)) return;
+    if (op === "clearmeta" && !confirm(`Clear the fetched metadata of ${ids.length} entries? Descriptions, pictures, genres, tags, cast, ratings and episode lists go; your status, scores and notes stay. Fetch it again with Refresh or the Metadata scanner.`)) return;
     try { const j = await post("/entries/bulk", { ids: ids.join(","), op, value }); toast(j.ok); setTimeout(() => reloadKeep(), 500); }
     catch (e) { toast("Error: " + e.message); }
   });
@@ -1020,7 +1101,7 @@
       if (prog) prog.value = j.progress;
       if (score) score.value = j.score_user !== undefined ? Math.round(j.score_user * 100) / 100 : "";
       const bar = $(".ep-bar i", qb);
-      if (bar) bar.style.width = j.pct + "%";
+      if (bar) { bar.style.width = j.pct + "%"; bar.parentElement.style.setProperty("--pct", j.pct); }
       const pct = $(".qb-pct", qb);
       if (pct) pct.textContent = j.pct + "%";
       // keep the full form in step, so saving it later doesn't undo a quick change
@@ -1028,7 +1109,36 @@
         const tp = tracker.querySelector("[name=progress]");
         if (tp) tp.value = j.progress;
         const ts = tracker.querySelector("input[name=score]");
-        if (ts && score) ts.value = score.value;
+        if (ts && score) { ts.value = score.value; ts.dispatchEvent(new Event("gt-sync")); if (ts.matches(".score-input")) colorScore(ts); }
+      }
+      // the score's colour and the "You" rating chip, without a reload
+      if (score) colorScore(score);
+      const mine = $(".rating.mine");
+      if (j.score !== undefined) {
+        const col = `hsl(${Math.round(j.score * 1.2)}, 70%, 50%)`;
+        let el = mine;
+        if (!el) {
+          let box = $(".detail-head .ratings");
+          if (!box) { box = document.createElement("div"); box.className = "ratings"; $(".detail-head .summary-chips")?.before(box); }
+          el = document.createElement("div"); el.className = "rating mine";
+          el.append(document.createElement("b"), Object.assign(document.createElement("span"), { textContent: "You" }));
+          box.append(el);
+        }
+        el.style.setProperty("--sc", col);
+        el.querySelector("b").textContent = j.score_display || "";
+      } else if (mine) mine.remove();
+      // the share picture uses the new score, progress and status too
+      const sh = $("[data-share]");
+      if (sh) {
+        try {
+          const d = JSON.parse(sh.dataset.share);
+          d.score = j.score !== undefined ? (j.score_display || "") : "";
+          d.scoreColor = j.score !== undefined ? `hsl(${Math.round(j.score * 1.2)}, 70%, 50%)` : "";
+          d.progress = j.progress;
+          if (j.status_text || j.status_label) d.status = j.status_text || j.status_label;
+          if (j.status_color) d.statusColor = j.status_color;
+          sh.dataset.share = JSON.stringify(d);
+        } catch (e) {}
       }
       if (j.status === "completed" && !String(qb.dataset.status).startsWith("completed")) sfx("complete");
       if (j.status_value && j.status_value !== qb.dataset.status) {
@@ -1161,6 +1271,16 @@ ${k} = ${g[k]}` : "");
     typer.setAttribute("aria-label", "Add a tag");
     input.type = "hidden";
     input.after(box);
+    // suggestions: typing shows matches; the most used ones are one click away
+    const dl = input.dataset.list && document.getElementById(input.dataset.list);
+    let quick = null;
+    if (dl) {
+      typer.setAttribute("list", dl.id);
+      typer.addEventListener("input", () => { if ([...dl.options].some((o) => o.value === typer.value)) { add(); } });
+      quick = document.createElement("div");
+      quick.className = "chips-quick";
+      box.after(quick);
+    }
     let items = input.value.split(",").map((x) => x.trim()).filter(Boolean);
     let dragFrom = -1;
     const sync = () => { input.value = items.join(", "); };
@@ -1198,6 +1318,17 @@ ${k} = ${g[k]}` : "");
         box.append(c);
       });
       box.append(typer);
+      if (quick) {
+        quick.textContent = "";
+        const have = new Set(items.map((x) => x.toLowerCase()));
+        const opts = [...dl.options].map((o) => o.value).filter((v) => !have.has(v.toLowerCase())).slice(0, 14);
+        if (opts.length) { const l = document.createElement("span"); l.className = "muted small"; l.textContent = "Add:"; quick.append(l); }
+        opts.forEach((v) => {
+          const b = document.createElement("button"); b.type = "button"; b.className = "chip-suggest"; b.textContent = "+ " + v;
+          b.addEventListener("click", () => { items.push(v); sync(); render(); });
+          quick.append(b);
+        });
+      }
     };
     const add = () => {
       typer.value.split(",").map((x) => x.trim()).filter(Boolean).forEach((v) => {
@@ -1246,8 +1377,14 @@ ${k} = ${g[k]}` : "");
       const l = document.createElement("a"); l.className = "btn small"; l.href = url; l.target = "_blank"; l.rel = "noopener"; l.textContent = `Watch on ${site} ↗`;
       a.append(l); return a;
     };
+    // scroll the "Currently playing" line when it doesn't fit (measured once the card is laid out)
+    const fitNow = (box, span) => {
+      const check = () => { const over = span.scrollWidth - box.clientWidth + 24; box.classList.toggle("long", over > 28); box.style.setProperty("--hp-over", `-${Math.max(0, over)}px`); };
+      if (window.ResizeObserver) new ResizeObserver(check).observe(box);
+      requestAnimationFrame(check); setTimeout(check, 250);
+    };
     let hideTimer = null;
-    const hideSoon = () => { clearTimeout(hideTimer); hideTimer = setTimeout(hide, 350); };
+    const hideSoon = () => { clearTimeout(hideTimer); hideTimer = setTimeout(hide, 900); };
     const stay = () => { clearTimeout(hideTimer); hideTimer = null; };
     const place = (el) => {
       const r = el.getBoundingClientRect(), w = 360, gap = 12;
@@ -1327,6 +1464,7 @@ ${k} = ${g[k]}` : "");
         now.append(label);
         pop.append(now);
         setTimeout(paint, 0);
+        fitNow(now, label);
         if (bg && bg.startsWith("/")) { body.classList.add("with-bg"); body.style.setProperty("--hp-bg", `url("${bg.replace(/"/g, "%22")}")`); }
       } else if (d.trailer && trailerVol !== undefined && /^https:\/\/embed\.nicovideo\.jp\/watch\/(sm|so|nm)\d+$/.test(d.trailer)) {
         // Niconico's own embedded player, as Niconico provides it
@@ -1345,7 +1483,7 @@ ${k} = ${g[k]}` : "");
         lt.textContent = `Currently playing: ${d.trailer_title || "Video"} (Niconico${d.trailer_auto ? ", found automatically" : ""})`;
         nowT.append(lt);
         pop.append(nowT);
-        setTimeout(() => nowT.classList.toggle("long", lt.scrollWidth > nowT.clientWidth + 4), 0);
+        fitNow(nowT, lt);
         if (bg && bg.startsWith("/")) { body.classList.add("with-bg"); body.style.setProperty("--hp-bg", `url("${bg.replace(/"/g, "%22")}")`); }
       } else if (d.trailer && trailerVol !== undefined && /^https:\/\/www\.youtube(-nocookie)?\.com\/embed\/[\w-]+/.test(d.trailer)) {
         // the trailer plays where the picture was; the picture moves behind the text, blurred and faint
@@ -1373,7 +1511,7 @@ ${k} = ${g[k]}` : "");
         lt.textContent = `Currently playing: ${d.trailer_title || "Trailer"} (YouTube${d.trailer_auto ? ", found automatically" : ""})`;
         nowT.append(lt);
         pop.append(nowT);
-        setTimeout(() => nowT.classList.toggle("long", lt.scrollWidth > nowT.clientWidth + 4), 0);
+        fitNow(nowT, lt);
         if (bg && bg.startsWith("/")) { body.classList.add("with-bg"); body.style.setProperty("--hp-bg", `url("${bg.replace(/"/g, "%22")}")`); }
       } else if (bg && bg.startsWith("/")) { const im = document.createElement("div"); im.className = "hp-img"; im.style.backgroundImage = `url("${bg.replace(/"/g, "%22")}")`; pop.append(im); }
       const h = document.createElement("b"); h.textContent = d.title; body.append(h);
@@ -1543,6 +1681,183 @@ ${k} = ${g[k]}` : "");
     else $$('a[data-tab="episodes"]').forEach((a) => a.addEventListener("click", () => epList.dataset.load && loadEpisodes(false), { once: true }));
   }
   $("[data-ep-refresh]")?.addEventListener("click", () => loadEpisodes(true));
+  // ---------- Share: a picture of your progress, statistics or badges ----------
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-share]");
+    if (!b) return;
+    let d;
+    try { d = JSON.parse(b.dataset.share); } catch (e) { return; }
+    shareCard(d);
+  });
+  async function shareCard(d) {
+    const W = 1200, H = 630, c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const g = c.getContext("2d");
+    const css = getComputedStyle(document.body);
+    const v = (n, f) => css.getPropertyValue(n).trim() || f;
+    const bg = v("--bg", "#0f1115"), panel = v("--panel", "#181b22"), text = v("--strong", "#ffffff"), muted = v("--muted", "#9aa3b2"), accent = v("--accent", "#7c9cff");
+    const font = css.fontFamily || "system-ui, sans-serif";
+    const load = (src) => new Promise((res) => { if (!src) return res(null); const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+    const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
+    const fit = (s, max) => { if (g.measureText(s).width <= max) return s; while (s.length > 1 && g.measureText(s + "…").width > max) s = s.slice(0, -1); return s + "…"; };
+    const wrap = (s, max, lines) => { const out = []; let cur = ""; for (const w of String(s).split(/\s+/)) { const t = cur ? cur + " " + w : w; if (g.measureText(t).width > max && cur) { out.push(cur); cur = w; } else cur = t; } if (cur) out.push(cur); if (out.length > lines) { out.length = lines; out[lines - 1] = fit(out[lines - 1] + "…", max); } return out; };
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    const grad = g.createLinearGradient(0, 0, W, H); grad.addColorStop(0, accent + "33"); grad.addColorStop(1, "transparent");
+    g.fillStyle = grad; g.fillRect(0, 0, W, H);
+    g.fillStyle = panel; rr(40, 40, W - 80, H - 80, 28); g.fill();
+    g.textBaseline = "top";
+    if (d.kind === "entry") {
+      const im = await load(d.cover);
+      const cx = 80, cy = 80, cw = 314, ch = 470;
+      g.save(); rr(cx, cy, cw, ch, 18); g.clip();
+      if (im) { const s = Math.max(cw / im.width, ch / im.height); g.drawImage(im, cx + (cw - im.width * s) / 2, cy + (ch - im.height * s) / 2, im.width * s, im.height * s); }
+      else { g.fillStyle = bg; g.fillRect(cx, cy, cw, ch); }
+      g.restore();
+      const x = 440, mw = W - x - 90;
+      g.fillStyle = muted; g.font = `500 24px ${font}`; g.fillText(fit(d.sub || "", mw), x, 90);
+      g.fillStyle = text; g.font = `700 54px ${font}`;
+      const tl = wrap(d.title || "", mw, 3); tl.forEach((l, i) => g.fillText(l, x, 130 + i * 64));
+      let y = 130 + tl.length * 64 + 24;
+      g.fillStyle = d.statusColor || accent; g.font = `600 30px ${font}`; g.fillText(d.status + (d.repeats > 0 ? `  ·  ×${d.repeats + 1}` : ""), x, y); y += 60;
+      if (d.total > 0 || d.progress > 0) {
+        const pct = d.total > 0 ? Math.min(1, d.progress / d.total) : 0;
+        g.fillStyle = text; g.font = `600 28px ${font}`;
+        g.fillText(`${d.progress}${d.total ? " / " + d.total : ""} ${(d.unit || "").toLowerCase()}${d.total ? "  ·  " + Math.round(pct * 100) + "%" : ""}`, x, y); y += 46;
+        g.fillStyle = bg; rr(x, y, mw, 18, 9); g.fill();
+        if (pct > 0) { g.fillStyle = accent; rr(x, y, Math.max(18, mw * pct), 18, 9); g.fill(); }
+        y += 50;
+      }
+      if (d.score) { g.fillStyle = muted; g.font = `500 24px ${font}`; g.fillText("My score", x, y); g.fillStyle = d.scoreColor || text; g.font = `700 46px ${font}`; g.fillText(d.score, x, y + 30); }
+    } else {
+      g.fillStyle = muted; g.font = `500 24px ${font}`; g.fillText(d.sub || "", 80, 78);
+      g.fillStyle = text; g.font = `700 50px ${font}`; g.fillText(fit(d.title || "", W - 160), 80, 110);
+      const t = d.tiles || [], n = t.length / 2, tw = (W - 160 - (n - 1) * 16) / n;
+      for (let i = 0; i < n; i++) {
+        const tx = 80 + i * (tw + 16);
+        g.fillStyle = bg; rr(tx, 190, tw, 120, 16); g.fill();
+        g.fillStyle = text; g.font = `700 40px ${font}`; g.fillText(fit(t[i * 2], tw - 30), tx + 18, 210);
+        g.fillStyle = muted; g.font = `500 19px ${font}`; g.fillText(fit(t[i * 2 + 1], tw - 30), tx + 18, 266);
+      }
+      g.fillStyle = text; g.font = `600 26px ${font}`; g.fillText("Badges" + (d.badgeCount ? "  ·  " + d.badgeCount : ""), 80, 345);
+      let bx = 80, by = 390;
+      g.font = `500 20px ${font}`;
+      for (const name of (d.badges || [])) {
+        const w = g.measureText(name).width + 36;
+        if (bx + w > W - 80) { bx = 80; by += 50; }
+        if (by > H - 110) break;
+        g.fillStyle = accent + "2a"; rr(bx, by, w, 38, 19); g.fill();
+        g.fillStyle = text; g.fillText("★ " + name, bx + 12, by + 8);
+        bx += w + 10;
+      }
+      if (!(d.badges || []).length) { g.fillStyle = muted; g.fillText("No badges yet", 80, 390); }
+    }
+    g.fillStyle = muted; g.font = `600 20px ${font}`; g.textAlign = "right"; g.fillText("GoTracker", W - 70, H - 72); g.textAlign = "left";
+    const blob = await new Promise((r) => c.toBlob(r, "image/png"));
+    if (!blob) { toast("Couldn't make the picture"); return; }
+    const url = URL.createObjectURL(blob);
+    const name = (d.title || "gotracker").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").toLowerCase() + ".png";
+    const dlg = document.createElement("dialog"); dlg.className = "share-dlg";
+    const im = document.createElement("img"); im.src = url; im.alt = "Picture to share";
+    const row = document.createElement("div"); row.className = "row gap wrap";
+    const mk = (label, cls, fn) => { const x = document.createElement("button"); x.type = "button"; x.className = "btn " + cls; x.textContent = label; x.addEventListener("click", fn); row.append(x); return x; };
+    mk("Download", "primary", () => { const a = document.createElement("a"); a.href = url; a.download = name; a.click(); });
+    if (navigator.clipboard && window.ClipboardItem) mk("Copy picture", "", async () => { try { await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); toast("Copied: paste it anywhere"); } catch (e) { toast("Your browser didn't allow copying, so use Download"); } });
+    const file = new File([blob], name, { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) mk("Share…", "", () => navigator.share({ files: [file], title: d.title }).catch(() => {}));
+    mk("Close", "ghost", () => dlg.close());
+    dlg.append(im, row);
+    dlg.addEventListener("close", () => { URL.revokeObjectURL(url); dlg.remove(); });
+    document.body.append(dlg);
+    dlg.showModal();
+  }
+  // ---------- warn before switching to a less precise rating system ----------
+  $$("select[data-rating-warn]").forEach((sel) => {
+    let was = sel.value;
+    sel.addEventListener("change", () => {
+      const lv = (v) => parseFloat(sel.querySelector(`option[value="${v}"]`)?.dataset.levels) || 0;
+      if (lv(sel.value) < lv(was)) {
+        const from = sel.querySelector(`option[value="${was}"]`).textContent, to = sel.selectedOptions[0].textContent;
+        if (!confirm(`“${to}” is less precise than “${from}”.
+
+Your scores are kept as they are, but any score you change while using it is saved at the new, rougher level. For example a 7.5 can become a 9 if you set it with smileys and later switch back.
+
+Switch anyway?`)) { sel.value = was; return; }
+      }
+      was = sel.value;
+    });
+  });
+  // calendar: the bars switch on and off (unticked sends spans=0)
+  $$("input[data-spans-toggle]").forEach((cb) => cb.addEventListener("change", () => {
+    const u = new URL(location.href);
+    if (cb.checked) u.searchParams.delete("spans"); else u.searchParams.set("spans", "0");
+    location.href = u.toString();
+  }));
+  // ---------- a select that sets many others at once ----------
+  $$("select[data-set-all]").forEach((s) => s.addEventListener("change", () => {
+    if (!s.value) return;
+    $$(s.dataset.setAll).forEach((x) => { x.value = s.value; });
+  }));
+  // ---------- reminders: custom text / exact time boxes, sent with the browser's time zone ----------
+  $$("form[data-reminder-form]").forEach((f) => {
+    const txt = f.querySelector("[data-reminder-text]"), inn = f.querySelector("[data-reminder-in]");
+    const custom = f.querySelector(".reminder-custom"), at = f.querySelector(".reminder-at");
+    const upd = () => { custom.hidden = txt.value !== "custom"; at.hidden = inn.value !== ""; at.querySelector("input").required = inn.value === ""; };
+    txt.addEventListener("change", upd); inn.addEventListener("change", upd); upd();
+    f.addEventListener("submit", () => {
+      const v = f.querySelector("[name=due]").value;
+      if (inn.value === "" && v) { const d = new Date(v); if (!isNaN(d)) f.querySelector("[name=due_iso]").value = d.toISOString().replace(/\.\d+Z$/, "Z"); }
+    });
+  });
+  // ---------- Top-bar live search: titles, people, characters, tags ----------
+  (() => {
+    const form = $(".topbar form.search");
+    const inp = form?.querySelector('input[name="q"]');
+    const box = $("#findResults");
+    if (!form || !inp || !box) return;
+    const groups = [["titles", "In your library"], ["people", "People"], ["characters", "Characters"], ["tags", "Genres & tags"]];
+    let t = null, seq = 0;
+    const run = async () => {
+      const q = inp.value.trim();
+      if (q.length < 2) { box.hidden = true; return; }
+      const my = ++seq;
+      try {
+        const j = await fetch(`/find?q=${encodeURIComponent(q)}`, { credentials: "same-origin" }).then((r) => r.json());
+        if (my !== seq) return;
+        box.textContent = "";
+        let n = 0;
+        groups.forEach(([k, label]) => {
+          if (!j[k]?.length) return;
+          const h = document.createElement("div"); h.className = "fr-head"; h.textContent = label; box.append(h);
+          j[k].forEach((x) => {
+            const a = document.createElement("a"); a.href = x.url; a.className = "fr-hit"; n++;
+            if (x.img) { const im = document.createElement("img"); im.src = x.img; im.alt = ""; im.loading = "lazy"; a.append(im); }
+            else { const s = document.createElement("span"); s.className = "fr-noimg"; a.append(s); }
+            const d = document.createElement("span"); const b = document.createElement("b"); b.textContent = x.label; d.append(b);
+            if (x.sub) { const sm = document.createElement("small"); sm.textContent = x.sub; d.append(sm); }
+            a.append(d); box.append(a);
+          });
+        });
+        const all = document.createElement("button"); all.type = "submit"; all.className = "fr-all";
+        all.textContent = n ? `Search online for “${q}” →` : `Nothing in your library matches “${q}”. Search online →`;
+        box.append(all);
+        box.hidden = false;
+      } catch (e) { box.hidden = true; }
+    };
+    inp.addEventListener("input", () => { clearTimeout(t); t = setTimeout(run, 180); });
+    inp.addEventListener("focus", () => { if (box.childElementCount && inp.value.trim().length >= 2) box.hidden = false; });
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { box.hidden = true; return; }
+      if (e.key === "ArrowDown" && !box.hidden) { e.preventDefault(); box.querySelector("a,button")?.focus(); }
+    });
+    box.addEventListener("keydown", (e) => {
+      const items = [...box.querySelectorAll("a,button")];
+      const i = items.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") { e.preventDefault(); items[Math.min(i + 1, items.length - 1)]?.focus(); }
+      if (e.key === "ArrowUp") { e.preventDefault(); if (i <= 0) inp.focus(); else items[i - 1].focus(); }
+      if (e.key === "Escape") { box.hidden = true; inp.focus(); }
+    });
+    document.addEventListener("click", (e) => { if (!form.contains(e.target)) box.hidden = true; });
+  })();
   // ---------- Find a setting ----------
   $$("input[data-setting-find]").forEach((inp) => {
     const box = inp.parentElement.querySelector(".setting-find-results");
@@ -1725,15 +2040,51 @@ ${k} = ${g[k]}` : "");
       setTimeout(() => { Array.from(v.textTracks).forEach((t) => (t.mode = t.label === f.name ? "showing" : "disabled")); fillSubs(); }, 200);
       toast("Subtitles loaded: " + f.name);
     });
-    const sz = $("#vSubSize"), style = document.createElement("style");
-    document.head.appendChild(style);
-    sz.addEventListener("change", () => (style.textContent = `video::cue{font-size:${sz.value}%}`));
+    // how subtitles look (saved in this browser)
+    {
+      const style = document.createElement("style");
+      document.head.appendChild(style);
+      const ids = { size: "vsSize", color: "vsColor", bg: "vsBg", bgColor: "vsBgColor", edge: "vsEdge", pos: "vsPos", font: "vsFont", bold: "vsBold" };
+      const defaults = { size: "100", color: "#ffffff", bg: "0.8", bgColor: "#000000", edge: "outline", pos: "bottom", font: "", bold: false };
+      let st = {};
+      try { st = JSON.parse(localStorage.getItem("gt-subs") || "{}"); } catch (_) { st = {}; }
+      st = Object.assign({}, defaults, st);
+      const el = (k) => $("#" + ids[k]);
+      const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
+      const lineFor = { bottom: "auto", raised: -3, middle: 50, top: 0 };
+      const placeCues = () => Array.from(v.textTracks).forEach((t) => { if (t.cues) Array.from(t.cues).forEach((c) => {
+        if (st.pos === "middle") { c.snapToLines = false; c.line = 50; } else { c.snapToLines = true; c.line = lineFor[st.pos] ?? "auto"; }
+      }); });
+      const apply = () => {
+        const edge = { none: "none", outline: "-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 0 3px #000", shadow: "2px 2px 4px rgba(0,0,0,.9)", raised: "0 1px 0 #444, 0 2px 0 #222" }[st.edge] || "none";
+        style.textContent = `video::cue{font-size:${parseInt(st.size, 10) || 100}%;color:${st.color};background-color:${rgba(st.bgColor, st.bg)};text-shadow:${edge};${st.font ? `font-family:${st.font};` : ""}font-weight:${st.bold ? 700 : 400}}`;
+        const out = $("#vsSizeOut"); if (out) out.textContent = st.size + "%";
+        placeCues();
+      };
+      Object.keys(ids).forEach((k) => {
+        const i = el(k); if (!i) return;
+        if (i.type === "checkbox") i.checked = !!st[k]; else i.value = st[k];
+        i.addEventListener("input", () => { st[k] = i.type === "checkbox" ? i.checked : i.value; localStorage.setItem("gt-subs", JSON.stringify(st)); apply(); });
+      });
+      const reset = $("#vsReset");
+      if (reset) reset.addEventListener("click", () => { st = Object.assign({}, defaults); localStorage.removeItem("gt-subs"); Object.keys(ids).forEach((k) => { const i = el(k); if (i) { if (i.type === "checkbox") i.checked = !!st[k]; else i.value = st[k]; } }); apply(); });
+      // cues load after the track does: place them as they arrive
+      Array.from(v.textTracks).forEach((t) => t.addEventListener("cuechange", placeCues));
+      v.textTracks.addEventListener?.("addtrack", (e) => e.track.addEventListener("cuechange", placeCues));
+      apply();
+    }
     // subtitle offset: shift every cue of the showing track
     let applied = 0;
     $("#vSubShift").addEventListener("change", (e) => {
       const want = parseFloat(e.target.value) || 0, d = want - applied;
       Array.from(v.textTracks).forEach((t) => { if (t.cues) Array.from(t.cues).forEach((c) => { c.startTime = Math.max(0, c.startTime + d); c.endTime = Math.max(0, c.endTime + d); }); });
       applied = want;
+    });
+    $("#vType")?.addEventListener("change", (e) => {
+      try { localStorage.setItem(key, String(v.currentTime)); } catch (err) {}
+      const sel = e.target, to = String(sel.value), label = sel.selectedOptions[0]?.dataset.label || "";
+      // remember the type, so the next episodes start with it
+      post(`/entry/${sel.dataset.entry}/variants`, { prefer: label }).catch(() => {}).finally(() => { if (/^\/play\/\d+\?f=\d+$/.test(to)) location.href = to; });
     });
     $("#vVersion")?.addEventListener("change", (e) => { try { localStorage.setItem(key, String(v.currentTime)); } catch (err) {} const to = String(e.target.value); if (/^\/play\/\d+\?f=\d+$/.test(to)) location.href = to; });
     $("#vPip").addEventListener("click", () => { if (document.pictureInPictureElement) document.exitPictureInPicture(); else v.requestPictureInPicture?.(); });

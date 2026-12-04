@@ -1,6 +1,6 @@
 ## 1.6.0
 
-Compared with 1.5.0. The database gets a small update on first start (a notifications table); a backup is made first, as always.
+Compared with 1.5.0. The database gets a small update on first start (tables for notifications, reminders and episode types); a backup is made first, as always.
 
 ### New
 - **New libraries:** Fanfiction, Theatre Plays and Courses & Lectures. Fanfiction and Courses take ebooks and PDFs from the media-folder scan (like Books); Theatre and Courses take videos. Calibre books tagged as fanfiction (as FanFicFare does) go into Fanfiction.
@@ -35,8 +35,42 @@ Compared with 1.5.0. The database gets a small update on first start (a notifica
 - **Entry pages: Lists, Category, Duplicate and Remove are buttons next to Edit metadata**, opening their menus there, instead of filling the side column.
 - **Your score's meaning in its tooltip:** hovering your score shows what that score means to you (from your score guide), e.g. "8 = Very good".
 - **New themes:** Classic dark and 2000's dark, plus Ocean, Dusk, Mocha, Terminal, Paper and Mint.
+- **Preview before adding:** search results have a Preview button that shows the title on GoTracker (description, cast, trailer, details) without adding it; add it from there when you're sure.
+- **Search everything from the top bar:** as you type, matching titles in your library, people (cast, staff, creators), characters and genres / tags appear under the search box. A small **settings search** sits next to it. Libraries can be filtered by a person or character, and by **format**, and sorted by format.
+- **Only this age rating:** the library filters can show exactly one age rating (only 17+ / M, without 18+), next to "At least".
+- **Suggestions in the metadata editor:** Country, Language, Format and Status offer common values and the ones you already use; Genres, Tags, Studios, Platforms and your own tags add them with one click.
+- **Clear metadata** for a whole library or for selected entries (descriptions, pictures, genres, cast, episode lists), keeping your own data.
+- **Local Files:** clear all, the ticked ones or the unreachable ones from the list (your files stay where they are), a link to the media folder settings, and a **Files** count on each entry's Files tab.
+- **Moved media folders:** when a title's folder can't be reached but the same folder is in one of the current media folders (a new drive letter, a moved folder), GoTracker relinks it — after saving the media folders and whenever you open Local Files.
+- **Scanning the media folders** picks the library for each new item from an entry with the same title and year in any of your libraries (or a guess from the files), per row.
+- **Episodes with more than one file** (Subbed and Dubbed, say): keep one of them, or keep both as types with names of your own; the player switches with **Episode type** and remembers the one you picked.
+- **Tag manager** (Tags & Genres): add, rename, merge and remove your tags, remove unused ones (or automatically), and remove a genre or tag from the titles you track.
+- **Reminders:** "Watch this", "Rate this" or your own note, from an entry ("Remind me") or the new Reminders page, for an hour from now, tonight, tomorrow, the weekend or any time. They ring in the bell; mark them done or snooze them.
+- **Calendar bars:** each title you started and finished is a bar from its start to its finish date across the calendar, several at once in rows; still-running ones reach today. Finished entries say how long they took ("Took 3 weeks to watch").
+- **Share a picture** of your progress on a title, or of your statistics and badges: download it, copy it or share it.
+- **Many more badges:** binges, vintage titles, epics, shorts, sequels, countries, languages, your best year, notes, tags and local files.
+- **Entry page video (optional, Settings → Playback & sound):** the official trailer, or the next episode from your files, plays beside the background picture or (for your own files) in place of it, with a button to go to it.
+- **Trailers without a YouTube key:** the official trailer from AniList, Kitsu or TMDB is used, played in YouTube's own player. Titles from these sites now keep their trailer.
+- **Subtitle style:** size, colour, background, outline, font, bold and position, from the player's "Aa Subtitles" menu.
+- **Progress bar styles** (Settings → Appearance): the gradient bar, stepped (one step per episode) or a ring.
+- **Download everything for offline use** (Admin → Images): every cover, background, cast, character, staff and episode picture at once.
+- **Keep me signed in:** choose on the sign-in page for how long — until the browser closes, a day, a week, 30 or 90 days, or a year.
+- **Privacy:** private searching sends top-bar searches as a form, so they stay out of the address bar and browser history; **incognito** (the crossed-out eye in the top bar) also stops searches and previews being remembered, deletes the pictures they loaded when you turn it off, and tells the browser not to keep pages.
+- **More External apps settings:** a separate music player and comic / manga viewer, extra arguments for the player and reader, and the file manager used by "Show in folder"; paths that don't exist are pointed out.
+- **New accounts start from `internal/core/default_settings.json`**, built into the program (the week now starts on Monday). The default library view can be any of the views.
+- **When the sidebar is at the top**, the search box, Manual, Online and your profile join it in one bar.
+- **Changing to a rougher rating system** (e.g. 10 points to smileys) warns first that scores you change afterwards are saved at the rougher level.
 
 ### Fixes
+- **Back / Forward** no longer flashes the page before its fade-in.
+- **Error messages** in notifications and the console are no longer cut off after 200 characters.
+- **Hover cards** stay a little longer before hiding, and long "Currently playing" lines scroll.
+- **Mica and other glass themes:** the notification menu, pop-ups and the number on the bell are readable.
+- **Scores update straight away:** the colour and the "You" score (or smiley) change as soon as you change your score, without reloading.
+- **Cast and staff:** the favourite stars sit above each card instead of covering the names.
+- The game **Play now** button uses the play icon instead of a filled-in rocket.
+- A thin **white line** could appear down the description and cast when hovering the sidebar.
+- **Seamless scrolling** frees the pictures and effects of cards far above the screen, and brings them back when you scroll up.
 - **Calibre re-sync after moving a book** to another library (e.g. Fanfiction) added it again; it now updates it where you put it.
 - **Favourite / owned / local-file badges** on covers sat lower than the corner when there was no score.
 - The **quick status / score / progress bar** on entry pages is one slim pill, as wide as it needs (it wraps neatly only when the column is narrow).

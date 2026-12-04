@@ -113,17 +113,26 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request) {
 		st.Currency = c
 	}
 	st.DefaultView = r.FormValue("default_view")
+	switch st.DefaultView {
+	case "grid", "large", "wall", "detail", "list", "mal":
+	default:
+		st.DefaultView = "grid"
+	}
 	st.CardSize = r.FormValue("card_size")
 	if a := strings.TrimSpace(r.FormValue("accent")); strings.HasPrefix(a, "#") && len(a) == 7 {
 		st.Accent = a
 	}
 	st.WeekStart = formInt(r, "week_start")
+	if st.WeekStart < 0 || st.WeekStart > 6 {
+		st.WeekStart = 1
+	}
 	turnedOnDigital := false
 	if r.Form.Has("date_format") {
 		on := r.FormValue("auto_digital_copy") == "on"
 		turnedOnDigital = on && !st.AutoDigitalCopy
 		st.AutoDigitalCopy = on
 		st.SearchLibrary = r.FormValue("search_library") == "on"
+		st.PrivateSearch = r.FormValue("private_search") == "on"
 		st.NotifyOff = r.FormValue("notify") != "on"
 		st.NotifyMute = map[string]bool{}
 		for _, k := range notifyKinds {

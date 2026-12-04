@@ -27,6 +27,10 @@ type scanCandidate struct {
 	Kind   string // video, audio, epub, pdf, comic
 	Files  int
 	Artist string // music: from the files' tags
+	// the library to add it to: that of an entry with the same title and
+	// year in any of your libraries, else a guess from the files
+	AddType core.MediaType
+	SameAs  *core.Entry
 }
 
 type scanMatch struct {
@@ -264,6 +268,13 @@ func (s *Server) localScan(w http.ResponseWriter, r *http.Request) {
 	if len(unmatched) > 500 {
 		unmatched = unmatched[:500]
 	}
+	if len(unmatched) > 0 {
+		all := entries
+		if want != "" {
+			all, _, _ = s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Limit: 100000, Sort: "title"})
+		}
+		suggestLibraries(unmatched, all, want)
+	}
 	data := map[string]any{"Matches": matches, "Unmatched": unmatched, "Scanned": len(cands), "Took": time.Since(started).Round(100 * time.Millisecond).String(),
 		"Want": want}
 	s.render(w, "localscan", s.page(r, "Scan local files", "local", data))
@@ -331,4 +342,51 @@ func (s *Server) libraryRandom(w http.ResponseWriter, r *http.Request) {
 	}
 	e := entries[rand.IntN(len(entries))] // #nosec G404 -- "pick one for me", not security
 	redirect(w, r, fmt.Sprintf("/entry/%d", e.ID))
+}
+
+// suggestLibraries picks the "Add to" library for each new item: the library
+// of an entry with the same title and year (in any library), else the one
+// chosen for the scan, else a guess from the files.
+func suggestLibraries(cands []scanCandidate, entries []*core.Entry, want core.MediaType) {
+	idx := map[string][]*core.Entry{}
+	for _, e := range entries {
+		m := e.Media
+		if m == nil {
+			continue
+		}
+		for _, t := range append([]string{m.Title, m.OriginalTitle}, m.AltTitles...) {
+			if k := core.NormTitle(t); len(k) >= 2 {
+				idx[k] = append(idx[k], e)
+			}
+		}
+	}
+	for i := range cands {
+		c := &cands[i]
+		for _, e := range idx[core.NormTitle(c.Title)] {
+			if c.Year > 0 && e.Media.Year > 0 && abs(c.Year-e.Media.Year) > 1 {
+				continue // same name, another year: a different work
+			}
+			c.AddType, c.SameAs = e.Media.Type, e
+			if c.Year > 0 && e.Media.Year > 0 {
+				break // title and year: the best match
+			}
+		}
+		if c.AddType != "" {
+			continue
+		}
+		switch {
+		case want != "":
+			c.AddType = want
+		case c.Kind == "video" && c.Files > 1:
+			c.AddType = core.TV
+		case c.Kind == "video":
+			c.AddType = core.Movie
+		case c.Kind == "audio":
+			c.AddType = core.Music
+		case c.Kind == "comic":
+			c.AddType = core.Comic
+		default:
+			c.AddType = core.Book
+		}
+	}
 }

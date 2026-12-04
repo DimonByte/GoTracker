@@ -90,6 +90,9 @@
     <form method="post" action="/admin/cleanup">{{template "csrf" $p}}<input type="hidden" name="dry" value="1"><input type="hidden" name="auto" value="{{if $d.AutoCleanup}}off{{else}}on{{end}}"><button class="btn ghost">{{if $d.AutoCleanup}}Turn off daily cleanup{{else}}Turn on daily cleanup{{end}}</button></form>
   </div>
   <p class="muted small">{{icon "globe"}} <b>Offline mode</b> (the Online/Offline switch in the top bar) stops every request to the internet — metadata, sync, update checks and image downloads.</p>
+  <form method="post" action="/admin/images/cache-all" class="row gap wrap" data-confirm="Download every cover, background, cast, character, staff and episode picture of every title in every library now? This can take a while and use a lot of disk space.">{{template "csrf" $p}}
+    <button class="btn">{{icon "download"}} Download everything for offline use</button><span class="muted small">Gets every picture your libraries can show now, instead of as you browse, so all of it works in offline mode. Runs in the background.</span>
+  </form>
 </section>
 
 <section class="panel" id="database">

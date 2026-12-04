@@ -172,6 +172,9 @@ func (TMDB) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, 
 				Rating string `json:"rating"`
 			} `json:"results"`
 		} `json:"content_ratings"`
+		Videos struct {
+			Results []meta.TMDBVideo `json:"results"`
+		} `json:"videos"`
 		Recommendations struct {
 			Results []struct {
 				ID           int    `json:"id"`
@@ -184,7 +187,7 @@ func (TMDB) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, 
 			} `json:"results"`
 		} `json:"recommendations"`
 	}
-	if err := meta.GetJSON(ctx, meta.TMDBURL(ctx, "/"+kind+"/"+url.PathEscape(id), "append_to_response=credits,external_ids,release_dates,content_ratings,recommendations"), &d, meta.TMDBHeaders(ctx)); err != nil {
+	if err := meta.GetJSON(ctx, meta.TMDBURL(ctx, "/"+kind+"/"+url.PathEscape(id), "append_to_response=credits,external_ids,release_dates,content_ratings,recommendations,videos"), &d, meta.TMDBHeaders(ctx)); err != nil {
 		return nil, err
 	}
 	page := fmt.Sprintf("https://www.themoviedb.org/%s/%d", kind, d.ID)
@@ -206,6 +209,9 @@ func (TMDB) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, 
 	}
 	if d.Homepage != "" {
 		md.Extra["homepage"] = d.Homepage
+	}
+	if v := meta.BestTMDBTrailer(d.Videos.Results); v != "" {
+		md.Extra["trailer"] = v
 	}
 	var recs []map[string]any
 	for _, x := range d.Recommendations.Results {

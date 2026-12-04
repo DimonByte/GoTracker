@@ -1,6 +1,8 @@
 {{define "content"}}{{$p := .}}{{$s := .Data.S}}{{$d := .Data}}
 <div class="page-head">
   <div><h1>{{icon "chart"}} Statistics</h1><p class="muted">{{if $d.Filter}}{{icon (typeInfo $d.Filter).Icon}} {{(typeInfo $d.Filter).Name}}{{else}}Everything you track{{end}}</p></div>
+  {{$bn := list}}{{range $d.X.Badges}}{{$bn = append $bn .Name}}{{end}}
+  <button type="button" class="btn ghost" data-share="{{json (dict "kind" "stats" "title" (printf "%s's statistics" $p.User.Username) "sub" (or (and $d.Filter (typeInfo $d.Filter).Name) "Everything I track") "tiles" (list (printf "%d" $s.TotalEntries) "Entries" (printf "%d" $s.TotalCompleted) "Completed" (days $s.TotalMinutes) "Days spent" (or (and $s.MeanScore $d.MeanFmt) "–") "Mean score" (printf "%d" $s.LongestStreak) "Longest streak" (printf "%d%%" $d.X.CompletionRate) "Completion rate") "badges" $bn "badgeCount" (printf "%d of %d badges" $d.X.EarnedCount $d.X.TotalCount))}}" title="Make a picture of your statistics and badges to share">{{icon "export"}} Share</button>
 </div>
 <nav class="tabs">
   <a href="/stats" class="{{if not $d.Filter}}active{{end}}">{{icon "layers"}} All</a>

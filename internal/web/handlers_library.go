@@ -249,13 +249,19 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	// advanced filters
 	rs := core.GetRatingSystem(u.Settings.RatingSystem)
 	d.Adv = map[string]string{}
-	for _, k := range []string{"tag", "notes", "age_max", "age_min", "score_min", "score_max", "avg_min", "avg_max", "prog_min", "prog_max", "year_from", "year_to", "priority", "local", "source", "nosource", "missing", "owned", "fav"} {
+	for _, k := range []string{"tag", "person", "format", "age_only", "notes", "age_max", "age_min", "score_min", "score_max", "avg_min", "avg_max", "prog_min", "prog_max", "year_from", "year_to", "priority", "local", "source", "nosource", "missing", "owned", "fav"} {
 		if v := strings.TrimSpace(q.Get(k)); v != "" {
 			d.Adv[k] = v
 			d.AdvOn = true
 		}
 	}
 	num := func(k string) float64 { return parseFloat(d.Adv[k]) }
+	f.Person, f.Format = d.Adv["person"], d.Adv["format"]
+	if v, ok := d.Adv["age_only"]; ok {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			f.AgeExact, f.AgeExactSet = n, true
+		}
+	}
 	f.Tag, f.Notes, f.Provider, f.NoProvider, f.Missing = d.Adv["tag"], d.Adv["notes"], d.Adv["source"], d.Adv["nosource"], d.Adv["missing"]
 	f.AgeMax, f.AgeMin = int(num("age_max")), int(num("age_min"))
 	if v := num("score_min"); v > 0 {
@@ -483,6 +489,26 @@ func (s *Server) searchType(r *http.Request) core.MediaType {
 // source never blocks the others.
 func (s *Server) searchPage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
+	if r.Method == http.MethodPost {
+		// a private search: read the form as if it were the address
+		_ = r.ParseForm()
+		v := r.PostForm
+		v.Del("csrf")
+		if strings.HasPrefix(v.Get("type"), "web:") {
+			redirect(w, r, "/search?"+v.Encode()) // the web search opens in a new tab from the browser
+			return
+		}
+		if v.Get("type") == "local" {
+			// your library: shown straight away, without the words in the address
+			v.Del("type")
+			r.URL.RawQuery = v.Encode()
+			r.URL.Path = "/library/all"
+			r.SetPathValue("type", "all")
+			s.libraryPage(w, r)
+			return
+		}
+		r.URL.RawQuery = v.Encode()
+	}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	if r.URL.Query().Get("type") == "local" {
 		http.Redirect(w, r, "/library/all?q="+url.QueryEscape(q), http.StatusSeeOther)
@@ -552,12 +578,14 @@ func (s *Server) searchResults(w http.ResponseWriter, r *http.Request) {
 		if len(groups) > 0 {
 			g.Results, g.Err = groups[0].Results, groups[0].Err
 		}
-		searchCacheMu.Lock()
-		if len(searchCache) > 500 {
-			searchCache = map[string]searchCacheEntry{}
+		if !incognito(r) { // incognito searches aren't remembered
+			searchCacheMu.Lock()
+			if len(searchCache) > 500 {
+				searchCache = map[string]searchCacheEntry{}
+			}
+			searchCache[key] = searchCacheEntry{time.Now(), g.Results, g.Err}
+			searchCacheMu.Unlock()
 		}
-		searchCache[key] = searchCacheEntry{time.Now(), g.Results, g.Err}
-		searchCacheMu.Unlock()
 		g.Results = append([]meta.Result(nil), g.Results...)
 	}
 	for i := range g.Results {
@@ -596,9 +624,13 @@ func (s *Server) AddFromProvider(ctx context.Context, u *core.User, provider, id
 		media, err = s.Store.FindMediaByExternal("imdb", id)
 	}
 	if err != nil {
-		m, ferr := s.Reg.Fetch(ctx, provider, id, t)
-		if ferr != nil {
-			return nil, ferr
+		m := previewGet(provider, id) // looked at on the preview page just now
+		if m == nil {
+			fm, ferr := s.Reg.Fetch(ctx, provider, id, t)
+			if ferr != nil {
+				return nil, ferr
+			}
+			m = fm
 		}
 		if found, err2 := s.Store.FindMediaAny(m); err2 == nil {
 			media = found
@@ -894,7 +926,7 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 	sort.Slice(ratings, func(i, j int) bool {
 		return ratings[i].Count > ratings[j].Count || ratings[i].Provider < ratings[j].Provider && ratings[i].Count == ratings[j].Count
 	})
-	data := map[string]any{"E": e, "M": e.Media, "Acts": acts, "FavPeople": s.Store.FavPeopleKeys(u.ID), "Calendar": buildEntryCalendar(s.Store.ListActivity(u.ID, e.ID, 2000), e.Media, u.Settings.WeekStart), "Lists": s.Store.Lists(u.ID), "InLists": inLists, "Sources": srcs, "Ratings": ratings,
+	data := map[string]any{"Reminders": s.Store.Reminders(u.ID, e.ID, false), "ReminderPresets": reminderPresets, "E": e, "M": e.Media, "Acts": acts, "FavPeople": s.Store.FavPeopleKeys(u.ID), "Calendar": buildEntryCalendar(s.Store.ListActivity(u.ID, e.ID, 2000), e.Media, u.Settings.WeekStart), "Lists": s.Store.Lists(u.ID), "InLists": inLists, "Sources": srcs, "Ratings": ratings,
 		"Missing": e.Media.MissingFields(), "Watched": e.WatchedMinutes(),
 		"Inventory": s.Store.Inventory(u.ID, e.ID), "InvKit": map[string]any{"Suggest": s.Store.InventorySuggestions(u.ID), "Last": u.Settings.InvLast,
 			"Templates": u.Settings.InvTemplates, "Today": core.Today()}, "Prices": priceLinks(e.Media, ""), "Photos": s.Store.Attachments(u.ID, e.ID, 0), "Tab": r.URL.Query().Get("tab"),
@@ -927,7 +959,7 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 	if l := gameLaunchURL(e.Media); l != "" {
 		data["Launch"] = l
 		// "Play now" starts the game through its launcher instead of opening the folder
-		data["PlayNow"] = &playNowInfo{Label: "Play now", URL: l, Icon: "rocket"}
+		data["PlayNow"] = &playNowInfo{Label: "Play now", URL: l, Icon: "play"}
 	}
 	sn, ep := e.Media.SeasonOf(e.Progress)
 	data["CurSeason"], data["CurEp"] = sn, ep
@@ -937,15 +969,24 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 	if e.LocalPath != "" {
 		if !s.pathAllowed(u, e.LocalPath) {
 			data["FilesErr"] = "This path is outside the media folders an admin allowed (Admin → Media)."
-		} else if files, err := listMediaFiles(e.LocalPath); err != nil {
+		} else if files, groups, err := s.entryMediaFiles(e); err != nil {
 			data["FilesErr"] = "Cannot read it right now: " + err.Error()
 		} else {
+			data["FileCount"] = len(files)
 			if len(files) > 300 {
 				files = files[:300]
 			}
 			data["Files"] = files
+			data["VariantGroups"] = groups
+			undecided := 0
+			for _, g := range groups {
+				if !g.Decided {
+					undecided++
+				}
+			}
+			data["VariantUndecided"] = undecided
 			for i := range files {
-				if files[i].Episode == e.Progress+1 {
+				if files[i].Episode == e.Progress+1 && !files[i].Hidden {
 					data["NextFile"] = &files[i]
 					break
 				}
@@ -1351,7 +1392,7 @@ func (s *Server) playNow(u *core.User, e *core.Entry) *playNowInfo {
 	if e.LocalPath == "" || !s.pathAllowed(u, e.LocalPath) {
 		return nil
 	}
-	files, err := listMediaFiles(e.LocalPath)
+	files, _, err := s.entryMediaFiles(e)
 	if err != nil {
 		return nil
 	}
@@ -1363,11 +1404,12 @@ func (s *Server) playNow(u *core.User, e *core.Entry) *playNowInfo {
 	}
 	pick := files[0]
 	for _, f := range files {
-		if f.Episode > 0 && f.Episode == e.Progress+1 {
+		if f.Episode > 0 && f.Episode == e.Progress+1 && !f.Hidden {
 			pick = f
 			break
 		}
 	}
+	pick = preferVariant(files, pick, s.Store.FilePrefs(e.ID)[""].Label)
 	pn := &playNowInfo{URL: fmt.Sprintf("/play/%d?f=%d", e.ID, pick.Index), Icon: "play"}
 	switch pick.Kind {
 	case "video", "audio":

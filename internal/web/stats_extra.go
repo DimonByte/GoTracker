@@ -62,6 +62,9 @@ type badgeCounts struct {
 	activeDays, favorites, reviews, planned, dropped   int
 	perfect, genres, decades, classics, fresh, longOne int
 	typesDone, lists, current                          int
+	// more badges
+	binge, vintage, epic, countries, bestYear, notes int
+	tagged, local, sequels, shorts, languages        int
 }
 
 func (s *Server) moreStats(u *core.User, t core.MediaType, longestStreak int) moreStats {
@@ -71,6 +74,7 @@ func (s *Server) moreStats(u *core.User, t core.MediaType, longestStreak int) mo
 	var finished, ended, mins int
 	c := badgeCounts{completedBy: map[core.MediaType]int{}, streak: longestStreak}
 	genres, decades := map[string]bool{}, map[int]bool{}
+	countries, languages, perYear := map[string]bool{}, map[string]bool{}, map[int]int{}
 	byStatus := map[core.Status]int{}
 	for _, e := range entries {
 		m := e.Media
@@ -112,6 +116,30 @@ func (s *Server) moreStats(u *core.User, t core.MediaType, longestStreak int) mo
 			if m.TotalUnits >= 100 && m.Type.Info().Unit != "" {
 				c.longOne++
 			}
+			if m.TotalUnits > 1 && e.StartDate != "" && len(e.StartDate) >= 10 && len(e.EndDate) >= 10 && e.StartDate[:10] == e.EndDate[:10] {
+				c.binge++ // a whole series in one day
+			}
+			if m.Year > 0 && m.Year < 1960 {
+				c.vintage++
+			}
+			if m.Runtime > 0 && max(m.TotalUnits, 1)*m.Runtime >= 50*60 {
+				c.epic++
+			}
+			if m.Runtime > 0 && m.Runtime <= 15 && m.TotalUnits <= 1 {
+				c.shorts++
+			}
+			if v := strings.ToUpper(strings.TrimSpace(m.Country)); v != "" {
+				countries[v] = true
+			}
+			if v := strings.ToLower(strings.TrimSpace(m.Language)); v != "" {
+				languages[v] = true
+			}
+			if y := yearOf(e.EndDate); y > 0 {
+				perYear[y]++
+			}
+			if strings.Contains(strings.ToLower(m.Title), "season 2") || strings.Contains(strings.ToLower(m.Title), " 2nd season") || strings.HasSuffix(strings.TrimSpace(m.Title), " 2") || strings.Contains(m.Title, " II") {
+				c.sequels++
+			}
 		case core.Dropped:
 			x.Dropped++
 			ended++
@@ -129,6 +157,15 @@ func (s *Server) moreStats(u *core.User, t core.MediaType, longestStreak int) mo
 		}
 		if e.Owned {
 			c.owned++
+		}
+		if strings.TrimSpace(e.Notes) != "" && !core.IsEncrypted(e.Notes) {
+			c.notes++
+		}
+		if len(e.Tags) > 0 {
+			c.tagged++
+		}
+		if e.LocalPath != "" {
+			c.local++
 		}
 		if e.Favorite {
 			c.favorites++
@@ -172,6 +209,10 @@ func (s *Server) moreStats(u *core.User, t core.MediaType, longestStreak int) mo
 	if !u.Settings.NoBadges {
 		c.units, c.hours, c.rewatches, c.scored, c.dropped = x.UnitsDone, mins/60, x.Rewatches, x.Scored, x.Dropped
 		c.genres, c.decades = len(genres), len(decades)
+		c.countries, c.languages = len(countries), len(languages)
+		for _, n := range perYear {
+			c.bestYear = max(c.bestYear, n)
+		}
 		for _, n := range c.completedBy {
 			if n > 0 {
 				c.typesDone++
@@ -242,6 +283,17 @@ func buildBadges(t core.MediaType, c badgeCounts) (earned, next []badge, all []b
 		track{"Multitasking", "Juggler: %d at once", "Be in the middle of %d titles at once", "layers", c.current, []int{5, 10, 25}, ""},
 		track{"Dropped", "Knows when to quit ×%d", "Drop %d titles (life's too short)", "x", c.dropped, []int{1, 10, 25}, "First drop"},
 		track{"Active days", "%d active days", "Track something on %d different days", "calendar", c.activeDays, []int{30, 100, 365, 730, 1000}, ""},
+		track{"Binges", "Binger ×%d", "Start and finish %d series on the same day", "flame", c.binge, []int{1, 5, 15, 30}, "First binge"},
+		track{"Vintage", "Vintage ×%d", "Finish %d titles released before 1960", "film", c.vintage, []int{1, 5, 15, 30}, "First vintage title"},
+		track{"Epics", "Epic ×%d", "Finish %d titles that take 50 hours or more", "clock", c.epic, []int{1, 5, 10, 25}, "First epic"},
+		track{"Shorts", "Short and sweet ×%d", "Finish %d shorts (15 minutes or less)", "film", c.shorts, []int{1, 10, 25}, "First short"},
+		track{"Sequels", "Back for more ×%d", "Finish %d sequels or later seasons", "refresh", c.sequels, []int{1, 10, 25, 50}, "First sequel"},
+		track{"World", "Globetrotter: %d countries", "Finish titles from %d different countries", "globe", c.countries, []int{3, 5, 10, 20}, ""},
+		track{"Languages", "Polyglot: %d languages", "Finish titles in %d different languages", "globe", c.languages, []int{2, 4, 6, 10}, ""},
+		track{"Best year", "%d in a year", "Finish %d titles in one calendar year", "calendar", c.bestYear, []int{12, 52, 100, 200, 365}, ""},
+		track{"Notes", "Note taker ×%d", "Write notes on %d entries", "edit", c.notes, []int{1, 10, 50, 100}, "First note"},
+		track{"Tags", "Organiser ×%d", "Tag %d entries", "tag", c.tagged, []int{5, 25, 100, 250}, ""},
+		track{"Local files", "Archivist ×%d", "Link local files to %d entries", "folder", c.local, []int{1, 10, 50, 100}, "First local file"},
 	)
 	if t == "" {
 		tracks = append(tracks,

@@ -176,6 +176,21 @@ func (s *Server) entriesBulk(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"ok": fmt.Sprintf("Added a copy to %d entr%s", n, map[bool]string{true: "y", false: "ies"}[n == 1])})
 		return
 	}
+	if r.FormValue("op") == "clearmeta" { // empty the fetched metadata so it can be fetched again
+		var mids []int64
+		for _, id := range ids {
+			if e, err := s.Store.GetEntry(u.ID, id); err == nil {
+				mids = append(mids, e.MediaID)
+			}
+		}
+		n, err := s.Store.ClearMetadata(u.ID, mids, u.IsAdmin)
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": fmt.Sprintf("Cleared the metadata of %d of %d entries", n, len(mids))})
+		return
+	}
 	var ch core.BulkChange
 	switch r.FormValue("op") {
 	case "status":
@@ -464,6 +479,7 @@ func (s *Server) metadataManager(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) localPage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
+	moved := s.relocateMoved(u.ID) // files that moved to another media folder
 	f := core.EntryFilter{UserID: u.ID, HasLocal: true, Sort: "title", NoAdult: !u.Settings.ShowAdult}
 	if t := core.MediaType(r.URL.Query().Get("type")); t.Valid() {
 		f.Type = t
@@ -480,8 +496,13 @@ func (s *Server) localPage(w http.ResponseWriter, r *http.Request) {
 	for _, e := range entries {
 		rw := row{E: e}
 		if s.pathAllowed(u, e.LocalPath) {
-			if files, err := listMediaFiles(e.LocalPath); err == nil {
-				rw.OK, rw.Files = true, len(files)
+			if files, _, err := s.entryMediaFiles(e); err == nil {
+				rw.OK = true
+				for _, f := range files {
+					if !f.Hidden {
+						rw.Files++
+					}
+				}
 				if len(files) > 0 {
 					rw.Kind = files[0].Kind
 				}
@@ -508,7 +529,7 @@ func (s *Server) localPage(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = rs.Close()
 	}
-	s.render(w, "local", s.page(r, "Local files", "local", map[string]any{"Rows": rows, "Roots": s.mediaRoots(), "Admin": u.IsAdmin, "Counts": counts, "Total": total}))
+	s.render(w, "local", s.page(r, "Local files", "local", map[string]any{"Rows": rows, "Roots": s.mediaRoots(), "Admin": u.IsAdmin, "Counts": counts, "Total": total, "Moved": moved}))
 }
 
 // ---------- profile ----------

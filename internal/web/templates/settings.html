@@ -6,13 +6,14 @@
   <div class="panel-head"><h2>Preferences</h2></div>
   <form method="post" action="/settings" class="form-grid">{{template "csrf" $p}}
     <label>Rating system
-      <select name="rating_system">{{range $d.RatingSystems}}<option value="{{.Key}}" {{if eq .Key $s.RatingSystem}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+      <select name="rating_system" data-rating-warn>{{range $d.RatingSystems}}<option value="{{.Key}}" data-levels="{{divf .Max .Step}}" {{if eq .Key $s.RatingSystem}}selected{{end}}>{{.Name}}</option>{{end}}</select>
       <span class="muted small">Scores are stored precisely (0–100), so switching never loses data.</span></label>
-    <label>Default library view<select name="default_view"><option value="grid" {{if eq $s.DefaultView "grid"}}selected{{end}}>Grid</option><option value="list" {{if eq $s.DefaultView "list"}}selected{{end}}>List</option></select></label>
-    <label>Week starts on<select name="week_start"><option value="0" {{if eq $s.WeekStart 0}}selected{{end}}>Sunday</option><option value="1" {{if eq $s.WeekStart 1}}selected{{end}}>Monday</option></select></label>
+    <label>Default library view<select name="default_view"><option value="grid" {{if eq $s.DefaultView "grid"}}selected{{end}}>Covers</option><option value="large" {{if eq $s.DefaultView "large"}}selected{{end}}>Large covers</option><option value="wall" {{if eq $s.DefaultView "wall"}}selected{{end}}>Cover wall</option><option value="detail" {{if eq $s.DefaultView "detail"}}selected{{end}}>Detailed list</option><option value="list" {{if eq $s.DefaultView "list"}}selected{{end}}>Compact list</option><option value="mal" {{if eq $s.DefaultView "mal"}}selected{{end}}>Classic list (MyAnimeList style)</option></select></label>
+    <label>Week starts on<select name="week_start"><option value="1" {{if eq $s.WeekStart 1}}selected{{end}}>Monday</option><option value="0" {{if eq $s.WeekStart 0}}selected{{end}}>Sunday</option><option value="6" {{if eq $s.WeekStart 6}}selected{{end}}>Saturday</option></select></label>
     <label>{{icon "calendar"}} Date format<select name="date_format">{{range $k, $v := dict "" "May 24, 2026" "dmy" "24 May 2026" "iso" "2026-05-24" "dmy-num" "24/05/2026" "mdy-num" "05/24/2026" "dmy-dot" "24.05.2026"}}<option value="{{$k}}" {{if eq $k $s.DateFormat}}selected{{end}}>{{$v}}</option>{{end}}</select>
       <label class="check small"><input type="checkbox" name="clock24" {{if $s.Clock24}}checked{{end}}> 24-hour clock (18:30 instead of 6:30 PM)</label></label>
     <label>{{icon "globe"}} Metadata language <span class="muted small">(titles and descriptions from TMDB and others, where they have it)</span><select name="meta_language">{{range $k, $v := dict "" "English" "de" "Deutsch" "fr" "Français" "es" "Español" "it" "Italiano" "pt" "Português" "nl" "Nederlands" "sv" "Svenska" "pl" "Polski" "ru" "Русский" "ja" "日本語" "ko" "한국어" "zh" "中文" "tr" "Türkçe"}}<option value="{{$k}}" {{if eq $k $s.MetaLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+      <label title="How progress shows on cards and entry pages">Progress bars<select name="progress_style"><option value="" {{if not $s.ProgressStyle}}selected{{end}}>Normal (gradient bar)</option><option value="stepped" {{if eq $s.ProgressStyle "stepped"}}selected{{end}}>Stepped (one step per episode, up to 100)</option><option value="circle" {{if eq $s.ProgressStyle "circle"}}selected{{end}}>Circular</option></select></label>
     <label>{{icon "pin"}} Region <span class="muted small">(age ratings, stores, “Where to watch”)</span><select name="region">{{range $k, $v := dict "" "United States" "GB" "United Kingdom" "CA" "Canada" "AU" "Australia" "NZ" "New Zealand" "IE" "Ireland" "DE" "Germany" "AT" "Austria" "CH" "Switzerland" "FR" "France" "IT" "Italy" "ES" "Spain" "PT" "Portugal" "NL" "Netherlands" "BE" "Belgium" "SE" "Sweden" "NO" "Norway" "DK" "Denmark" "FI" "Finland" "PL" "Poland" "BR" "Brazil" "MX" "Mexico" "IN" "India" "JP" "Japan" "KR" "South Korea" "SG" "Singapore" "PH" "Philippines" "ZA" "South Africa"}}<option value="{{$k}}" {{if eq $k $s.Region}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
     <input type="hidden" name="date_format_sent" value="1">
     <label>{{icon "globe"}} Title language <span class="muted small">(anime &amp; manga)</span><select name="title_language">{{range $k, $v := dict "english" "English (when available)" "romaji" "Romaji" "native" "Native (日本語…)"}}<option value="{{$k}}" {{if eq $k $s.TitleLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
@@ -28,6 +29,7 @@
         <label class="check"><input type="checkbox" name="notify_import" {{if not (index $s.NotifyMute "import")}}checked{{end}}> An import or scan finished</label>
         <label class="check"><input type="checkbox" name="notify_release" {{if not (index $s.NotifyMute "release")}}checked{{end}}> Something I plan to watch, read or play (or am following) comes out within
           <input type="number" name="notify_days" min="1" max="60" value="{{if $s.NotifyDays}}{{$s.NotifyDays}}{{else}}3{{end}}" class="num-sm" aria-label="Days ahead"> days</label>
+        <label class="check"><input type="checkbox" name="notify_reminder" {{if not (index $s.NotifyMute "reminder")}}checked{{end}}> A reminder I set is due (<a href="/reminders">Reminders</a>)</label>
       </div>
     </fieldset>
     <fieldset class="span2"><legend>{{icon "edit"}} Tracking</legend>
@@ -35,6 +37,7 @@
       <label class="check"><input type="checkbox" name="always_tracker" {{if $s.AlwaysShowTracker}}checked{{end}}> Always show the status / score / progress editor on entry pages</label>
       <label class="check"><input type="checkbox" name="auto_digital_copy" {{if $s.AutoDigitalCopy}}checked{{end}}> Add a <b>Digital</b> copy to Owned &amp; Inventory when my local files are the whole thing (every episode of a show, the book's file…)</label>
       <label class="check"><input type="checkbox" name="search_library" {{if $s.SearchLibrary}}checked{{end}}> The search box searches <b>my library</b> by default (instead of the online sites for the library I'm in). In offline mode it always does.</label>
+      <label class="check"><input type="checkbox" name="private_search" {{if $s.PrivateSearch}}checked{{end}}> <b>Private searching</b>: send searches from the top bar as a form, so what you search for isn't kept in the address bar or the browser's history (always on in incognito — the {{icon "eye-off"}} button in the top bar)</label>
       <label>When something moves to Watching or Completed and already has a start / finish date
         <select name="date_on_status">
           <option value="" {{if eq $s.DateOnStatus ""}}selected{{end}}>ask whether to keep it or use today</option>
@@ -129,6 +132,7 @@
         <select name="trailer_search">
           <option value="" {{if eq $s.TrailerSearch ""}}selected{{end}}>nowhere (off)</option>
           <option value="youtube" {{if eq $s.TrailerSearch "youtube"}}selected{{end}}{{if not $d.YouTubeKey}} disabled{{end}}>YouTube{{if not $d.YouTubeKey}} (an admin needs to add a YouTube API key first){{end}}</option>
+          <option value="sites" {{if eq $s.TrailerSearch "sites"}}selected{{end}}>the official trailer from AniList, Kitsu or TMDB only (no YouTube key needed)</option>
           <option value="niconico" {{if eq $s.TrailerSearch "niconico"}}selected{{end}}>Niconico</option>
         </select></label>
       <p class="muted small">It searches for the title plus the words below, once a month per title, and plays the top result in the site's own player. YouTube is searched only through its official API with a key an admin adds in Admin → Features (YouTube doesn't allow other ways); by using it you agree to the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a> and the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a>. Niconico is searched through its public search API — most videos there have Japanese titles, so words like <b>PV</b> find more than “Trailer”.</p>
@@ -137,6 +141,13 @@
         <p class="muted small">Leave blank for the suggestion shown; type <b>-</b> to search for the title alone.</p></details>
     </fieldset>
     <fieldset><legend>{{icon "film"}} Video player (your own files)</legend>
+      <label>On entry pages, play the trailer (or your own file)
+        <select name="entry_video">
+          <option value="" {{if eq $s.EntryVideo ""}}selected{{end}}>nowhere (off)</option>
+          <option value="side" {{if eq $s.EntryVideo "side"}}selected{{end}}>on the right of the background picture</option>
+          <option value="replace" {{if eq $s.EntryVideo "replace"}}selected{{end}}>instead of the background picture</option>
+        </select></label>
+      <p class="muted small">"Instead of the background" is used for your own files only: YouTube and Niconico videos must be shown in their own player, unhidden, so they always play on the right. A "Go to video" button appears at the top right of the background.</p>
       <label class="check"><input type="checkbox" name="player_resume" {{if $s.PlayerResume}}checked{{end}}> Continue where I stopped when I play something again (otherwise it starts from the beginning)</label>
       <label class="check"><input type="checkbox" name="player_fullscreen" {{if $s.PlayerFullscreen}}checked{{end}}> Go fullscreen when I start playing</label>
       <label class="check"><input type="checkbox" name="player_best" {{if $s.PlayerBest}}checked{{end}}> When an episode has several versions (1080p and 720p…), open the largest — usually the best quality</label>
@@ -253,10 +264,16 @@
 
 <section class="panel" id="apps">
   <div class="panel-head"><h2>{{icon "external"}} External apps</h2></div>
-  <p class="muted">Used by “Open externally” for local files when you're on the computer running GoTracker. Leave empty to use the system default app.</p>
+  <p class="muted">Used by “Open externally” and “Show in folder” for local files when you're on the computer running GoTracker. Leave a box empty to use the system's default app. Paste the full path to the program (quotes are removed).</p>
   <form method="post" action="/settings/apps" class="form-grid">{{template "csrf" $p}}
-    <label>Video / audio player<input name="player_app" value="{{$s.PlayerApp}}" placeholder="C:\Program Files\VideoLAN\VLC\vlc.exe"></label>
+    <label>Video player<input name="player_app" value="{{$s.PlayerApp}}" placeholder="C:\Program Files\VideoLAN\VLC\vlc.exe"></label>
+    <label>Extra arguments for the video player<input name="player_args" value="{{$s.PlayerArgs}}" placeholder="e.g. --fullscreen" title="Added before the file name. Use quotes for an argument with spaces."></label>
+    <label>Music player <span class="muted small">(empty = the video player)</span><input name="music_app" value="{{$s.MusicApp}}" placeholder="C:\Program Files\foobar2000\foobar2000.exe"></label>
+    <span></span>
     <label>Book reader<input name="reader_app" value="{{$s.ReaderApp}}" placeholder="C:\Program Files\Calibre2\ebook-viewer.exe"></label>
+    <label>Extra arguments for the reader<input name="reader_args" value="{{$s.ReaderArgs}}" placeholder="e.g. --continue"></label>
+    <label>Comic and manga viewer <span class="muted small">(empty = the book reader)</span><input name="comic_app" value="{{$s.ComicApp}}" placeholder="C:\Program Files\CDisplayEx\CDisplayEx.exe"></label>
+    <label>File manager for “Show in folder” <span class="muted small">(empty = the system's)</span><input name="file_manager_app" value="{{$s.FileManagerApp}}" placeholder="C:\Program Files\Files\Files.exe"></label>
     <div class="span2"><button class="btn primary">Save</button></div>
   </form>
 </section>

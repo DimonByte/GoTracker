@@ -7,7 +7,7 @@
     <span class="badge-stack">{{if $e.Favorite}}<span class="badge fav" title="Favorite">{{icon "heart"}}</span>{{end}}{{if $e.Owned}}<span class="badge own" title="Owned{{with $e.OwnedFormat}} · {{.}}{{end}}">{{icon "owned"}}</span>{{end}}{{if $e.LocalPath}}<span class="badge local" title="Files on this computer">{{icon "play"}}</span>{{end}}{{if gt $e.Priority 0}}<span class="badge prio p{{$e.Priority}}" title="Priority: {{priority $e.Priority}}">{{icon "flag"}}</span>{{end}}</span>
     <span class="chip st-{{$e.Status}}" {{if $u}}style="color:{{statusColor $u $e.Status $e.CustomStatus}}"{{end}} title="Your status">{{statusIcon $e.Status $e.CustomStatus}}{{if $u}}{{statusText $u $e.Status $m.Type $e.CustomStatus}}{{else}}{{statusLabel $e.Status $m.Type}}{{end}}</span>
     {{with $m.AgeRating}}<span class="age-badge {{ageClass $m.AgeMin .}}{{if ge $m.AgeMin 18}} adult18{{end}}" title="Age rating: {{.}}">{{.}}</span>{{end}}
-    {{if $m.TotalUnits}}{{if ne $m.Type "movie"}}<span class="pbar" title="{{$e.Progress}} of {{$m.TotalUnits}} ({{$e.ProgressPct}}%)"><i style="width:{{$e.ProgressPct}}%"></i></span>{{end}}{{end}}
+    {{if $m.TotalUnits}}{{if ne $m.Type "movie"}}<span class="pbar" style="--pct:{{$e.ProgressPct}};{{if le $m.TotalUnits 100}}--steps:{{$m.TotalUnits}}{{end}}" title="{{$e.Progress}} of {{$m.TotalUnits}} ({{$e.ProgressPct}}%)"><i style="width:{{$e.ProgressPct}}%"></i></span>{{end}}{{end}}
   </a>
   <button class="card-edit" data-edit="{{$e.ID}}" title="Edit entry" aria-label="Edit {{$m.Title}}">{{icon "edit"}}</button>
   <div class="card-hover-actions">
@@ -66,3 +66,31 @@
 {{define "csrf"}}<input type="hidden" name="csrf" value="{{.CSRF}}">{{end}}
 
 {{define "empty"}}<div class="empty">{{icon "box" "big"}}<p>{{.}}</p></div>{{end}}
+
+{{define "reminderForm"}}{{$p := .P}}
+<form method="post" action="/reminders" class="reminder-form" data-reminder-form>{{template "csrf" $p}}
+  <input type="hidden" name="action" value="add"><input type="hidden" name="entry" value="{{.Entry}}"><input type="hidden" name="back" value="{{.Back}}"><input type="hidden" name="due_iso" value="">
+  <label>Remind me to<select name="text" data-reminder-text>{{range .Presets}}<option>{{.}}</option>{{end}}<option value="custom">Something else…</option></select></label>
+  <label class="reminder-custom" hidden>What<input name="custom" maxlength="300" placeholder="e.g. Ask Sam if they finished it"></label>
+  <label>When<select name="in" data-reminder-in>
+    <option value="1h">In an hour</option><option value="3h">In 3 hours</option><option value="tonight" selected>Tonight (8 pm)</option>
+    <option value="tomorrow">Tomorrow morning</option><option value="weekend">This weekend</option><option value="week">In a week</option><option value="month">In a month</option>
+    <option value="">At a time I pick…</option></select></label>
+  <label class="reminder-at" hidden>Date and time<input type="datetime-local" name="due"></label>
+  <button class="btn primary small">{{icon "bell"}} Set reminder</button>
+</form>
+{{end}}
+
+{{define "reminderRow"}}{{$p := .P}}{{$r := .R}}
+<div class="reminder{{if $r.Overdue}} overdue{{end}}{{if $r.Done}} is-done{{end}}">
+  <span class="rm-icon">{{if $r.Done}}{{icon "check"}}{{else}}{{icon "bell"}}{{end}}</span>
+  <div class="rm-body"><b>{{$r.Text}}</b>{{if $r.EntryID}} <a href="/entry/{{$r.EntryID}}">{{$r.Title}}</a>{{end}}
+    <small class="muted" data-local-time="{{$r.Due}}">{{$r.DueTime.Local.Format "Mon 2 Jan 2006, 15:04"}}</small>{{if $r.Overdue}} <span class="chip inline small">due</span>{{end}}</div>
+  <div class="rm-actions">
+    {{if $r.Done}}<form method="post" action="/reminders" class="inline">{{template "csrf" $p}}<input type="hidden" name="action" value="undo"><input type="hidden" name="id" value="{{$r.ID}}"><button class="btn small ghost" title="Put it back on the list">{{icon "refresh"}}</button></form>
+    {{else}}<form method="post" action="/reminders" class="inline">{{template "csrf" $p}}<input type="hidden" name="action" value="done"><input type="hidden" name="id" value="{{$r.ID}}"><button class="btn small" title="Mark done">{{icon "check"}} Done</button></form>
+    <form method="post" action="/reminders" class="inline">{{template "csrf" $p}}<input type="hidden" name="action" value="snooze"><input type="hidden" name="id" value="{{$r.ID}}"><input type="hidden" name="in" value="tomorrow"><button class="btn small ghost" title="Remind me again tomorrow morning">{{icon "clock"}} Tomorrow</button></form>{{end}}
+    <form method="post" action="/reminders" class="inline">{{template "csrf" $p}}<input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="{{$r.ID}}"><button class="btn small ghost danger" title="Remove" aria-label="Remove">{{icon "trash"}}</button></form>
+  </div>
+</div>
+{{end}}

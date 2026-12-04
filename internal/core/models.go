@@ -790,11 +790,12 @@ type UserSettings struct {
 	RatingSystem      string            `json:"rating_system"`
 	ShowAdult         bool              `json:"show_adult"`
 	BlurAdult         bool              `json:"blur_adult"`
-	TitleLanguage     string            `json:"title_language"`         // english | romaji | native
-	DefaultView       string            `json:"default_view"`           // grid | list
-	ViewByType        map[string]string `json:"view_by_type,omitempty"` // last view chosen per library
-	ScoreGuide        map[string]string `json:"score_guide,omitempty"`  // what each score means to you, keyed by the score in your rating system
-	CardSize          string            `json:"card_size"`              // s | m | l
+	TitleLanguage     string            `json:"title_language"`           // english | romaji | native
+	DefaultView       string            `json:"default_view"`             // grid | list
+	ViewByType        map[string]string `json:"view_by_type,omitempty"`   // last view chosen per library
+	ScoreGuide        map[string]string `json:"score_guide,omitempty"`    // what each score means to you, keyed by the score in your rating system
+	CardSize          string            `json:"card_size"`                // s | m | l
+	ProgressStyle     string            `json:"progress_style,omitempty"` // "" (gradient bar) | stepped | circle
 	Accent            string            `json:"accent"`
 	HiddenTypes       []string          `json:"hidden_types"`
 	Home              []HomeSection     `json:"home"`
@@ -859,6 +860,11 @@ type UserSettings struct {
 	InvTemplates      []InvTemplate     `json:"inv_templates,omitempty"`     // saved presets for adding copies
 	PlayerApp         string            `json:"player_app"`                  // external video/audio player (e.g. path to vlc)
 	ReaderApp         string            `json:"reader_app"`                  // external book reader (e.g. calibre's ebook-viewer)
+	MusicApp          string            `json:"music_app,omitempty"`         // external music player (empty = the video/audio player)
+	ComicApp          string            `json:"comic_app,omitempty"`         // external comic / manga viewer (empty = the book reader)
+	PlayerArgs        string            `json:"player_args,omitempty"`       // extra arguments for the player, before the file
+	ReaderArgs        string            `json:"reader_args,omitempty"`       // extra arguments for the reader, before the file
+	FileManagerApp    string            `json:"file_manager_app,omitempty"`  // opens folders for "Show in folder"
 	DateFormat        string            `json:"date_format,omitempty"`       // mdy (May 24, 2026), dmy (24 May 2026), iso (2026-05-24), dmy-num (24/05/2026), mdy-num (05/24/2026)
 	Clock24           bool              `json:"clock24,omitempty"`           // 24-hour times
 	MetaLanguage      string            `json:"meta_language,omitempty"`     // language asked of metadata sites (en, de, ja…)
@@ -880,7 +886,11 @@ type UserSettings struct {
 	PlayerSkip        int               `json:"player_skip,omitempty"`       // seconds the "Skip intro" button jumps (0 = no button)
 	PlayerBest        bool              `json:"player_best,omitempty"`       // open the largest (highest-quality) version of a file
 	PlayerResume      bool              `json:"player_resume,omitempty"`     // pick up where you stopped (otherwise start at the beginning)
+	SavedTags         []string          `json:"saved_tags,omitempty"`        // tags made in the tag manager (kept even before any entry has them)
+	AutoPruneTags     bool              `json:"auto_prune_tags,omitempty"`   // drop saved tags no entry uses
+	EntryVideo        string            `json:"entry_video,omitempty"`       // entry pages: "" off, "side" next to the background, "replace" instead of it (own files only)
 	SearchLibrary     bool              `json:"search_library,omitempty"`    // the search box looks in your library first, whatever library you are in
+	PrivateSearch     bool              `json:"private_search,omitempty"`    // send top-bar searches as a form, so they stay out of the browser's history
 	NotifyOff         bool              `json:"notify_off,omitempty"`        // no notifications at all
 	NotifyMute        map[string]bool   `json:"notify_mute,omitempty"`       // kinds turned off: error, sync, import, release
 	NotifyDays        int               `json:"notify_days,omitempty"`       // how many days ahead to warn about releases (default 3)

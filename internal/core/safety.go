@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // ErrUnsafePath is returned when a name would leave its base folder.
@@ -54,8 +55,12 @@ func LogSafe(s string) string {
 		}
 		return r
 	}, s)
-	if len(s) > 200 {
-		s = s[:200] + "…"
+	if len(s) > 4000 {
+		cut := 4000
+		for cut > 0 && !utf8.RuneStart(s[cut]) {
+			cut-- // don't split a character
+		}
+		s = s[:cut] + "…"
 	}
 	return s
 }

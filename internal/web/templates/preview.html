@@ -1,0 +1,41 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}{{$m := $d.Media}}{{$ti := typeInfo .Type}}
+<div class="page-head">
+  <div><h1>{{icon "eye"}} Preview{{if $m}}: {{$m.Title}}{{end}}</h1>
+  <p class="muted small">This title isn't in your library yet. Nothing is saved until you add it.{{with $d.ProviderName}} Details from {{.}}.{{end}}</p></div>
+  <button type="button" class="btn ghost" onclick="history.back()">← Back to results</button>
+</div>
+{{if $d.Err}}<div class="flash err">{{$d.Err}}</div>{{end}}
+{{with $m}}
+<div class="preview-wrap">
+  <div class="preview-side">
+    {{if .CoverURL}}<img class="preview-cover" src="{{img .CoverURL}}" alt="">{{else}}<div class="preview-cover noimg">{{icon $ti.Icon}}</div>{{end}}
+    <form method="post" action="/add" class="add-form preview-add">{{template "csrf" $p}}
+      <input type="hidden" name="provider" value="{{$d.Provider}}"><input type="hidden" name="id" value="{{$d.ID}}"><input type="hidden" name="type" value="{{$p.Type}}">
+      <select name="status" aria-label="Status">{{template "statusOptions" (dict "U" $p.User.Settings "T" $p.Type "S" "planned")}}</select>
+      <button class="btn primary">{{icon "plus"}} Add to library</button>
+    </form>
+  </div>
+  <div class="preview-main">
+    <div class="preview-chips">
+      {{if .Year}}<span class="chip inline">{{.Year}}</span>{{end}}
+      {{with .Format}}<span class="chip inline">{{.}}</span>{{end}}
+      {{with .AirStatus}}<span class="chip inline">{{.}}</span>{{end}}
+      {{if .TotalUnits}}<span class="chip inline">{{.TotalUnits}} {{$ti.UnitShort}}</span>{{end}}
+      {{if .Runtime}}<span class="chip inline">{{.Runtime}} min</span>{{end}}
+      {{with .AgeRating}}<span class="chip inline">{{.}}</span>{{end}}
+      {{with avg10 .AvgRating}}<span class="chip inline">{{icon "star"}} {{.}}</span>{{end}}
+      {{with .Country}}<span class="chip inline">{{.}}</span>{{end}}
+    </div>
+    {{with .OriginalTitle}}<p class="muted">{{.}}</p>{{end}}
+    {{with .Genres}}<p><b>Genres:</b> {{join . ", "}}</p>{{end}}
+    {{with .Studios}}<p><b>Studios / publishers:</b> {{join . ", "}}</p>{{end}}
+    {{with .Platforms}}<p><b>Platforms:</b> {{join . ", "}}</p>{{end}}
+    {{with .Description}}<div class="prose">{{paragraphs .}}</div>{{end}}
+    {{with $d.Trailer}}<div class="preview-trailer"><iframe src="{{.}}" title="Trailer" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe></div>{{end}}
+    {{with .Cast}}<h2 class="preview-h">Cast</h2>
+    <div class="preview-people">{{range $i, $c := .}}{{if lt $i 12}}<div class="preview-person">{{if $c.Image}}<img loading="lazy" src="{{img $c.Image}}" alt="">{{else}}<span class="pp-noimg">{{icon "user"}}</span>{{end}}<div><b>{{$c.Name}}</b>{{with $c.Character}}<span class="muted small">{{.}}</span>{{end}}{{with $c.Role}}<span class="muted small">{{.}}</span>{{end}}</div></div>{{end}}{{end}}</div>{{end}}
+    {{with .Tags}}<p class="muted small"><b>Tags:</b> {{join . ", "}}</p>{{end}}
+  </div>
+</div>
+{{end}}
+{{end}}

@@ -22,7 +22,7 @@
 </main>
 </body>
 {{else}}{{$s := .User.Settings}}
-<body data-hover-start="{{$s.HoverStart}}" data-date-mode="{{$s.DateOnStatus}}"{{if .Purge}} data-purge="1"{{end}} data-datefmt="{{$s.DateFormat}}"{{if $s.Clock24}} data-clock24="1"{{end}} class="cards-{{$s.CardSize}} ic-{{$s.IconSet}}{{if $s.BlurAdult}} blur-adult{{end}}{{if $s.Compact}} compact{{end}}{{if $s.HideAgeBadge}} hide-age{{end}}{{if $s.HideScoreBadge}} hide-score{{end}}{{if $s.HideStatusChip}} hide-status{{end}}{{if $s.ReduceMotion}} no-anim{{end}}{{if $s.ForceMotion}} force-motion{{end}}{{if $s.NoAnimHover}} no-anim-hover{{end}}{{if $s.NoAnimProgress}} no-anim-progress{{end}}{{if $s.NoAnimPage}} no-anim-page{{end}}{{if $s.HighContrast}} high-contrast{{end}}{{if $s.ReadableHover}} readable-hover{{end}}{{if not $s.HoverPreviewOff}} hover-preview{{end}}{{if eq $s.SidebarPos "right"}} side-right{{else if eq $s.SidebarPos "top"}} side-top{{end}}{{if $s.AnimTilt}} anim-tilt{{end}}{{if not $s.NoAnimHoverProg}} anim-hover-prog{{end}}{{if not $s.NoAnimShine}} anim-shine{{end}}" data-csrf="{{.CSRF}}"{{if $s.HoverTrailer}} data-trailer="{{$s.TrailerVolume}}"{{end}}{{if $s.Sounds}} data-sounds="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}"{{end}}>
+<body data-hover-start="{{$s.HoverStart}}" data-date-mode="{{$s.DateOnStatus}}"{{if .Purge}} data-purge="1"{{end}} data-datefmt="{{$s.DateFormat}}"{{if $s.Clock24}} data-clock24="1"{{end}} class="cards-{{$s.CardSize}} ic-{{$s.IconSet}}{{with $s.ProgressStyle}} pb-{{.}}{{end}}{{if $s.BlurAdult}} blur-adult{{end}}{{if $s.Compact}} compact{{end}}{{if $s.HideAgeBadge}} hide-age{{end}}{{if $s.HideScoreBadge}} hide-score{{end}}{{if $s.HideStatusChip}} hide-status{{end}}{{if $s.ReduceMotion}} no-anim{{end}}{{if $s.ForceMotion}} force-motion{{end}}{{if $s.NoAnimHover}} no-anim-hover{{end}}{{if $s.NoAnimProgress}} no-anim-progress{{end}}{{if $s.NoAnimPage}} no-anim-page{{end}}{{if $s.HighContrast}} high-contrast{{end}}{{if $s.ReadableHover}} readable-hover{{end}}{{if not $s.HoverPreviewOff}} hover-preview{{end}}{{if eq $s.SidebarPos "right"}} side-right{{else if eq $s.SidebarPos "top"}} side-top{{end}}{{if $s.AnimTilt}} anim-tilt{{end}}{{if not $s.NoAnimHoverProg}} anim-hover-prog{{end}}{{if not $s.NoAnimShine}} anim-shine{{end}}" data-csrf="{{.CSRF}}"{{if $s.HoverTrailer}} data-trailer="{{$s.TrailerVolume}}"{{end}}{{if $s.Sounds}} data-sounds="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}"{{end}}>
 <script type="application/json" id="gtStatuses">{{statusMenu $s .Type}}</script>
 <script>try{if(localStorage.getItem("sideMini")==="1")document.body.classList.add("side-mini")}catch(e){}</script>
 <aside class="sidebar" id="sidebar">
@@ -43,6 +43,7 @@
     <a href="/lists" data-ic="lists" class="{{if eq .Nav "lists"}}active{{end}}">{{icon "list"}}<span>{{t $ "nav.lists"}}</span>{{with index $.Side "lists"}}<em>{{.}}</em>{{end}}</a>
     <a href="/upcoming" data-ic="upcoming" class="{{if eq .Nav "upcoming"}}active{{end}}">{{icon "calendar"}}<span>{{t $ "nav.upcoming"}}</span>{{with index $.Side "upcoming"}}<em>{{.}}</em>{{end}}</a>
     <a href="/calendar" data-ic="calendar" class="{{if eq .Nav "calendar"}}active{{end}}">{{icon "calendar"}}<span>{{t $ "nav.calendar"}}</span></a>
+    <a href="/reminders" data-ic="bell" class="{{if eq .Nav "reminders"}}active{{end}}">{{icon "bell"}}<span>Reminders</span></a>
     <a href="/tags" data-ic="tags" class="{{if eq .Nav "tags"}}active{{end}}">{{icon "tag"}}<span>{{t $ "nav.tags"}}</span></a>
     </div></div>
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "chart"}}<span>{{t $ "nav.insights"}}</span></div><div class="nav-items">
@@ -63,7 +64,7 @@
 <div class="main">
   <header class="topbar">
     <button class="icon-btn menu-btn" id="menuBtn" aria-label="Menu">{{icon "menu"}}</button>
-    <form class="search" action="/search" method="get">
+    <form class="search" action="/search" method="{{if .PrivSearch}}post{{else}}get{{end}}"{{if .PrivSearch}} title="Private search: what you type isn't kept in the address bar or the browser's history"{{end}}>{{if .PrivSearch}}{{template "csrf" .}}{{end}}
       {{$mine := false}}{{with .User}}{{$mine = .Settings.SearchLibrary}}{{end}}
       {{if .Offline}}<input type="hidden" name="type" value="local"><span class="search-scope" title="Offline mode is on, so search looks in your library only">{{icon "db"}} {{t $ "top.search_mine"}}</span>
       {{else}}<select name="type" aria-label="Search in">
@@ -73,7 +74,11 @@
       </select>{{end}}
       <input name="q" value="{{.Q}}" placeholder="{{if or .Offline $mine}}Search your library…{{else}}Search {{if .Type}}{{(typeInfo .Type).Name}}{{else}}anime, movies, books…{{end}} online{{end}}" autocomplete="off">
       <button class="icon-btn" aria-label="Search">{{icon "search"}}</button>
+      <div class="find-results" id="findResults" hidden></div>
     </form>
+    <div class="setting-find top-setting-find" role="search"><input type="search" data-setting-find placeholder="Settings…" aria-label="Find a setting" autocomplete="off" title="Find a setting"><div class="setting-find-results" hidden></div></div>
+    <form method="post" action="/incognito" class="inline">{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}"><input type="hidden" name="on" value="{{if .Incognito}}0{{else}}1{{end}}">
+      <button class="icon-btn incog-btn{{if .Incognito}} on{{end}}" title="{{if .Incognito}}Incognito is ON for this browser: searches and previews aren't remembered and their pictures are deleted when you turn it off. Click to turn it off.{{else}}Incognito: searches and previews aren't remembered, and their pictures are deleted afterwards. Lasts until you turn it off or close the browser.{{end}}" aria-label="Incognito {{if .Incognito}}on{{else}}off{{end}}" aria-pressed="{{if .Incognito}}true{{else}}false{{end}}">{{icon "eye-off"}}</button></form>
     <a class="btn ghost" href="/manual{{if .Type}}?type={{.Type}}{{end}}" title="Add an entry manually">{{icon "plus"}}<span class="hide-sm">{{t $ "top.manual"}}</span></a>
     {{if .User.IsAdmin}}<form method="post" action="/offline/toggle" class="inline">{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}"><button class="btn ghost offline-toggle{{if .Offline}} on{{end}}" title="{{if .Offline}}Offline mode is ON: nothing goes to or comes from the internet. Click to go online.{{else}}Online. Click to switch to offline mode (no data leaves this computer).{{end}}">{{icon "globe"}}<span class="hide-sm">{{if .Offline}}{{t $ "top.offline"}}{{else}}{{t $ "top.online"}}{{end}}</span></button></form>
     {{else if .Offline}}<span class="chip inline offline-pill" title="An admin turned on offline mode">{{icon "globe"}} Offline</span>{{end}}
@@ -126,6 +131,7 @@
     <optgroup label="Move to category">{{range types}}<option value="move|{{.Key}}">Move to {{.Name}}</option>{{end}}</optgroup>
     <option value="tag|">Add a tag…</option>
     <option value="score|">Set score…</option>
+    <option value="clearmeta|">Clear metadata (fetch it again later)…</option>
     <option value="delete|">Remove from library…</option>
   </select>
   <button class="btn primary small" id="bulkApply">{{icon "check"}} Apply</button>

@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strconv"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -62,7 +62,13 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, "/setup")
 		return
 	}
-	p := s.page(r, "Sign in", "", map[string]any{"Next": r.URL.Query().Get("next"), "AllowRegister": s.Store.GetSetting("allow_registration") == "1"})
+	remember := "30d"
+	if c, err := r.Cookie("gt_remember"); err == nil {
+		if _, ok := rememberTTL(c.Value); ok || c.Value == "browser" {
+			remember = c.Value
+		}
+	}
+	p := s.page(r, "Sign in", "", map[string]any{"Next": r.URL.Query().Get("next"), "AllowRegister": s.Store.GetSetting("allow_registration") == "1", "Remember": remember})
 	p.Bare = true
 	s.render(w, "login", p)
 }
@@ -221,7 +227,7 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 		"CacheBytes": cacheBytes, "CacheFiles": cacheFiles,
 		"MediaRoots": s.Store.GetSetting("media_roots"), "DataDir": s.Store.DataDir, "FromFlag": DataDirFromFlag, "Pointer": PointerFile,
 		"Update": updCache, "Version": Version, "Repo": UpdateRepo, "UpdateAuto": s.Store.GetSetting("update_check") != "0",
-		"Enrich": s.Store.GetSetting("enrich_ratings") != "0",
+		"Enrich":      s.Store.GetSetting("enrich_ratings") != "0",
 		"AutoCleanup": s.Store.GetSetting("auto_cleanup") != "0", "Libraries": s.libraryRows(), "Icons": iconNames(), "Builtins": core.AllTypes(), "LastCleanup": s.Store.GetSetting("last_cleanup_result"),
 		"Net": s.networkInfo(), "Verbose": core.Verbose(), "AllowPurge": s.Store.GetSetting("allow_purge") != "0", "YouTubeKey": s.Store.GetSetting("youtube_api_key") != "",
 		"AniList": map[string]string{"id": s.Store.GetSetting("anilist_client_id"), "secret": s.Store.GetSetting("anilist_client_secret"),
@@ -343,7 +349,11 @@ func (s *Server) adminMedia(w http.ResponseWriter, r *http.Request) {
 		v = "0"
 	}
 	_ = s.Store.SetSetting("enrich_ratings", v)
-	redirectMsg(w, r, "/admin#media", "Saved", "")
+	msg := "Saved"
+	if n := s.relocateMoved(0); n > 0 {
+		msg += fmt.Sprintf(". Found %d titles in the new media folders and relinked them", n)
+	}
+	redirectMsg(w, r, "/admin#media", msg, "")
 }
 
 func imageQuality(v string) int {

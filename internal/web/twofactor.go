@@ -22,6 +22,7 @@ type pending2FA struct {
 	userID   int64
 	password string
 	next     string
+	remember string
 	expires  time.Time
 }
 
@@ -61,7 +62,7 @@ func takePending(tok string, remove bool) *pending2FA {
 
 // begin2FA is called by loginPost when the account has two-factor login on.
 func (s *Server) begin2FA(w http.ResponseWriter, r *http.Request, u *core.User, password, next string) {
-	tok := addPending(&pending2FA{userID: u.ID, password: password, next: next, expires: time.Now().Add(5 * time.Minute)})
+	tok := addPending(&pending2FA{userID: u.ID, password: password, next: next, remember: r.FormValue("remember"), expires: time.Now().Add(5 * time.Minute)})
 	http.SetCookie(w, &http.Cookie{Name: twoFACookie, Value: tok, Path: "/login", HttpOnly: true, SameSite: http.SameSiteStrictMode, // #nosec G124 -- Secure is set whenever the site is served over HTTPS; a local http:// install would never get a Secure cookie back
 		Secure: isHTTPS(r), MaxAge: 300})
 	redirect(w, r, "/login/2fa")
@@ -111,7 +112,7 @@ func (s *Server) login2FAPost(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, "/login")
 		return
 	}
-	if err := s.setSession(w, r, u); err != nil {
+	if err := s.setSessionFor(w, r, u, p.remember); err != nil {
 		http.Error(w, err.Error(), 500)
 		return
 	}
