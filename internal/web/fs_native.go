@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"strings"
@@ -67,11 +68,17 @@ func (s *Server) fsNative(w http.ResponseWriter, r *http.Request) {
 	}
 	start := ""
 	if st := strings.TrimSpace(r.FormValue("start")); st != "" {
-		if fi, err := os.Stat(st); err == nil { // only a real folder (or a file's folder) is passed on
-			if fi.IsDir() {
-				start = st
-			} else {
-				start = strings.TrimRight(st[:len(st)-len(fi.Name())], `\/`)
+		// Accept only absolute, cleaned local paths for the dialog start location.
+		if filepath.IsAbs(st) {
+			cleaned := filepath.Clean(st)
+			if cleaned != "" && cleaned != "." && cleaned != ".." && !strings.Contains(cleaned, ".."+string(os.PathSeparator)) {
+				if fi, err := os.Stat(cleaned); err == nil { // only a real folder (or a file's folder) is passed on
+					if fi.IsDir() {
+						start = cleaned
+					} else {
+						start = strings.TrimRight(cleaned[:len(cleaned)-len(fi.Name())], `\/`)
+					}
+				}
 			}
 		}
 	}
