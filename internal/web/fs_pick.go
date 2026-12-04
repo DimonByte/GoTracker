@@ -84,6 +84,10 @@ func (s *Server) fsBrowse(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 403, map[string]any{"error": "That folder isn't one you can use (ask an admin to add it to the media folders).", "roots": roots})
 		return
 	}
+	if !pathWithinRoots(roots, abs) {
+		writeJSON(w, 403, map[string]any{"error": "That folder isn't one you can use (ask an admin to add it to the media folders).", "roots": roots})
+		return
+	}
 	// a file's path opens its folder
 	if fi, err := os.Stat(abs); err == nil && !fi.IsDir() { // #nosec G703 -- abs is canonicalized, passed pathAllowed and lies under one of the roots
 		abs = filepath.Dir(abs)
@@ -178,6 +182,34 @@ func (s *Server) keepLocalCover(ctx context.Context, m *core.Media) {
 		return
 	}
 	m.CoverLocal = rel
+}
+
+// pathWithinRoots checks whether p resolves inside at least one configured root.
+// It resolves symlinks for both p and roots where possible before checking
+// containment to avoid lexical-only bypasses.
+func pathWithinRoots(roots []fsItem, p string) bool {
+	cp, err := filepath.Abs(filepath.Clean(p))
+	if err != nil {
+		return false
+	}
+	if rp, err := filepath.EvalSymlinks(cp); err == nil {
+		cp = rp
+	}
+	for _, r := range roots {
+		cr, err := filepath.Abs(filepath.Clean(r.Path))
+		if err != nil {
+			continue
+		}
+		if rr, err := filepath.EvalSymlinks(cr); err == nil {
+			cr = rr
+		}
+		rel, err := filepath.Rel(cr, cp)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+			continue
+		}
+		return true
+	}
+	return false
 }
 
 // underRoot returns p rebuilt from the root that contains it (a drive, / or
