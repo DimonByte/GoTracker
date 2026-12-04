@@ -154,8 +154,8 @@
         let label = "";
         if (el.tagName === "IFRAME") {
           const src = el.getAttribute("src") || "";
-          if (/youtube(-nocookie)?\.com\/embed\//.test(src)) label = "Loading the YouTube player";
-          else if (/nicovideo\.jp\//.test(src)) label = "Loading the Niconico player";
+          if (/^https:\/\/www\.youtube(-nocookie)?\.com\/embed\//.test(src)) label = "Loading the YouTube player";
+          else if (/^https:\/\/embed\.nicovideo\.jp\//.test(src)) label = "Loading the Niconico player";
         } else if (el.tagName === "VIDEO" && el.readyState < 2 && (el.currentSrc || el.getAttribute("src") || el.querySelector("source"))) label = "Loading the video";
         if (!label) return;
         el.dataset.gtAct = "1";
@@ -874,7 +874,7 @@
     const f = document.createElement("iframe");
     f.title = title || "Trailer"; f.allowFullscreen = true; f.referrerPolicy = "strict-origin";
     f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
-    const yt = /youtube(-nocookie)?\.com\/embed\//.test(src);
+    const yt = /^https:\/\/www\.youtube(-nocookie)?\.com\/embed\//.test(src);
     f.src = yt ? `${src}?autoplay=1&rel=0&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}` : src + "?autoplay=1";
     box.replaceChildren(f);
     if (yt) f.addEventListener("load", () => {
@@ -1195,7 +1195,7 @@
       const r = await fetch(sec.dataset.src, { credentials: "same-origin" });
       sec.innerHTML = r.ok ? await r.text() : `<div class="flash err small">Search failed (${r.status})</div>`;
     } catch (e) {
-      sec.innerHTML = `<div class="flash err small">Search failed: ${e.message}</div>`;
+      sec.innerHTML = `<div class="flash err small">Search failed: ${escapeHTML(e.message)}</div>`;
     }
   });
 

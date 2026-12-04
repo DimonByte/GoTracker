@@ -77,8 +77,15 @@ func (s *Server) fsBrowse(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 403, map[string]any{"error": "That folder isn't one you can use (ask an admin to add it to the media folders).", "roots": roots})
 		return
 	}
+	// rebuild it from the starting point that holds it, so only paths under one
+	// of the roots above are ever opened
+	abs, ok := underRoot(roots, abs)
+	if !ok {
+		writeJSON(w, 403, map[string]any{"error": "That folder isn't one you can use (ask an admin to add it to the media folders).", "roots": roots})
+		return
+	}
 	// a file's path opens its folder
-	if fi, err := os.Stat(abs); err == nil && !fi.IsDir() { // #nosec G703 -- abs is canonicalized and passed pathAllowed (a media folder, or an admin)
+	if fi, err := os.Stat(abs); err == nil && !fi.IsDir() { // #nosec G703 -- abs is canonicalized, passed pathAllowed and lies under one of the roots
 		abs = filepath.Dir(abs)
 	}
 	ents, err := os.ReadDir(abs)
@@ -171,4 +178,17 @@ func (s *Server) keepLocalCover(ctx context.Context, m *core.Media) {
 		return
 	}
 	m.CoverLocal = rel
+}
+
+// underRoot returns p rebuilt from the root that contains it (a drive, / or
+// home for admins, a media folder for everyone), or false when none does.
+func underRoot(roots []fsItem, p string) (string, bool) {
+	for _, r := range roots {
+		rel, err := filepath.Rel(r.Path, p)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+			continue
+		}
+		return filepath.Join(r.Path, rel), true
+	}
+	return "", false
 }
