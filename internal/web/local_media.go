@@ -706,3 +706,58 @@ func splitArgs(s string) []string {
 	}
 	return out
 }
+
+func (s *Server) localPage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	moved := s.relocateMoved(u.ID) // files that moved to another media folder
+	f := core.EntryFilter{UserID: u.ID, HasLocal: true, Sort: "title", NoAdult: !u.Settings.ShowAdult}
+	if t := core.MediaType(r.URL.Query().Get("type")); t.Valid() {
+		f.Type = t
+	}
+	entries, _, _ := s.Store.ListEntries(f)
+	type row struct {
+		E      *core.Entry
+		OK     bool
+		Files  int
+		Kind   string
+		Launch string
+	}
+	var rows []row
+	for _, e := range entries {
+		rw := row{E: e}
+		if s.pathAllowed(u, e.LocalPath) {
+			if files, _, err := s.entryMediaFiles(e); err == nil {
+				rw.OK = true
+				for _, f := range files {
+					if !f.Hidden {
+						rw.Files++
+					}
+				}
+				if len(files) > 0 {
+					rw.Kind = files[0].Kind
+				}
+			}
+		}
+		if id := e.Media.ExtID("playnite"); id != "" {
+			rw.Launch = "playnite://playnite/start/" + id
+		} else if id := e.Media.ExtID("steam"); id != "" && e.Media.Type == core.Game {
+			rw.Launch = "steam://rungameid/" + id
+		}
+		rows = append(rows, rw)
+	}
+	// how many entries with local files each library has (for the tabs)
+	counts := map[string]int{}
+	total := 0
+	if rs, err := s.Store.DB.Query(`SELECT m.type, count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND e.local_path<>'' GROUP BY m.type`, u.ID); err == nil {
+		for rs.Next() {
+			var t string
+			var n int
+			if rs.Scan(&t, &n) == nil {
+				counts[t] = n
+				total += n
+			}
+		}
+		_ = rs.Close()
+	}
+	s.render(w, "local", s.page(r, "Local files", "local", map[string]any{"Rows": rows, "Roots": s.mediaRoots(), "Admin": u.IsAdmin, "Counts": counts, "Total": total, "Moved": moved}))
+}

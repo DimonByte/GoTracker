@@ -40,16 +40,18 @@ var Version = "1.0.0"
 
 // Server is the HTTP application.
 type Server struct {
-	sessions   sessionCache // recently checked sessions, for image requests
-	Store      *core.Store
-	Reg        *meta.Registry
-	Jobs       *core.Jobs
-	pages      map[string]*template.Template
-	secret     []byte
-	mux        *http.ServeMux
-	loginMu    sync.Mutex
-	loginFails map[string][]time.Time
-	scanMu     sync.Mutex
+	peopleMu    sync.Mutex
+	peopleCache map[int64]*peopleIndex // each user's people list, kept for a minute
+	sessions    sessionCache           // recently checked sessions, for image requests
+	Store       *core.Store
+	Reg         *meta.Registry
+	Jobs        *core.Jobs
+	pages       map[string]*template.Template
+	secret      []byte
+	mux         *http.ServeMux
+	loginMu     sync.Mutex
+	loginFails  map[string][]time.Time
+	scanMu      sync.Mutex
 	// Restart, when set by main, restarts the whole process (used after moving the data folder).
 	Restart func()
 	// Shutdown, when set by main, stops GoTracker cleanly (Admin → Shut down).

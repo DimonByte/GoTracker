@@ -214,5 +214,16 @@
   "text:active days": "アクティブな日",
   "text:day best streak": "日の最長連続記録",
   "text:finished": "完了",
-  "text:titles": "タイトル"
+  "text:titles": "タイトル",
+  "text:Danger zone": "危険な操作",
+  "text:Maintenance": "メンテナンス",
+  "text:Metadata options": "メタデータのオプション",
+  "text:More actions": "その他の操作",
+  "text:More": "その他",
+  "text:Opens Data Providers": "データプロバイダーを開く",
+  "text:Advanced scoring": "詳細な採点",
+  "text:Language & region": "言語と地域",
+  "text:Owned copies": "所有しているもの",
+  "text:Scoring": "採点",
+  "text:Searching & 18+ content": "検索と18+コンテンツ"
 }

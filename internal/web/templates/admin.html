@@ -1,6 +1,6 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$i := $d.Info}}
 <div class="page-head"><div><h1>{{icon "shield"}} {{t $p "admin.title"}}</h1></div><div class="setting-find" role="search"><input type="search" data-setting-find placeholder="Find a setting… (e.g. trailer)" aria-label="Find a setting" autocomplete="off"><div class="setting-find-results" hidden></div></div></div>
-<nav class="tabs anchors" data-section-tabs><a href="#users">{{icon "user"}} {{t $p "admin.tab.users"}}</a><a href="#libraries">{{icon "layers"}} Libraries</a><a href="/data#globalmeta">{{icon "key"}} {{t $p "admin.tab.providers"}}</a><a href="#media">{{icon "folder"}} {{t $p "admin.tab.media"}}</a><a href="#images">{{icon "photo"}} {{t $p "admin.tab.images"}}</a><a href="#storage">{{icon "layers"}} Storage</a><a href="#database">{{icon "db"}} {{t $p "admin.tab.database"}}</a><a href="#devices">{{icon "globe"}} Phones &amp; devices</a><a href="#features">{{icon "sliders"}} Features</a><a href="#console">{{icon "list"}} Console</a><a href="#updates">{{icon "download"}} {{t $p "admin.tab.updates"}}</a></nav>
+<nav class="tabs anchors" data-section-tabs><a href="#users">{{icon "user"}} {{t $p "admin.tab.users"}}</a><a href="#libraries">{{icon "layers"}} Libraries</a><a href="#media">{{icon "sliders"}} {{tx $p "Metadata options"}}</a><a href="#images">{{icon "photo"}} {{t $p "admin.tab.images"}}</a><a href="#storage">{{icon "layers"}} Storage</a><a href="#database">{{icon "db"}} {{t $p "admin.tab.database"}}</a><a href="#devices">{{icon "globe"}} Phones &amp; devices</a><a href="#features">{{icon "sliders"}} Features</a><a href="#console">{{icon "list"}} Console</a><a href="#updates">{{icon "download"}} {{t $p "admin.tab.updates"}}</a><span class="tab-sep" aria-hidden="true"></span><a class="tab-out" href="/data#globalmeta">{{icon "key"}} {{t $p "admin.tab.providers"}}</a><a class="tab-out" href="/data#computer">{{icon "folder"}} {{t $p "admin.tab.media"}}</a></nav>
 
 <section class="panel" id="users">
   <div class="panel-head"><h2>{{icon "user"}} Users</h2></div>
@@ -17,25 +17,28 @@
         <form method="post" action="/admin/users/{{.ID}}" data-confirm="Delete {{.Username}} and all of their data?">{{template "csrf" $p}}<input type="hidden" name="action" value="delete"><button class="btn small danger">Delete</button></form>
         {{end}}</div></td></tr>{{end}}</tbody>
   </table></div>
-  <form method="post" action="/admin/users" class="row gap wrap">{{template "csrf" $p}}
-    <input name="username" placeholder="Username" required><input type="password" name="password" placeholder="Password (8+)" required minlength="8" autocomplete="new-password">
-    <label class="check"><input type="checkbox" name="admin"> Admin</label><button class="btn primary">{{icon "plus"}} Add user</button>
+  <h3 class="sub-head">{{icon "plus"}} Add a user</h3>
+  <form method="post" action="/admin/users" class="add-user">{{template "csrf" $p}}
+    <label>Username<input name="username" required autocomplete="off"></label>
+    <label><span class="lbl">Password <span class="muted small">(8 or more characters)</span></span><input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
+    <label class="check"><input type="checkbox" name="admin"> Admin</label>
+    <button class="btn primary">{{icon "plus"}} Add user</button>
   </form>
-  <form method="post" action="/admin/settings" class="row gap wrap">{{template "csrf" $p}}
-    <label class="check"><input type="checkbox" name="allow_registration" {{if $d.AllowRegister}}checked{{end}}> Allow self-registration on the sign-in page</label>
-    <label class="row gap">Automatic database backup every <input type="number" name="auto_backup_hours" value="{{$d.AutoBackup}}" min="0" style="width:6em"> hours (0 = off)</label>
-    <button class="btn small">Save</button>
+  <h3 class="sub-head">{{icon "lock"}} Signing up</h3>
+  <form method="post" action="/admin/settings" class="row gap wrap" data-no-savebar>{{template "csrf" $p}}<input type="hidden" name="registration_form" value="1">
+    <label class="check"><input type="checkbox" name="allow_registration" {{if $d.AllowRegister}}checked{{end}}> Allow anyone who can open GoTracker to create an account on the sign-in page</label>
+    <button class="btn small">{{icon "check"}} Save</button>
   </form>
 </section>
 
 
 <section class="panel" id="media">
-  <div class="panel-head"><h2>{{icon "play"}} Media folders &amp; metadata options</h2></div>
-  <form method="post" action="/admin/media" class="stack">{{template "csrf" $p}}
+  <div class="panel-head"><h2>{{icon "sliders"}} Metadata options</h2></div>
+  <form method="post" action="/admin/media" class="stack" data-no-savebar>{{template "csrf" $p}}<input type="hidden" name="part" value="meta">
     <p class="help-box small">{{icon "folder"}} The media folders are now set under <a href="/data#computer">Data Providers → This computer</a>, with the other sources on this computer (Calibre, Playnite, installed games…).</p>
     <label class="check"><input type="checkbox" name="enrich_ratings" {{if $d.Enrich}}checked{{end}}> Collect ratings &amp; age ratings from several sites when adding titles (MyAnimeList, Kitsu, Shikimori, IMDb, TVmaze, Wikidata…)</label>
-    <label class="check"><input type="checkbox" name="update_check" {{if $d.UpdateAuto}}checked{{end}}> Check GitHub for new GoTracker versions automatically</label>
-    <div><button class="btn primary">Save</button></div>
+    <p class="muted small">{{icon "key"}} Which sites each library uses, and their keys: <a href="/data#globalmeta">Data Providers → Global metadata</a>; the order per library: <a href="#libraries">Libraries</a>.</p>
+    <div class="form-actions"><button class="btn primary">{{icon "check"}} Save</button></div>
   </form>
 </section>
 
@@ -130,6 +133,12 @@
   </div>
   <div class="help-box small">{{icon "info"}} <b>Database updates:</b> new GoTracker versions may change the database layout (the “schema”). When you start a newer GoTracker it <b>backs the database up first</b> and upgrades it automatically — the tile above then shows “up to date ✓” and the backup appears in the list below (named <code>pre-migrate-…</code>). The SQLite engine itself is built into GoTracker, so updating GoTracker (Admin → Updates) also updates SQLite.
   {{if lt $i.Schema $i.LatestSchema}}<form method="post" action="/admin/db/migrate" class="inline">{{template "csrf" $p}}<button class="btn small primary">{{icon "refresh"}} Apply database update now</button></form>{{end}}</div>
+  <h3 class="sub-head">{{icon "clock"}} Automatic backups</h3>
+  <form method="post" action="/admin/settings" class="row gap wrap backup-form" data-no-savebar>{{template "csrf" $p}}
+    <label>Back the database up every<span class="row gap"><input type="number" name="auto_backup_hours" value="{{or $d.AutoBackup "0"}}" min="0" class="num-short" aria-label="Hours between backups"> <span class="muted">hours</span></span></label>
+    <span class="muted small">0 = never. A backup is always made before updates and big changes.</span>
+    <button class="btn small">{{icon "check"}} Save</button>
+  </form>
   <p class="muted small">{{icon "info"}} What the space is used for (metadata, pictures, cached images…) and clearing it: <a href="#storage">Storage</a>.</p>
   <p class="muted small">File: <code>{{$i.Path}}</code> · journal: {{$i.JournalMode}} · <a href="/admin/errlog" target="_blank" rel="noopener" title="Errors and crashes are recorded in err.log in the data folder">{{icon "info"}} Error log (err.log)</a></p>
   {{with $d.CheckText}}<div class="panel inset"><b>Result</b><ul class="checklist">{{range .}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
@@ -260,10 +269,7 @@
   <div class="panel-head"><h2>{{icon "sliders"}} Features</h2><span class="muted small">Server-wide switches</span></div>
   <form method="post" action="/admin/features" class="stack">{{template "csrf" $p}}
     <label class="check"><input type="checkbox" name="allow_purge" {{if $d.AllowPurge}}checked{{end}}> Let users <b>purge</b> entries (remove an entry with no history line, its activity, and its metadata and pictures when nobody else tracks it)</label>
-    <label>YouTube Data API key <span class="muted small">{{if $d.YouTubeKey}}(saved — type a new one to replace it){{else}}(lets users look up trailers on YouTube for titles without one){{end}}</span>
-      <input type="password" name="youtube_api_key" autocomplete="off" placeholder="{{if $d.YouTubeKey}}••••••••{{else}}AIza…{{end}}"></label>
-    {{if $d.YouTubeKey}}<label class="check small"><input type="checkbox" name="youtube_api_key_clear"> Remove the saved key</label>{{end}}
-    <p class="muted small">Create a key in the Google Cloud console with the “YouTube Data API v3” enabled. Each lookup uses 100 of the free 10,000 daily units (about 100 titles a day); each title is looked up at most once a month.</p>
+    <p class="muted small">{{icon "film"}} The YouTube key for trailer look-ups is under <a href="/data#globalmeta">Data Providers → Global metadata</a>.</p>
     <div><button class="btn primary">{{icon "check"}} Save</button></div>
   </form>
 </section>
@@ -287,6 +293,9 @@
     {{if .Newer}}<div class="row gap wrap">{{range .Assets}}<a class="btn small" href="{{safeURL .URL}}" rel="noopener">{{icon "import"}} {{.Name}}</a>{{end}}</div>
     <p class="muted small">Download the file for your system, close GoTracker, replace the old executable and start it again. Your data folder is untouched and the database upgrades itself (with a backup first).</p>{{end}}
   {{else if .Err}}<p class="muted">{{.Err}}</p>{{end}}{{end}}
+  <form method="post" action="/admin/media" class="row gap wrap" data-no-savebar>{{template "csrf" $p}}<input type="hidden" name="part" value="updates">
+    <label class="check"><input type="checkbox" name="update_check" {{if $d.UpdateAuto}}checked{{end}}> Check GitHub for new GoTracker versions automatically</label>
+    <button class="btn small">{{icon "check"}} Save</button></form>
   <div class="row gap"><form method="post" action="/admin/update-check">{{template "csrf" $p}}<button class="btn">{{icon "refresh"}} Check now</button></form>
     <form method="post" action="/admin/restart" data-confirm="Restart GoTracker now?">{{template "csrf" $p}}<button class="btn ghost">Restart GoTracker</button></form>
     <form method="post" action="/admin/shutdown" data-confirm="Shut GoTracker down? Everyone using it is disconnected until it's started again on this computer.">{{template "csrf" $p}}<button class="btn ghost danger-text">{{icon "x"}} Shut down GoTracker</button></form></div>

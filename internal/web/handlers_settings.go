@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,6 +17,8 @@ import (
 // userProvider is one row of Settings → Metadata providers.
 type userProvider struct {
 	Key, Name, Notice string
+	KeyURL            string // where to get a key
+	Local             bool   // reads a folder or file on this computer (set up by an admin)
 	Types             []core.MediaType
 	On, AdminOff      bool
 	Keys              []userProviderKey
@@ -31,12 +35,17 @@ func (s *Server) userProviders(u *core.User) []userProvider {
 	for _, p := range s.Reg.All() {
 		up := userProvider{Key: p.Key(), Name: p.Name(), Notice: meta.Notice(p), Types: p.Types(), On: !u.Settings.ProviderOff[p.Key()],
 			AdminOff: s.Store.GetSetting("provider_disabled_"+p.Key()) == "1"}
+		up.KeyURL = providerKeyURL[p.Key()]
 		var keys []string
-		if k := p.KeySetting(); k != "" {
-			keys = append(keys, k)
-		}
-		if x, ok := p.(interface{ ExtraKeys() []string }); ok {
-			keys = append(keys, x.ExtraKeys()...)
+		if x, ok := p.(interface{ PathSetting() string }); ok && x.PathSetting() != "" {
+			up.Local = true // its "key" is a path an admin sets under This computer
+		} else {
+			if k := p.KeySetting(); k != "" {
+				keys = append(keys, k)
+			}
+			if x, ok := p.(interface{ ExtraKeys() []string }); ok {
+				keys = append(keys, x.ExtraKeys()...)
+			}
 		}
 		for _, k := range keys {
 			up.Keys = append(up.Keys, userProviderKey{Name: k, Value: u.Settings.ProviderKeys[k], ServerHasIt: s.Store.GetSetting(k) != ""})
@@ -55,6 +64,13 @@ func (s *Server) settingsProviders(w http.ResponseWriter, r *http.Request) {
 	for _, p := range s.userProviders(u) {
 		if r.FormValue("on_"+p.Key) != "on" {
 			off[p.Key] = true
+		}
+		if p.Local { // no personal path box any more: keep one set before
+			if pr := s.Reg.Get(p.Key); pr != nil {
+				if k := pr.KeySetting(); k != "" && st.ProviderKeys[k] != "" {
+					keys[k] = st.ProviderKeys[k]
+				}
+			}
 		}
 		for _, k := range p.Keys {
 			if v := strings.TrimSpace(r.FormValue("key_" + k.Name)); v != "" {
@@ -85,83 +101,119 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	st := u.Settings
-	st.RatingSystem = r.FormValue("rating_system")
-	st.ShowAdult = r.FormValue("show_adult") == "on"
-	st.NoRatingCompare = r.FormValue("rating_compare") != "on"
-	st.NoMeanGrade = r.FormValue("mean_grade") != "on"
-	st.NoBadges = r.FormValue("badges") != "on"
-	st.BlurAdult = r.FormValue("blur_adult") == "on"
-	st.TitleLanguage = r.FormValue("title_language")
-	st.NameLanguage = r.FormValue("name_language")
-	if v := r.FormValue("ui_language"); v == "" || T(v, "_name") != "_name" {
-		st.Language = v
+	_ = r.ParseForm()
+	// each Settings form says which part it is (Preferences, Scoring, Privacy,
+	// Inventory), so saving one never resets the settings of another
+	parts := map[string]bool{}
+	for _, v := range r.Form["part"] {
+		parts[v] = true
 	}
-	st.EpisodeRatings = r.FormValue("episode_ratings") == "on"
-	st.AlwaysShowTracker = r.FormValue("always_tracker") == "on"
-	st.AdvancedScoring = r.FormValue("advanced_scoring") == "on"
-	st.AutoOverall = r.FormValue("auto_overall") == "on"
-	if _, ok := r.Form["score_categories"]; ok {
-		var cats []string
-		for _, l := range strings.Split(r.FormValue("score_categories"), "\n") {
-			if l = strings.TrimSpace(l); l != "" && len(cats) < 10 {
-				cats = append(cats, l)
+	all := len(parts) == 0
+	back := "/settings"
+	if parts["prefs"] || all {
+		st.TitleLanguage = r.FormValue("title_language")
+		st.NameLanguage = r.FormValue("name_language")
+		if v := r.FormValue("ui_language"); v == "" || T(v, "_name") != "_name" {
+			st.Language = v
+		}
+		st.EpisodeRatings = r.FormValue("episode_ratings") == "on"
+		st.AlwaysShowTracker = r.FormValue("always_tracker") == "on"
+		if c := strings.ToUpper(strings.TrimSpace(r.FormValue("currency"))); len(c) == 3 {
+			st.Currency = c
+		}
+		st.DefaultView = r.FormValue("default_view")
+		switch st.DefaultView {
+		case "grid", "large", "wall", "detail", "list", "mal":
+		default:
+			st.DefaultView = "grid"
+		}
+		st.WeekStart = formInt(r, "week_start")
+		if st.WeekStart < 0 || st.WeekStart > 6 {
+			st.WeekStart = 1
+		}
+		if r.Form.Has("date_format") {
+			st.SearchLibrary = r.FormValue("search_library") == "on"
+			st.NotifyOff = r.FormValue("notify") != "on"
+			st.NotifyMute = map[string]bool{}
+			for _, k := range notifyKinds {
+				if r.FormValue("notify_"+k.Key) != "on" {
+					st.NotifyMute[k.Key] = true
+				}
+			}
+			if d := formInt(r, "notify_days"); d >= 1 && d <= 60 {
+				st.NotifyDays = d
+			}
+			switch v := r.FormValue("date_on_status"); v {
+			case "", "keep", "today":
+				st.DateOnStatus = v
+			}
+			st.DateFormat = r.FormValue("date_format")
+			st.Clock24 = r.FormValue("clock24") == "on"
+			st.MetaLanguage = strings.ToLower(strings.TrimSpace(r.FormValue("meta_language")))
+			st.Region = strings.ToUpper(strings.TrimSpace(r.FormValue("region")))
+			if len(st.Region) != 2 {
+				st.Region = ""
 			}
 		}
-		st.ScoreCategories = cats
 	}
-	if c := strings.ToUpper(strings.TrimSpace(r.FormValue("currency"))); len(c) == 3 {
-		st.Currency = c
+	if parts["scoring"] || all {
+		st.RatingSystem = r.FormValue("rating_system")
+		st.NoRatingCompare = r.FormValue("rating_compare") != "on"
+		st.NoMeanGrade = r.FormValue("mean_grade") != "on"
+		st.NoBadges = r.FormValue("badges") != "on"
+		st.AdvancedScoring = r.FormValue("advanced_scoring") == "on"
+		st.AutoOverall = r.FormValue("auto_overall") == "on"
+		if _, ok := r.Form["score_categories"]; ok {
+			var cats []string
+			for _, l := range strings.Split(r.FormValue("score_categories"), "\n") {
+				if l = strings.TrimSpace(l); l != "" && len(cats) < 10 {
+					cats = append(cats, l)
+				}
+			}
+			st.ScoreCategories = cats
+		}
+		back = "/settings#scoring"
 	}
-	st.DefaultView = r.FormValue("default_view")
-	switch st.DefaultView {
-	case "grid", "large", "wall", "detail", "list", "mal":
-	default:
-		st.DefaultView = "grid"
-	}
-	st.CardSize = r.FormValue("card_size")
-	if a := strings.TrimSpace(r.FormValue("accent")); strings.HasPrefix(a, "#") && len(a) == 7 {
-		st.Accent = a
-	}
-	st.WeekStart = formInt(r, "week_start")
-	if st.WeekStart < 0 || st.WeekStart > 6 {
-		st.WeekStart = 1
+	if parts["content"] || all {
+		st.ShowAdult = r.FormValue("show_adult") == "on"
+		st.BlurAdult = r.FormValue("blur_adult") == "on"
+		st.PrivateSearch = r.FormValue("private_search") == "on"
+		back = "/settings#privacy"
 	}
 	turnedOnDigital := false
-	if r.Form.Has("date_format") {
+	if parts["inventory"] || all {
 		on := r.FormValue("auto_digital_copy") == "on"
 		turnedOnDigital = on && !st.AutoDigitalCopy
 		st.AutoDigitalCopy = on
-		st.SearchLibrary = r.FormValue("search_library") == "on"
-		st.PrivateSearch = r.FormValue("private_search") == "on"
-		st.NotifyOff = r.FormValue("notify") != "on"
-		st.NotifyMute = map[string]bool{}
-		for _, k := range notifyKinds {
-			if r.FormValue("notify_"+k.Key) != "on" {
-				st.NotifyMute[k.Key] = true
-			}
-		}
-		if d := formInt(r, "notify_days"); d >= 1 && d <= 60 {
-			st.NotifyDays = d
-		}
-		switch v := r.FormValue("date_on_status"); v {
-		case "", "keep", "today":
-			st.DateOnStatus = v
-		}
-		st.DateFormat = r.FormValue("date_format")
-		st.Clock24 = r.FormValue("clock24") == "on"
-		st.MetaLanguage = strings.ToLower(strings.TrimSpace(r.FormValue("meta_language")))
-		st.Region = strings.ToUpper(strings.TrimSpace(r.FormValue("region")))
-		if len(st.Region) != 2 {
-			st.Region = ""
-		}
+		back = "/settings#invtemplates"
 	}
 	if r.Form.Has("auto_sync_hours") {
 		st.AutoSyncHours = formInt(r, "auto_sync_hours")
 	}
-	_ = r.ParseForm()
+	if all {
+		setVisibleTypes(&st, r.Form["types"])
+		back = "/settings"
+	}
+	_ = s.Store.SaveUserSettings(u.ID, st)
+	if turnedOnDigital { // look through the library once now
+		u.Settings = st
+		s.Jobs.Start(u.ID, "Add Digital copies for complete local files", func(ctx context.Context, j *core.Job) error {
+			j.Logf("Added a Digital copy to %d entries", s.digitalCopyPass(u))
+			return nil
+		})
+	}
+	if parts["prefs"] {
+		back = "/settings"
+	}
+	redirectMsg(w, r, back, "Saved", "")
+}
+
+// setVisibleTypes stores which libraries show in the sidebar (all ticked or
+// none ticked = all shown).
+func setVisibleTypes(st *core.UserSettings, types []string) {
 	st.HiddenTypes = nil
 	visible := map[string]bool{}
-	for _, v := range r.Form["types"] {
+	for _, v := range types {
 		visible[v] = true
 	}
 	for _, t := range core.AllTypes() {
@@ -172,15 +224,6 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request) {
 	if len(st.HiddenTypes) == len(core.AllTypes()) {
 		st.HiddenTypes = nil
 	}
-	_ = s.Store.SaveUserSettings(u.ID, st)
-	if turnedOnDigital { // look through the library once now
-		u.Settings = st
-		s.Jobs.Start(u.ID, "Add Digital copies for complete local files", func(ctx context.Context, j *core.Job) error {
-			j.Logf("Added a Digital copy to %d entries", s.digitalCopyPass(u))
-			return nil
-		})
-	}
-	redirectMsg(w, r, "/settings", "Preferences saved", "")
 }
 
 func (s *Server) settingsHome(w http.ResponseWriter, r *http.Request) {
@@ -447,4 +490,230 @@ func (s *Server) settingsDeleteLibrary(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "delete", Source: "settings", MediaType: t, Detail: fmt.Sprintf("Deleted the %s library (%d entries)", info.Name, n)})
 	redirectMsg(w, r, back, fmt.Sprintf("Deleted %d %s. A backup was saved first (Admin → Database).", n, strings.ToLower(info.Name)), "")
+}
+
+// providerKeyURL is where each site hands out the key GoTracker asks for.
+var providerKeyURL = map[string]string{
+	"mal":         "https://myanimelist.net/apiconfig",
+	"tmdb":        "https://www.themoviedb.org/settings/api",
+	"googlebooks": "https://console.cloud.google.com/apis/library/books.googleapis.com",
+	"comicvine":   "https://comicvine.gamespot.com/api/",
+	"bgg":         "https://boardgamegeek.com/applications",
+	"igdb":        "https://dev.twitch.tv/console/apps",
+	"tvdb":        "https://thetvdb.com/api-information",
+	"hardcover":   "https://hardcover.app/account/api",
+	"giantbomb":   "https://www.giantbomb.com/api/",
+	"listennotes": "https://www.listennotes.com/api/",
+	"metron":      "https://metron.cloud/accounts/signup/",
+	"spotify":     "https://developer.spotify.com/dashboard",
+	"anidb":       "https://anidb.net/software/add",
+	"trakt":       "https://trakt.tv/oauth/applications",
+}
+
+// keyLabel turns a setting name (tmdb_api_key, igdb_client_secret…) into a
+// label people can read.
+func keyLabel(name string) string {
+	for _, x := range []struct{ suffix, label string }{
+		{"_client_secret", "Client secret"}, {"_client_id", "Client ID"}, {"_clientver", "Client version"}, {"_client", "Client name"},
+		{"_api_key", "API key"}, {"_key", "API key"}, {"_token", "Token"}, {"_pin", "Subscriber PIN"},
+		{"_username", "Username"}, {"_password", "Password"}, {"_region", "Region (e.g. co.uk)"},
+	} {
+		if strings.HasSuffix(name, x.suffix) {
+			return x.label
+		}
+	}
+	n := strings.ReplaceAll(name, "_", " ")
+	if n != "" {
+		n = strings.ToUpper(n[:1]) + n[1:]
+	}
+	return n
+}
+
+func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := u.Settings
+	st.Theme = r.FormValue("theme")
+	st.FontSize = r.FormValue("font_size")
+	st.Corners = r.FormValue("corners")
+	st.CardSize = r.FormValue("card_size")
+	if r.Form.Has("progress_style") {
+		switch v := r.FormValue("progress_style"); v {
+		case "", "stepped", "circle":
+			st.ProgressStyle = v
+		}
+	}
+	if a := strings.TrimSpace(r.FormValue("accent")); strings.HasPrefix(a, "#") && len(a) == 7 {
+		st.Accent = a
+	}
+	st.Compact = r.FormValue("compact") == "on"
+	st.HideAgeBadge = r.FormValue("show_age") != "on"
+	st.HideScoreBadge = r.FormValue("show_score") != "on"
+	st.HideStatusChip = r.FormValue("show_status") != "on"
+	st.ShowBackdrops = r.FormValue("backdrops") == "on"
+	if r.Form.Has("types_sent") { // Media types shown in the sidebar
+		setVisibleTypes(&st, r.Form["types"])
+	}
+	st.ReduceMotion = r.FormValue("reduce_motion") == "on"
+	st.ForceMotion = r.FormValue("force_motion") == "on"
+	st.NoAnimHover = r.FormValue("no_anim_hover") == "on"
+	st.NoAnimProgress = r.FormValue("no_anim_progress") == "on"
+	st.NoAnimPage = r.FormValue("no_anim_page") == "on"
+	st.AnimTilt = r.FormValue("anim_tilt") == "on"
+	st.NoAnimHoverProg = r.FormValue("anim_hover_prog") != "on"
+	st.NoAnimShine = r.FormValue("anim_shine") != "on"
+	st.NoAnimNavSlide = r.FormValue("anim_nav_slide") != "on"
+	st.NavArt = r.FormValue("nav_art") == "on"
+	switch v := r.FormValue("sidebar_pos"); v {
+	case "left", "right", "top":
+		st.SidebarPos = v
+	}
+	st.HighContrast = r.FormValue("high_contrast") == "on"
+	st.ReadableHover = r.FormValue("readable_hover") == "on"
+	st.HoverPreviewOff = r.FormValue("hover_preview") != "on"
+	switch v := r.FormValue("icon_set"); v {
+	case "mono", "colour", "retro", "corporate":
+		st.IconSet = v
+	}
+	st.Banner = r.FormValue("banner") == "on"
+	if v, err := strconv.Atoi(r.FormValue("banner_opacity")); err == nil {
+		st.BannerOpacity = clamp(v, 1, 100)
+	}
+	if v, err := strconv.Atoi(r.FormValue("banner_blur")); err == nil {
+		st.BannerBlur = clamp(v, 0, 40)
+	}
+	if v, err := strconv.ParseFloat(strings.TrimSpace(r.FormValue("banner_rotate")), 64); err == nil {
+		if r.FormValue("banner_rotate_unit") == "min" {
+			v *= 60
+		}
+		st.BannerRotate = clamp(int(v+0.5), 0, 24*3600)
+		if st.BannerRotate > 0 && st.BannerRotate < 3 {
+			st.BannerRotate = 3
+		}
+	} else if r.Form.Has("banner_rotate") {
+		st.BannerRotate = 0
+	}
+	_ = s.Store.SaveUserSettings(u.ID, st)
+	redirectMsg(w, r, "/settings#appearance", "Appearance saved", "")
+}
+
+func (s *Server) settingsApps(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := u.Settings
+	st.PlayerApp = strings.Trim(strings.TrimSpace(r.FormValue("player_app")), `"`)
+	st.ReaderApp = strings.Trim(strings.TrimSpace(r.FormValue("reader_app")), `"`)
+	st.MusicApp = strings.Trim(strings.TrimSpace(r.FormValue("music_app")), `"`)
+	st.ComicApp = strings.Trim(strings.TrimSpace(r.FormValue("comic_app")), `"`)
+	st.FileManagerApp = strings.Trim(strings.TrimSpace(r.FormValue("file_manager_app")), `"`)
+	st.PlayerArgs = strings.TrimSpace(r.FormValue("player_args"))
+	st.ReaderArgs = strings.TrimSpace(r.FormValue("reader_args"))
+	// say which paths don't exist, but save anyway (a drive may be unplugged)
+	var missing []string
+	for _, a := range []string{st.PlayerApp, st.MusicApp, st.ReaderApp, st.ComicApp, st.FileManagerApp} {
+		if a == "" {
+			continue
+		}
+		if abs, err := core.CleanAbs(a); err != nil {
+			missing = append(missing, a)
+		} else if fi, err := os.Stat(abs); err != nil || fi.IsDir() {
+			missing = append(missing, a)
+		}
+	}
+	_ = s.Store.SaveUserSettings(u.ID, st)
+	if len(missing) > 0 {
+		redirectMsg(w, r, "/settings#apps", "", "Saved, but these programs weren't found: "+strings.Join(missing, ", "))
+		return
+	}
+	redirectMsg(w, r, "/settings#apps", "Saved", "")
+}
+
+// settingsPlayback saves Settings → Playback & sound: videos in hover
+// previews and sound effects.
+func (s *Server) settingsPlayback(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := u.Settings
+	st.HoverTrailer = r.FormValue("hover_trailer") == "on"
+	switch v := r.FormValue("hover_start"); v {
+	case "", "random", "resume":
+		st.HoverStart = v
+	}
+	if v, err := strconv.Atoi(r.FormValue("trailer_volume")); err == nil {
+		st.TrailerVolume = clamp(v, 0, 100)
+	}
+	st.Sounds = r.FormValue("sounds") == "on"
+	if v, err := strconv.Atoi(r.FormValue("sound_volume")); err == nil {
+		st.SoundVolume = clamp(v, 1, 100)
+	}
+	switch v := r.FormValue("trailer_search"); v {
+	case "", "youtube", "niconico", "sites":
+		st.TrailerSearch = v
+	}
+	suf := map[string]string{}
+	for _, t := range core.AllTypes() {
+		if v := strings.TrimSpace(r.FormValue("suffix_" + string(t.Key))); v != "" && len(v) <= 60 {
+			suf[string(t.Key)] = v
+		}
+	}
+	st.TrailerSuffix = suf
+	// the video player
+	st.PlayerFullscreen = r.FormValue("player_fullscreen") == "on"
+	st.PlayerAmbient = r.FormValue("player_ambient") == "on"
+	st.PlayerBest = r.FormValue("player_best") == "on"
+	st.PlayerResume = r.FormValue("player_resume") == "on"
+	switch v := r.FormValue("entry_video"); v {
+	case "", "side", "replace":
+		st.EntryVideo = v
+	}
+	switch v := r.FormValue("entry_video_starts"); v {
+	case "local", "click":
+		st.EntryVideoStarts = v
+	default:
+		st.EntryVideoStarts = "auto"
+	}
+	st.EntryVideoClick = false
+	if v, err := strconv.ParseFloat(strings.TrimSpace(r.FormValue("entry_video_start")), 64); err == nil {
+		switch secs := int(v*60 + 0.5); {
+		case secs <= 0:
+			st.EntryVideoStart = -1 // the beginning
+		default:
+			st.EntryVideoStart = min(secs, 6*3600)
+		}
+	}
+	switch v := r.FormValue("player_subs"); v {
+	case "", "on", "off":
+		st.PlayerSubs = v
+	}
+	if v := strings.TrimSpace(r.FormValue("player_sub_lang")); len(v) <= 40 {
+		st.PlayerSubLang = v
+	}
+	switch v := r.FormValue("player_fit"); v {
+	case "", "contain", "cover", "fill":
+		st.PlayerFit = v
+	}
+	if v, err := strconv.Atoi(r.FormValue("player_skip")); err == nil {
+		st.PlayerSkip = clamp(v, 0, 600)
+	}
+	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
+		redirectMsg(w, r, "/settings#playback", "", err.Error())
+		return
+	}
+	redirectMsg(w, r, "/settings#playback", "Playback & sound saved", "")
+}
+
+// settingsDateMode remembers the answer to "it already has a start / finish
+// date" (POST /settings/date-mode, from the "Always do this" box).
+func (s *Server) settingsDateMode(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := u.Settings
+	switch v := r.FormValue("mode"); v {
+	case "", "keep", "today":
+		st.DateOnStatus = v
+	default:
+		writeJSON(w, 400, map[string]string{"error": "unknown choice"})
+		return
+	}
+	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
+		writeJSON(w, 500, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]string{"ok": "saved"})
 }

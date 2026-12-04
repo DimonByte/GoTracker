@@ -214,5 +214,16 @@
   "text:active days": "aktive Tage",
   "text:day best streak": "Tage beste Serie",
   "text:finished": "abgeschlossen",
-  "text:titles": "Titel"
+  "text:titles": "Titel",
+  "text:Danger zone": "Gefahrenzone",
+  "text:Maintenance": "Wartung",
+  "text:Metadata options": "Metadaten-Optionen",
+  "text:More actions": "Weitere Aktionen",
+  "text:More": "Mehr",
+  "text:Opens Data Providers": "Öffnet Datenquellen",
+  "text:Advanced scoring": "Erweiterte Bewertung",
+  "text:Language & region": "Sprache & Region",
+  "text:Owned copies": "Eigene Exemplare",
+  "text:Scoring": "Bewertung",
+  "text:Searching & 18+ content": "Suche & Inhalte ab 18"
 }

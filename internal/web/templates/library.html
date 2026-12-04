@@ -25,15 +25,19 @@
           <a class="btn small" href="/data?type={{.Type}}#import">{{icon "upload"}} From a file <span class="muted small">(MAL, AniList, Yamtrack, Trakt, Letterboxd, Goodreads, CSV…)</span></a>
           <a class="btn small" href="/data#account">{{icon "user"}} From an online account</a>
         </div></details>
-      <form method="post" action="/library/clear-metadata" class="inline" data-confirm="Clear the metadata of every title in {{$tn}}? Descriptions, pictures, genres, tags, cast, ratings and episode lists go; titles, your status, scores, progress and notes stay. Manual entries{{if not $p.User.IsAdmin}} and titles other users also track{{end}} are kept. Fetch it again with the Metadata scanner.">{{template "csrf" $p}}<input type="hidden" name="type" value="{{.Type}}">
-        <button class="btn ghost" title="Empty the fetched metadata of this library so it can be fetched again cleanly">{{icon "wand"}} Clear metadata</button></form>
-      <details class="pop lib-clear"><summary class="btn ghost danger-text" title="Remove every entry in this library">{{icon "trash"}} Clear library</summary>
-        <form method="post" action="/settings/delete-library" class="pop-body stack" data-confirm="Delete every entry in {{$tn}}? A backup is made first.">{{template "csrf" $p}}
+      <details class="pop lib-more"><summary class="btn ghost" title="{{tx $p "More actions"}}" aria-label="{{tx $p "More actions"}}">{{icon "more"}}</summary>
+        <div class="pop-body stack">
+          <b>{{tx $p "Maintenance"}}</b>
+          <form method="post" action="/library/clear-metadata" class="inline" data-confirm="Clear the metadata of every title in {{$tn}}? Descriptions, pictures, genres, tags, cast, ratings and episode lists go; titles, your status, scores, progress and notes stay. Manual entries{{if not $p.User.IsAdmin}} and titles other users also track{{end}} are kept. Fetch it again with the Metadata scanner.">{{template "csrf" $p}}<input type="hidden" name="type" value="{{.Type}}">
+        <button class="btn small ghost wide" title="Empty the fetched metadata of this library so it can be fetched again cleanly">{{icon "wand"}} Clear metadata</button></form>
+          <b class="danger-text">{{tx $p "Danger zone"}}</b>
+          <form method="post" action="/settings/delete-library" class="stack" data-confirm="Delete every entry in {{$tn}}? A backup is made first.">{{template "csrf" $p}}
           <p class="warn small">{{icon "info"}} This removes <b>every entry in {{$tn}}</b> ({{$d.Total}}), with its history, scores and owned copies. Local media files are unaffected. A database backup is made first so an admin can restore it.</p>
           <input type="hidden" name="type" value="{{.Type}}"><input type="hidden" name="back" value="library">
           <label>Type <b>{{$tn}}</b> to confirm<input name="confirm" autocomplete="off" required placeholder="{{$tn}}"></label>
           <button class="btn danger">{{icon "trash"}} Clear {{$tn}}</button>
-        </form></details>
+        </form>
+        </div></details>
       {{end}}
       {{if eq (printf "%s" .Type) "music"}}<form method="post" action="/local/scan" data-busy="Looking for music files…">{{template "csrf" $p}}<input type="hidden" name="type" value="music"><button class="btn ghost" title="Find albums in the media folders and read their tags and covers">{{icon "scan"}} Scan music files</button></form>{{end}}
       {{if .Type}}<a class="btn ghost" href="/library/{{.Type}}/random?status={{$d.Status}}{{$d.Keep}}" title="Open a random entry from this tab (Planning when on All)">{{icon "shuffle"}} Pick one for me</a>{{end}}

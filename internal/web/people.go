@@ -7,7 +7,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"gotracker/internal/core"
@@ -51,19 +50,21 @@ type peopleIndex struct {
 	by   map[string]*personAgg
 }
 
-var (
-	peopleMu    sync.Mutex
-	peopleCache = map[int64]*peopleIndex{}
-)
+// resetPeople forgets the cached people lists (after an edit or a clean-up).
+func (s *Server) resetPeople() {
+	s.peopleMu.Lock()
+	s.peopleCache = nil
+	s.peopleMu.Unlock()
+}
 
 // peopleOf gathers everyone in the user's titles (kept for a minute).
 func (s *Server) peopleOf(u *core.User) *peopleIndex {
-	peopleMu.Lock()
-	if x := peopleCache[u.ID]; x != nil && time.Since(x.at) < time.Minute {
-		peopleMu.Unlock()
+	s.peopleMu.Lock()
+	if x := s.peopleCache[u.ID]; x != nil && time.Since(x.at) < time.Minute {
+		s.peopleMu.Unlock()
 		return x
 	}
-	peopleMu.Unlock()
+	s.peopleMu.Unlock()
 	x := &peopleIndex{at: time.Now(), by: map[string]*personAgg{}}
 	q := `SELECT e.id, m.id, m.title, CASE WHEN e.custom_cover<>'' THEN '/img/'||e.custom_cover WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END,
 		m.type, m.year, m.is_adult, m.cast_json, m.staff, m.genres, m.tags
@@ -151,9 +152,12 @@ func (s *Server) peopleOf(u *core.User) *peopleIndex {
 		}
 		return strings.ToLower(x.list[i].Name) < strings.ToLower(x.list[j].Name)
 	})
-	peopleMu.Lock()
-	peopleCache[u.ID] = x
-	peopleMu.Unlock()
+	s.peopleMu.Lock()
+	if s.peopleCache == nil {
+		s.peopleCache = map[int64]*peopleIndex{}
+	}
+	s.peopleCache[u.ID] = x
+	s.peopleMu.Unlock()
 	return x
 }
 

@@ -121,9 +121,7 @@ func (s *Server) personEditSave(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, back, "", "Couldn't save: "+err.Error())
 		return
 	}
-	peopleMu.Lock()
-	peopleCache = map[int64]*peopleIndex{}
-	peopleMu.Unlock()
+	s.resetPeople()
 	redirectMsg(w, r, back, "Saved", "")
 }
 

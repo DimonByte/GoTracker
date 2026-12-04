@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	apis "gotracker/internal/APIs"
+	apis "gotracker/internal/apis"
 	"gotracker/internal/core"
 	"gotracker/internal/imports"
 	"gotracker/internal/meta"
@@ -19,10 +19,19 @@ import (
 
 // ---------- import / export ----------
 
-var syncProviders = []struct {
+// syncProvider is one account a user can link under My sync & accounts.
+type syncProvider struct {
 	Key, Name, UserLabel, TokenLabel, Help string
 	Push                                   bool
-}{
+}
+
+// syncCard is a sync provider as the page shows it, with the libraries it fills.
+type syncCard struct {
+	syncProvider
+	Types string
+}
+
+var syncProviders = []syncProvider{
 	{"anilist", "AniList", "Username", "Access token (optional, enables two-way sync)", "Pull works with just a username. For push: create a client at anilist.co/settings/developer with redirect URL https://anilist.co/api/v2/oauth/pin, open https://anilist.co/api/v2/oauth/authorize?client_id=YOUR_ID&response_type=token and paste the token.", true},
 	{"malonline", "MyAnimeList", "Username", "", "Your list must be public.", false},
 	{"vndb", "VNDB", "Username or user id (u12345)", "API token (optional, for private lists)", "", false},
@@ -196,7 +205,7 @@ func (s *Server) startOnlineJob(userID int64, provider, username, token string, 
 			if apis.LocalServer(provider) {
 				u, uerr := s.Store.GetUser(userID)
 				if uerr != nil || !(u.IsAdmin || s.Store.GetSetting("media_servers_users") == "1") {
-					return fmt.Errorf("only admins can connect media servers on the local network (an admin can allow everyone under Data Providers → Global)")
+					return fmt.Errorf("only admins can connect media servers on the local network (an admin can allow everyone under Data Providers → My sync & accounts)")
 				}
 				ctx = meta.AllowLocal(ctx)
 			}
@@ -221,6 +230,11 @@ func (s *Server) syncSave(w http.ResponseWriter, r *http.Request) {
 		a.Token = old.Token
 	}
 	_ = s.Store.SaveSyncAccount(a)
+	if r.FormValue("run") == "1" {
+		job := s.startOnlineJob(u.ID, a.Provider, a.Username, a.Token, syncOptions(r, u.ID, s.Store.ImagesDir()), r.FormValue("verbose") == "on")
+		redirect(w, r, "/jobs/"+job.ID)
+		return
+	}
 	redirectMsg(w, r, "/data#sync", "Linked "+imports.FormatName(a.Provider), "")
 }
 
@@ -231,8 +245,18 @@ func (s *Server) syncRun(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, "/data#sync", "", "Not linked")
 		return
 	}
-	job := s.startOnlineJob(u.ID, a.Provider, a.Username, a.Token, imports.Options{UserID: u.ID, Mode: "merge", FetchMeta: r.FormValue("fetch") != "off", ImagesDir: s.Store.ImagesDir()}, r.FormValue("verbose") == "on")
+	job := s.startOnlineJob(u.ID, a.Provider, a.Username, a.Token, syncOptions(r, u.ID, s.Store.ImagesDir()), r.FormValue("verbose") == "on")
 	redirect(w, r, "/jobs/"+job.ID)
+}
+
+// syncOptions reads a sync card's options: what to do with entries that are
+// already there, and whether to download full metadata for new titles.
+func syncOptions(r *http.Request, userID int64, images string) imports.Options {
+	mode := r.FormValue("mode")
+	if mode != "overwrite" && mode != "skip" {
+		mode = "merge"
+	}
+	return imports.Options{UserID: userID, Mode: mode, FetchMeta: r.FormValue("fetch") != "off", ImagesDir: images}
 }
 
 func (s *Server) syncDelete(w http.ResponseWriter, r *http.Request) {

@@ -41,7 +41,7 @@ var syncOnly = map[string]struct {
 }
 
 // sameService maps a sync key to the metadata provider it belongs to.
-var sameService = map[string]string{"malonline": "mal", "traktonline": "trakt"}
+var sameService = map[string]string{"malonline": "mal", "traktonline": "trakt", "calibre": "calibrelocal", "playnite": "playnitelocal"}
 
 func accessText(c meta.Caps) string {
 	var parts []string
@@ -67,6 +67,9 @@ func (s *Server) dataCatalog(r *http.Request, u *core.User, accounts map[string]
 	for _, p := range s.Reg.All() {
 		c := meta.CapsOf(p)
 		row := &catalogRow{Key: p.Key(), Name: p.Name(), Libraries: meta.TypeNames(c.Libraries), Labels: c.Labels(), Access: accessText(c), Anchor: "mymeta"}
+		if x, ok := p.(interface{ PathSetting() string }); ok && x.PathSetting() != "" {
+			row.Anchor = "computer" // set up under This computer
+		}
 		row.Off = !s.Reg.Enabled(r.Context(), p)
 		switch {
 		case row.Off && p.KeyRequired() && meta.Setting(r.Context(), p.KeySetting()) == "":
@@ -139,8 +142,25 @@ func (s *Server) dataPage(w http.ResponseWriter, r *http.Request) {
 			jobs = append(jobs, j)
 		}
 	}
+	// linked accounts first, each with the libraries it fills
+	types := map[string]string{}
+	for _, f := range imports.Formats {
+		types[f.Key] = f.Types
+	}
+	sp := make([]syncCard, 0, len(syncProviders))
+	for _, p := range syncProviders {
+		if p.Key == "calibre" || p.Key == "playnite" {
+			continue // under This computer
+		}
+		sp = append(sp, syncCard{p, types[p.Key]})
+	}
+	sort.SliceStable(sp, func(i, j int) bool {
+		_, a := accounts[sp[i].Key]
+		_, b := accounts[sp[j].Key]
+		return a && !b
+	})
 	data := map[string]any{
-		"Formats": imports.Formats, "Jobs": jobs, "SyncProviders": syncProviders, "Accounts": accounts,
+		"Formats": imports.Formats, "Jobs": jobs, "SyncProviders": sp, "Accounts": accounts,
 		"Catalog": s.dataCatalog(r, u, accounts), "History": hist, "S": u.Settings,
 		"UserProvs": s.userProviders(u), "Extra": meta.ExtraSources(""),
 		"LocalOK":    u.IsAdmin || s.Store.GetSetting("media_servers_users") == "1",
@@ -157,6 +177,7 @@ func (s *Server) dataPage(w http.ResponseWriter, r *http.Request) {
 		data["SteamKey"] = s.Store.GetSetting("steam_api_key")
 		data["LastFMKey"] = s.Store.GetSetting("lastfm_api_key")
 		data["MediaServersUsers"] = s.Store.GetSetting("media_servers_users") == "1"
+		data["YouTubeKey"] = s.Store.GetSetting("youtube_api_key") != ""
 	}
 	s.render(w, "import", s.page(r, "Data Providers", "import", data))
 }

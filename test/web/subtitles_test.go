@@ -4,6 +4,7 @@ import (
 	. "gotracker/internal/web"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -40,5 +41,49 @@ func TestSubsFor(t *testing.T) {
 	files, err := ListMediaFiles(filepath.Join(root, "Show"))
 	if err != nil || len(files) != 2 {
 		t.Fatalf("listing should skip the Subs folders: %v %v", files, err)
+	}
+}
+
+// Subtitles named like the video are found anywhere in the folder, and ASS
+// subtitles become WebVTT.
+func TestNamedSubtitles(t *testing.T) {
+	all := []string{"Show/extras/Show S01E02.en.srt", "Show/Show S01E02 [English].ass", "Show/Show S01E03.srt", "Show/Show S01E020.srt"}
+	got := MatchNamedSubs("Show S01E02.mkv", nil, all)
+	if len(got) != 2 {
+		t.Fatalf("matched %v", got)
+	}
+	for _, g := range got {
+		if strings.Contains(g, "E03") || strings.Contains(g, "E020") {
+			t.Fatalf("matched another episode: %v", got)
+		}
+	}
+	ass := "[Script Info]\nTitle: x\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.50,0:00:03.00,Default,,0,0,0,,{\\i1}Hello{\\i0}\\Nthere, you\n"
+	vtt := AssToVTT(ass)
+	if !strings.HasPrefix(vtt, "WEBVTT") || !strings.Contains(vtt, "00:00:01.500 --> 00:00:03.000\n<i>Hello</i>\nthere, you") {
+		t.Fatalf("vtt:\n%s", vtt)
+	}
+}
+
+// ASS styles and override tags keep their colour, bold and italics in WebVTT.
+func TestStyledASS(t *testing.T) {
+	ass := "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline\n" +
+		"Style: Default,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0\n" +
+		"Style: Sign,Arial,20,&H000000FF,&H000000FF,&H00000000,&H00000000,-1,0,0\n\n" +
+		"[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" +
+		"Dialogue: 0,0:00:01.00,0:00:02.00,Sign,,0,0,0,,Danger <here>\n" +
+		"Dialogue: 0,0:00:03.00,0:00:04.00,Default,,0,0,0,,Plain {\\c&H00FF00&}green{\\r} again\n"
+	vtt := AssToVTT(ass)
+	for _, want := range []string{"<c.gt-ff0000><b>Danger &lt;here&gt;</b></c>", "Plain <c.gt-00ff00>green</c> again"} {
+		if !strings.Contains(vtt, want) {
+			t.Fatalf("missing %q in\n%s", want, vtt)
+		}
+	}
+}
+
+// SRT font colours become WebVTT classes; white and other font tags go.
+func TestStyledSRT(t *testing.T) {
+	got := SrtStyled("1\n00:00:01.000 --> 00:00:02.000\n<font color=\"#00ff00\">Hi</font> <font face=\"Arial\">there</font> <font color=white>x</font>{\\an8}\n")
+	if !strings.Contains(got, "<c.gt-00ff00>Hi</c> there x\n") || strings.Contains(got, "font") || strings.Contains(got, "an8") {
+		t.Fatalf("srt: %q", got)
 	}
 }

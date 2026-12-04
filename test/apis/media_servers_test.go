@@ -8,11 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	. "gotracker/internal/APIs"
+	. "gotracker/internal/apis"
 	"gotracker/internal/core"
 	"gotracker/internal/meta"
 )
-
 
 func serve(t *testing.T, routes map[string]any) *httptest.Server {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

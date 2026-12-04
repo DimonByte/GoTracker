@@ -3,13 +3,12 @@ package web_test
 import (
 	"context"
 	"encoding/json"
+	"gotracker/internal/core"
+	. "gotracker/internal/web"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
-
-	"gotracker/internal/core"
-	. "gotracker/internal/web"
 )
 
 // A finished sync shows up in the bell; seen and off work; the same upcoming
@@ -90,62 +89,47 @@ func TestPlannedReleasingSoon(t *testing.T) {
 	}
 }
 
-// Clearing history by range keeps older lines.
-func TestClearHistoryRange(t *testing.T) {
+// The bell's answer counts new errors on their own.
+func TestBellErrorCount(t *testing.T) {
 	c, st, u := newClient(t)
-	old := time.Now().AddDate(0, 0, -20).UTC().Format(time.RFC3339)
-	_, _ = st.DB.Exec(`INSERT INTO history(user_id,ts,action,source,entry_id,media_id,title,media_type,field,old_value,new_value,detail) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
-		u.ID, old, "update", "web", 0, 0, "Old", "movie", "status", "", "", "")
-	_, _ = st.DB.Exec(`INSERT INTO history(user_id,ts,action,source,entry_id,media_id,title,media_type,field,old_value,new_value,detail) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
-		u.ID, core.Now(), "update", "web", 0, 0, "New", "movie", "status", "", "", "")
-	c.do("POST", "/history/clear", url.Values{"range": {"week"}})
-	var titles []string
-	rows, _ := st.DB.Query(`SELECT title FROM history WHERE user_id=?`, u.ID)
-	for rows.Next() {
-		var s string
-		_ = rows.Scan(&s)
-		titles = append(titles, s)
-	}
-	rows.Close()
-	if strings.Join(titles, ",") != "Old" {
-		t.Fatalf("after clearing a week: %v", titles)
-	}
-	c.do("POST", "/history/clear", url.Values{"range": {"all"}})
-	var n int
-	_ = st.DB.QueryRow(`SELECT count(*) FROM history WHERE user_id=?`, u.ID).Scan(&n)
-	if n != 0 {
-		t.Fatalf("clear all left %d", n)
+	_, _ = st.AddNotification(u.ID, core.Notification{Kind: "error", Title: "Broke"}, "a")
+	_, _ = st.AddNotification(u.ID, core.Notification{Kind: "sync", Title: "Synced"}, "b")
+	var j map[string]any
+	_ = json.Unmarshal(c.do("GET", "/notifications.json", nil).Body.Bytes(), &j)
+	if j["errors"] != float64(1) || j["unseen"] != float64(2) {
+		t.Fatalf("bell: %v", j)
 	}
 }
 
-// Subtitles named like the video are found anywhere in the folder, and ASS
-// subtitles become WebVTT.
-func TestNamedSubtitles(t *testing.T) {
-	all := []string{"Show/extras/Show S01E02.en.srt", "Show/Show S01E02 [English].ass", "Show/Show S01E03.srt", "Show/Show S01E020.srt"}
-	got := MatchNamedSubs("Show S01E02.mkv", nil, all)
-	if len(got) != 2 {
-		t.Fatalf("matched %v", got)
+// The activity window's data: what is running, and duplicates waiting.
+func TestActivityWindowData(t *testing.T) {
+	c, _, _ := newClient(t)
+	var j map[string]any
+	if err := json.Unmarshal(c.do("GET", "/activity.json", nil).Body.Bytes(), &j); err != nil {
+		t.Fatal(err)
 	}
-	for _, g := range got {
-		if strings.Contains(g, "E03") || strings.Contains(g, "E020") {
-			t.Fatalf("matched another episode: %v", got)
+	for _, k := range []string{"busy", "kinds", "duplicates"} {
+		if _, ok := j[k]; !ok {
+			t.Fatalf("activity.json has no %q: %v", k, j)
 		}
 	}
-	ass := "[Script Info]\nTitle: x\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.50,0:00:03.00,Default,,0,0,0,,{\\i1}Hello{\\i0}\\Nthere, you\n"
-	vtt := AssToVTT(ass)
-	if !strings.HasPrefix(vtt, "WEBVTT") || !strings.Contains(vtt, "00:00:01.500 --> 00:00:03.000\n<i>Hello</i>\nthere, you") {
-		t.Fatalf("vtt:\n%s", vtt)
+	body := c.do("GET", "/", nil).Body.String()
+	if !strings.Contains(body, `id="actInd"`) {
+		t.Fatal("the activity window isn't on the page")
+	}
+	if !strings.Contains(body, `href="/data"`) {
+		t.Fatal("no Data Providers link in the user menu")
 	}
 }
 
-// New themes are saved and used.
-func TestDarkClassicTheme(t *testing.T) {
+// The top bar's activity icon has something to ask.
+func TestActivityJSON(t *testing.T) {
 	c, _, _ := newClient(t)
-	c.do("POST", "/settings/appearance", url.Values{"theme": {"classic-dark"}})
-	if body := c.do("GET", "/", nil).Body.String(); !strings.Contains(body, `data-theme="classic-dark"`) {
-		t.Fatal("classic-dark theme not applied")
+	var j map[string]any
+	if err := json.Unmarshal(c.do("GET", "/activity.json", nil).Body.Bytes(), &j); err != nil {
+		t.Fatal(err)
 	}
-	if body := c.do("GET", "/settings", nil).Body.String(); !strings.Contains(body, `value="y2k-dark"`) || !strings.Contains(body, `value="terminal"`) {
-		t.Fatal("new themes missing from Settings")
+	if _, ok := j["busy"]; !ok {
+		t.Fatalf("activity.json: %v", j)
 	}
 }

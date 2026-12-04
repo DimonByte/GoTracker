@@ -623,7 +623,7 @@ func ListenBrainzPull(ctx context.Context, username, token string, job *core.Job
 							ReleaseMBID string `json:"release_mbid"`
 						} `json:"additional_info"`
 						Mapping *struct {
-							ReleaseMBID string `json:"release_mbid"`
+							ReleaseMBID    string `json:"release_mbid"`
 							CAAReleaseMBID string `json:"caa_release_mbid"`
 						} `json:"mbid_mapping"`
 					} `json:"track_metadata"`

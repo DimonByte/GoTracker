@@ -1,9 +1,9 @@
 package web_test
 
 import (
-	. "gotracker/internal/web"
 	"bytes"
 	"fmt"
+	. "gotracker/internal/web"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -112,5 +112,15 @@ func TestEveryPageRenders(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), "render") || strings.Contains(logs.String(), "template") {
 		t.Errorf("render errors:\n%s", logs.String())
+	}
+}
+
+// The new pages open.
+func TestFeaturePagesRender(t *testing.T) {
+	c, _, _ := newClient(t)
+	for _, p := range []string{"/screenshots", "/screenshots?view=film&only=markers", "/studios", "/library/all?hidden=1", "/calendar", "/library/anime/art.json", "/stats", "/settings", "/admin"} {
+		if code := c.do("GET", p, nil).Code; code != 200 {
+			t.Errorf("%s: %d", p, code)
+		}
 	}
 }

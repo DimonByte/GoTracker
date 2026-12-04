@@ -1,10 +1,11 @@
 package web_test
 
 import (
-	. "gotracker/internal/web"
-	"testing"
-
 	"gotracker/internal/core"
+	. "gotracker/internal/web"
+	"os"
+	"path/filepath"
+	"testing"
 )
 
 func TestGuessTitle(t *testing.T) {
@@ -45,5 +46,34 @@ func TestMatchCandidates(t *testing.T) {
 		if x.C.Path == "/b" && x.E.ID != 3 {
 			t.Fatalf("Dune (1984) folder matched entry %d", x.E.ID)
 		}
+	}
+}
+
+// A linked folder that moved to a new media folder is found there.
+func TestFindMoved(t *testing.T) {
+	root := t.TempDir()
+	show := filepath.Join(root, "Anime", "Bloom Into You (2018)")
+	if err := os.MkdirAll(show, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if got := FindMoved(`Z:\Old\Anime\Bloom Into You (2018)`, []string{root}); got != show {
+		t.Fatalf("not found under the new folder: %q", got)
+	}
+	if got := FindMoved(`Z:\Old\Nothing Here`, []string{root}); got != "" {
+		t.Fatalf("found something that isn't there: %q", got)
+	}
+}
+
+// A new folder whose title and year match an entry goes to that entry's library.
+func TestSuggestLibraries(t *testing.T) {
+	anime := &core.Entry{ID: 1, Media: &core.Media{Type: core.Anime, Title: "Bloom Into You", Year: 2018}}
+	other := &core.Entry{ID: 2, Media: &core.Media{Type: core.Book, Title: "Bloom Into You", Year: 2015}}
+	c := []ScanCandidate{{Title: "Bloom Into You", Year: 2018, Kind: "video", Files: 13}, {Title: "Unknown Film", Kind: "video", Files: 1}}
+	SuggestLibraries(c, []*core.Entry{other, anime}, "")
+	if c[0].AddType != core.Anime || c[0].SameAs == nil || c[0].SameAs.ID != 1 {
+		t.Fatalf("title + year should pick the anime: %+v", c[0])
+	}
+	if c[1].AddType != core.Movie {
+		t.Fatalf("a single video with no match is a film: %s", c[1].AddType)
 	}
 }

@@ -221,9 +221,7 @@ func (s *Server) storageClearItem(w http.ResponseWriter, r *http.Request) {
 		msg = "Trimmed"
 	case "people":
 		_, _ = db.Exec(`UPDATE media SET cast_json='[]', staff='[]' WHERE id=?`, mediaID)
-		peopleMu.Lock()
-		peopleCache = map[int64]*peopleIndex{}
-		peopleMu.Unlock()
+		s.resetPeople()
 		msg = "Cast & crew cleared"
 	case "episodes":
 		_, _ = db.Exec(`DELETE FROM media_episodes WHERE media_id=?`, mediaID)

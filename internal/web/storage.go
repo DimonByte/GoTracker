@@ -185,9 +185,7 @@ func (s *Server) storageClear(w http.ResponseWriter, r *http.Request) {
 		if _, err := db.Exec(`UPDATE media SET cast_json='[]', staff='[]' WHERE cast_json<>'[]' OR staff<>'[]'`); err == nil {
 			done = append(done, "cast, characters & crew")
 		}
-		peopleMu.Lock()
-		peopleCache = map[int64]*peopleIndex{}
-		peopleMu.Unlock()
+		s.resetPeople()
 	}
 	if want["episodes"] {
 		if _, err := db.Exec(`DELETE FROM media_episodes`); err == nil {

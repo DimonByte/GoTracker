@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	apis "gotracker/internal/APIs"
+	apis "gotracker/internal/apis"
 	"gotracker/internal/core"
 	"gotracker/internal/meta"
 )

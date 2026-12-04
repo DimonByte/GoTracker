@@ -683,11 +683,17 @@
         }
       } else { if (errIcon) errIcon.hidden = false; return; }
       evBox.prepend(wrap);
+      // the quick bar reaches under a side player; if a short header puts it beside the player, keep it in its column
+      const qb = $("#quickbar");
+      if (qb && mode === "side") {
+        const fit = () => { qb.classList.remove("qb-beside"); if (qb.getBoundingClientRect().top < wrap.getBoundingClientRect().bottom + 8) qb.classList.add("qb-beside"); };
+        fit(); addEventListener("resize", fit);
+      }
       if (tools && d.link) {
         const a = document.createElement("a");
         a.className = "btn small ghost"; a.href = d.link;
         if (!local) { a.target = "_blank"; a.rel = "noopener"; }
-        a.innerHTML = "▶ Go to video";
+        a.textContent = local ? "▶ Open in the player" : `↗ Watch on ${d.kind === "youtube" ? "YouTube" : "Niconico"}`;
         a.title = local ? "Play it in GoTracker's player" : `Watch it on ${d.kind === "youtube" ? "YouTube" : "Niconico"}`;
         tools.prepend(a);
       }
@@ -780,6 +786,7 @@
   // The page can't use the computer's own folder dialog (browsers don't hand
   // out real paths), so this lists the folders of the computer GoTracker runs
   // on: drives for admins, the media folders for everyone else.
+  const ICON_FOLDER = `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`, ICON_FILE = `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>`;
   const pickPath = (opts) => new Promise((resolve) => {
     const dlg = document.createElement("dialog");
     dlg.className = "modal fs-pick";
@@ -808,7 +815,7 @@
       const list = $d(".fs-list"); list.textContent = "";
       (j.items || []).forEach((it) => {
         const b = document.createElement("button"); b.type = "button"; b.className = "fs-item" + (it.dir ? " dir" : " file");
-        b.textContent = (it.dir ? "📁 " : "📄 ") + it.name; b.title = it.path;
+        b.innerHTML = it.dir ? ICON_FOLDER : ICON_FILE; b.append(" " + it.name); b.title = it.path;
         b.addEventListener("click", () => { if (it.dir) open(it.path); else done(it.path); });
         list.append(b);
       });
@@ -825,7 +832,7 @@
     const kind = el.dataset.pick;
     const b = document.createElement("button");
     b.type = "button"; b.className = "btn small ghost pick-btn";
-    b.innerHTML = kind === "file" ? "📄 Browse…" : "📁 Browse…";
+    b.innerHTML = (kind === "file" ? ICON_FILE : ICON_FOLDER) + " Browse…";
     b.title = kind === "file" ? "Pick the program on this computer" : kind === "lines" ? "Add a folder from this computer" : "Pick a folder on this computer";
     el.insertAdjacentElement("afterend", b);
     b.addEventListener("click", async () => {
@@ -1982,22 +1989,8 @@
         const ts = tracker.querySelector("input[name=score]");
         if (ts && score) { ts.value = score.value; ts.dispatchEvent(new Event("gt-sync")); if (ts.matches(".score-input")) colorScore(ts); }
       }
-      // the score's colour and the "You" rating chip, without a reload
-      if (score) colorScore(score);
-      const mine = $(".rating.mine");
-      if (j.score !== undefined) {
-        const col = `hsl(${Math.round(j.score * 1.2)}, 70%, 50%)`;
-        let el = mine;
-        if (!el) {
-          let box = $(".detail-head .ratings");
-          if (!box) { box = document.createElement("div"); box.className = "ratings"; $(".detail-head .summary-chips")?.before(box); }
-          el = document.createElement("div"); el.className = "rating mine";
-          el.append(document.createElement("b"), Object.assign(document.createElement("span"), { textContent: "You" }));
-          box.append(el);
-        }
-        el.style.setProperty("--sc", col);
-        el.querySelector("b").textContent = j.score_display || "";
-      } else if (mine) mine.remove();
+      // the score's colour, without a reload (the quickbar itself shows the score)
+      if (score) { colorScore(score); fmtScore(score); }
       // the share picture uses the new score, progress and status too
       const sh = $("[data-share]");
       if (sh) {
@@ -2935,6 +2928,16 @@ Switch anyway?`)) { sel.value = was; return; }
     finally { b.disabled = false; b.classList.remove("spin"); }
   }));
 
+  // ---------- scores: show decimal rating systems the same way everywhere ("2.0", not "2") ----------
+  function fmtScore(inp) {
+    const st = parseFloat(inp.step);
+    if (!(st > 0 && st < 1) || inp.value === "") return;
+    const dec = String(inp.step).split(".")[1]?.length || 1;
+    const v = parseFloat(inp.value);
+    if (!isNaN(v)) inp.value = v.toFixed(dec);
+  }
+  $$(".qb-scoreval").forEach((i) => { fmtScore(i); i.addEventListener("blur", () => fmtScore(i)); });
+
   // ---------- import page: source cards ----------
   const wireCards = (form, out) => {
     if (!form) return;
@@ -3415,4 +3418,50 @@ Switch anyway?`)) { sel.value = was; return; }
     } catch (e) { if (e && e.name === "AbortError") return; }
     save(); // no share sheet or clipboard: download it instead
   });
+})();
+
+// ---------- Unsaved changes bar ----------
+// Long settings forms keep one Save button at the bottom; once something in
+// one changes, a bar at the bottom of the window offers Save / Discard, and
+// leaving the page asks first.
+(() => {
+  const forms = [...document.querySelectorAll("form[method=post]")].filter((f) =>
+    f.hasAttribute("data-savebar") ||
+    (!f.hasAttribute("data-autosubmit") && !f.hasAttribute("data-no-savebar") && f.closest("section.panel") &&
+     f.querySelectorAll("input:not([type=hidden]):not([type=file]),select,textarea").length >= 8 &&
+     [...f.querySelectorAll("button:not([type=button])")].some((b) => b.classList.contains("primary"))));
+  if (!forms.length) return;
+  const dirty = new Set();
+  let submitting = false;
+  const bar = document.createElement("div");
+  bar.className = "savebar"; bar.hidden = true; bar.setAttribute("role", "region"); bar.setAttribute("aria-label", "Unsaved changes");
+  bar.innerHTML = '<span class="savebar-msg"></span><button type="button" class="btn ghost small" data-sb-discard>Discard</button><button type="button" class="btn primary small" data-sb-save>Save</button>';
+  document.body.append(bar);
+  const nameOf = (f) => f.closest("section.panel")?.querySelector("h2")?.textContent.trim().replace(/\s+/g, " ").replace(/\(.*$/, "").trim() || "this form";
+  const update = () => {
+    bar.hidden = !dirty.size;
+    const list = [...dirty].map(nameOf);
+    bar.querySelector(".savebar-msg").textContent = "Unsaved changes in " + (list.length > 1 ? list.length + " sections" : list[0] || "");
+    document.body.classList.toggle("has-savebar", !!dirty.size);
+  };
+  forms.forEach((f) => {
+    const mark = (e) => { if (e.target.closest("[data-setting-find]")) return; dirty.add(f); update(); };
+    f.addEventListener("input", mark);
+    f.addEventListener("change", mark);
+    f.addEventListener("submit", () => { submitting = true; });
+    f.addEventListener("reset", () => setTimeout(() => { dirty.delete(f); update(); }, 0));
+  });
+  const first = () => [...dirty][0];
+  bar.querySelector("[data-sb-save]").addEventListener("click", () => {
+    const f = first(); if (!f) return;
+    // show the section being saved, then submit it with its own Save button
+    const sec = f.closest("section.panel[id]");
+    if (sec && sec.hidden) { history.replaceState(null, "", "#" + sec.id); window.dispatchEvent(new HashChangeEvent("hashchange")); }
+    const btn = [...f.querySelectorAll("button:not([type=button])")].find((b) => b.classList.contains("primary"));
+    submitting = true;
+    if (f.requestSubmit) f.requestSubmit(btn || undefined); else f.submit();
+  });
+  bar.querySelector("[data-sb-discard]").addEventListener("click", () => { const f = first(); if (f) f.reset(); });
+  window.addEventListener("beforeunload", (e) => { if (dirty.size && !submitting) { e.preventDefault(); e.returnValue = ""; } });
+  document.addEventListener("submit", (e) => { if (!forms.includes(e.target)) submitting = false; }, true);
 })();

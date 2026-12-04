@@ -1,8 +1,8 @@
 package apis_test
 
 import (
-	. "gotracker/internal/APIs"
 	"context"
+	. "gotracker/internal/apis"
 	"os"
 	"testing"
 	"time"

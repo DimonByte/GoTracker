@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -594,4 +595,93 @@ func scanDetail(diff []fieldDiff) string {
 		out += "; Would update: " + strings.Join(upd, ", ")
 	}
 	return out + ")"
+}
+
+func (s *Server) enrichResults(w http.ResponseWriter, r *http.Request) {
+	u, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	prov := s.Reg.Get(r.URL.Query().Get("provider"))
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if prov == nil || q == "" {
+		http.NotFound(w, r)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	defer cancel()
+	groups := s.Reg.SearchAll(ctx, q, e.Media.Type, u.Settings.ShowAdult || e.Media.IsAdult, prov.Key())
+	g := searchGroup{Provider: prov}
+	if len(groups) > 0 {
+		g.Results, g.Err = groups[0].Results, groups[0].Err
+	}
+	p := s.page(r, "", string(e.Media.Type), map[string]any{"G": g, "E": e, "Field": r.URL.Query().Get("field")})
+	p.Type = e.Media.Type
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = s.pages["enrich"].ExecuteTemplate(w, "enrichgroup", p)
+}
+
+// ---------- metadata manager ----------
+
+func (s *Server) metadataManager(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	t := core.MediaType(r.URL.Query().Get("type"))
+	if !t.Valid() {
+		t = ""
+	}
+	issues := s.Store.FindIssues(u.ID, t)
+	kind := r.URL.Query().Get("issue")
+	counts := map[string]int{}
+	var shown []core.Issue
+	for _, is := range issues {
+		counts[is.Kind]++
+		if kind == "" || is.Kind == kind {
+			shown = append(shown, is)
+		}
+	}
+	type kc struct {
+		Kind, Label string
+		N           int
+	}
+	var kinds []kc
+	for k, n := range counts {
+		kinds = append(kinds, kc{k, core.IssueLabels[k], n})
+	}
+	sort.Slice(kinds, func(i, j int) bool { return kinds[i].N > kinds[j].N })
+	// group issues per entry for display
+	type row struct {
+		E      *core.Entry
+		Issues []core.Issue
+	}
+	var rows []row
+	idx := map[int64]int{}
+	for _, is := range shown {
+		if i, ok := idx[is.Entry.ID]; ok {
+			rows[i].Issues = append(rows[i].Issues, is)
+		} else {
+			idx[is.Entry.ID] = len(rows)
+			rows = append(rows, row{is.Entry, []core.Issue{is}})
+		}
+	}
+	if len(rows) > 400 {
+		rows = rows[:400]
+	}
+	var jobs []core.JobSnapshot
+	for _, j := range s.Jobs.List(u.ID) {
+		if strings.HasPrefix(j.Name, "Metadata scan") {
+			jobs = append(jobs, j)
+		}
+	}
+	entries, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Sort: "title"})
+	byType := map[core.MediaType]int{}
+	for _, e := range entries {
+		if len(e.Media.MissingFields()) > 0 {
+			byType[e.Media.Type]++
+		}
+	}
+	p := s.page(r, "Metadata Scanner", "scanner", map[string]any{"Rows": rows, "Kinds": kinds, "Kind": kind, "Filter": t, "Total": len(issues),
+		"Entries": len(entries), "Jobs": jobs, "ByType": byType, "Tab": r.URL.Query().Get("tab"),
+		"Providers": s.userProviders(u), "Extra": meta.ExtraSources("")})
+	p.Type = t
+	s.render(w, "scanner", p)
 }

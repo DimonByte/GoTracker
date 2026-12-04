@@ -193,6 +193,7 @@ type adminProv struct {
 	Required, Disabled                   bool
 	Types                                []core.MediaType
 	Extra                                []adminProvExtra
+	KeyURL                               string
 }
 
 // adminProviderRows lists every metadata provider with the server's keys.
@@ -200,6 +201,7 @@ func (s *Server) adminProviderRows() []adminProv {
 	var provs []adminProv
 	for _, p := range s.Reg.All() {
 		pv := adminProv{Key: p.Key(), Name: p.Name(), KeySetting: p.KeySetting(), Required: p.KeyRequired(), Types: p.Types()}
+		pv.KeyURL = providerKeyURL[p.Key()]
 		if x, ok := p.(interface{ PathExample() string }); ok {
 			pv.Example = x.PathExample()
 		}
@@ -303,20 +305,43 @@ func (s *Server) adminUserUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// adminSettings saves the sign-up switch (Users) and the backup schedule
+// (Database); each form sends only its own part.
 func (s *Server) adminSettings(w http.ResponseWriter, r *http.Request) {
-	v := "0"
-	if r.FormValue("allow_registration") == "on" {
-		v = "1"
+	back := "/admin"
+	if r.Form.Has("registration_form") || !r.Form.Has("auto_backup_hours") {
+		v := "0"
+		if r.FormValue("allow_registration") == "on" {
+			v = "1"
+		}
+		_ = s.Store.SetSetting("allow_registration", v)
+		back = "/admin#users"
 	}
-	_ = s.Store.SetSetting("allow_registration", v)
-	_ = s.Store.SetSetting("auto_backup_hours", strings.TrimSpace(r.FormValue("auto_backup_hours")))
-	redirectMsg(w, r, "/admin", "Settings saved", "")
+	if r.Form.Has("auto_backup_hours") {
+		h := strings.TrimSpace(r.FormValue("auto_backup_hours"))
+		if n, err := strconv.Atoi(h); err != nil || n < 0 {
+			h = "0"
+		}
+		_ = s.Store.SetSetting("auto_backup_hours", h)
+		back = "/admin#database"
+	}
+	redirectMsg(w, r, back, "Settings saved", "")
 }
 
 func (s *Server) adminProviders(w http.ResponseWriter, r *http.Request) {
 	// the sources on this computer are saved from their own form (This
 	// computer); the metadata sites from Global metadata
 	scope := r.FormValue("scope")
+	if scope == "accounts" {
+		// account sync (admins): the AniList API client, keys some imports
+		// need, and who may reach media servers on the local network
+		for _, k := range []string{"anilist_client_id", "anilist_client_secret", "anilist_client_name", "anilist_redirect_url", "steam_api_key", "lastfm_api_key"} {
+			_ = s.Store.SetSetting(k, strings.TrimSpace(r.FormValue(k)))
+		}
+		_ = s.Store.SetSetting("media_servers_users", boolSetting(r.FormValue("media_servers_users") == "on"))
+		redirectMsg(w, r, "/data#sync", "Saved", "")
+		return
+	}
 	isLocal := func(p meta.Provider) bool {
 		x, ok := p.(interface{ PathSetting() string })
 		return ok && x.PathSetting() != ""
@@ -345,12 +370,13 @@ func (s *Server) adminProviders(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	for _, k := range []string{"anilist_client_id", "anilist_client_secret", "anilist_client_name", "anilist_redirect_url"} {
-		_ = s.Store.SetSetting(k, strings.TrimSpace(r.FormValue(k)))
+	// YouTube (trailer look-ups): a blank box keeps the saved key
+	if k := strings.TrimSpace(r.FormValue("youtube_api_key")); k != "" {
+		_ = s.Store.SetSetting("youtube_api_key", k)
 	}
-	_ = s.Store.SetSetting("steam_api_key", strings.TrimSpace(r.FormValue("steam_api_key")))
-	_ = s.Store.SetSetting("lastfm_api_key", strings.TrimSpace(r.FormValue("lastfm_api_key")))
-	_ = s.Store.SetSetting("media_servers_users", boolSetting(r.FormValue("media_servers_users") == "on"))
+	if r.FormValue("youtube_api_key_clear") == "on" {
+		_ = s.Store.SetSetting("youtube_api_key", "")
+	}
 	redirectMsg(w, r, "/data#globalmeta", "Providers saved", "")
 }
 
@@ -376,17 +402,19 @@ func (s *Server) adminMediaRoots(w http.ResponseWriter, r *http.Request) {
 func (s *Server) adminMedia(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	if !r.Form.Has("media_roots") { // the folders moved to Data Providers → This computer
-		v := "1"
-		if r.FormValue("update_check") != "on" {
-			v = "0"
+		// Metadata options and Updates each send only their own switch
+		part := r.FormValue("part")
+		if part != "meta" {
+			_ = s.Store.SetSetting("update_check", boolSetting(r.FormValue("update_check") == "on"))
 		}
-		_ = s.Store.SetSetting("update_check", v)
-		v = "1"
-		if r.FormValue("enrich_ratings") != "on" {
-			v = "0"
+		if part != "updates" {
+			_ = s.Store.SetSetting("enrich_ratings", boolSetting(r.FormValue("enrich_ratings") == "on"))
 		}
-		_ = s.Store.SetSetting("enrich_ratings", v)
-		redirectMsg(w, r, "/admin#media", "Saved", "")
+		back := "/admin#media"
+		if part == "updates" {
+			back = "/admin#updates"
+		}
+		redirectMsg(w, r, back, "Saved", "")
 		return
 	}
 	var roots []string
