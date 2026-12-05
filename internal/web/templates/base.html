@@ -114,8 +114,8 @@
         <a href="/profile">{{icon "user"}} {{t $ "menu.profile"}}</a>
         <a href="/settings#appearance">{{icon "palette"}} {{t $ "menu.appearance"}}</a>
         <a href="/settings">{{icon "settings"}} {{t $ "menu.settings"}}</a>
-        <a href="/data">{{icon "db"}} {{tx $ "Data Providers"}}</a>
         {{if .User.IsAdmin}}<a href="/admin">{{icon "shield"}} {{t $ "menu.admin"}}</a>{{end}}
+        <a href="/data">{{icon "db"}} {{tx $ "Data Providers"}}</a>
         <a href="/about">{{icon "info"}} {{t $ "menu.about"}}</a>
         <a href="/history">{{icon "clock"}} {{t $ "menu.history"}}</a>
         <form method="post" action="/settings/language" class="menu-lang" data-autosubmit>{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}">

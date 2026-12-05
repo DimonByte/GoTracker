@@ -30,6 +30,8 @@ Every push and pull request (and a weekly scheduled run) goes through
 [Dependabot](.github/dependabot.yml) also opens pull requests for vulnerable or
 outdated Go modules and GitHub Actions.
 
+If any security check fails, it will not be pushed to main until all github actions pass.
+
 ## Running the checks locally
 
 ```sh
