@@ -214,12 +214,19 @@ var funcs = template.FuncMap{
 	// localIcon: a play button for files that play (videos, games, music),
 	// a floppy disk for the rest (books, comics, documents…)
 	"keyLabel": keyLabel,
+	// copiesOf: how many copies an entry has, on the Owned page (0 elsewhere)
+	"copiesOf": func(o *ownedView, id int64) int {
+		if o == nil {
+			return 0
+		}
+		return o.PerEntry[id]
+	},
 	"localIcon": func(t core.MediaType) string {
 		switch t {
 		case core.Movie, core.TV, core.Anime, core.Game, core.VN, core.Music, core.Podcast, core.Course:
 			return "play"
 		}
-		return "floppy"
+		return "folder"
 	},
 	"mod": func(a, b int) int {
 		if b == 0 {

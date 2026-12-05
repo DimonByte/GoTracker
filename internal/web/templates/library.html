@@ -46,9 +46,15 @@
       {{if .Type}}<a class="btn primary" href="/search?type={{.Type}}">{{icon "search"}} Add {{(typeInfo .Type).Singular}}</a>{{end}}
       {{if eq $p.Nav "owned"}}<details class="pop add-owned"><summary class="btn primary">{{icon "plus"}} Add</summary>
         <div class="pop-body stack">
+          <label>Add it as<select id="ownedTpl" aria-describedby="ownedTplHelp">
+            <option value="">A copy I fill in myself (opens its Owned tab)</option>
+            {{range $i, $t := $p.User.Settings.InvTemplates}}<option value="{{$i}}">Template: {{$t.Name}}{{with $t.Format}} · {{.}}{{end}}{{with $t.Location}} · {{.}}{{end}}</option>{{end}}
+            <option value="digital">A plain digital copy</option>
+          </select></label>
           <label>Something already in your library<input type="search" id="ownedFind" placeholder="Type a title…" autocomplete="off"></label>
           <div class="owned-results" id="ownedResults" role="listbox" aria-label="Matching entries"></div>
-          <p class="muted small">Pick it to add a copy (format, edition, where it's kept, price…) on its <b>Owned</b> tab.</p>
+          <p class="muted small" id="ownedTplHelp" data-manual="Pick it to add a copy (format, edition, where it's kept, price…) on its Owned tab." data-quick="Pick a title to add a copy right away — you stay here, so you can add several in a row.">Pick it to add a copy (format, edition, where it's kept, price…) on its <b>Owned</b> tab.</p>
+          {{if not $p.User.Settings.InvTemplates}}<p class="muted small">{{icon "info"}} Templates: tick “Save these values as a template” when you add a copy on an entry, then pick it here (<a href="/settings#invtemplates">Settings → Owned copies</a>).</p>{{end}}
           <a class="btn wide" href="/search">{{icon "search"}} Something new — search online</a>
         </div></details>{{end}}
       {{with $d.List}}
@@ -127,21 +133,29 @@
 </section>
 {{end}}
 
-{{if $d.Inventory}}
-<details class="panel inv-panel" data-remember="owned-inventory" open>
-  <summary class="panel-head"><h2>{{icon "money"}} Inventory <span class="muted small inv-toggle-hint">(click to fold away)</span></h2>
-    <div class="row gap wrap">{{range $cur, $v := $d.Totals}}<span class="chip inline">{{moneyF $v $cur}}</span>{{end}}<span class="muted small">{{len $d.Inventory}} copies</span></div></summary>
-  <div class="table-wrap"><table class="table">
+{{with $d.Owned}}{{$o := .}}
+<div class="owned-bar">
+  <div class="seg owned-switch" role="group" aria-label="Show">
+    <a href="{{.TitlesURL}}" class="{{if not .Copies}}on{{end}}" {{if not .Copies}}aria-current="page"{{end}}>{{icon "grid"}} Titles <em>{{.Titles}}</em></a>
+    <a href="{{.CopiesURL}}" class="{{if .Copies}}on{{end}}" {{if .Copies}}aria-current="page"{{end}}>{{icon "money"}} Copies <em>{{.N}}</em></a>
+  </div>
+  <div class="row gap wrap owned-totals">{{range $cur, $v := $d.Totals}}<span class="chip inline" title="What the copies shown cost">{{moneyF $v $cur}}</span>{{end}}</div>
+  {{if or .Auto .HideAuto}}<a class="btn ghost small{{if .HideAuto}} on{{end}}" href="{{.ToggleAuto}}" title="Digital copies GoTracker added by itself because the local files are the whole thing (Settings → Owned copies)">{{icon "folder"}} {{if .HideAuto}}Show{{else}}Hide{{end}} copies from local files{{if .Auto}} <em class="muted">{{.Auto}}</em>{{end}}</a>{{end}}
+</div>
+{{if .Copies}}
+{{if $d.Inventory}}<div class="table-wrap panel owned-copies"><table class="table">
     <thead><tr><th></th><th>Title</th><th>Format</th><th>Edition</th><th>Location</th><th>Bought</th><th>Store</th><th class="num">Price</th></tr></thead>
     <tbody>{{range $d.Inventory}}<tr>
       <td class="thumb">{{if .Cover}}<img src="{{img .Cover}}" alt="">{{end}}</td>
       <td><a class="strong" href="/entry/{{.EntryID}}?tab=owned">{{.Title}}</a><div class="muted small">{{(typeInfo .Type).Singular}}{{if gt .Quantity 1}} · ×{{.Quantity}}{{end}}</div></td>
-      <td>{{.Format}}</td><td>{{.Edition}}</td><td>{{if encrypted .Location}}🔒{{else}}{{.Location}}{{end}}</td><td class="small">{{date .PurchasedAt}}</td>
+      <td>{{.Format}}{{if .Auto}} <span class="chip inline auto-chip" title="Added automatically: the local files are the whole thing">{{icon "folder"}} auto</span>{{end}}</td><td>{{.Edition}}</td><td>{{if encrypted .Location}}🔒{{else}}{{.Location}}{{end}}</td><td class="small">{{date .PurchasedAt}}</td>
       <td>{{if encrypted .Store}}🔒{{else}}{{.Store}}{{end}}</td><td class="num">{{money .Price .Currency}}</td></tr>{{end}}</tbody>
   </table></div>
-</details>
+{{else}}{{template "empty" "No copies here yet — use Add to record one (format, where it's kept, what it cost)."}}{{end}}
+{{end}}
 {{end}}
 
+{{if not (and $d.Owned $d.Owned.Copies)}}
 <form class="toolbar" method="get" id="libFilters" data-autosubmit>
   {{if $d.Status}}<input type="hidden" name="status" value="{{$d.Status}}">{{end}}
   <input name="q" value="{{$d.Query}}" placeholder="Filter by title, creator, notes…" class="grow" aria-label="Filter">
@@ -259,7 +273,7 @@
   </article>{{end}}
 </div>
 {{else}}
-<div class="grid{{if eq $d.View "large"}} grid-large{{else if eq $d.View "wall"}} grid-wall{{end}}" data-entries>{{range $i, $e := $d.Entries}}{{template "card" (dict "U" $p.User.Settings "E" $e "RS" $p.RS "ShowType" $d.ShowType "Eager" (lt $i 18))}}{{end}}</div>
+<div class="grid{{if eq $d.View "large"}} grid-large{{else if eq $d.View "wall"}} grid-wall{{end}}" data-entries>{{range $i, $e := $d.Entries}}{{template "card" (dict "U" $p.User.Settings "E" $e "RS" $p.RS "ShowType" $d.ShowType "Eager" (lt $i 18) "Copies" (copiesOf $d.Owned $e.ID))}}{{end}}</div>
 {{end}}
 
 {{if and (gt $d.Pages 1) (not $d.Grouped)}}
@@ -268,5 +282,6 @@
   <span class="muted">Page {{$d.Page}} of {{$d.Pages}}</span>
   {{if lt $d.Page $d.Pages}}<a class="btn" href="?{{pageQuery $p.Req (add $d.Page 1)}}" data-next>Next →</a>{{end}}
 </div>
+{{end}}
 {{end}}
 {{end}}

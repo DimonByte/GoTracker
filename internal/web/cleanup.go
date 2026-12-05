@@ -18,7 +18,7 @@ import (
 // entry removes it from the database right away; this pass then removes what
 // it leaves behind: the title's metadata (when no one else tracks it), its
 // episode list, downloaded covers and backgrounds, and cached pictures (cast,
-// episode thumbnails…). It runs once a day and from Admin → Images.
+// episode thumbnails…). It runs once a day and from Admin → Storage.
 
 type cleanupResult struct {
 	Media, Rows          int64
@@ -193,14 +193,14 @@ func (s *Server) adminCleanup(w http.ResponseWriter, r *http.Request) {
 	dry := r.FormValue("dry") == "1"
 	res, err := s.Cleanup(dry)
 	if err != nil {
-		redirectMsg(w, r, "/admin#images", "", "Cleanup stopped: "+err.Error())
+		redirectMsg(w, r, "/admin#cleanup", "", "Cleanup stopped: "+err.Error())
 		return
 	}
 	if dry {
-		redirectMsg(w, r, "/admin#images", fmt.Sprintf("Would remove %d images (%s) and %d cached pictures (%s); unused titles and leftover rows are removed too.", res.Images, humanBytes(res.ImageBytes), res.Cache, humanBytes(res.CacheBys)), "")
+		redirectMsg(w, r, "/admin#cleanup", fmt.Sprintf("Would remove %d images (%s) and %d cached pictures (%s); unused titles and leftover rows are removed too.", res.Images, humanBytes(res.ImageBytes), res.Cache, humanBytes(res.CacheBys)), "")
 		return
 	}
 	_ = s.Store.SetSetting("last_cleanup", time.Now().UTC().Format(time.RFC3339))
 	_ = s.Store.SetSetting("last_cleanup_result", res.String())
-	redirectMsg(w, r, "/admin#images", "Cleanup done: "+res.String(), "")
+	redirectMsg(w, r, "/admin#cleanup", "Cleanup done: "+res.String(), "")
 }

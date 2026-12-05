@@ -32,6 +32,18 @@ type InventoryItem struct {
 	Cover string    `json:"cover,omitempty"`
 }
 
+// AutoLocalEdition marks the Digital copies GoTracker adds by itself when an
+// entry's local files are the whole thing (Settings → Owned copies).
+const AutoLocalEdition = "Local files"
+
+// autoCopySQL matches those copies in a query on inventory i.
+const autoCopySQL = "i.format='Digital' AND i.edition='" + AutoLocalEdition + "'"
+
+// Auto reports whether the copy was added automatically from local files.
+func (it *InventoryItem) Auto() bool {
+	return it.Format == "Digital" && it.Edition == AutoLocalEdition
+}
+
 // Attachment is an uploaded image (photo of a copy, custom art...).
 type Attachment struct {
 	ID          int64

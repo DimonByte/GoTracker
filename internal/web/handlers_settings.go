@@ -616,7 +616,7 @@ func (s *Server) settingsApps(w http.ResponseWriter, r *http.Request) {
 		if a == "" {
 			continue
 		}
-		if abs, err := core.CleanAbs(a); err != nil {
+		if abs, ok := localFile(a); !ok {
 			missing = append(missing, a)
 		} else if fi, err := os.Stat(abs); err != nil || fi.IsDir() {
 			missing = append(missing, a)

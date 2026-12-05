@@ -147,6 +147,10 @@ func naturalLess(a, b string) bool {
 
 // listMediaFiles lists playable files under an entry's local path.
 func listMediaFiles(root string) ([]MediaFile, error) {
+	root, ok := localFile(root)
+	if !ok {
+		return nil, core.ErrUnsafePath
+	}
 	fi, err := os.Stat(root)
 	if err != nil {
 		return nil, err
@@ -328,7 +332,12 @@ func (s *Server) serveMediaFile(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	fh, err := os.Open(f.Path)
+	p, ok := localFile(f.Path)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	fh, err := os.Open(p) // #nosec G304 -- localFile: a clean full path rebuilt from its drive; entryFiles checked pathAllowed
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -361,7 +370,12 @@ func (s *Server) serveSubtitle(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	data, err := os.ReadFile(f.Subs[k])
+	sp, ok := localFile(f.Subs[k])
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	data, err := os.ReadFile(sp) // #nosec G304 -- localFile: a clean full path rebuilt from its drive; entryFiles checked pathAllowed
 	if err != nil {
 		http.NotFound(w, r)
 		return

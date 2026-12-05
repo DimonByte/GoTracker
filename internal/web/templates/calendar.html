@@ -10,7 +10,7 @@
 
 <div class="cal-nav row gap between">
   <a class="btn ghost" id="calPrev" title="Previous month (←)" href="/calendar?m={{$d.Prev}}{{with $d.Filter}}&type={{.}}{{end}}">← Previous</a>
-  <h2>{{$d.Month}} <span class="muted small">· {{$d.Count}} {{if eq $d.Count 1}}date{{else}}dates{{end}}</span></h2>
+  <h2>{{$d.Month}} <span class="muted small">· {{$d.Count}} {{if eq $d.Count 1}}date{{else}}dates{{end}}{{if and $d.Spans $d.SpanCount}} · <span title="Titles you started, finished or are still on this month (the bars)">{{$d.SpanCount}} {{if eq $d.SpanCount 1}}title{{else}}titles{{end}}</span>{{end}}</span></h2>
   <div class="row gap">{{if ne $d.M $d.This}}<a class="btn ghost" href="/calendar{{with $d.Filter}}?type={{.}}{{end}}">Today</a>{{end}}
   <a class="btn ghost" id="calNext" title="Next month (→)" href="/calendar?m={{$d.Next}}{{with $d.Filter}}&type={{.}}{{end}}">Next →</a></div>
 </div>
@@ -18,14 +18,14 @@
 <div class="cal-legend muted small" id="calLegend" aria-label="Colours"></div>
 <div class="cal-grid" role="grid" aria-label="{{$d.Month}}">
   {{range $d.DayNames}}<div class="cal-head" role="columnheader">{{.}}</div>{{end}}
-  {{range $d.Weeks}}{{range .Days}}
+  {{range $d.Weeks}}<div class="cal-week" style="--lanes:{{.Lanes}}">{{range .Days}}
   <div class="cal-day{{if not .InMonth}} out{{end}}{{if .Today}} today{{end}}" data-date="{{.Date}}" role="gridcell" aria-label="{{dateText .Date}}">
     <span class="cal-num">{{.Num}}</span>
     {{range $i, $ev := .Events}}<a class="cal-ev t-{{$ev.Type}}{{if $ev.Watched}} seen{{end}}{{if ge $i 4}} extra{{end}}" data-type-name="{{(typeInfo $ev.Type).Name}}" href="/entry/{{$ev.EntryID}}" title="{{$ev.Title}} — {{$ev.Label}}{{if $ev.Watched}} (watched){{end}}">
       {{if $ev.Cover}}<img loading="lazy" src="{{img $ev.Cover}}" alt="">{{end}}<span><b>{{$ev.Title}}</b><small>{{if $ev.Watched}}✓ {{end}}{{$ev.Label}}{{if $ev.Time}} · <time data-dt="{{$ev.Time}}" data-only="time">{{localTime $ev.Time}}</time>{{end}}</small></span></a>{{end}}
     {{if gt (len .Events) 4}}<button type="button" class="link-btn small cal-more" data-cal-more data-less="Show less">+{{sub (len .Events) 4}} more</button>{{end}}
   </div>{{end}}
-  {{with .Spans}}<div class="cal-spans">{{range .}}<a class="cal-span t-{{.Type}}{{if .OpenL}} open-l{{end}}{{if .OpenR}} open-r{{end}}{{if .Ongoing}} ongoing{{end}}" style="grid-column:{{.Col}} / {{.End}}" href="/entry/{{.EntryID}}" title="{{.Title}}: {{dateText .From}} → {{if .Ongoing}}still going{{else}}{{dateText .To}}{{end}}">{{.Title}}</a>{{end}}</div>{{end}}{{with .More}}<div class="cal-spans-more muted small" title="{{join . ", "}}">+{{len .}} more this week</div>{{end}}{{end}}
+  {{with .Spans}}<div class="cal-spans">{{range .}}<a class="cal-span t-{{.Type}}{{if .OpenL}} open-l{{end}}{{if .OpenR}} open-r{{end}}{{if .Ongoing}} ongoing{{end}}" style="grid-column:{{.Col}} / {{.End}};grid-row:{{.Lane}}" href="/entry/{{.EntryID}}" title="{{.Title}}: {{dateText .From}} → {{if .Ongoing}}still going{{else}}{{dateText .To}}{{end}}"><span class="cal-span-t">{{.Title}}</span>{{if and (not .Ongoing) (not .OpenR)}}<span class="cal-span-done" aria-label="finished">✓</span>{{end}}</a>{{end}}</div>{{end}}</div>{{with .More}}<div class="cal-spans-more muted small" title="{{join . ", "}}">+{{len .}} more this week</div>{{end}}{{end}}
 </div>
 
 <section class="section">

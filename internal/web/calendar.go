@@ -13,6 +13,7 @@ type calWeek struct {
 	Days  []calDay
 	Spans []calSpan
 	More  []string // titles of the bars left out (too many that week)
+	Lanes int      // rows of bars under the day numbers
 }
 
 type calDay struct {
@@ -69,15 +70,24 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request) {
 			wk.Days = append(wk.Days, calDay{Date: k, Num: day.Day(), InMonth: day.Month() == month.Month(), Today: k == today, Events: byDay[k]})
 		}
 		if showSpans {
-			wk.Spans = weekSpans(spans, d)
-			if len(wk.Spans) > 6 { // the rest are named in the "+n more" tooltip
-				for _, sp := range wk.Spans[6:] {
+			for _, sp := range weekSpans(spans, d) {
+				if sp.Lane > maxLanes { // named in the "+n more" tooltip
 					wk.More = append(wk.More, sp.Title)
+					continue
 				}
-				wk.Spans = wk.Spans[:6]
+				wk.Spans = append(wk.Spans, sp)
+				wk.Lanes = max(wk.Lanes, sp.Lane)
 			}
 		}
 		weeks = append(weeks, wk)
+	}
+	// the bars in this month (for the heading)
+	spanCount := 0
+	ms, me := month.Format("2006-01-02"), month.AddDate(0, 1, 0).Format("2006-01-02")
+	for _, sp := range spans {
+		if sp.To >= ms && sp.From < me {
+			spanCount++
+		}
 	}
 	var names []string
 	for i := 0; i < 7; i++ {
@@ -97,7 +107,7 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, "calendar", s.page(r, "Calendar", "calendar", map[string]any{
 		"Month": month.Format("January 2006"), "Prev": month.AddDate(0, -1, 0).Format("2006-01"), "Next": month.AddDate(0, 1, 0).Format("2006-01"),
-		"This": now.Format("2006-01"), "Weeks": weeks, "DayNames": names, "Count": count, "Agenda": agenda, "Filter": t, "M": month.Format("2006-01"), "Spans": showSpans, "SpanCount": len(spans),
+		"This": now.Format("2006-01"), "Weeks": weeks, "DayNames": names, "Count": count, "Agenda": agenda, "Filter": t, "M": month.Format("2006-01"), "Spans": showSpans, "SpanCount": spanCount,
 	}))
 }
 

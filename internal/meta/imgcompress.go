@@ -17,7 +17,7 @@ import (
 	_ "golang.org/x/image/webp" // decode only (to read sizes; WebP files are left as they are)
 )
 
-// Image compression (Admin → Images). When on, downloaded covers, backgrounds
+// Image compression (Admin → Storage). When on, downloaded covers, backgrounds
 // and cached images are scaled down to a sensible size and re-saved as JPEG/PNG
 // at the chosen quality — but only when that makes the file smaller. File names
 // and formats stay the same, so nothing that points at an image has to change.

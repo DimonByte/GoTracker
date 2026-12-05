@@ -59,3 +59,4 @@ func SplitArgs(s string) []string { return splitArgs(s) }
 func SuggestLibraries(c []ScanCandidate, e []*core.Entry, want core.MediaType) {
 	suggestLibraries(c, e, want)
 }
+func LocalFile(p string) (string, bool) { return localFile(p) }

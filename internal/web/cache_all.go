@@ -52,7 +52,7 @@ func (s *Server) mediaImageURLs(m *core.Media) []string {
 func (s *Server) adminCacheAll(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	if meta.Offline() {
-		redirectMsg(w, r, "/admin#images", "", "Offline mode is on: switch to Online first, then download everything for offline use.")
+		redirectMsg(w, r, "/admin#cache", "", "Offline mode is on: switch to Online first, then download everything for offline use.")
 		return
 	}
 	job := s.Jobs.Start(u.ID, "Download images for offline use", func(ctx context.Context, j *core.Job) error {

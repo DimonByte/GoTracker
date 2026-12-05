@@ -353,6 +353,8 @@ func (s *Server) routes() {
 	ad("POST /admin/db/encrypt", s.dbEncrypt)
 	ad("POST /admin/images", s.adminImages)
 	ad("POST /admin/images/compress", s.adminCompressImages)
+	ad("POST /admin/cache", s.adminCacheSettings)
+	ad("POST /admin/cache/refresh", s.adminCacheRefresh)
 	ad("POST /admin/images/cache-all", s.adminCacheAll)
 	ad("POST /offline/toggle", s.toggleOffline)
 	ad("POST /admin/db/decrypt", s.dbDecrypt)

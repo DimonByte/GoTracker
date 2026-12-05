@@ -118,6 +118,7 @@ const missingImageSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40
 // serveCache serves /cache?u=<remote url>, downloading it on first use.
 func (s *Server) serveCache(w http.ResponseWriter, r *http.Request) {
 	u := r.URL.Query().Get("u")
+	s.takeFresh(u) // a newer copy from a cache refresh replaces the old one now
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 	had := s.cachedFile(u) != ""
@@ -136,7 +137,9 @@ func (s *Server) serveCache(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(missingImageSVG))
 		return
 	}
-	w.Header().Set("Cache-Control", "private, max-age=2592000, immutable")
+	// the browser asks again each time (a quick "not modified" when nothing
+	// changed), so a picture a cache refresh replaced shows on the next visit
+	w.Header().Set("Cache-Control", "private, no-cache")
 	http.ServeFile(w, r, p) // #nosec G703 -- p comes from cachedFile: a glob inside the cache folder for a hex key
 }
 
@@ -231,7 +234,6 @@ func (s *Server) CacheSize() (int64, int) {
 }
 
 func (s *Server) clearCache(w http.ResponseWriter, r *http.Request) {
-	_ = os.RemoveAll(s.cacheDir())
-	_ = os.MkdirAll(s.cacheDir(), 0o750)
-	redirectMsg(w, r, "/admin#database", "Image cache cleared", "")
+	s.emptyCache(r.Context(), s.keepLibraryCache())
+	redirectMsg(w, r, "/admin#storage", "Image cache cleared", "")
 }

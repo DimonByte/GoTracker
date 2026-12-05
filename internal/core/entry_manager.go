@@ -109,6 +109,7 @@ type EntryFilter struct {
 	YearTo       int
 	Priority     int // -1 = any
 	HasLocal     bool
+	NoAutoOnly   bool   // Owned: leave out titles whose only copies were added from local files
 	Provider     string // linked to this external source
 	NoProvider   string // NOT linked to this external source
 	Missing      string // missing metadata field
@@ -133,8 +134,11 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 		where = append(where, "e.status=?")
 		args = append(args, f.Status)
 	}
-	if f.Owned {
-		where = append(where, "e.owned=1")
+	if f.Owned { // marked owned, or with at least one copy in the inventory
+		where = append(where, "(e.owned=1 OR EXISTS (SELECT 1 FROM inventory i WHERE i.entry_id=e.id))")
+	}
+	if f.NoAutoOnly {
+		where = append(where, "(NOT EXISTS (SELECT 1 FROM inventory i WHERE i.entry_id=e.id AND "+autoCopySQL+") OR EXISTS (SELECT 1 FROM inventory i WHERE i.entry_id=e.id AND NOT ("+autoCopySQL+")))")
 	}
 	if f.Favorite {
 		where = append(where, "e.favorite=1")

@@ -8,8 +8,8 @@ import (
 )
 
 // Calendar bars: each title you started and finished (or are still on) is a
-// bar from its start date to its finish date, under the days of each week.
-// Several titles at once stack as separate rows.
+// bar from its start date to its finish date, drawn across those days of the
+// week, under the day numbers. Several titles at once stack in lanes.
 
 type calSpan struct {
 	EntryID  int64
@@ -21,7 +21,11 @@ type calSpan struct {
 	OpenL    bool   // continues from the week before
 	OpenR    bool   // continues into the next week
 	Ongoing  bool   // not finished yet
+	Lane     int    // row inside the week (1-based)
 }
+
+// maxLanes is how many bars a week shows; the rest go in "+n more".
+const maxLanes = 3
 
 // calendarSpans returns the start → finish spans that touch [from, to).
 func (s *Server) calendarSpans(userID int64, from, to string, t core.MediaType) []calSpan {
@@ -81,11 +85,33 @@ func weekSpans(all []calSpan, weekStart time.Time) []calSpan {
 		c.OpenL, c.OpenR = sp.From < ws, sp.To > we
 		out = append(out, c)
 	}
-	// longest first, then by start, so the rows pack neatly
+	// longest first, then by start, so the lanes pack neatly
 	for i := 1; i < len(out); i++ {
 		for j := i; j > 0 && (out[j].End-out[j].Col > out[j-1].End-out[j-1].Col); j-- {
 			out[j], out[j-1] = out[j-1], out[j]
 		}
+	}
+	// each bar takes the first lane where it doesn't overlap another
+	var lanes [][]calSpan
+	for i := range out {
+		l := 0
+		for ; l < len(lanes); l++ {
+			free := true
+			for _, o := range lanes[l] {
+				if out[i].Col < o.End && o.Col < out[i].End {
+					free = false
+					break
+				}
+			}
+			if free {
+				break
+			}
+		}
+		if l == len(lanes) {
+			lanes = append(lanes, nil)
+		}
+		lanes[l] = append(lanes[l], out[i])
+		out[i].Lane = l + 1
 	}
 	return out
 }

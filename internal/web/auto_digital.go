@@ -35,8 +35,10 @@ func (s *Server) localComplete(u *core.User, e *core.Entry) (bool, int) {
 			}
 		}
 	}
-	if len(want) == 0 { // games, mods…: the install folder is the copy
-		return len(files) > 0 || e.LocalPath != "", len(files)
+	if len(want) == 0 {
+		// games, mods, visual novels…: an installed or linked folder doesn't say
+		// you own it (a subscription, a demo, a shared PC), so no copy is added
+		return false, 0
 	}
 	if n == 0 {
 		return false, 0
@@ -68,7 +70,7 @@ func (s *Server) ensureDigitalCopy(u *core.User, e *core.Entry) bool {
 	if n > 1 {
 		note = fmt.Sprintf("Added automatically: all %d files are in your local files", n)
 	}
-	it := &core.InventoryItem{UserID: u.ID, EntryID: e.ID, Format: "Digital", Edition: "Local files", Location: e.LocalPath, Quantity: 1,
+	it := &core.InventoryItem{UserID: u.ID, EntryID: e.ID, Format: "Digital", Edition: core.AutoLocalEdition, Location: e.LocalPath, Quantity: 1,
 		Currency: u.Settings.Currency, PurchasedAt: core.Today(), Notes: note}
 	if s.Store.SaveInventory(it) != nil {
 		return false

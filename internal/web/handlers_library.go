@@ -143,6 +143,7 @@ type libData struct {
 	Lists      []core.List
 	Inventory  []*core.InventoryItem
 	Totals     map[string]float64
+	Owned      *ownedView // Owned & Inventory: titles or copies, and the local-files filter
 	People     []core.FavPerson
 	Keep       template.URL // "&view=…&sort=…" carried over by the status tabs
 	Hidden     bool         // the Hidden page
@@ -419,45 +420,87 @@ func (s *Server) allLibrariesPage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "library", p)
 }
 
+// ownedView: Owned & Inventory shows one list at a time — the titles you own
+// (anything marked owned or with a copy) or every copy — and can leave out the
+// Digital copies GoTracker added by itself from local files.
+type ownedView struct {
+	Copies     bool          // the Copies list instead of the titles
+	HideAuto   bool          // leave out titles / copies that only come from local files
+	Titles, N  int           // how many titles, how many copies (after the filters)
+	Auto       int           // copies added from local files (in this library tab)
+	PerEntry   map[int64]int // copies per entry, for the covers
+	TitlesURL  template.URL
+	CopiesURL  template.URL
+	ToggleAuto template.URL
+	TypeParam  string
+}
+
 func (s *Server) ownedPage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
+	q := r.URL.Query()
 	f, d := s.libraryFilter(r, u)
 	f.Owned = true
-	if t := core.MediaType(r.URL.Query().Get("type")); t.Valid() {
+	if t := core.MediaType(q.Get("type")); t.Valid() {
 		f.Type = t
 	}
+	ov := &ownedView{Copies: q.Get("show") == "copies", HideAuto: q.Get("auto") == "hide", PerEntry: map[int64]int{}}
+	f.NoAutoOnly = ov.HideAuto
 	s.finishLib(d, f)
 	d.Counts = map[string]int{}
 	d.BaseURL, d.Heading, d.ShowType = "/owned", "Owned", true
+	// links keep the library tab, the list and the local-files choice
+	link := func(t core.MediaType, copies, hide bool) template.URL {
+		v := url.Values{}
+		if t != "" {
+			v.Set("type", string(t))
+		}
+		if copies {
+			v.Set("show", "copies")
+		}
+		if hide {
+			v.Set("auto", "hide")
+		}
+		if len(v) == 0 {
+			return "/owned"
+		}
+		return template.URL("/owned?" + v.Encode()) // #nosec G203 -- built from fixed keys and a built-in type
+	}
 	inv := s.Store.AllInventory(u.ID)
-	// tabs by library: owned entries and copies per type
+	// tabs by library: titles (marked owned or with a copy) per type
 	counts := map[core.MediaType]int{}
-	all, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Owned: true, Limit: 100000})
+	all, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Owned: true, NoAutoOnly: ov.HideAuto, Limit: 100000})
 	for _, e := range all {
 		counts[e.Media.Type]++
 	}
-	for _, i := range inv { // a type with copies but no owned flag still gets a tab
-		if _, ok := counts[i.Type]; !ok {
-			counts[i.Type] = 0
-		}
-	}
-	d.TypeTabs = append(d.TypeTabs, libTab{Label: "All", Href: template.URL("/owned"), Icon: "layers", Active: f.Type == "", Count: len(all)})
+	d.TypeTabs = append(d.TypeTabs, libTab{Label: "All", Href: link("", ov.Copies, ov.HideAuto), Icon: "layers", Active: f.Type == "", Count: len(all)})
 	for _, ti := range core.AllTypes() {
 		if n, ok := counts[ti.Key]; ok {
-			d.TypeTabs = append(d.TypeTabs, libTab{Label: ti.Name, Href: template.URL("/owned?type=" + string(ti.Key)) /* #nosec G203 -- a built-in type key */, Icon: ti.Icon, Active: f.Type == ti.Key, Count: n})
+			d.TypeTabs = append(d.TypeTabs, libTab{Label: ti.Name, Href: link(ti.Key, ov.Copies, ov.HideAuto), Icon: ti.Icon, Active: f.Type == ti.Key, Count: n})
 		}
 	}
-	if f.Type != "" {
-		var keep []*core.InventoryItem
-		for _, i := range inv {
-			if i.Type == f.Type {
-				keep = append(keep, i)
+	var keep []*core.InventoryItem
+	for _, i := range inv {
+		if f.Type != "" && i.Type != f.Type {
+			continue
+		}
+		if i.Auto() {
+			ov.Auto++
+			if ov.HideAuto {
+				continue
 			}
 		}
-		inv = keep
+		keep = append(keep, i)
+		ov.PerEntry[i.EntryID] += max(1, i.Quantity)
 	}
-	d.Inventory = inv
+	d.Inventory = keep
 	d.Totals = core.InventoryTotals(d.Inventory)
+	ov.Titles, ov.N = counts[f.Type], len(keep)
+	if f.Type == "" {
+		ov.Titles = len(all)
+	}
+	ov.TitlesURL, ov.CopiesURL = link(f.Type, false, ov.HideAuto), link(f.Type, true, ov.HideAuto)
+	ov.ToggleAuto = link(f.Type, ov.Copies, !ov.HideAuto)
+	d.Owned = ov
 	s.render(w, "library", s.page(r, "Owned", "owned", d))
 }
 

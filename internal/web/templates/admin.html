@@ -1,6 +1,6 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$i := $d.Info}}
 <div class="page-head"><div><h1>{{icon "shield"}} {{t $p "admin.title"}}</h1></div><div class="setting-find" role="search"><input type="search" data-setting-find placeholder="Find a setting… (e.g. trailer)" aria-label="Find a setting" autocomplete="off"><div class="setting-find-results" hidden></div></div></div>
-<nav class="tabs anchors" data-section-tabs><a href="#users">{{icon "user"}} {{t $p "admin.tab.users"}}</a><a href="#libraries">{{icon "layers"}} Libraries</a><a href="#media">{{icon "sliders"}} {{tx $p "Metadata options"}}</a><a href="#images">{{icon "photo"}} {{t $p "admin.tab.images"}}</a><a href="#storage">{{icon "layers"}} Storage</a><a href="#database">{{icon "db"}} {{t $p "admin.tab.database"}}</a><a href="#devices">{{icon "globe"}} Phones &amp; devices</a><a href="#features">{{icon "sliders"}} Features</a><a href="#console">{{icon "list"}} Console</a><a href="#updates">{{icon "download"}} {{t $p "admin.tab.updates"}}</a><span class="tab-sep" aria-hidden="true"></span><a class="tab-out" href="/data#globalmeta">{{icon "key"}} {{t $p "admin.tab.providers"}}</a><a class="tab-out" href="/data#computer">{{icon "folder"}} {{t $p "admin.tab.media"}}</a></nav>
+<nav class="tabs anchors" data-section-tabs><a href="#users">{{icon "user"}} {{t $p "admin.tab.users"}}</a><a href="#libraries">{{icon "layers"}} Libraries</a><a href="#media">{{icon "sliders"}} {{tx $p "Metadata options"}}</a><a href="#storage">{{icon "layers"}} {{tx $p "Storage"}}</a><a href="#database">{{icon "db"}} {{t $p "admin.tab.database"}}</a><a href="#encryption">{{icon "lock"}} {{tx $p "Encryption"}}</a><a href="#devices">{{icon "globe"}} Phones &amp; devices</a><a href="#features">{{icon "sliders"}} Features</a><a href="#console">{{icon "list"}} Console</a><a href="#updates">{{icon "download"}} {{t $p "admin.tab.updates"}}</a><span class="tab-sep" aria-hidden="true"></span><a class="tab-out" href="/data#globalmeta">{{icon "key"}} {{t $p "admin.tab.providers"}}</a><a class="tab-out" href="/data#computer">{{icon "folder"}} {{t $p "admin.tab.media"}}</a></nav>
 
 <section class="panel" id="users">
   <div class="panel-head"><h2>{{icon "user"}} Users</h2></div>
@@ -79,30 +79,6 @@
   </form>
 </section>
 
-<section class="panel" id="images">
-  <div class="panel-head"><h2>{{icon "photo"}} Images</h2></div>
-  <form method="post" action="/admin/images" class="stack">{{template "csrf" $p}}
-    <label class="check"><input type="checkbox" name="image_compress" {{if $d.ImgCompress}}checked{{end}}> <span><b>Compress downloaded images</b> — covers are scaled to at most 700 px wide, backgrounds to 1920 px and cached images to 500 px, then saved as JPEG/PNG at the quality below. Only kept when the result is smaller. WebP/GIF/AVIF are left as they are.</span></label>
-    <label>JPEG quality <span class="muted small">(<span data-out="iq">{{$d.ImgQuality}}</span>; 82 is visually lossless for covers)</span><input type="range" name="image_quality" min="40" max="95" value="{{$d.ImgQuality}}" data-show="iq"></label>
-    <label class="check"><input type="checkbox" name="image_cache" {{if $d.ImgCache}}checked{{end}}> <span><b>Keep an offline copy of every image</b> (cast, characters, search results, episode thumbnails). Turning this off saves disk space, but the browser then loads those images directly from the sites, which can see that request, and they won't show in offline mode. Covers and backgrounds of your own titles are always stored either way.</span></label>
-    <div class="row gap wrap"><button class="btn primary">{{icon "check"}} Save image settings</button></div>
-  </form>
-  <form method="post" action="/admin/images/compress" class="row gap wrap" data-confirm="Compress all existing covers, backgrounds and cached images now? Files are only replaced when the result is smaller.">{{template "csrf" $p}}
-    <button class="btn">{{icon "layers"}} Compress existing images</button><span class="muted small">Runs in the background; you can watch its progress.</span>
-  </form>
-  <h3 id="cleanup">{{icon "trash"}} Clean up unused data</h3>
-  <p class="muted small">Removes what deleted entries leave behind: titles no one tracks any more, their episode lists, downloaded covers and backgrounds, photos of removed copies and cached pictures nothing uses. Files saved in the last two days are kept. {{if $d.AutoCleanup}}Runs automatically once a day.{{else}}Automatic cleanup is off.{{end}}{{with $d.LastCleanup}} Last run: {{.}}.{{end}}</p>
-  <div class="row gap wrap">
-    <form method="post" action="/admin/cleanup">{{template "csrf" $p}}<input type="hidden" name="dry" value="1"><button class="btn">{{icon "search"}} See what would be removed</button></form>
-    <form method="post" action="/admin/cleanup" data-confirm="Remove unused titles, images and cached pictures now? A backup is a good idea first (Admin → Database).">{{template "csrf" $p}}<button class="btn">{{icon "trash"}} Clean up now</button></form>
-    <form method="post" action="/admin/cleanup">{{template "csrf" $p}}<input type="hidden" name="dry" value="1"><input type="hidden" name="auto" value="{{if $d.AutoCleanup}}off{{else}}on{{end}}"><button class="btn ghost">{{if $d.AutoCleanup}}Turn off daily cleanup{{else}}Turn on daily cleanup{{end}}</button></form>
-  </div>
-  <p class="muted small">{{icon "globe"}} <b>Offline mode</b> (the Online/Offline switch in the top bar) stops every request to the internet — metadata, sync, update checks and image downloads.</p>
-  <form method="post" action="/admin/images/cache-all" class="row gap wrap" data-confirm="Download every cover, background, cast, character, staff and episode picture of every title in every library now? This can take a while and use a lot of disk space.">{{template "csrf" $p}}
-    <button class="btn">{{icon "download"}} Download everything for offline use</button><span class="muted small">Gets every picture your libraries can show now, instead of as you browse, so all of it works in offline mode. Runs in the background.</span>
-  </form>
-</section>
-
 <section class="panel" id="storage">
   <div class="panel-head"><h2>{{icon "layers"}} Storage</h2><button type="button" class="btn small ghost" data-storage-refresh title="Measure again">{{icon "refresh"}} Measure again</button></div>
   <p class="muted small">What GoTracker's data folder and database hold, for everyone on this server, and the local files entries link to.</p>
@@ -116,10 +92,45 @@
       <label class="check small"><input type="checkbox" name="vacuum"> Compact the database afterwards (gives the space freed inside it back to the disk; takes a moment on big libraries)</label>
       <div class="row gap wrap"><button class="btn danger">{{icon "trash"}} Clear</button><span class="muted small">Only what you tick is cleared. Covers, cast and episode lists come back when the metadata is refreshed or the pictures are shown again; nothing of your tracking is touched.</span></div>
     </form>
-    <div class="row gap wrap">
-      <form method="post" action="/admin/db/cleanimages">{{template "csrf" $p}}<button class="btn ghost small" title="Covers and backgrounds no title uses any more">{{icon "trash"}} Remove unused images</button></form>
-      <a class="btn ghost small" href="#cleanup">{{icon "trash"}} Clean up unused data…</a>
-    </div>
+  </div>
+
+  <div class="stor-groups">
+  <div class="sub-panel stor-group">
+    <h3 class="sub-head" id="images">{{icon "photo"}} Images</h3>
+    <form method="post" action="/admin/images" class="stack">{{template "csrf" $p}}
+      <label class="check"><input type="checkbox" name="image_compress" {{if $d.ImgCompress}}checked{{end}}> <span><b>Compress downloaded images</b> <span class="muted small">Covers up to 700 px wide, backgrounds 1920 px, cached pictures 500 px, saved as JPEG/PNG at the quality below. Only kept when smaller; WebP/GIF/AVIF are left as they are.</span></span></label>
+      <label>JPEG quality <span class="muted small">(<span data-out="iq">{{$d.ImgQuality}}</span>; 82 is visually lossless for covers)</span><input type="range" name="image_quality" min="40" max="95" value="{{$d.ImgQuality}}" data-show="iq"></label>
+      <div><button class="btn primary">{{icon "check"}} Save</button></div>
+    </form>
+    <form method="post" action="/admin/images/compress" class="stor-action" data-confirm="Compress all existing covers, backgrounds and cached images now? Files are only replaced when the result is smaller.">{{template "csrf" $p}}
+      <button class="btn">{{icon "layers"}} Compress existing images</button><span class="muted small">Runs in the background; you can watch its progress.</span>
+    </form>
+  </div>
+
+  <div class="sub-panel stor-group">
+    <h3 class="sub-head" id="cache">{{icon "download"}} Cached pictures</h3>
+    <form method="post" action="/admin/cache" class="stack">{{template "csrf" $p}}
+      <label class="check"><input type="checkbox" name="image_cache" {{if $d.ImgCache}}checked{{end}}> <span><b>Keep an offline copy of every image</b> <span class="muted small">Cast, characters, search results, episode thumbnails. Off saves space, but the browser then loads them from the sites (which see the request) and they won't show offline. Covers and backgrounds of your titles are always stored.</span></span></label>
+      <label class="check"><input type="checkbox" name="cache_keep_library" {{if $d.CacheKeep}}checked{{end}}> <span><b>Keep the pictures of titles in a library</b> <span class="muted small">Clearing the cache then only removes pictures of things nobody added (searches, browsing); those of titles in anyone's library (any status) stay.</span></span></label>
+      <div><button class="btn primary">{{icon "check"}} Save</button></div>
+    </form>
+    <form method="post" action="/admin/cache/refresh" class="stor-action">{{template "csrf" $p}}
+      <button class="btn">{{icon "refresh"}} Refresh cached pictures</button><span class="muted small">Checks the library pictures for newer versions in the background. The old ones keep showing until then; a changed picture is swapped in the next time its entry is opened or reloaded.</span>
+    </form>
+    <form method="post" action="/admin/images/cache-all" class="stor-action" data-confirm="Download every cover, background, cast, character, staff and episode picture of every title in every library now? This can take a while and use a lot of disk space.">{{template "csrf" $p}}
+      <button class="btn">{{icon "download"}} Download everything for offline use</button><span class="muted small">Gets every picture your libraries can show now instead of as you browse. <b>Offline mode</b> (the Online/Offline switch in the top bar) stops every request to the internet.</span>
+    </form>
+  </div>
+
+  <div class="sub-panel stor-group span-all">
+  <h3 class="sub-head" id="cleanup">{{icon "trash"}} Clean up unused data</h3>
+  <p class="muted small" style="margin:0">Removes what deleted entries leave behind: titles no one tracks any more, their episode lists, downloaded covers and backgrounds, photos of removed copies and cached pictures nothing uses. Files saved in the last two days are kept. {{if $d.AutoCleanup}}Runs automatically once a day.{{else}}Automatic cleanup is off.{{end}}{{with $d.LastCleanup}} Last run: {{.}}.{{end}}</p>
+  <div class="row gap wrap">
+    <form method="post" action="/admin/cleanup">{{template "csrf" $p}}<input type="hidden" name="dry" value="1"><button class="btn">{{icon "search"}} See what would be removed</button></form>
+    <form method="post" action="/admin/cleanup" data-confirm="Remove unused titles, images and cached pictures now? A backup is a good idea first (Admin → Database).">{{template "csrf" $p}}<button class="btn">{{icon "trash"}} Clean up now</button></form>
+    <form method="post" action="/admin/cleanup">{{template "csrf" $p}}<input type="hidden" name="dry" value="1"><input type="hidden" name="auto" value="{{if $d.AutoCleanup}}off{{else}}on{{end}}"><button class="btn ghost">{{if $d.AutoCleanup}}Turn off daily cleanup{{else}}Turn on daily cleanup{{end}}</button></form>
+  </div>
+  </div>
   </div>
 </section>
 
@@ -139,7 +150,7 @@
     <span class="muted small">0 = never. A backup is always made before updates and big changes.</span>
     <button class="btn small">{{icon "check"}} Save</button>
   </form>
-  <p class="muted small">{{icon "info"}} What the space is used for (metadata, pictures, cached images…) and clearing it: <a href="#storage">Storage</a>.</p>
+  <p class="muted small">{{icon "info"}} What the space is used for (metadata, pictures, cached images…) and clearing it: <a href="#storage">Storage</a>. Encrypting the whole database: <a href="#encryption">Encryption</a>.</p>
   <p class="muted small">File: <code>{{$i.Path}}</code> · journal: {{$i.JournalMode}} · <a href="/admin/errlog" target="_blank" rel="noopener" title="Errors and crashes are recorded in err.log in the data folder">{{icon "info"}} Error log (err.log)</a></p>
   {{with $d.CheckText}}<div class="panel inset"><b>Result</b><ul class="checklist">{{range .}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
   <div class="row gap wrap">
@@ -156,7 +167,32 @@
     <label class="check small"><input type="checkbox" name="delete_old"> Delete the old copy after a successful move</label>
     <button class="btn">{{icon "export"}} Move data &amp; restart</button>
   </form>
-  <h3 id="encryption">{{icon "lock"}} Encrypt the whole database</h3>
+  <h3>{{icon "cloud"}} Secondary backup <span class="muted small">(external drive or cloud folder)</span></h3>
+  {{$b := $d.Backup2}}
+  <form method="post" action="/admin/backup2" class="stack sub-panel">{{template "csrf" $p}}
+    <label class="check"><input type="checkbox" name="backup2_enabled" {{if eq (index $b "enabled") "1"}}checked{{end}}> Also copy every backup to a second location</label>
+    <div class="form-grid">
+      <label>Folder <span class="muted small">(a USB drive, NAS share, or a folder synced by OneDrive / Dropbox / Google Drive / Syncthing)</span><input name="backup2_dir" value="{{index $b "dir"}}" placeholder="E:/Backups  or  C:/Users/you/OneDrive/Backups"></label>
+      <label>Keep the newest<input type="number" name="backup2_keep" min="1" value="{{with index $b "keep"}}{{.}}{{else}}10{{end}}"></label>
+    </div>
+    <label class="check"><input type="checkbox" name="backup2_images" {{if eq (index $b "images") "1"}}checked{{end}}> Also mirror the images folder (covers, uploads)</label>
+    <p class="muted small">{{with index $b "last"}}Last copy: {{.}}{{else}}No secondary copy yet.{{end}}{{with index $b "error"}} <span class="warn">Last error: {{.}}</span>{{end}} If the drive is unplugged, the normal backup still works and the copy is retried next time.</p>
+    <div class="row gap"><button class="btn">{{icon "check"}} Save</button><button class="btn primary" name="now" value="1">{{icon "cloud"}} Save &amp; back up now</button></div>
+  </form>
+  <h3>Backups <span class="muted small">(newest 30 kept)</span></h3>
+  {{if $d.Backups}}<div class="table-wrap"><table class="table"><tbody>{{range $d.Backups}}<tr>
+    <td class="mono small">{{.Name}}</td><td class="small">{{bytes .Size}}</td><td class="small">{{.Time.Format "2006-01-02 15:04"}}</td>
+    <td><div class="row gap"><a class="btn small" href="/admin/db/backups/{{.Name}}">Download</a>
+      <form method="post" action="/admin/db/backups/{{.Name}}/restore" data-confirm="Restore this backup? The current database is backed up first, then replaced.">{{template "csrf" $p}}<button class="btn small">Restore</button></form>
+      <form method="post" action="/admin/db/backups/{{.Name}}/delete" data-confirm="Delete this backup file?">{{template "csrf" $p}}<button class="btn small danger">Delete</button></form></div></td></tr>{{end}}</tbody></table></div>
+  {{else}}<p class="muted">No backups yet.</p>{{end}}
+  <form method="post" action="/admin/db/restore" enctype="multipart/form-data" class="row gap wrap" data-confirm="Restore from this file? The current database is backed up first.">{{template "csrf" $p}}
+    <label>Restore from a .db file<input type="file" name="file" accept=".db,.sqlite,.sqlite3" required></label><button class="btn">{{icon "import"}} Upload &amp; restore</button>
+  </form>
+</section>
+
+<section class="panel" id="encryption">
+  <div class="panel-head"><h2>{{icon "lock"}} Encrypt the whole database</h2></div>
   {{if $d.Encrypted}}
   <div class="help-box small ok-box">{{icon "lock"}} <b>The database is encrypted.</b> Everything in it is stored on disk as <code>gotracker.db.enc</code> (AES-256-GCM). GoTracker keeps it unlocked in memory while it runs and saves changes within ~2 seconds.{{with $d.EncSaved}} Last saved {{ago .}}.{{end}}{{with $d.EncErr}} <span class="warn">Last save failed: {{.}}</span>{{end}}</div>
   <div class="two-col">
@@ -192,28 +228,6 @@
     <div><button class="btn primary">{{icon "lock"}} Encrypt &amp; restart</button></div>
   </form>
   {{end}}
-  <h3>{{icon "cloud"}} Secondary backup <span class="muted small">(external drive or cloud folder)</span></h3>
-  {{$b := $d.Backup2}}
-  <form method="post" action="/admin/backup2" class="stack sub-panel">{{template "csrf" $p}}
-    <label class="check"><input type="checkbox" name="backup2_enabled" {{if eq (index $b "enabled") "1"}}checked{{end}}> Also copy every backup to a second location</label>
-    <div class="form-grid">
-      <label>Folder <span class="muted small">(a USB drive, NAS share, or a folder synced by OneDrive / Dropbox / Google Drive / Syncthing)</span><input name="backup2_dir" value="{{index $b "dir"}}" placeholder="E:/Backups  or  C:/Users/you/OneDrive/Backups"></label>
-      <label>Keep the newest<input type="number" name="backup2_keep" min="1" value="{{with index $b "keep"}}{{.}}{{else}}10{{end}}"></label>
-    </div>
-    <label class="check"><input type="checkbox" name="backup2_images" {{if eq (index $b "images") "1"}}checked{{end}}> Also mirror the images folder (covers, uploads)</label>
-    <p class="muted small">{{with index $b "last"}}Last copy: {{.}}{{else}}No secondary copy yet.{{end}}{{with index $b "error"}} <span class="warn">Last error: {{.}}</span>{{end}} If the drive is unplugged, the normal backup still works and the copy is retried next time.</p>
-    <div class="row gap"><button class="btn">{{icon "check"}} Save</button><button class="btn primary" name="now" value="1">{{icon "cloud"}} Save &amp; back up now</button></div>
-  </form>
-  <h3>Backups <span class="muted small">(newest 30 kept)</span></h3>
-  {{if $d.Backups}}<div class="table-wrap"><table class="table"><tbody>{{range $d.Backups}}<tr>
-    <td class="mono small">{{.Name}}</td><td class="small">{{bytes .Size}}</td><td class="small">{{.Time.Format "2006-01-02 15:04"}}</td>
-    <td><div class="row gap"><a class="btn small" href="/admin/db/backups/{{.Name}}">Download</a>
-      <form method="post" action="/admin/db/backups/{{.Name}}/restore" data-confirm="Restore this backup? The current database is backed up first, then replaced.">{{template "csrf" $p}}<button class="btn small">Restore</button></form>
-      <form method="post" action="/admin/db/backups/{{.Name}}/delete" data-confirm="Delete this backup file?">{{template "csrf" $p}}<button class="btn small danger">Delete</button></form></div></td></tr>{{end}}</tbody></table></div>
-  {{else}}<p class="muted">No backups yet.</p>{{end}}
-  <form method="post" action="/admin/db/restore" enctype="multipart/form-data" class="row gap wrap" data-confirm="Restore from this file? The current database is backed up first.">{{template "csrf" $p}}
-    <label>Restore from a .db file<input type="file" name="file" accept=".db,.sqlite,.sqlite3" required></label><button class="btn">{{icon "import"}} Upload &amp; restore</button>
-  </form>
 </section>
 
 <section class="panel" id="devices">{{$n := $d.Net}}

@@ -459,7 +459,9 @@ details.pop > summary::-webkit-details-marker { display: none; }
 .badge-stack .badge { position: static; padding: 3px 5px; }
 .badge.own { color: #8fd3ff; }
 .badge.local { color: #9be8b4; }
-.badge.local .icon { fill: currentColor; }
+/* files on this computer: an outlined icon in a thin green ring */
+.badge.local { box-shadow: inset 0 0 0 1px rgba(155,232,180,.5); }
+.badge.local .icon { fill: none; stroke-width: 2.2; }
 .card-edit { position: absolute; left: 7px; top: 7px; width: 28px; height: 28px; border-radius: 8px; border: 0; background: var(--badge-bg); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; opacity: .55; transition: opacity .15s, background .15s; backdrop-filter: blur(4px); z-index: 2; }
 .card-edit .icon { width: 14px; height: 14px; }
 .card:hover .card-edit, .card-edit:focus-visible { opacity: 1; }
@@ -1250,6 +1252,8 @@ a.dist-col:hover i, a.vbar:hover i { filter: brightness(1.25); }
 .owned-results { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow: auto; }
 .owned-hit { padding: 6px 8px; border-radius: 8px; color: var(--text); text-decoration: none; }
 .owned-hit:hover, .owned-hit:focus-visible { background: var(--hover); }
+.owned-hit.busy { opacity: .6; pointer-events: none; }
+.owned-hit .owned-added { color: var(--ok, #3fb950); font-weight: 600; }
 
 .all-badges { margin-top: 14px; }
 .all-badges > summary { list-style: none; display: inline-flex; }
@@ -1870,13 +1874,27 @@ body.pb-circle .ep-bar i { display: none; }
 .vg-file.hidden-file .vg-name { opacity: .55; text-decoration: line-through; }
 .warn-dot { background: var(--warn, #f0a020) !important; color: #111 !important; }
 
-/* calendar: start → finish bars under each week */
-.cal-spans { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-flow: row dense; gap: 3px 6px; margin: -2px 0 4px; }
-.cal-span { display: block; min-width: 0; padding: 2px 8px; font-size: 11px; font-weight: 600; border-radius: 999px; color: var(--strong); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+/* calendar: start → finish bars across the days they cover, under the day
+   numbers (each week reserves room for its lanes of bars) */
+.cal-week { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; position: relative; }
+.cal-week .cal-num { display: block; height: 18px; line-height: 18px; margin-bottom: calc(var(--lanes, 0) * 23px); }
+.cal-spans { position: absolute; left: 0; right: 0; top: 29px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: 20px; gap: 3px 6px; pointer-events: none; z-index: 1; }
+.cal-span { pointer-events: auto; margin: 0 5px; display: flex; align-items: center; gap: 4px; min-width: 0; height: 20px; padding: 0 8px; font-size: 11px; font-weight: 600; border-radius: 999px; color: var(--strong); text-decoration: none; white-space: nowrap; overflow: hidden;
   background: color-mix(in srgb, var(--sc, var(--accent)) 30%, var(--panel)); border: 1px solid color-mix(in srgb, var(--sc, var(--accent)) 60%, transparent); }
 .cal-span:hover { background: color-mix(in srgb, var(--sc, var(--accent)) 45%, var(--panel)); }
-.cal-span.open-l { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-style: dashed; }
-.cal-span.open-r { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right-style: dashed; }
+.cal-span-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cal-span-done { flex: none; font-size: 11px; opacity: .85; }
+/* a bar that carries on from / into another week runs to the edge, flat, with an arrow */
+.cal-span.open-l { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 0; }
+.cal-span.open-r { margin-right: -1px; border-top-right-radius: 0; border-bottom-right-radius: 0; border-right: 0; }
+.cal-span.open-l::before { content: "‹"; flex: none; opacity: .7; }
+.cal-span.open-r::after { content: "›"; flex: none; opacity: .7; }
+@media (max-width:760px) {
+  .cal-week { grid-template-columns: 1fr; }
+  .cal-week .cal-num { margin-bottom: 0; }
+  .cal-spans { position: static; grid-template-columns: 1fr; grid-auto-rows: auto; }
+  .cal-span { grid-column: auto !important; grid-row: auto !important; margin: 0; }
+}
 .cal-span.ongoing { background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(255,255,255,.06) 6px 12px); }
 .cal-span.t-anime { --sc: #7c8cff; } .cal-span.t-tv { --sc: #3ecf8e; } .cal-span.t-movie { --sc: #f0b35a; } .cal-span.t-game { --sc: #e86a9a; }
 .cal-span.t-book, .cal-span.t-manga, .cal-span.t-comic { --sc: #5ab8f0; }
@@ -2343,3 +2361,25 @@ body.pb-circle .quickbar .qb-bar{flex:0 0 auto}
 .local-table .cell-check{display:flex;align-items:center;justify-content:center;min-width:32px;min-height:32px;cursor:pointer}
 .media-roots code{word-break:break-all}
 label[for=scanType]{white-space:nowrap;align-self:center}
+
+/* Admin → Storage: the Images and Cached pictures groups side by side */
+.stor-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px;margin:22px 0 6px}
+.stor-group{display:flex;flex-direction:column;gap:14px}
+.stor-group > .sub-head{margin:0}
+.stor-group .check .muted{display:block;margin-top:2px}
+.stor-action{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:center;padding-top:12px;border-top:1px solid var(--line)}
+@media (max-width:560px){.stor-action{grid-template-columns:1fr}}
+.stor-groups > .span-all{grid-column:1/-1}
+
+/* Owned & Inventory: one list at a time (titles or copies) */
+.owned-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:4px 0 14px}
+.owned-switch a{display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:inherit}
+.owned-switch em{font-style:normal;opacity:.7;font-size:12px}
+.owned-totals{margin-right:auto}
+.owned-copies{padding:0}
+.auto-chip{font-size:10.5px;color:#9be8b4;vertical-align:1px}
+.auto-chip .icon{width:11px;height:11px}
+.owned-switch a{background:var(--bg2);color:var(--muted);padding:7px 12px;font-size:13px;font-weight:600}
+.owned-switch a.on{background:var(--accent-soft);color:var(--strong)}
+.owned-switch a + a{border-left:1px solid var(--line2)}
+.owned-totals .chip{max-width:none}

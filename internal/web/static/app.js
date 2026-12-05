@@ -1403,7 +1403,44 @@
   // ---------- Owned & inventory: add a copy of something in your library ----------
   const ownedFind = $("#ownedFind");
   if (ownedFind) {
-    let t;
+    let t, added = 0;
+    // "Add it as": a saved template adds the copy here, without opening the entry
+    const tpl = $("#ownedTpl"), help = $("#ownedTplHelp");
+    const syncTpl = () => {
+      if (!tpl || !help) return;
+      help.textContent = tpl.value ? help.dataset.quick : help.dataset.manual;
+      try { localStorage.setItem("owned-add-as", tpl.value); } catch (_) { /* private mode */ }
+    };
+    if (tpl) {
+      try {
+        const last = localStorage.getItem("owned-add-as");
+        if (last !== null && [...tpl.options].some((o) => o.value === last)) tpl.value = last;
+      } catch (_) { /* private mode */ }
+      tpl.addEventListener("change", syncTpl);
+      syncTpl();
+    }
+    $("#ownedResults")?.addEventListener("click", async (e) => {
+      const a = e.target.closest("a.owned-hit");
+      if (!a || !tpl || !tpl.value || !a.dataset.id) return;
+      e.preventDefault();
+      if (a.classList.contains("busy")) return;
+      a.classList.add("busy");
+      try {
+        await post("/entries/bulk", { op: "inventory", value: tpl.value, ids: a.dataset.id });
+        added++;
+        a.classList.add("done");
+        a.querySelector(".owned-added")?.remove();
+        const ok = document.createElement("small");
+        ok.className = "owned-added";
+        ok.textContent = " ✓ added";
+        a.append(ok);
+        toast(`Added a copy of ${a.dataset.title}`);
+      } catch (err) { toast(err.message); } finally { a.classList.remove("busy"); }
+    });
+    // show the new copies once the Add box is closed
+    ownedFind.closest("details")?.addEventListener("toggle", (e) => {
+      if (!e.target.open && added) location.reload();
+    });
     ownedFind.addEventListener("input", () => {
       clearTimeout(t);
       t = setTimeout(async () => {
@@ -1420,7 +1457,8 @@
             const a = document.createElement("a");
             a.className = "owned-hit";
             a.href = `/entry/${encodeURIComponent(e.id)}?tab=owned`;
-            a.textContent = (e.media && e.media.title) || e.title || "Entry";
+            a.dataset.id = e.id;
+            a.textContent = a.dataset.title = (e.media && e.media.title) || e.title || "Entry";
             const sm = document.createElement("small");
             sm.className = "muted";
             sm.textContent = " " + ((e.media && e.media.type) || "");
@@ -2247,7 +2285,9 @@ ${k} = ${g[k]}` : "");
   if (document.body.classList.contains("hover-preview") && matchMedia("(hover: hover)").matches) {
     const cache = new Map();
     let timer = null, pop = null, current = null;
-    const hide = () => { clearTimeout(timer); clearTimeout(hideTimer); timer = null; current = null; if (pop) { pop.hidden = true; const v = pop.querySelector(".hp-video"); if (v) { if (v.tagName === "VIDEO") { v.pause(); v.removeAttribute("src"); v.load(); } v.remove(); } pop.classList.remove("has-yt"); } };
+    // the player in the card is full screen (its maximize button): leave it alone
+    const fullInPop = () => { const fe = document.fullscreenElement || document.webkitFullscreenElement; return !!(pop && fe && (fe === pop || pop.contains(fe))); };
+    const hide = () => { if (fullInPop()) return; clearTimeout(timer); clearTimeout(hideTimer); timer = null; current = null; if (pop) { pop.hidden = true; const v = pop.querySelector(".hp-video"); if (v) { if (v.tagName === "VIDEO") { v.pause(); v.removeAttribute("src"); v.load(); } v.remove(); } pop.classList.remove("has-yt"); } };
     // a link under a trailer to watch it on the site itself
     const watchOn = (site, url) => {
       const a = document.createElement("div"); a.className = "hp-actions";
@@ -2367,6 +2407,7 @@ ${k} = ${g[k]}` : "");
         const f = document.createElement("iframe");
         f.className = "hp-video";
         f.allow = "autoplay; encrypted-media; fullscreen";
+        f.allowFullscreen = true; // the player's maximize button
         f.referrerPolicy = "strict-origin";
         f.title = "Video (Niconico)";
         f.src = d.trailer + "?autoplay=1";
@@ -2380,7 +2421,8 @@ ${k} = ${g[k]}` : "");
         const vid = d.trailer.split("?")[0].split("/").pop();
         const f = document.createElement("iframe");
         f.className = "hp-video";
-        f.allow = "autoplay; encrypted-media";
+        f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+        f.allowFullscreen = true; // YouTube's maximize button
         f.referrerPolicy = "strict-origin";
         f.title = "Trailer";
         // YouTube's player as YouTube shows it (its title, logo and links stay visible and
@@ -2438,6 +2480,7 @@ ${k} = ${g[k]}` : "");
       if (pop && e.target.closest?.(".hover-pop") && !(e.relatedTarget && (pop.contains(e.relatedTarget) || current?.contains(e.relatedTarget)))) hideSoon();
     });
     document.addEventListener("mouseover", (e) => { if (pop && !pop.hidden && (pop.contains(e.target) || current?.contains(e.target))) stay(); });
+    document.addEventListener("fullscreenchange", () => { if (pop && !pop.hidden && !fullInPop() && !pop.matches(":hover")) hideSoon(); });
     ["scroll", "mousedown", "keydown", "dragstart"].forEach((ev) => window.addEventListener(ev, (e) => { if (pop && e.target instanceof Node && pop.contains(e.target)) return; hide(); }, { passive: true, capture: true }));
     // the top bar and the sidebar: a card about to open doesn't, and one that's
     // open (and maybe playing) closes after the mouse has rested there a second

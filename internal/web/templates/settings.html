@@ -204,7 +204,7 @@
 <section class="panel" id="invprefs" data-tab-group="invtemplates">
   <div class="panel-head"><h2>{{icon "owned"}} {{tx $p "Owned copies"}}</h2></div>
   <form method="post" action="/settings" class="stack">{{template "csrf" $p}}<input type="hidden" name="part" value="inventory">
-    <label class="check"><input type="checkbox" name="auto_digital_copy" {{if $s.AutoDigitalCopy}}checked{{end}}> Add a <b>Digital</b> copy to Owned &amp; Inventory when my local files are the whole thing (every episode of a show, the book's file…)</label>
+    <label class="check"><input type="checkbox" name="auto_digital_copy" {{if $s.AutoDigitalCopy}}checked{{end}}> Add a <b>Digital</b> copy to Owned &amp; Inventory when my local files are the whole thing (every episode of a show, the book's file…)<br><span class="muted small">Not for games: an installed game doesn't mean you own it (a subscription, a demo). Add those with a template from Owned &amp; Inventory → Add. Copies added this way are marked “auto” and can be hidden there.</span></label>
     <div class="form-actions"><button class="btn primary">{{icon "check"}} {{tx $p "Save"}}</button></div>
   </form>
 </section>
@@ -283,7 +283,7 @@
       <li>Photos and images you upload</li><li>Per-episode ratings</li><li>Your username, profile and settings</li><li>Server-wide provider keys an admin sets (TMDB, IGDB, MAL client ID…)</li></ul></div>
   </div>
   <div class="callout">{{icon "lock"}} <div><b>Want to encrypt everything — including which titles you have, statuses, scores, dates and history?</b><br>
-    That's the <b>whole-database encryption</b> in {{if $p.User.IsAdmin}}<a href="/admin#encryption">Admin → Database &amp; storage → Encrypt the whole database</a>{{else}}Admin → Database (ask your GoTracker admin){{end}}. It covers every user and keeps search and statistics working. Images aren't covered by either — use full-disk encryption (BitLocker, FileVault, LUKS) for those.</div></div>
+    That's the <b>whole-database encryption</b> in {{if $p.User.IsAdmin}}<a href="/admin#encryption">Admin → Encryption</a>{{else}}Admin → Encryption (ask your GoTracker admin){{end}}. It covers every user and keeps search and statistics working. Images aren't covered by either — use full-disk encryption (BitLocker, FileVault, LUKS) for those.</div></div>
   <p class="warn-box small">{{icon "shield"}} If you lose your password, encrypted data <b>cannot be recovered</b>. If an admin resets your password, your encrypted notes and tokens are erased.</p>
   <form method="post" action="/settings/vault" class="row gap wrap">{{template "csrf" $p}}
     {{if not $d.VaultOn}}
