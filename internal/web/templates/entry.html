@@ -198,6 +198,7 @@
     </div>
     <div class="row gap wrap toggles">
       <label class="check"><input type="checkbox" name="owned" {{if $e.Owned}}checked{{end}}> {{icon "owned"}} I own it</label>
+      <label class="owned-tpl" title="Also add a copy to Owned &amp; Inventory, with the details of one of your templates (Settings → Inventory)"><span>{{icon "layers"}} Add a copy</span><select name="owned_tpl"><option value="">No, just mark it owned</option><option value="digital">Digital copy</option>{{range $i, $t := $u.InvTemplates}}<option value="{{$i}}">{{$t.Name}}</option>{{end}}</select></label>
       <label class="check"><input type="checkbox" name="favorite" {{if $e.Favorite}}checked{{end}}> {{icon "heart"}} Favorite</label>
       <label class="check"><input type="checkbox" name="private" {{if $e.Private}}checked{{end}}> {{icon "eye-off"}} Private</label>
       <input type="hidden" name="owned_format" value="{{$e.OwnedFormat}}">
@@ -596,6 +597,7 @@ Darling in the FranXX E08.mp4</pre>
   </div>
   <div class="row gap wrap toggles">
     <label class="check"><input type="checkbox" name="owned" {{if $e.Owned}}checked{{end}}> {{icon "owned"}} {{tx $p "Owned"}}</label>
+    <label class="owned-tpl" title="Also add a copy to Owned &amp; Inventory, with the details of one of your templates (Settings → Inventory)"><span>{{icon "layers"}} Add a copy</span><select name="owned_tpl"><option value="">No, just mark it owned</option><option value="digital">Digital copy</option>{{range $i, $t := $u.InvTemplates}}<option value="{{$i}}">{{$t.Name}}</option>{{end}}</select></label>
     <label class="check"><input type="checkbox" name="favorite" {{if $e.Favorite}}checked{{end}}> {{icon "heart"}} Favorite</label>
     {{if $e.Private}}<input type="hidden" name="private" value="on">{{end}}
   </div>

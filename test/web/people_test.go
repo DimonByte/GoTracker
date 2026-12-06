@@ -119,3 +119,33 @@ func TestPeoplePaging(t *testing.T) {
 		t.Fatal("cast links don't go to the character page")
 	}
 }
+
+// Characters & People and Studios can be narrowed to titles with a tag or
+// genre, from Filters or by typing "#tag" in the search box.
+func TestPeopleAndStudiosTagSearch(t *testing.T) {
+	c, st, u := newClient(t)
+	add := func(title, genre, studio, char string, own []string) {
+		m := &core.Media{Type: core.Anime, Title: title, Genres: []string{genre}, Studios: []string{studio}, Cast: []core.Person{{Name: char + " VA", Character: char}}}
+		if err := st.SaveMedia(m); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.SaveEntry(&core.Entry{UserID: u.ID, MediaID: m.ID, Status: core.Planned, Tags: own}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("Cosy Show", "Slice of Life", "Kyoto Ani", "Yui", []string{"Comfort"})
+	add("Battle Show", "Action", "Trigger Inc", "Ryuko", nil)
+	for _, tc := range []struct{ url, want, not string }{
+		{"/people?kind=character&tag=Slice", "Yui", "Ryuko"},
+		{"/people?kind=character&q=%23comfort", "Yui", "Ryuko"},
+		{"/people?kind=character&tag=Action", "Ryuko", "Yui"},
+		{"/studios?tag=Slice", "Kyoto Ani", "Trigger Inc"},
+		{"/studios?q=%23Action", "Trigger Inc", "Kyoto Ani"},
+	} {
+		w := c.do("GET", tc.url, nil)
+		body := w.Body.String()
+		if w.Code != 200 || !strings.Contains(body, tc.want) || strings.Contains(body, tc.not) {
+			t.Errorf("%s: code %d, has %q=%v, has %q=%v", tc.url, w.Code, tc.want, strings.Contains(body, tc.want), tc.not, strings.Contains(body, tc.not))
+		}
+	}
+}

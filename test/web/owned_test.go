@@ -1,6 +1,8 @@
 package web_test
 
 import (
+	"fmt"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -52,5 +54,42 @@ func TestOwnedTitlesAndCopies(t *testing.T) {
 	body = c.do("GET", "/owned?show=copies", nil).Body.String()
 	if !strings.Contains(body, "<th>Edition</th>") || !strings.Contains(body, "auto-chip") {
 		t.Error("the copies view should list the copies and mark the automatic one")
+	}
+}
+
+// Edit entry: ticking Owned can add a copy from one of your inventory
+// templates at the same time (e.g. "Bedroom").
+func TestOwnedWithTemplate(t *testing.T) {
+	c, st, u := newClient(t)
+	set := u.Settings
+	set.InvTemplates = []core.InvTemplate{{Name: "Bedroom shelf", Format: "Blu-ray", Location: "Bedroom"}}
+	if err := st.SaveUserSettings(u.ID, set); err != nil {
+		t.Fatal(err)
+	}
+	m := &core.Media{Type: core.Movie, Title: "Shelf Movie"}
+	if err := st.SaveMedia(m); err != nil {
+		t.Fatal(err)
+	}
+	e := &core.Entry{UserID: u.ID, MediaID: m.ID, Status: core.Planned}
+	if err := st.SaveEntry(e); err != nil {
+		t.Fatal(err)
+	}
+	page := c.do("GET", fmt.Sprintf("/entry/%d", e.ID), nil).Body.String()
+	if !strings.Contains(page, `name="owned_tpl"`) || !strings.Contains(page, "Bedroom shelf") {
+		t.Fatal("the edit form should offer the templates next to Owned")
+	}
+	// just marking it owned adds no copy
+	c.do("POST", fmt.Sprintf("/entry/%d", e.ID), url.Values{"status": {"planned"}, "owned": {"on"}})
+	if n := len(st.Inventory(u.ID, e.ID)); n != 0 {
+		t.Fatalf("plain Owned added %d copies", n)
+	}
+	c.do("POST", fmt.Sprintf("/entry/%d", e.ID), url.Values{"status": {"planned"}, "owned": {"on"}, "owned_tpl": {"0"}})
+	inv := st.Inventory(u.ID, e.ID)
+	if len(inv) != 1 || inv[0].Location != "Bedroom" || inv[0].Format != "Blu-ray" {
+		t.Fatalf("copies: %+v", inv)
+	}
+	got, _ := st.GetEntry(u.ID, e.ID)
+	if !got.Owned || got.OwnedFormat != "Blu-ray" {
+		t.Fatalf("owned=%v format=%q", got.Owned, got.OwnedFormat)
 	}
 }

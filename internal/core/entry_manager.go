@@ -178,7 +178,7 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 	}
 	if t := strings.TrimSpace(f.Tag); t != "" {
 		where = append(where, "(e.tags LIKE ? OR m.tags LIKE ? OR m.genres LIKE ?)")
-		l := `%"` + strings.ReplaceAll(t, `"`, ``) + `%`
+		l := tagLike(t)
 		args = append(args, l, l, l)
 	}
 	if p := strings.TrimSpace(f.Person); p != "" {

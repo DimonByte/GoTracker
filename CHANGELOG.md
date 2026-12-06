@@ -6,6 +6,8 @@ Compared with 1.5.0. The database gets a small update on first start (tables for
 - After a licensing and terms-of-service review, the metadata providers that broke other services' terms of service were removed. Older versions still use them, so running them risks breaking those services' terms, and they have been taken down.
 
 ### New
+- **Owned with a template:** when you tick Owned in Edit entry, "Add a copy" can also put a copy in Owned & Inventory, from one of your inventory templates (e.g. "Bedroom") or as a plain digital copy.
+- **Tag search on Characters & People and Studios:** Filters has a tag or genre field (your own tags, the title's tags and genres, as in the library filter), or type "#tag" in the search box, e.g. "#comfort".
 - **Previous / Next buttons under the video player** for your own files (Shift+N goes back a file, N forward, as before).
 - **Image compression, automatic and scheduled** (Admin → Storage → Images), each switched on its own: new pictures are compressed as they are downloaded (covers, and cast, character and episode pictures as soon as an entry shows them), and existing images can be compressed every day, few days, week, 2 weeks or 30 days in the background. Nothing is downloaded for it, so it also runs in offline mode; the last run is shown under the setting.
 - **Add owned copies from a template without leaving Owned & Inventory:** the Add box has an "Add it as" choice — one of your saved templates, a plain digital copy, or a copy you fill in yourself (which opens the entry as before). With a template, picking a title adds the copy right there, so you can add several in a row; the list updates when you close the box.
@@ -140,6 +142,9 @@ Compared with 1.5.0. The database gets a small update on first start (tables for
 - **Entry pages** show your status, progress and score once (in the editor), the progress bar sits next to the progress, decimal scores read the same everywhere ("2.0"), "Background image" is under More, "Remind me" is under More for finished titles, and the trailer isn't shown a second time at the bottom when it already plays at the top.
 
 ### Fixes
+- **The sidebar no longer jumps back to the top** when you click something in it: it stays where you had scrolled it.
+- **F leaves fullscreen again** in the video player (as do Esc and double-clicking the picture); the other keys keep working in fullscreen too.
+- **Page intros stay on one line** when the window is wide enough (the library's storage line, Reminders, Calendar…): the buttons beside them move underneath instead of squeezing the text.
 - **F in the video player** makes only the video fullscreen (as does fullscreen when playback starts), instead of the player with its settings underneath.
 - **The daily cleanup kept deleting some cast and character pictures** of titles in a library: those whose link has an apostrophe or quote in it (common on wikis, e.g. "O'Brien"). It now reads every picture link of every title before deciding what is unused.
 - **Big libraries in cover view are lighter on the graphics card:** the badges on covers no longer blur what is under them (each was a separate GPU layer, which could make a video in another tab stutter), only the first screenful of covers fades in, the tilt effect keeps a GPU layer only for the cover under the mouse, and covers are decoded off the main thread.

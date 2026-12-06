@@ -13,7 +13,7 @@
 {{if $d.All}}
 <form class="toolbar" method="get" action="/studios" id="libFilters" data-autosubmit>
   {{if $d.Lib}}<input type="hidden" name="type" value="{{$d.Lib}}">{{end}}
-  <input name="q" value="{{$d.Q}}" placeholder="Filter studios, networks, publishers…" class="grow" aria-label="Filter studios" autocomplete="off">
+  <input name="q" value="{{$d.Q}}" placeholder="Filter studios, networks, publishers, or #tag…" class="grow" aria-label="Filter studios" autocomplete="off">
   <select name="sort" aria-label="Sort">
     {{range $k, $v := dict "titles" "Most titles" "name" "Name" "score" "My mean score" "recent" "Recently changed"}}<option value="{{$k}}" {{if eq $k $d.Sort}}selected{{end}}>{{$v}}</option>{{end}}
   </select>
@@ -23,6 +23,7 @@
   <div class="adv-filters" id="advFilters" hidden role="dialog" aria-modal="true" aria-label="Filters">
     <div class="adv-head span-all"><h2>{{icon "filter"}} Filters</h2><button type="button" class="icon-btn" data-adv-close aria-label="Close filters">{{icon "x"}}</button></div>
     <label>{{icon "flag"}} Has titles that are<select name="status"><option value="">any status</option>{{range $d.Statuses}}<option value="{{.}}" {{if eq (printf "%s" .) $d.Status}}selected{{end}}>{{statusLabel . $d.Lib}}</option>{{end}}</select></label>
+    <label>{{icon "tag"}} Made titles with the tag or genre<input name="tag" value="{{$d.Tag}}" placeholder="e.g. Comfort, Fantasy" list="sg-stags" autocomplete="off"><datalist id="sg-stags">{{range suggest $p.User.ID "tags"}}<option value="{{.}}">{{end}}</datalist></label>
     <label>{{icon "layers"}} Made at least<select name="min"><option value="">any number of titles</option>{{range (list "2" "3" "5" "10")}}<option value="{{.}}" {{if eq . (printf "%d" $d.Min)}}selected{{end}}>{{.}} of my titles</option>{{end}}</select></label>
     <div class="adv-foot span-all"><a class="btn ghost small" href="/studios{{if $d.Lib}}?type={{$d.Lib}}{{end}}">{{icon "x"}} Clear filters</a>
       <button class="btn primary">{{icon "check"}} Apply filters</button></div>

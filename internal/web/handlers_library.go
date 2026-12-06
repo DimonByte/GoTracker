@@ -1249,11 +1249,27 @@ func (s *Server) entryPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.afterUpdate(u, e)
+	// "Add a copy" next to Owned: a copy in Owned & Inventory, from a template
+	msg := "Saved"
+	if tpl := r.FormValue("owned_tpl"); e.Owned && tpl != "" {
+		if _, err := s.bulkAddCopies(u, []int64{e.ID}, tpl); err != nil {
+			if asJSON {
+				writeJSON(w, 400, map[string]string{"error": err.Error()})
+				return
+			}
+			redirectMsg(w, r, fmt.Sprintf("/entry/%d", e.ID), "", err.Error())
+			return
+		}
+		msg = "Saved, and a copy added to Owned & Inventory"
+		if ne, err := s.Store.GetEntry(u.ID, e.ID); err == nil {
+			e = ne
+		}
+	}
 	if asJSON {
 		writeJSON(w, 200, entrySummary(e, rs))
 		return
 	}
-	redirectMsg(w, r, fmt.Sprintf("/entry/%d", e.ID), "Saved", "")
+	redirectMsg(w, r, fmt.Sprintf("/entry/%d", e.ID), msg, "")
 }
 
 // entryQuick handles AJAX actions from cards and the detail page.

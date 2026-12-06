@@ -28,6 +28,25 @@
     return `${h}:${pad(date.getMinutes())} ${date.getHours() < 12 ? "AM" : "PM"}`;
   }
   window.gtFmtDay = fmtDay;
+  // Edit entry → "Add a copy": once saved, back to "No" (saving again adds no second copy)
+  document.addEventListener("submit", (e) => {
+    const sel = e.target.querySelector?.("select[name=owned_tpl]");
+    if (sel && sel.value) setTimeout(() => { sel.value = ""; }, 0);
+  }, true);
+  // the sidebar keeps where it was scrolled to when you open another page
+  {
+    const nav = document.querySelector(".sidebar nav");
+    if (nav) {
+      const k = "gt-side-scroll";
+      const y = parseInt(sessionStorage.getItem(k) || "0", 10);
+      if (y > 0) nav.scrollTop = y;
+      const save = () => { try { sessionStorage.setItem(k, String(Math.round(nav.scrollTop))); } catch (e) {} };
+      let t = 0;
+      nav.addEventListener("scroll", () => { clearTimeout(t); t = setTimeout(save, 120); }, { passive: true });
+      nav.addEventListener("click", save, true);
+      window.addEventListener("pagehide", save);
+    }
+  }
   // covers: once a picture has arrived, the card is drawn again. Some covers
   // (on Home especially, while the cards fade in) arrived but stayed blank
   // until the mouse passed over them and the browser redrew the card.
@@ -3241,13 +3260,20 @@ Switch anyway?`)) { sel.value = was; return; }
     sizeGlow();
     const gctx = glow.getContext("2d");
     setInterval(() => { if (!v.paused && vp.classList.contains("ambient") && !document.hidden) { try { gctx.drawImage(v, 0, 0, 32, 18); } catch (e) {} } }, 200);
-    // fullscreen shows just the video (with the browser's own controls), not
-    // the player's settings under it; F again (or Esc) leaves it
+    // fullscreen shows just the video (the player's settings are hidden, see
+    // .vplayer:fullscreen). The player box goes fullscreen rather than the
+    // video itself: a fullscreen <video> hands the keyboard to the browser's
+    // own controls, so F (and the other keys) never reached the page again.
+    // F again, or Esc, leaves it.
     const videoFull = () => {
-      if (document.fullscreenElement || document.webkitFullscreenElement) return (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-      const go = v.requestFullscreen || v.webkitRequestFullscreen || v.webkitEnterFullscreen;
-      return go ? Promise.resolve(go.call(v)) : Promise.reject(new Error("no fullscreen"));
+      if (document.fullscreenElement || document.webkitFullscreenElement) return Promise.resolve((document.exitFullscreen || document.webkitExitFullscreen).call(document));
+      const go = vp.requestFullscreen || vp.webkitRequestFullscreen;
+      if (go) return Promise.resolve(go.call(vp));
+      if (v.webkitEnterFullscreen) return Promise.resolve(v.webkitEnterFullscreen()); // iPhone: only the video can
+      return Promise.reject(new Error("no fullscreen"));
     };
+    // double-clicking the picture does the same (the browser's own would fullscreen the bare video)
+    v.addEventListener("dblclick", (e) => { e.preventDefault(); videoFull().catch(() => {}); });
     // fullscreen when you start playing (Settings → Playback & sound)
     let fsDone = false;
     v.addEventListener("play", () => {

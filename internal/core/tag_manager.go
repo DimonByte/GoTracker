@@ -172,13 +172,46 @@ func (c StudioCount) MeanScore() float64 {
 	return c.ScoreSum / float64(c.Scored)
 }
 
+// tagLike is the LIKE pattern of the library's Tag / genre filter: an item of
+// a JSON list that starts with t.
+func tagLike(t string) string { return `%"` + strings.ReplaceAll(strings.TrimSpace(t), `"`, ``) + `%` }
+
+// tagWhere matches an entry whose own tags, or whose title's tags or genres, match.
+const tagWhere = ` AND (e.tags LIKE ? OR m.tags LIKE ? OR m.genres LIKE ?)`
+
+// EntryIDsWithTag lists your entries that the library's Tag / genre filter
+// would show for tag (your own tags, the title's tags or its genres).
+func (s *Store) EntryIDsWithTag(userID int64, tag string) map[int64]bool {
+	out := map[int64]bool{}
+	l := tagLike(tag)
+	rows, err := s.DB.Query(`SELECT e.id FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=?`+tagWhere, userID, l, l, l)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		if rows.Scan(&id) == nil {
+			out[id] = true
+		}
+	}
+	return out
+}
+
 // StudioCounts lists the studios of the titles you track, most titles first.
-func (s *Store) StudioCounts(userID int64, showAdult bool) []StudioCount {
+// With tag set, only titles that tag or genre filter shows are counted.
+func (s *Store) StudioCounts(userID int64, showAdult bool, tag string) []StudioCount {
 	q := `SELECT m.studios, m.type, CASE WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END, e.status, COALESCE(e.score, -1), e.updated_at FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.studios<>'[]' AND m.studios<>'' AND e.visibility<>'hidden'`
 	if !showAdult {
 		q += ` AND m.is_adult=0`
 	}
-	rows, err := s.DB.Query(q, userID)
+	args := []any{userID}
+	if strings.TrimSpace(tag) != "" {
+		q += tagWhere
+		l := tagLike(tag)
+		args = append(args, l, l, l)
+	}
+	rows, err := s.DB.Query(q, args...)
 	if err != nil {
 		return nil
 	}
