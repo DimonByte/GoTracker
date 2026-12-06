@@ -98,7 +98,10 @@
   <div class="sub-panel stor-group">
     <h3 class="sub-head" id="images">{{icon "photo"}} Images</h3>
     <form method="post" action="/admin/images" class="stack">{{template "csrf" $p}}
-      <label class="check"><input type="checkbox" name="image_compress" {{if $d.ImgCompress}}checked{{end}}> <span><b>Compress downloaded images</b> <span class="muted small">Covers up to 700 px wide, backgrounds 1920 px, cached pictures 500 px, saved as JPEG/PNG at the quality below. Only kept when smaller; WebP/GIF/AVIF are left as they are.</span></span></label>
+      <label class="check"><input type="checkbox" name="image_compress" {{if $d.ImgCompress}}checked{{end}}> <span><b>Compress new images automatically</b> <span class="muted small">Each picture is compressed as it is downloaded: covers and backgrounds, and cast, character and episode pictures the moment an entry shows them. Covers up to 700 px wide, backgrounds 1920 px, cached pictures 500 px, saved as JPEG/PNG at the quality below. Only kept when smaller; WebP/GIF/AVIF are left as they are.</span></span></label>
+      <div class="row gap wrap"><label class="check"><input type="checkbox" name="image_compress_sched" {{if $d.ImgSched}}checked{{end}}> <span><b>Compress existing images on a schedule</b> <span class="muted small">Goes over every image already on disk, in the background. Nothing is downloaded, so it also runs in offline mode.</span></span></label>
+        <label>Every <select name="image_compress_days">{{range $v := list "1" "3" "7" "14" "30"}}<option value="{{$v}}" {{if eq $v (printf "%d" $d.ImgSchedDays)}}selected{{end}}>{{if eq $v "1"}}day{{else if eq $v "7"}}week{{else if eq $v "14"}}2 weeks{{else if eq $v "30"}}30 days{{else}}{{$v}} days{{end}}</option>{{end}}</select></label></div>
+      {{with $d.ImgLast}}<p class="muted small">Last compression: {{.}}</p>{{end}}
       <label>JPEG quality <span class="muted small">(<span data-out="iq">{{$d.ImgQuality}}</span>; 82 is visually lossless for covers)</span><input type="range" name="image_quality" min="40" max="95" value="{{$d.ImgQuality}}" data-show="iq"></label>
       <div><button class="btn primary">{{icon "check"}} Save</button></div>
     </form>

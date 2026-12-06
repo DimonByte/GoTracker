@@ -2383,3 +2383,17 @@ label[for=scanType]{white-space:nowrap;align-self:center}
 .owned-switch a.on{background:var(--accent-soft);color:var(--strong)}
 .owned-switch a + a{border-left:1px solid var(--line2)}
 .owned-totals .chip{max-width:none}
+
+/* player: previous / next file under the video */
+.v-prevnext{display:inline-flex;gap:6px}
+
+/* library tiles, easy on the GPU. Blurring what is under each badge
+   (backdrop-filter) gives every badge its own GPU layer that is redrawn with
+   the cover: hundreds on a big library, enough to make a video in another tab
+   stutter. The badges are dark enough without the blur. */
+.card :is(.badge,.chip,.card-edit,.age-badge,.card-hover-actions > button){backdrop-filter:none;-webkit-backdrop-filter:none}
+/* only the first screenful fades in; cards further down just appear */
+.grid > .card:nth-child(n+41),.shelf > .card:nth-child(n+21){animation:none}
+/* tilt: a GPU layer only for the card under the mouse, not for every card */
+body.anim-tilt .card .poster{will-change:auto}
+body.anim-tilt .card:hover .poster{will-change:transform}

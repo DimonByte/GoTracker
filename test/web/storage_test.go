@@ -241,3 +241,40 @@ func TestCleanupKeepsWhatIsUsed(t *testing.T) {
 		t.Fatal("the remaining entry was touched:", err)
 	}
 }
+
+// The daily cleanup keeps every cached picture of a title in a library, also
+// links the reference scan can't read whole (an apostrophe ends a link there).
+func TestCleanupKeepsLibraryPictures(t *testing.T) {
+	dir := t.TempDir()
+	st, err := core.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	srv, err := New(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, _ := st.CreateUser("tester", "password123", true)
+	odd := "https://img.example/wiki/O'Brien_(character).png"
+	m := &core.Media{Type: core.Anime, Title: "Tracked", Cast: []core.Person{{Name: "VA", Character: "O'Brien", Image: odd}}}
+	if err := st.SaveMedia(m); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveEntry(&core.Entry{UserID: u.ID, MediaID: m.ID, Status: core.Planned}); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-72 * time.Hour)
+	p := cacheFile(dir, odd)
+	_ = os.MkdirAll(filepath.Dir(p), 0o750)
+	if err := os.WriteFile(p, []byte("img"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Chtimes(p, old, old)
+	if _, err := srv.Cleanup(false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(p); err != nil {
+		t.Fatal("the cleanup removed a cast picture of a title in the library")
+	}
+}

@@ -3241,12 +3241,19 @@ Switch anyway?`)) { sel.value = was; return; }
     sizeGlow();
     const gctx = glow.getContext("2d");
     setInterval(() => { if (!v.paused && vp.classList.contains("ambient") && !document.hidden) { try { gctx.drawImage(v, 0, 0, 32, 18); } catch (e) {} } }, 200);
+    // fullscreen shows just the video (with the browser's own controls), not
+    // the player's settings under it; F again (or Esc) leaves it
+    const videoFull = () => {
+      if (document.fullscreenElement || document.webkitFullscreenElement) return (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      const go = v.requestFullscreen || v.webkitRequestFullscreen || v.webkitEnterFullscreen;
+      return go ? Promise.resolve(go.call(v)) : Promise.reject(new Error("no fullscreen"));
+    };
     // fullscreen when you start playing (Settings → Playback & sound)
     let fsDone = false;
     v.addEventListener("play", () => {
       if (!o.fs || fsDone || document.fullscreenElement) return;
       fsDone = true;
-      vp.requestFullscreen?.().catch(() => toast("Press F for fullscreen"));
+      videoFull().catch(() => toast("Press F for fullscreen"));
     });
     // subtitles: off, the first track, or a preferred language
     setTimeout(() => {
@@ -3274,13 +3281,13 @@ Switch anyway?`)) { sel.value = was; return; }
       else if (k === "arrowleft" || k === "j") v.currentTime -= 10;
       else if (k === "arrowup") { e.preventDefault(); v.volume = Math.min(1, v.volume + 0.1); }
       else if (k === "arrowdown") { e.preventDefault(); v.volume = Math.max(0, v.volume - 0.1); }
-      else if (k === "f") document.fullscreenElement ? document.exitFullscreen() : vp.requestFullscreen?.();
+      else if (k === "f") { e.preventDefault(); videoFull(); }
       else if (k === "m") v.muted = !v.muted;
       else if (k === "s") { const d = $(".vsubstyle"); if (d) { d.open = !d.open; if (d.open) d.querySelector("input, select")?.focus(); } }
       else if (k === "t") theater();
       else if (k === "c") { const tt = Array.from(v.textTracks); const on = tt.findIndex((t) => t.mode === "showing"); tt.forEach((t, i) => (t.mode = i === (on + 1) % (tt.length + 1) ? "showing" : "disabled")); fillSubs(); }
       else if (k === "]" || k === "[") { const opts = Array.from(sp.options).map((o) => o.value); let i = opts.indexOf(sp.value) + (k === "]" ? 1 : -1); i = Math.max(0, Math.min(opts.length - 1, i)); sp.value = opts[i]; sp.dispatchEvent(new Event("change")); toast(`${sp.value}×`); }
-      else if (k === "n") { const n = $("#nextLink"); if (n) location.href = n.href; }
+      else if (k === "n") { const n = e.shiftKey ? ($("#vPrev") || $("a[title=Previous]")) : $("#nextLink"); if (n) location.href = n.href; }
     });
   }
 

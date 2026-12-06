@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"gotracker/internal/core"
@@ -44,5 +45,21 @@ func TestClearCacheKeepsLibraryPictures(t *testing.T) {
 	c.do("POST", "/admin/storage/clear", url.Values{"clear": {"cache"}})
 	if exists(lib) {
 		t.Fatal("with keep off the library picture should be cleared too")
+	}
+}
+
+// Admin → Storage → Images: automatic and scheduled compression are switched separately.
+func TestImageCompressionSettings(t *testing.T) {
+	c, st, _ := newClient(t)
+	c.do("POST", "/admin/images", url.Values{"image_compress_sched": {"on"}, "image_compress_days": {"3"}, "image_quality": {"80"}})
+	if st.GetSetting("image_compress") != "0" || st.GetSetting("image_compress_sched") != "1" || st.GetSetting("image_compress_days") != "3" {
+		t.Fatalf("auto=%q sched=%q days=%q", st.GetSetting("image_compress"), st.GetSetting("image_compress_sched"), st.GetSetting("image_compress_days"))
+	}
+	c.do("POST", "/admin/images", url.Values{"image_compress": {"on"}, "image_compress_days": {"99"}})
+	if st.GetSetting("image_compress") != "1" || st.GetSetting("image_compress_sched") != "0" || st.GetSetting("image_compress_days") != "30" {
+		t.Fatalf("auto=%q sched=%q days=%q", st.GetSetting("image_compress"), st.GetSetting("image_compress_sched"), st.GetSetting("image_compress_days"))
+	}
+	if w := c.do("GET", "/admin", nil); w.Code != 200 || !strings.Contains(w.Body.String(), "Compress existing images on a schedule") {
+		t.Fatalf("admin page: %d", w.Code)
 	}
 }

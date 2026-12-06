@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"gotracker/internal/core"
 	"io/fs"
@@ -86,6 +87,10 @@ func (s *Server) Cleanup(dry bool) (cleanupResult, error) {
 	if err != nil {
 		return res, err // never delete files when the references could not all be read
 	}
+	// and every picture link in the titles' metadata, read as JSON: the scan
+	// above cuts a link short at an apostrophe or a quote, which would make
+	// a cast or character picture of a title in a library look unused
+	eachTitleLink(context.Background(), s.Store.DB, false, func(u, _, _ string) { keys[cacheKey(u)] = true })
 	if len(names) == 0 && len(keys) == 0 {
 		return res, nil // an empty database: nothing to compare with, keep everything
 	}
