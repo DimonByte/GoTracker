@@ -33,11 +33,7 @@ func (s *Server) playDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Store.DeletePlay(u.ID, pathID(r, "pid"))
-	back := fmt.Sprintf("/entry/%d#plays", e.ID)
-	if b := r.FormValue("back"); strings.HasPrefix(b, "/") && !strings.HasPrefix(b, "//") {
-		back = b
-	}
-	redirectMsg(w, r, back, "Play removed", "")
+	redirectMsg(w, r, localBack(r.FormValue("back"), fmt.Sprintf("/entry/%d#plays", e.ID)), "Play removed", "")
 }
 
 func (s *Server) rewatchSave(w http.ResponseWriter, r *http.Request) {
@@ -134,11 +130,23 @@ func (s *Server) commentAdd(w http.ResponseWriter, r *http.Request) {
 func (s *Server) commentDelete(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	s.Store.DeleteComment(u.ID, pathID(r, "cid"), u.IsAdmin)
-	back := "/"
-	if b := r.FormValue("back"); strings.HasPrefix(b, "/") && !strings.HasPrefix(b, "//") {
-		back = b
+	redirectMsg(w, r, localBack(r.FormValue("back"), "/"), "Comment deleted", "")
+}
+
+// localBack returns v when it is a page of this site ("/entry/3#plays"),
+// otherwise fallback. A leading "//" or "/\" would be read by browsers as
+// another site, so the second character may be neither.
+func localBack(v, fallback string) string {
+	if len(v) == 0 || v[0] != '/' {
+		return fallback
 	}
-	redirectMsg(w, r, back, "Comment deleted", "")
+	if len(v) > 1 && (v[1] == '/' || v[1] == '\\') {
+		return fallback
+	}
+	if strings.ContainsAny(v, "\r\n\t") {
+		return fallback
+	}
+	return v
 }
 
 // playsPage: GET /entry/{id}/history (?season=n), /lists/{id}/history and

@@ -409,6 +409,14 @@ func (s *Server) favPerson(w http.ResponseWriter, r *http.Request) {
 	if on {
 		msg = name + " added to favourites"
 	}
+	// a merged favourites card also stands for these titles' copies
+	if kind == "character" && !on {
+		for _, v := range strings.Split(r.FormValue("also"), ",") {
+			if id, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil && id > 0 {
+				_ = s.Store.RemoveFavKey(u.ID, core.FavKey("character", name, id))
+			}
+		}
+	}
 	// the same character in your other titles of the series goes with it
 	if kind == "character" {
 		if n := s.syncFavCharacter(u, p, on); n > 0 {

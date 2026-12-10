@@ -106,3 +106,30 @@ func (s *Server) syncFavDuplicates(u *core.User) int {
 	}
 	return n
 }
+
+// mergeFavCharacters shows a character starred in several titles of one
+// series once (the newest), listing the other titles.
+func mergeFavCharacters(list []core.FavPerson) []core.FavPerson {
+	out := make([]core.FavPerson, 0, len(list))
+	at := map[string]int{}
+	for _, p := range list {
+		if p.Kind != "character" || p.MediaID == 0 {
+			out = append(out, p)
+			continue
+		}
+		k := strings.ToLower(strings.TrimSpace(p.Name)) + "|" + seriesName(p.MediaTitle)
+		if i, ok := at[k]; ok && seriesName(p.MediaTitle) != "" {
+			out[i].Also = append(out[i].Also, p.MediaID)
+			if p.MediaTitle != "" {
+				out[i].AlsoTitles = append(out[i].AlsoTitles, p.MediaTitle)
+			}
+			if out[i].Image == "" {
+				out[i].Image = p.Image
+			}
+			continue
+		}
+		at[k] = len(out)
+		out = append(out, p)
+	}
+	return out
+}

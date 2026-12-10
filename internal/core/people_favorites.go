@@ -21,6 +21,9 @@ type FavPerson struct {
 	CreatedAt  string
 	MediaTitle string // joined
 	EntryID    int64  // joined: the user's entry for that media, if any
+	// shown once for a whole series: the other titles of the same character
+	Also       []int64
+	AlsoTitles []string
 }
 
 // FavKey identifies a favourite. Characters are tied to their title (two shows can

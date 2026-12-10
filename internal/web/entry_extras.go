@@ -45,7 +45,8 @@ type recCard struct {
 // ratingCompare compares the user's score with the community average.
 type ratingCompare struct {
 	You, Everyone string
-	Text, Kind    string // Kind: higher, lower, same
+	Text, Kind    string  // Kind: higher, lower, same
+	YouPct        float64 // your score, 0-100 (its colour)
 }
 
 func (s *Server) buildExtras(u *core.User, e *core.Entry) entryExtras {
@@ -156,7 +157,7 @@ func (s *Server) buildExtras(u *core.User, e *core.Entry) entryExtras {
 // compareRating describes how a score (0-100) differs from the community's.
 func compareRating(you, avg float64, rs core.RatingSystem) *ratingCompare {
 	d := you - avg
-	c := &ratingCompare{You: rs.Format(you), Everyone: rs.Format(avg)}
+	c := &ratingCompare{You: rs.Format(you), Everyone: rs.Format(avg), YouPct: you}
 	switch {
 	case d >= 15:
 		c.Text, c.Kind = "You liked this a lot more than most people did.", "higher"

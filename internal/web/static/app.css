@@ -2768,3 +2768,72 @@ ul.plays li img{width:26px;height:38px;object-fit:cover;border-radius:4px;flex:n
 .nu-owned.on{color:#5fe08f;border-color:#5fe08f}
 .connect-code{text-align:center}
 .code-big{font-size:2.4rem;font-weight:800;letter-spacing:.25em;font-family:ui-monospace,monospace;margin:10px 0}
+
+/* player: the shading behind the controls must sit above the picture
+   (z-index:-1 without a stacking context put it behind the video) */
+.vov{isolation:isolate;z-index:1}
+.vov::before{height:150px;background:linear-gradient(rgba(0,0,0,.78),rgba(0,0,0,.35) 55%,transparent)}
+.vov::after{height:210px;background:linear-gradient(transparent,rgba(0,0,0,.45) 40%,rgba(0,0,0,.88))}
+.vov-top,.vov-row,.vov-time{text-shadow:0 1px 3px rgba(0,0,0,.7)}
+.vov-btn .icon{filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+/* the volume slider is always there */
+.vov-vol input,.vov-vol:hover input,.vov-vol:focus-within input{width:90px;opacity:1;margin:0 8px 0 2px}
+/* the settings panel inside the player */
+.vov-panel{position:absolute;right:16px;bottom:86px;width:min(380px,calc(100% - 32px));max-height:calc(100% - 120px);overflow:auto;z-index:3;
+  background:rgba(18,18,24,.92);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.12);border-radius:14px;color:#fff;box-shadow:0 12px 40px rgba(0,0,0,.55);font-size:13px}
+.vov-panel[hidden]{display:none}
+.vp-tabs{display:flex;gap:2px;padding:6px;border-bottom:1px solid rgba(255,255,255,.1);position:sticky;top:0;background:inherit}
+.vp-tabs button{flex:1;border:0;background:none;color:rgba(255,255,255,.7);padding:7px 6px;border-radius:8px;cursor:pointer;font:600 12.5px var(--font)}
+.vp-tabs button.on{background:rgba(255,255,255,.14);color:#fff}
+.vp-tabs .vp-x{flex:0 0 auto;padding:7px}
+.vp-tabs .vp-x .icon{width:14px;height:14px}
+.vp-pane{display:flex;flex-direction:column;gap:10px;padding:12px 14px}
+.vp-pane[hidden]{display:none}
+.vp-pane label{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.vp-pane label.check{justify-content:flex-start}
+.vp-pane select,.vp-pane input[type=number]{background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:7px;padding:4px 6px;max-width:60%}
+.vp-pane select option{color:#000}
+.vp-pane input[type=range]{width:55%;accent-color:var(--vov-accent,#fff)}
+.vp-pane .muted{color:rgba(255,255,255,.6)}
+.vp-pane .filebtn{justify-content:flex-start;cursor:pointer}
+.vp-pane .filebtn input{display:none}
+.vp-two{display:flex;gap:12px}.vp-two label{flex:1}
+.vp-pane .keys p{margin:0;line-height:1.7}
+.vov-skip{position:absolute;right:20px;bottom:90px;z-index:2;border:1px solid rgba(255,255,255,.35);background:rgba(20,20,26,.75);color:#fff;border-radius:10px;padding:9px 14px;font:600 14px var(--font);cursor:pointer;display:inline-flex;align-items:center;gap:6px;backdrop-filter:blur(8px)}
+.vov-skip[hidden]{display:none}
+.vov-skip .icon{width:16px;height:16px}
+
+/* hover card: Open entry and Remind me sit in the top row */
+.hover-pop .hp-top{align-items:center}
+.hover-pop .hp-top .hp-open{margin-left:auto}
+.hover-pop .hp-top-text{padding:0 0 8px}
+.hover-pop .hp-top-text .hp-open{margin-left:0}
+.hover-pop .hp-top .hp-remind{margin-top:0}
+.hover-pop .hp-top .hp-remind[open]{flex-basis:100%;order:9}
+
+/* entry header: "you vs everyone" beside the site ratings, coloured by your score */
+.detail-head .rating.you-vs{border-width:1.5px;border-color:color-mix(in srgb,var(--sc,var(--line2)) 70%,transparent)}
+.detail-head .rating.you-vs b{font-weight:800}
+/* "+12 other tags" between the top tags and Add tags */
+.top-tags .tag-more{font-size:12px;color:var(--muted);padding:3px 8px;border-radius:999px;border:1px dashed var(--line2);text-decoration:none;white-space:nowrap}
+.top-tags a.tag-more:hover{color:var(--text);border-color:var(--accent)}
+
+/* paused and left alone: the title on the middle left, Netflix-style */
+.vov-paused{position:absolute;left:6%;top:50%;transform:translateY(-50%);max-width:min(560px,60%);display:flex;flex-direction:column;gap:6px;color:#fff;opacity:0;pointer-events:none;transition:opacity .6s ease;text-shadow:0 2px 8px rgba(0,0,0,.7);z-index:2}
+.vov-paused .vp-watching{font-size:14px;opacity:.75}
+.vov-paused .vp-show{font-size:clamp(22px,3.4vw,44px);font-weight:800;line-height:1.1}
+.vov-paused .vp-ep{font-size:clamp(14px,1.6vw,20px);font-weight:600}
+.vov-paused p{margin:4px 0 0;font-size:clamp(12px,1.15vw,15px);line-height:1.5;opacity:.88;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.vov-paused .vp-hint{margin-top:6px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;opacity:.6}
+.vstage.paused-idle .vov{opacity:1}
+.vstage.paused-idle .vov-paused{opacity:1}
+.vstage.paused-idle .vov-top,.vstage.paused-idle .vov-bottom,.vstage.paused-idle .vov-big,.vstage.paused-idle .vov-skip{opacity:0;pointer-events:none;transition:opacity .6s ease}
+.vstage.paused-idle .vov::before{opacity:0}
+.vstage.paused-idle .vov::after{top:0;height:auto;background:linear-gradient(90deg,rgba(0,0,0,.78),rgba(0,0,0,.35) 55%,transparent)}
+.vstage.paused-idle{cursor:none}
+.vov-panel .vp-pane label{flex-direction:row;align-items:center;justify-content:space-between;text-align:left;font-size:13px;color:#fff;margin:0}
+.vov-panel .vp-pane label.check{justify-content:flex-start;gap:8px}
+.vov-panel .vp-pane label > input[type=range]{width:55%;flex:none}
+.vov-panel .vp-pane label > select{width:auto;flex:0 1 60%}
+.vov-panel .vp-pane label > input[type=number]{width:5.5em;flex:none}
+.vov-panel .vp-pane label > input[type=color]{width:44px;height:26px;padding:0;border:0;background:none;flex:none}

@@ -133,8 +133,8 @@
     <div class="person-cell">
       <a class="person" {{if .EntryID}}href="/entry/{{.EntryID}}"{{else if .URL}}href="{{safeURL .URL}}" target="_blank" rel="noopener"{{end}}>
         {{if .Image}}<img loading="lazy" src="{{img .Image}}" alt="">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}
-        <span><b>{{.Name}}</b><small class="muted">{{if eq .Kind "character"}}Character{{else}}{{.Role}}{{end}}{{with .MediaTitle}} · {{.}}{{end}}</small></span></a>
-      <div class="fav-stars"><button type="button" class="fav-star on" data-fav-person data-kind="{{.Kind}}" data-name="{{.Name}}" data-media="{{.MediaID}}" title="Remove from favourites">{{icon "star"}}</button></div>
+        <span><b>{{.Name}}</b><small class="muted">{{if eq .Kind "character"}}Character{{else}}{{.Role}}{{end}}{{with .MediaTitle}} · {{.}}{{end}}{{with .AlsoTitles}} <span class="chip inline" title="Also in: {{join . ", "}}">+{{len .}} more</span>{{end}}</small></span></a>
+      <div class="fav-stars"><button type="button" class="fav-star on" data-fav-person data-kind="{{.Kind}}" data-name="{{.Name}}" data-media="{{.MediaID}}"{{with .Also}} data-also="{{range $i, $x := .}}{{if $i}},{{end}}{{$x}}{{end}}"{{end}} title="Remove from favourites">{{icon "star"}}</button></div>
     </div>{{end}}
   </div>
 </section>
@@ -224,8 +224,8 @@
       <div class="person-cell">
         <a class="person" {{if .EntryID}}href="/entry/{{.EntryID}}"{{else if .URL}}href="{{safeURL .URL}}" target="_blank" rel="noopener"{{end}}>
           {{if .Image}}<img loading="lazy" src="{{img .Image}}" alt="">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}
-          <span><b>{{.Name}}</b><small class="muted">{{if eq .Kind "character"}}Character{{else}}{{.Role}}{{end}}{{with .MediaTitle}} · {{.}}{{end}}</small></span></a>
-        <div class="fav-stars"><button type="button" class="fav-star on" data-fav-person data-kind="{{.Kind}}" data-name="{{.Name}}" data-media="{{.MediaID}}" title="Remove from favourites">{{icon "star"}}</button></div>
+          <span><b>{{.Name}}</b><small class="muted">{{if eq .Kind "character"}}Character{{else}}{{.Role}}{{end}}{{with .MediaTitle}} · {{.}}{{end}}{{with .AlsoTitles}} <span class="chip inline" title="Also in: {{join . ", "}}">+{{len .}} more</span>{{end}}</small></span></a>
+        <div class="fav-stars"><button type="button" class="fav-star on" data-fav-person data-kind="{{.Kind}}" data-name="{{.Name}}" data-media="{{.MediaID}}"{{with .Also}} data-also="{{range $i, $x := .}}{{if $i}},{{end}}{{$x}}{{end}}"{{end}} title="Remove from favourites">{{icon "star"}}</button></div>
       </div>{{end}}</div>{{end}}
   </section>
   {{else}}{{template "empty" "No favourites yet — press the heart on an entry, or the star next to a person."}}{{end}}

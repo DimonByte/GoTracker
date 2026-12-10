@@ -22,6 +22,13 @@
         <div class="vov" id="vOv">
           <div class="vov-top"><span class="vov-show">{{$m.Title}}</span><b class="vov-title">{{if $c.Episode}}Episode {{$c.Episode}} · {{end}}{{$c.Name}}</b></div>
           <div class="vov-spin" aria-hidden="true"></div>
+          <div class="vov-paused" aria-hidden="true">
+            <span class="vp-watching">You're watching</span>
+            <b class="vp-show">{{$m.Title}}</b>
+            {{if or $c.Episode $c.Name}}<span class="vp-ep">{{if $c.Episode}}Episode {{$c.Episode}}{{if $c.Name}} · {{end}}{{end}}{{$c.Name}}</span>{{end}}
+            {{with $m.Description}}<p>{{truncate . 260}}</p>{{end}}
+            <span class="vp-hint">Paused</span>
+          </div>
           <button type="button" class="vov-big" data-v="play" aria-label="Play">{{icon "play"}}</button>
           <div class="vov-bottom">
             <div class="vov-seek" id="vSeek" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
@@ -37,59 +44,58 @@
               {{if ge $d.Next 0}}<a class="vov-btn vov-next" href="/play/{{$e.ID}}?f={{$d.Next}}" title="Next episode (N)" aria-label="Next">{{icon "chevron"}}<span>Next</span></a>{{end}}
               {{if $d.Files}}{{if gt (len $d.Files) 1}}<button type="button" class="vov-btn" data-v="list" title="Episodes" aria-label="Episodes">{{icon "list"}}</button>{{end}}{{end}}
               <button type="button" class="vov-btn" data-v="cast" title="Cast to a TV or speaker (Chromecast, AirPlay…)" aria-label="Cast" hidden>{{icon "cast"}}</button>
-              <button type="button" class="vov-btn" data-v="cc" title="Subtitles (C)" aria-label="Subtitles">{{icon "subtitles"}}</button>
+              <button type="button" class="vov-btn" id="vMark" title="Save this moment as a marker (B)" aria-label="Marker">{{icon "marker"}}</button>
+              <button type="button" class="vov-btn" id="vShot" title="Save a screenshot of this moment (P)" aria-label="Screenshot">{{icon "photo"}}</button>
+              <button type="button" class="vov-btn" data-v="cc" title="Subtitles: track, file, size, colours, position (C cycles tracks)" aria-label="Subtitles">{{icon "subtitles"}}</button>
               <button type="button" class="vov-btn vov-speed" data-v="speed" title="Speed ([ and ])" aria-label="Speed">1×</button>
+              <button type="button" class="vov-btn" data-v="settings" title="Settings: subtitles, picture, playback, keys" aria-label="Settings">{{icon "settings"}}</button>
               <button type="button" class="vov-btn" data-v="pip" title="Picture in picture" aria-label="Picture in picture"><svg class="icon" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="11" width="8" height="7" rx="1" fill="currentColor"/></svg></button>
               <button type="button" class="vov-btn" data-v="full" title="Fullscreen (F)" aria-label="Fullscreen"><svg class="icon" viewBox="0 0 24 24"><path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6"/></svg></button>
             </div>
           </div>
           {{if gt (len $d.Files) 1}}<div class="vov-list" id="vOvList" hidden><b>Episodes</b><ol>{{range $d.Files}}<li class="{{if eq .Index $c.Index}}on{{end}}"><a href="/play/{{$e.ID}}?f={{.Index}}">{{if .Episode}}<b>{{.Episode}}</b> {{end}}{{.Name}}</a></li>{{end}}</ol></div>{{end}}
-        </div>
-        </div>
-        {{if $c.Subs}}<button type="button" class="v-subquick" id="vSubQuick" title="Subtitle look: size, colour, position (S)" aria-label="Subtitle settings">Aa</button>{{end}}
-        <div class="vcontrols">
-          {{if or (ge $d.Prev 0) (ge $d.Next 0)}}<span class="v-prevnext">{{if ge $d.Prev 0}}<a class="btn small" href="/play/{{$e.ID}}?f={{$d.Prev}}" id="vPrev" title="Previous file (Shift+N)">‹ Previous</a>{{else}}<button type="button" class="btn small" disabled title="This is the first file">‹ Previous</button>{{end}}{{if ge $d.Next 0}}<a class="btn small" href="/play/{{$e.ID}}?f={{$d.Next}}" id="vNext" title="Next file (N)">Next ›</a>{{else}}<button type="button" class="btn small" disabled title="This is the last file">Next ›</button>{{end}}</span>{{end}}
-          <label class="icon-only" title="Playback speed">{{icon "clock"}}<select id="vSpeed" aria-label="Speed">{{range $v := list "0.5" "0.75" "1" "1.25" "1.5" "1.75" "2" "2.5" "3"}}<option value="{{$v}}" {{if eq $v "1"}}selected{{end}}>{{$v}}×</option>{{end}}</select></label>
-          <label title="Subtitles">CC<select id="vSubs" aria-label="Subtitles"><option value="-1">Off</option></select></label>
-          <label class="filebtn" title="Load a subtitle file (.srt / .vtt) from your device">{{icon "upload"}} Subtitle file<input type="file" id="vSubFile" accept=".srt,.vtt,text/vtt"></label>
-          <details class="pop vsubstyle"><summary class="btn small ghost" title="How subtitles look: size, colours, background, position, font (S)">Aa Subtitles</summary>
-            <div class="pop-body stack">
+          {{if gt $set.PlayerSkip 0}}<button type="button" class="vov-skip" id="vSkip" title="Jump {{$set.PlayerSkip}} seconds ahead (S)">Skip intro {{icon "chevron"}}</button>{{end}}
+          <div class="vov-panel" id="vPanel" hidden role="dialog" aria-label="Player settings">
+            <div class="vp-tabs" role="tablist"><button type="button" data-vp="subs" class="on">Subtitles</button><button type="button" data-vp="pic">Picture</button><button type="button" data-vp="play">Playback</button><button type="button" data-vp="keys">Keys</button><button type="button" class="vp-x" data-vp-close aria-label="Close">{{icon "x"}}</button></div>
+            <div class="vp-pane" data-vp-pane="subs">
+              <label>Track<select id="vSubs" aria-label="Subtitles"><option value="-1">Off</option></select></label>
+              <label class="filebtn" title="Load a subtitle file (.srt / .vtt) from your device">{{icon "upload"}} Load a subtitle file<input type="file" id="vSubFile" accept=".srt,.vtt,text/vtt"></label>
+              <label title="Shift subtitles earlier/later">Sync <span class="muted small">(seconds)</span><input type="number" id="vSubShift" value="0" step="0.25" class="tiny" aria-label="Subtitle offset (seconds)"></label>
               <label>Size <span class="muted small" id="vsSizeOut">100%</span><input type="range" id="vsSize" min="50" max="250" step="10" value="100"></label>
-              <label>Text colour <input type="color" id="vsColor" value="#ffffff"></label>
-              <label>Background
-                <select id="vsBg"><option value="0">None</option><option value="0.5">See-through</option><option value="0.8" selected>Dark</option><option value="1">Solid</option></select></label>
-              <label>Background colour <input type="color" id="vsBgColor" value="#000000"></label>
-              <label>Edge
-                <select id="vsEdge"><option value="none">None</option><option value="outline" selected>Outline</option><option value="shadow">Drop shadow</option><option value="raised">Raised</option></select></label>
-              <label>Position
-                <select id="vsPos"><option value="bottom" selected>Bottom</option><option value="raised">A little higher</option><option value="middle">Middle</option><option value="top">Top</option></select></label>
+              <div class="vp-two"><label>Text colour <input type="color" id="vsColor" value="#ffffff"></label><label>Background colour <input type="color" id="vsBgColor" value="#000000"></label></div>
+              <label>Background<select id="vsBg"><option value="0">None</option><option value="0.5">See-through</option><option value="0.8" selected>Dark</option><option value="1">Solid</option></select></label>
+              <label>Edge<select id="vsEdge"><option value="none">None</option><option value="outline" selected>Outline</option><option value="shadow">Drop shadow</option><option value="raised">Raised</option></select></label>
+              <label>Position<select id="vsPos"><option value="bottom" selected>Bottom</option><option value="raised">A little higher</option><option value="middle">Middle</option><option value="top">Top</option></select></label>
               <label>Font
                 <select id="vsFont"><option value="">Default</option><option value="system-ui, sans-serif">Sans-serif</option><option value="Georgia, serif">Serif</option><option value="ui-monospace, Consolas, monospace">Monospace</option><option value="'Comic Sans MS', 'Comic Neue', cursive">Casual</option></select></label>
               <label class="check small"><input type="checkbox" id="vsBold"> Bold</label>
               <label class="check small" title="Subtitle files (.ass, .srt) can colour lines, e.g. one colour per speaker or for signs"><input type="checkbox" id="vsKeep" checked> Keep the file's own colours, bold &amp; italics</label>
-              <button type="button" class="btn small" id="vsReset">Reset</button>
-              <p class="muted small">Saved in this browser for every video.</p>
-            </div></details>
-          <label title="Shift subtitles earlier/later">Sync<input type="number" id="vSubShift" value="0" step="0.25" class="tiny" aria-label="Subtitle offset (seconds)"><span class="muted small">s</span></label>
-          {{if $c.Variants}}<label title="Play episode type: the other files of this episode (switches at the same point)">{{icon "layers"}} Episode type <select id="vType" data-entry="{{$e.ID}}" aria-label="Play episode type"><option value="/play/{{$e.ID}}?f={{$c.Index}}" data-label="{{$c.Variant}}" selected>{{$c.Variant}}</option>{{range $c.Variants}}<option value="/play/{{$e.ID}}?f={{.Index}}" data-label="{{.Label}}">{{.Label}}</option>{{end}}</select></label>{{end}}
-          {{if $d.Versions}}<label class="icon-only" title="Other versions / quality">{{icon "layers"}}<select id="vVersion" aria-label="Version">{{range $d.Versions}}<option value="/play/{{$e.ID}}?f={{.Index}}" {{if eq .Index $c.Index}}selected{{end}}>{{.Name}} ({{fsize .Size}})</option>{{end}}</select></label>{{end}}
-          {{if gt $set.PlayerSkip 0}}<button type="button" class="btn small" id="vSkip" title="Jump {{$set.PlayerSkip}} seconds ahead (S)">{{icon "chevron"}} Skip intro</button>{{end}}
-          <details class="pop vpic"><summary class="btn small ghost" title="Picture: brightness, contrast, colour, fit and ambient light">{{icon "sliders"}} Picture</summary>
-            <div class="pop-body stack">
+              <div class="row between"><span class="muted small">Saved in this browser for every video.</span><button type="button" class="btn small" id="vsReset">Reset</button></div>
+            </div>
+            <div class="vp-pane" data-vp-pane="pic" hidden>
               <label>Brightness <input type="range" id="vBright" min="50" max="150" value="100"></label>
               <label>Contrast <input type="range" id="vContrast" min="50" max="150" value="100"></label>
               <label>Colour <input type="range" id="vSat" min="0" max="200" value="100"></label>
               <label>Fit<select id="vFit"><option value="contain">Whole picture</option><option value="cover">Fill the screen (crops)</option><option value="fill">Stretch</option></select></label>
               <label class="check small"><input type="checkbox" id="vAmbient"> Ambient light (a soft glow of the picture around the video)</label>
-              <button type="button" class="btn small" id="vPicReset">Reset</button>
-              <p class="muted small" id="vHdr" hidden>{{icon "info"}} Your screen supports HDR: HDR videos (in a format your browser can decode) play in HDR here.</p>
-            </div></details>
-          <button type="button" class="btn small ghost" id="vMark" title="Save this moment as a marker, to jump back to it (B)">{{icon "marker"}} Marker</button>
-          <button type="button" class="btn small ghost" id="vShot" title="Save a screenshot of this moment (P)">{{icon "photo"}} Screenshot</button>
-          <button type="button" class="btn small ghost" id="vPip" title="Picture in picture">{{icon "copy"}} PiP</button>
-          <button type="button" class="btn small ghost" id="vTheater" title="Theatre mode (T)">{{icon "grid"}} Theatre</button>
-          <label class="check small"><input type="checkbox" id="vAuto" checked> Auto-play next</label>
-          <details class="keys"><summary class="muted small">{{icon "info"}} Keys</summary><p class="small">Space/K play · ←/→ 10 s · J/L 10 s · ↑/↓ volume · F fullscreen · M mute · C subtitles · [ ] speed · T theatre · N next · Shift+N previous · S skip intro · B marker · P screenshot</p></details>
+              <div class="row between"><span class="muted small" id="vHdr" hidden>{{icon "info"}} Your screen supports HDR.</span><button type="button" class="btn small" id="vPicReset">Reset</button></div>
+            </div>
+            <div class="vp-pane" data-vp-pane="play" hidden>
+              <label title="Playback speed">Speed<select id="vSpeed" aria-label="Speed">{{range $v := list "0.5" "0.75" "1" "1.25" "1.5" "1.75" "2" "2.5" "3"}}<option value="{{$v}}" {{if eq $v "1"}}selected{{end}}>{{$v}}×</option>{{end}}</select></label>
+              {{if $c.Variants}}<label title="Play episode type: the other files of this episode (switches at the same point)">{{icon "layers"}} Episode type <select id="vType" data-entry="{{$e.ID}}" aria-label="Play episode type"><option value="/play/{{$e.ID}}?f={{$c.Index}}" data-label="{{$c.Variant}}" selected>{{$c.Variant}}</option>{{range $c.Variants}}<option value="/play/{{$e.ID}}?f={{.Index}}" data-label="{{.Label}}">{{.Label}}</option>{{end}}</select></label>{{end}}
+              {{if $d.Versions}}<label class="icon-only" title="Other versions / quality">{{icon "layers"}}<select id="vVersion" aria-label="Version">{{range $d.Versions}}<option value="/play/{{$e.ID}}?f={{.Index}}" {{if eq .Index $c.Index}}selected{{end}}>{{.Name}} ({{fsize .Size}})</option>{{end}}</select></label>{{end}}
+              <label class="check small"><input type="checkbox" id="vAuto" checked> Auto-play the next file</label>
+              <button type="button" class="btn small" id="vTheater" title="Theatre mode (T)">{{icon "grid"}} Theatre mode</button>
+            </div>
+            <div class="vp-pane" data-vp-pane="keys" hidden>
+              <div class="keys"><p class="small">Space/K play · ←/→ 10 s · J/L 10 s · ↑/↓ volume · F fullscreen · M mute · C subtitles · [ ] speed · T theatre · N next · Shift+N previous · S skip intro · B marker · P screenshot</p></div>
+            </div>
+          </div>
+        </div>
+        </div>
+        <div class="vcontrols">
+          {{if or (ge $d.Prev 0) (ge $d.Next 0)}}<span class="v-prevnext">{{if ge $d.Prev 0}}<a class="btn small" href="/play/{{$e.ID}}?f={{$d.Prev}}" id="vPrev" title="Previous file (Shift+N)">‹ Previous</a>{{else}}<button type="button" class="btn small" disabled title="This is the first file">‹ Previous</button>{{end}}{{if ge $d.Next 0}}<a class="btn small" href="/play/{{$e.ID}}?f={{$d.Next}}" id="vNext" title="Next file (N)">Next ›</a>{{else}}<button type="button" class="btn small" disabled title="This is the last file">Next ›</button>{{end}}</span>{{end}}
+          <span class="muted small">{{icon "sliders"}} Subtitles, picture and playback settings are in the player: the {{icon "subtitles"}} and {{icon "settings"}} buttons.</span>
         </div>
         <p class="muted small" id="vResume" hidden></p>
         <div class="v-markers" id="vMarkers" aria-label="Markers along the video"></div>

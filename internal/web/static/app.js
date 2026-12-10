@@ -2557,11 +2557,11 @@ ${k} = ${g[k]}` : "");
       body.append(chips);
       if (d.total) { const b = document.createElement("div"); b.className = "ep-bar small"; const i = document.createElement("i"); i.style.width = (d.pct || 0) + "%"; b.append(i); body.append(b); }
       if (d.description) { const p = document.createElement("p"); p.textContent = d.description; body.append(p); }
-      if (d.genres && d.genres.length) { const g = document.createElement("div"); g.className = "hp-genres"; g.textContent = d.genres.join(" · "); body.append(g); }
-      // its main tags, each a link to your other titles with it
-      if (d.tags && d.tags.length) {
+      // its main tags (or else its genres), each a link to your other titles with it
+      const tagList = d.tags && d.tags.length ? d.tags : (d.genres || []).slice(0, 5).map((g) => ({ name: g, kind: "genre" }));
+      if (tagList.length) {
         const tg = document.createElement("div"); tg.className = "hp-tags";
-        d.tags.forEach((t) => {
+        tagList.forEach((t) => {
           const a = document.createElement("a"); a.className = "tag";
           a.href = `/library/${encodeURIComponent(d.mtype || "all")}?${t.kind === "genre" ? "genre" : "tag"}=${encodeURIComponent(t.name)}`;
           a.textContent = t.name; a.dataset.noPeek = "1"; tg.append(a);
@@ -2584,10 +2584,12 @@ ${k} = ${g[k]}` : "");
         const more = document.createElement("a"); more.href = `/entry/${encodeURIComponent(id)}#reminders`; more.textContent = "Other time…"; list.append(more);
         rm.append(list);
         rm.addEventListener("toggle", () => { if (rm.open) pop.classList.add("has-yt"); });
-        const row = document.createElement("div"); row.className = "hp-foot";
-        const open = document.createElement("a"); open.className = "btn small primary"; open.href = `/entry/${encodeURIComponent(id)}`; open.textContent = "Open entry";
-        row.append(open, rm);
-        body.append(row);
+        const open = document.createElement("a"); open.className = "btn small primary hp-open"; open.href = `/entry/${encodeURIComponent(id)}`; open.textContent = "Open entry";
+        // at the top: beside "Watch on YouTube" / "Play here" when there is a
+        // video, otherwise above the title
+        const top = pop.querySelector(".hp-actions");
+        if (top) { top.classList.add("hp-top"); top.append(open, rm); }
+        else { const row = document.createElement("div"); row.className = "hp-actions hp-top hp-top-text"; row.append(open, rm); body.prepend(row); }
       }
       pop.append(body);
       pop.hidden = false;
@@ -2731,9 +2733,11 @@ ${k} = ${g[k]}` : "");
     e.preventDefault();
     const d = b.dataset;
     try {
-      const j = await post("/people/favorite", { kind: d.kind, name: d.name, native: d.native || "", role: d.role || "", image: d.image || "", url: d.url || "", media: d.media || "" });
-      // the same person can appear several times on a page
-      $$("[data-fav-person]").filter((x) => x.dataset.kind === d.kind && x.dataset.name === d.name && (d.kind !== "character" || x.dataset.media === d.media))
+      const j = await post("/people/favorite", { kind: d.kind, name: d.name, native: d.native || "", role: d.role || "", image: d.image || "", url: d.url || "", media: d.media || "", also: d.also || "" });
+      // the same person can appear several times on a page (and on the
+      // favourites page a character's other titles go with it)
+      const also = (d.also || "").split(",");
+      $$("[data-fav-person]").filter((x) => x.dataset.kind === d.kind && x.dataset.name === d.name && (d.kind !== "character" || x.dataset.media === d.media || also.includes(x.dataset.media)))
         .forEach((x) => x.classList.toggle("on", j.on));
       toast(j.ok);
     } catch (err) { toast(err.message); }
@@ -2980,6 +2984,12 @@ Switch anyway?`)) { sel.value = was; return; }
     const libM = /^\/library\/([a-z]+)\/?$/.exec(location.pathname);
     const lib = libM && libM[1] !== "all" ? libM[1] : "";
     const libOnly = () => { try { return !!lib && localStorage.getItem("gt-lib-offline") !== "0"; } catch (e) { return !!lib; } };
+    // the box's hint says what typing does: on a library page that is "this
+    // library only" unless the tick box under the results is off
+    const onlinePh = inp.placeholder;
+    const libName = (Array.from(sel?.options || []).find((o) => o.value === lib)?.textContent || "").trim();
+    const paintPh = () => { if (lib) inp.placeholder = libOnly() ? `Search ${libName || "this library"} (only your library)…` : onlinePh; };
+    paintPh();
     const goLib = (q, where) => { location.href = `/library/${where}?q=${encodeURIComponent(q)}`; };
     form.addEventListener("submit", (e) => {
       applyCmd();
@@ -3021,7 +3031,7 @@ Switch anyway?`)) { sel.value = was; return; }
         if (lib) {
           const tg = document.createElement("label"); tg.className = "fr-offline";
           const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = libOnly();
-          cb.addEventListener("change", () => { try { localStorage.setItem("gt-lib-offline", cb.checked ? "1" : "0"); } catch (er) {} run(); });
+          cb.addEventListener("change", () => { try { localStorage.setItem("gt-lib-offline", cb.checked ? "1" : "0"); } catch (er) {} paintPh(); run(); });
           const sp = document.createElement("span"); sp.textContent = "Search this library only (nothing goes online)";
           tg.append(cb, sp); box.prepend(tg);
           const here = document.createElement("button"); here.type = "button"; here.className = "fr-all";
@@ -3384,9 +3394,9 @@ Switch anyway?`)) { sel.value = was; return; }
       post(`/entry/${sel.dataset.entry}/variants`, { prefer: label }).catch(() => {}).finally(() => { if (/^\/play\/\d+\?f=\d+$/.test(to)) location.href = to; });
     });
     $("#vVersion")?.addEventListener("change", (e) => { try { localStorage.setItem(key, String(v.currentTime)); } catch (err) {} const to = String(e.target.value); if (/^\/play\/\d+\?f=\d+$/.test(to)) location.href = to; });
-    $("#vPip").addEventListener("click", () => { if (document.pictureInPictureElement) document.exitPictureInPicture(); else v.requestPictureInPicture?.(); });
+    $("#vPip")?.addEventListener("click", () => { if (document.pictureInPictureElement) document.exitPictureInPicture(); else v.requestPictureInPicture?.(); });
     const theater = () => document.body.classList.toggle("theater");
-    $("#vTheater").addEventListener("click", theater);
+    $("#vTheater")?.addEventListener("click", theater);
     v.addEventListener("ended", (e) => { if (!$("#vAuto").checked) e.stopImmediatePropagation(); }, true);
     const o = vp.dataset;
     // picture: brightness, contrast, colour and fit, remembered on this device
@@ -3463,7 +3473,27 @@ Switch anyway?`)) { sel.value = was; return; }
       const ov = $("#vOv"), stage = $("#vStage");
       if (ov && stage) {
         const seek = $("#vSeek"), done = $(".vov-done", ov), buf = $(".vov-buf", ov), knob = $(".vov-knob", ov), tip = $(".vov-tip", ov);
-        const cur = $("#vCur"), dur = $("#vDur"), vol = $("#vVol"), speedBtn = $(".vov-speed", ov), list = $("#vOvList");
+        const cur = $("#vCur"), dur = $("#vDur"), vol = $("#vVol"), speedBtn = $(".vov-speed", ov), list = $("#vOvList"), panel = $("#vPanel");
+        // the settings panel inside the player (works in fullscreen too)
+        const openPanel = (tab) => {
+          if (!panel) return;
+          if (!panel.hidden && (!tab || panel.dataset.tab === tab)) { panel.hidden = true; return; }
+          tab = tab || panel.dataset.tab || "subs";
+          panel.dataset.tab = tab;
+          $$("[data-vp]", panel).forEach((b) => b.classList.toggle("on", b.dataset.vp === tab));
+          $$("[data-vp-pane]", panel).forEach((p) => { p.hidden = p.dataset.vpPane !== tab; });
+          panel.hidden = false;
+          if (list) list.hidden = true;
+          stage.classList.add("awake");
+        };
+        window.gtPlayerPanel = openPanel;
+        panel?.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const b = e.target.closest("[data-vp]");
+          if (b) openPanel(b.dataset.vp);
+          else if (e.target.closest("[data-vp-close]")) panel.hidden = true;
+        });
+        panel?.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); panel.hidden = true; } });
         const fmtT = (t) => { t = Math.max(0, Math.floor(t || 0)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, x = t % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); };
         const paintTime = () => {
           const d = v.duration || 0, p = d ? v.currentTime / d : 0;
@@ -3486,28 +3516,42 @@ Switch anyway?`)) { sel.value = was; return; }
         let idle = 0;
         const wake = () => {
           stage.classList.add("awake"); clearTimeout(idle);
-          idle = setTimeout(() => { if (!v.paused && !ov.contains(document.activeElement) && list?.hidden !== false) stage.classList.remove("awake"); }, 2600);
+          idle = setTimeout(() => { if (!v.paused && !ov.contains(document.activeElement) && list?.hidden !== false && panel?.hidden !== false) stage.classList.remove("awake"); }, 2600);
         };
         ["mousemove", "touchstart", "focusin"].forEach((ev) => stage.addEventListener(ev, wake, { passive: true }));
+        // paused with no mouse movement for 10 seconds: the controls fade and
+        // the title shows on the middle left (any movement brings them back)
+        let pausedIdle = 0;
+        const armPaused = () => {
+          clearTimeout(pausedIdle);
+          stage.classList.remove("paused-idle");
+          if (v.paused && !v.ended) pausedIdle = setTimeout(() => { if (v.paused && panel?.hidden !== false && list?.hidden !== false) { stage.classList.add("paused-idle"); stage.classList.remove("awake"); } }, 10000);
+        };
+        ["mousemove", "touchstart", "keydown", "focusin"].forEach((ev) => stage.addEventListener(ev, armPaused, { passive: true }));
+        document.addEventListener("keydown", armPaused);
+        ["pause", "play", "seeked"].forEach((ev) => v.addEventListener(ev, armPaused));
         document.addEventListener("keydown", wake);
         stage.addEventListener("mouseleave", () => { if (!v.paused) { clearTimeout(idle); idle = setTimeout(() => stage.classList.remove("awake"), 600); } });
         // clicking the picture plays / pauses (the buttons and the bar do their own thing)
         ov.addEventListener("click", (e) => {
-          if (e.target.closest(".vov-bottom, .vov-list, .vov-btn, a")) return;
+          if (e.target.closest(".vov-bottom, .vov-list, .vov-btn, .vov-panel, .vov-skip, a")) return;
           if (list && !list.hidden) { list.hidden = true; return; }
+          if (panel && !panel.hidden) { panel.hidden = true; return; }
           v.paused ? v.play() : v.pause();
         });
-        ov.addEventListener("dblclick", (e) => { if (!e.target.closest(".vov-bottom, .vov-list")) { e.preventDefault(); videoFull().catch(() => {}); } });
+        ov.addEventListener("dblclick", (e) => { if (!e.target.closest(".vov-bottom, .vov-list, .vov-panel, .vov-skip")) { e.preventDefault(); videoFull().catch(() => {}); } });
         const act = {
           play: () => (v.paused ? v.play() : v.pause()),
           back: () => { v.currentTime = Math.max(0, v.currentTime - 10); },
           fwd: () => { v.currentTime = Math.min(v.duration || 1e9, v.currentTime + 10); },
           mute: () => { v.muted = !v.muted; if (!v.muted && v.volume === 0) v.volume = 0.5; },
-          cc: () => { const tt = Array.from(v.textTracks); if (!tt.length) { toast("No subtitles for this file — load one under the video"); return; } const on = tt.findIndex((t) => t.mode === "showing"); const nx = (on + 1) % (tt.length + 1); tt.forEach((t, i) => (t.mode = i === nx ? "showing" : "disabled")); fillSubs(); toast(nx < tt.length ? "Subtitles: " + (tt[nx].label || tt[nx].language || "on") : "Subtitles off"); },
+          cc: () => openPanel("subs"),
+          settings: () => openPanel(panel?.dataset.tab && panel.dataset.tab !== "subs" ? panel.dataset.tab : "pic"),
+          cycleSubs: () => { const tt = Array.from(v.textTracks); if (!tt.length) { toast("No subtitles for this file — load one under the video"); return; } const on = tt.findIndex((t) => t.mode === "showing"); const nx = (on + 1) % (tt.length + 1); tt.forEach((t, i) => (t.mode = i === nx ? "showing" : "disabled")); fillSubs(); toast(nx < tt.length ? "Subtitles: " + (tt[nx].label || tt[nx].language || "on") : "Subtitles off"); },
           speed: () => { const opts = Array.from(sp.options).map((x) => x.value); sp.value = opts[(opts.indexOf(sp.value) + 1) % opts.length]; sp.dispatchEvent(new Event("change")); },
           pip: () => { if (document.pictureInPictureElement) document.exitPictureInPicture(); else v.requestPictureInPicture?.(); },
           full: () => videoFull().catch(() => toast("Fullscreen isn't available here")),
-          list: () => { if (list) { list.hidden = !list.hidden; if (!list.hidden) list.querySelector("li.on a, a")?.focus(); } },
+          list: () => { if (panel) panel.hidden = true; if (list) { list.hidden = !list.hidden; if (!list.hidden) list.querySelector("li.on a, a")?.focus(); } },
         };
         ov.querySelectorAll("[data-v]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); act[b.dataset.v]?.(); wake(); }));
         // the seek bar: click or drag; hovering shows the time
@@ -3539,7 +3583,7 @@ Switch anyway?`)) { sel.value = was; return; }
       else if (k === "arrowdown") { e.preventDefault(); v.volume = Math.max(0, v.volume - 0.1); }
       else if (k === "f") { e.preventDefault(); videoFull(); }
       else if (k === "m") v.muted = !v.muted;
-      else if (k === "s") { const d = $(".vsubstyle"); if (d) { d.open = !d.open; if (d.open) d.querySelector("input, select")?.focus(); } }
+      else if (k === "s") { window.gtPlayerPanel?.("subs"); }
       else if (k === "t") theater();
       else if (k === "c") { const tt = Array.from(v.textTracks); const on = tt.findIndex((t) => t.mode === "showing"); tt.forEach((t, i) => (t.mode = i === (on + 1) % (tt.length + 1) ? "showing" : "disabled")); fillSubs(); }
       else if (k === "]" || k === "[") { const opts = Array.from(sp.options).map((o) => o.value); let i = opts.indexOf(sp.value) + (k === "]" ? 1 : -1); i = Math.max(0, Math.min(opts.length - 1, i)); sp.value = opts[i]; sp.dispatchEvent(new Event("change")); toast(`${sp.value}×`); }
@@ -3997,7 +4041,14 @@ Switch anyway?`)) { sel.value = was; return; }
   const paintGame = () => { const g = form.querySelector("[data-game-tab]"); if (g) g.hidden = !gameTypes.includes(typeSel?.value); };
   // live preview
   const $$ = (s) => document.querySelectorAll(s);
-  const imgURL = (u) => !u ? "" : /^https?:/i.test(u) ? `/cache?u=${encodeURIComponent(u)}` : u;
+  // only a web link (through the picture cache) or one of GoTracker's own
+  // pictures; anything else typed in the box shows no preview
+  const imgURL = (u) => {
+    u = String(u || "").trim();
+    if (/^https?:\/\/[^\s"'<>]+$/i.test(u)) return "/cache?u=" + encodeURIComponent(u);
+    const m = /^\/img\/([\w.\-]+(?:\/[\w.\-]+)*)$/.exec(u);
+    return m && !m[1].split("/").some((x) => x === ".." || x === ".") ? "/img/" + m[1].split("/").map(encodeURIComponent).join("/") : "";
+  };
   const prev = () => {
     const title = F("title")?.value.trim() || "Untitled";
     $$("[data-prev-title]").forEach((x) => { x.textContent = title; });
@@ -4009,9 +4060,10 @@ Switch anyway?`)) { sel.value = was; return; }
   };
   const prevImg = () => {
     const u = F("cover_url")?.value.trim(), im = document.querySelector("[data-prev-img]"), no = document.querySelector("[data-prev-noimg]");
-    if (im) { if (u) { im.src = imgURL(u); im.hidden = false; no.hidden = true; } else { im.hidden = true; no.hidden = false; } }
-    const b = F("backdrop_url")?.value.trim(), bd = document.querySelector("[data-prev-bd]");
-    if (bd) bd.style.backgroundImage = b ? `url("${imgURL(b).replace(/"/g, "%22")}")` : "";
+    const src = imgURL(u);
+    if (im) { if (src) { im.src = src; im.hidden = false; no.hidden = true; } else { im.removeAttribute("src"); im.hidden = true; no.hidden = false; } }
+    const b = imgURL(F("backdrop_url")?.value), bd = document.querySelector("[data-prev-bd]");
+    if (bd) bd.style.backgroundImage = b ? `url("${b}")` : "";
   };
   form.addEventListener("input", prev);
   form.addEventListener("change", (e) => { prev(); if (e.target.name === "cover_url" || e.target.name === "backdrop_url") prevImg(); if (e.target === typeSel) { paintGame(); loadProviders(); } });

@@ -654,9 +654,20 @@ func (s *Server) openExternally(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	// a game: start its program (from its own folder), not open the folder
+	// a game: start its program (from its own folder), not open the folder.
+	// Only the game's linked folder is used (never a path from the request),
+	// and the program must be a file inside it that passes the path guard.
 	if !reveal && isGame {
-		exe := gameExecutable(target, e.Media.Title)
+		exe := ""
+		if dir, ok := localFile(e.LocalPath); ok && s.pathAllowed(u, dir) {
+			if found := gameExecutable(dir, e.Media.Title); found != "" {
+				if clean, ok := localFile(found); ok && s.pathAllowed(u, clean) && isGameProgram(clean) {
+					if fi, err := os.Stat(clean); err == nil && (fi.Mode().IsRegular() || (runtime.GOOS == "darwin" && fi.IsDir())) {
+						exe = clean
+					}
+				}
+			}
+		}
 		if exe == "" {
 			writeJSON(w, 404, map[string]string{"error": "No program to start was found in the game's folder. Use Open folder location, or link the game to Steam, Playnite, Epic or GOG to start it through its launcher."})
 			return

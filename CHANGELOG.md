@@ -31,8 +31,10 @@ Compared with 2.0.0. The database gets a small update on first start (tables for
 - **Tag hierarchy:** name a tag Parent/Child (e.g. Genre/Sci-fi) and Manage my tags shows it under its parent; filtering by the parent shows its children's titles too.
 - **Tag search on Characters & People and Studios:** Filters has a tag or genre field, or type "#tag" in the search box (e.g. "#comfort").
 - **Your top three tags** (or genres) beside the scores on an entry, with an "Add tags" link that opens the tags box.
+- **"+N other tags"** after the top three tags on an entry (hover for the rest, click to edit them).
 - **Favourites has tabs:** Everything, Characters, Staff & cast, Studios, Tags and Genres of your favourite titles (with how many favourites each has), and one tab for each library you have favourites in.
 - **Favourite characters carry across a series:** starring Violet in Violet Evergarden also stars her in its films (same name, and the same voice actor or the same series); un-starring takes both away. Ones starred before are matched up automatically.
+- **One card per favourite character:** the same character starred in several titles of a series shows once on Favourites ("+2 more", with the titles on hover), and un-starring it there removes it from all of them.
 
 #### Adding and editing
 - **Add** (was "+ Manual") has tabs (Overview, Identity, Progress, Media, People, Tags, Game, Related), a live Card / Detail preview, and **Fetch metadata**: search a metadata site and fill every field from a result without leaving the page. Edit metadata uses the same tabs, with links to the entry's Media files, History, Notes and Recommendations.
@@ -43,6 +45,8 @@ Compared with 2.0.0. The database gets a small update on first start (tables for
 - **A new video player** for your own files: the controls sit over the picture and fade out while it plays, with a seek bar with a time preview and buffered range, volume, speed, subtitles, picture-in-picture, the episode list and Next episode in one row. HDR plays where the browser and screen support it (Dolby Vision only in Safari and Edge on supported hardware). VLC (Open externally) is still there for everything else.
 - **Previous / Next buttons** under the video player (Shift+N goes back a file, N forward).
 - **Cast button** in the video player: casts to a Chromecast (Chrome, Edge) or an AirPlay device (Safari) through the browser.
+- **Every player setting is in the player:** the subtitles button opens a panel with the track, loading a subtitle file, sync, and how subtitles look (size, colours, background, edge, position, font); a gear button opens Picture (brightness, contrast, colour, fit, ambient light), Playback (speed, episode type, version, auto-play, theatre mode) and Keys. Marker and Screenshot buttons sit in the control row, Skip intro floats over the picture, and the volume slider is always shown. All of it works in fullscreen.
+- **Paused and left alone:** after 10 seconds paused without moving the mouse, the controls fade and the title, episode and description show on the left of the picture.
 - **Play now** in the sidebar: every title with videos or music on this computer, as a library. Pick one to choose the episode or track (the next unwatched one first) and it opens in the player.
 - **Games:** Play now runs the game's own program from its folder (instead of opening the folder), and entries have an "Open folder location" button.
 - **Open file externally** on videos and music opens VLC when no player is set in Settings → External apps, and picks the next episode in a folder.
@@ -97,6 +101,10 @@ Compared with 2.0.0. The database gets a small update on first start (tables for
 - **Big libraries in cover view are lighter on the graphics card:** the badges on covers no longer blur what is under them (each was a separate GPU layer, which could make a video in another tab stutter), only the first screenful of covers fades in, the tilt effect keeps a GPU layer only for the cover under the mouse, and covers are decoded off the main thread.
 
 ### Fixes
+- **Video player controls on bright pictures:** the dark shading behind the title and controls was drawn behind the video, so on a white picture they couldn't be seen. It now sits over the picture.
+- **Hover cards** no longer show a plain, unclickable genre line under the clickable tags; Open entry and Remind me moved to the top row beside "Watch on YouTube" / "Play here".
+- **"You vs everyone"** sits with the site ratings at the top of an entry, with your score coloured from red (0) to green (10), instead of in the tags row.
+- **The search box on a library page** says it searches that library only (as it does), instead of "Search … online"; it changes back when the "this library only" tick box is turned off.
 - **Video player fullscreen:** F (and fullscreen when playback starts) makes only the video fullscreen, not the player with its settings underneath, and F leaves fullscreen again (as do Esc and double-clicking the picture). The other keys keep working in fullscreen.
 - **The daily cleanup** kept deleting some cast and character pictures of titles in a library: those whose link has an apostrophe or quote in it (common on wikis, e.g. "O'Brien"). It now reads every picture link of every title before deciding what is unused.
 - **Calendar start → finish bars** sit on the dates they cover, in lanes under the day numbers, instead of in a strip between the weeks. A bar that carries on from or into another week runs to the edge with an arrow, finished titles end with a ✓, and the month heading counts them.
@@ -109,6 +117,7 @@ Compared with 2.0.0. The database gets a small update on first start (tables for
 - **Page intros** stay on one line when the window is wide enough (the library's storage line, Reminders, Calendar…): the buttons beside them move underneath instead of squeezing the text.
 
 ### For developers
+- CodeQL fixes: the edit page's picture preview only uses web links (through the picture cache) or GoTracker's own pictures; starting a game uses only its linked folder (never a value from the request) and checks the program against the path guard; "back" links after removing a play or comment must be a page of this site (not "//" or "/\\").
 - Local file paths (playing, subtitles, the media-file list, checking the program paths in Settings → Apps) go through one guard before anything is opened: a clean full path with no "..", rebuilt from its drive. This clears the CodeQL "uncontrolled data used in path expression" alerts.
 - Database changes go through one store hook (`Store.OnUpdate`) after every saved change, which is where pushing to Trakt, Simkl, MDBList and webhooks happens; imports and sync pulls save directly and don't trigger it, so changes don't bounce back and forth.
 - docs/providers.md covers Archive of Our Own, the Fanfiction / Theatre / Courses libraries, the "this computer" sources, MangaBaka, Trakt, YouTube and Niconico, and where providers are set up now. SECURITY.md notes that failing checks block pushes to main.
