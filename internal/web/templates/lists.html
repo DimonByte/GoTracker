@@ -8,9 +8,15 @@
 <div class="list-grid">
 {{range $ls}}<a class="list-card" href="/lists/{{.ID}}">
   <div class="list-covers">{{range .Covers}}{{if .}}<img loading="lazy" src="{{img .}}" alt="">{{end}}{{end}}</div>
-  <b>{{.Name}}</b><span class="muted small">{{.Count}} entries{{with .Description}} · {{truncate . 60}}{{end}}</span></a>{{end}}
+  <b>{{.Name}}{{if .Public}} <span class="chip inline" title="Other users on this GoTracker can see it">{{icon "users"}} shared</span>{{end}}</b><span class="muted small">{{.Count}} entries{{with .Description}} · {{truncate . 60}}{{end}}</span></a>{{end}}
 </div>
 
+{{with .Data.Shared}}
+<section class="panel" id="shared">
+  <div class="panel-head"><h2>{{icon "users"}} Shared by others</h2><span class="muted small">Lists the other people on this GoTracker made public</span></div>
+  <div class="list-grid">{{range .}}<a class="list-card" href="/shared/lists/{{.ID}}"><b>{{.Name}}</b><span class="muted small">by {{.Owner}} · {{.Count}} titles{{with .Description}} · {{truncate . 60}}{{end}}</span></a>{{end}}</div>
+</section>
+{{end}}
 {{if $ls}}
 <section class="panel" id="manage">
   <div class="panel-head"><h2>{{icon "sliders"}} {{tx $p "Manage lists"}}</h2><span class="muted small">Deleting, emptying or merging a list never removes titles from your library unless you choose to.</span></div>

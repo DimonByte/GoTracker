@@ -93,7 +93,7 @@ func (s *Server) entrySeasons(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	eps, errMsg := s.loadEpisodes(r, e)
-	d := map[string]any{"E": e, "Seasons": buildSeasons(u, e, eps, s.Store.EpisodeRatings(u.ID, e.ID)), "Err": errMsg}
+	d := map[string]any{"E": e, "Seasons": s.withSeasonScores(u, e, buildSeasons(u, e, eps, s.Store.EpisodeRatings(u.ID, e.ID))), "Err": errMsg}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := s.pages["entry"].ExecuteTemplate(w, "seasoncards", d); err != nil {
 		log.Printf("seasoncards: %v", err)

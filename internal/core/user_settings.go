@@ -35,6 +35,8 @@ type HomeSection struct {
 
 // HomeSectionNames maps keys to display names.
 var HomeSectionNames = map[string]string{
+	"featured":   "Featured (a rotating banner from a library)",
+	"nextup":     "Next up (the next episode of what you're watching)",
 	"continue":   "Continue (in progress)",
 	"upcoming":   "Upcoming episodes",
 	"heatmap":    "Activity heatmap",
@@ -50,7 +52,7 @@ var HomeSectionNames = map[string]string{
 
 // DefaultHomeSections is the default home layout.
 func DefaultHomeSections() []HomeSection {
-	keys := []string{"continue", "upcoming", "typecounts", "summary", "heatmap", "added", "planned", "favorites", "owned", "activity", "recent"}
+	keys := []string{"featured", "nextup", "continue", "upcoming", "typecounts", "summary", "heatmap", "added", "planned", "favorites", "owned", "activity", "recent"}
 	out := make([]HomeSection, len(keys))
 	for i, k := range keys {
 		out[i] = HomeSection{Key: k, Enabled: k != "recent"}
@@ -100,6 +102,11 @@ type UserSettings struct {
 	WeekStart         int               `json:"week_start"`                   // 0 sunday, 1 monday
 	Theme             string            `json:"theme"`                        // midnight, oled, slate, light, sepia, frost, forest, rose, auto
 	FontSize          string            `json:"font_size"`                    // s, m, l
+	OneClickWatched   bool              `json:"one_click_watched,omitempty"`  // a ✓ on covers: watched / next episode in one click
+	SpoilerGuard      bool              `json:"spoiler_guard,omitempty"`      // blur what you haven't watched yet
+	HideHiddenNav     bool              `json:"hide_hidden_nav,omitempty"`    // no "Hidden" button in the sidebar
+	FontFamily        string            `json:"font_family,omitempty"`        // a font group (see fontGroups), or "custom"
+	FontCustom        string            `json:"font_custom,omitempty"`        // fonts for "custom", comma separated
 	Corners           string            `json:"corners"`                      // sharp, rounded, round
 	Compact           bool              `json:"compact"`                      // tighter spacing
 	ReduceMotion      bool              `json:"reduce_motion,omitempty"`      // turn off every animation
@@ -218,7 +225,7 @@ func (s *UserSettings) Normalize() {
 		s.Accent = "#7c5cff"
 	}
 	if s.Theme == "" {
-		s.Theme = "midnight"
+		s.Theme = "liquid"
 	}
 	if s.NameLanguage == "" {
 		s.NameLanguage = "western"

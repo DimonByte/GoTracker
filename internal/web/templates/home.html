@@ -28,7 +28,19 @@
   </div>
 </section>
 {{end}}
-{{range .Data.Sections}}
+{{range .Data.Sections}}{{if eq .Key "featured"}}{{$u := $.User.Settings}}
+<section class="featured" data-featured aria-roledescription="carousel" aria-label="{{or .Name "Featured"}}">
+  {{range $i, $e := .Entries}}{{$m := $e.Media}}<a class="ft-slide{{if eq $i 0}} on{{end}}" href="/entry/{{$e.ID}}" aria-hidden="{{if eq $i 0}}false{{else}}true{{end}}"{{if $i}} tabindex="-1"{{end}}>
+    <span class="ft-bg" {{if eq $i 0}}style="background-image:url('{{img $m.Backdrop}}')"{{else}}data-bg="{{img $m.Backdrop}}"{{end}}></span>
+    <span class="ft-text"><span class="ft-kicker">{{(typeInfo $m.Type).Singular}}{{with $m.Year}} · {{.}}{{end}}</span>
+      <b class="ft-title">{{titleOf $u $m}}</b>
+      {{with $m.Genres}}<span class="ft-genres">{{range $j, $g := .}}{{if lt $j 3}}{{if $j}} · {{end}}{{$g}}{{end}}{{end}}</span>{{end}}
+      <span class="ft-status">{{statusText $u $e.Status $m.Type $e.CustomStatus}}{{if $m.TotalUnits}} · {{$e.Progress}}/{{$m.TotalUnits}}{{end}}</span></span>
+  </a>{{end}}
+  {{if gt (len .Entries) 1}}<div class="ft-dots" role="tablist">{{range $i, $e := .Entries}}<button type="button" role="tab" aria-label="{{$e.Media.Title}}" aria-selected="{{if eq $i 0}}true{{else}}false{{end}}"{{if eq $i 0}} class="on"{{end}}></button>{{end}}</div>
+  <button type="button" class="ft-arrow prev" aria-label="Previous">{{icon "chevron"}}</button><button type="button" class="ft-arrow next" aria-label="Next">{{icon "chevron"}}</button>{{end}}
+</section>
+{{else}}
 <section class="section">
   <div class="section-head"><h2>{{.Name}}</h2>
     {{if eq .Key "upcoming"}}<a href="/upcoming" class="more">Calendar →</a>{{end}}
@@ -37,7 +49,22 @@
     {{if eq .Key "owned"}}<a href="/owned" class="more">All owned →</a>{{end}}
   </div>
   {{if .Entries}}
-    {{if eq .Key "upcoming"}}
+    {{if eq .Key "nextup"}}{{$u := $.User.Settings}}
+    <div class="nextup-row">{{range .Entries}}{{$m := .Media}}{{$ti := typeInfo $m.Type}}{{$next := add .Progress 1}}
+      <article class="nextup" data-id="{{.ID}}">
+        <a class="nu-art" href="/entry/{{.ID}}">{{if $m.Backdrop}}<img loading="lazy" src="{{img $m.Backdrop}}" alt="">{{else if $m.Cover}}<img loading="lazy" src="{{img $m.Cover}}" alt="" class="nu-cover">{{end}}<span class="pbar"><i style="width:{{.ProgressPct}}%"></i></span></a>
+        <div class="nu-body">
+          <a class="strong clamp1" href="/entry/{{.ID}}">{{titleOf $u $m}}</a>
+          <span class="muted small">Next: {{with $m.Seasons}}{{$se := seasonEp $m $next}}S{{index $se 0}} · E{{index $se 1}}{{else}}{{$ti.UnitShort}} {{$next}}{{end}}{{if $m.TotalUnits}} <span class="muted">({{.Progress}}/{{$m.TotalUnits}})</span>{{end}}</span>
+          <div class="nu-actions">
+            <button class="btn small primary quick-inc" data-entry="{{.ID}}" data-action="inc" title="Mark {{$ti.UnitShort}} {{$next}} watched">{{icon "check"}} {{if eq $ti.ConsumeWord "read"}}Read{{else}}Watched{{end}}</button>
+            <button class="btn small card-list" data-entry="{{.ID}}" title="Add to a list">{{icon "list"}} Lists</button>
+            <button class="btn small nu-owned{{if .Owned}} on{{end}}" data-entry="{{.ID}}" title="Collected: mark it as owned">{{icon "owned"}} {{if .Owned}}Collected{{else}}Collect{{end}}</button>
+          </div>
+        </div>
+      </article>{{end}}
+    </div>
+    {{else if eq .Key "upcoming"}}
     <div class="upcoming-row">
       {{range .Entries}}<a class="up-item" href="/entry/{{.ID}}">
         {{if .Media.Cover}}<img loading="lazy" src="{{img .Media.Cover}}" alt="">{{end}}
@@ -63,6 +90,7 @@
   {{with .Counts}}<div class="typegrid">
     {{range types}}{{$n := index $.Counts .Key}}{{if $n}}<a class="typecard" href="/library/{{.Key}}">{{icon .Icon}}<b>{{$n}}</b><span>{{.Name}}</span></a>{{end}}{{end}}</div>{{end}}
 </section>
+{{end}}
 {{end}}
 {{end}}
 

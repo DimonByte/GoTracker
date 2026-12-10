@@ -67,6 +67,7 @@ const userKey ctxKey = 1
 // New builds the server.
 func New(st *core.Store) (*Server, error) {
 	s := &Server{Store: st, Jobs: core.NewJobs(), loginFails: map[string][]time.Time{}}
+	st.OnUpdate = s.pushChange
 	s.loadLibraries()
 	core.SetVerbose(s.Store.GetSetting("verbose_console") != "0")
 	// background jobs (scans, imports, refreshes) use the user's own provider choices
@@ -126,6 +127,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		defer gw.Close()
 		w = gw
 	}
+	if !strings.HasPrefix(r.URL.Path, "/static/") {
+		noteClient(r) // for "Hosting as server (n devices)"
+	}
 	sw := &statusWriter{ResponseWriter: w, code: 200}
 	s.mux.ServeHTTP(sw, r)
 	if sw.code >= 500 { // server-side failures show up on the Errors page
@@ -157,6 +161,9 @@ func (s *Server) routes() {
 	s.mux = m
 	static, _ := fs.Sub(staticFS, "static")
 	m.Handle("GET /static/", http.StripPrefix("/static/", cacheFor(http.FileServer(http.FS(static)), 3600)))
+	m.HandleFunc("GET /sounds/{name}", s.soundFile)
+	m.HandleFunc("GET /manifest.webmanifest", s.manifest)
+	m.HandleFunc("GET /sw.js", s.serviceWorker)
 	m.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/static/icon.svg", http.StatusMovedPermanently)
 	})
@@ -185,6 +192,8 @@ func (s *Server) routes() {
 	a("GET /upcoming", s.upcomingPage)
 	a("GET /calendar", s.calendarPage)
 	a("GET /tags", s.tagsPage)
+	a("GET /tags/peek", s.tagPeek)
+	a("GET /net/status", s.netStatus)
 	a("POST /tags/manage", s.tagsManage)
 	a("GET /about", s.aboutPage)
 	a("GET /about/licenses.txt", s.aboutLicenses)
@@ -219,7 +228,22 @@ func (s *Server) routes() {
 	a("GET /preview", s.previewPage)
 	a("GET /manual", s.manualPage)
 	a("POST /manual", s.manualPost)
+	a("GET /manual/lookup", s.manualLookup)
+	a("GET /manual/fetch", s.manualFetch)
 	a("GET /entry/{id}", s.entryPage)
+	a("POST /entry/{id}/plays", s.playAdd)
+	a("POST /entry/{id}/plays/{pid}/delete", s.playDelete)
+	a("GET /entry/{id}/history", s.playsPage)
+	a("POST /entry/{id}/rewatches", s.rewatchSave)
+	a("POST /entry/{id}/rewatches/{rid}/delete", s.rewatchDelete)
+	a("POST /entry/{id}/season-score", s.seasonScore)
+	a("POST /entry/{id}/comments", s.commentAdd)
+	a("POST /comments/{cid}/delete", s.commentDelete)
+	a("GET /plays", s.playsPage)
+	a("GET /lists/{id}/history", s.playsPage)
+	a("POST /lists/{id}/public", s.listPublic)
+	a("GET /shared/lists/{id}", s.sharedListPage)
+	a("POST /shared/lists/{id}/add", s.sharedListAdd)
 	a("POST /entry/{id}", s.entryPost)
 	a("POST /entry/{id}/quick", s.entryQuick)
 	a("POST /entry/{id}/delete", s.entryDelete)
@@ -236,6 +260,8 @@ func (s *Server) routes() {
 	a("POST /entry/{id}/local", s.entryLocalSave)
 	a("GET /entry/{id}/local/find", s.entryLocalFind)
 	a("GET /play/{id}", s.playerPage)
+	a("GET /playnow", s.playNowPage)
+	a("GET /playnow/{id}", s.playNowFiles)
 	a("GET /media/{id}/{n}", s.serveMediaFile)
 	a("GET /media/{id}/{n}/sub/{k}", s.serveSubtitle)
 	a("GET /media/{id}/{n}/zip/{path...}", s.serveArchiveFile)
@@ -325,6 +351,8 @@ func (s *Server) routes() {
 	a("POST /jobs/{id}/cancel", s.jobCancel)
 	a("POST /sync", s.syncSave)
 	a("POST /sync/{provider}/run", s.syncRun)
+	a("GET /sync/{provider}/connect", s.syncConnect)
+	a("POST /sync/{provider}/connect/poll", s.syncConnectPoll)
 	a("POST /sync/{provider}/delete", s.syncDelete)
 	a("GET /settings", s.settingsPage)
 	a("POST /settings", s.settingsPost)

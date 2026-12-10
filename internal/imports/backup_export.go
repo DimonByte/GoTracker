@@ -123,7 +123,8 @@ func ExportActivityCSV(st *core.Store, userID int64, w io.Writer) error {
 	return cw.Error()
 }
 
-// ExportZip writes entries.csv, activity.csv and lists.csv into a zip.
+// ExportZip writes entries.csv, activity.csv, lists.csv, plays.csv,
+// rewatches.csv, season_scores.csv and comments.csv into a zip.
 func ExportZip(st *core.Store, user *core.User, w io.Writer) error {
 	zw := zip.NewWriter(w)
 	f, _ := zw.Create("entries.csv")
@@ -136,11 +137,14 @@ func ExportZip(st *core.Store, user *core.User, w io.Writer) error {
 	}
 	f, _ = zw.Create("lists.csv")
 	cw := csv.NewWriter(f)
-	_ = cw.Write([]string{"name", "description"})
+	_ = cw.Write([]string{"name", "description", "public"})
 	for _, l := range st.Lists(user.ID) {
-		_ = cw.Write([]string{l.Name, l.Description})
+		_ = cw.Write([]string{l.Name, l.Description, b2s(l.Public)})
 	}
 	cw.Flush()
+	if err := ExportExtrasCSV(st, user.ID, zw.Create); err != nil {
+		return err
+	}
 	f, _ = zw.Create("README.txt")
 	fmt.Fprintf(f, "GoTracker export for %s (%s)\nScores are 0-100. Re-import this zip (or entries.csv) from Import → GoTracker.\n", user.Username, core.Now())
 	return zw.Close()
@@ -177,6 +181,7 @@ func ParseGoTracker(files []File) ([]Item, error) {
 				Minutes: activity.Int(r, "minutes"), Detail: activity.Get(r, "detail"), CreatedAt: activity.Get(r, "created_at")})
 		}
 	}
+	extras := parseExtras(files)
 	var items []Item
 	t := entries
 	for _, r := range t.Rows {
@@ -202,9 +207,27 @@ func ParseGoTracker(files []File) ([]Item, error) {
 		}
 		k := t.Get(r, "type") + "|" + t.Get(r, "ids") + "|" + t.Get(r, "title")
 		it.Activity = acts[k]
+		it.Extras = extras[k]
 		items = append(items, it)
 	}
 	return items, nil
+}
+
+// ParseGoTrackerPublicLists: the names of the lists that were shared.
+func ParseGoTrackerPublicLists(files []File) map[string]bool {
+	out := map[string]bool{}
+	for _, f := range files {
+		if strings.EqualFold(lastPath(f.Name), "lists.csv") {
+			if t, err := ParseCSV(f.Data); err == nil && t.Has("public") {
+				for _, r := range t.Rows {
+					if t.Get(r, "public") == "1" {
+						out[t.Get(r, "name")] = true
+					}
+				}
+			}
+		}
+	}
+	return out
 }
 
 // ParseGoTrackerLists returns list names/descriptions from lists.csv.

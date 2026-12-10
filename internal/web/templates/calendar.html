@@ -25,11 +25,11 @@
       {{if $ev.Cover}}<img loading="lazy" src="{{img $ev.Cover}}" alt="">{{end}}<span><b>{{$ev.Title}}</b><small>{{if $ev.Watched}}✓ {{end}}{{$ev.Label}}{{if $ev.Time}} · <time data-dt="{{$ev.Time}}" data-only="time">{{localTime $ev.Time}}</time>{{end}}</small></span></a>{{end}}
     {{if gt (len .Events) 4}}<button type="button" class="link-btn small cal-more" data-cal-more data-less="Show less">+{{sub (len .Events) 4}} more</button>{{end}}
   </div>{{end}}
-  {{with .Spans}}<div class="cal-spans">{{range .}}<a class="cal-span t-{{.Type}}{{if .OpenL}} open-l{{end}}{{if .OpenR}} open-r{{end}}{{if .Ongoing}} ongoing{{end}}" style="grid-column:{{.Col}} / {{.End}};grid-row:{{.Lane}}" href="/entry/{{.EntryID}}" title="{{.Title}}: {{dateText .From}} → {{if .Ongoing}}still going{{else}}{{dateText .To}}{{end}}"><span class="cal-span-t">{{.Title}}</span>{{if and (not .Ongoing) (not .OpenR)}}<span class="cal-span-done" aria-label="finished">✓</span>{{end}}</a>{{end}}</div>{{end}}</div>{{with .More}}<div class="cal-spans-more muted small" title="{{join . ", "}}">+{{len .}} more this week</div>{{end}}{{end}}
+  {{with .Spans}}<div class="cal-spans">{{range .}}<a class="cal-span t-{{.Type}}{{if .OpenL}} open-l{{end}}{{if .OpenR}} open-r{{end}}{{if .Ongoing}} ongoing{{end}}{{if .Rewatch}} rewatch{{end}}{{if .Paused}} paused{{end}}" style="grid-column:{{.Col}} / {{.End}};grid-row:{{.Lane}}" href="/entry/{{.EntryID}}" title="{{.Title}}: {{dateText .From}} → {{if .Ongoing}}still going{{else}}{{dateText .To}}{{end}}{{with .Note}} ({{.}}){{end}}"><span class="cal-span-t">{{if .Rewatch}}↻ {{end}}{{.Title}}</span>{{if and (not .Ongoing) (not .OpenR)}}{{if .Paused}}<span class="cal-span-done" aria-label="paused">⏸</span>{{else}}<span class="cal-span-done" aria-label="finished">✓</span>{{end}}{{end}}</a>{{end}}</div>{{end}}</div>{{with .More}}<div class="cal-spans-more muted small" title="{{join . ", "}}">+{{len .}} more this week</div>{{end}}{{end}}
 </div>
 
 <section class="section">
-  <div class="section-head"><h2>{{icon "list"}} Agenda</h2></div>
+  <div class="section-head"><h2>{{icon "list"}} Coming up this month</h2><span class="muted small">The month's episode and release dates from today on, as a list</span></div>
   {{range $d.Agenda}}
   <div class="cal-agenda-day{{if .Today}} today{{end}}"><h3>{{if .Today}}Today · {{end}}{{date .Date}}</h3>
     <div class="upcoming-row">{{range .Events}}<a class="up-item" href="/entry/{{.EntryID}}">

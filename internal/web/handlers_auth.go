@@ -42,6 +42,21 @@ func (s *Server) setupPost(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, "/setup", "", "Passwords do not match")
 		return
 	}
+	encrypt := r.FormValue("encrypt_db") == "on"
+	pass := r.FormValue("passphrase")
+	if encrypt {
+		switch {
+		case len(pass) < 8:
+			redirectMsg(w, r, "/setup", "", "The database passphrase needs at least 8 characters.")
+			return
+		case pass != r.FormValue("passphrase2"):
+			redirectMsg(w, r, "/setup", "", "The two database passphrases don't match.")
+			return
+		case s.Restart == nil:
+			redirectMsg(w, r, "/setup", "", "This build can't restart itself, so the database can't be encrypted here; do it later in Admin → Encryption.")
+			return
+		}
+	}
 	u, err := s.Store.CreateUser(r.FormValue("username"), r.FormValue("password"), true)
 	if err != nil {
 		redirectMsg(w, r, "/setup", "", err.Error())
@@ -54,6 +69,18 @@ func (s *Server) setupPost(w http.ResponseWriter, r *http.Request) {
 		_ = s.Store.SetSetting("allow_registration", "1")
 	}
 	_ = s.setSession(w, r, u)
+	if encrypt { // whole-database encryption, as Admin → Encryption does it
+		s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "settings", Source: "system", Detail: "turned on whole-database encryption"})
+		if err := s.Store.EncryptDatabase(pass, true); err != nil {
+			redirectMsg(w, r, "/welcome", "Account created.", "The database couldn't be encrypted ("+err.Error()+"); try again in Admin → Encryption.")
+			return
+		}
+		pendingPassMu.Lock()
+		pendingPass = pass
+		pendingPassMu.Unlock()
+		s.restartPage(w, r, "Account created and the database is encrypted. GoTracker restarts and unlocks it this once; from now on it asks for the passphrase every time it starts.")
+		return
+	}
 	redirectMsg(w, r, "/welcome", "Account created. A few quick choices first (each one can be skipped).", "")
 }
 
@@ -335,7 +362,7 @@ func (s *Server) adminProviders(w http.ResponseWriter, r *http.Request) {
 	if scope == "accounts" {
 		// account sync (admins): the AniList API client, keys some imports
 		// need, and who may reach media servers on the local network
-		for _, k := range []string{"anilist_client_id", "anilist_client_secret", "anilist_client_name", "anilist_redirect_url", "steam_api_key", "lastfm_api_key"} {
+		for _, k := range []string{"anilist_client_id", "anilist_client_secret", "anilist_client_name", "anilist_redirect_url", "steam_api_key", "lastfm_api_key", "trakt_client_secret", "simkl_client_id", "radarr_url", "radarr_api_key", "sonarr_url", "sonarr_api_key"} {
 			_ = s.Store.SetSetting(k, strings.TrimSpace(r.FormValue(k)))
 		}
 		_ = s.Store.SetSetting("media_servers_users", boolSetting(r.FormValue("media_servers_users") == "on"))

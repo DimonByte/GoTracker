@@ -132,7 +132,15 @@ func (s *Server) remindersPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
+		if wantsJSON(r) {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
 		redirectMsg(w, r, back, "", err.Error())
+		return
+	}
+	if wantsJSON(r) { // the hover card's Remind me
+		writeJSON(w, 200, map[string]string{"ok": msg})
 		return
 	}
 	redirectMsg(w, r, back, msg, "")

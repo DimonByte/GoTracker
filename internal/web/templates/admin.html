@@ -62,7 +62,7 @@
         <td class="nowrap">{{if .Builtin}}<label class="check small"><input type="checkbox" name="hidden_{{$k}}" {{if .Hidden}}checked{{end}}> Hide</label>{{else}}<button class="btn small danger" formaction="/admin/libraries/delete" name="delete_key" value="{{$k}}" data-confirm="Delete the {{.Name}} library? It must be empty.">{{icon "trash"}}</button>{{end}}</td>
       </tr>{{end}}</tbody>
     </table></div>
-    <fieldset><legend>{{icon "plus"}} Add a library</legend>
+    <fieldset id="addLibrary"><legend>{{icon "plus"}} Add a library</legend>
       <div class="form-grid">
         <label>Name<input name="new_name" placeholder="e.g. Light Novels"></label>
         <label>One entry is a…<input name="new_singular" placeholder="e.g. Light Novel"></label>

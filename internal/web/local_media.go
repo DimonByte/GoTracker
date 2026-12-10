@@ -637,6 +637,45 @@ func (s *Server) openExternally(w http.ResponseWriter, r *http.Request) {
 	reveal := r.FormValue("reveal") == "1"
 	app, args := "", ""
 	st := u.Settings
+	isGame := e.Media.Type == core.Game || e.Media.Type == core.VN || e.Media.Type == core.Mod
+	// a folder: open the file to play (the next episode), not the folder
+	if !reveal && !isGame {
+		if fi, err := os.Stat(target); err == nil && fi.IsDir() {
+			for _, f := range files {
+				if f.Hidden {
+					continue
+				}
+				if target == e.LocalPath || (f.Episode > 0 && f.Episode == e.Progress+1) {
+					target = f.Path
+				}
+				if f.Episode == e.Progress+1 {
+					break
+				}
+			}
+		}
+	}
+	// a game: start its program (from its own folder), not open the folder
+	if !reveal && isGame {
+		exe := gameExecutable(target, e.Media.Title)
+		if exe == "" {
+			writeJSON(w, 404, map[string]string{"error": "No program to start was found in the game's folder. Use Open folder location, or link the game to Steam, Playnite, Epic or GOG to start it through its launcher."})
+			return
+		}
+		var cmd *exec.Cmd
+		if runtime.GOOS == "darwin" && strings.HasSuffix(strings.ToLower(exe), ".app") {
+			cmd = exec.Command("open", exe) // #nosec G204 -- fixed system opener; exe is inside the game's linked folder; local requests only
+		} else {
+			cmd = exec.Command(exe) // #nosec G204 -- the game's own program inside its linked folder (an allowed media folder), no shell; local requests only
+			cmd.Dir = filepath.Dir(exe)
+		}
+		if err := cmd.Start(); err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return
+		}
+		go cmd.Wait()
+		writeJSON(w, 200, map[string]string{"ok": "Started " + filepath.Base(exe)})
+		return
+	}
 	if reveal {
 		if st.FileManagerApp != "" {
 			app, target = st.FileManagerApp, filepath.Dir(target)
@@ -655,6 +694,10 @@ func (s *Server) openExternally(w http.ResponseWriter, r *http.Request) {
 			}
 		case "watch":
 			app, args = st.PlayerApp, st.PlayerArgs
+		}
+		// no player chosen in Settings: VLC when it's installed
+		if app == "" && (e.Media.Type.Info().ConsumeWord == "watch" || e.Media.Type.Info().ConsumeWord == "listen") {
+			app = findVLC()
 		}
 	}
 	if app != "" {
@@ -765,6 +808,9 @@ func (s *Server) localPage(w http.ResponseWriter, r *http.Request) {
 				if len(files) > 0 {
 					rw.Kind = files[0].Kind
 				}
+				if t := e.Media.Type; t == core.Game || t == core.VN || t == core.Mod {
+					rw.Kind = "game" // a soundtrack in the folder doesn't make it music
+				}
 			}
 		}
 		switch {
@@ -774,6 +820,8 @@ func (s *Server) localPage(w http.ResponseWriter, r *http.Request) {
 			rw.Open = "Play"
 		case rw.Kind == "audio":
 			rw.Open = "Listen"
+		case rw.Kind == "game":
+			rw.Open = "Play"
 		case rw.Kind == "epub" || rw.Kind == "pdf" || rw.Kind == "comic":
 			rw.Open = "Read"
 		default:

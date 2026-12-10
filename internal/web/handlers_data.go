@@ -43,9 +43,15 @@ var syncProviders = []syncProvider{
 	{"openlibrary", "Open Library", "Username", "", "Public reading log.", false},
 	{"playnite", "Playnite", "Path to playnite-export.json on this computer", "", "Re-imports the file tools/playnite-export.ps1 writes (run it in Playnite first). Remember it here and turn on automatic sync to keep games, playtime and status up to date.", false},
 	{"calibre", "Calibre library", "Library folder on this computer (contains metadata.db)", "", "Books become owned entries linked to their files, so you can read them in GoTracker or open them in Calibre. Re-sync any time.", false},
-	{"traktonline", "Trakt", "Username", "", "Needs a Trakt client ID set by the admin.", false},
+	{"traktonline", "Trakt", "Username", "", "Pulling needs a Trakt client ID set by the admin. For two-way sync (your plays, scores and watchlist go to Trakt as you change them), press Connect and tick Push.", true},
+	{"simkl", "Simkl", "", "", "Press Connect to sign in (the admin adds a Simkl client ID first). Pull brings your whole Simkl library in; tick Push to send your plays, scores and plan-to-watch to Simkl as you change them.", true},
+	{"mdblist", "MDBList", "", "API key", "Find it at mdblist.com/preferences (API Access). Pull brings your MDBList watchlist in as Planned; Push sends what you watch, your scores and your Planned titles (watchlist) to MDBList.", true},
+	{"plexwatchlist", "Plex watchlist", "", "Plex token", "Your plex.tv watchlist becomes Planned titles. If the admin set up Radarr or Sonarr, new watchlist titles are also added there (monitored, searched straight away). Turn on automatic sync to keep it running.", false},
+	{"webhook", "Webhook (Bingebase…)", "Webhook address (https://…)", "", "Every change you make (status, progress, score) is POSTed as JSON to this address: paste a personal webhook URL such as Bingebase's, or one from Home Assistant, n8n or Zapier. Push only.", true},
 	{"plex", "Plex", "Server address (http://192.168.1.10:32400)", "Plex token", "Sign in with Plex on the Data Providers page, or copy X-Plex-Token from any item's “Get info → View XML”.", false},
 	{"jellyfin", "Jellyfin", "Server address, then optionally a user name (http://host:8096 Alice)", "API key", "Create one under Dashboard → API Keys.", false},
+	{"jellyfin2", "Jellyfin (second server)", "Server address, then optionally a user name (http://host:8096 Alice)", "API key", "Link a second Jellyfin server; both fill the same library.", false},
+	{"plex2", "Plex (second server)", "Server address (http://192.168.1.11:32400)", "Plex token", "Link a second Plex server; both fill the same library.", false},
 	{"emby", "Emby", "Server address, then optionally a user name (http://host:8096 Alice)", "API key", "Create one under Settings → Advanced → API Keys.", false},
 	{"kodi", "Kodi", "Web interface address (http://host:8080)", "user:password (if Kodi asks for one)", "Turn on Settings → Services → Control → Allow remote control via HTTP.", false},
 	{"audiobookshelf", "Audiobookshelf", "Server address (http://host:13378)", "API token", "Audiobookshelf → Settings → Users → your user → API token.", false},
@@ -101,6 +107,7 @@ func (s *Server) importFile(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if format == "gotracker" {
+			public := imports.ParseGoTrackerPublicLists(files)
 			for name, desc := range imports.ParseGoTrackerLists(files) {
 				found := false
 				for _, l := range s.Store.Lists(u.ID) {
@@ -109,7 +116,10 @@ func (s *Server) importFile(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 				if !found && name != "" {
-					_ = s.Store.SaveList(&core.List{UserID: u.ID, Name: name, Description: desc})
+					l := &core.List{UserID: u.ID, Name: name, Description: desc}
+					if s.Store.SaveList(l) == nil && public[name] {
+						s.Store.SetListPublic(u.ID, l.ID, true)
+					}
 				}
 			}
 		}
@@ -323,7 +333,9 @@ func (s *Server) exportData(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="gotracker-backup-%s-%s.zip"`, u.Username, stamp))
 		_ = imports.ExportZip(s.Store, u, w)
 	default:
-		http.NotFound(w, r)
+		if !s.exportMore(w, r, u, r.PathValue("kind"), stamp) {
+			http.NotFound(w, r)
+		}
 	}
 }
 

@@ -36,6 +36,12 @@ var syncOnly = map[string]struct {
 	"jellyfin":       {meta.Caps{Import: true, APIKey: true}, "Movies, TV Shows"},
 	"emby":           {meta.Caps{Import: true, APIKey: true}, "Movies, TV Shows"},
 	"kodi":           {meta.Caps{Import: true, KeyFree: true}, "Movies, TV Shows"},
+	"simkl":          {meta.Caps{Import: true, SignIn: true}, "Movies, TV Shows, Anime"},
+	"mdblist":        {meta.Caps{Import: true, APIKey: true}, "Movies, TV Shows"},
+	"plexwatchlist":  {meta.Caps{Import: true, SignIn: true}, "Movies, TV Shows"},
+	"webhook":        {meta.Caps{KeyFree: true}, "Everything (push only)"},
+	"jellyfin2":      {meta.Caps{Import: true, APIKey: true}, "Movies, TV Shows"},
+	"plex2":          {meta.Caps{Import: true, SignIn: true}, "Movies, TV Shows"},
 	"audiobookshelf": {meta.Caps{Import: true, APIKey: true}, "Books"},
 	"lastfm":         {meta.Caps{Import: true, APIKey: true}, "Music"},
 	"listenbrainz":   {meta.Caps{Import: true, KeyFree: true}, "Music"},
@@ -180,6 +186,10 @@ func (s *Server) dataPage(w http.ResponseWriter, r *http.Request) {
 			"name": s.Store.GetSetting("anilist_client_name"), "redirect": s.Store.GetSetting("anilist_redirect_url"), "default": s.anilistRedirect(r)}
 		data["SteamKey"] = s.Store.GetSetting("steam_api_key")
 		data["LastFMKey"] = s.Store.GetSetting("lastfm_api_key")
+		data["SyncKeys"] = map[string]string{}
+		for _, k := range []string{"trakt_client_id", "trakt_client_secret", "simkl_client_id", "radarr_url", "radarr_api_key", "sonarr_url", "sonarr_api_key"} {
+			data["SyncKeys"].(map[string]string)[k] = s.Store.GetSetting(k)
+		}
 		data["MediaServersUsers"] = s.Store.GetSetting("media_servers_users") == "1"
 		data["YouTubeKey"] = s.Store.GetSetting("youtube_api_key") != ""
 	}

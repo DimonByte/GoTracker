@@ -267,6 +267,7 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 	if tag != "" {
 		tagged = s.Store.EntryIDsWithTag(u.ID, tag)
 	}
+	s.syncFavDuplicates(u)
 	favs := s.Store.FavPeopleKeys(u.ID)
 	isFav := func(p *personAgg) bool {
 		if p.Kind == "person" {

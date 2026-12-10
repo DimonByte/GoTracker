@@ -1,0 +1,17 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head">
+  <div><h1>{{icon "play"}} {{$d.Heading}}</h1>
+  <p class="muted">Every play with its date and time, newest first ({{$d.Count}}). Plays are logged as you move the progress on or finish a title, and by hand from a title's Activity tab.</p></div>
+  <a class="btn ghost" href="{{$d.Back}}">{{icon "chevron"}} Back</a>
+</div>
+{{range $d.Days}}
+<section class="panel plays-day">
+  <div class="panel-head"><h2>{{date .Day}}</h2><span class="muted small">{{len .Plays}}</span></div>
+  <ul class="history plays">{{range .Plays}}
+    <li>{{if not $d.Single}}{{if .Cover}}<img loading="lazy" src="{{img .Cover}}" alt="">{{end}}{{end}}<time>{{.Time}}</time>
+      <span>{{if not $d.Single}}<a href="/entry/{{.EntryID}}" class="strong">{{.Title}}</a> · {{end}}{{if .Unit}}{{(typeInfo .Type).UnitShort}} {{.Unit}}{{else}}The whole title{{end}}{{if gt .Cycle 1}} <span class="chip inline">time {{.Cycle}}</span>{{end}}{{with .Source}} <span class="muted small">· {{if eq . "manual"}}logged by hand{{else}}{{.}}{{end}}</span>{{end}}</span>
+      <form method="post" action="/entry/{{.EntryID}}/plays/{{.ID}}/delete">{{template "csrf" $p}}<input type="hidden" name="back" value="{{$p.Req.URL.RequestURI}}"><button class="mini" title="Remove this play">{{icon "x"}}</button></form></li>{{end}}
+  </ul>
+</section>
+{{else}}{{template "empty" "No plays here yet."}}{{end}}
+{{end}}

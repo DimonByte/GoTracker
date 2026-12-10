@@ -35,8 +35,10 @@ import (
 	_ "gotracker/internal/providers/modrinth"     // game mods
 	_ "gotracker/internal/providers/musicbrainz"  // music
 	_ "gotracker/internal/providers/openlibrary"  // books
+	_ "gotracker/internal/providers/pcgamingwiki" // games (engine, modes, save locations; keyless)
 	_ "gotracker/internal/providers/spotify"      // music
 	_ "gotracker/internal/providers/steam"        // games, visual novels
+	_ "gotracker/internal/providers/steamgriddb"  // game covers, backgrounds, logos (free key)
 	_ "gotracker/internal/providers/tmdb"         // movies, TV, anime
 	_ "gotracker/internal/providers/trakt"        // movies, TV
 	_ "gotracker/internal/providers/tvdb"         // TV, movies, anime

@@ -551,9 +551,14 @@ func (s *Store) UpdateEntry(e *Entry) error {
 		return err
 	}
 	s.logEntryDiff(old, e)
+	s.logPlays(old, e, "")
+	s.trackRewatch(old, e)
 	for _, a := range acts {
 		a.UserID, a.EntryID, a.MediaID = e.UserID, e.ID, e.MediaID
 		s.AddActivity(a)
+	}
+	if s.OnUpdate != nil {
+		s.OnUpdate(old, e)
 	}
 	return nil
 }
@@ -655,18 +660,20 @@ type List struct {
 	CreatedAt   string
 	Count       int
 	Covers      []string
+	Public      bool   // other users on this GoTracker can see it
+	Owner       string // (shared lists) whose it is
 }
 
 // Lists returns the user's lists with counts.
 func (s *Store) Lists(userID int64) []List {
-	rows, err := s.DB.Query(`SELECT l.id,l.name,l.description,l.created_at,(SELECT count(*) FROM list_items i WHERE i.list_id=l.id) FROM lists l WHERE l.user_id=? ORDER BY l.name COLLATE NOCASE`, userID)
+	rows, err := s.DB.Query(`SELECT l.id,l.name,l.description,l.created_at,(SELECT count(*) FROM list_items i WHERE i.list_id=l.id),l.public FROM lists l WHERE l.user_id=? ORDER BY l.name COLLATE NOCASE`, userID)
 	if err != nil {
 		return nil
 	}
 	var out []List
 	for rows.Next() {
 		l := List{UserID: userID}
-		if err := rows.Scan(&l.ID, &l.Name, &l.Description, &l.CreatedAt, &l.Count); err != nil {
+		if err := rows.Scan(&l.ID, &l.Name, &l.Description, &l.CreatedAt, &l.Count, &l.Public); err != nil {
 			continue
 		}
 		out = append(out, l)
@@ -689,7 +696,7 @@ func (s *Store) Lists(userID int64) []List {
 // GetList loads a list.
 func (s *Store) GetList(userID, id int64) (*List, error) {
 	l := &List{UserID: userID}
-	err := s.DB.QueryRow(`SELECT id,name,description,created_at FROM lists WHERE id=? AND user_id=?`, id, userID).Scan(&l.ID, &l.Name, &l.Description, &l.CreatedAt)
+	err := s.DB.QueryRow(`SELECT id,name,description,created_at,public FROM lists WHERE id=? AND user_id=?`, id, userID).Scan(&l.ID, &l.Name, &l.Description, &l.CreatedAt, &l.Public)
 	if err != nil {
 		return nil, ErrNotFound
 	}
@@ -991,4 +998,61 @@ func (s *Store) SetEntryVisibility(userID, id int64, v string) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+// SetListPublic shows or hides a list to the other users on this GoTracker.
+func (s *Store) SetListPublic(userID, id int64, public bool) {
+	_, _ = s.DB.Exec(`UPDATE lists SET public=? WHERE id=? AND user_id=?`, public, id, userID)
+}
+
+// PublicLists: the lists other users share (not the viewer's own).
+func (s *Store) PublicLists(viewer int64) []List {
+	rows, err := s.DB.Query(`SELECT l.id,l.user_id,coalesce(u.username,''),l.name,l.description,l.created_at,(SELECT count(*) FROM list_items i WHERE i.list_id=l.id)
+		FROM lists l LEFT JOIN users u ON u.id=l.user_id WHERE l.public=1 AND l.user_id<>? ORDER BY l.name COLLATE NOCASE`, viewer)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []List
+	for rows.Next() {
+		l := List{Public: true}
+		if rows.Scan(&l.ID, &l.UserID, &l.Owner, &l.Name, &l.Description, &l.CreatedAt, &l.Count) == nil {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// SharedListItem is a title on someone else's shared list.
+type SharedListItem struct {
+	Title, Cover string
+	Type         MediaType
+	Year         int
+	MediaID      int64
+	MyEntry      int64  // the viewer's own entry for the same title (0: none)
+	Status       Status // the owner's status
+}
+
+// SharedList loads a shared list for another user to look at.
+func (s *Store) SharedList(viewer, id int64) (*List, []SharedListItem, error) {
+	l := &List{Public: true}
+	if err := s.DB.QueryRow(`SELECT l.id,l.user_id,coalesce(u.username,''),l.name,l.description,l.created_at FROM lists l LEFT JOIN users u ON u.id=l.user_id WHERE l.id=? AND (l.public=1 OR l.user_id=?)`, id, viewer).
+		Scan(&l.ID, &l.UserID, &l.Owner, &l.Name, &l.Description, &l.CreatedAt); err != nil {
+		return nil, nil, ErrNotFound
+	}
+	rows, err := s.DB.Query(`SELECT m.title, CASE WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END, m.type, m.year, m.id, e.status,
+		coalesce((SELECT x.id FROM entries x WHERE x.user_id=? AND x.media_id=m.id LIMIT 1),0)
+		FROM list_items i JOIN entries e ON e.id=i.entry_id JOIN media m ON m.id=e.media_id WHERE i.list_id=? AND m.is_adult=0 ORDER BY i.added_at DESC`, viewer, id)
+	if err != nil {
+		return l, nil, err
+	}
+	defer rows.Close()
+	var out []SharedListItem
+	for rows.Next() {
+		var it SharedListItem
+		if rows.Scan(&it.Title, &it.Cover, &it.Type, &it.Year, &it.MediaID, &it.Status, &it.MyEntry) == nil {
+			out = append(out, it)
+		}
+	}
+	return l, out, nil
 }

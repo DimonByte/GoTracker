@@ -1,3 +1,119 @@
+## 2.1.0
+
+Compared with 2.0.0. The database gets a small update on first start (tables for plays, times through, season scores and comments, and a "shared" setting on lists); a backup is made first, as always. GoTracker is now under the MIT licence (it was the Unlicense).
+
+### New
+
+#### Tracking
+- **Plays:** every episode, chapter or finish is logged as a play with its date and time. An entry's Activity tab lists them (remove any), and **Log a play** adds one by hand with its date. There are history pages for a title, a season (from its season card), a list, and everything (/plays).
+- **Times through:** each rewatch or reread has its own start and finish dates, score and note. A new one is filled in by itself when you go Rewatching → Completed, and they can be edited on the Activity tab.
+- **Rewatch / reread count** in an entry's quick bar, with − and + buttons.
+- **Season scores:** rate a whole season on its card in the Seasons tab, in your own rating scale.
+- **Episode Rate button** on each episode; when episode ratings are off it is greyed out and links to the setting.
+- **Comments** on titles, seasons and episodes, seen by everyone on your GoTracker. Mark one as a spoiler and it stays blurred until clicked. You can delete your own (admins can delete any).
+- **One-click watched** (Settings): a ✓ on covers marks a film, book or game finished, or a show's next episode watched.
+- **Spoiler protection** (Settings → Appearance, off by default): the titles, descriptions, pictures, runtimes and ratings of episodes you haven't watched yet are blurred until you click them.
+
+#### Home, library and lists
+- **Next up on Home:** what you're watching or reading with its next episode or chapter, and Watched, Lists and Collect buttons right on the card.
+- **Featured banner on Home:** a big rotating background with the title of random entries from a library you choose (Customize home → Featured; pick the library and how many), with dots and arrows. It pauses while the mouse is over it.
+- **Pick at random:** the dice button on a library opens a random title from your list, with a "Pick another" bar on top.
+- **Shared lists:** Share on a list lets everyone on your GoTracker see it under Lists → Shared by others and add its titles (or all of them) to their own library as Planned.
+- **Search on a library page can stay offline:** the top-bar search there looks in that library only (a tick box in the results turns it off), with "Can't find what you're looking for? Search online" and an always-there "Search all offline libraries".
+- **The status tabs stay pinned** under the top bar as you scroll, without the banner behind them.
+- **A play button on library covers**, next to favourite and add to list, for titles with local videos or music.
+- **Owned badge on covers** is green for a physical copy, and cyan for digital and the rest.
+
+#### Hover cards, tags and favourites
+- **Hover cards:** your score is bold and coloured from red (0) to green (10), up to five main tags link to the rest of your titles with them, and there are Open entry and Remind me buttons, a quality badge (720p, HD, 4K, 8K) and an HDR / Dolby Vision / SDR badge for titles with video files. Ctrl + mouse wheel over the card's trailer changes its volume, and hover-card trailers can go full screen.
+- **Tag cards:** resting on a tag or genre anywhere shows a few of your titles that have it and how many there are, with "See all".
+- **Tags page:** hover cards and a view switch (covers, small covers or a list).
+- **Tag hierarchy:** name a tag Parent/Child (e.g. Genre/Sci-fi) and Manage my tags shows it under its parent; filtering by the parent shows its children's titles too.
+- **Tag search on Characters & People and Studios:** Filters has a tag or genre field, or type "#tag" in the search box (e.g. "#comfort").
+- **Your top three tags** (or genres) beside the scores on an entry, with an "Add tags" link that opens the tags box.
+- **Favourites has tabs:** Everything, Characters, Staff & cast, Studios, Tags and Genres of your favourite titles (with how many favourites each has), and one tab for each library you have favourites in.
+- **Favourite characters carry across a series:** starring Violet in Violet Evergarden also stars her in its films (same name, and the same voice actor or the same series); un-starring takes both away. Ones starred before are matched up automatically.
+
+#### Adding and editing
+- **Add** (was "+ Manual") has tabs (Overview, Identity, Progress, Media, People, Tags, Game, Related), a live Card / Detail preview, and **Fetch metadata**: search a metadata site and fill every field from a result without leaving the page. Edit metadata uses the same tabs, with links to the entry's Media files, History, Notes and Recommendations.
+- **Game details:** developers, publishers, game modes, engine, DLC & expansions and achievements, edited on the Game tab and shown in the entry's Details. IGDB now also brings DLC, expansions, game modes and engines. Series, prequel and sequel can be noted on the Related tab.
+- **New metadata sources:** PCGamingWiki (PC games: engine, modes, series, and where each game keeps its saves and settings, shown in the entry's Details; no key needed) and SteamGridDB (covers, backgrounds and logos for games, with your free API key).
+
+#### Playing your files
+- **A new video player** for your own files: the controls sit over the picture and fade out while it plays, with a seek bar with a time preview and buffered range, volume, speed, subtitles, picture-in-picture, the episode list and Next episode in one row. HDR plays where the browser and screen support it (Dolby Vision only in Safari and Edge on supported hardware). VLC (Open externally) is still there for everything else.
+- **Previous / Next buttons** under the video player (Shift+N goes back a file, N forward).
+- **Cast button** in the video player: casts to a Chromecast (Chrome, Edge) or an AirPlay device (Safari) through the browser.
+- **Play now** in the sidebar: every title with videos or music on this computer, as a library. Pick one to choose the episode or track (the next unwatched one first) and it opens in the player.
+- **Games:** Play now runs the game's own program from its folder (instead of opening the folder), and entries have an "Open folder location" button.
+- **Open file externally** on videos and music opens VLC when no player is set in Settings → External apps, and picks the next episode in a folder.
+
+#### TV view, sounds and appearance
+- **TV view** (the picker in the top bar, saved on this device): a bigger layout moved around with the arrow keys, a TV remote or a game controller (D-pad or stick to move, A to open, B to go back, Start to search, the shoulder buttons to page). Plugging in a controller switches to it.
+- **Sound effects are files now**, and the TV view has its own: moving to the next item, resting on a title, pressing a button, opening a title, going back, rating, ticking a box, and nowhere to move. Put a .wav, .mp3 or .ogg with the same name in the data folder's "sounds" folder to use your own (no restart needed). Settings → Sound effects lists them with a play button each.
+- **Liquid Glass** is the new default theme for new accounts and the sign-in pages; everyone else keeps the theme they picked.
+- **Fonts:** Settings → Appearance has font groups (System, Segoe, Inter, Rounded, Classic, Humanist, Serif, Book, Mono) or your own font names.
+- **Icon styles:** Thin, Bold and Duotone, besides Mono, Colourful, Retro and Corporate.
+- **Calendar bars follow your status history:** a title you paused and took up again shows as separate bars (the first ending with ⏸), and each rewatch or reread gets its own striped ↻ bar.
+- **Settings → Sidebar** can hide the "Hidden" button.
+- **The sidebar's Library heading** has a + that goes to Admin → Libraries → Add a library.
+
+#### Sync, import and export
+- **Two-way Trakt and Simkl sync:** press Connect on the card to sign in with a code, tick Push, and your plays, scores and Planned titles (as the watchlist) go to Trakt or Simkl as you change them. Simkl also pulls your whole library. An admin adds each app's client ID / secret once.
+- **MDBList:** pulls your watchlist as Planned, and pushes what you watch, your scores and your watchlist, with your API key.
+- **Webhook:** every change you make can be sent as JSON to a personal webhook address (Home Assistant, n8n, Zapier…).
+- **Plex watchlist:** brings your plex.tv watchlist in as Planned, and adds new titles to Radarr (films) and Sonarr (shows) when an admin sets them up.
+- **Second Plex and Jellyfin servers** can be linked next to the first.
+- **Kodi scrobbling:** /api/v1/webhooks/kodi (and /generic) takes what Kodi plays, sent by an add-on or script, and marks it watched, like the Plex, Jellyfin and Emby webhooks.
+- **New imports:** Backloggd, Serializd, Spotify (extended streaming history and Your Library: albums and podcasts with your listening time), RateYourMusic, Kindle highlights (My Clippings.txt: each book with its highlights and notes), Last.fm scrobbles CSV, Discogs collection and wantlist, Excel (.xlsx), Notion database CSV and plain text lists. Auto-detect recognises them.
+- **New exports** (Import & Sync → Export): entries as JSON, a Markdown list by library and status, a printable page (print or save as PDF), your inventory as CSV, your IMDb ratings in IMDb's list format, and a calendar file (.ics) of episode and release dates for the next six months.
+- **The GoTracker export zip** also holds your plays, times through, season scores, comments and which lists are shared, and re-importing it brings them back (without doubling anything that's already there).
+
+#### Owned & Inventory
+- **Three tabs:** Physical copies (the default), Digital copies and Other copies. Titles you marked owned without saying what copy you have are listed too, with an "Add details" button, so marking something owned and adding a copy are no longer two separate ideas.
+- **Add copies from a template without leaving the page:** the Add box has an "Add it as" choice (one of your saved templates, a plain digital copy, or a copy you fill in yourself). With a template, picking a title adds the copy right there, so you can add several in a row.
+- **Owned with a template:** ticking Owned in Edit entry can also put a copy in Owned & Inventory, from one of your templates (e.g. "Bedroom") or as a plain digital copy.
+- **Copies added from local files** are marked "auto" and can be hidden with one button (titles whose only copy came from local files are hidden too).
+
+#### Hosting, storage and security
+- **Server mode:** start GoTracker with -server (or GOTRACKER_SERVER=1) to run it with no tray icon and no browser window, listening for other devices on 0.0.0.0:8085 unless -addr says otherwise. Stop it with Ctrl+C or your service manager.
+- **Install as an app:** GoTracker can be installed from the browser (Install app / Add to Home screen). It keeps only its own scripts, styles and sounds for when the computer running it can't be reached; your pages and data are never stored by it.
+- **The network button** in the top bar shows where you are: No internet (offline mode), Local PC (only this computer can connect), or Hosting · n (other devices can connect, with how many were seen in the last five minutes).
+- **Image compression,** automatic and scheduled (Admin → Storage → Images), each switched on on its own: new pictures are compressed as they are downloaded, and existing images can be compressed every day, few days, week, 2 weeks or 30 days in the background. Nothing is downloaded for it, so it also runs in offline mode.
+- **Keep cached pictures of titles in a library** (Admin → Storage → Cached pictures, on by default): clearing the cache removes only pictures of things nobody added (searches, browsing).
+- **Refresh cached pictures** (Admin → Storage): checks library pictures for newer versions in the background while the old ones keep showing; a changed picture is swapped in the next time its entry is opened.
+- **First-time setup can encrypt the whole database** straight away, with its own passphrase.
+
+### Changes
+- **Admin → Encryption** is its own tab instead of sitting at the bottom of Database.
+- **Admin → Storage** now also holds the image settings (compression, offline copies), the cache options, "Download everything for offline use" and Clean up unused data, in tidy groups; the separate Images tab is gone.
+- **Incognito** moved into the user menu; the top bar shows a small indicator only while it is on.
+- **User menu:** Data Providers comes after Admin Settings, and Settings is labelled "User Settings".
+- **Scan media folders** is also on Data Providers → This computer.
+- **"Agenda"** under the calendar is now "Coming up this month": the month's episode and release dates from today on, as a list.
+- **Entry pages:** average scores are pills (like "You vs everyone"), the header text has a soft shadow so it reads over any background, and the quick bar puts your score after the progress so the progress bar runs the full width.
+- **The local-files badge** on covers is an outlined folder for books, comics and documents and a play button for videos, games and music, in a thin green ring.
+- **Linking a game folder no longer makes the game "owned":** the automatic Digital copy from local files is only added for videos, books, comics and music, where the files can be the whole thing. Installing a game doesn't mean you own it (a subscription, a demo).
+- **The Activity button** in the top bar keeps finished tasks (for this browser session, the last hour) under "Finished", instead of going back to "Nothing running".
+- **Big libraries in cover view are lighter on the graphics card:** the badges on covers no longer blur what is under them (each was a separate GPU layer, which could make a video in another tab stutter), only the first screenful of covers fades in, the tilt effect keeps a GPU layer only for the cover under the mouse, and covers are decoded off the main thread.
+
+### Fixes
+- **Video player fullscreen:** F (and fullscreen when playback starts) makes only the video fullscreen, not the player with its settings underneath, and F leaves fullscreen again (as do Esc and double-clicking the picture). The other keys keep working in fullscreen.
+- **The daily cleanup** kept deleting some cast and character pictures of titles in a library: those whose link has an apostrophe or quote in it (common on wikis, e.g. "O'Brien"). It now reads every picture link of every title before deciding what is unused.
+- **Calendar start → finish bars** sit on the dates they cover, in lanes under the day numbers, instead of in a strip between the weeks. A bar that carries on from or into another week runs to the edge with an arrow, finished titles end with a ✓, and the month heading counts them.
+- **The sidebar** no longer jumps back to the top when you click something in it.
+- **Games** showed "Listen" and their files as "Audio" on Local Files; they now show Play and Game files.
+- **On an entry with no cover or background,** the Cover image button and "Image:" source no longer run over the Overview tab.
+- **The trailer player beside an entry** no longer covers the "Hide or blur this entry" menu (or the other menus at the top).
+- **Company names with a comma** ("Extremely OK Games, Ltd.") stay in one piece in developers, publishers and studios.
+- **Hover-card trailers:** YouTube's (and Niconico's) maximize button did nothing; it now goes full screen and the card stays open meanwhile.
+- **Page intros** stay on one line when the window is wide enough (the library's storage line, Reminders, Calendar…): the buttons beside them move underneath instead of squeezing the text.
+
+### For developers
+- Local file paths (playing, subtitles, the media-file list, checking the program paths in Settings → Apps) go through one guard before anything is opened: a clean full path with no "..", rebuilt from its drive. This clears the CodeQL "uncontrolled data used in path expression" alerts.
+- Database changes go through one store hook (`Store.OnUpdate`) after every saved change, which is where pushing to Trakt, Simkl, MDBList and webhooks happens; imports and sync pulls save directly and don't trigger it, so changes don't bounce back and forth.
+- docs/providers.md covers Archive of Our Own, the Fanfiction / Theatre / Courses libraries, the "this computer" sources, MangaBaka, Trakt, YouTube and Niconico, and where providers are set up now. SECURITY.md notes that failing checks block pushes to main.
+- docs/configuration.md documents -server / GOTRACKER_SERVER.
+
 ## 2.0.0
 
 Compared with 1.5.0. The database gets a small update on first start (tables for notifications, reminders, episode types, hidden / blurred entries, and markers & screenshots); a backup is made first, as always.

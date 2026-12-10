@@ -538,6 +538,13 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	st := u.Settings
 	st.Theme = r.FormValue("theme")
 	st.FontSize = r.FormValue("font_size")
+	if r.Form.Has("font_family") {
+		st.FontFamily = ""
+		if v := r.FormValue("font_family"); v == "custom" || fontGroupCSS(v) != "" {
+			st.FontFamily = v
+		}
+		st.FontCustom = cleanFontList(r.FormValue("font_custom"))
+	}
 	st.Corners = r.FormValue("corners")
 	st.CardSize = r.FormValue("card_size")
 	if r.Form.Has("progress_style") {
@@ -556,6 +563,7 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	st.ShowBackdrops = r.FormValue("backdrops") == "on"
 	if r.Form.Has("types_sent") { // Media types shown in the sidebar
 		setVisibleTypes(&st, r.Form["types"])
+		st.HideHiddenNav = r.FormValue("hide_hidden_nav") == "on"
 	}
 	st.ReduceMotion = r.FormValue("reduce_motion") == "on"
 	st.ForceMotion = r.FormValue("force_motion") == "on"
@@ -574,8 +582,10 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	st.HighContrast = r.FormValue("high_contrast") == "on"
 	st.ReadableHover = r.FormValue("readable_hover") == "on"
 	st.HoverPreviewOff = r.FormValue("hover_preview") != "on"
+	st.SpoilerGuard = r.FormValue("spoiler_guard") == "on"
+	st.OneClickWatched = r.FormValue("one_click_watched") == "on"
 	switch v := r.FormValue("icon_set"); v {
-	case "mono", "colour", "retro", "corporate":
+	case "mono", "colour", "retro", "corporate", "thin", "bold", "duotone":
 		st.IconSet = v
 	}
 	st.Banner = r.FormValue("banner") == "on"

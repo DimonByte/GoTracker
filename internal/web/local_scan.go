@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"math/rand/v2"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -404,7 +405,8 @@ func (s *Server) libraryRandom(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e := entries[rand.IntN(len(entries))] // #nosec G404 -- "pick one for me", not security
-	redirect(w, r, fmt.Sprintf("/entry/%d", e.ID))
+	again := "/library/" + url.PathEscape(r.PathValue("type")) + "/random?" + r.URL.RawQuery
+	redirect(w, r, fmt.Sprintf("/entry/%d?picked=%s", e.ID, url.QueryEscape(again)))
 }
 
 // suggestLibraries picks the "Add to" library for each new item: the library

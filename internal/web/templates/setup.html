@@ -8,6 +8,14 @@
   <label class="check"><input type="checkbox" name="allow_register"> Allow others to register their own accounts</label>
   <label class="check"><input type="checkbox" name="vault"> Encrypt my private data (notes, tags, linked-account tokens) with my password</label>
   <p class="muted small warn-box">If you turn this on and lose your password, that data <b>cannot be recovered</b> — not even by an admin. You can change this later in Settings → Privacy.</p>
+  <div class="setup-enc stack">
+    <label class="check"><input type="checkbox" name="encrypt_db"> Encrypt the whole database (everything GoTracker keeps, and its backups) with a passphrase</label>
+    <div class="setup-enc-fields stack">
+      <label>Database passphrase<input type="password" name="passphrase" minlength="8" autocomplete="new-password"></label>
+      <label>Repeat the passphrase<input type="password" name="passphrase2" minlength="8" autocomplete="new-password"></label>
+      <p class="muted small warn-box">GoTracker asks for this passphrase every time it starts. If it is lost, the database <b>cannot be opened</b> — keep it somewhere safe. You can turn this off later in Admin → Encryption.</p>
+    </div>
+  </div>
 
   <button class="btn primary wide">Create account</button>
 </form>

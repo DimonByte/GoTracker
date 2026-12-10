@@ -1,0 +1,32 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head">
+  <div><h1>{{icon "play"}} Play now</h1>
+  <p class="muted">Every title with videos or music on this computer. Pick one to choose an episode or track — the next one you haven't watched is first.</p></div>
+  <a class="btn ghost" href="/local">{{icon "folder"}} Local files</a>
+</div>
+<nav class="tabs">
+  <a href="/playnow" class="{{if not $d.Type}}active{{end}}">{{icon "layers"}} All <em>{{$d.Total}}</em></a>
+  {{range $p.Types}}{{$n := index $d.Counts (printf "%s" .Key)}}{{if $n}}<a href="/playnow?type={{.Key}}" class="{{if eq $d.Type (printf "%s" .Key)}}active{{end}}">{{icon .Icon}} {{.Name}} <em>{{$n}}</em></a>{{end}}{{end}}
+</nav>
+{{if not $d.Total}}{{template "empty" "No videos or music linked yet. Scan your media folders (Local files → Scan media folders), or link a folder from an entry's Files tab."}}{{else}}
+<form class="toolbar" method="get" action="/playnow" data-autosubmit>
+  {{with $d.Type}}<input type="hidden" name="type" value="{{.}}">{{end}}
+  <input name="q" value="{{$d.Q}}" placeholder="Filter by title…" class="grow" aria-label="Filter by title" autocomplete="off">
+  <select name="sort" aria-label="Sort"><option value="">Recently changed</option><option value="title" {{if eq $d.Sort "title"}}selected{{end}}>Title</option></select>
+</form>
+<div class="play-grid">{{range $i, $t := $d.Tiles}}{{$e := $t.E}}{{$m := $e.Media}}
+  <button type="button" class="play-tile" data-playnow="{{$e.ID}}" data-next="/play/{{$e.ID}}?f={{$t.Next}}" title="{{$m.Title}}">
+    <span class="play-art">{{if $e.Cover}}<img {{if lt $i 18}}fetchpriority="high"{{else}}loading="lazy"{{end}} decoding="async" src="{{img $e.Cover}}" alt="">{{else}}<span class="noimg">{{icon (typeInfo $m.Type).Icon}}</span>{{end}}
+      <span class="play-go">{{icon "play"}}</span>
+      {{if and $m.TotalUnits (gt $e.Progress 0)}}<span class="play-prog"><i style="width:{{$e.ProgressPct}}%"></i></span>{{end}}</span>
+    <span class="play-meta"><b>{{$m.Title}}</b><span class="muted small">{{(typeInfo $m.Type).Singular}} · {{if $t.Videos}}{{$t.Videos}} video{{if gt $t.Videos 1}}s{{end}}{{end}}{{if and $t.Videos $t.Audio}} · {{end}}{{if $t.Audio}}{{$t.Audio}} track{{if gt $t.Audio 1}}s{{end}}{{end}}</span>
+      <span class="play-label">{{icon "play"}} {{$t.Label}}</span></span>
+  </button>{{end}}
+</div>
+{{if not $d.Tiles}}{{template "empty" "Nothing matches the filter."}}{{end}}
+{{end}}
+<dialog class="modal play-dlg" id="playDlg"><div class="play-dlg-body">
+  <div class="row between"><h3 id="playDlgTitle">Play</h3><button type="button" class="icon-btn" data-close aria-label="Close">{{icon "x"}}</button></div>
+  <ol class="play-files" id="playFiles"></ol>
+</div></dialog>
+{{end}}

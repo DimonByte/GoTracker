@@ -19,8 +19,9 @@
     {{else if $d.NameKind}}<form method="post" action="/tags/manage" class="inline" data-confirm="Remove “{{.}}” from the titles you track? It may come back when their metadata is refreshed.">{{template "csrf" $p}}<input type="hidden" name="action" value="remove-meta"><input type="hidden" name="kind" value="{{$d.NameKind}}"><input type="hidden" name="name" value="{{.}}">
       <button class="btn small ghost">{{icon "x"}} Remove from my titles</button></form>{{end}}
     </div></div>
+  <div class="tag-view" role="group" aria-label="View"><button type="button" data-tag-view="covers" title="Covers">{{icon "grid"}}</button><button type="button" data-tag-view="small" title="Small covers">{{icon "layers"}}</button><button type="button" data-tag-view="list" title="List">{{icon "list"}}</button></div>
   {{with $d.ByType}}<p class="small muted">{{range $t, $n := .}}<span class="chip inline">{{(typeInfo $t).Name}} · {{$n}}</span> {{end}}</p>{{end}}
-  <div class="recs tag-results">{{range $d.Entries}}<a class="rec" href="/entry/{{.ID}}" title="{{.Media.Title}}">
+  <div class="recs tag-results">{{range $d.Entries}}<a class="rec" href="/entry/{{.ID}}" data-id="{{.ID}}">
     <span class="rec-cover">{{if .Cover}}<img loading="lazy" src="{{img .Cover}}" alt="">{{else}}{{icon "box"}}{{end}}</span>
     <b>{{titleOf $u .Media}}</b><small class="muted">{{(typeInfo .Media.Type).Singular}}{{with .Media.Year}} · {{.}}{{end}}</small></a>{{end}}</div>
 </section>
@@ -39,10 +40,10 @@
         <button class="btn small {{if $d.AutoPrune}}primary{{else}}ghost{{end}}" title="Remove tags automatically once no entry uses them">{{icon "check"}} Auto-remove unused: {{if $d.AutoPrune}}on{{else}}off{{end}}</button></form>
     </div></div>
   <form method="post" action="/tags/manage" class="row gap wrap">{{template "csrf" $p}}<input type="hidden" name="action" value="add">
-    <input name="name" maxlength="60" placeholder="New tag…" aria-label="New tag" required><button class="btn small primary">{{icon "plus"}} Add tag</button></form>
+    <input name="name" maxlength="60" placeholder="New tag… (Parent/Child to nest)" aria-label="New tag" title="Use a slash to put a tag under another: Genre/Sci-fi. Filtering by the parent shows its children too." required><button class="btn small primary">{{icon "plus"}} Add tag</button></form>
   {{if $d.Mine}}<div class="table-wrap"><table class="table compact tag-manage"><thead><tr><th>Tag</th><th>Entries</th><th>Rename or merge into</th><th></th></tr></thead><tbody>
-  {{range $d.Mine}}<tr{{if not .Count}} class="faint"{{end}}>
-    <td><a href="/tags?name={{.Name}}&kind=mine">{{.Name}}</a></td><td>{{.Count}}{{if not .Count}} <span class="muted small">(unused)</span>{{end}}</td>
+  {{range $d.Mine}}<tr class="{{if and (not .Count) (not .Virtual)}}faint{{end}}{{if .Virtual}} tag-parent{{end}}">
+    <td><a href="/tags?name={{.Name}}&kind=mine" class="tag-depth" style="--d:{{.Depth}}" title="{{.Name}}">{{if .Depth}}<span class="muted">└ </span>{{end}}{{.Leaf}}</a></td><td>{{if .Virtual}}<span class="muted small" title="Only through the tags under it">{{.Total}} in all</span>{{else}}{{.Count}}{{if gt .Total .Count}} <span class="muted small">({{.Total}} with the tags under it)</span>{{end}}{{if not .Count}} <span class="muted small">(unused)</span>{{end}}{{end}}</td>
     <td><form method="post" action="/tags/manage" class="row gap">{{template "csrf" $p}}<input type="hidden" name="action" value="rename"><input type="hidden" name="name" value="{{.Name}}">
       <input name="to" maxlength="60" placeholder="New name (an existing tag merges)" aria-label="New name for {{.Name}}" list="myTagList"><button class="btn small">Rename</button></form></td>
     <td><form method="post" action="/tags/manage" class="inline" data-confirm="Remove the tag “{{.Name}}” from {{.Count}} entries?">{{template "csrf" $p}}<input type="hidden" name="action" value="delete"><input type="hidden" name="name" value="{{.Name}}">

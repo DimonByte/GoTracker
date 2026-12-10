@@ -1,0 +1,132 @@
+package web
+
+import (
+	"fmt"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+
+	"gotracker/internal/core"
+)
+
+// Play now: every title with videos or music on this computer, as a
+// library. Picking one shows its episodes / tracks (the next one first),
+// and picking one of those opens the player.
+
+type playTile struct {
+	E      *core.Entry
+	Videos int
+	Audio  int
+	Next   int    // the file to play next (the episode after your progress)
+	Label  string // "Play ep 4", "Play", "Listen"
+}
+
+type playFile struct {
+	Index   int    `json:"index"`
+	Name    string `json:"name"`
+	Episode int    `json:"episode"`
+	Kind    string `json:"kind"`
+	Seen    bool   `json:"seen"`
+	Next    bool   `json:"next"`
+}
+
+// playable lists the video and audio files of e that are not hidden.
+func (s *Server) playable(u *core.User, e *core.Entry) []MediaFile {
+	if e.LocalPath == "" || !s.pathAllowed(u, e.LocalPath) {
+		return nil
+	}
+	if t := e.Media.Type; t == core.Game || t == core.VN || t == core.Mod || t == core.Book || t == core.Comic || t == core.Manga {
+		return nil // a game's soundtrack or a book's extras aren't what you'd play
+	}
+	files, _, err := s.entryMediaFiles(e)
+	if err != nil {
+		return nil
+	}
+	var out []MediaFile
+	for _, f := range files {
+		if !f.Hidden && (f.Kind == "video" || f.Kind == "audio") {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// nextFile is the file to play next: the episode after your progress, else the first.
+func nextFile(e *core.Entry, files []MediaFile) int {
+	for _, f := range files {
+		if f.Episode > 0 && f.Episode == e.Progress+1 {
+			return f.Index
+		}
+	}
+	if len(files) > 0 {
+		return files[0].Index
+	}
+	return -1
+}
+
+// playNowPage: GET /playnow
+func (s *Server) playNowPage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	qv := r.URL.Query()
+	f := core.EntryFilter{UserID: u.ID, HasLocal: true, Sort: "updated", NoAdult: !u.Settings.ShowAdult, Limit: 100000}
+	entries, _, _ := s.Store.ListEntries(f)
+	want := core.MediaType(qv.Get("type"))
+	q := strings.ToLower(strings.TrimSpace(qv.Get("q")))
+	counts := map[string]int{}
+	var tiles []playTile
+	total := 0
+	for _, e := range entries {
+		files := s.playable(u, e)
+		if len(files) == 0 {
+			continue
+		}
+		counts[string(e.Media.Type)]++
+		total++
+		if (want.Valid() && e.Media.Type != want) || (q != "" && !strings.Contains(strings.ToLower(e.Media.Title), q)) {
+			continue
+		}
+		t := playTile{E: e, Next: nextFile(e, files)}
+		for _, f := range files {
+			if f.Kind == "video" {
+				t.Videos++
+			} else {
+				t.Audio++
+			}
+		}
+		t.Label = "Play"
+		if t.Videos == 0 {
+			t.Label = "Listen"
+		}
+		for _, f := range files {
+			if f.Index == t.Next && f.Episode > 0 && t.Videos > 1 {
+				t.Label = fmt.Sprintf("Play ep %d", f.Episode)
+			}
+		}
+		tiles = append(tiles, t)
+	}
+	if qv.Get("sort") == "title" {
+		sort.SliceStable(tiles, func(i, j int) bool {
+			return strings.ToLower(tiles[i].E.Media.Title) < strings.ToLower(tiles[j].E.Media.Title)
+		})
+	}
+	s.render(w, "playnow", s.page(r, "Play now", "playnow", map[string]any{
+		"Tiles": tiles, "Counts": counts, "Total": total, "Type": string(want), "Q": qv.Get("q"), "Sort": qv.Get("sort"),
+	}))
+}
+
+// playNowFiles: GET /playnow/{id} — the episodes / tracks of one title (JSON).
+func (s *Server) playNowFiles(w http.ResponseWriter, r *http.Request) {
+	u, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	files := s.playable(u, e)
+	next := nextFile(e, files)
+	out := make([]playFile, 0, len(files))
+	for _, f := range files {
+		out = append(out, playFile{Index: f.Index, Name: f.Name, Episode: f.Episode, Kind: f.Kind,
+			Seen: f.Episode > 0 && f.Episode <= e.Progress, Next: f.Index == next})
+	}
+	writeJSON(w, 200, map[string]any{"title": e.Media.Title, "id": strconv.FormatInt(e.ID, 10), "files": out})
+}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html/template"
 	"log"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"os"
@@ -51,6 +52,42 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 		}
 		f := core.EntryFilter{UserID: u.ID, Limit: limit, NoAdult: noAdult, NoHidden: true, Desc: true, Type: h.Type}
 		switch h.Key {
+		case "featured":
+			// random titles of the chosen library that have a background picture
+			if h.Limit <= 0 {
+				limit = 8
+			}
+			f.Sort, f.Limit = "updated", 200
+			all, _, _ := s.Store.ListEntries(f)
+			rand.Shuffle(len(all), func(i, j int) { all[i], all[j] = all[j], all[i] })
+			for _, e := range all {
+				if e.Media.Backdrop() != "" && !e.Media.IsAdult {
+					sec.Entries = append(sec.Entries, e)
+					if len(sec.Entries) == limit {
+						break
+					}
+				}
+			}
+			if sec.Name == core.HomeSectionNames["featured"] {
+				sec.Name = ""
+			}
+		case "nextup":
+			// what you're watching or reading, with the next episode / chapter
+			list := []*core.Entry{}
+			for _, st := range []core.Status{core.Current, core.Repeating} {
+				f.Status, f.Sort = st, "updated"
+				es, _, _ := s.Store.ListEntries(f)
+				for _, e := range es {
+					if e.Media.Type.Info().Unit != "" && (e.Media.TotalUnits == 0 || e.Progress < e.Media.TotalUnits) {
+						list = append(list, e)
+					}
+				}
+			}
+			sort.SliceStable(list, func(i, j int) bool { return list[i].UpdatedAt > list[j].UpdatedAt })
+			if len(list) > min(limit, 12) {
+				list = list[:min(limit, 12)]
+			}
+			sec.Entries = list
 		case "continue":
 			list := []*core.Entry{}
 			for _, st := range []core.Status{core.Current, core.Repeating} {
@@ -94,7 +131,7 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		switch h.Key {
-		case "continue", "upcoming", "recent", "added", "planned", "favorites", "owned":
+		case "featured", "nextup", "continue", "upcoming", "recent", "added", "planned", "favorites", "owned":
 			if len(sec.Entries) == 0 {
 				continue
 			}
@@ -115,7 +152,22 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 
 // ---------- library ----------
 
+type favTab struct {
+	Key, Label, Icon, Href string
+	N                      int
+	On                     bool
+}
+
+type favCount struct {
+	Name, Href string
+	N          int
+}
+
 type libData struct {
+	FavTabs    []favTab
+	FavPane    string         // characters | staff | studios | tags | genres: that instead of the titles
+	FavCount   []favCount     // studios, tags or genres of your favourite titles
+	Physical   map[int64]bool // entries with a physical copy (their owned badge is green)
 	Entries    []*core.Entry
 	Total      int
 	Counts     map[string]int
@@ -353,6 +405,9 @@ func (s *Server) libraryPage(w http.ResponseWriter, r *http.Request) {
 	p := s.page(r, t.Info().Name, string(t), d)
 	p.Type = t
 	p.Q = d.Query
+	if d.Physical == nil {
+		d.Physical = s.Store.PhysicalEntries(u.ID)
+	}
 	s.render(w, "library", p)
 }
 
@@ -417,22 +472,33 @@ func (s *Server) allLibrariesPage(w http.ResponseWriter, r *http.Request) {
 	}
 	p := s.page(r, d.Heading, nav, d)
 	p.Q = d.Query
+	if d.Physical == nil {
+		d.Physical = s.Store.PhysicalEntries(u.ID)
+	}
 	s.render(w, "library", p)
 }
 
-// ownedView: Owned & Inventory shows one list at a time — the titles you own
-// (anything marked owned or with a copy) or every copy — and can leave out the
-// Digital copies GoTracker added by itself from local files.
+// ownedView: Owned & Inventory lists your copies in three tabs by their
+// format — Physical, Digital and Other — Physical first. An entry marked
+// owned without a copy yet is listed too, under its format (Other when it
+// has none), with a link to add the details. Digital copies GoTracker added
+// by itself from local files can be left out.
 type ownedView struct {
-	Copies     bool          // the Copies list instead of the titles
-	HideAuto   bool          // leave out titles / copies that only come from local files
-	Titles, N  int           // how many titles, how many copies (after the filters)
+	Kind       string        // "physical", "digital" or "other"
+	Kinds      []ownedTab    // the three tabs
+	HideAuto   bool          // leave out copies that only come from local files
+	N          int           // copies listed
+	Bare       int           // of them, entries marked owned without a copy
 	Auto       int           // copies added from local files (in this library tab)
 	PerEntry   map[int64]int // copies per entry, for the covers
-	TitlesURL  template.URL
-	CopiesURL  template.URL
 	ToggleAuto template.URL
-	TypeParam  string
+}
+
+type ownedTab struct {
+	Key, Label, Icon string
+	N                int
+	Href             template.URL
+	On               bool
 }
 
 func (s *Server) ownedPage(w http.ResponseWriter, r *http.Request) {
@@ -443,19 +509,24 @@ func (s *Server) ownedPage(w http.ResponseWriter, r *http.Request) {
 	if t := core.MediaType(q.Get("type")); t.Valid() {
 		f.Type = t
 	}
-	ov := &ownedView{Copies: q.Get("show") == "copies", HideAuto: q.Get("auto") == "hide", PerEntry: map[int64]int{}}
+	ov := &ownedView{Kind: q.Get("show"), HideAuto: q.Get("auto") == "hide", PerEntry: map[int64]int{}}
+	switch ov.Kind {
+	case "physical", "digital", "other":
+	default:
+		ov.Kind = "physical"
+	}
 	f.NoAutoOnly = ov.HideAuto
 	s.finishLib(d, f)
 	d.Counts = map[string]int{}
-	d.BaseURL, d.Heading, d.ShowType = "/owned", "Owned", true
-	// links keep the library tab, the list and the local-files choice
-	link := func(t core.MediaType, copies, hide bool) template.URL {
+	d.BaseURL, d.Heading, d.ShowType = "/owned", "Owned & Inventory", true
+	// links keep the library tab, the copy tab and the local-files choice
+	link := func(t core.MediaType, kind string, hide bool) template.URL {
 		v := url.Values{}
 		if t != "" {
 			v.Set("type", string(t))
 		}
-		if copies {
-			v.Set("show", "copies")
+		if kind != "physical" {
+			v.Set("show", kind)
 		}
 		if hide {
 			v.Set("auto", "hide")
@@ -465,43 +536,70 @@ func (s *Server) ownedPage(w http.ResponseWriter, r *http.Request) {
 		}
 		return template.URL("/owned?" + v.Encode()) // #nosec G203 -- built from fixed keys and a built-in type
 	}
-	inv := s.Store.AllInventory(u.ID)
-	// tabs by library: titles (marked owned or with a copy) per type
-	counts := map[core.MediaType]int{}
-	all, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Owned: true, NoAutoOnly: ov.HideAuto, Limit: 100000})
+	// every copy, and the entries marked owned that have none yet
+	rows := s.Store.AllInventory(u.ID)
+	hasCopy := map[int64]bool{}
+	for _, i := range rows {
+		hasCopy[i.EntryID] = true
+	}
+	all, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Owned: true, Limit: 100000})
 	for _, e := range all {
-		counts[e.Media.Type]++
-	}
-	d.TypeTabs = append(d.TypeTabs, libTab{Label: "All", Href: link("", ov.Copies, ov.HideAuto), Icon: "layers", Active: f.Type == "", Count: len(all)})
-	for _, ti := range core.AllTypes() {
-		if n, ok := counts[ti.Key]; ok {
-			d.TypeTabs = append(d.TypeTabs, libTab{Label: ti.Name, Href: link(ti.Key, ov.Copies, ov.HideAuto), Icon: ti.Icon, Active: f.Type == ti.Key, Count: n})
+		if e.Owned && !hasCopy[e.ID] {
+			rows = append(rows, &core.InventoryItem{UserID: u.ID, EntryID: e.ID, Format: e.OwnedFormat, Quantity: 1,
+				Title: e.Media.Title, Type: e.Media.Type, Cover: e.Cover(), Bare: true})
 		}
 	}
+	sort.SliceStable(rows, func(i, j int) bool { return strings.ToLower(rows[i].Title) < strings.ToLower(rows[j].Title) })
+	kindN := map[string]int{}
+	typeN := map[core.MediaType]int{}
 	var keep []*core.InventoryItem
-	for _, i := range inv {
-		if f.Type != "" && i.Type != f.Type {
-			continue
-		}
+	for _, i := range rows {
 		if i.Auto() {
-			ov.Auto++
+			if f.Type == "" || i.Type == f.Type {
+				ov.Auto++
+			}
 			if ov.HideAuto {
 				continue
 			}
 		}
+		k := core.CopyKind(i.Format)
+		if k == ov.Kind {
+			typeN[i.Type]++
+		}
+		if f.Type != "" && i.Type != f.Type {
+			continue
+		}
+		kindN[k]++
+		if k != ov.Kind {
+			continue
+		}
 		keep = append(keep, i)
-		ov.PerEntry[i.EntryID] += max(1, i.Quantity)
+		if i.Bare {
+			ov.Bare++
+		}
+	}
+	for _, t := range []ownedTab{{Key: "physical", Label: "Physical copies", Icon: "box"}, {Key: "digital", Label: "Digital copies", Icon: "download"}, {Key: "other", Label: "Other copies", Icon: "layers"}} {
+		t.N, t.Href, t.On = kindN[t.Key], link(f.Type, t.Key, ov.HideAuto), t.Key == ov.Kind
+		ov.Kinds = append(ov.Kinds, t)
+	}
+	// library tabs: copies of this kind per library
+	total := 0
+	for _, n := range typeN {
+		total += n
+	}
+	d.TypeTabs = append(d.TypeTabs, libTab{Label: "All", Href: link("", ov.Kind, ov.HideAuto), Icon: "layers", Active: f.Type == "", Count: total})
+	for _, ti := range core.AllTypes() {
+		if n, ok := typeN[ti.Key]; ok {
+			d.TypeTabs = append(d.TypeTabs, libTab{Label: ti.Name, Href: link(ti.Key, ov.Kind, ov.HideAuto), Icon: ti.Icon, Active: f.Type == ti.Key, Count: n})
+		}
 	}
 	d.Inventory = keep
-	d.Totals = core.InventoryTotals(d.Inventory)
-	ov.Titles, ov.N = counts[f.Type], len(keep)
-	if f.Type == "" {
-		ov.Titles = len(all)
-	}
-	ov.TitlesURL, ov.CopiesURL = link(f.Type, false, ov.HideAuto), link(f.Type, true, ov.HideAuto)
-	ov.ToggleAuto = link(f.Type, ov.Copies, !ov.HideAuto)
+	d.Totals = core.InventoryTotals(keep)
+	ov.N = len(keep)
+	ov.ToggleAuto = link(f.Type, ov.Kind, !ov.HideAuto)
 	d.Owned = ov
-	s.render(w, "library", s.page(r, "Owned", "owned", d))
+	d.Physical = s.Store.PhysicalEntries(u.ID)
+	s.render(w, "library", s.page(r, "Owned & Inventory", "owned", d))
 }
 
 func (s *Server) favoritesPage(w http.ResponseWriter, r *http.Request) {
@@ -517,13 +615,19 @@ func (s *Server) favoritesPage(w http.ResponseWriter, r *http.Request) {
 	}
 	f, d := s.libraryFilter(r, u)
 	f.Favorite = true
+	tab := r.URL.Query().Get("tab")
+	if t := core.MediaType(tab); t.Valid() {
+		f.Type = t
+	}
 	if u.Settings.FavGroup {
 		f.Limit, f.Offset = 0, 0
 	}
 	s.finishLib(d, f)
 	d.BaseURL, d.Heading, d.ShowType = "/favorites", "Favorites", true
+	s.syncFavDuplicates(u) // the same character in a sequel or film of the series
 	d.People = s.Store.FavPeople(u.ID)
-	d.Grouped = u.Settings.FavGroup
+	s.favTabs(u, d, tab)
+	d.Grouped = u.Settings.FavGroup && d.FavPane == ""
 	if d.Grouped {
 		d.FavGroups = favGroups(d.Entries, d.People)
 	}
@@ -919,7 +1023,7 @@ func mediaFromForm(r *http.Request, m *core.Media) {
 	if _, ok := r.Form["media_tags"]; ok {
 		m.Tags = splitComma(r.FormValue("media_tags"))
 	}
-	m.Studios = splitComma(r.FormValue("studios"))
+	m.Studios = splitCompanies(r.FormValue("studios"))
 	m.Platforms = splitComma(r.FormValue("platforms"))
 	m.Country = strings.TrimSpace(r.FormValue("country"))
 	m.Language = strings.TrimSpace(r.FormValue("language"))
@@ -936,6 +1040,46 @@ func mediaFromForm(r *http.Request, m *core.Media) {
 			p.Name, p.Role = strings.TrimSpace(c[:i]), strings.TrimSuffix(c[i+1:], ")")
 		}
 		creators = append(creators, p)
+	}
+	// games: developers and publishers have their own fields (a developer is a
+	// creator with that role, a publisher one of the staff)
+	if _, ok := r.Form["developers"]; ok {
+		kept := creators[:0]
+		for _, c := range creators {
+			if !strings.EqualFold(c.Role, "Developer") {
+				kept = append(kept, c)
+			}
+		}
+		creators = kept
+		for _, n := range splitCompanies(r.FormValue("developers")) {
+			creators = append(creators, core.Person{Name: n, Role: "Developer"})
+		}
+	}
+	if _, ok := r.Form["publishers"]; ok {
+		var staff []core.Person
+		for _, p := range m.Staff {
+			if !strings.EqualFold(p.Role, "Publisher") {
+				staff = append(staff, p)
+			}
+		}
+		for _, n := range splitCompanies(r.FormValue("publishers")) {
+			staff = append(staff, core.Person{Name: n, Role: "Publisher"})
+		}
+		m.Staff = staff
+	}
+	for _, k := range []string{"dlc", "modes", "engine", "achievements", "series", "prequel", "sequel"} {
+		if _, ok := r.Form[k]; !ok {
+			continue
+		}
+		v := strings.TrimSpace(r.FormValue(k))
+		if m.Extra == nil {
+			m.Extra = map[string]string{}
+		}
+		if v == "" {
+			delete(m.Extra, k)
+		} else {
+			m.Extra[k] = v
+		}
 	}
 	m.Creators = creators
 	if v := strings.TrimSpace(r.FormValue("homepage")); v != "" {
@@ -1006,6 +1150,12 @@ func (s *Server) manualPost(w http.ResponseWriter, r *http.Request) {
 			m.Extra = map[string]string{}
 		}
 		m.Extra["homepage"] = v
+	}
+	// ids of the title it was filled from (Fetch metadata), provider:id per line
+	for _, line := range strings.Split(r.FormValue("ids"), "\n") {
+		if p, id, ok := strings.Cut(strings.TrimSpace(line), ":"); ok && strings.TrimSpace(p) != "" && strings.TrimSpace(id) != "" {
+			m.AddID(strings.TrimSpace(p), strings.TrimSpace(id), "")
+		}
 	}
 	s.saveUploadedImage(r, "cover_file", m, true)
 	s.saveUploadedImage(r, "backdrop_file", m, false)
@@ -1093,7 +1243,8 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 		return ratings[i].Count > ratings[j].Count || ratings[i].Provider < ratings[j].Provider && ratings[i].Count == ratings[j].Count
 	})
 	metaHave, metaTotal := e.Media.MetaCounts()
-	data := map[string]any{"Reminders": s.Store.Reminders(u.ID, e.ID, false), "ReminderPresets": reminderPresets, "E": e, "M": e.Media, "Acts": acts, "FavPeople": s.Store.FavPeopleKeys(u.ID), "Calendar": buildEntryCalendar(s.Store.ListActivity(u.ID, e.ID, 2000), e.Media, u.Settings.WeekStart), "Lists": s.Store.Lists(u.ID), "InLists": inLists, "Sources": srcs, "Ratings": ratings,
+	data := map[string]any{"Plays": s.Store.Plays(core.PlayFilter{UserID: u.ID, EntryID: e.ID, Limit: 30}), "PlayCount": s.Store.PlayCount(u.ID, e.ID),
+		"Rewatches": s.Store.Rewatches(u.ID, e.ID), "Comments": s.Store.Comments(e.MediaID), "Reminders": s.Store.Reminders(u.ID, e.ID, false), "ReminderPresets": reminderPresets, "E": e, "M": e.Media, "Acts": acts, "FavPeople": s.Store.FavPeopleKeys(u.ID), "Calendar": buildEntryCalendar(s.Store.ListActivity(u.ID, e.ID, 2000), e.Media, u.Settings.WeekStart), "Lists": s.Store.Lists(u.ID), "InLists": inLists, "Sources": srcs, "Ratings": ratings,
 		"Missing": e.Media.MissingFields(), "Watched": e.WatchedMinutes(),
 		"MetaHave": metaHave, "MetaTotal": metaTotal,
 		"Inventory": s.Store.Inventory(u.ID, e.ID), "InvKit": map[string]any{"Suggest": s.Store.InventorySuggestions(u.ID), "Last": u.Settings.InvLast,
@@ -1117,7 +1268,7 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 			data["EpList"] = s.episodeListData(u, e, eps, "")
 			data["EpTotal"] = len(eps)
 		}
-		data["SeasonInfo"] = buildSeasons(u, e, eps, s.Store.EpisodeRatings(u.ID, e.ID))
+		data["SeasonInfo"] = s.withSeasonScores(u, e, buildSeasons(u, e, eps, s.Store.EpisodeRatings(u.ID, e.ID)))
 		// TV shows always get the tab; it loads the episode list when opened
 		data["SeasonTab"] = t == core.TV || len(data["SeasonInfo"].([]seasonCard)) > 1
 	}
@@ -1331,6 +1482,11 @@ func (s *Server) entryQuick(w http.ResponseWriter, r *http.Request) {
 		e.EndDate = ""
 	case "priority":
 		e.Priority = formInt(r, "value")
+	case "repeats_step":
+		e.Repeats += formInt(r, "value")
+		if e.Repeats < 0 {
+			e.Repeats = 0
+		}
 	case "score_step":
 		cur := 0.0
 		if e.Score != nil {
@@ -1513,7 +1669,7 @@ func (s *Server) activityDelete(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) listsPage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
-	s.render(w, "lists", s.page(r, "Lists", "lists", map[string]any{"Lists": s.Store.Lists(u.ID)}))
+	s.render(w, "lists", s.page(r, "Lists", "lists", map[string]any{"Lists": s.Store.Lists(u.ID), "Shared": s.Store.PublicLists(u.ID)}))
 }
 
 func (s *Server) listsPost(w http.ResponseWriter, r *http.Request) {
@@ -1647,6 +1803,10 @@ type playNowInfo struct {
 func (s *Server) playNow(u *core.User, e *core.Entry) *playNowInfo {
 	if e.LocalPath == "" || !s.pathAllowed(u, e.LocalPath) {
 		return nil
+	}
+	if t := e.Media.Type; t == core.Game || t == core.VN || t == core.Mod {
+		// a game starts its own program (Open folder location opens the folder)
+		return &playNowInfo{Label: "Play now", Icon: "play"}
 	}
 	files, _, err := s.entryMediaFiles(e)
 	if err != nil {
@@ -1783,4 +1943,101 @@ func favGroups(es []*core.Entry, people []core.FavPerson) []favGroup {
 		}
 	}
 	return out
+}
+
+// splitCompanies splits a comma-separated list of companies, keeping
+// "Extremely OK Games, Ltd." in one piece.
+func splitCompanies(s string) []string {
+	var out []string
+	for _, p := range splitComma(s) {
+		k := strings.ToLower(strings.TrimRight(p, "."))
+		if len(out) > 0 && companySuffix[k] {
+			out[len(out)-1] += ", " + p
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+var companySuffix = map[string]bool{"ltd": true, "inc": true, "llc": true, "co": true, "corp": true, "gmbh": true, "s.a": true, "sa": true, "ag": true, "plc": true, "llp": true, "pty": true, "kk": true, "bv": true, "ab": true, "oy": true, "srl": true, "s.r.l": true}
+
+// favTabs: the tabs of Favourites — everything, characters, staff, the
+// studios / tags / genres your favourite titles share, and each library.
+func (s *Server) favTabs(u *core.User, d *libData, tab string) {
+	all, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Favorite: true, NoAdult: !u.Settings.ShowAdult, Limit: 100000})
+	var chars, staff []core.FavPerson
+	for _, p := range d.People {
+		if p.Kind == "character" {
+			chars = append(chars, p)
+		} else {
+			staff = append(staff, p)
+		}
+	}
+	count := func(get func(e *core.Entry) []string, href func(n string, e *core.Entry) string) []favCount {
+		m := map[string]*favCount{}
+		var order []string
+		for _, e := range all {
+			for _, n := range get(e) {
+				if n == "" || core.IsEncrypted(n) {
+					continue
+				}
+				k := strings.ToLower(n)
+				if m[k] == nil {
+					m[k] = &favCount{Name: n, Href: href(n, e)}
+					order = append(order, k)
+				}
+				m[k].N++
+			}
+		}
+		out := make([]favCount, 0, len(order))
+		for _, k := range order {
+			out = append(out, *m[k])
+		}
+		sort.SliceStable(out, func(i, j int) bool { return out[i].N > out[j].N })
+		return out
+	}
+	studios := count(func(e *core.Entry) []string { return e.Media.Studios }, func(n string, _ *core.Entry) string {
+		return "/library/all?studio=" + url.QueryEscape(n) + "&favorite=1"
+	})
+	tags := count(func(e *core.Entry) []string { return append(append([]string{}, e.Tags...), e.Media.Tags...) }, func(n string, _ *core.Entry) string { return "/library/all?tag=" + url.QueryEscape(n) })
+	genres := count(func(e *core.Entry) []string { return e.Media.Genres }, func(n string, _ *core.Entry) string { return "/library/all?genre=" + url.QueryEscape(n) })
+	byType := map[core.MediaType]int{}
+	for _, e := range all {
+		byType[e.Media.Type]++
+	}
+	add := func(key, label, icon string, n int) {
+		href := "/favorites"
+		if key != "" {
+			href += "?tab=" + url.QueryEscape(key)
+		}
+		d.FavTabs = append(d.FavTabs, favTab{Key: key, Label: label, Icon: icon, Href: href, N: n, On: key == tab})
+	}
+	add("", "Everything", "layers", len(all))
+	add("characters", "Characters", "user", len(chars))
+	add("staff", "Staff & cast", "users", len(staff))
+	add("studios", "Studios", "building", len(studios))
+	add("tags", "Tags", "tag", len(tags))
+	add("genres", "Genres", "tag", len(genres))
+	for _, ti := range core.AllTypes() {
+		if n := byType[ti.Key]; (n > 0 && !u.Settings.TypeHidden(ti.Key)) || string(ti.Key) == tab {
+			add(string(ti.Key), ti.Name, ti.Icon, n)
+		}
+	}
+	switch tab {
+	case "characters":
+		d.FavPane, d.People = tab, chars
+	case "staff":
+		d.FavPane, d.People = tab, staff
+	case "studios":
+		d.FavPane, d.FavCount = tab, studios
+	case "tags":
+		d.FavPane, d.FavCount = tab, tags
+	case "genres":
+		d.FavPane, d.FavCount = tab, genres
+	default:
+		if core.MediaType(tab).Valid() {
+			d.People = nil // a library's tab: its titles only
+		}
+	}
 }

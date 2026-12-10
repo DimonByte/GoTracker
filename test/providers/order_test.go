@@ -16,7 +16,7 @@ func TestProviderOrder(t *testing.T) {
 	for _, p := range r.All() {
 		keys = append(keys, p.Key())
 	}
-	want := "anilist mal kitsu mangadex tvmaze tmdb wikidata openlibrary googlebooks comicvine steam vndb modrinth bgg itunes musicbrainz podcasts mangaupdates igdb tvdb hardcover audible giantbomb listennotes metron spotify anidb ao3 calibrelocal playnitelocal installedgames nfo comicinfo epublocal mangabaka trakt"
+	want := "anilist mal kitsu mangadex tvmaze tmdb wikidata openlibrary googlebooks comicvine steam vndb modrinth bgg itunes musicbrainz podcasts mangaupdates igdb tvdb hardcover audible giantbomb listennotes metron spotify anidb ao3 calibrelocal playnitelocal installedgames nfo comicinfo epublocal mangabaka pcgamingwiki steamgriddb trakt"
 	if got := strings.Join(keys, " "); got != want {
 		t.Fatalf("order changed:\n got %s\nwant %s", got, want)
 	}

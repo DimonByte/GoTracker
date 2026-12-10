@@ -9,51 +9,62 @@ import (
 	"gotracker/internal/core"
 )
 
-// Owned & Inventory lists a title when it's marked owned or has a copy, shows
-// either the titles or the copies, and can hide the copies GoTracker added by
-// itself from local files.
-func TestOwnedTitlesAndCopies(t *testing.T) {
+// Owned & Inventory lists copies in three tabs by format (Physical first);
+// an entry marked owned without a copy is listed under its format with a
+// link to add details, and copies added from local files can be hidden.
+func TestOwnedCopyTabs(t *testing.T) {
 	c, st, u := newClient(t)
-	add := func(title string, owned bool) *core.Entry {
+	add := func(title string, owned bool, format string) *core.Entry {
 		m := &core.Media{Type: core.Book, Title: title}
 		if err := st.SaveMedia(m); err != nil {
 			t.Fatal(err)
 		}
-		e := &core.Entry{UserID: u.ID, MediaID: m.ID, Status: core.Planned, Owned: owned}
+		e := &core.Entry{UserID: u.ID, MediaID: m.ID, Status: core.Planned, Owned: owned, OwnedFormat: format}
 		if err := st.SaveEntry(e); err != nil {
 			t.Fatal(err)
 		}
 		return e
 	}
-	flagged := add("Marked Owned Only", true)
-	_ = flagged
-	copyOnly := add("Has A Paperback", false)
-	auto := add("Only On My Disk", true)
-	if err := st.SaveInventory(&core.InventoryItem{UserID: u.ID, EntryID: copyOnly.ID, Format: "Paperback", Quantity: 2}); err != nil {
+	add("Marked Owned Only", true, "")
+	paper := add("Has A Paperback", false, "")
+	auto := add("Only On My Disk", true, "")
+	ebook := add("An Ebook", false, "")
+	if err := st.SaveInventory(&core.InventoryItem{UserID: u.ID, EntryID: paper.ID, Format: "Paperback", Quantity: 2}); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.SaveInventory(&core.InventoryItem{UserID: u.ID, EntryID: auto.ID, Format: "Digital", Edition: core.AutoLocalEdition, Quantity: 1}); err != nil {
 		t.Fatal(err)
 	}
+	if err := st.SaveInventory(&core.InventoryItem{UserID: u.ID, EntryID: ebook.ID, Format: "eBook", Quantity: 1}); err != nil {
+		t.Fatal(err)
+	}
+	page := func(u string) string { return c.do("GET", u, nil).Body.String() }
 
-	body := c.do("GET", "/owned", nil).Body.String()
-	for _, want := range []string{"Marked Owned Only", "Has A Paperback", "Only On My Disk", "×2"} {
+	body := page("/owned") // Physical by default
+	if !strings.Contains(body, "Has A Paperback") || strings.Contains(body, "An Ebook") || strings.Contains(body, "Marked Owned Only") {
+		t.Error("the default tab should list only physical copies")
+	}
+	for _, want := range []string{"Physical copies", "Digital copies", "Other copies"} {
 		if !strings.Contains(body, want) {
-			t.Errorf("titles view is missing %q", want)
+			t.Errorf("missing the %q tab", want)
 		}
 	}
-	if strings.Contains(body, "<th>Edition</th>") {
-		t.Error("the titles view shouldn't also show the copies table")
+	body = page("/owned?show=digital")
+	if !strings.Contains(body, "An Ebook") || !strings.Contains(body, "Only On My Disk") || !strings.Contains(body, "auto-chip") {
+		t.Error("digital tab should list the ebook and the automatic copy")
 	}
-
-	body = c.do("GET", "/owned?auto=hide", nil).Body.String()
-	if strings.Contains(body, "Only On My Disk") || !strings.Contains(body, "Has A Paperback") {
-		t.Error("hiding copies from local files should hide only the title whose only copy is automatic")
+	body = page("/owned?show=digital&auto=hide")
+	if strings.Contains(body, "Only On My Disk") || !strings.Contains(body, "An Ebook") {
+		t.Error("hiding copies from local files should leave out only the automatic copy")
 	}
-
-	body = c.do("GET", "/owned?show=copies", nil).Body.String()
-	if !strings.Contains(body, "<th>Edition</th>") || !strings.Contains(body, "auto-chip") {
-		t.Error("the copies view should list the copies and mark the automatic one")
+	body = page("/owned?show=other")
+	if !strings.Contains(body, "Marked Owned Only") || !strings.Contains(body, "Add details") {
+		t.Error("an entry marked owned without a copy should be under Other, with Add details")
+	}
+	for f, want := range map[string]string{"Blu-ray": "physical", "Steam": "digital", "Xbox": "other", "": "other", "Xbox Store": "digital", "Hardcover": "physical"} {
+		if got := core.CopyKind(f); got != want {
+			t.Errorf("CopyKind(%q) = %s, want %s", f, got, want)
+		}
 	}
 }
 

@@ -409,6 +409,12 @@ func (s *Server) favPerson(w http.ResponseWriter, r *http.Request) {
 	if on {
 		msg = name + " added to favourites"
 	}
+	// the same character in your other titles of the series goes with it
+	if kind == "character" {
+		if n := s.syncFavCharacter(u, p, on); n > 0 {
+			msg += fmt.Sprintf(" (also in %d other %s of the series)", n, map[bool]string{true: "title", false: "titles"}[n == 1])
+		}
+	}
 	writeJSON(w, 200, map[string]any{"on": on, "ok": msg})
 }
 
@@ -471,9 +477,45 @@ func (s *Server) entryPreview(w http.ResponseWriter, r *http.Request) {
 		"progress": e.Progress, "total": m.TotalUnits, "unit": m.Type.Info().UnitShort, "pct": e.ProgressPct()}
 	if e.Score != nil {
 		out["score"] = rs.Format(*e.Score)
+		out["score_pct"] = *e.Score // 0–100, for its colour
 	}
+	// the main tags: yours first, then the genres and the title's tags
+	var tags []map[string]string
+	seen := map[string]bool{}
+	addTag := func(kind, name string) {
+		k := strings.ToLower(name)
+		if name == "" || seen[k] || len(tags) >= 5 || core.IsEncrypted(name) {
+			return
+		}
+		seen[k] = true
+		tags = append(tags, map[string]string{"kind": kind, "name": name})
+	}
+	for _, t := range e.Tags {
+		addTag("tag", t)
+	}
+	for _, g := range m.Genres {
+		addTag("genre", g)
+	}
+	for _, t := range m.Tags {
+		addTag("tag", t)
+	}
+	out["tags"], out["id"], out["mtype"] = tags, e.ID, string(m.Type)
 	if m.AvgRating > 0 {
 		out["avg"] = fmt.Sprintf("%.1f", m.AvgRating/10)
+	}
+	// quality and HDR badges for videos, from the names of your files
+	if (m.Type == core.Movie || m.Type == core.TV || m.Type == core.Anime) && e.LocalPath != "" && s.pathAllowed(u, e.LocalPath) {
+		if files, err := listMediaFiles(e.LocalPath); err == nil {
+			var names []string
+			for _, f := range files {
+				if f.Kind == "video" {
+					names = append(names, f.Rel)
+				}
+			}
+			if q, hdr := videoQuality(names); q != "" || hdr != "" {
+				out["quality"], out["hdr"] = q, hdr
+			}
+		}
 	}
 	if tr := trailerOf(m); u.Settings.HoverTrailer && (strings.HasPrefix(tr, "https://www.youtube.com/embed/") || strings.HasPrefix(tr, "https://www.youtube-nocookie.com/embed/")) {
 		out["trailer"] = tr

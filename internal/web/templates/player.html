@@ -15,9 +15,37 @@
     <div class="stage">
     {{if eq $c.Kind "video"}}
       {{$set := $d.Set}}<div class="vplayer{{if $set.PlayerAmbient}} ambient{{end}}" id="vplayer" data-key="pos-{{$e.ID}}-{{$c.Index}}"{{if $set.PlayerFullscreen}} data-fs="1"{{end}}{{if $set.PlayerResume}} data-resume="1"{{end}} data-subs="{{$set.PlayerSubs}}" data-sublang="{{$set.PlayerSubLang}}" data-fit="{{$set.PlayerFit}}" data-skip="{{$set.PlayerSkip}}">
-        <video id="video" controls autoplay preload="metadata" src="/media/{{$e.ID}}/{{$c.Index}}" {{with $e.Backdrop}}poster="{{img .}}"{{end}}>
+        <div class="vstage" id="vStage">
+        <video id="video" autoplay playsinline preload="metadata" src="/media/{{$e.ID}}/{{$c.Index}}" {{with $e.Backdrop}}poster="{{img .}}"{{end}}>
           {{range $k, $s := $c.Subs}}<track kind="subtitles" src="/media/{{$e.ID}}/{{$c.Index}}/sub/{{$k}}" label="{{subLabel $s $c.Path}}" {{if eq $k 0}}default{{end}}>{{end}}
         </video>
+        <div class="vov" id="vOv">
+          <div class="vov-top"><span class="vov-show">{{$m.Title}}</span><b class="vov-title">{{if $c.Episode}}Episode {{$c.Episode}} · {{end}}{{$c.Name}}</b></div>
+          <div class="vov-spin" aria-hidden="true"></div>
+          <button type="button" class="vov-big" data-v="play" aria-label="Play">{{icon "play"}}</button>
+          <div class="vov-bottom">
+            <div class="vov-seek" id="vSeek" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="vov-rail"><i class="vov-buf"></i><i class="vov-done"></i></div><span class="vov-knob"></span><span class="vov-tip" hidden></span>
+            </div>
+            <div class="vov-row">
+              <button type="button" class="vov-btn" data-v="play" title="Play / pause (Space)" aria-label="Play or pause"><span class="i-play">{{icon "play"}}</span><span class="i-pause">{{icon "pause"}}</span></button>
+              <button type="button" class="vov-btn" data-v="back" title="Back 10 seconds (←)" aria-label="Back 10 seconds"><svg class="icon" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><text x="12" y="15.5" font-size="7" text-anchor="middle" stroke="none" fill="currentColor" font-weight="700">10</text></svg></button>
+              <button type="button" class="vov-btn" data-v="fwd" title="Forward 10 seconds (→)" aria-label="Forward 10 seconds"><svg class="icon" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/><text x="12" y="15.5" font-size="7" text-anchor="middle" stroke="none" fill="currentColor" font-weight="700">10</text></svg></button>
+              <span class="vov-vol"><button type="button" class="vov-btn" data-v="mute" title="Mute (M)" aria-label="Mute"><svg class="icon" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4z"/><path class="w1" d="M15.5 8.5a5 5 0 0 1 0 7"/><path class="w2" d="M19 5a10 10 0 0 1 0 14"/><path class="mx" d="m22 9-6 6M16 9l6 6"/></svg></button><input type="range" id="vVol" min="0" max="1" step="0.05" aria-label="Volume"></span>
+              <span class="vov-time"><span id="vCur">0:00</span> <span class="muted">/</span> <span id="vDur">0:00</span></span>
+              <span class="vov-grow"></span>
+              {{if ge $d.Next 0}}<a class="vov-btn vov-next" href="/play/{{$e.ID}}?f={{$d.Next}}" title="Next episode (N)" aria-label="Next">{{icon "chevron"}}<span>Next</span></a>{{end}}
+              {{if $d.Files}}{{if gt (len $d.Files) 1}}<button type="button" class="vov-btn" data-v="list" title="Episodes" aria-label="Episodes">{{icon "list"}}</button>{{end}}{{end}}
+              <button type="button" class="vov-btn" data-v="cast" title="Cast to a TV or speaker (Chromecast, AirPlay…)" aria-label="Cast" hidden>{{icon "cast"}}</button>
+              <button type="button" class="vov-btn" data-v="cc" title="Subtitles (C)" aria-label="Subtitles">{{icon "subtitles"}}</button>
+              <button type="button" class="vov-btn vov-speed" data-v="speed" title="Speed ([ and ])" aria-label="Speed">1×</button>
+              <button type="button" class="vov-btn" data-v="pip" title="Picture in picture" aria-label="Picture in picture"><svg class="icon" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="11" width="8" height="7" rx="1" fill="currentColor"/></svg></button>
+              <button type="button" class="vov-btn" data-v="full" title="Fullscreen (F)" aria-label="Fullscreen"><svg class="icon" viewBox="0 0 24 24"><path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6"/></svg></button>
+            </div>
+          </div>
+          {{if gt (len $d.Files) 1}}<div class="vov-list" id="vOvList" hidden><b>Episodes</b><ol>{{range $d.Files}}<li class="{{if eq .Index $c.Index}}on{{end}}"><a href="/play/{{$e.ID}}?f={{.Index}}">{{if .Episode}}<b>{{.Episode}}</b> {{end}}{{.Name}}</a></li>{{end}}</ol></div>{{end}}
+        </div>
+        </div>
         {{if $c.Subs}}<button type="button" class="v-subquick" id="vSubQuick" title="Subtitle look: size, colour, position (S)" aria-label="Subtitle settings">Aa</button>{{end}}
         <div class="vcontrols">
           {{if or (ge $d.Prev 0) (ge $d.Next 0)}}<span class="v-prevnext">{{if ge $d.Prev 0}}<a class="btn small" href="/play/{{$e.ID}}?f={{$d.Prev}}" id="vPrev" title="Previous file (Shift+N)">‹ Previous</a>{{else}}<button type="button" class="btn small" disabled title="This is the first file">‹ Previous</button>{{end}}{{if ge $d.Next 0}}<a class="btn small" href="/play/{{$e.ID}}?f={{$d.Next}}" id="vNext" title="Next file (N)">Next ›</a>{{else}}<button type="button" class="btn small" disabled title="This is the last file">Next ›</button>{{end}}</span>{{end}}

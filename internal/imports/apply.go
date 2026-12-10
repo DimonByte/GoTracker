@@ -55,6 +55,7 @@ type Item struct {
 	Lists         []string
 	Tags          []string
 	Activity      []core.Activity // dated history (Day, Kind, Amount, Minutes)
+	Extras        *Extras         // plays, times through, season scores, comments (GoTracker export)
 	Media         *core.Media     // full metadata (GoTracker export)
 	IsAdult       bool
 	LocalPath     string // media file/folder on this machine (Calibre, local libraries)
@@ -506,11 +507,13 @@ func applyOne(ctx context.Context, st *core.Store, it Item, pre *core.Media, opt
 		e.Progress = media.TotalUnits
 	}
 	if !isNew && entrySame(&before, e) {
+		applyExtras(st, opt.UserID, e.ID, media.ID, it.Extras)
 		return "skipped", nil
 	}
 	if err := st.SaveEntry(e); err != nil {
 		return "", err
 	}
+	applyExtras(st, opt.UserID, e.ID, media.ID, it.Extras)
 	if isNew && it.AddedAt != "" {
 		st.SetCreatedAt(e.ID, it.AddedAt)
 	}

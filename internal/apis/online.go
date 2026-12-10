@@ -3,6 +3,7 @@ package apis
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -32,7 +33,20 @@ func Online(ctx context.Context, provider, username, token string, setting func(
 	case "openlibrary":
 		return OpenLibraryPull(ctx, username, job)
 	case "traktonline", "trakt":
-		return TraktPull(ctx, username, setting("trakt_client_id"), job)
+		if username == "" && token != "" {
+			username = "me" // signed in: your own profile, private or not
+		}
+		return traktPullAuth(ctx, username, setting("trakt_client_id"), token, job)
+	case "simkl":
+		return SimklPull(ctx, setting("simkl_client_id"), token, job)
+	case "mdblist":
+		return MDBListPull(ctx, firstNonEmpty(token, username), job)
+	case "plexwatchlist":
+		return PlexWatchlistPull(ctx, firstNonEmpty(token, username), setting, job)
+	case "webhook":
+		return nil, errors.New("a webhook only receives your changes; there is nothing to pull")
+	case "plex2", "jellyfin2":
+		return Online(ctx, strings.TrimSuffix(provider, "2"), username, token, setting, job)
 	case "plex":
 		return PlexPull(ctx, username, token, job)
 	case "jellyfin", "emby":

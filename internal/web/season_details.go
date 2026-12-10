@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"time"
 
@@ -20,6 +21,8 @@ type seasonCard struct {
 	Rated                     int
 	NextEp                    string // the next episode to watch in this season
 	Upcoming                  int    // episodes not aired yet
+	MyScore                   string // your score for the whole season (display)
+	MyScoreUser               string // the same in your rating scale, for the input
 }
 
 // buildSeasons describes each season of a show: air dates, runtime, how far
@@ -168,4 +171,16 @@ func (s *Server) fillVoiceActors(m *core.Media) {
 		_ = s.Store.SaveMedia(fresh)
 		s.prefetchPeople(fresh) // keep the new photos for offline use
 	}()
+}
+
+// withSeasonScores adds your score for each whole season.
+func (s *Server) withSeasonScores(u *core.User, e *core.Entry, cards []seasonCard) []seasonCard {
+	rs := core.GetRatingSystem(u.Settings.RatingSystem)
+	scores := s.Store.SeasonScores(e.ID)
+	for i := range cards {
+		if v, ok := scores[cards[i].Number]; ok {
+			cards[i].MyScore, cards[i].MyScoreUser = rs.Format(v), fmt.Sprint(rs.ToUser(v))
+		}
+	}
+	return cards
 }

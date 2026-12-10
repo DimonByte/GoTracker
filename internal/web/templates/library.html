@@ -58,6 +58,9 @@
           <a class="btn wide" href="/search">{{icon "search"}} Something new — search online</a>
         </div></details>{{end}}
       {{with $d.List}}
+        <form method="post" action="/lists/{{.ID}}/public" class="inline">{{template "csrf" $p}}<input type="hidden" name="public" value="{{if .Public}}0{{else}}1{{end}}"><button class="btn ghost{{if .Public}} on{{end}}" title="{{if .Public}}Everyone on this GoTracker can see it — click to make it private{{else}}Let the other users on this GoTracker see this list{{end}}">{{icon "users"}} {{if .Public}}Shared{{else}}Share{{end}}</button></form>
+        {{if .Public}}<a class="btn ghost" href="/shared/lists/{{.ID}}" title="How others see it">{{icon "eye"}}</a>{{end}}
+        <a class="btn ghost" href="/lists/{{.ID}}/history" title="Plays of the titles on this list">{{icon "clock"}} Plays</a>
         <details class="pop"><summary class="btn ghost">{{icon "edit"}} Edit list</summary>
           <div class="pop-body"><form method="post" action="/lists/{{.ID}}" class="stack">{{template "csrf" $p}}
             <label>Name<input name="name" value="{{.Name}}"></label><label>Description<textarea name="description" rows="2">{{.Description}}</textarea></label>
@@ -119,6 +122,10 @@
   {{end}}
 </div>
 
+{{with $d.FavTabs}}<nav class="tabs fav-tabs" aria-label="Favourites">{{range .}}<a href="{{.Href}}" class="{{if .On}}active{{end}}{{if not .N}} empty-tab{{end}}">{{icon .Icon}} {{.Label}} <em>{{.N}}</em></a>{{end}}</nav>{{end}}
+{{if $d.FavCount}}<section class="panel"><div class="panel-head"><h2>{{if eq $d.FavPane "studios"}}{{icon "building"}} Studios{{else if eq $d.FavPane "genres"}}{{icon "tag"}} Genres{{else}}{{icon "tag"}} Tags{{end}} of your favourite titles</h2><span class="muted small">With how many favourites each has</span></div>
+  <div class="tag-cloud">{{range $d.FavCount}}<a class="tag-pill" href="{{.Href}}">{{.Name}} <em>{{.N}}</em></a>{{end}}</div></section>
+{{else if $d.FavPane}}{{if not $d.People}}{{template "empty" "Nothing here yet."}}{{end}}{{end}}
 {{if and $d.People (not $d.Grouped)}}
 <section class="panel">
   <div class="panel-head"><h2>{{icon "users"}} Favourite characters &amp; people</h2><span class="muted small">Star anyone in an entry's cast or staff to add them here</span></div>
@@ -135,28 +142,27 @@
 
 {{with $d.Owned}}{{$o := .}}
 <div class="owned-bar">
-  <div class="seg owned-switch" role="group" aria-label="Show">
-    <a href="{{.TitlesURL}}" class="{{if not .Copies}}on{{end}}" {{if not .Copies}}aria-current="page"{{end}}>{{icon "grid"}} Titles <em>{{.Titles}}</em></a>
-    <a href="{{.CopiesURL}}" class="{{if .Copies}}on{{end}}" {{if .Copies}}aria-current="page"{{end}}>{{icon "money"}} Copies <em>{{.N}}</em></a>
+  <div class="seg owned-switch" role="tablist" aria-label="Copies">
+    {{range .Kinds}}<a href="{{.Href}}" role="tab" class="{{if .On}}on{{end}}" {{if .On}}aria-selected="true"{{end}}>{{icon .Icon}} {{.Label}} <em>{{.N}}</em></a>{{end}}
   </div>
   <div class="row gap wrap owned-totals">{{range $cur, $v := $d.Totals}}<span class="chip inline" title="What the copies shown cost">{{moneyF $v $cur}}</span>{{end}}</div>
   {{if or .Auto .HideAuto}}<a class="btn ghost small{{if .HideAuto}} on{{end}}" href="{{.ToggleAuto}}" title="Digital copies GoTracker added by itself because the local files are the whole thing (Settings → Owned copies)">{{icon "folder"}} {{if .HideAuto}}Show{{else}}Hide{{end}} copies from local files{{if .Auto}} <em class="muted">{{.Auto}}</em>{{end}}</a>{{end}}
 </div>
-{{if .Copies}}
+{{if .Bare}}<p class="muted small owned-bare-note">{{icon "info"}} {{.Bare}} {{if eq .Bare 1}}title is{{else}}titles are{{end}} marked owned without a copy yet. Add its details (format, where it's kept, price) to sort it properly.</p>{{end}}
 {{if $d.Inventory}}<div class="table-wrap panel owned-copies"><table class="table">
     <thead><tr><th></th><th>Title</th><th>Format</th><th>Edition</th><th>Location</th><th>Bought</th><th>Store</th><th class="num">Price</th></tr></thead>
-    <tbody>{{range $d.Inventory}}<tr>
-      <td class="thumb">{{if .Cover}}<img src="{{img .Cover}}" alt="">{{end}}</td>
+    <tbody>{{range $d.Inventory}}<tr{{if .Bare}} class="bare"{{end}}>
+      <td class="thumb">{{if .Cover}}<img loading="lazy" decoding="async" src="{{img .Cover}}" alt="">{{end}}</td>
       <td><a class="strong" href="/entry/{{.EntryID}}?tab=owned">{{.Title}}</a><div class="muted small">{{(typeInfo .Type).Singular}}{{if gt .Quantity 1}} · ×{{.Quantity}}{{end}}</div></td>
-      <td>{{.Format}}{{if .Auto}} <span class="chip inline auto-chip" title="Added automatically: the local files are the whole thing">{{icon "folder"}} auto</span>{{end}}</td><td>{{.Edition}}</td><td>{{if encrypted .Location}}🔒{{else}}{{.Location}}{{end}}</td><td class="small">{{date .PurchasedAt}}</td>
-      <td>{{if encrypted .Store}}🔒{{else}}{{.Store}}{{end}}</td><td class="num">{{money .Price .Currency}}</td></tr>{{end}}</tbody>
+      {{if .Bare}}<td colspan="6"><span class="muted small">{{with .Format}}{{.}} · {{end}}Marked owned, no copy details yet</span> <a class="btn small ghost" href="/entry/{{.EntryID}}?tab=owned">{{icon "plus"}} Add details</a></td>
+      {{else}}<td>{{.Format}}{{if .Auto}} <span class="chip inline auto-chip" title="Added automatically: the local files are the whole thing">{{icon "folder"}} auto</span>{{end}}</td><td>{{.Edition}}</td><td>{{if encrypted .Location}}🔒{{else}}{{.Location}}{{end}}</td><td class="small">{{date .PurchasedAt}}</td>
+      <td>{{if encrypted .Store}}🔒{{else}}{{.Store}}{{end}}</td><td class="num">{{money .Price .Currency}}</td>{{end}}</tr>{{end}}</tbody>
   </table></div>
 {{else}}{{template "empty" "No copies here yet — use Add to record one (format, where it's kept, what it cost)."}}{{end}}
 {{end}}
-{{end}}
 
-{{if not (and $d.Owned $d.Owned.Copies)}}
-<form class="toolbar" method="get" id="libFilters" data-autosubmit>
+{{if and (not $d.Owned) (not $d.FavPane)}}
+<form class="toolbar" method="get" id="libFilters" data-autosubmit>{{if eq $p.Nav "favorites"}}{{with $p.Req.URL.Query.Get "tab"}}<input type="hidden" name="tab" value="{{.}}">{{end}}{{end}}
   {{if $d.Status}}<input type="hidden" name="status" value="{{$d.Status}}">{{end}}
   <input name="q" value="{{$d.Query}}" placeholder="Filter by title, creator, notes…" class="grow" aria-label="Filter">
   {{if $d.Genres}}<select name="genre" aria-label="Genre" data-genre-select><option value="">All genres</option><option value="__search">🔍 Search genres…</option>{{range $d.Genres}}<option {{if eq . $d.Genre}}selected{{end}}>{{.}}</option>{{end}}</select>
@@ -273,7 +279,7 @@
   </article>{{end}}
 </div>
 {{else}}
-<div class="grid{{if eq $d.View "large"}} grid-large{{else if eq $d.View "wall"}} grid-wall{{end}}" data-entries>{{range $i, $e := $d.Entries}}{{template "card" (dict "U" $p.User.Settings "E" $e "RS" $p.RS "ShowType" $d.ShowType "Eager" (lt $i 18) "Copies" (copiesOf $d.Owned $e.ID))}}{{end}}</div>
+<div class="grid{{if eq $d.View "large"}} grid-large{{else if eq $d.View "wall"}} grid-wall{{end}}" data-entries>{{range $i, $e := $d.Entries}}{{template "card" (dict "U" $p.User.Settings "E" $e "RS" $p.RS "ShowType" $d.ShowType "Eager" (lt $i 18) "Copies" (copiesOf $d.Owned $e.ID) "Physical" (index $d.Physical $e.ID))}}{{end}}</div>
 {{end}}
 
 {{if and (gt $d.Pages 1) (not $d.Grouped)}}

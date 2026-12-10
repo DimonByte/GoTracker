@@ -1,0 +1,10 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head"><div><h1>{{icon "link"}} Connect {{$d.Name}}</h1>
+  <p class="muted">Open the address below, sign in to {{$d.Name}} if it asks, and type this code. This page notices by itself when you're done.</p></div></div>
+<section class="panel connect-code" data-connect="/sync/{{$d.Login.Provider}}/connect/poll" data-every="{{$d.Login.Interval}}">
+  <p class="code-big">{{$d.Login.UserCode}}</p>
+  <p><a class="btn primary" href="{{safeURL $d.Login.VerifyURL}}" target="_blank" rel="noopener noreferrer">{{icon "link"}} Open {{$d.Login.VerifyURL}}</a></p>
+  <p class="muted small" data-connect-state>Waiting for you to enter the code…</p>
+  {{template "csrf" $p}}
+</section>
+{{end}}
