@@ -6,7 +6,7 @@ require (
 	fyne.io/systray v1.12.2
 	golang.org/x/crypto v0.59.0
 	golang.org/x/image v0.48.0
-	modernc.org/sqlite v1.63.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (
