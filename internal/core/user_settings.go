@@ -31,10 +31,33 @@ type HomeSection struct {
 	Type    MediaType `json:"type,omitempty"`  // only this media type ("" = all)
 	Limit   int       `json:"limit,omitempty"` // items shown
 	Title   string    `json:"title,omitempty"` // custom heading
+	// Width on the home page: "" (full), "twothird", "half" or "third".
+	// Narrower sections sit side by side.
+	Width string `json:"width,omitempty"`
+	// Featured only: what the banner picks (see FeaturedModes) and whether
+	// 18+ titles are left out.
+	Mode string `json:"mode,omitempty"`
+	No18 bool   `json:"no18,omitempty"`
+}
+
+// HomeWidths are the widths a home section can take, in sixths of the page.
+var HomeWidths = map[string]int{"": 6, "twothird": 4, "half": 3, "third": 2}
+
+// FeaturedModes are what the featured banner can show; "" is random.
+var FeaturedModes = []struct{ Key, Name, Kicker string }{
+	{"", "Random listings", ""},
+	{"suggest", "You should watch… (planned, best rated first)", "You should watch…"},
+	{"watching", "Watching now", "Watching now"},
+	{"rewatch", "Rewatch? (finished titles you scored well)", "Rewatch?"},
+	{"classic", "A random classic (20+ years old, well rated)", "A random classic"},
+	{"favorites", "Your favourites", "One of your favourites"},
+	{"mix", "A bit of everything", ""},
 }
 
 // HomeSectionNames maps keys to display names.
 var HomeSectionNames = map[string]string{
+	"featured":   "Featured (a rotating banner)",
+	"nextup":     "Next up (the next episode of what you're watching)",
 	"continue":   "Continue (in progress)",
 	"upcoming":   "Upcoming episodes",
 	"heatmap":    "Activity heatmap",
@@ -50,7 +73,7 @@ var HomeSectionNames = map[string]string{
 
 // DefaultHomeSections is the default home layout.
 func DefaultHomeSections() []HomeSection {
-	keys := []string{"continue", "upcoming", "typecounts", "summary", "heatmap", "added", "planned", "favorites", "owned", "activity", "recent"}
+	keys := []string{"featured", "nextup", "continue", "upcoming", "typecounts", "summary", "heatmap", "added", "planned", "favorites", "owned", "activity", "recent"}
 	out := make([]HomeSection, len(keys))
 	for i, k := range keys {
 		out[i] = HomeSection{Key: k, Enabled: k != "recent"}
@@ -100,6 +123,11 @@ type UserSettings struct {
 	WeekStart         int               `json:"week_start"`                   // 0 sunday, 1 monday
 	Theme             string            `json:"theme"`                        // midnight, oled, slate, light, sepia, frost, forest, rose, auto
 	FontSize          string            `json:"font_size"`                    // s, m, l
+	OneClickWatched   bool              `json:"one_click_watched,omitempty"`  // a ✓ on covers: watched / next episode in one click
+	SpoilerGuard      bool              `json:"spoiler_guard,omitempty"`      // blur what you haven't watched yet
+	HideHiddenNav     bool              `json:"hide_hidden_nav,omitempty"`    // no "Hidden" button in the sidebar
+	FontFamily        string            `json:"font_family,omitempty"`        // a font group (see fontGroups), or "custom"
+	FontCustom        string            `json:"font_custom,omitempty"`        // fonts for "custom", comma separated
 	Corners           string            `json:"corners"`                      // sharp, rounded, round
 	Compact           bool              `json:"compact"`                      // tighter spacing
 	ReduceMotion      bool              `json:"reduce_motion,omitempty"`      // turn off every animation
@@ -147,11 +175,12 @@ type UserSettings struct {
 	StatusLabels      map[string]string `json:"status_labels,omitempty"`     // override labels per status
 	StatusColors      map[string]string `json:"status_colors,omitempty"`
 	CustomStatuses    []CustomStatus    `json:"custom_statuses,omitempty"`
-	Banner            bool              `json:"banner"`                  // faint random backdrop behind library headers
-	BannerOpacity     int               `json:"banner_opacity"`          // 0-100
-	BannerBlur        int               `json:"banner_blur"`             // px
-	BannerRotate      int               `json:"banner_rotate,omitempty"` // seconds between fading to another background (0 = never)
-	AlwaysShowTracker bool              `json:"always_tracker"`          // show the status/score editor on entry pages without clicking
+	Banner            bool              `json:"banner"`                    // faint random backdrop behind library headers
+	BannerOpacity     int               `json:"banner_opacity"`            // 0-100
+	BannerBlur        int               `json:"banner_blur"`               // px
+	BannerRotate      int               `json:"banner_rotate,omitempty"`   // seconds between fading to another background (0 = never)
+	BannerFeatured    bool              `json:"banner_featured,omitempty"` // library pages: the Featured banner (titles, rotating) at the top instead of the faint background
+	AlwaysShowTracker bool              `json:"always_tracker"`            // show the status/score editor on entry pages without clicking
 	EpisodeRatings    bool              `json:"episode_ratings"`
 	Currency          string            `json:"currency"`
 	InvLast           map[string]string `json:"inv_last,omitempty"`           // last values used when adding a copy
@@ -215,7 +244,7 @@ func (s *UserSettings) Normalize() {
 		s.CardSize = "m"
 	}
 	if s.Accent == "" {
-		s.Accent = "#7c5cff"
+		s.Accent = "#8b7cff"
 	}
 	if s.Theme == "" {
 		s.Theme = "midnight"
@@ -224,7 +253,7 @@ func (s *UserSettings) Normalize() {
 		s.NameLanguage = "western"
 	}
 	if s.IconSet == "" {
-		s.IconSet = "colour"
+		s.IconSet = "bold"
 	}
 	if s.BannerOpacity == 0 && s.BannerBlur == 0 {
 		s.Banner, s.BannerOpacity, s.BannerBlur = true, 22, 6

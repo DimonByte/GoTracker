@@ -5,12 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{if .Title}}{{.Title}} · {{end}}GoTracker</title>
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/app.css?v={{.Version}}">
-{{if .User}}<style>:root{--accent:{{.User.Settings.Accent}}}{{range $k, $v := .User.Settings.StatusColors}}.st-{{$k}}{color:{{$v}} !important}{{end}}</style>{{end}}
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0c1224">
+<link rel="stylesheet" href="/static/app.css?v={{.AssetV}}">
+{{if .User}}<style>:root{--accent:{{.User.Settings.Accent}}{{with fontStack .User.Settings}};--font:{{.}};--font-display:{{.}}{{end}}}{{range $k, $v := .User.Settings.StatusColors}}.st-{{$k}}{color:{{$v}} !important}{{end}}</style>{{end}}
   <!-- open entry pages faster: the browser fetches one while the mouse rests on its link -->
   <!-- pages reached with the browser's Back / Forward show at once instead of
        fading in (the browser paints them before the fade could start) -->
   <script>try{var n=performance.getEntriesByType("navigation")[0];if(sessionStorage.getItem("gt-backin")){document.documentElement.classList.add("gt-backin");sessionStorage.removeItem("gt-backin");sessionStorage.removeItem("gt-bf")}else if((n&&n.type==="back_forward")||sessionStorage.getItem("gt-bf")){document.documentElement.classList.add("gt-histnav");sessionStorage.removeItem("gt-bf")}}catch(e){}</script>
+  <script>try{if(localStorage.getItem("gt-view")==="tv"){var p=location.pathname,t=p==="/"?"/tv":/^\/library\/[a-z0-9_-]+$/.test(p)?"/tv"+p+location.search:/^\/entry\/\d+$/.test(p)?"/tv"+p:"";if(t)location.replace(t);document.documentElement.classList.add("tv-view")}}catch(e){}</script>
   <script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/entry/:id"},"eagerness":"moderate"}]}</script>
 </head>
 {{if .Bare}}
@@ -25,7 +28,7 @@
 </main>
 </body>
 {{else}}{{$s := .User.Settings}}
-<body data-hover-start="{{$s.HoverStart}}" data-date-mode="{{$s.DateOnStatus}}"{{if .Purge}} data-purge="1"{{end}} data-datefmt="{{$s.DateFormat}}"{{if $s.Clock24}} data-clock24="1"{{end}} class="cards-{{$s.CardSize}} ic-{{$s.IconSet}}{{with $s.ProgressStyle}} pb-{{.}}{{end}}{{if $s.BlurAdult}} blur-adult{{end}}{{if $s.Compact}} compact{{end}}{{if $s.HideAgeBadge}} hide-age{{end}}{{if $s.HideScoreBadge}} hide-score{{end}}{{if $s.HideStatusChip}} hide-status{{end}}{{if $s.ReduceMotion}} no-anim{{end}}{{if $s.ForceMotion}} force-motion{{end}}{{if $s.NoAnimHover}} no-anim-hover{{end}}{{if $s.NoAnimProgress}} no-anim-progress{{end}}{{if $s.NoAnimPage}} no-anim-page{{end}}{{if $s.HighContrast}} high-contrast{{end}}{{if $s.ReadableHover}} readable-hover{{end}}{{if not $s.HoverPreviewOff}} hover-preview{{end}}{{if eq $s.SidebarPos "right"}} side-right{{else if eq $s.SidebarPos "top"}} side-top{{end}}{{if $s.AnimTilt}} anim-tilt{{end}}{{if not $s.NoAnimHoverProg}} anim-hover-prog{{end}}{{if not $s.NoAnimShine}} anim-shine{{end}}{{if not $s.NoAnimNavSlide}} anim-nav-slide{{end}}" data-csrf="{{.CSRF}}"{{if $s.HoverTrailer}} data-trailer="{{$s.TrailerVolume}}"{{end}}{{if $s.NavArt}} data-nav-art="1"{{end}}{{if $s.Sounds}} data-sounds="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}"{{end}}>
+<body data-hover-start="{{$s.HoverStart}}" data-date-mode="{{$s.DateOnStatus}}"{{if .Purge}} data-purge="1"{{end}} data-datefmt="{{$s.DateFormat}}"{{if $s.Clock24}} data-clock24="1"{{end}} class="cards-{{$s.CardSize}} ic-{{$s.IconSet}}{{if $s.SpoilerGuard}} spoil-guard{{end}}{{with $s.ProgressStyle}} pb-{{.}}{{end}}{{if $s.BlurAdult}} blur-adult{{end}}{{if $s.Compact}} compact{{end}}{{if $s.HideAgeBadge}} hide-age{{end}}{{if $s.HideScoreBadge}} hide-score{{end}}{{if $s.HideStatusChip}} hide-status{{end}}{{if $s.ReduceMotion}} no-anim{{end}}{{if $s.ForceMotion}} force-motion{{end}}{{if $s.NoAnimHover}} no-anim-hover{{end}}{{if $s.NoAnimProgress}} no-anim-progress{{end}}{{if $s.NoAnimPage}} no-anim-page{{end}}{{if $s.HighContrast}} high-contrast{{end}}{{if $s.ReadableHover}} readable-hover{{end}}{{if not $s.HoverPreviewOff}} hover-preview{{end}}{{if eq $s.SidebarPos "right"}} side-right{{else if eq $s.SidebarPos "top"}} side-top{{end}}{{if $s.AnimTilt}} anim-tilt{{end}}{{if not $s.NoAnimHoverProg}} anim-hover-prog{{end}}{{if not $s.NoAnimShine}} anim-shine{{end}}{{if not $s.NoAnimNavSlide}} anim-nav-slide{{end}}" data-csrf="{{.CSRF}}"{{if $s.HoverTrailer}} data-trailer="{{$s.TrailerVolume}}"{{end}}{{if $s.NavArt}} data-nav-art="1"{{end}}{{if $s.Sounds}} data-sounds="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}"{{end}}>
 <script type="application/json" id="gtStatuses">{{statusMenu $s .Type}}</script>
 <script>try{if(localStorage.getItem("sideMini")==="1")document.body.classList.add("side-mini")}catch(e){}</script>
 <aside class="sidebar" id="sidebar">
@@ -33,13 +36,14 @@
     <button type="button" class="icon-btn side-toggle" id="sideToggle" title="Collapse / expand the sidebar" aria-label="Collapse sidebar">{{icon "sidebar"}}</button></div>
   <nav>
     <a href="/" data-ic="home" class="{{if eq .Nav "home"}}active{{end}}">{{icon "home"}}<span>{{t $ "nav.home"}}</span></a>
-    <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "layers"}}<span>{{t $ "nav.library"}}</span></div><div class="nav-items">
+    <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "layers"}}<span>{{t $ "nav.library"}}</span>{{if .User.IsAdmin}}<a class="nav-add" href="/admin#addLibrary" title="Add a custom library (Light Novels, Audio Dramas…)" aria-label="Add a custom library">{{icon "plus"}}</a>{{else}}<a class="nav-add" href="/settings#appearance" title="Choose which libraries show here (an admin can add new ones)" aria-label="Choose libraries">{{icon "plus"}}</a>{{end}}</div><div class="nav-items">
     {{range .Types}}
       <a href="/library/{{.Key}}" data-ic="{{.Key}}" data-movetype="{{.Key}}" class="{{if eq $.Nav (printf "%s" .Key)}}active{{end}}">{{icon .Icon}}<span>{{tx $ .Name}}</span>{{with index $.Counts .Key}}<em>{{.}}</em>{{end}}</a>
     {{end}}
     </div></div>
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "box"}}<span>{{t $ "nav.collections"}}</span></div><div class="nav-items">
     <a href="/owned" data-ic="owned" class="{{if eq .Nav "owned"}}active{{end}}">{{icon "owned"}}<span>{{t $ "nav.owned"}}</span>{{with index $.Side "owned"}}<em>{{.}}</em>{{end}}</a>
+    <a href="/playnow" data-ic="playnow" class="{{if eq .Nav "playnow"}}active{{end}}">{{icon "play"}}<span>{{t $ "nav.playnow"}}</span></a>
     <a href="/local" data-ic="local" class="{{if eq .Nav "local"}}active{{end}}">{{icon "folder"}}<span>{{t $ "nav.local"}}</span>{{with index $.Side "local"}}<em>{{.}}</em>{{end}}</a>
     <a href="/music" data-ic="music" class="{{if eq .Nav "music"}}active{{end}}">{{icon "music"}}<span>{{t $ "nav.music"}}</span></a>
     <a href="/favorites" data-ic="favorites" class="{{if eq .Nav "favorites"}}active{{end}}">{{icon "heart"}}<span>{{t $ "nav.favorites"}}</span>{{with index $.Side "favorites"}}<em>{{.}}</em>{{end}}</a>
@@ -51,7 +55,7 @@
     <a href="/screenshots" data-ic="screenshots" class="{{if eq .Nav "screenshots"}}active{{end}}">{{icon "photo"}}<span>{{t $ "nav.screenshots"}}</span></a>
     <a href="/people" data-ic="people" class="{{if eq .Nav "people"}}active{{end}}">{{icon "users"}}<span>{{tx $ "Characters & People"}}</span></a>
     <a href="/studios" data-ic="studios" class="{{if eq .Nav "studios"}}active{{end}}">{{icon "building"}}<span>{{t $ "nav.studios"}}</span></a>
-    <a href="/library/all?hidden=1" data-ic="hidden" class="{{if eq .Nav "hidden"}}active{{end}}" title="Entries you've hidden, and adult titles">{{icon "eye-off"}}<span>{{t $ "nav.hidden"}}</span></a>
+    {{if not $s.HideHiddenNav}}<a href="/library/all?hidden=1" data-ic="hidden" class="{{if eq .Nav "hidden"}}active{{end}}" title="Entries you've hidden, and adult titles">{{icon "eye-off"}}<span>{{t $ "nav.hidden"}}</span></a>{{end}}
     </div></div>
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "chart"}}<span>{{t $ "nav.insights"}}</span></div><div class="nav-items">
     <a href="/stats" data-ic="stats" class="{{if eq .Nav "stats"}}active{{end}}">{{icon "chart"}}<span>{{t $ "nav.stats"}}</span></a>
@@ -83,12 +87,12 @@
       <button class="icon-btn" aria-label="Search">{{icon "search"}}</button>
       <div class="find-results" id="findResults" hidden></div>
     </form>
+    <label class="view-pick" title="PC view, or TV view: big, and moved around with the arrow keys, a TV remote or a game controller (saved on this device)"><span>{{icon "tv"}}</span><select data-view-pick aria-label="View"><option value="pc">PC view</option><option value="tv">TV view</option></select></label>
     <div class="setting-find top-setting-find" role="search"><input type="search" data-setting-find placeholder="Settings…" aria-label="Find a setting" autocomplete="off" title="Find a setting"><div class="setting-find-results" hidden></div></div>
-    <form method="post" action="/incognito" class="inline">{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}"><input type="hidden" name="on" value="{{if .Incognito}}0{{else}}1{{end}}">
-      <button class="icon-btn incog-btn{{if .Incognito}} on{{end}}" title="{{if .Incognito}}Incognito is ON for this browser: searches and previews aren't remembered and their pictures are deleted when you turn it off. Click to turn it off.{{else}}Incognito: searches and previews aren't remembered, and their pictures are deleted afterwards. Lasts until you turn it off or close the browser.{{end}}" aria-label="Incognito {{if .Incognito}}on{{else}}off{{end}}" aria-pressed="{{if .Incognito}}true{{else}}false{{end}}">{{icon "eye-off"}}</button></form>
-    <a class="btn ghost" href="/manual{{if .Type}}?type={{.Type}}{{end}}" title="Add an entry manually">{{icon "plus"}}<span class="hide-sm">{{t $ "top.manual"}}</span></a>
-    {{if .User.IsAdmin}}<form method="post" action="/offline/toggle" class="inline">{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}"><button class="btn ghost offline-toggle{{if .Offline}} on{{end}}" title="{{if .Offline}}Offline mode is ON: nothing goes to or comes from the internet. Click to go online.{{else}}Online. Click to switch to offline mode (no data leaves this computer).{{end}}">{{icon "globe"}}<span class="hide-sm">{{if .Offline}}{{t $ "top.offline"}}{{else}}{{t $ "top.online"}}{{end}}</span></button></form>
+    <a class="btn ghost" href="/manual{{if .Type}}?type={{.Type}}{{end}}" title="Add an entry: look it up on a metadata site, or type it in yourself">{{icon "plus"}}<span class="hide-sm">{{t $ "top.manual"}}</span></a>
+    {{if .User.IsAdmin}}<form method="post" action="/offline/toggle" class="inline">{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}"><button class="btn ghost offline-toggle{{if .Offline}} on{{end}}" data-net-status title="{{if .Offline}}Offline mode is ON: nothing goes to or comes from the internet. Click to go online.{{else}}Online. Click to switch to offline mode (no data leaves this computer).{{end}}">{{icon "globe"}}<span class="hide-sm net-label">{{if .Offline}}{{t $ "top.offline"}}{{else}}{{t $ "top.online"}}{{end}}</span></button></form>
     {{else if .Offline}}<span class="chip inline offline-pill" title="An admin turned on offline mode">{{icon "globe"}} Offline</span>{{end}}
+    {{if .Incognito}}<span class="icon-btn incog-btn on" title="Incognito is on (turn it off in your user menu)" aria-label="Incognito is on">{{icon "eye-off"}}</span>{{end}}
     <details class="act-ind" id="actInd">
       <summary class="icon-btn" title="Activity" aria-label="What GoTracker is doing"><span class="act-spin" aria-hidden="true"></span><span class="act-done" aria-hidden="true">{{icon "check"}}</span><span class="act-warn" hidden></span></summary>
       <div class="menu act-menu">
@@ -114,9 +118,11 @@
         <a href="/profile">{{icon "user"}} {{t $ "menu.profile"}}</a>
         <a href="/settings#appearance">{{icon "palette"}} {{t $ "menu.appearance"}}</a>
         <a href="/settings">{{icon "settings"}} {{t $ "menu.settings"}}</a>
-        <a href="/data">{{icon "db"}} {{tx $ "Data Providers"}}</a>
         {{if .User.IsAdmin}}<a href="/admin">{{icon "shield"}} {{t $ "menu.admin"}}</a>{{end}}
+        <a href="/data">{{icon "db"}} {{tx $ "Data Providers"}}</a>
         <a href="/about">{{icon "info"}} {{t $ "menu.about"}}</a>
+        <form method="post" action="/incognito" class="menu-incog">{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}"><input type="hidden" name="on" value="{{if .Incognito}}0{{else}}1{{end}}">
+          <button class="{{if .Incognito}}on{{end}}" title="{{if .Incognito}}Incognito is ON for this browser: searches and previews aren't remembered and their pictures are deleted when you turn it off.{{else}}Searches and previews aren't remembered, and their pictures are deleted afterwards. Lasts until you turn it off or close the browser.{{end}}" aria-pressed="{{if .Incognito}}true{{else}}false{{end}}">{{icon "eye-off"}} Incognito{{if .Incognito}} <span class="chip inline">On</span>{{end}}</button></form>
         <a href="/history">{{icon "clock"}} {{t $ "menu.history"}}</a>
         <form method="post" action="/settings/language" class="menu-lang" data-autosubmit>{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}">
           <label title="Interface language">{{icon "globe"}}<select name="lang" aria-label="Interface language">{{$cur := .User.Settings.Language}}{{range languages}}<option value="{{.Code}}" {{if or (eq .Code $cur) (and (eq .Code "en") (not $cur))}}selected{{end}}>{{.Name}}</option>{{end}}</select></label></form>
@@ -154,7 +160,7 @@
 </div>
 <div class="toast" id="toast"></div>
 <div class="ntoasts" id="ntoasts" aria-live="polite"></div>
-<script src="/static/app.js?v={{.Version}}"></script>
+<script src="/static/app.js?v={{.AssetV}}"></script>
 </body>
 {{end}}
 </html>{{end}}

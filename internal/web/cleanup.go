@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"gotracker/internal/core"
 	"io/fs"
@@ -18,7 +19,7 @@ import (
 // entry removes it from the database right away; this pass then removes what
 // it leaves behind: the title's metadata (when no one else tracks it), its
 // episode list, downloaded covers and backgrounds, and cached pictures (cast,
-// episode thumbnails…). It runs once a day and from Admin → Images.
+// episode thumbnails…). It runs once a day and from Admin → Storage.
 
 type cleanupResult struct {
 	Media, Rows          int64
@@ -86,6 +87,10 @@ func (s *Server) Cleanup(dry bool) (cleanupResult, error) {
 	if err != nil {
 		return res, err // never delete files when the references could not all be read
 	}
+	// and every picture link in the titles' metadata, read as JSON: the scan
+	// above cuts a link short at an apostrophe or a quote, which would make
+	// a cast or character picture of a title in a library look unused
+	eachTitleLink(context.Background(), s.Store.DB, false, func(u, _, _ string) { keys[cacheKey(u)] = true })
 	if len(names) == 0 && len(keys) == 0 {
 		return res, nil // an empty database: nothing to compare with, keep everything
 	}
@@ -193,14 +198,14 @@ func (s *Server) adminCleanup(w http.ResponseWriter, r *http.Request) {
 	dry := r.FormValue("dry") == "1"
 	res, err := s.Cleanup(dry)
 	if err != nil {
-		redirectMsg(w, r, "/admin#images", "", "Cleanup stopped: "+err.Error())
+		redirectMsg(w, r, "/admin#cleanup", "", "Cleanup stopped: "+err.Error())
 		return
 	}
 	if dry {
-		redirectMsg(w, r, "/admin#images", fmt.Sprintf("Would remove %d images (%s) and %d cached pictures (%s); unused titles and leftover rows are removed too.", res.Images, humanBytes(res.ImageBytes), res.Cache, humanBytes(res.CacheBys)), "")
+		redirectMsg(w, r, "/admin#cleanup", fmt.Sprintf("Would remove %d images (%s) and %d cached pictures (%s); unused titles and leftover rows are removed too.", res.Images, humanBytes(res.ImageBytes), res.Cache, humanBytes(res.CacheBys)), "")
 		return
 	}
 	_ = s.Store.SetSetting("last_cleanup", time.Now().UTC().Format(time.RFC3339))
 	_ = s.Store.SetSetting("last_cleanup_result", res.String())
-	redirectMsg(w, r, "/admin#images", "Cleanup done: "+res.String(), "")
+	redirectMsg(w, r, "/admin#cleanup", "Cleanup done: "+res.String(), "")
 }

@@ -23,6 +23,7 @@ No C compiler is needed, because the SQLite engine is pure Go.
 | `-addr 0.0.0.0:8085` | let phones and other PCs on your network connect. The default `127.0.0.1:8085` allows this computer only. |
 | `-data <dir>` | use a specific data folder; this overrides the one chosen in Admin |
 | `-no-browser` | don't open a browser tab |
+| `-server` | server mode: no tray icon and no browser; other devices on your network can connect (listens on `0.0.0.0:8085` unless `-addr` says otherwise). Stop it with Ctrl+C or your service manager. Run it from a terminal to see the log |
 | `-backup` / `-repair` | back up, or back up + repair the database, then exit |
 | `-reset-password <user>` | reset a forgotten password from the terminal |
 | `-reset-2fa <user>` | turn off two-factor login for someone who lost their phone and recovery codes |
@@ -36,6 +37,7 @@ No C compiler is needed, because the SQLite engine is pure Go.
 | `GOTRACKER_ADDR` | same as `-addr` |
 | `GOTRACKER_DATA` | same as `-data` |
 | `GOTRACKER_NO_BROWSER` | same as `-no-browser` |
+| `GOTRACKER_SERVER` | same as `-server` |
 | `GOTRACKER_NO_TRAY` | same as `-no-tray` |
 | `GOTRACKER_SHOW_CONSOLE` | tray icon, but keep the console window visible |
 | `GOTRACKER_ALLOW_PRIVATE_FETCH=1` | let GoTracker fetch from private/LAN addresses, e.g. when your only way out is a proxy on your network. Off by default as SSRF protection |

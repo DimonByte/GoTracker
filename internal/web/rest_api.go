@@ -494,8 +494,57 @@ func (s *Server) webhook(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 200, map[string]string{"ignored": "item type"})
 			return
 		}
+	case "kodi", "generic":
+		// Kodi has no webhooks of its own: an add-on such as Kodi Callbacks or
+		// a script sends what Kodi's Player.GetItem returns when playback ends,
+		// or the plain scrobble JSON {type,title,year,ids,season,episode}.
+		var k struct {
+			Event string `json:"event"`
+			Item  struct {
+				Type      string            `json:"type"`
+				Title     string            `json:"title"`
+				ShowTitle string            `json:"showtitle"`
+				Year      int               `json:"year"`
+				Season    int               `json:"season"`
+				Episode   int               `json:"episode"`
+				UniqueID  map[string]string `json:"uniqueid"`
+			} `json:"item"`
+			Percent float64 `json:"percent"`
+			ScrobbleInput
+		}
+		if err := json.NewDecoder(r.Body).Decode(&k); err != nil {
+			apiErr(w, 400, err.Error())
+			return
+		}
+		if ev := strings.ToLower(k.Event); ev != "" && ev != "stop" && ev != "onstop" && ev != "player.onstop" && ev != "watched" && ev != "scrobble" {
+			writeJSON(w, 200, map[string]string{"ignored": k.Event})
+			return
+		}
+		if k.Percent > 0 && k.Percent < 80 {
+			writeJSON(w, 200, map[string]string{"ignored": "not finished"})
+			return
+		}
+		in = k.ScrobbleInput
+		if it := k.Item; it.Title != "" || it.ShowTitle != "" {
+			in = ScrobbleInput{Type: core.Movie, Title: it.Title, Year: it.Year, IDs: map[string]string{}}
+			if strings.EqualFold(it.Type, "episode") {
+				in.Type, in.Title, in.Season, in.Episode = core.TV, it.ShowTitle, it.Season, it.Episode
+			}
+			for _, key := range []string{"imdb", "tvdb"} {
+				if v := it.UniqueID[key]; v != "" {
+					in.IDs[key] = v
+				}
+			}
+			if v := it.UniqueID["tmdb"]; v != "" && in.Type == core.Movie {
+				in.IDs["tmdb"] = "movie:" + v
+			}
+		}
+		if in.Title == "" && len(in.IDs) == 0 {
+			apiErr(w, 400, "nothing to scrobble: send a title or ids")
+			return
+		}
 	default:
-		apiErr(w, 404, "unknown webhook kind (plex, jellyfin, emby)")
+		apiErr(w, 404, "unknown webhook kind (plex, jellyfin, emby, kodi, generic)")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
@@ -546,6 +595,7 @@ func (s *Server) schedulerPass(ctx context.Context) {
 		}
 	}
 	s.cleanupPass()     // once a day: unused titles, images and cached pictures
+	s.compressPass(ctx) // scheduled image compression (Admin → Storage → Images)
 	s.autoScanPass(ctx) // installed games and media folders, at startup and/or every few hours
 	s.releaseNotices()  // planned titles coming out soon (each one only once)
 	s.moreNotices()     // badges earned, titles that stalled

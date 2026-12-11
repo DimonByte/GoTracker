@@ -43,6 +43,8 @@ var icons = map[string]string{
 	"video-off":    `<path d="M16 16v1a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2m5.7 0H14a2 2 0 0 1 2 2v3.3l1 1L23 7v10"/><path d="M1 1l22 22"/>`,
 	"marker":       `<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>`,
 	"film":         `<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4M3 12h18"/>`,
+	"chat":         `<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>`,
+	"cast":         `<path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><path d="M2 12a9 9 0 0 1 8 8"/><path d="M2 16a5 5 0 0 1 4 4"/><path d="M2 20h.01"/>`,
 	"tv":           `<rect x="2" y="6" width="20" height="14" rx="2"/><path d="m7 2 5 4 5-4"/>`,
 	"anime":        `<path d="M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9z"/><path d="M18.5 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>`,
 	"book":         `<path d="M4 19.5V5a2 2 0 0 1 2-2h14v16H6.5A2.5 2.5 0 0 0 4 21.5 2.5 2.5 0 0 0 6.5 24H20"/><path d="M8 7h8M8 11h6"/>`,
@@ -214,12 +216,75 @@ var funcs = template.FuncMap{
 	// localIcon: a play button for files that play (videos, games, music),
 	// a floppy disk for the rest (books, comics, documents…)
 	"keyLabel": keyLabel,
+	// copiesOf: how many copies an entry has, on the Owned page (0 elsewhere)
+	"hasPrefix": strings.HasPrefix,
+	// fileQuality: "HD 1080p · HDR10" from a file name ("" when it says nothing)
+	"fileQuality": func(name string) string {
+		q, d := videoQuality([]string{name})
+		if q == "" {
+			return ""
+		}
+		if d != "" && d != "SDR" {
+			return q + " · " + d
+		}
+		return q
+	},
+	"seasonEp": func(m *core.Media, ep int) [2]int { s, e := m.SeasonOf(ep); return [2]int{s, e} },
+	"nowLocal": func() string { return time.Now().Format("2006-01-02T15:04") },
+	"ordinal": func(n int) string {
+		suf := "th"
+		if n%100 < 11 || n%100 > 13 {
+			switch n % 10 {
+			case 1:
+				suf = "st"
+			case 2:
+				suf = "nd"
+			case 3:
+				suf = "rd"
+			}
+		}
+		return strconv.Itoa(n) + suf
+	},
+	"soundNames": func() [][2]string { return SoundNames },
+	"copiesOf": func(o *ownedView, id int64) int {
+		if o == nil {
+			return 0
+		}
+		return o.PerEntry[id]
+	},
+	// roleNames: the names of the people with this role ("Developer"), or
+	// with "!Developer" those without it, comma separated
+	"roleNames": func(people []core.Person, role string) string {
+		not := strings.HasPrefix(role, "!")
+		role = strings.TrimPrefix(role, "!")
+		var out []string
+		for _, p := range people {
+			if strings.EqualFold(p.Role, role) != not {
+				if !not || p.Role == "" {
+					out = append(out, p.Name)
+				} else {
+					out = append(out, p.Name+" ("+p.Role+")")
+				}
+			}
+		}
+		return strings.Join(out, ", ")
+	},
+	"fontGroups": func() []fontGroup { return fontGroups },
+	"fontStack":  fontStack,
+	// playsHere: libraries whose local files are watched or listened to in GoTracker's player
+	"playsHere": func(t core.MediaType) bool {
+		switch t {
+		case core.Movie, core.TV, core.Anime, core.Music, core.Podcast, core.Course:
+			return true
+		}
+		return false
+	},
 	"localIcon": func(t core.MediaType) string {
 		switch t {
 		case core.Movie, core.TV, core.Anime, core.Game, core.VN, core.Music, core.Podcast, core.Course:
 			return "play"
 		}
-		return "floppy"
+		return "folder"
 	},
 	"mod": func(a, b int) int {
 		if b == 0 {

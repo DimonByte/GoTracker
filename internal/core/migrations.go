@@ -334,4 +334,51 @@ CREATE TABLE shots (
 );
 CREATE INDEX shots_user ON shots(user_id, entry_id, id);
 `,
+	// v12: every play with its time, rewatch cycles, season ratings,
+	// comments, lists other users can see
+	`
+CREATE TABLE plays (
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+	played_at TEXT NOT NULL,
+	unit INTEGER NOT NULL DEFAULT 0,
+	cycle INTEGER NOT NULL DEFAULT 1,
+	source TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX plays_entry ON plays(entry_id, played_at);
+CREATE INDEX plays_user ON plays(user_id, played_at);
+CREATE TABLE rewatches (
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+	cycle INTEGER NOT NULL,
+	started TEXT NOT NULL DEFAULT '',
+	finished TEXT NOT NULL DEFAULT '',
+	score REAL,
+	note TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX rewatches_entry ON rewatches(entry_id, cycle);
+CREATE TABLE season_ratings (
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+	season INTEGER NOT NULL,
+	score REAL,
+	note TEXT NOT NULL DEFAULT '',
+	rated_at TEXT NOT NULL DEFAULT '',
+	PRIMARY KEY (entry_id, season)
+);
+CREATE TABLE comments (
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	media_id INTEGER NOT NULL,
+	season INTEGER NOT NULL DEFAULT -1,
+	episode INTEGER NOT NULL DEFAULT -1,
+	body TEXT NOT NULL,
+	spoiler INTEGER NOT NULL DEFAULT 0,
+	created_at TEXT NOT NULL
+);
+CREATE INDEX comments_media ON comments(media_id, season, episode, id);
+ALTER TABLE lists ADD COLUMN public INTEGER NOT NULL DEFAULT 0;
+`,
 }

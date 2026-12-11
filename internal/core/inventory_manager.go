@@ -30,6 +30,46 @@ type InventoryItem struct {
 	Title string    `json:"title,omitempty"`
 	Type  MediaType `json:"type,omitempty"`
 	Cover string    `json:"cover,omitempty"`
+	// Bare: not a saved copy, an entry marked owned without one (Owned page)
+	Bare bool `json:"-"`
+}
+
+// CopyKind sorts a copy by its format: "physical" (discs, books, vinyl…),
+// "digital" (stores, e-books, files…) or "other" (unknown, or could be either).
+func CopyKind(format string) string {
+	f := strings.ToLower(strings.TrimSpace(format))
+	if f == "" {
+		return "other"
+	}
+	has := func(words ...string) bool {
+		for _, w := range words {
+			if strings.Contains(f, w) {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case has("digital", "steam", "gog", "epic", "ebook", "e-book", "kindle", "kobo", "audiobook", "audible", "itunes", "apple tv", "download", "stream", "mp3", "flac", "eshop", "e-shop", "store", "game pass", "humble", "itch", "local file", "file", "pdf", "epub", "code", "key", "online", "web", "ubisoft", "ea app", "origin", "battle.net", "amazon video", "prime video", "google play", "bandcamp"):
+		return "digital"
+	case has("xbox", "playstation", "nintendo", "switch", "ps5", "ps4", "ps3", "wii"):
+		return "other" // a console name alone: a disc or a download
+	case has("blu-ray", "bluray", "blu ray", "uhd", "dvd", "hd dvd", "hardcover", "hardback", "paperback", "softcover", "tankobon", "volume", "vinyl", "lp", "cd", "cassette", "tape", "vhs", "laserdisc", "cartridge", "disc", "disk", "physical", "box", "collector", "steelbook", "print", "magazine", "comic", "board", "card", "figure", "manga"):
+		return "physical"
+	}
+	return "other"
+}
+
+// AutoLocalEdition marks the Digital copies GoTracker adds by itself when an
+// entry's local files are the whole thing (Settings → Owned copies).
+const AutoLocalEdition = "Local files"
+
+// autoCopySQL matches those copies in a query on inventory i.
+const autoCopySQL = "i.format='Digital' AND i.edition='" + AutoLocalEdition + "'"
+
+// Auto reports whether the copy was added automatically from local files.
+func (it *InventoryItem) Auto() bool {
+	return it.Format == "Digital" && it.Edition == AutoLocalEdition
 }
 
 // Attachment is an uploaded image (photo of a copy, custom art...).
@@ -487,6 +527,24 @@ func (s *Store) InventorySuggestions(userID int64) map[string][]string {
 			if !seen[strings.ToLower(d)] {
 				out[k] = append(out[k], d)
 			}
+		}
+	}
+	return out
+}
+
+// PhysicalEntries: the user's entries with at least one physical copy.
+func (s *Store) PhysicalEntries(userID int64) map[int64]bool {
+	out := map[int64]bool{}
+	rows, err := s.DB.Query(`SELECT entry_id, format FROM inventory WHERE user_id=?`, userID)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var f string
+		if rows.Scan(&id, &f) == nil && CopyKind(f) == "physical" {
+			out[id] = true
 		}
 	}
 	return out

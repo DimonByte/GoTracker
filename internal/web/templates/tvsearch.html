@@ -1,0 +1,9 @@
+{{define "content"}}{{end}}
+{{define "tvcontent"}}{{$d := .Data}}{{$u := .User.Settings}}
+<form class="tv-search" action="/tv/search" method="get" role="search">
+  <span aria-hidden="true">{{icon "search"}}</span><input type="search" name="q" value="{{$d.Query}}" placeholder="Search your library" aria-label="Search your library" autocomplete="off"{{if not $d.Query}} autofocus{{end}}>
+  <button class="tv-btn lead" type="submit">Search</button>
+</form>
+{{if $d.Query}}{{if $d.Entries}}<div class="tv-grid">{{range $d.Entries}}{{template "tvtile" (dict "E" . "U" $u)}}{{end}}</div>
+{{else}}<p class="tv-desc">Nothing in your library matches “{{$d.Query}}”. Try fewer words, or add it in the PC view.</p>{{end}}{{end}}
+{{end}}

@@ -178,7 +178,7 @@ var Themes = []struct {
 	Key, Name string
 	Swatch    template.CSS
 }{
-	{"midnight", "Midnight (default)", "#0d1017"}, {"oled", "OLED black", "#000000"}, {"slate", "Slate", "#1b2230"},
+	{"midnight", "Midnight (default)", "#141925"}, {"liquid", "Liquid Glass", "linear-gradient(140deg,#3a4fd8,#0c1224 48%,#c0397e)"}, {"oled", "OLED black", "#000000"}, {"slate", "Slate", "#1b2230"},
 	{"frost", "Frost", "#232a37"}, {"forest", "Forest", "#0f1713"}, {"rose", "Rosé", "#1a1216"},
 	{"light", "Light", "#f4f5f8"}, {"sepia", "Sepia", "#f3ecdf"}, {"auto", "Follow system (light/dark)", "#888888"},
 	{"y2k", "2000's", "#3b6fc4"}, {"y2k-dark", "2000's dark", "linear-gradient(135deg,#163a75,#0f1a2c)"},

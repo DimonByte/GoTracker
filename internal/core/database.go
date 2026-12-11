@@ -24,6 +24,9 @@ type Store struct {
 	DataDir string
 	Path    string
 	enc     *dbCrypt // set when the whole database is encrypted (see db_encryption.go)
+	// OnUpdate runs after UpdateEntry saved a change (pushing it to linked
+	// services). Imports and sync pulls save directly and don't trigger it.
+	OnUpdate func(old, e *Entry)
 }
 
 // ImagesDir is where downloaded covers/backdrops are kept.

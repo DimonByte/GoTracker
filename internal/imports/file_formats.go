@@ -67,6 +67,9 @@ func Detect(files []File) string {
 			return "playnite"
 		}
 	}
+	if k := detectMore(files); k != "" {
+		return k
+	}
 	for _, f := range files {
 		n := strings.ToLower(lastPath(f.Name))
 		d := f.Data
@@ -121,6 +124,9 @@ func Parse(format string, files []File, defaultType core.MediaType) ([]Item, err
 		if format == "" {
 			return nil, fmt.Errorf("could not recognise the file format — pick it explicitly")
 		}
+	}
+	if items, ok, err := parseMore(format, files, defaultType); ok {
+		return items, err
 	}
 	switch format {
 	case "gotracker":
@@ -1158,7 +1164,7 @@ func parseGenericCSV(t *CSVTable, def core.MediaType) ([]Item, error) {
 			Progress: t.Int(r, "progress", "episodes watched", "watched episodes", "chapters read", "pages read", "episodes", "chapters"),
 			Total:    t.Int(r, "total", "total episodes", "total_units", "pages", "length"), Cover: t.Get(r, "image", "cover", "poster", "cover_url"),
 			StartDate:   core.NormDate(t.Get(r, "start date", "start_date", "started", "date started")),
-			EndDate:     core.NormDate(t.Get(r, "end date", "end_date", "finished", "date finished", "completed", "watched date", "date read", "date")),
+			EndDate:     core.NormDate(t.Get(r, "end date", "end_date", "finished", "date finished", "finished date", "finish date", "date completed", "completed date", "completed", "watched date", "date read", "date")),
 			PlaytimeMin: t.Int(r, "playtime minutes", "playtime_minutes") + t.Int(r, "hours played", "playtime hours", "hours")*60,
 			Creators:    splitList(t.Get(r, "author", "authors", "artist", "director", "developer", "creator"), ",;"),
 			Owned:       truthy(t.Get(r, "owned", "own")), Favorite: truthy(t.Get(r, "favorite", "favourite", "fav")),

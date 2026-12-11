@@ -96,6 +96,7 @@ func main() {
 	resetPw := flag.String("reset-password", "", "reset a user's password: -reset-password username (prompts on stdin)")
 	reset2FA := flag.String("reset-2fa", "", "turn off two-factor login for a user who lost their phone: -reset-2fa username")
 	showVersion := flag.Bool("version", false, "print version and exit")
+	serverMode := flag.Bool("server", os.Getenv("GOTRACKER_SERVER") != "", "server mode: no tray icon and no browser, and other devices on the network can connect (0.0.0.0:8085 unless -addr says otherwise); stop it with Ctrl+C or your service manager")
 	flag.Parse()
 
 	if version == "" {
@@ -123,6 +124,17 @@ func main() {
 	if !addrFromFlag {
 		if a := web.SavedListenAddr(*dataDir); a != "" {
 			*addr = a
+		}
+	}
+	if *serverMode {
+		*noBrowser = true
+		if !addrFromFlag && (strings.HasPrefix(*addr, "127.") || strings.HasPrefix(*addr, "localhost")) {
+			_, p, err := net.SplitHostPort(*addr)
+			if err != nil || p == "" {
+				p = "8085"
+			}
+			*addr = net.JoinHostPort("0.0.0.0", p)
+			web.AddrFromFlag = true // the network choice in Admin doesn't apply: -server decided
 		}
 	}
 	web.ListenAddr = *addr
@@ -297,7 +309,11 @@ func main() {
 	if !*noBrowser {
 		openBrowser(url)
 	}
-	startTray(url, *dataDir, quitApp)
+	if *serverMode {
+		log.Printf("server mode: no tray icon; stop with Ctrl+C")
+	} else {
+		startTray(url, *dataDir, quitApp)
+	}
 	select {
 	case <-ctx.Done():
 	case <-quit:
@@ -313,7 +329,9 @@ func main() {
 		}
 	}
 	stMu.Unlock()
-	stopTray()
+	if !*serverMode {
+		stopTray()
+	}
 }
 
 // restartSelf starts a fresh copy of GoTracker and exits (used after moving the

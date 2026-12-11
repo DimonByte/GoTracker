@@ -1,0 +1,105 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<style>
+.sg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.sg-sw{border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden;background:var(--panel)}
+.sg-sw i{display:block;height:46px}
+.sg-sw span{display:block;padding:6px 9px;font-size:12px;color:var(--muted)}
+.sg-sw b{display:block;color:var(--text);font-weight:600}
+.sg-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.sg-type>*{margin:0 0 10px}
+.sg-icons{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px}
+.sg-icons div{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:var(--r-sm);background:var(--bg2);font-size:12px;color:var(--text2);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.sg-shape{display:flex;gap:14px;flex-wrap:wrap}
+.sg-shape div{width:120px;height:70px;background:var(--panel2);border:1px solid var(--line2);display:grid;place-items:center;font-size:12px;color:var(--text2)}
+.sg-float{max-width:420px;padding:16px;border-radius:var(--r-lg);background:var(--glass-bg);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);border:1px solid var(--line);box-shadow:var(--shadow-lg)}
+.sg-dot{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:var(--r-pill);background:var(--panel2);font-size:12.5px;font-weight:600}
+.sg-dot i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+</style>
+<div class="page-head"><div><h1>{{icon "palette"}} Style guide</h1>
+  <p class="muted">GoTracker's design kit, drawn with the app's own CSS. Every new screen uses these colours, shapes and parts. Switch theme in <a href="/settings#appearance">Settings</a> to see how each one maps them.</p></div></div>
+
+<section class="panel"><div class="panel-head"><h2>{{icon "palette"}} Colour</h2><span class="muted small">The artwork is the colour; the interface stays neutral</span></div>
+  <div class="sg-grid">
+    <div class="sg-sw"><i style="background:var(--bg)"></i><span><b>Background</b>--bg</span></div>
+    <div class="sg-sw"><i style="background:var(--bg2)"></i><span><b>Sunken</b>--bg2</span></div>
+    <div class="sg-sw"><i style="background:var(--panel)"></i><span><b>Panel</b>--panel</span></div>
+    <div class="sg-sw"><i style="background:var(--panel2)"></i><span><b>Raised</b>--panel2</span></div>
+    <div class="sg-sw"><i style="background:var(--line2)"></i><span><b>Line</b>--line, --line2</span></div>
+    <div class="sg-sw"><i style="background:var(--text)"></i><span><b>Text</b>--text</span></div>
+    <div class="sg-sw"><i style="background:var(--muted)"></i><span><b>Muted</b>--muted</span></div>
+    <div class="sg-sw"><i style="background:var(--accent)"></i><span><b>Accent</b>--accent (your colour)</span></div>
+    <div class="sg-sw"><i style="background:var(--ok)"></i><span><b>Go</b>--ok · play, done</span></div>
+    <div class="sg-sw"><i style="background:var(--warn)"></i><span><b>Star</b>--warn</span></div>
+    <div class="sg-sw"><i style="background:var(--err)"></i><span><b>Danger</b>--err</span></div>
+  </div>
+  <h2 style="margin:18px 0 10px">Statuses</h2>
+  <div class="sg-row">
+    <span class="sg-dot" style="--c:var(--st-current)"><i></i>Watching</span>
+    <span class="sg-dot" style="--c:var(--st-completed)"><i></i>Completed</span>
+    <span class="sg-dot" style="--c:var(--st-planned)"><i></i>Plan to watch</span>
+    <span class="sg-dot" style="--c:var(--st-paused)"><i></i>Paused</span>
+    <span class="sg-dot" style="--c:var(--st-dropped)"><i></i>Dropped</span>
+    <span class="sg-dot" style="--c:var(--st-repeating)"><i></i>Rewatching</span>
+  </div>
+</section>
+
+<section class="panel"><div class="panel-head"><h2>{{icon "edit"}} Type</h2><span class="muted small">Sentence case; numbers line up</span></div>
+  <div class="sg-type">
+    <p class="display" style="font-size:42px;font-weight:700;letter-spacing:-.02em;line-height:1.05">Bloom Into You</p>
+    <h1>Page heading</h1>
+    <h2>Section heading</h2>
+    <p style="max-width:72ch">Body text. Yuu Koito thought love would be something amazing, but when a friend asks her out she feels nothing at all.</p>
+    <p class="muted small">Small and meta text · 24 min per episode</p>
+    <p class="num" style="font-size:22px;font-weight:700">7.4 · 397 · 13/13 · 11:08</p>
+  </div>
+</section>
+
+<section class="panel"><div class="panel-head"><h2>{{icon "box"}} Shape and depth</h2><span class="muted small">Shadow and blur for depth; gradients only over pictures</span></div>
+  <div class="sg-shape">
+    <div style="border-radius:var(--r-xs)">--r-xs</div><div style="border-radius:var(--r-sm)">--r-sm</div><div style="border-radius:var(--radius)">--radius</div>
+    <div style="border-radius:var(--r-lg)">--r-lg</div><div style="border-radius:var(--r-pill)">--r-pill</div><div style="border-radius:var(--radius);box-shadow:var(--shadow)">--shadow</div>
+  </div>
+  <div class="sg-float" style="margin-top:18px"><b>Floating things are glass</b><p class="muted small" style="margin:4px 0 0">Hover cards, the quick status bar, dialogs, menus and toasts use --glass-bg, --glass and --shadow-lg. Panels on the page stay solid.</p></div>
+</section>
+
+<section class="panel"><div class="panel-head"><h2>{{icon "play"}} Buttons</h2><span class="muted small">One primary per area; Play is always green</span></div>
+  <div class="sg-row">
+    <a class="btn play-now" href="#">{{icon "play"}} Play episode 1</a>
+    <button class="btn primary" type="button">{{icon "edit"}} Notes, review &amp; dates</button>
+    <button class="btn" type="button">{{icon "heart"}} Favourite</button>
+    <button class="btn ghost" type="button">{{icon "more"}} More</button>
+    <button class="btn danger" type="button">{{icon "trash"}} Delete</button>
+    <button class="btn small" type="button">Small</button>
+    <button class="btn icon-only" type="button" aria-label="Search" title="Search">{{icon "search"}}</button>
+  </div>
+</section>
+
+<section class="panel"><div class="panel-head"><h2>{{icon "tag"}} Chips, tags and fields</h2></div>
+  <div class="sg-row" style="margin-bottom:14px">
+    <span class="tag">Drama</span><span class="tag">Romance</span><span class="tag subtle">Slice of Life</span>
+    <span class="chip inline">{{icon "st-completed"}} Completed</span>
+  </div>
+  <div class="form-grid" style="max-width:640px">
+    <label>Title<input value="Bloom Into You"></label>
+    <label>Status<select><option>Plan to watch</option><option>Watching</option></select></label>
+    <label class="span2">Notes<textarea rows="2" placeholder="Where you left off, things to remember…"></textarea></label>
+    <label class="check"><input type="checkbox" checked> I own it</label>
+  </div>
+</section>
+
+<section class="panel"><div class="panel-head"><h2>{{icon "flag"}} Quick status bar</h2><span class="muted small">On every entry page</span></div>
+  <div class="quickbar">
+    <label class="qb-item">{{icon "flag"}}<select aria-label="Status"><option>Completed</option></select></label>
+    <div class="qb-item"><button type="button" class="mini" aria-label="One less">{{icon "minus"}}</button><input type="number" value="13" aria-label="Episodes"><span class="muted">/ 13 ep</span><button type="button" class="mini" aria-label="One more">{{icon "plus"}}</button></div>
+    <div class="qb-item">{{icon "star"}}<button type="button" class="mini" aria-label="Lower score">{{icon "minus"}}</button><input type="number" value="10" aria-label="Score"><span class="muted">/ 10</span><button type="button" class="mini" aria-label="Raise score">{{icon "plus"}}</button></div>
+  </div>
+</section>
+
+{{with $d.Entries}}<section class="panel"><div class="panel-head"><h2>{{icon "grid"}} Cover cards</h2><span class="muted small">Your latest titles</span></div>
+  <div class="shelf">{{range .}}{{template "card" (dict "U" $p.User.Settings "E" . "RS" $p.RS "ShowType" true)}}{{end}}</div>
+</section>{{end}}
+
+<section class="panel"><div class="panel-head"><h2>{{icon "star"}} Icons</h2><span class="muted small">GoTracker's own set; bold by default</span></div>
+  <div class="sg-icons">{{range $d.Icons}}<div title="{{.}}">{{icon .}} {{.}}</div>{{end}}</div>
+</section>
+{{end}}

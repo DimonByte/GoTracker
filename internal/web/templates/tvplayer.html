@@ -1,0 +1,68 @@
+{{define "content"}}{{end}}
+{{define "tvcontent"}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$c := $d.Cur}}{{$set := $d.Set}}{{$u := .User.Settings}}
+<div class="tvp awake" id="tvp" data-entry="{{$e.ID}}" data-episode="{{$c.Episode}}" data-progress="{{$e.Progress}}" data-key="pos-{{$e.ID}}-{{$c.Index}}"{{if $set.PlayerResume}} data-resume="1"{{end}} data-subs="{{$set.PlayerSubs}}" data-sublang="{{$set.PlayerSubLang}}" data-fit="{{$set.PlayerFit}}" data-skip="{{$set.PlayerSkip}}" data-back="/tv/entry/{{$e.ID}}">
+  <video id="tvVideo" autoplay playsinline preload="auto" src="/media/{{$e.ID}}/{{$c.Index}}"{{if eq $c.Kind "audio"}} class="audio"{{end}}{{with $e.Backdrop}} poster="{{img .}}"{{end}}>
+    {{range $k, $s := $c.Subs}}<track kind="subtitles" src="/media/{{$e.ID}}/{{$c.Index}}/sub/{{$k}}" label="{{subLabel $s $c.Path}}">{{end}}
+  </video>
+  {{if eq $c.Kind "audio"}}<div class="tvp-art">{{with $e.Cover}}<img src="{{img .}}" alt="">{{end}}</div>{{end}}
+  <div class="tvp-spin" aria-hidden="true"></div>
+  <div class="tvp-flash" id="tvpFlash" aria-hidden="true"></div>
+
+  <div class="tvp-top">
+    <div><span class="tvp-show">{{titleOf $u $m}}</span>
+    <b class="tvp-title">{{if $c.Episode}}Episode {{$c.Episode}}{{if $c.Name}} · {{end}}{{end}}{{$c.Name}}</b></div>
+    <time class="tv-clock" id="tvClock"></time>
+  </div>
+
+  {{if gt $set.PlayerSkip 0}}<button type="button" class="tv-btn tvp-skip" id="tvpSkip" data-p="skip" hidden>Skip intro {{icon "chevron"}}</button>{{end}}
+
+  <div class="tvp-bottom">
+    <div class="tvp-seek" id="tvpSeek" role="slider" tabindex="0" aria-label="Position (left and right to move)" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div class="tvp-rail"><i class="tvp-buf"></i><i class="tvp-done"></i><span class="tvp-knob"></span></div>
+      <span class="tvp-times"><span id="tvpCur" class="num">0:00</span><span id="tvpLeft" class="num">−0:00</span></span>
+    </div>
+    <div class="tvp-row">
+      <span class="tvp-group">
+        {{if ge $d.Prev 0}}<a class="tv-round big" href="/tv/play/{{$e.ID}}?f={{$d.Prev}}" aria-label="Previous episode" data-tip="Previous">{{icon "chevron"}}</a>{{end}}
+        <button type="button" class="tv-round big" data-p="back" aria-label="Back 10 seconds" data-tip="Back 10 s"><svg class="icon" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><text x="12" y="15.5" font-size="7" text-anchor="middle" stroke="none" fill="currentColor" font-weight="700">10</text></svg></button>
+        <button type="button" class="tv-round huge" data-p="play" id="tvpPlay" aria-label="Play or pause" autofocus><span class="i-play">{{icon "play"}}</span><span class="i-pause">{{icon "pause"}}</span></button>
+        <button type="button" class="tv-round big" data-p="fwd" aria-label="Forward 10 seconds" data-tip="Forward 10 s"><svg class="icon" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/><text x="12" y="15.5" font-size="7" text-anchor="middle" stroke="none" fill="currentColor" font-weight="700">10</text></svg></button>
+        {{if ge $d.Next 0}}<a class="tv-round big" href="/tv/play/{{$e.ID}}?f={{$d.Next}}" id="tvpNext" aria-label="Next episode" data-tip="Next">{{icon "chevron"}}</a>{{end}}
+      </span>
+      <span class="tvp-group">
+        {{if gt (len $d.Episodes) 1}}<button type="button" class="tv-btn" data-panel="eps">{{icon "list"}} Episodes</button>{{end}}
+        <button type="button" class="tv-btn" data-panel="subs" id="tvpSubsBtn">{{icon "subtitles"}} <span id="tvpSubsLabel">Subtitles</span></button>
+        <button type="button" class="tv-btn" data-panel="speed">{{icon "clock"}} <span id="tvpSpeedLabel">1×</span></button>
+        <button type="button" class="tv-btn" data-panel="pic">{{icon "sliders"}} Picture</button>
+        <button type="button" class="tv-btn" data-p="full" aria-label="Full screen"><svg class="icon" viewBox="0 0 24 24"><path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6"/></svg></button>
+      </span>
+    </div>
+  </div>
+
+  <dialog class="tvp-panel" id="tvpPanel-subs" aria-label="Subtitles">
+    <h2>Subtitles</h2>
+    <div class="tvp-opts" id="tvpSubsList"><button type="button" data-sub="-1">Off</button></div>
+    <h3>Size</h3>
+    <div class="tvp-opts row">{{range $v := list "80" "100" "130" "160"}}<button type="button" data-subsize="{{$v}}">{{if eq $v "80"}}Small{{else if eq $v "100"}}Medium{{else if eq $v "130"}}Large{{else}}Huge{{end}}</button>{{end}}</div>
+  </dialog>
+  <dialog class="tvp-panel" id="tvpPanel-speed" aria-label="Speed">
+    <h2>Speed</h2>
+    <div class="tvp-opts">{{range $v := list "0.75" "1" "1.25" "1.5" "2"}}<button type="button" data-speed="{{$v}}">{{if eq $v "1"}}Normal{{else}}{{$v}}×{{end}}</button>{{end}}</div>
+  </dialog>
+  <dialog class="tvp-panel" id="tvpPanel-pic" aria-label="Picture">
+    <h2>Picture</h2>
+    <div class="tvp-opts"><button type="button" data-fit="contain">Whole picture</button><button type="button" data-fit="cover">Fill the screen</button><button type="button" data-fit="fill">Stretch</button></div>
+    {{if $d.Versions}}<h3>Version</h3><div class="tvp-opts">{{range $d.Versions}}<a href="/tv/play/{{$e.ID}}?f={{.Index}}"{{if eq .Index $c.Index}} class="on"{{end}}>{{with fileQuality .Name}}{{.}} · {{end}}{{fsize .Size}}</a>{{end}}</div>{{end}}
+    {{if $c.Variants}}<h3>Episode type</h3><div class="tvp-opts"><a class="on" href="/tv/play/{{$e.ID}}?f={{$c.Index}}">{{$c.Variant}}</a>{{range $c.Variants}}<a href="/tv/play/{{$e.ID}}?f={{.Index}}" data-same-time>{{.Label}}</a>{{end}}</div>{{end}}
+  </dialog>
+  {{if gt (len $d.Episodes) 1}}<dialog class="tvp-panel wide" id="tvpPanel-eps" aria-label="Episodes">
+    <h2>Episodes</h2>
+    <div class="tvp-opts">{{range $d.Episodes}}<a href="/tv/play/{{$e.ID}}?f={{.Index}}"{{if eq .Index $c.Index}} class="on" aria-current="true"{{end}}>{{if .Episode}}<b class="num">{{.Episode}}</b>{{end}}<span>{{.Name}}</span>{{if and .Episode (le .Episode $e.Progress)}}<i title="Watched">{{icon "check"}}</i>{{end}}</a>{{end}}</div>
+  </dialog>{{end}}
+
+  {{if ge $d.Next 0}}<div class="tvp-upnext" id="tvpUpNext" hidden>
+    <span>Next episode in <b id="tvpCount">10</b></span>
+    <div class="tv-acts"><a class="tv-btn lead" href="/tv/play/{{$e.ID}}?f={{$d.Next}}">{{icon "play"}} Play now</a><button type="button" class="tv-btn" data-p="stay">Stay here</button></div>
+  </div>{{end}}
+</div>
+{{end}}

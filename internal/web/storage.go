@@ -129,7 +129,7 @@ func (s *Server) storageParts(ctx context.Context, fresh bool) []storagePart {
 		{Key: "episodes", Label: "Episode lists", Bytes: eps, Clear: "episodes", Note: "Episode and chapter titles, synopses and thumbnail links, in the database. Fetched again when an entry is opened or refreshed"},
 		{Key: "dbrest", Label: "Your tracking & the rest of the database", Bytes: rest, Note: "Entries, history, lists, settings, indexes and free pages (compacting reclaims those)"},
 		{Key: "images", Label: "Covers & backgrounds", Bytes: imgB, Files: imgN, Partial: imgP, Clear: "covers", Note: "Downloaded covers and backgrounds, and pictures you uploaded (uploads are never cleared here)"},
-		{Key: "cache", Label: "Cached pictures", Bytes: cacheB, Files: cacheN, Partial: cacheP, Clear: "cache", Note: "Offline copies of cast and character photos, search results and episode thumbnails. Downloaded again when shown"},
+		{Key: "cache", Label: "Cached pictures", Bytes: cacheB, Files: cacheN, Partial: cacheP, Clear: "cache", Note: cacheClearNote(s.keepLibraryCache())},
 		{Key: "shots", Label: "Screenshots", Bytes: shotB, Files: shotN, Partial: shotP, Note: "Everyone's screenshots from the video player (each person manages their own on the Screenshots page)"},
 		{Key: "backups", Label: "Backups", Bytes: backB, Files: backN, Partial: backP, Clear: "backups", Note: "Database backups. Clearing keeps the newest one"},
 		{Key: "logs", Label: "Error log", Bytes: logB, Clear: "logs", Note: "err.log in the data folder"},
@@ -173,9 +173,13 @@ func (s *Server) storageClear(w http.ResponseWriter, r *http.Request) {
 	db := s.Store.DB
 	var done []string
 	if want["cache"] {
-		_ = os.RemoveAll(s.cacheDir())
-		_ = os.MkdirAll(s.cacheDir(), 0o750)
-		done = append(done, "cached pictures")
+		keep := s.keepLibraryCache()
+		n := s.emptyCache(r.Context(), keep)
+		if keep {
+			done = append(done, fmt.Sprintf("%d cached pictures (those of titles in a library kept)", n))
+		} else {
+			done = append(done, fmt.Sprintf("%d cached pictures", n))
+		}
 	}
 	if want["covers"] {
 		n := s.clearDownloadedCovers()

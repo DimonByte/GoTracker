@@ -45,6 +45,8 @@ var dataServices = []dataService{
 	{Name: "Open Library", Used: "Book details and covers", Licence: "The Internet Archive claims no new rights over the data", Terms: "https://openlibrary.org/developers/licensing"},
 	{Name: "Google Books", Used: "Book, comic and manga details", Licence: "Used under the Google Books API terms", Notice: "Powered by Google — each Google Books result links to its Google Books page.", Terms: "https://developers.google.com/books/branding"},
 	{Name: "Comic Vine", Used: "Comics details", Licence: "Used under Comic Vine's API terms (non-commercial)", Notice: "Comics data from Comic Vine; titles link back to it.", Terms: "https://comicvine.gamespot.com/api/"},
+	{Name: "PCGamingWiki", Used: "PC game details: engine, modes, where saves and settings are kept", Licence: "CC BY-NC-SA 3.0 (used non-commercially, with links back)", Notice: "PC game details from PCGamingWiki; each links back to its page.", Terms: "https://www.pcgamingwiki.com/wiki/PCGamingWiki:Copyrights"},
+	{Name: "SteamGridDB", Used: "Game covers, backgrounds and logos (your free API key)", Licence: "Pictures by SteamGridDB's community, used under its API terms", Terms: "https://www.steamgriddb.com/api/v2"},
 	{Name: "Giant Bomb", Used: "Game details", Licence: "Used under Giant Bomb's API terms (non-commercial)", Terms: "https://www.giantbomb.com/api/"},
 	{Name: "Steam", Used: "Game details, installed and owned games", Licence: "Valve's data, shown for your personal use under the Steam Web API Terms of Use", Notice: "Steam data from Valve; GoTracker isn't endorsed by Valve.", Terms: "https://steamcommunity.com/dev/apiterms",
 		Links: []serviceLink{{"Steam", "https://store.steampowered.com"}}},

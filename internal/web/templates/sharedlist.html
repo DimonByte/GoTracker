@@ -1,0 +1,18 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}{{$l := $d.List}}
+<div class="page-head">
+  <div><h1>{{icon "list"}} {{$l.Name}}</h1>
+  <p class="muted">{{if $d.Mine}}Your list, as others see it.{{else}}Shared by <b>{{$l.Owner}}</b>.{{end}} {{len $d.Items}} titles{{with $l.Description}} · {{.}}{{end}}</p></div>
+  <div class="row gap wrap">
+    {{if not $d.Mine}}<form method="post" action="/shared/lists/{{$l.ID}}/add">{{template "csrf" $p}}<input type="hidden" name="all" value="1"><button class="btn primary" title="Every title you don't have yet, as Planned">{{icon "plus"}} Add all to my library</button></form>{{end}}
+    <a class="btn ghost" href="/lists#shared">{{icon "chevron"}} Lists</a>
+  </div>
+</div>
+<div class="recs shared-list">{{range $d.Items}}
+  <div class="rec">
+    {{if .MyEntry}}<a href="/entry/{{.MyEntry}}" class="rec-cover">{{else}}<span class="rec-cover">{{end}}{{if .Cover}}<img loading="lazy" src="{{img .Cover}}" alt="">{{else}}{{icon "box"}}{{end}}{{if .MyEntry}}</a>{{else}}</span>{{end}}
+    <b>{{.Title}}</b><small class="muted">{{(typeInfo .Type).Singular}}{{with .Year}} · {{.}}{{end}}{{if not $d.Mine}} · {{statusLabel .Status .Type}}{{end}}</small>
+    {{if .MyEntry}}<a class="btn small ghost" href="/entry/{{.MyEntry}}">{{icon "check"}} In your library</a>
+    {{else}}<form method="post" action="/shared/lists/{{$l.ID}}/add">{{template "csrf" $p}}<input type="hidden" name="media_id" value="{{.MediaID}}"><button class="btn small">{{icon "plus"}} Add</button></form>{{end}}
+  </div>{{else}}<p class="muted">This list is empty.</p>{{end}}
+</div>
+{{end}}

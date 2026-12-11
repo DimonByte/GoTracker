@@ -1,0 +1,36 @@
+{{define "tvbase"}}<!doctype html>{{$s := .User.Settings}}
+<html lang="{{with $s.Language}}{{.}}{{else}}en{{end}}" class="tv-app" data-theme="tv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{if .Title}}{{.Title}} · {{end}}GoTracker TV</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#070a12">
+<link rel="stylesheet" href="/static/app.css?v={{.AssetV}}">
+<style>:root{--accent:{{$s.Accent}}}</style>
+<script>try{localStorage.setItem("gt-view","tv")}catch(e){}</script>
+</head>
+<body class="tv-body{{if eq .Nav "tv-player"}} tv-playing{{end}}{{if $s.ReduceMotion}} no-anim{{end}}" data-csrf="{{.CSRF}}"{{if $s.Sounds}} data-sounds="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}"{{end}}>
+{{if ne .Nav "tv-player"}}<header class="tv-top">
+  <a class="tv-brand" href="/tv" tabindex="-1" aria-label="GoTracker TV home"><img src="/static/logo.svg" alt=""></a>
+  <nav class="tv-nav" aria-label="TV">
+    <a href="/tv"{{if eq .Nav "tv-home"}} class="on" aria-current="page"{{end}}>{{icon "home"}} Home</a>
+    <a href="/tv/library/all"{{if eq .Nav "tv-library"}} class="on" aria-current="page"{{end}}>{{icon "grid"}} Library</a>
+    <a href="/tv/library/all?status=current">{{icon "play"}} Continue</a>
+    <a href="/tv/search"{{if eq .Nav "tv-search"}} class="on" aria-current="page"{{end}}>{{icon "search"}} Search</a>
+  </nav>
+  <span class="tv-side"><time class="tv-clock" id="tvClock"></time><a class="tv-exit" href="/" data-view-set="pc" title="Back to the full PC view">{{icon "sidebar"}} PC view</a></span>
+</header>{{end}}
+<main class="tv-main" id="tvMain">{{template "tvcontent" .}}</main>
+<div class="tv-toast" id="tvToast" role="status" aria-live="polite"></div>
+<script src="/static/tv.js?v={{.AssetV}}" defer></script>
+</body>
+</html>{{end}}
+
+{{define "tvtile"}}{{$e := .E}}{{$m := $e.Media}}{{$u := .U}}
+<a class="tv-tile{{if .Wide}} wide{{end}}" href="/tv/entry/{{$e.ID}}" data-bg="{{with $m.Backdrop}}{{img .}}{{end}}" data-title="{{titleOf $u $m}}" data-meta="{{(typeInfo $m.Type).Singular}}{{with $m.Year}} · {{.}}{{end}}{{with $m.AgeRating}} · {{.}}{{end}}" data-desc="{{truncate $m.Description 320}}">
+  <span class="tv-art">{{if .Wide}}{{with $m.Backdrop}}<img loading="lazy" src="{{img .}}" alt="">{{else}}{{with $e.Cover}}<img loading="lazy" src="{{img .}}" alt="">{{end}}{{end}}{{else}}{{with $e.Cover}}<img loading="lazy" src="{{img .}}" alt="">{{else}}<span class="tv-noart">{{titleOf $u $m}}</span>{{end}}{{end}}
+    {{if and $m.TotalUnits (gt $e.Progress 0)}}<i class="tv-prog"><b style="width:{{$e.ProgressPct}}%"></b></i>{{end}}</span>
+  <span class="tv-tile-t">{{titleOf $u $m}}</span>
+  {{if .Wide}}<span class="tv-tile-s">{{if $m.TotalUnits}}{{(typeInfo $m.Type).UnitShort}} {{$e.Progress}} of {{$m.TotalUnits}}{{else}}{{statusText $u $e.Status $m.Type $e.CustomStatus}}{{end}}</span>{{end}}
+</a>{{end}}

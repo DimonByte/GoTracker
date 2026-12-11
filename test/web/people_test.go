@@ -1,6 +1,7 @@
 package web_test
 
 import (
+	"fmt"
 	"gotracker/internal/core"
 	"net/url"
 	"strings"
@@ -117,5 +118,67 @@ func TestPeoplePaging(t *testing.T) {
 	e, _, _ := st.ListEntries(core.EntryFilter{UserID: u.ID})
 	if b := c.do("GET", "/entry/"+itoa(e[0].ID)+"?tab=cast", nil).Body.String(); !strings.Contains(b, "/people/view?kind=character&amp;name=Char") {
 		t.Fatal("cast links don't go to the character page")
+	}
+}
+
+// Characters & People and Studios can be narrowed to titles with a tag or
+// genre, from Filters or by typing "#tag" in the search box.
+func TestPeopleAndStudiosTagSearch(t *testing.T) {
+	c, st, u := newClient(t)
+	add := func(title, genre, studio, char string, own []string) {
+		m := &core.Media{Type: core.Anime, Title: title, Genres: []string{genre}, Studios: []string{studio}, Cast: []core.Person{{Name: char + " VA", Character: char}}}
+		if err := st.SaveMedia(m); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.SaveEntry(&core.Entry{UserID: u.ID, MediaID: m.ID, Status: core.Planned, Tags: own}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("Cosy Show", "Slice of Life", "Kyoto Ani", "Yui", []string{"Comfort"})
+	add("Battle Show", "Action", "Trigger Inc", "Ryuko", nil)
+	for _, tc := range []struct{ url, want, not string }{
+		{"/people?kind=character&tag=Slice", "Yui", "Ryuko"},
+		{"/people?kind=character&q=%23comfort", "Yui", "Ryuko"},
+		{"/people?kind=character&tag=Action", "Ryuko", "Yui"},
+		{"/studios?tag=Slice", "Kyoto Ani", "Trigger Inc"},
+		{"/studios?q=%23Action", "Trigger Inc", "Kyoto Ani"},
+	} {
+		w := c.do("GET", tc.url, nil)
+		body := w.Body.String()
+		if w.Code != 200 || !strings.Contains(body, tc.want) || strings.Contains(body, tc.not) {
+			t.Errorf("%s: code %d, has %q=%v, has %q=%v", tc.url, w.Code, tc.want, strings.Contains(body, tc.want), tc.not, strings.Contains(body, tc.not))
+		}
+	}
+}
+
+// Starring a character also stars the same character in your other titles
+// of the series, and not a namesake in an unrelated show.
+func TestFavouriteCharacterAcrossSeries(t *testing.T) {
+	c, st, u := newClient(t)
+	add := func(title, char, va string) int64 {
+		m := &core.Media{Type: core.Anime, Title: title, Cast: []core.Person{{Name: va, Character: char}}}
+		if err := st.SaveMedia(m); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.SaveEntry(&core.Entry{UserID: u.ID, MediaID: m.ID, Status: core.Completed}); err != nil {
+			t.Fatal(err)
+		}
+		return m.ID
+	}
+	show := add("Violet Evergarden", "Violet Evergarden", "Yui Ishikawa")
+	film := add("Violet Evergarden: Eternity and the Auto Memory Doll", "Violet Evergarden", "Someone Else")
+	other := add("Unrelated Show", "Violet Evergarden", "Different Person")
+	c.do("POST", "/people/favorite", url.Values{"kind": {"character"}, "name": {"Violet Evergarden"}, "media": {fmt.Sprint(show)}})
+	keys := st.FavPeopleKeys(u.ID)
+	if !keys[core.FavKey("character", "Violet Evergarden", film)] {
+		t.Error("the film's Violet should be starred too")
+	}
+	if keys[core.FavKey("character", "Violet Evergarden", other)] {
+		t.Error("a namesake in an unrelated show shouldn't be starred")
+	}
+	// un-starring takes both away
+	c.do("POST", "/people/favorite", url.Values{"kind": {"character"}, "name": {"Violet Evergarden"}, "media": {fmt.Sprint(show)}})
+	if len(st.FavPeopleKeys(u.ID)) != 0 {
+		t.Error("un-starring should remove the series' copies too")
 	}
 }

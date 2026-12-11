@@ -259,6 +259,15 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 	x := s.peopleOf(u)
 	hidden := s.peopleHidden(u)
 	showHidden := qv.Get("hidden") == "1"
+	tag := strings.TrimSpace(qv.Get("tag"))
+	if t, ok := hashTag(q); ok { // "#comfort" in the search box
+		tag, q = t, ""
+	}
+	var tagged map[int64]bool // entries with the tag (your own tags, the title's tags or genres)
+	if tag != "" {
+		tagged = s.Store.EntryIDsWithTag(u.ID, tag)
+	}
+	s.syncFavDuplicates(u)
 	favs := s.Store.FavPeopleKeys(u.ID)
 	isFav := func(p *personAgg) bool {
 		if p.Kind == "person" {
@@ -308,6 +317,9 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if favOnly && !isFav(p) {
+			continue
+		}
+		if tagged != nil && !p.inEntries(tagged) {
 			continue
 		}
 		// names, who they play / are played by, and their titles
@@ -381,7 +393,7 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	adv := 0
-	for _, v := range []bool{role != "", lib != "", pic != "", favOnly, minTitles > 1} {
+	for _, v := range []bool{role != "", lib != "", pic != "", favOnly, minTitles > 1, qv.Get("tag") != ""} {
 		if v {
 			adv++
 		}
@@ -389,8 +401,18 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "people", s.page(r, "Characters & People", "people", map[string]any{
 		"List": out, "Total": total, "Q": qv.Get("q"), "Kind": kind, "Role": role, "Roles": roleList, "Lib": string(lib), "Libs": libList,
 		"Pic": pic, "Fav": favOnly, "Min": minTitles, "Sort": sortBy, "Desc": desc, "Per": per, "Page": page, "Pages": pages, "Adv": adv,
-		"NPeople": nPeople, "NChars": nChars, "Hidden": len(hidden), "ShowHidden": showHidden,
+		"Tag": strings.TrimSpace(qv.Get("tag")), "NPeople": nPeople, "NChars": nChars, "Hidden": len(hidden), "ShowHidden": showHidden,
 	}))
+}
+
+// inEntries: is one of their titles one of these entries?
+func (p *personAgg) inEntries(ids map[int64]bool) bool {
+	for _, t := range p.Titles {
+		if ids[t.EntryID] {
+			return true
+		}
+	}
+	return false
 }
 
 // inType: is one of their titles in this library?
@@ -477,4 +499,12 @@ func (s *Server) personPage(w http.ResponseWriter, r *http.Request) {
 		"Edit": pe, "Hidden": s.peopleHidden(u)[p.Key()], "FavMedia": favMedia,
 		"Fav": s.Store.FavPeopleKeys(u.ID)[core.FavKey(kind, p.Name, favMedia)],
 	}))
+}
+
+// hashTag reads a search for "#tag" (the tag, and true).
+func hashTag(q string) (string, bool) {
+	if t := strings.TrimSpace(strings.TrimPrefix(q, "#")); strings.HasPrefix(q, "#") && t != "" {
+		return t, true
+	}
+	return "", false
 }

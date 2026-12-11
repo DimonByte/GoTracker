@@ -14,6 +14,57 @@ import (
 type myTag struct {
 	Name  string
 	Count int
+	// tag hierarchy: "Genre/Sci-fi" sits under "Genre"
+	Depth   int    // 0 for a top-level tag
+	Leaf    string // the last part of the name ("Sci-fi")
+	Virtual bool   // a parent no entry has by itself (only its children)
+	Total   int    // with all its children
+}
+
+// tagPathLess sorts "A/B" right after "A", before "A B".
+func tagPathLess(a, b string) bool {
+	pa, pb := strings.Split(strings.ToLower(a), "/"), strings.Split(strings.ToLower(b), "/")
+	for i := 0; i < len(pa) && i < len(pb); i++ {
+		if pa[i] != pb[i] {
+			return pa[i] < pb[i]
+		}
+	}
+	return len(pa) < len(pb)
+}
+
+// tagTree orders tags as a tree ("A", "A/B", "A/B/C", "B" …), adding the
+// parents that only exist through their children.
+func tagTree(tags []myTag) []myTag {
+	have := map[string]int{}
+	for i, t := range tags {
+		have[strings.ToLower(t.Name)] = i
+	}
+	for _, t := range tags {
+		parts := strings.Split(t.Name, "/")
+		for d := 1; d < len(parts); d++ {
+			p := strings.Join(parts[:d], "/")
+			if _, ok := have[strings.ToLower(p)]; !ok && strings.TrimSpace(p) != "" {
+				have[strings.ToLower(p)] = len(tags)
+				tags = append(tags, myTag{Name: p, Virtual: true})
+			}
+		}
+	}
+	for i := range tags {
+		parts := strings.Split(tags[i].Name, "/")
+		tags[i].Depth, tags[i].Leaf = len(parts)-1, strings.TrimSpace(parts[len(parts)-1])
+		tags[i].Total = 0
+	}
+	for i := range tags {
+		for j := range tags {
+			if strings.EqualFold(tags[j].Name, tags[i].Name) || strings.HasPrefix(strings.ToLower(tags[j].Name), strings.ToLower(tags[i].Name)+"/") {
+				tags[i].Total += tags[j].Count
+			}
+		}
+	}
+	sort.SliceStable(tags, func(i, j int) bool {
+		return tagPathLess(tags[i].Name, tags[j].Name)
+	})
+	return tags
 }
 
 // myTags lists the user's tags: those on entries plus saved ones not used yet.
@@ -45,10 +96,9 @@ func (s *Server) myTags(u *core.User) []myTag {
 	}
 	var out []myTag
 	for k, n := range names {
-		out = append(out, myTag{n, counts[k]})
+		out = append(out, myTag{Name: n, Count: counts[k]})
 	}
-	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
-	return out
+	return tagTree(out)
 }
 
 // tagsManage: POST /tags/manage — add, rename / merge, remove your tags,

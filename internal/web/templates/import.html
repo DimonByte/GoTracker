@@ -107,6 +107,19 @@
       <label>Steam Web API key <span class="muted small">(<a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noopener">get one</a>; a user's own key overrides it)</span><input type="password" name="steam_api_key" value="{{$d.SteamKey}}" autocomplete="off"></label>
       <label>Last.fm API key <span class="muted small">(<a href="https://www.last.fm/api/account/create" target="_blank" rel="noopener">get one</a>)</span><input type="password" name="lastfm_api_key" value="{{$d.LastFMKey}}" autocomplete="off"></label>
     </div>
+    <h3 class="sub-head">{{icon "sync"}} Two-way sync with Trakt and Simkl</h3>
+    <p class="muted small">Make an app at <a href="https://trakt.tv/oauth/applications" target="_blank" rel="noopener">trakt.tv/oauth/applications</a> (redirect URI <code>urn:ietf:wg:oauth:2.0:oob</code>) and at <a href="https://simkl.com/settings/developer/" target="_blank" rel="noopener">simkl.com/settings/developer</a>. Then each person can press “Connect” on the Trakt or Simkl card. The Trakt client ID is the one under Data Providers → Trakt.</p>
+    <div class="form-grid">
+      <label>Trakt client secret{{if not (index $d.SyncKeys "trakt_client_id")}} <span class="warn small">(add the Trakt client ID under Data Providers too)</span>{{end}}<input type="password" name="trakt_client_secret" value="{{index $d.SyncKeys "trakt_client_secret"}}" autocomplete="off"></label>
+      <label>Simkl client ID<input name="simkl_client_id" value="{{index $d.SyncKeys "simkl_client_id"}}" autocomplete="off"></label>
+    </div>
+    <h3 class="sub-head">{{icon "download"}} Radarr &amp; Sonarr <span class="muted small">(titles on a Plex watchlist are added there when the “Plex watchlist” card syncs)</span></h3>
+    <div class="form-grid">
+      <label>Radarr address<input name="radarr_url" value="{{index $d.SyncKeys "radarr_url"}}" placeholder="http://192.168.1.10:7878"></label>
+      <label>Radarr API key<input type="password" name="radarr_api_key" value="{{index $d.SyncKeys "radarr_api_key"}}" autocomplete="off"></label>
+      <label>Sonarr address<input name="sonarr_url" value="{{index $d.SyncKeys "sonarr_url"}}" placeholder="http://192.168.1.10:8989"></label>
+      <label>Sonarr API key<input type="password" name="sonarr_api_key" value="{{index $d.SyncKeys "sonarr_api_key"}}" autocomplete="off"></label>
+    </div>
     <label class="check"><input type="checkbox" name="media_servers_users" {{if $d.MediaServersUsers}}checked{{end}}> Let every user connect media servers on the local network (Plex, Jellyfin, Emby, Kodi, Audiobookshelf). When off, only admins can, because those addresses reach inside your network.</label>
     <div class="form-actions"><button class="btn primary">{{icon "check"}} Save</button></div>
   </form></details>{{end}}
@@ -121,6 +134,7 @@
       {{if .UserLabel}}<label>{{.UserLabel}}<input name="username" value="{{$a.Username}}" autocomplete="off"></label>{{end}}
       {{if .TokenLabel}}<label>{{.TokenLabel}}<input name="token" type="password" placeholder="{{if $a.Token}}•••••• saved (leave blank to keep){{end}}" autocomplete="off"></label>{{end}}
       {{if .Push}}<label class="check"><input type="checkbox" name="push" {{if $a.Push}}checked{{end}}> Push my changes to {{.Name}} (two-way)</label>{{end}}
+      {{if or (eq .Key "traktonline") (eq .Key "simkl")}}<p class="small">{{if $a.Token}}{{icon "check"}} Signed in · {{end}}<a class="btn small" href="/sync/{{.Key}}/connect">{{icon "link"}} {{if $a.Token}}Sign in again{{else}}Connect {{.Name}}{{end}}</a></p>{{end}}
       {{with .Help}}<details class="sync-help"><summary class="small">{{icon "info"}} How to set it up</summary><p class="muted small">{{.}}</p></details>{{end}}
       {{if and (localServer .Key) (not $d.LocalOK)}}<p class="warn small">Only admins can connect servers on the local network (an admin can allow everyone under “Account sync for everyone” at the top of this tab).</p>{{end}}
       {{if $a.LastSync}}<p class="muted small">Last sync {{ago $a.LastSync}}: {{$a.LastResult}}</p>{{end}}
@@ -230,6 +244,9 @@
     <div class="form-actions"><button class="btn primary">{{icon "check"}} Save media folders</button></div>
   </form>
   {{else}}{{with $d.MediaRoots}}<ul class="small mono">{{range .}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="muted small">No media folders yet — an admin sets them here.</p>{{end}}{{end}}
+  {{if $d.MediaRoots}}<form method="post" action="/local/scan" class="row gap wrap scan-here" data-busy="Scanning your media folders…">{{template "csrf" $p}}
+    <label class="muted small" for="dpScanType">Scan for</label><select name="type" id="dpScanType" title="Only look for this kind of media"><option value="">Everything</option>{{range types}}<option value="{{.Key}}">{{.Name}}</option>{{end}}</select>
+    <button class="btn primary">{{icon "scan"}} Scan media folders</button><span class="muted small">Finds titles in the folders above and offers to add or link them (the same as on Local files).</span></form>{{end}}
 
   {{if $p.User.IsAdmin}}
   <h3 class="sub-head">{{icon "db"}} Sources on this computer <span class="muted small">(admins · used for everyone's metadata)</span></h3>
@@ -309,6 +326,15 @@
     <a class="btn primary" href="/export/zip">{{icon "download"}} Full backup (.zip)</a>
     <a class="btn" href="/export/csv">{{icon "list"}} Entries (.csv)</a>
     <a class="btn" href="/export/activity">{{icon "clock"}} History (.csv)</a>
+  </div>
+  <h3 class="sub-head">To read, share or use elsewhere</h3>
+  <div class="row gap wrap">
+    <a class="btn" href="/export/json" title="Every entry with its ids, for scripts and other apps">{{icon "download"}} Entries (.json)</a>
+    <a class="btn" href="/export/markdown" title="A list by library and status, for notes apps (Obsidian, Notion…)">{{icon "list"}} List (.md)</a>
+    <a class="btn" href="/export/print" target="_blank" rel="noopener" title="A plain page to print or save as PDF">{{icon "book"}} Printable list</a>
+    <a class="btn" href="/export/inventory" title="Your owned copies: format, edition, where it's kept, price">{{icon "owned"}} Inventory (.csv)</a>
+    <a class="btn" href="/export/imdb" title="Movies and shows with an IMDb id and your rating out of 10, in IMDb's list format">{{icon "film"}} IMDb ratings (.csv)</a>
+    <a class="btn" href="/export/ics" title="Episode and release dates for the next six months, for Google / Apple / Outlook calendars">{{icon "calendar"}} Calendar (.ics)</a>
   </div>
 </section>
 

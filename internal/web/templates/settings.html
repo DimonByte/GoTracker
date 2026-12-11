@@ -34,7 +34,7 @@
       <input type="number" name="upcoming_days" min="1" max="730" value="{{if $s.UpcomingDays}}{{$s.UpcomingDays}}{{else}}30{{end}}" class="num-sm" aria-label="Days ahead"> days
       <span class="muted small">(the number on the sidebar's Upcoming button counts the titles coming out within this many days)</span></label>
     <fieldset class="span2"><legend>{{icon "edit"}} {{tx $p "Tracking"}}</legend>
-      <label class="check"><input type="checkbox" name="episode_ratings" {{if $s.EpisodeRatings}}checked{{end}}> Rate every episode / chapter (adds an Episodes tab with a ratings graph)</label>
+      <label class="check" id="episode_ratings"><input type="checkbox" name="episode_ratings" {{if $s.EpisodeRatings}}checked{{end}}> Rate every episode / chapter (adds an Episodes tab with a ratings graph)</label>
       <label class="check"><input type="checkbox" name="always_tracker" {{if $s.AlwaysShowTracker}}checked{{end}}> Always show the status / score / progress editor on entry pages</label>
       <label class="check"><input type="checkbox" name="search_library" {{if $s.SearchLibrary}}checked{{end}}> The search box searches <b>my library</b> by default (instead of the online sites for the library I'm in). In offline mode it always does.</label>
       <label>When something moves to Watching or Completed and already has a start / finish date
@@ -49,12 +49,14 @@
 </section>
 
 <section class="panel" id="appearance">
-  <div class="panel-head"><h2>{{tx $p "Appearance"}}</h2></div>
+  <div class="panel-head"><h2>{{tx $p "Appearance"}}</h2><a class="btn small" href="/styleguide">{{icon "palette"}} Style guide</a></div>
   <form method="post" action="/settings/appearance" class="stack">{{template "csrf" $p}}
     <div class="theme-grid">{{range themes}}<label class="theme-opt"><input type="radio" name="theme" value="{{.Key}}" {{if eq .Key $s.Theme}}checked{{end}}><span class="sw" data-theme-preview="{{.Key}}" style="background:{{.Swatch}}"></span>{{.Name}}</label>{{end}}</div>
     <div class="form-grid">
       <label>Accent colour<input type="color" name="accent" value="{{$s.Accent}}"></label>
       <label>Text size<select name="font_size">{{range $k, $v := dict "s" "Small" "m" "Medium" "l" "Large"}}<option value="{{$k}}" {{if eq $k $s.FontSize}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+      <label title="The fonts the whole app uses (each falls back to the next one your computer has)">Fonts<select name="font_family" data-font-pick>{{range fontGroups}}<option value="{{.Key}}" {{if eq .Key $s.FontFamily}}selected{{end}} style="font-family:{{.CSS}}">{{.Name}}</option>{{end}}<option value="custom" {{if eq $s.FontFamily "custom"}}selected{{end}}>Your own…</option></select>
+        <input name="font_custom" value="{{$s.FontCustom}}" placeholder="e.g. Inter, Segoe UI" data-font-custom {{if ne $s.FontFamily "custom"}}hidden{{end}} autocomplete="off" spellcheck="false"></label>
       <label>Corners<select name="corners">{{range $k, $v := dict "sharp" "Sharp" "rounded" "Rounded" "round" "Extra round"}}<option value="{{$k}}" {{if eq $k $s.Corners}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
       <label>Sidebar position<select name="sidebar_pos">{{range $k, $v := dict "left" "Left (default)" "right" "Right" "top" "Top bar (libraries in a hover menu)"}}<option value="{{$k}}" {{if or (eq $k $s.SidebarPos) (and (eq $k "left") (not $s.SidebarPos))}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
       <label title="How progress shows on cards and entry pages">Progress bars<select name="progress_style"><option value="" {{if not $s.ProgressStyle}}selected{{end}}>Normal (gradient bar)</option><option value="stepped" {{if eq $s.ProgressStyle "stepped"}}selected{{end}}>Stepped (one step per episode, up to 100)</option><option value="circle" {{if eq $s.ProgressStyle "circle"}}selected{{end}}>Circular</option></select></label>
@@ -67,13 +69,15 @@
     </div></fieldset>
     <label class="check"><input type="checkbox" name="compact" {{if $s.Compact}}checked{{end}}> Compact layout (tighter spacing)</label>
     <fieldset><legend>{{icon "palette"}} {{tx $p "Icons & style"}}</legend>
-      <div class="theme-grid">{{range $k, $v := dict "mono" "Mono — single colour" "colour" "Colourful — every section its own colour" "retro" "Retro — chunky pixel vibes" "corporate" "Corporate 2005 — glossy, blue, very professional"}}<label class="theme-opt"><input type="radio" name="icon_set" value="{{$k}}" {{if eq $k $s.IconSet}}checked{{end}}><span class="sw iconset-{{$k}}"></span>{{$v}}</label>{{end}}</div>
+      <div class="theme-grid">{{range $k, $v := dict "mono" "Mono — single colour" "colour" "Colourful — every section its own colour" "retro" "Retro — chunky pixel vibes" "corporate" "Corporate 2005 — glossy, blue, very professional" "thin" "Thin — fine lines" "bold" "Bold — thick lines" "duotone" "Duotone — lines with a soft fill"}}<label class="theme-opt"><input type="radio" name="icon_set" value="{{$k}}" {{if eq $k $s.IconSet}}checked{{end}}><span class="sw iconset-{{$k}}"></span>{{$v}}</label>{{end}}</div>
     </fieldset>
     <fieldset><legend>{{tx $p "Media types shown in the sidebar"}}</legend>
       <input type="hidden" name="types_sent" value="1"><div class="row gap wrap">{{range types}}<label class="check"><input type="checkbox" name="types" value="{{.Key}}" {{if not ($s.TypeHidden .Key)}}checked{{end}}> {{.Name}}</label>{{end}}</div>
+      <label class="check"><input type="checkbox" name="hide_hidden_nav" {{if $s.HideHiddenNav}}checked{{end}}> Hide the “Hidden” button in the sidebar (your hidden entries stay hidden)</label>
     </fieldset>
     <fieldset><legend>{{icon "photo"}} {{tx $p "Library banner"}}</legend>
       <label class="check"><input type="checkbox" name="banner" {{if $s.Banner}}checked{{end}}> Show a faint, random background from your library behind library headers (changes every visit; 18+ titles only when you show adult content and don't blur it)</label>
+      <label class="check"><input type="checkbox" name="banner_featured" {{if $s.BannerFeatured}}checked{{end}}> Show the home page's <b>Featured</b> banner at the top of each library page instead (titles from that library, sliding to the next every few seconds; it uses the Featured choices from Customize home)</label>
       <div class="form-grid">
         <label>Opacity <span class="muted small" data-out="bop">{{$s.BannerOpacity}}%</span><input type="range" name="banner_opacity" min="5" max="100" value="{{$s.BannerOpacity}}" data-show="bop" data-suffix="%"></label>
         <label>Blur <span class="muted small" data-out="bbl">{{$s.BannerBlur}}px</span><input type="range" name="banner_blur" min="0" max="30" value="{{$s.BannerBlur}}" data-show="bbl" data-suffix="px"></label>
@@ -100,6 +104,8 @@
         <label class="check"><input type="checkbox" name="anim_tilt" {{if $s.AnimTilt}}checked{{end}}> Tilt covers toward the mouse (3D)</label>
       </div>
       <label class="check"><input type="checkbox" name="hover_preview" {{if not $s.HoverPreviewOff}}checked{{end}}> Show a preview (background, description, ratings) when you rest the mouse on a cover or row</label>
+      <label class="check"><input type="checkbox" name="spoiler_guard" {{if $s.SpoilerGuard}}checked{{end}}> Spoiler protection: blur the titles, descriptions, pictures, runtimes and ratings of episodes you haven't watched yet (click one to show it)</label>
+      <label class="check"><input type="checkbox" name="one_click_watched" {{if $s.OneClickWatched}}checked{{end}}> One-click watched: a ✓ on covers marks a film (or book, game…) finished, or a show's next episode watched, in one click</label>
       <p class="muted small">Videos and sounds in that preview: <a href="#playback">Playback &amp; sound</a>.</p>
       <label class="check"><input type="checkbox" name="force_motion" {{if $s.ForceMotion}}checked{{end}}> Show animations even when my system's “reduce motion” setting is on</label>
       <p class="muted small">By default your system's “reduce motion” setting is respected; the options above still turn animations off.</p>
@@ -169,6 +175,10 @@
     <fieldset><legend>{{icon "music"}} {{tx $p "Sound effects"}}</legend>
       <label class="check"><input type="checkbox" name="sounds" {{if $s.Sounds}}checked{{end}}> Sound effects (finishing something, scoring, opening a title, the sidebar)</label>
       <label>Sound effects volume <span class="muted small" data-out="svol">{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}%</span><input type="range" name="sound_volume" min="1" max="100" value="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}" data-show="svol" data-suffix="%"></label>
+      <details class="sound-files"><summary class="small">Use your own sounds (also the TV view's)</summary>
+        <p class="small muted">Each sound is a file. Put a <code>.wav</code>, <code>.mp3</code> or <code>.ogg</code> with one of these names in the <code>sounds</code> folder inside your data folder and it's used instead, with no restart. To build your own sounds into the program, replace the files in <code>internal/web/static/sounds</code> and run the build script. Sound effects must be on for any of them to play.</p>
+        <table class="table compact"><tbody>{{range soundNames}}<tr><td><code>{{index . 0}}</code></td><td class="small">{{index . 1}}</td><td><button type="button" class="btn small ghost" data-sound-try="{{index . 0}}" title="Play it">{{icon "play"}}</button></td></tr>{{end}}</tbody></table>
+      </details>
     </fieldset>
     <div><button class="btn primary">{{icon "check"}} Save</button></div>
   </form>
@@ -204,7 +214,7 @@
 <section class="panel" id="invprefs" data-tab-group="invtemplates">
   <div class="panel-head"><h2>{{icon "owned"}} {{tx $p "Owned copies"}}</h2></div>
   <form method="post" action="/settings" class="stack">{{template "csrf" $p}}<input type="hidden" name="part" value="inventory">
-    <label class="check"><input type="checkbox" name="auto_digital_copy" {{if $s.AutoDigitalCopy}}checked{{end}}> Add a <b>Digital</b> copy to Owned &amp; Inventory when my local files are the whole thing (every episode of a show, the book's file…)</label>
+    <label class="check"><input type="checkbox" name="auto_digital_copy" {{if $s.AutoDigitalCopy}}checked{{end}}> Add a <b>Digital</b> copy to Owned &amp; Inventory when my local files are the whole thing (every episode of a show, the book's file…)<br><span class="muted small">Not for games: an installed game doesn't mean you own it (a subscription, a demo). Add those with a template from Owned &amp; Inventory → Add. Copies added this way are marked “auto” and can be hidden there.</span></label>
     <div class="form-actions"><button class="btn primary">{{icon "check"}} {{tx $p "Save"}}</button></div>
   </form>
 </section>
@@ -283,7 +293,7 @@
       <li>Photos and images you upload</li><li>Per-episode ratings</li><li>Your username, profile and settings</li><li>Server-wide provider keys an admin sets (TMDB, IGDB, MAL client ID…)</li></ul></div>
   </div>
   <div class="callout">{{icon "lock"}} <div><b>Want to encrypt everything — including which titles you have, statuses, scores, dates and history?</b><br>
-    That's the <b>whole-database encryption</b> in {{if $p.User.IsAdmin}}<a href="/admin#encryption">Admin → Database &amp; storage → Encrypt the whole database</a>{{else}}Admin → Database (ask your GoTracker admin){{end}}. It covers every user and keeps search and statistics working. Images aren't covered by either — use full-disk encryption (BitLocker, FileVault, LUKS) for those.</div></div>
+    That's the <b>whole-database encryption</b> in {{if $p.User.IsAdmin}}<a href="/admin#encryption">Admin → Encryption</a>{{else}}Admin → Encryption (ask your GoTracker admin){{end}}. It covers every user and keeps search and statistics working. Images aren't covered by either — use full-disk encryption (BitLocker, FileVault, LUKS) for those.</div></div>
   <p class="warn-box small">{{icon "shield"}} If you lose your password, encrypted data <b>cannot be recovered</b>. If an admin resets your password, your encrypted notes and tokens are erased.</p>
   <form method="post" action="/settings/vault" class="row gap wrap">{{template "csrf" $p}}
     {{if not $d.VaultOn}}

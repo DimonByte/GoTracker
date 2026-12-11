@@ -27,7 +27,10 @@ func (c dirCache) read(dir string) []os.DirEntry {
 	if v, ok := c[dir]; ok {
 		return v
 	}
-	ents, _ := os.ReadDir(dir)
+	var ents []os.DirEntry
+	if p, ok := localFile(dir); ok {
+		ents, _ = os.ReadDir(p)
+	}
 	c[dir] = ents
 	return ents
 }

@@ -21,6 +21,9 @@ type FavPerson struct {
 	CreatedAt  string
 	MediaTitle string // joined
 	EntryID    int64  // joined: the user's entry for that media, if any
+	// shown once for a whole series: the other titles of the same character
+	Also       []int64
+	AlsoTitles []string
 }
 
 // FavKey identifies a favourite. Characters are tied to their title (two shows can
@@ -90,4 +93,29 @@ func (s *Store) FavPeople(userID int64) []FavPerson {
 		}
 	}
 	return out
+}
+
+// AddFavPerson adds a favourite unless it is one already; it reports whether it was added.
+func (s *Store) AddFavPerson(p FavPerson) (bool, error) {
+	if p.Kind != "character" {
+		p.Kind = "person"
+	}
+	p.Key = FavKey(p.Kind, p.Name, p.MediaID)
+	var n int
+	if err := s.DB.QueryRow(`SELECT count(*) FROM favorite_people WHERE user_id=? AND pkey=?`, p.UserID, p.Key).Scan(&n); err != nil || n > 0 {
+		return false, err
+	}
+	var mid any
+	if p.MediaID > 0 {
+		mid = p.MediaID
+	}
+	_, err := s.DB.Exec(`INSERT INTO favorite_people(user_id,pkey,name,native,role,kind,image,url,media_id,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)`,
+		p.UserID, p.Key, p.Name, p.Native, p.Role, p.Kind, p.Image, p.URL, mid, time.Now().UTC().Format("2006-01-02 15:04:05"))
+	return err == nil, err
+}
+
+// RemoveFavKey removes one favourite by its key.
+func (s *Store) RemoveFavKey(userID int64, key string) error {
+	_, err := s.DB.Exec(`DELETE FROM favorite_people WHERE user_id=? AND pkey=?`, userID, key)
+	return err
 }

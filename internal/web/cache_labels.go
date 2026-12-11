@@ -18,14 +18,36 @@ type cacheLabel struct {
 // that aren't linked from any title (search results, removed titles) aren't in it.
 func cacheLabels(ctx context.Context, db *sql.DB) map[string]cacheLabel {
 	out := map[string]cacheLabel{}
+	eachTitleLink(ctx, db, false, func(u, what, title string) {
+		if _, ok := out[cacheKey(u)]; !ok {
+			out[cacheKey(u)] = cacheLabel{What: what, Title: title}
+		}
+	})
+	return out
+}
+
+// libraryCacheURLs maps the cache keys of pictures that belong to a title in
+// someone's library (any status) to their links.
+func libraryCacheURLs(ctx context.Context, db *sql.DB) map[string]string {
+	out := map[string]string{}
+	eachTitleLink(ctx, db, true, func(u, _, _ string) { out[cacheKey(u)] = u })
+	return out
+}
+
+// eachTitleLink calls fn for every picture link in the titles' metadata
+// (only titles someone has in a library when tracked is set).
+func eachTitleLink(ctx context.Context, db *sql.DB, tracked bool, fn func(u, what, title string)) {
 	add := func(u, what, title string) {
 		if strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://") {
-			if _, ok := out[cacheKey(u)]; !ok {
-				out[cacheKey(u)] = cacheLabel{What: what, Title: title}
-			}
+			fn(u, what, title)
 		}
 	}
-	rows, err := db.QueryContext(ctx, `SELECT title, cover_url, backdrop_url, cast_json, staff, seasons, extra FROM media`)
+	where, whereEp := "", ""
+	if tracked {
+		where = ` WHERE id IN (SELECT media_id FROM entries)`
+		whereEp = ` AND m.id IN (SELECT media_id FROM entries)`
+	}
+	rows, err := db.QueryContext(ctx, `SELECT title, cover_url, backdrop_url, cast_json, staff, seasons, extra FROM media`+where) // #nosec G202 -- fixed strings
 	if err == nil {
 		for rows.Next() {
 			var title, cover, back, cast, staff, seasons, extra string
@@ -49,7 +71,7 @@ func cacheLabels(ctx context.Context, db *sql.DB) map[string]cacheLabel {
 		}
 		_ = rows.Close()
 	}
-	rows, err = db.QueryContext(ctx, `SELECT m.title, x.abs, x.title, x.thumb FROM media_episodes x JOIN media m ON m.id=x.media_id WHERE x.thumb<>''`)
+	rows, err = db.QueryContext(ctx, `SELECT m.title, x.abs, x.title, x.thumb FROM media_episodes x JOIN media m ON m.id=x.media_id WHERE x.thumb<>''`+whereEp) // #nosec G202 -- fixed strings
 	if err == nil {
 		for rows.Next() {
 			var title, ep, thumb string
@@ -65,7 +87,6 @@ func cacheLabels(ctx context.Context, db *sql.DB) map[string]cacheLabel {
 		}
 		_ = rows.Close()
 	}
-	return out
 }
 
 // walkLinks calls fn for every link in v, with the name of the thing it belongs

@@ -5,22 +5,26 @@
 ## Search sources — most need no API key
 | Tab | Sources |
 |---|---|
-| Anime / Manga | AniList, Kitsu, MangaDex, MangaUpdates, MangaBaka, *MyAnimeList (free client ID)*, *AniDB (your registered client; ratings, 18+ flag and details by id — no search)* |
+| Anime / Manga | AniList, Kitsu, MangaDex, MangaUpdates, MangaBaka, Google Books (manga volumes), *MyAnimeList (free client ID)*, *AniDB (your registered client; ratings, 18+ flag and details by id — no search)* |
 | TV / Movies | TVmaze, Wikidata, *TMDB, TheTVDB and Trakt with a free key* — Wikidata works for movies without a key; TMDB gives the fullest details |
 | Books / Audiobooks / Comics | Open Library, Google Books, Audible, *Hardcover, Comic Vine and Metron (optional key)* |
 | Games / VNs / Mods | Steam, VNDB, Modrinth, *IGDB (optional free Twitch key)*, *Giant Bomb (optional key)* |
 | Board games | BoardGameGeek (*BGG now requires an application token*) |
 | Music / Podcasts | Apple Music, MusicBrainz + Cover Art Archive, Apple Podcasts + RSS, *Spotify and Listen Notes (optional key)* |
+| Fanfiction | Archive of Our Own; ebooks and PDFs from your media folders and Calibre |
+| Theatre Plays / Courses & Lectures | No online source: add them by hand, or from your media folders (videos; Courses also ebooks, PDFs and audio) |
+| Every library | **This computer:** Calibre, Playnite, installed Steam / Epic / GOG games, `.nfo` files, ComicInfo and EPUB details, read from disk (nothing is sent anywhere). Data Providers → This computer |
 
 ## Metadata sources and their terms
 
-GoTracker only contacts a site when you search, add, sync or refresh. It sends an honest User-Agent, stays under each site's published rate limit, and never sends personal details. Every source is either an **official API** or one that well-known trackers — Ryot, Yamtrack, MediaTracker, Playnite — use the same way; the unofficial ones show a notice under Data Providers. Removed in 1.2: the direct IMDb lookup (IMDb's terms forbid it), Cinemeta (no tracker uses it) and Jikan (a MyAnimeList scraper, replaced by MAL's official API). IMDb ids are still understood — they're looked up through TMDB and TVmaze. Where each source stands:
+GoTracker only contacts a site when you search, add, sync or refresh. It sends an honest User-Agent, stays under each site's published rate limit, and never sends personal details. Every source is either an **official API** or one that well-known trackers — Ryot, Yamtrack, MediaTracker, Playnite — use the same way; the unofficial ones show a notice under Data Providers. Each one's licence, terms and the credit it asks for are also listed on the **About** page. In 2.0, after a licensing and terms-of-service review, the providers that broke other services' terms were removed (see the [changelog](../CHANGELOG.md)). Removed in 1.2: the direct IMDb lookup (IMDb's terms forbid it), Cinemeta (no tracker uses it) and Jikan (a MyAnimeList scraper, replaced by MAL's official API). IMDb ids are still understood — they're looked up through TMDB and TVmaze. Where each source stands:
 
 | Source | Status |
 |---|---|
-| AniList, Kitsu, Shikimori, MangaDex, MangaUpdates, VNDB, TVmaze, Open Library, MusicBrainz, Cover Art Archive, Modrinth, Google Books | ✅ Public APIs meant for apps like this, used within their limits |
+| AniList, Kitsu, MangaDex, MangaUpdates, MangaBaka, VNDB, TVmaze, Open Library, MusicBrainz, Cover Art Archive, Modrinth, Google Books | ✅ Public APIs meant for apps like this, used within their limits |
+| Shikimori | ✅ Public API, used only to sync your list with your own account |
 | Wikidata, Wikipedia, Wikimedia Commons | ✅ Public Wikimedia APIs, used as their robot policy asks (an identifying User-Agent, one request at a time and under 5 a second across all Wikimedia sites). Wikidata's data is CC0; Wikipedia text is shown with a link to the article and its CC BY-SA 4.0 license; a Commons picture is used only when its license is stated, and shows its author and license |
-| TMDB, TheTVDB, IGDB, Hardcover, Comic Vine, BoardGameGeek, Giant Bomb, Listen Notes, Metron, Spotify | ✅ Official APIs with your own free key. Every field links back to the site it came from |
+| TMDB, TheTVDB, Trakt, IGDB, Hardcover, Comic Vine, BoardGameGeek, Giant Bomb, Listen Notes, Metron, Spotify | ✅ Official APIs with your own free key. Every field links back to the site it came from |
 | AniDB | ✅ Official HTTP API with your own registered client name (anidb.net → Settings → HTTP client). GoTracker waits 2.5 s between requests and keeps answers for a day, as AniDB asks |
 | ARM (arm.haglund.dev) | ✅ Free id-mapping API used by many trackers: links an anime's MyAnimeList id to its AniDB, TMDB and IMDb ids so those sites can add ratings and age ratings |
 | Audible | ⚠️ Public but undocumented catalogue API — the same one Ryot, MediaTracker and Audiobookshelf use. Read-only, slow requests |
@@ -29,9 +33,11 @@ GoTracker only contacts a site when you search, add, sync or refresh. It sends a
 | Apple Music / Podcasts | ⚠️ iTunes Search API: public and meant for this, but limited to about 20 calls a minute, which GoTracker respects |
 | PlayStation | ⚠️ Uses Sony's unofficial app API with your own NPSSO token — the same approach as Playnite's PlayStation plugin. There is no official alternative; use at your own risk |
 | Xbox | ⚠️ Uses the third-party OpenXBL service with your own key |
+| Archive of Our Own | ⚠️ AO3 has no API, so GoTracker reads a work's public page (title, author, fandoms, rating, tags, chapters, words, kudos) — only when you search, add or refresh, never the story text, and at most one page every 5 seconds |
+| YouTube, Niconico | ✅ Trailers play in each site's own embedded player; nothing is loaded from them until a trailer is shown or you press Load. Trailer search on YouTube uses the official YouTube Data API with your key. Watching YouTube trailers here means agreeing to YouTube's Terms of Service |
 
 ## Your own providers
 
-Every user can choose their own sources in **Settings → Metadata providers**: switch sites off for yourself, or enter your own API keys (they replace the admin's key for your searches, refreshes and scans). Sites an admin turned off stay off.
+Admins set up the sites and keys for the whole server in **Data Providers → Global metadata**, and the order each library asks them in under **Admin → Libraries**. Every user can then choose their own sources in **Data Providers → My metadata** (Settings → Metadata providers links there): switch sites off for yourself, or enter your own API keys (they replace the admin's key for your searches, refreshes and scans). Sites an admin turned off stay off. The Overview's **Applies to** column says which sites are set up once for everyone and which are per user.
 
-The **metadata scanner** (Metadata → Scan & fix in bulk) can also ask only a few sites — for example just MyAnimeList and Shikimori to fix age ratings quickly. Tick *Re-check age ratings that came only from Kitsu* to have it offer the stricter rating: Kitsu rates many teen titles PG, while MyAnimeList-based sites rate them PG-13.
+The **metadata scanner** (Metadata in the sidebar) can also ask only a few sites — for example just MyAnimeList and Shikimori to fix age ratings quickly. Tick *Re-check age ratings that came only from Kitsu* to have it offer the stricter rating: Kitsu rates many teen titles PG, while MyAnimeList-based sites rate them PG-13.

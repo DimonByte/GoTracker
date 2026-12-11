@@ -1,20 +1,27 @@
 {{define "content"}}{{$p := .}}
 <div class="home-bar">
   <h1 class="hello">{{icon "home"}} Welcome back, {{$p.User.DisplayName}}</h1>
-  {{if .Data.Customize}}<a class="btn small" href="/">{{icon "x"}} Done</a>{{else}}<a class="btn small ghost" href="/?customize=1">{{icon "sliders"}} Customize home</a>{{end}}
+  {{if not .Data.Customize}}<a class="btn small ghost" href="/?customize=1">{{icon "sliders"}} Customize home</a>{{end}}
 </div>
 {{if .Data.Customize}}
-<form method="post" action="/settings/home" class="panel customize">{{template "csrf" $p}}<input type="hidden" name="back" value="home">
-  <div class="panel-head"><h2>{{icon "sliders"}} Customize your home page</h2><span class="muted small">Drag rows or use the arrows · untick to hide · leave fields blank for defaults</span></div>
+<form method="post" action="/settings/home" class="home-editbar" id="homeEdit">{{template "csrf" $p}}<input type="hidden" name="back" value="home">
+  <div class="heb-main">
+    <span class="heb-title">{{icon "sliders"}} <b>Editing your home page</b></span>
+    <span class="muted small">Drag a section by its handle to move it · pick a width to put sections side by side · the eye shows or hides one</span>
+    <span class="row gap heb-actions"><button class="btn primary small">{{icon "check"}} Save layout</button><a class="btn small ghost" href="/">Cancel</a><button class="btn small ghost" name="reset" value="1">Reset to default</button></span>
+  </div>
+  <details class="heb-more"><summary class="small">{{icon "list"}} Headings, media types and how many items</summary>
   <ul class="sortable wide" id="homeSort">
-    {{range .Data.Layout}}<li draggable="true"><input type="hidden" name="order" value="{{.Key}}">
+    {{range .Data.Layout}}<li draggable="true" data-key="{{.Key}}"><input type="hidden" name="order" value="{{.Key}}">
       <label class="check"><input type="checkbox" name="enabled" value="{{.Key}}" {{if .Enabled}}checked{{end}}> <b>{{homeName .Key}}</b></label>
       <input name="title_{{.Key}}" value="{{.Title}}" placeholder="Custom heading" class="grow" aria-label="Heading">
       <select name="type_{{.Key}}" aria-label="Media type"><option value="">All types</option>{{$t := .Type}}{{range types}}<option value="{{.Key}}" {{if eq .Key $t}}selected{{end}}>{{.Name}}</option>{{end}}</select>
-      <input type="number" name="limit_{{.Key}}" value="{{if .Limit}}{{.Limit}}{{end}}" min="1" max="60" placeholder="18" class="tiny" aria-label="Items shown" title="Items shown">
-      <span class="row gap"><button type="button" class="mini" data-move="-1" aria-label="Move up">↑</button><button type="button" class="mini" data-move="1" aria-label="Move down">↓</button><span class="grip">⋮⋮</span></span></li>{{end}}
-  </ul>
-  <div class="row gap"><button class="btn primary">{{icon "check"}} Save layout</button><button class="btn" name="reset" value="1">Reset to default</button></div>
+      <input type="number" name="limit_{{.Key}}" value="{{if .Limit}}{{.Limit}}{{end}}" min="1" max="60" placeholder="{{if eq .Key "featured"}}8{{else}}18{{end}}" class="tiny" aria-label="Items shown" title="Items shown">
+      <select name="width_{{.Key}}" aria-label="Width" title="Width: narrower sections sit side by side">{{$w := .Width}}{{range $k := list "" "twothird" "half" "third"}}<option value="{{$k}}" {{if eq $k $w}}selected{{end}}>{{if eq $k ""}}Full width{{else if eq $k "half"}}Half{{else if eq $k "third"}}A third{{else}}Two thirds{{end}}</option>{{end}}</select>
+      <span class="row gap"><button type="button" class="mini" data-move="-1" aria-label="Move up">↑</button><button type="button" class="mini" data-move="1" aria-label="Move down">↓</button><span class="grip">⋮⋮</span></span>
+      {{if eq .Key "featured"}}<div class="feat-opts">{{$mode := .Mode}}<label>Show<select name="mode_featured" aria-label="What the banner shows">{{range $.Data.Modes}}<option value="{{.Key}}" {{if eq .Key $mode}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+        <label class="check"><input type="checkbox" name="no18_featured" value="1" {{if .No18}}checked{{end}}> Hide 18+ titles</label></div>{{end}}</li>{{end}}
+  </ul></details>
 </form>
 {{end}}
 {{if eq .Data.Total 0}}
@@ -28,7 +35,15 @@
   </div>
 </section>
 {{end}}
-{{range .Data.Sections}}
+<div class="home-grid{{if .Data.Customize}} editing{{end}}" id="homeGrid">
+{{range .Data.Sections}}<div class="hcell{{with .Width}} w-{{.}}{{end}}{{if .Off}} off{{end}}" data-key="{{.Key}}">
+{{if $.Data.Customize}}<div class="hcell-bar"><span class="hcell-grip" draggable="true" title="Drag to move" aria-hidden="true">⋮⋮</span><b class="hcell-name">{{homeName .Key}}</b>
+  <span class="seg hcell-w" role="group" aria-label="Width">{{$w := .Width}}{{range $k := list "third" "half" "twothird" ""}}<button type="button" data-w="{{$k}}" class="{{if eq $k $w}}on{{end}}" title="{{if eq $k ""}}Full width{{else if eq $k "half"}}Half{{else if eq $k "third"}}A third{{else}}Two thirds{{end}}">{{if eq $k ""}}Full{{else if eq $k "half"}}½{{else if eq $k "third"}}⅓{{else}}⅔{{end}}</button>{{end}}</span>
+  <button type="button" class="mini" data-hmove="-1" title="Move earlier" aria-label="Move earlier">↑</button><button type="button" class="mini" data-hmove="1" title="Move later" aria-label="Move later">↓</button>
+  <button type="button" class="mini hcell-eye" data-hshow title="Show or hide this section" aria-label="Show or hide">{{icon "eye"}}</button></div>{{end}}
+{{if .Empty}}<section class="section hcell-empty"><div class="section-head"><h2>{{.Name}}</h2></div><p class="muted small">Nothing to show here yet.</p></section>
+{{else if eq .Key "featured"}}{{template "featured" (dict "U" $.User.Settings "Items" .Feat "Name" .Name)}}
+{{else}}
 <section class="section">
   <div class="section-head"><h2>{{.Name}}</h2>
     {{if eq .Key "upcoming"}}<a href="/upcoming" class="more">Calendar →</a>{{end}}
@@ -37,7 +52,22 @@
     {{if eq .Key "owned"}}<a href="/owned" class="more">All owned →</a>{{end}}
   </div>
   {{if .Entries}}
-    {{if eq .Key "upcoming"}}
+    {{if eq .Key "nextup"}}{{$u := $.User.Settings}}
+    <div class="nextup-row">{{range .Entries}}{{$m := .Media}}{{$ti := typeInfo $m.Type}}{{$next := add .Progress 1}}
+      <article class="nextup" data-id="{{.ID}}">
+        <a class="nu-art" href="/entry/{{.ID}}">{{if $m.Backdrop}}<img loading="lazy" src="{{img $m.Backdrop}}" alt="">{{else if $m.Cover}}<img loading="lazy" src="{{img $m.Cover}}" alt="" class="nu-cover">{{end}}<span class="pbar"><i style="width:{{.ProgressPct}}%"></i></span></a>
+        <div class="nu-body">
+          <a class="strong clamp1" href="/entry/{{.ID}}">{{titleOf $u $m}}</a>
+          <span class="muted small">Next: {{with $m.Seasons}}{{$se := seasonEp $m $next}}S{{index $se 0}} · E{{index $se 1}}{{else}}{{$ti.UnitShort}} {{$next}}{{end}}{{if $m.TotalUnits}} <span class="muted">({{.Progress}}/{{$m.TotalUnits}})</span>{{end}}</span>
+          <div class="nu-actions">
+            <button class="btn small primary quick-inc" data-entry="{{.ID}}" data-action="inc" title="Mark {{$ti.UnitShort}} {{$next}} watched">{{icon "check"}} {{if eq $ti.ConsumeWord "read"}}Read{{else}}Watched{{end}}</button>
+            <button class="btn small card-list" data-entry="{{.ID}}" title="Add to a list">{{icon "list"}} Lists</button>
+            <button class="btn small nu-owned{{if .Owned}} on{{end}}" data-entry="{{.ID}}" title="Collected: mark it as owned">{{icon "owned"}} {{if .Owned}}Collected{{else}}Collect{{end}}</button>
+          </div>
+        </div>
+      </article>{{end}}
+    </div>
+    {{else if eq .Key "upcoming"}}
     <div class="upcoming-row">
       {{range .Entries}}<a class="up-item" href="/entry/{{.ID}}">
         {{if .Media.Cover}}<img loading="lazy" src="{{img .Media.Cover}}" alt="">{{end}}
@@ -64,6 +94,8 @@
     {{range types}}{{$n := index $.Counts .Key}}{{if $n}}<a class="typecard" href="/library/{{.Key}}">{{icon .Icon}}<b>{{$n}}</b><span>{{.Name}}</span></a>{{end}}{{end}}</div>{{end}}
 </section>
 {{end}}
+</div>{{end}}
+</div>
 {{end}}
 
 {{define "actItem"}}{{$a := .A}}

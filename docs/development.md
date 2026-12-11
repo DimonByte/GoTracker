@@ -73,10 +73,12 @@ internal/web/                   HTTP server, templates, static assets (embedded)
   entry_actions.go              entry page actions: inventory, uploads, moves, bulk edit, episode ratings
   handlers_settings.go          Settings (each tab saves only its own part)
   data_providers.go handlers_data.go  Data Providers: sources, keys, sync accounts, import / export
-  database_admin.go             Admin → Database: backups, migration, whole-database encryption
+  database_admin.go             Admin → Database (backups, migration) and Admin → Encryption
   anilist_oauth.go plex_signin.go  "Sign in with AniList / Plex"
   history.go stats_badges.go    history, Wrapped, quick edit; statistics and badges
   local_scan.go subtitles.go    media-folder scan, subtitle discovery
+  cache_keep.go                 keep / refresh cached pictures of library titles (Admin → Storage)
+  safe_path.go                  the guard every local file path goes through before it is opened
 test/                           tests, one folder per package; files are named by feature
                                 (test/web: settings, data_providers, entry, library, people…)
 ```

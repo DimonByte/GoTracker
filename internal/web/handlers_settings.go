@@ -244,8 +244,20 @@ func (s *Server) settingsHome(w http.ResponseWriter, r *http.Request) {
 	for _, k := range order {
 		if _, ok := core.HomeSectionNames[k]; ok && !seen[k] {
 			seen[k] = true
-			home = append(home, core.HomeSection{Key: k, Enabled: enabled[k], Type: core.MediaType(r.FormValue("type_" + k)),
-				Limit: formInt(r, "limit_"+k), Title: strings.TrimSpace(r.FormValue("title_" + k))})
+			hs := core.HomeSection{Key: k, Enabled: enabled[k], Type: core.MediaType(r.FormValue("type_" + k)),
+				Limit: formInt(r, "limit_"+k), Title: strings.TrimSpace(r.FormValue("title_" + k))}
+			if w := r.FormValue("width_" + k); core.HomeWidths[w] > 0 {
+				hs.Width = w
+			}
+			if k == "featured" {
+				for _, m := range core.FeaturedModes {
+					if m.Key == r.FormValue("mode_"+k) {
+						hs.Mode = m.Key
+					}
+				}
+				hs.No18 = r.FormValue("no18_"+k) == "1"
+			}
+			home = append(home, hs)
 		}
 	}
 	if r.FormValue("reset") == "1" {
@@ -538,6 +550,13 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	st := u.Settings
 	st.Theme = r.FormValue("theme")
 	st.FontSize = r.FormValue("font_size")
+	if r.Form.Has("font_family") {
+		st.FontFamily = ""
+		if v := r.FormValue("font_family"); v == "custom" || fontGroupCSS(v) != "" {
+			st.FontFamily = v
+		}
+		st.FontCustom = cleanFontList(r.FormValue("font_custom"))
+	}
 	st.Corners = r.FormValue("corners")
 	st.CardSize = r.FormValue("card_size")
 	if r.Form.Has("progress_style") {
@@ -556,6 +575,7 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	st.ShowBackdrops = r.FormValue("backdrops") == "on"
 	if r.Form.Has("types_sent") { // Media types shown in the sidebar
 		setVisibleTypes(&st, r.Form["types"])
+		st.HideHiddenNav = r.FormValue("hide_hidden_nav") == "on"
 	}
 	st.ReduceMotion = r.FormValue("reduce_motion") == "on"
 	st.ForceMotion = r.FormValue("force_motion") == "on"
@@ -574,11 +594,14 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	st.HighContrast = r.FormValue("high_contrast") == "on"
 	st.ReadableHover = r.FormValue("readable_hover") == "on"
 	st.HoverPreviewOff = r.FormValue("hover_preview") != "on"
+	st.SpoilerGuard = r.FormValue("spoiler_guard") == "on"
+	st.OneClickWatched = r.FormValue("one_click_watched") == "on"
 	switch v := r.FormValue("icon_set"); v {
-	case "mono", "colour", "retro", "corporate":
+	case "mono", "colour", "retro", "corporate", "thin", "bold", "duotone":
 		st.IconSet = v
 	}
 	st.Banner = r.FormValue("banner") == "on"
+	st.BannerFeatured = r.FormValue("banner_featured") == "on"
 	if v, err := strconv.Atoi(r.FormValue("banner_opacity")); err == nil {
 		st.BannerOpacity = clamp(v, 1, 100)
 	}
@@ -616,7 +639,7 @@ func (s *Server) settingsApps(w http.ResponseWriter, r *http.Request) {
 		if a == "" {
 			continue
 		}
-		if abs, err := core.CleanAbs(a); err != nil {
+		if abs, ok := localFile(a); !ok {
 			missing = append(missing, a)
 		} else if fi, err := os.Stat(abs); err != nil || fi.IsDir() {
 			missing = append(missing, a)

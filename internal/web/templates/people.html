@@ -15,7 +15,7 @@
 <form class="toolbar" method="get" action="/people" id="libFilters" data-autosubmit>
   <input type="hidden" name="kind" value="{{$d.Kind}}">
   {{if $d.ShowHidden}}<input type="hidden" name="hidden" value="1">{{end}}
-  <input name="q" value="{{$d.Q}}" placeholder="Search names, characters or titles (e.g. a show's name)…" class="grow" aria-label="Search people, characters or titles" autocomplete="off">
+  <input name="q" value="{{$d.Q}}" placeholder="Search names, characters or titles, or #tag…" class="grow" aria-label="Search people, characters or titles" autocomplete="off">
   <select name="sort" aria-label="Sort">
     {{range $k, $v := dict "titles" "Most titles" "name" "Name" "recent" "Latest title"}}<option value="{{$k}}" {{if eq $k $d.Sort}}selected{{end}}>{{$v}}</option>{{end}}
   </select>
@@ -27,6 +27,7 @@
     <label>{{icon "layers"}} In a library<select name="type"><option value="">Any library</option>{{range $d.Libs}}<option value="{{.Key}}" {{if eq (printf "%s" .Key) $d.Lib}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
     {{if ne $d.Kind "character"}}<label>{{icon "user"}} Role<select name="role"><option value="">Any role</option>{{range $d.Roles}}<option value="{{.Name}}" {{if eq $d.Role .Name}}selected{{end}}>{{.Name}} ({{.N}})</option>{{end}}</select></label>{{end}}
     <label>{{icon "photo"}} Picture<select name="pic"><option value="">With or without</option><option value="yes" {{if eq $d.Pic "yes"}}selected{{end}}>Only with a picture</option><option value="no" {{if eq $d.Pic "no"}}selected{{end}}>Only without one</option></select></label>
+    <label>{{icon "tag"}} Tag or genre of their titles<input name="tag" value="{{$d.Tag}}" placeholder="e.g. Comfort, Fantasy" list="sg-ptags" autocomplete="off"><datalist id="sg-ptags">{{range suggest $p.User.ID "tags"}}<option value="{{.}}">{{end}}</datalist></label>
     <label>{{icon "layers"}} In at least<select name="min"><option value="">any number of titles</option>{{range (list "2" "3" "5" "10")}}<option value="{{.}}" {{if eq . (printf "%d" $d.Min)}}selected{{end}}>{{.}} titles</option>{{end}}</select></label>
     <label class="check"><input type="checkbox" name="fav" value="1" {{if $d.Fav}}checked{{end}}> {{icon "star"}} Only my favourites</label>
     <div class="adv-foot span-all"><a class="btn ghost small" href="/people?kind={{$d.Kind}}{{if $d.ShowHidden}}&amp;hidden=1{{end}}">{{icon "x"}} Clear filters</a>

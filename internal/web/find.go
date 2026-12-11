@@ -128,7 +128,7 @@ func (s *Server) findAll(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// studios, networks, publishers
-	for _, st := range s.Store.StudioCounts(u.ID, u.Settings.ShowAdult) {
+	for _, st := range s.Store.StudioCounts(u.ID, u.Settings.ShowAdult, "") {
 		if len(out["studios"]) == 6 {
 			break
 		}
@@ -155,12 +155,16 @@ func (s *Server) findAll(w http.ResponseWriter, r *http.Request) {
 func (s *Server) studiosPage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	qv := r.URL.Query()
-	all := s.Store.StudioCounts(u.ID, u.Settings.ShowAdult)
+	tag := strings.TrimSpace(qv.Get("tag"))
+	q := strings.ToLower(strings.TrimSpace(qv.Get("q")))
+	if t, ok := hashTag(q); ok { // "#comfort" in the search box
+		tag, q = t, ""
+	}
+	all := s.Store.StudioCounts(u.ID, u.Settings.ShowAdult, tag)
 	lib := core.MediaType(qv.Get("type"))
 	if !lib.Valid() {
 		lib = ""
 	}
-	q := strings.ToLower(strings.TrimSpace(qv.Get("q")))
 	status := core.Status(qv.Get("status"))
 	if !validStatus(status) {
 		status = ""
@@ -232,6 +236,9 @@ func (s *Server) studiosPage(w http.ResponseWriter, r *http.Request) {
 		if status != "" {
 			v.Link += "&status=" + url.QueryEscape(string(status))
 		}
+		if tag != "" {
+			v.Link += "&tag=" + url.QueryEscape(tag)
+		}
 		if m := c.MeanScore(); m > 0 {
 			v.Mean = rs.FormatShort(m)
 		}
@@ -277,9 +284,12 @@ func (s *Server) studiosPage(w http.ResponseWriter, r *http.Request) {
 	if status != "" {
 		adv++
 	}
+	if qv.Get("tag") != "" {
+		adv++
+	}
 	s.render(w, "studios", s.page(r, "Studios", "studios", map[string]any{
 		"Studios": list, "Total": total, "All": len(all), "Libs": libs, "Lib": lib, "Q": qv.Get("q"),
 		"Sort": sortBy, "Desc": desc, "Per": per, "Page": page, "Pages": pages,
-		"Min": minN, "Status": string(status), "Statuses": core.Statuses, "Adv": adv,
+		"Min": minN, "Status": string(status), "Statuses": core.Statuses, "Adv": adv, "Tag": strings.TrimSpace(qv.Get("tag")),
 	}))
 }

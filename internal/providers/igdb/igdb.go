@@ -115,6 +115,20 @@ type igdbGame struct {
 		Category int    `json:"category"` // 1 = Steam
 		UID      string `json:"uid"`
 	} `json:"external_games"`
+	DLCs        []struct{ Name string } `json:"dlcs"`
+	Expansions  []struct{ Name string } `json:"expansions"`
+	GameModes   []struct{ Name string } `json:"game_modes"`
+	GameEngines []struct{ Name string } `json:"game_engines"`
+}
+
+func names(xs []struct{ Name string }) []string {
+	var out []string
+	for _, x := range xs {
+		if x.Name != "" {
+			out = append(out, x.Name)
+		}
+	}
+	return out
 }
 
 func igdbImg(id, size string) string {
@@ -169,7 +183,7 @@ var pegiEnum = map[int]string{1: "3", 2: "7", 3: "12", 4: "16", 5: "18"}
 func (IGDB) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, error) {
 	body := `fields name,summary,storyline,first_release_date,cover.image_id,artworks.image_id,screenshots.image_id,genres.name,themes.id,themes.name,
 platforms.name,involved_companies.developer,involved_companies.publisher,involved_companies.company.name,total_rating,total_rating_count,aggregated_rating,url,
-age_ratings.category,age_ratings.rating,external_games.category,external_games.uid; where id = ` + strconv.Itoa(meta.Atoi(id)) + `;`
+age_ratings.category,age_ratings.rating,external_games.category,external_games.uid,dlcs.name,expansions.name,game_modes.name,game_engines.name; where id = ` + strconv.Itoa(meta.Atoi(id)) + `;`
 	var games []igdbGame
 	if err := igdbQuery(ctx, "games", body, &games); err != nil {
 		return nil, err
@@ -202,6 +216,15 @@ age_ratings.category,age_ratings.rating,external_games.category,external_games.u
 	}
 	for _, p := range g.Platforms {
 		md.Platforms = append(md.Platforms, p.Name)
+	}
+	if v := append(names(g.DLCs), names(g.Expansions)...); len(v) > 0 {
+		md.Extra["dlc"] = strings.Join(v, ", ")
+	}
+	if v := names(g.GameModes); len(v) > 0 {
+		md.Extra["modes"] = strings.Join(v, ", ")
+	}
+	if v := names(g.GameEngines); len(v) > 0 {
+		md.Extra["engine"] = strings.Join(v, ", ")
 	}
 	for _, c := range g.InvolvedCompanies {
 		switch {
