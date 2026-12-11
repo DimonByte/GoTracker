@@ -1,0 +1,17 @@
+{{define "content"}}{{end}}
+{{define "tvcontent"}}{{$p := .}}{{$d := .Data}}{{$u := .User.Settings}}
+<div class="tv-page-h">
+  <h1 class="tv-title small">{{$d.Name}} <span class="tv-count">{{$d.Total}}</span></h1>
+  <div class="tv-pills" role="group" aria-label="Library">
+    <a href="/tv/library/all{{with $d.Status}}?status={{.}}{{end}}"{{if eq $d.Key "all"}} class="on"{{end}}>Everything</a>
+    {{range $p.Types}}<a href="/tv/library/{{.Key}}{{with $d.Status}}?status={{.}}{{end}}"{{if eq (print .Key) $d.Key}} class="on"{{end}}>{{.Name}}</a>{{end}}
+  </div>
+  <div class="tv-pills" role="group" aria-label="Status">
+    <a href="/tv/library/{{$d.Key}}"{{if not $d.Status}} class="on"{{end}}>All</a>
+    {{range statuses}}<a href="/tv/library/{{$d.Key}}?status={{.}}"{{if eq (print .) $d.Status}} class="on"{{end}}>{{statusText $u . "" ""}}</a>{{end}}
+  </div>
+</div>
+{{if $d.Entries}}<div class="tv-grid">{{range $d.Entries}}{{template "tvtile" (dict "E" . "U" $u)}}{{end}}</div>
+{{if $d.Next}}<div class="tv-acts center"><a class="tv-btn" href="/tv/library/{{$d.Key}}?{{with $d.Status}}status={{.}}&amp;{{end}}page={{add $d.Page 1}}">Show more</a></div>{{end}}
+{{else}}<p class="tv-desc">Nothing with this status yet. Pick another one above.</p>{{end}}
+{{end}}

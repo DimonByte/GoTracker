@@ -1,0 +1,22 @@
+{{define "content"}}{{end}}
+{{define "tvcontent"}}{{$p := .}}{{$d := .Data}}{{$u := .User.Settings}}
+{{with $d.Hero}}{{$m := .Media}}
+<section class="tv-hero" id="tvHero" data-hero data-hero-link="/tv/entry/{{.ID}}">
+  <div class="tv-hero-bg" style="background-image:url('{{with $m.Backdrop}}{{img .}}{{else}}{{img .Cover}}{{end}}')"></div>
+  <div class="tv-hero-text">
+    <p class="tv-meta" data-h="meta">{{(typeInfo $m.Type).Singular}}{{with $m.Year}} · {{.}}{{end}}{{with $m.AgeRating}} · {{.}}{{end}}</p>
+    <h1 class="tv-title" data-h="title">{{titleOf $u $m}}</h1>
+    <p class="tv-desc" data-h="desc">{{truncate $m.Description 320}}</p>
+    <div class="tv-acts">{{with $d.HeroPlay}}<a class="tv-btn lead" href="{{.URL}}" data-h="play" autofocus>{{icon "play"}} {{.Label}}</a>{{end}}<a class="tv-btn{{if not $d.HeroPlay}} lead{{end}}" href="/tv/entry/{{.ID}}" data-h="link"{{if not $d.HeroPlay}} autofocus{{end}}>{{icon "info"}} Details</a></div>
+  </div>
+</section>
+{{else}}
+<section class="tv-empty"><h1 class="tv-title">Nothing here yet</h1><p class="tv-desc">Add titles in the PC view, then come back to watch and track them from the couch.</p><a class="tv-btn lead" href="/" data-view-set="pc">{{icon "plus"}} Add titles in the PC view</a></section>
+{{end}}
+{{range $d.Rows}}
+<section class="tv-row">
+  <div class="tv-row-h"><h2>{{.Name}}</h2>{{with .More}}<a class="tv-more" href="{{.}}">See all</a>{{end}}</div>
+  <div class="tv-shelf{{if .Wide}} wide{{end}}">{{$w := .Wide}}{{range .Entries}}{{template "tvtile" (dict "E" . "U" $u "Wide" $w)}}{{end}}</div>
+</section>
+{{end}}
+{{end}}

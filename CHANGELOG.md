@@ -16,7 +16,10 @@ Compared with 2.0.0. The database gets a small update on first start (tables for
 
 #### Home, library and lists
 - **Next up on Home:** what you're watching or reading with its next episode or chapter, and Watched, Lists and Collect buttons right on the card.
-- **Featured banner on Home:** a big rotating background with the title of random entries from a library you choose (Customize home → Featured; pick the library and how many), with dots and arrows. It pauses while the mouse is over it.
+- **Featured banner on Home:** a rotating background with the title of entries from a library you choose (Customize home → Featured; pick the library and how many), with dots and arrows. It pauses while the mouse is over it. It can show random titles (the default), "You should watch…" (planned, best rated first), "Watching now", "Rewatch?" (finished titles you scored well), "A random classic" (20+ years old and well rated), your favourites, or a bit of everything, and a tick box leaves out 18+ titles.
+- **Side-by-side home sections and a visual editor:** Customize home now edits the page itself. Drag a section by its handle, give it a width (a third, half, two thirds or full) so sections sit next to each other (e.g. the activity heatmap beside Recently updated), and show or hide it with the eye. Headings, media types and item counts are still under "Headings, media types and how many items".
+- **The Featured banner on library pages** (Settings → Appearance → Library banner): instead of the faint background, the top of each library shows the banner with titles from that library, sliding along to the next every few seconds.
+- **Sort the compact and classic lists by clicking a column heading** (Score, Age, Year, Progress, Status, dates, Priority…); click it again to reverse. Numbers and dates start with the highest or newest.
 - **Pick at random:** the dice button on a library opens a random title from your list, with a "Pick another" bar on top.
 - **Shared lists:** Share on a list lets everyone on your GoTracker see it under Lists → Shared by others and add its titles (or all of them) to their own library as Planned.
 - **Search on a library page can stay offline:** the top-bar search there looks in that library only (a tick box in the results turns it off), with "Can't find what you're looking for? Search online" and an always-there "Search all offline libraries".
@@ -46,6 +49,10 @@ Compared with 2.0.0. The database gets a small update on first start (tables for
 - **Previous / Next buttons** under the video player (Shift+N goes back a file, N forward).
 - **Cast button** in the video player: casts to a Chromecast (Chrome, Edge) or an AirPlay device (Safari) through the browser.
 - **Every player setting is in the player:** the subtitles button opens a panel with the track, loading a subtitle file, sync, and how subtitles look (size, colours, background, edge, position, font); a gear button opens Picture (brightness, contrast, colour, fit, ambient light), Playback (speed, episode type, version, auto-play, theatre mode) and Keys. Marker and Screenshot buttons sit in the control row, Skip intro floats over the picture, and the volume slider is always shown. All of it works in fullscreen.
+- **Seek bar previews:** resting on the seek bar shows a small picture of that moment above the time, so you can find a scene. The bar is also taller and easier to grab.
+- **Subtitles where you want them:** Position has a Custom option with Across / Down sliders, or drag the dotted box on the picture while the subtitles panel is open. The background is an opacity slider (0–100%).
+- **Quality in Playback settings:** the file's real resolution, frame rate and bit rate, and a picker for other releases of the same episode in its folder (e.g. a 480p copy), labelled by quality. GoTracker doesn't convert videos to lower qualities itself.
+- **The subtitles and settings buttons open their panel when you rest the mouse on them** (after a short moment), and it closes when you move away (clicking keeps it open).
 - **Paused and left alone:** after 10 seconds paused without moving the mouse, the controls fade and the title, episode and description show on the left of the picture.
 - **Play now** in the sidebar: every title with videos or music on this computer, as a library. Pick one to choose the episode or track (the next unwatched one first) and it opens in the player.
 - **Games:** Play now runs the game's own program from its folder (instead of opening the folder), and entries have an "Open folder location" button.
@@ -88,12 +95,19 @@ Compared with 2.0.0. The database gets a small update on first start (tables for
 - **First-time setup can encrypt the whole database** straight away, with its own passphrase.
 
 ### Changes
+- A cleaner look ("Console"): a flat background with no colour wash, pill-shaped buttons, chips and fields, rounder covers with soft shadows, frosted hover cards, menus, dialogs and quick status bar, and flat progress bars. Classic, 2000's and Aero keep their own style. New users start on Midnight with bold icons; a new Style guide (Settings → Appearance) shows every part.
+- On an entry page the Play buttons now come first.
+- TV view now has its own pages, made for a remote or a game controller: a home page whose big picture follows the title you are on, rows to continue and up next, a library with simple filters, search, and a details page with the description, cast and genres where you can play, watch the trailer, change the score, count episodes and set the status. Choosing TV view (or pressing a controller button) opens them; "PC view" at the top goes back.
+- The TV view has its own player for a remote or a controller. It has big buttons, and the controls fade away while you watch. With the controls hidden, left and right jump 10 seconds and select pauses. It also has subtitles with sizes, speed, how the picture fits, other versions, an episode list, skip intro, and a countdown to the next episode. It picks up where you stopped, the same as the PC player. The details page lists the episodes on your device, and pages remember where you were when you come back.
+- "Notes, review & dates" is tidier: the fields line up in one grid, the score guide sits under them, notes and review are side by side, and Save and Close are at the bottom. The quick edit (the pencil on a cover) gets a Cancel button, and Add an entry / Edit metadata keep their Save bar in reach while you scroll.
 - **Admin → Encryption** is its own tab instead of sitting at the bottom of Database.
 - **Admin → Storage** now also holds the image settings (compression, offline copies), the cache options, "Download everything for offline use" and Clean up unused data, in tidy groups; the separate Images tab is gone.
 - **Incognito** moved into the user menu; the top bar shows a small indicator only while it is on.
 - **User menu:** Data Providers comes after Admin Settings, and Settings is labelled "User Settings".
 - **Scan media folders** is also on Data Providers → This computer.
 - **"Agenda"** under the calendar is now "Coming up this month": the month's episode and release dates from today on, as a list.
+- **The Featured banner is a little lower,** so large backgrounds no longer look soft, and it zooms in less.
+- **Play now / Play episode N** on an entry is green.
 - **Entry pages:** average scores are pills (like "You vs everyone"), the header text has a soft shadow so it reads over any background, and the quick bar puts your score after the progress so the progress bar runs the full width.
 - **The local-files badge** on covers is an outlined folder for books, comics and documents and a play button for videos, games and music, in a thin green ring.
 - **Linking a game folder no longer makes the game "owned":** the automatic Digital copy from local files is only added for videos, books, comics and music, where the files can be the whole thing. Installing a game doesn't mean you own it (a subscription, a demo).
@@ -101,6 +115,14 @@ Compared with 2.0.0. The database gets a small update on first start (tables for
 - **Big libraries in cover view are lighter on the graphics card:** the badges on covers no longer blur what is under them (each was a separate GPU layer, which could make a video in another tab stutter), only the first screenful of covers fades in, the tilt effect keeps a GPU layer only for the cover under the mouse, and covers are decoded off the main thread.
 
 ### Fixes
+- **Play now opening a player without its controls** (until Shift+refresh): the browser kept an older copy of the page's script for an hour after GoTracker was updated. Script and style links now change whenever their contents do.
+- **Video player controls** now hide after 2 seconds without mouse movement in fullscreen and 5 seconds in the window, with the pointer. A button you had clicked kept them up before.
+- **The player's settings panel** no longer shows a scrollbar, and its sliders no longer run past its right edge.
+- **Dropdowns in the video player** had dark text on a dark background in dark themes.
+- **The version picker** didn't appear when an episode's other files were also its episode types.
+- **Seamless scrolling:** going back to a library (Back, or opening a title and returning) loads the pages you had scrolled through again and returns to the same place, instead of the top.
+- **Entry pages with your own video as the background:** its volume slider sat over the page and popped up when the mouse passed certain spots. It is now with the buttons at the top.
+- **Sound effects were cut off** when a click opened another page: each page had to download the sound before it could play, and the page changed first. Sounds are now fetched as the page opens, and a link waits for one still playing (at most about half a second).
 - **Video player controls on bright pictures:** the dark shading behind the title and controls was drawn behind the video, so on a white picture they couldn't be seen. It now sits over the picture.
 - **Hover cards** no longer show a plain, unclickable genre line under the clickable tags; Open entry and Remind me moved to the top row beside "Watch on YouTube" / "Play here".
 - **"You vs everyone"** sits with the site ratings at the top of an entry, with your score coloured from red (0) to green (10), instead of in the tags row.

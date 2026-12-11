@@ -1,4 +1,5 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$u := $p.User.Settings}}
+{{with $d.Feat}}{{template "featured" (dict "U" $u "Items" . "Name" "Featured" "Class" "lib-featured" "Slide" true)}}{{end}}
 <div class="lib-head{{if $d.Banner}} has-banner{{end}}">
   {{with $d.Banner}}<div class="lib-banner" style="background-image:url('{{img .}}');opacity:{{div $u.BannerOpacity 1}}%;--blur:{{$u.BannerBlur}}px"{{if and $u.BannerRotate (gt (len $d.Banners) 1)}} data-banners="{{range $i, $b := $d.Banners}}{{if $i}}|{{end}}{{img $b}}{{end}}" data-rotate="{{$u.BannerRotate}}"{{end}}></div>{{end}}
   <div class="page-head">
@@ -238,7 +239,7 @@
   <section class="mal-group" style="--stc:{{statusColor $u $st ""}}">
     <h3 class="mal-title">{{statusIcon $st}} {{statusText $u $st $p.Type ""}}</h3>
     <table class="table mal">
-      <thead><tr><th class="selcell"></th><th class="num">#</th><th>Image</th><th>Title</th><th class="num">Score</th><th>Type</th><th class="num">Progress</th><th>Tags</th><th>Priority</th></tr></thead>
+      <thead><tr><th class="selcell"></th><th class="num">#</th><th>Image</th>{{template "sortth" (dict "D" $d "K" "title" "L" "Title")}}{{template "sortth" (dict "D" $d "K" "score" "L" "Score" "C" "num")}}{{template "sortth" (dict "D" $d "K" "format" "L" "Type")}}{{template "sortth" (dict "D" $d "K" "progress" "L" "Progress" "C" "num")}}<th>Tags</th>{{template "sortth" (dict "D" $d "K" "priority" "L" "Priority")}}</tr></thead>
       <tbody>{{$i := 0}}{{range $d.Entries}}{{if eq .Status $st}}{{$i = add $i 1}}{{$m := .Media}}
         <tr data-id="{{.ID}}" draggable="true"{{if eq .Visibility "blur"}} class="ent-blur"{{end}}>
           <td class="selcell"><input type="checkbox" class="sel" value="{{.ID}}" aria-label="Select"></td>
@@ -261,7 +262,7 @@
   </div>
 {{else if eq $d.View "list"}}
 <div class="table-wrap"><table class="table">
-  <thead><tr><th class="selcell"></th><th></th><th>Title</th><th class="num">Score</th><th class="num">Progress</th><th>Status</th><th class="nowrap">Started</th><th class="nowrap">Finished</th><th class="hide-sm">Age</th><th class="hide-sm">Priority</th><th class="num hide-sm">Year</th><th class="hide-sm">Updated</th></tr></thead>
+  <thead><tr><th class="selcell"></th><th></th>{{template "sortth" (dict "D" $d "K" "title" "L" "Title")}}{{template "sortth" (dict "D" $d "K" "score" "L" "Score" "C" "num")}}{{template "sortth" (dict "D" $d "K" "progress" "L" "Progress" "C" "num")}}{{template "sortth" (dict "D" $d "K" "status" "L" "Status")}}{{template "sortth" (dict "D" $d "K" "started" "L" "Started" "C" "nowrap")}}{{template "sortth" (dict "D" $d "K" "finished" "L" "Finished" "C" "nowrap")}}{{template "sortth" (dict "D" $d "K" "age" "L" "Age" "C" "hide-sm")}}{{template "sortth" (dict "D" $d "K" "priority" "L" "Priority" "C" "hide-sm")}}{{template "sortth" (dict "D" $d "K" "year" "L" "Year" "C" "num hide-sm")}}{{template "sortth" (dict "D" $d "K" "updated" "L" "Updated" "C" "hide-sm")}}</tr></thead>
   <tbody data-entries>{{range $d.Entries}}{{template "row" (dict "U" $p.User.Settings "E" . "RS" $p.RS "ShowType" $d.ShowType)}}{{end}}</tbody>
 </table></div>
 {{else if eq $d.View "detail"}}
@@ -291,3 +292,6 @@
 {{end}}
 {{end}}
 {{end}}
+
+{{/* a column heading that sorts the list: click again to turn the order round */}}
+{{define "sortth"}}{{$on := eq .D.Sort .K}}<th class="th-sortable {{.C}}{{if $on}} sorted{{end}}"{{if $on}} aria-sort="{{if .D.Desc}}descending{{else}}ascending{{end}}"{{end}}><button type="button" class="th-sort" data-sort="{{.K}}" title="Sort by {{.L}}{{if $on}} (click to reverse){{end}}">{{.L}}<span class="th-arrow" aria-hidden="true">{{if $on}}{{if .D.Desc}}▼{{else}}▲{{end}}{{end}}</span></button></th>{{end}}

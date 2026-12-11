@@ -1,0 +1,33 @@
+{{define "content"}}{{end}}
+{{define "tvcontent"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$u := .User.Settings}}{{$ti := typeInfo $m.Type}}
+<section class="tv-detail" data-entry="{{$e.ID}}">
+  <div class="tv-hero-bg" style="background-image:url('{{with $m.Backdrop}}{{img .}}{{else}}{{img $e.Cover}}{{end}}')"></div>
+  <div class="tv-detail-text">
+    <p class="tv-meta">{{$ti.Singular}}{{with $m.Year}} · {{.}}{{end}}{{with $m.AgeRating}} · {{.}}{{end}}{{if $m.Runtime}} · {{minutes $m.Runtime}}{{if $ti.Unit}} per {{lower $ti.UnitShort}}{{end}}{{end}}{{if $m.TotalUnits}} · {{$m.TotalUnits}} {{lower $ti.Unit}}{{end}}</p>
+    <h1 class="tv-title">{{titleOf $u $m}}</h1>
+    {{with $m.Description}}<p class="tv-desc">{{truncate . 480}}</p>{{end}}
+    <div class="tv-acts">
+      {{with $d.PlayNow}}{{if .URL}}<a class="tv-btn lead" href="{{.URL}}" autofocus>{{icon "play"}} {{.Label}}</a>{{else}}<button type="button" class="tv-btn lead" data-open="{{$e.ID}}" autofocus>{{icon "play"}} {{.Label}}</button>{{end}}{{end}}
+      {{with $d.Trailer}}<button type="button" class="tv-btn" data-trailer="{{.}}"{{if not $d.PlayNow}} autofocus{{end}}>{{icon "film"}} Trailer</button>{{end}}
+      <button type="button" class="tv-btn{{if $e.Favorite}} on{{end}}" data-q="favorite" aria-pressed="{{if $e.Favorite}}true{{else}}false{{end}}"{{if and (not $d.PlayNow) (not $d.Trailer)}} autofocus{{end}}>{{icon "heart"}} <span data-fav-label>{{if $e.Favorite}}Favourite{{else}}Add to favourites{{end}}</span></button>
+    </div>
+    <div class="tv-track">
+      <div class="tv-field"><span class="tv-label">{{icon "star"}} Your score</span>
+        <span class="tv-step"><button type="button" class="tv-round" data-q="score_step" data-v="-{{$d.Step}}" aria-label="Lower score">{{icon "minus"}}</button><b class="tv-num" data-out="score">{{if $e.Score}}{{score $p.RS $e.Score}}{{else}}–{{end}}</b><button type="button" class="tv-round" data-q="score_step" data-v="{{$d.Step}}" aria-label="Raise score">{{icon "plus"}}</button></span></div>
+      {{if and $ti.Unit (ne $m.Type "movie")}}<div class="tv-field"><span class="tv-label">{{icon "layers"}} {{$ti.Unit}}</span>
+        <span class="tv-step"><button type="button" class="tv-round" data-q="dec" aria-label="One {{lower $ti.UnitShort}} less">{{icon "minus"}}</button><b class="tv-num"><span data-out="progress">{{$e.Progress}}</span><small> / {{if $m.TotalUnits}}{{$m.TotalUnits}}{{else}}?{{end}}</small></b><button type="button" class="tv-round" data-q="inc" aria-label="One {{lower $ti.UnitShort}} more">{{icon "plus"}}</button></span></div>{{end}}
+      <div class="tv-field wide"><span class="tv-label">{{icon "flag"}} Status</span>
+        <span class="tv-pills" role="group" aria-label="Status">{{range statuses}}<button type="button" data-q="status" data-v="{{.}}"{{if eq . $e.Status}} class="on" aria-pressed="true"{{else}} aria-pressed="false"{{end}}>{{statusText $u . $m.Type ""}}</button>{{end}}</span></div>
+    </div>
+  </div>
+</section>
+{{with $d.Episodes}}<section class="tv-row"><div class="tv-row-h"><h2>{{$ti.Unit}}</h2><span class="tv-more" aria-hidden="true">{{len .}} on this device</span></div>
+  <div class="tv-shelf eps">{{range .}}<a class="tv-ep{{if and .Episode (le .Episode $e.Progress)}} seen{{end}}{{if and .Episode (eq .Episode (add $e.Progress 1))}} next{{end}}" href="/tv/play/{{$e.ID}}?f={{.Index}}">
+    <span class="tv-ep-n num">{{if .Episode}}{{.Episode}}{{else}}{{icon "play"}}{{end}}</span><span class="tv-ep-t">{{.Name}}</span>
+    <span class="tv-ep-s">{{if and .Episode (le .Episode $e.Progress)}}{{icon "check"}} Watched{{else if and .Episode (eq .Episode (add $e.Progress 1))}}{{icon "play"}} Up next{{else}}{{fsize .Size}}{{end}}</span></a>{{end}}</div></section>{{end}}
+{{if $d.Cast}}<section class="tv-row"><div class="tv-row-h"><h2>{{if or (eq $m.Type "anime") (eq $m.Type "manga") (eq $m.Type "vn")}}Characters{{else}}Cast{{end}}</h2></div>
+  <div class="tv-cast">{{range $d.Cast}}<div class="tv-person" tabindex="0">{{if .Image}}<img loading="lazy" src="{{img .Image}}" alt="">{{else}}<span class="tv-face">{{icon "user"}}</span>{{end}}<b>{{.Name}}</b>{{with .Character}}<small>{{.}}</small>{{else}}{{with .Role}}<small>{{.}}</small>{{end}}{{end}}</div>{{end}}</div></section>{{end}}
+{{if $d.Tags}}<section class="tv-row"><div class="tv-row-h"><h2>Genres</h2></div><div class="tv-tags">{{range $d.Tags}}<span>{{.}}</span>{{end}}</div></section>{{end}}
+<section class="tv-row"><a class="tv-more" href="/entry/{{$e.ID}}" data-view-set="pc">{{icon "sidebar"}} All details in the PC view</a></section>
+<dialog class="tv-trailer" id="tvTrailer"><iframe title="Trailer" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe><button type="button" class="tv-btn" data-close-trailer>{{icon "x"}} Close</button></dialog>
+{{end}}

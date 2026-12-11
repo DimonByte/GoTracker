@@ -244,8 +244,20 @@ func (s *Server) settingsHome(w http.ResponseWriter, r *http.Request) {
 	for _, k := range order {
 		if _, ok := core.HomeSectionNames[k]; ok && !seen[k] {
 			seen[k] = true
-			home = append(home, core.HomeSection{Key: k, Enabled: enabled[k], Type: core.MediaType(r.FormValue("type_" + k)),
-				Limit: formInt(r, "limit_"+k), Title: strings.TrimSpace(r.FormValue("title_" + k))})
+			hs := core.HomeSection{Key: k, Enabled: enabled[k], Type: core.MediaType(r.FormValue("type_" + k)),
+				Limit: formInt(r, "limit_"+k), Title: strings.TrimSpace(r.FormValue("title_" + k))}
+			if w := r.FormValue("width_" + k); core.HomeWidths[w] > 0 {
+				hs.Width = w
+			}
+			if k == "featured" {
+				for _, m := range core.FeaturedModes {
+					if m.Key == r.FormValue("mode_"+k) {
+						hs.Mode = m.Key
+					}
+				}
+				hs.No18 = r.FormValue("no18_"+k) == "1"
+			}
+			home = append(home, hs)
 		}
 	}
 	if r.FormValue("reset") == "1" {
@@ -589,6 +601,7 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 		st.IconSet = v
 	}
 	st.Banner = r.FormValue("banner") == "on"
+	st.BannerFeatured = r.FormValue("banner_featured") == "on"
 	if v, err := strconv.Atoi(r.FormValue("banner_opacity")); err == nil {
 		st.BannerOpacity = clamp(v, 1, 100)
 	}

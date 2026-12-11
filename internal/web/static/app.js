@@ -701,8 +701,15 @@
           v.addEventListener("click", () => { if (v.paused) v.play().catch(() => {}); else v.pause(); });
         }
         // starting by itself means starting muted (browsers' rule): the slider shows that
-        wrap.append(v, volBar((x) => { v.volume = x / 100; v.muted = x === 0; }, auto ? 0 : vol));
-        if (mode === "replace") { const bd = $(".backdrop", evBox); if (bd) bd.classList.add("has-video"); }
+        const vb = volBar((x) => { v.volume = x / 100; v.muted = x === 0; }, auto ? 0 : vol);
+        wrap.append(v);
+        if (mode === "replace") {
+          const bd = $(".backdrop", evBox); if (bd) bd.classList.add("has-video");
+          // as the background, the video sits under the page: its volume goes
+          // with the buttons at the top instead of appearing over the page
+          // whenever the mouse passes a gap above the video
+          if (tools) { vb.classList.add("in-tools"); tools.prepend(vb); } else wrap.append(vb);
+        } else wrap.append(vb);
       } else if (/^https:\/\/(www\.youtube(-nocookie)?\.com\/embed\/[\w-]+|embed\.nicovideo\.jp\/watch\/(sm|so|nm)\d+)$/.test(d.src)) {
         const f = document.createElement("iframe");
         f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
@@ -990,6 +997,21 @@
     } catch (e) { toast(e.message); }
   });
 
+  // list views: a column heading sorts by it; clicking the sorted one again
+  // turns the order round. Numbers and dates start highest / newest first.
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest(".th-sort[data-sort]");
+    const form = $("#libFilters");
+    if (!b || !form) return;
+    const sort = form.querySelector("select[name=sort]"), dir = form.querySelector("select[name=dir]");
+    if (!sort || !dir) return;
+    const k = b.dataset.sort;
+    if (sort.value === k) dir.value = dir.value === "desc" ? "asc" : "desc";
+    else { sort.value = k; dir.value = k === "title" || k === "status" || k === "format" ? "asc" : "desc"; }
+    form.querySelector("[name=page]")?.remove();
+    form.requestSubmit ? form.requestSubmit() : form.submit();
+  });
+
   // seamless scrolling: the next page is added as you reach the end of the list
   (() => {
     const pager = $(".pager[data-seamless]");
@@ -1038,22 +1060,52 @@
     }, { passive: true });
     const watch = (els) => els.forEach((c) => far.observe(c));
     watch([...list.children]);
+    // how far you got (pages added, scroll position) is kept for this page, so
+    // coming back to it (Back, or a reload) adds those pages again and returns
+    // to the same place instead of the top
+    const KEY = "gt-seam:" + location.pathname + location.search;
+    let added = 0;
+    const remember = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ n: added, y: Math.round(scrollY), t: Date.now() })); } catch (e) {} };
+    let saveT = 0;
+    addEventListener("scroll", () => { clearTimeout(saveT); saveT = setTimeout(remember, 200); }, { passive: true });
+    addEventListener("pagehide", remember);
+    const loadMore = async () => {
+      const doc = new DOMParser().parseFromString(await fetch(next, { credentials: "same-origin" }).then((r) => r.text()), "text/html");
+      const more = doc.querySelector("[data-entries]");
+      if (more) watch([...more.children].map((c) => list.appendChild(document.importNode(c, true))));
+      next = doc.querySelector(".pager a[data-next]")?.href || "";
+      added++;
+      const pg = doc.querySelector(".pager .muted")?.textContent || "";
+      status.textContent = next ? `Scroll for more… (${pg.toLowerCase()})` : "That's everything.";
+    };
     const io = new IntersectionObserver(async (es) => {
       if (!es.some((e) => e.isIntersecting) || busy || !next) return;
       busy = true;
       status.textContent = "Loading more…";
       try {
-        const doc = new DOMParser().parseFromString(await fetch(next, { credentials: "same-origin" }).then((r) => r.text()), "text/html");
-        const more = doc.querySelector("[data-entries]");
-        if (more) watch([...more.children].map((c) => list.appendChild(document.importNode(c, true))));
-        next = doc.querySelector(".pager a[data-next]")?.href || "";
-        const pg = doc.querySelector(".pager .muted")?.textContent || "";
-        status.textContent = next ? `Scroll for more… (${pg.toLowerCase()})` : "That's everything.";
+        await loadMore();
         if (!next) io.disconnect();
       } catch (e) { status.textContent = "Couldn't load more — scroll to try again."; }
       busy = false;
     }, { rootMargin: "600px 0px" });
-    io.observe(pager);
+    let saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem(KEY) || "null"); } catch (e) {}
+    const navType = performance.getEntriesByType?.("navigation")?.[0]?.type || "";
+    if (saved && saved.n > 0 && Date.now() - saved.t < 6 * 3600e3 && (navType === "back_forward" || navType === "reload")) {
+      if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+      busy = true;
+      (async () => {
+        status.textContent = "Bringing back where you were…";
+        try { while (added < saved.n && next) await loadMore(); } catch (e) {}
+        // twice: pictures above may still change the height on the first frame
+        scrollTo(0, saved.y);
+        requestAnimationFrame(() => scrollTo(0, saved.y));
+        busy = false;
+        if (next) io.observe(pager);
+      })();
+    } else {
+      io.observe(pager);
+    }
   })();
 
   // entry page: the heart button
@@ -1535,24 +1587,27 @@
       master.connect(ac.destination);
       sfx.bufs = sfx.bufs || new Map();
       const got = sfx.bufs.get(kind);
-      if (got === undefined) {
-        sfx.bufs.set(kind, null); // loading
-        fetch(`/sounds/${encodeURIComponent(kind)}`, { credentials: "same-origin" })
-          .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
-          .then((b) => ac.decodeAudioData(b))
-          .then((buf) => { sfx.bufs.set(kind, buf); master.gain.value *= 2.2; const src = ac.createBufferSource(); src.buffer = buf; if (kind === "score") src.playbackRate.value = 0.5 + (arg || 0); src.connect(master); src.start(); })
+      const playBuf = (buf) => {
+        master.gain.value *= 2.2; // the files are made a little quieter than the tones
+        const src = ac.createBufferSource(); src.buffer = buf;
+        if (kind === "score") src.playbackRate.value = 0.5 + (arg || 0); // higher scores sound higher
+        src.connect(master); src.start();
+        sfx.until = Math.max(sfx.until || 0, performance.now() + (buf.duration / src.playbackRate.value) * 1000);
+      };
+      if (got === undefined || got === null) {
+        // not decoded yet: the file is usually already fetched (sfxPreload)
+        sfx.until = Math.max(sfx.until || 0, performance.now() + 300);
+        if (got === null) return; // still loading
+        sfx.bufs.set(kind, null);
+        sfxRaw(kind)
+          .then((b) => ac.decodeAudioData(b.slice(0)))
+          .then((buf) => { sfx.bufs.set(kind, buf); playBuf(buf); })
           .catch(() => { sfx.bufs.set(kind, false); sfx(kind, arg); });
         return;
       }
-      if (got) {
-        master.gain.value *= 2.2; // the files are made a little quieter than the tones
-        const src = ac.createBufferSource(); src.buffer = got;
-        if (kind === "score") src.playbackRate.value = 0.5 + (arg || 0); // higher scores sound higher
-        src.connect(master); src.start();
-        return;
-      }
-      if (got === null) return; // still loading
+      if (got) { playBuf(got); return; }
       const now = ac.currentTime;
+      sfx.until = Math.max(sfx.until || 0, performance.now() + 400);
       const tone = (freq, start, dur, type = "sine", peak = 1) => {
         const o = ac.createOscillator(), g = ac.createGain();
         o.type = type; o.frequency.setValueAtTime(freq, now + start);
@@ -1574,6 +1629,37 @@
     } catch (e) {}
   }
   window.gtSfx = sfx;
+  // the sound files are fetched once the page is idle, so the first sound on
+  // a page plays straight away instead of after a download (a click that
+  // opens another page used to leave before it was heard)
+  function sfxRaw(kind) {
+    sfxRaw.m = sfxRaw.m || new Map();
+    if (!sfxRaw.m.has(kind)) sfxRaw.m.set(kind, fetch(`/sounds/${encodeURIComponent(kind)}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("no sound")))));
+    return sfxRaw.m.get(kind);
+  }
+  if (document.body.dataset.sounds !== undefined) {
+    const kinds = ["tick", "plus", "complete", "score", "open", "close"];
+    if (document.documentElement.classList.contains("tv-view")) kinds.push("tv-open", "tv-select", "tv-back", "tv-toggle", "tv-move", "tv-hover", "tv-rate", "tv-error");
+    (window.requestIdleCallback || ((f) => setTimeout(f, 600)))(() => kinds.forEach((k) => sfxRaw(k).catch(() => {})));
+  }
+  // a link to another page waits for a sound that is still playing (at most
+  // about half a second), so it isn't cut off by the page changing
+  const sfxWait = () => Math.min(550, Math.max(0, (sfx.until || 0) - performance.now()));
+  window.gtSfxWait = sfxWait;
+  // (on window, so it runs after every other click handler, including the
+  // ones that start this click's sound; only when a sound is still playing)
+  if (document.body.dataset.sounds !== undefined) window.addEventListener("click", (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const w = sfxWait();
+    if (w < 30) return;
+    const a = e.target.closest?.("a[href]");
+    if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
+    let u;
+    try { u = new URL(a.href, location.href); } catch (err) { return; }
+    if (u.origin !== location.origin || !/^https?:$/.test(u.protocol) || (u.pathname === location.pathname && u.search === location.search && u.hash)) return;
+    e.preventDefault();
+    setTimeout(() => { location.href = u.href; }, w);
+  });
   // clicking a cover to open it
   if (document.body.dataset.sounds !== undefined) {
     document.addEventListener("click", (e) => {
@@ -1581,7 +1667,7 @@
       if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
       e.preventDefault();
       if (!document.documentElement.classList.contains("tv-view")) sfx("tick");
-      setTimeout(() => { location.href = a.href; }, 90);
+      setTimeout(() => { location.href = a.href; }, Math.max(90, sfxWait()));
     });
     // star / smiley / number ratings in the full form
     document.addEventListener("change", (e) => { if (e.target.matches(".score-input:not(.qb-scoreval)")) sfx("score", (parseFloat(e.target.value) || 0) / (parseFloat(e.target.max) || 10)); });
@@ -1696,7 +1782,7 @@
     wireAutoDates(body);
     wireStars(body);
     const form = $("form[data-quickedit]", body);
-    $("[data-close]", body)?.addEventListener("click", () => modal.close());
+    $$("[data-close]", body).forEach((c) => c.addEventListener("click", () => modal.close()));
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const fd = new FormData(form);
@@ -2571,7 +2657,13 @@ ${k} = ${g[k]}` : "");
       // Remind me: a reminder about this title, without opening it
       {
         const rm = document.createElement("details"); rm.className = "hp-remind";
-        const sm = document.createElement("summary"); sm.className = "btn small ghost"; sm.textContent = "⏰ Remind me"; rm.append(sm);
+        const sm = document.createElement("summary"); sm.className = "btn small ghost";
+        // GoTracker's own bell (the same icon as Remind me on entry pages)
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("class", "icon"); svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("fill", "none"); svg.setAttribute("stroke", "currentColor");
+        svg.setAttribute("stroke-width", "2"); svg.setAttribute("stroke-linecap", "round"); svg.setAttribute("stroke-linejoin", "round"); svg.setAttribute("aria-hidden", "true");
+        ["M6 16V11a6 6 0 0 1 12 0v5l2 2H4z", "M10 20a2 2 0 0 0 4 0"].forEach((d) => { const pa = document.createElementNS("http://www.w3.org/2000/svg", "path"); pa.setAttribute("d", d); svg.append(pa); });
+        sm.append(svg, " Remind me"); rm.append(sm);
         const list = document.createElement("div"); list.className = "hp-remind-list";
         [["1h", "In an hour"], ["tonight", "Tonight"], ["tomorrow", "Tomorrow"], ["weekend", "At the weekend"], ["week", "Next week"]].forEach(([k, label]) => {
           const b = document.createElement("button"); b.type = "button"; b.textContent = label;
@@ -2585,11 +2677,10 @@ ${k} = ${g[k]}` : "");
         rm.append(list);
         rm.addEventListener("toggle", () => { if (rm.open) pop.classList.add("has-yt"); });
         const open = document.createElement("a"); open.className = "btn small primary hp-open"; open.href = `/entry/${encodeURIComponent(id)}`; open.textContent = "Open entry";
-        // at the top: beside "Watch on YouTube" / "Play here" when there is a
-        // video, otherwise above the title
-        const top = pop.querySelector(".hp-actions");
-        if (top) { top.classList.add("hp-top"); top.append(open, rm); }
-        else { const row = document.createElement("div"); row.className = "hp-actions hp-top hp-top-text"; row.append(open, rm); body.prepend(row); }
+        // right under the status, episodes and score
+        const row = document.createElement("div"); row.className = "hp-actions hp-under";
+        row.append(open, rm);
+        (body.querySelector(".ep-bar") || chips).after(row);
       }
       pop.append(body);
       pop.hidden = false;
@@ -3343,8 +3434,8 @@ Switch anyway?`)) { sel.value = was; return; }
     {
       const style = document.createElement("style");
       document.head.appendChild(style);
-      const ids = { size: "vsSize", color: "vsColor", bg: "vsBg", bgColor: "vsBgColor", edge: "vsEdge", pos: "vsPos", font: "vsFont", bold: "vsBold", keep: "vsKeep" };
-      const defaults = { size: "100", color: "#ffffff", bg: "0.8", bgColor: "#000000", edge: "outline", pos: "bottom", font: "", bold: false, keep: true };
+      const ids = { size: "vsSize", color: "vsColor", bg: "vsBg", bgColor: "vsBgColor", edge: "vsEdge", pos: "vsPos", font: "vsFont", bold: "vsBold", keep: "vsKeep", x: "vsX", y: "vsY" };
+      const defaults = { size: "100", color: "#ffffff", bg: "0.8", bgColor: "#000000", edge: "outline", pos: "bottom", font: "", bold: false, keep: true, x: "50", y: "85" };
       let st = {};
       try { st = JSON.parse(localStorage.getItem("gt-subs") || "{}"); } catch (_) { st = {}; }
       st = Object.assign({}, defaults, st);
@@ -3352,14 +3443,48 @@ Switch anyway?`)) { sel.value = was; return; }
       const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
       const lineFor = { bottom: "auto", raised: -3, middle: 50, top: 0 };
       const placeCues = () => Array.from(v.textTracks).forEach((t) => { if (t.cues) Array.from(t.cues).forEach((c) => {
-        if (st.pos === "middle") { c.snapToLines = false; c.line = 50; } else { c.snapToLines = true; c.line = lineFor[st.pos] ?? "auto"; }
+        try {
+          if (st.pos === "custom") { c.snapToLines = false; c.line = Math.min(95, Math.max(5, +st.y || 85)); c.position = Math.min(95, Math.max(5, +st.x || 50)); c.align = "center"; return; }
+          c.position = "auto";
+          if (st.pos === "middle") { c.snapToLines = false; c.line = 50; } else { c.snapToLines = true; c.line = lineFor[st.pos] ?? "auto"; }
+        } catch (_) { /* a cue the browser won't move */ }
       }); });
+      // Custom: a dotted box on the picture to drag the subtitles to a spot
+      const handle = document.createElement("div");
+      handle.className = "vsub-handle"; handle.hidden = true; handle.textContent = "Subtitles";
+      handle.title = "Drag to move the subtitles";
+      $("#vStage")?.append(handle);
+      const paintHandle = () => {
+        const pane = $('[data-vp-pane="subs"]'), open = !!pane && !pane.hidden && !$("#vPanel")?.hidden;
+        handle.hidden = !(st.pos === "custom" && open);
+        handle.style.left = (+st.x || 50) + "%"; handle.style.top = (+st.y || 85) + "%";
+      };
+      const panelEl = $("#vPanel");
+      if (panelEl) new MutationObserver(paintHandle).observe(panelEl, { attributes: true, subtree: true, attributeFilter: ["hidden"] });
+      handle.addEventListener("click", (e) => e.stopPropagation());
+      handle.addEventListener("pointerdown", (e) => {
+        e.preventDefault(); e.stopPropagation();
+        handle.setPointerCapture(e.pointerId);
+        const r = v.getBoundingClientRect();
+        const move = (ev) => {
+          st.x = String(Math.round(Math.min(95, Math.max(5, (ev.clientX - r.left) / r.width * 100))));
+          st.y = String(Math.round(Math.min(95, Math.max(5, (ev.clientY - r.top) / r.height * 100))));
+          const ix = el("x"), iy = el("y"); if (ix) ix.value = st.x; if (iy) iy.value = st.y;
+          apply();
+        };
+        const up = () => { handle.removeEventListener("pointermove", move); handle.removeEventListener("pointerup", up); localStorage.setItem("gt-subs", JSON.stringify(st)); };
+        handle.addEventListener("pointermove", move); handle.addEventListener("pointerup", up);
+      });
       const apply = () => {
         const edge = { none: "none", outline: "-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 0 3px #000", shadow: "2px 2px 4px rgba(0,0,0,.9)", raised: "0 1px 0 #444, 0 2px 0 #222" }[st.edge] || "none";
         style.textContent = `video::cue{font-size:${parseInt(st.size, 10) || 100}%;color:${st.color};background-color:${rgba(st.bgColor, st.bg)};text-shadow:${edge};${st.font ? `font-family:${st.font};` : ""}font-weight:${st.bold ? 700 : 400}}video::cue(b){font-weight:700}video::cue(i){font-style:italic}video::cue(u){text-decoration:underline}`;
         document.documentElement.classList.toggle("subs-plain", !st.keep);
         const out = $("#vsSizeOut"); if (out) out.textContent = st.size + "%";
-        placeCues();
+        const bo = $("#vsBgOut"); if (bo) bo.textContent = Math.round((parseFloat(st.bg) || 0) * 100) + "%";
+        const xo = $("#vsXOut"); if (xo) xo.textContent = st.x + "%";
+        const yo = $("#vsYOut"); if (yo) yo.textContent = st.y + "%";
+        const cu = $("#vsCustom"); if (cu) cu.hidden = st.pos !== "custom";
+        placeCues(); paintHandle();
       };
       Object.keys(ids).forEach((k) => {
         const i = el(k); if (!i) return;
@@ -3395,6 +3520,48 @@ Switch anyway?`)) { sel.value = was; return; }
     });
     $("#vVersion")?.addEventListener("change", (e) => { try { localStorage.setItem(key, String(v.currentTime)); } catch (err) {} const to = String(e.target.value); if (/^\/play\/\d+\?f=\d+$/.test(to)) location.href = to; });
     $("#vPip")?.addEventListener("click", () => { if (document.pictureInPictureElement) document.exitPictureInPicture(); else v.requestPictureInPicture?.(); });
+    // Quality: what the file really is (size, frame rate, bit rate), measured as it plays
+    {
+      const info = $("#vqInfo");
+      if (info) {
+        let fps = 0, bitrate = 0;
+        const label = (h) => h >= 4000 ? "8K" : h >= 2000 ? "4K" : h >= 1400 ? "1440p" : h >= 1000 ? "1080p" : h >= 700 ? "720p" : h >= 560 ? "576p" : h >= 460 ? "480p" : h ? h + "p" : "";
+        const paint = () => {
+          if (!v.videoHeight) return;
+          const parts = [`Original · ${label(v.videoHeight)} (${v.videoWidth}×${v.videoHeight})`];
+          if (fps) parts.push(`${fps} fps`);
+          if (bitrate) parts.push(bitrate >= 1e6 ? `${(bitrate / 1e6).toFixed(1)} Mbit/s` : `${Math.round(bitrate / 1e3)} kbit/s`);
+          info.textContent = parts.join(" · ");
+        };
+        v.addEventListener("loadedmetadata", paint);
+        // bit rate: the file's size over its length
+        v.addEventListener("loadedmetadata", () => {
+          fetch(v.currentSrc, { method: "HEAD", credentials: "same-origin" }).then((r) => {
+            const n = parseInt(r.headers.get("Content-Length") || "0", 10);
+            if (n && v.duration && isFinite(v.duration)) { bitrate = n * 8 / v.duration; paint(); }
+          }).catch(() => {});
+        }, { once: true });
+        // frame rate: count frames over about a second of playback
+        if (v.requestVideoFrameCallback) {
+          let first = null, frames = 0;
+          const tick = (now, m) => {
+            if (first === null) first = m.mediaTime;
+            frames++;
+            const span = m.mediaTime - first;
+            if (span >= 1 && frames > 5) {
+              const raw = (frames - 1) / span, common = [23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60, 120];
+              const near = common.reduce((a, b) => Math.abs(b - raw) < Math.abs(a - raw) ? b : a);
+              fps = Math.abs(near - raw) < 1.5 ? near : Math.round(raw);
+              paint(); return;
+            }
+            v.requestVideoFrameCallback(tick);
+          };
+          v.addEventListener("seeking", () => { first = null; frames = 0; });
+          v.requestVideoFrameCallback(tick);
+        }
+        paint();
+      }
+    }
     const theater = () => document.body.classList.toggle("theater");
     $("#vTheater")?.addEventListener("click", theater);
     v.addEventListener("ended", (e) => { if (!$("#vAuto").checked) e.stopImmediatePropagation(); }, true);
@@ -3487,6 +3654,34 @@ Switch anyway?`)) { sel.value = was; return; }
           stage.classList.add("awake");
         };
         window.gtPlayerPanel = openPanel;
+        // resting on the subtitles or settings button opens its panel; it closes
+        // again when the mouse leaves both, unless it was clicked or used
+        // (after a short rest, so passing over the buttons doesn't pop it open)
+        let hoverClose = 0, hoverWait = 0;
+        const hoverOpen = (tab) => {
+          clearTimeout(hoverClose); clearTimeout(hoverWait);
+          if (!panel || (!panel.hidden && !panel.dataset.hover)) return;
+          if (!panel.hidden && panel.dataset.tab === tab) return;
+          hoverWait = setTimeout(() => {
+            if (!panel.hidden && !panel.dataset.hover) return;
+            openPanel(tab); panel.dataset.hover = "1";
+          }, panel.hidden ? 400 : 150);
+        };
+        const hoverLeave = () => {
+          clearTimeout(hoverClose); clearTimeout(hoverWait);
+          if (panel?.dataset.hover) hoverClose = setTimeout(() => { if (panel.dataset.hover) { panel.hidden = true; delete panel.dataset.hover; } }, 450);
+        };
+        const pin = () => { if (panel) delete panel.dataset.hover; clearTimeout(hoverClose); clearTimeout(hoverWait); };
+        [["cc", "subs"], ["settings", ""]].forEach(([k, tab]) => {
+          const b = ov.querySelector(`[data-v="${k}"]`);
+          if (!b) return;
+          b.addEventListener("mouseenter", () => hoverOpen(tab || (panel?.dataset.tab && panel.dataset.tab !== "subs" ? panel.dataset.tab : "pic")));
+          b.addEventListener("mouseleave", hoverLeave);
+        });
+        panel?.addEventListener("mouseenter", () => clearTimeout(hoverClose));
+        panel?.addEventListener("mouseleave", hoverLeave);
+        panel?.addEventListener("pointerdown", pin);
+        panel?.addEventListener("focusin", pin);
         panel?.addEventListener("click", (e) => {
           e.stopPropagation();
           const b = e.target.closest("[data-vp]");
@@ -3514,9 +3709,13 @@ Switch anyway?`)) { sel.value = was; return; }
         v.addEventListener("ratechange", paintSpeed);
         // the controls fade away while the video plays and the mouse rests
         let idle = 0;
+        // 2 seconds without moving the mouse in fullscreen, 5 in the window.
+        // A control you clicked keeps the focus, so only keyboard focus (Tab)
+        // and an open panel or episode list keep them up.
+        const keyFocus = () => { const a = document.activeElement; return !!a && ov.contains(a) && a.matches(":focus-visible") && !a.matches("button"); };
         const wake = () => {
           stage.classList.add("awake"); clearTimeout(idle);
-          idle = setTimeout(() => { if (!v.paused && !ov.contains(document.activeElement) && list?.hidden !== false && panel?.hidden !== false) stage.classList.remove("awake"); }, 2600);
+          idle = setTimeout(() => { if (!v.paused && !keyFocus() && list?.hidden !== false && panel?.hidden !== false) stage.classList.remove("awake"); }, document.fullscreenElement ? 2000 : 5000);
         };
         ["mousemove", "touchstart", "focusin"].forEach((ev) => stage.addEventListener(ev, wake, { passive: true }));
         // paused with no mouse movement for 10 seconds: the controls fade and
@@ -3531,7 +3730,7 @@ Switch anyway?`)) { sel.value = was; return; }
         document.addEventListener("keydown", armPaused);
         ["pause", "play", "seeked"].forEach((ev) => v.addEventListener(ev, armPaused));
         document.addEventListener("keydown", wake);
-        stage.addEventListener("mouseleave", () => { if (!v.paused) { clearTimeout(idle); idle = setTimeout(() => stage.classList.remove("awake"), 600); } });
+        stage.addEventListener("mouseleave", () => { if (!v.paused && panel?.hidden !== false) { clearTimeout(idle); idle = setTimeout(() => stage.classList.remove("awake"), 600); } });
         // clicking the picture plays / pauses (the buttons and the bar do their own thing)
         ov.addEventListener("click", (e) => {
           if (e.target.closest(".vov-bottom, .vov-list, .vov-btn, .vov-panel, .vov-skip, a")) return;
@@ -3545,8 +3744,8 @@ Switch anyway?`)) { sel.value = was; return; }
           back: () => { v.currentTime = Math.max(0, v.currentTime - 10); },
           fwd: () => { v.currentTime = Math.min(v.duration || 1e9, v.currentTime + 10); },
           mute: () => { v.muted = !v.muted; if (!v.muted && v.volume === 0) v.volume = 0.5; },
-          cc: () => openPanel("subs"),
-          settings: () => openPanel(panel?.dataset.tab && panel.dataset.tab !== "subs" ? panel.dataset.tab : "pic"),
+          cc: () => { if (panel?.dataset.hover && panel.dataset.tab === "subs") { pin(); return; } pin(); openPanel("subs"); },
+          settings: () => { if (panel?.dataset.hover && panel.dataset.tab !== "subs") { pin(); return; } pin(); openPanel(panel?.dataset.tab && panel.dataset.tab !== "subs" ? panel.dataset.tab : "pic"); },
           cycleSubs: () => { const tt = Array.from(v.textTracks); if (!tt.length) { toast("No subtitles for this file — load one under the video"); return; } const on = tt.findIndex((t) => t.mode === "showing"); const nx = (on + 1) % (tt.length + 1); tt.forEach((t, i) => (t.mode = i === nx ? "showing" : "disabled")); fillSubs(); toast(nx < tt.length ? "Subtitles: " + (tt[nx].label || tt[nx].language || "on") : "Subtitles off"); },
           speed: () => { const opts = Array.from(sp.options).map((x) => x.value); sp.value = opts[(opts.indexOf(sp.value) + 1) % opts.length]; sp.dispatchEvent(new Event("change")); },
           pip: () => { if (document.pictureInPictureElement) document.exitPictureInPicture(); else v.requestPictureInPicture?.(); },
@@ -3559,12 +3758,70 @@ Switch anyway?`)) { sel.value = was; return; }
         let drag = false;
         const go = (e) => { if (v.duration) { v.currentTime = at(e) * v.duration; paintTime(); } };
         seek.addEventListener("pointerdown", (e) => { drag = true; seek.setPointerCapture(e.pointerId); stage.classList.add("seeking"); go(e); });
+        // hovering the bar shows a small picture of that moment: a second,
+        // silent copy of the video jumps there and its frame is drawn. Frames
+        // are kept, so going back over the same part is instant.
+        const tipT = $(".vov-tipt", tip), thumb = $(".vov-thumb", tip);
+        const shots = new Map();
+        let probe = null, want = -1, busyProbe = false, probeDead = false, tipP = 0;
+        const step = () => Math.max(1, Math.round((v.duration || 0) / 300));
+        const slot = (t) => Math.round(t / step()) * step();
+        const drawShot = (src) => {
+          if (!thumb || !src) return;
+          const g = thumb.getContext("2d");
+          g.drawImage(src, 0, 0, thumb.width, thumb.height);
+          thumb.hidden = false; tip.classList.add("has-thumb");
+        };
+        const nextProbe = () => {
+          if (busyProbe || want < 0 || probeDead) return;
+          if (shots.has(want)) { drawShot(shots.get(want)); return; }
+          if (!probe) {
+            probe = document.createElement("video");
+            probe.muted = true; probe.preload = "auto"; probe.playsInline = true;
+            probe.src = v.currentSrc || v.src;
+            probe.addEventListener("error", () => { probeDead = true; });
+            probe.addEventListener("seeked", () => {
+              busyProbe = false;
+              const at = +probe.dataset.at;
+              try {
+                const c = document.createElement("canvas");
+                c.width = thumb.width; c.height = thumb.height;
+                c.getContext("2d").drawImage(probe, 0, 0, c.width, c.height);
+                shots.set(at, c);
+                if (shots.size > 400) shots.delete(shots.keys().next().value);
+                if (at === want && !tip.hidden) drawShot(c);
+              } catch (err) { probeDead = true; }
+              nextProbe();
+            });
+          }
+          if (probe.readyState < 1) { probe.addEventListener("loadedmetadata", nextProbe, { once: true }); return; }
+          busyProbe = true; probe.dataset.at = String(want);
+          probe.currentTime = Math.min(want, (probe.duration || want) - 0.1);
+        };
+        const fitThumb = () => {
+          if (!thumb || !v.videoWidth) return;
+          const w = document.fullscreenElement ? 256 : 192;
+          const h = Math.round(w * v.videoHeight / v.videoWidth);
+          if (thumb.width !== w || thumb.height !== h) { thumb.width = w; thumb.height = h; shots.clear(); }
+        };
+        v.addEventListener("loadedmetadata", fitThumb);
+        document.addEventListener("fullscreenchange", fitThumb);
+        const placeTip = () => {
+          const r = seek.getBoundingClientRect(), half = tip.offsetWidth / 2;
+          tip.style.left = Math.min(r.width - half, Math.max(half, tipP * r.width)) + "px";
+        };
         seek.addEventListener("pointermove", (e) => {
-          if (v.duration) { const p = at(e); tip.hidden = false; tip.textContent = fmtT(p * v.duration); tip.style.left = (p * 100) + "%"; }
+          if (v.duration) {
+            tipP = at(e); tip.hidden = false; tipT.textContent = fmtT(tipP * v.duration);
+            fitThumb();
+            want = slot(tipP * v.duration);
+            if (shots.has(want)) drawShot(shots.get(want)); else nextProbe();
+            placeTip();
+          }
           if (drag) go(e);
         });
         seek.addEventListener("pointerup", () => { drag = false; stage.classList.remove("seeking"); });
-        seek.addEventListener("pointerleave", () => { tip.hidden = true; });
+        seek.addEventListener("pointerleave", () => { tip.hidden = true; want = -1; });
         seek.addEventListener("keydown", (e) => {
           if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); e.stopPropagation(); v.currentTime += e.key === "ArrowLeft" ? -5 : 5; }
         });
@@ -3839,8 +4096,13 @@ Switch anyway?`)) { sel.value = was; return; }
     pick.addEventListener("change", () => {
       try { localStorage.setItem("gt-view", pick.value); } catch (e) {}
       root.classList.toggle("tv-view", pick.value === "tv");
-      if (pick.value === "tv") { start(); focusFirst(); }
+      if (pick.value === "tv") goTV();
     });
+  }
+  // the TV pages for this page (home, a library, an entry), else the TV home
+  function goTV() {
+    const p = location.pathname;
+    location.href = /^\/library\/[a-z0-9_-]+$/.test(p) ? "/tv" + p + location.search : /^\/entry\/\d+$/.test(p) ? "/tv" + p : "/tv";
   }
   const FOCUSABLE = 'a[href], button:not([disabled]), input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea, summary, [tabindex]:not([tabindex="-1"])';
   const visible = (el) => {
@@ -3938,7 +4200,11 @@ Switch anyway?`)) { sel.value = was; return; }
       const p = pads[0], now = performance.now();
       for (const [i, key] of Object.entries(map)) {
         const down = !!p.buttons[i]?.pressed;
-        if (down && !last[i]) { if (!isTV()) { root.classList.add("tv-view"); if (pick) pick.value = "tv"; try { localStorage.setItem("gt-view", "tv"); } catch (e) {} } press(key); }
+        if (down && !last[i]) {
+          // a controller press switches to the TV pages (unless watching something)
+          if (!isTV() && !onPlayer()) { try { localStorage.setItem("gt-view", "tv"); } catch (e) {} goTV(); return; }
+          press(key);
+        }
         last[i] = down;
       }
       const x = p.axes[0] || 0, y = p.axes[1] || 0;
@@ -4251,10 +4517,22 @@ document.querySelectorAll("[data-featured]").forEach((box) => {
   let i = 0, timer = null;
   const go = (n) => {
     i = (n + slides.length) % slides.length;
+    const slide = box.hasAttribute("data-slide"), cnt = slides.length;
     slides.forEach((s, k) => {
       const on = k === i; s.classList.toggle("on", on); s.setAttribute("aria-hidden", on ? "false" : "true"); s.tabIndex = on ? 0 : -1;
+      if (slide) {
+        // slides sit side by side and the row scrolls along; one that wraps
+        // round from one end to the other moves there unseen
+        let d = k - i;
+        if (d > cnt / 2) d -= cnt;
+        if (d < -cnt / 2) d += cnt;
+        const was = s.dataset.off === undefined ? d : +s.dataset.off;
+        s.style.transition = Math.abs(d - was) > 1 ? "none" : "";
+        s.style.transform = `translateX(${d * 100}%)`;
+        s.dataset.off = String(d);
+      }
       const bg = s.querySelector(".ft-bg[data-bg]");
-      if (bg && (on || k === (i + 1) % slides.length)) { bg.style.backgroundImage = `url("${bg.dataset.bg.replace(/"/g, "%22")}")`; bg.removeAttribute("data-bg"); }
+      if (bg && (on || k === (i + 1) % slides.length || k === (i - 1 + slides.length) % slides.length)) { bg.style.backgroundImage = `url("${bg.dataset.bg.replace(/"/g, "%22")}")`; bg.removeAttribute("data-bg"); }
     });
     dots.forEach((d, k) => { d.classList.toggle("on", k === i); d.setAttribute("aria-selected", k === i); });
   };
@@ -4267,6 +4545,92 @@ document.querySelectorAll("[data-featured]").forEach((box) => {
   box.addEventListener("mouseleave", play);
   go(0); play();
 });
+
+// ---------- Home: the visual editor (Customize home) ----------
+// The sections on the page are moved, resized and switched on or off where
+// they are; the form (also under "Headings, media types…") is what's saved,
+// so the page and the form are kept in step both ways.
+(() => {
+  const grid = document.getElementById("homeGrid"), form = document.getElementById("homeEdit"), list = document.getElementById("homeSort");
+  if (!grid || !form || !list || !grid.classList.contains("editing")) return;
+  const cells = () => [...grid.querySelectorAll(":scope > .hcell")];
+  const row = (k) => list.querySelector(`li[data-key="${CSS.escape(k)}"]`);
+  // the form's rows follow the page's order (sections never drawn keep their place at the end)
+  const toForm = () => {
+    const keys = cells().map((c) => c.dataset.key);
+    const rows = keys.map(row).filter(Boolean);
+    const rest = [...list.children].filter((li) => !keys.includes(li.dataset.key));
+    [...rows, ...rest].forEach((li) => list.append(li));
+  };
+  const toPage = () => {
+    [...list.children].forEach((li) => {
+      const c = grid.querySelector(`:scope > .hcell[data-key="${CSS.escape(li.dataset.key)}"]`);
+      if (!c) return;
+      grid.append(c);
+      const on = li.querySelector("input[name=enabled]")?.checked;
+      c.classList.toggle("off", !on);
+      const w = li.querySelector("select[name^=width_]")?.value || "";
+      setW(c, w, false);
+    });
+  };
+  const setW = (c, w, sync = true) => {
+    c.classList.remove("w-third", "w-half", "w-twothird");
+    if (w) c.classList.add("w-" + w);
+    c.querySelectorAll(".hcell-w [data-w]").forEach((b) => b.classList.toggle("on", b.dataset.w === w));
+    if (sync) { const sel = row(c.dataset.key)?.querySelector("select[name^=width_]"); if (sel) sel.value = w; }
+  };
+  grid.addEventListener("click", (e) => {
+    const c = e.target.closest(".hcell");
+    if (!c) return;
+    const wb = e.target.closest("[data-w]");
+    if (wb && wb.closest(".hcell-bar")) { e.preventDefault(); setW(c, wb.dataset.w); return; }
+    if (e.target.closest("[data-hshow]")) {
+      const box = row(c.dataset.key)?.querySelector("input[name=enabled]");
+      const on = c.classList.contains("off");
+      c.classList.toggle("off", !on);
+      if (box) box.checked = on;
+      return;
+    }
+    const mv = e.target.closest("[data-hmove]");
+    if (mv) {
+      if (mv.dataset.hmove === "-1" && c.previousElementSibling) grid.insertBefore(c, c.previousElementSibling);
+      if (mv.dataset.hmove === "1" && c.nextElementSibling) grid.insertBefore(c.nextElementSibling, c);
+      toForm(); c.querySelector("[data-hmove]")?.focus(); return;
+    }
+    // links and slides don't open while editing
+    if (e.target.closest("a") && !e.target.closest(".hcell-bar")) e.preventDefault();
+  });
+  // dragging a section by its handle: it goes before or after the one under
+  // the mouse (left / right when they sit side by side, above / below otherwise)
+  let dragging = null;
+  grid.addEventListener("dragstart", (e) => {
+    const h = e.target.closest?.(".hcell-grip");
+    if (!h) { if (e.target.closest?.(".hcell")) e.preventDefault(); return; }
+    dragging = h.closest(".hcell");
+    dragging.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move";
+    try { e.dataTransfer.setData("text/plain", dragging.dataset.key); e.dataTransfer.setDragImage(dragging, 20, 20); } catch (err) {}
+  });
+  grid.addEventListener("dragover", (e) => {
+    if (!dragging) return;
+    e.preventDefault();
+    const over = e.target.closest(".hcell");
+    if (!over || over === dragging) return;
+    const r = over.getBoundingClientRect(), g = grid.getBoundingClientRect();
+    const sideBySide = r.width < g.width * 0.9;
+    const after = sideBySide ? e.clientX > r.left + r.width / 2 : e.clientY > r.top + r.height / 2;
+    grid.insertBefore(dragging, after ? over.nextSibling : over);
+  });
+  const endDrag = () => { if (dragging) { dragging.classList.remove("dragging"); dragging = null; toForm(); } };
+  grid.addEventListener("drop", (e) => { e.preventDefault(); endDrag(); });
+  grid.addEventListener("dragend", endDrag);
+  // changes in the form show on the page straight away
+  list.addEventListener("change", toPage);
+  list.addEventListener("click", (e) => { if (e.target.closest("[data-move]")) setTimeout(toPage, 0); });
+  list.addEventListener("dragend", () => setTimeout(toPage, 0));
+  // the order is saved as the form's rows, so line them up before saving
+  form.addEventListener("submit", toForm);
+})();
 
 // Settings: play a sound effect to hear it (even with sound effects off)
 document.addEventListener("click", (e) => {

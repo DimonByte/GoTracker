@@ -125,7 +125,7 @@
   </div>
   <div class="me-foot row gap wrap">
     {{if $new}}<button type="reset" class="btn ghost">{{icon "x"}} Clear fields</button>{{end}}
-    <span class="grow"></span>
+    <span class="grow muted small">{{if $new}}Only the title is needed; everything else can wait.{{else}}Changes are kept until you replace them from a source.{{end}}</span>
     <a class="btn ghost" href="{{if $new}}/{{else}}/entry/{{.Data.Entry.ID}}{{end}}">Cancel</a>
     <button class="btn primary">{{icon "check"}} {{if $new}}Add to library{{else}}Save changes{{end}}</button>
   </div>

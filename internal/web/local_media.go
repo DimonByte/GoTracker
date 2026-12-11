@@ -399,6 +399,16 @@ func (s *Server) playerPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	data := s.playerData(u, e, files, r)
+	p := s.page(r, e.Media.Title, string(e.Media.Type), data)
+	p.Type = e.Media.Type
+	s.render(w, "player", p)
+}
+
+// playerData picks the file to play (?f=, else the next unwatched episode)
+// and what goes with it: previous / next, other versions, markers. The PC and
+// the TV player both use it.
+func (s *Server) playerData(u *core.User, e *core.Entry, files []MediaFile, r *http.Request) map[string]any {
 	preferred := s.Store.FilePrefs(e.ID)[""].Label
 	cur, ok := fileAt(files, r)
 	if !ok && len(files) > 0 {
@@ -458,11 +468,13 @@ func (s *Server) playerPage(w http.ResponseWriter, r *http.Request) {
 	if cur.Kind == "video" && cur.Episode > 0 {
 		var versions []MediaFile
 		for _, f := range files {
-			if f.Kind == "video" && f.Episode == cur.Episode && filepath.Dir(f.Rel) == filepath.Dir(cur.Rel) || f.Index == cur.Index {
+			if f.Kind == "video" && f.Episode == cur.Episode && !f.Hidden && filepath.Dir(f.Rel) == filepath.Dir(cur.Rel) || f.Index == cur.Index {
 				versions = append(versions, f)
 			}
 		}
-		if len(versions) > 1 && len(cur.Variants) == 0 {
+		// files of one episode are also its "episode types" (dub, sub…); the
+		// Quality picker lists them too, labelled by resolution
+		if len(versions) > 1 {
 			data["Versions"] = versions
 		}
 	}
@@ -480,10 +492,7 @@ func (s *Server) playerPage(w http.ResponseWriter, r *http.Request) {
 			data["Error"] = "Could not open archive: " + err.Error()
 		}
 	}
-	p := s.page(r, e.Media.Title, string(e.Media.Type), data)
-	p.Type = e.Media.Type
-	_ = u
-	s.render(w, "player", p)
+	return data
 }
 
 // ---------- EPUB / comic archives ----------

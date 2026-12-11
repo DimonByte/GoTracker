@@ -98,11 +98,11 @@
       </div>
       {{if $m.NextAirAt}}<div class="next-air">{{icon "calendar"}} Episode {{$m.NextEpisode}}{{with $m.Extra.next_episode_label}} ({{.}}){{end}} airs {{localTime $m.NextAirAt}} · <b>{{until $m.NextAirAt}}</b></div>{{end}}
       <div class="row gap wrap actions">
-        <button type="button" class="btn primary small" data-toggle="tracker">{{icon "edit"}} Notes, review &amp; dates</button>
-        <a class="btn small" href="/entry/{{$e.ID}}/edit">{{icon "sliders"}} Edit metadata</a>
         {{if and (eq $m.Type "music") $e.LocalPath}}<a class="btn small play-now" href="/music?album={{$e.ID}}">{{icon "music"}} Play in music player</a>{{end}}
         {{with $d.PlayNow}}{{if .URL}}<a class="btn small play-now" href="{{launchURL .URL}}">{{icon .Icon}} {{.Label}}</a>{{else}}<button type="button" class="btn small play-now" data-open="{{$e.ID}}">{{icon .Icon}} {{.Label}}</button>{{end}}{{end}}
         {{if and $e.LocalPath $d.Local}}{{if or (not $d.PlayNow) $d.PlayNow.URL}}<button type="button" class="btn small play-now open-ext" data-open="{{$e.ID}}" title="{{if or (eq $m.Type "game") (eq $m.Type "vn") (eq $m.Type "mod")}}Start the game's own program from its folder (instead of its launcher){{else}}Open it in VLC, or the player / reader set in Settings → External apps{{end}}">{{icon "external"}} {{if or (eq $m.Type "game") (eq $m.Type "vn") (eq $m.Type "mod")}}Run from folder{{else}}{{tx $p "Open file externally"}}{{end}}</button>{{end}}{{end}}
+        <button type="button" class="btn primary small" data-toggle="tracker">{{icon "edit"}} Notes, review &amp; dates</button>
+        <a class="btn small" href="/entry/{{$e.ID}}/edit">{{icon "sliders"}} Edit metadata</a>
         {{if and $e.LocalPath $d.Local}}<button type="button" class="btn small ghost" data-open="{{$e.ID}}" data-reveal="1" title="Show the files in your file manager">{{icon "folder"}} Open folder location</button>{{end}}
         <button type="button" class="btn small ghost fav-toggle{{if $e.Favorite}} on{{end}}" data-entry-fav="{{$e.ID}}" aria-pressed="{{if $e.Favorite}}true{{else}}false{{end}}" title="{{if $e.Favorite}}Remove from favourites{{else}}Add to favourites{{end}}">{{icon "heart"}} <span>Favourite</span></button>
         <details class="pop" id="lists"><summary class="btn small ghost" title="Add it to your lists">{{icon "list"}} Lists{{with $d.InLists}} <em>{{len .}}</em>{{end}}</summary>
@@ -154,8 +154,8 @@
     </div>
   </div>
 
-  <form class="panel tracker{{if not (or $u.AlwaysShowTracker $d.EditMode)}} collapsed{{end}}" id="tracker" method="post" action="/entry/{{$e.ID}}" data-seasons="{{jsonAttr $m.Seasons}}">{{template "csrf" $p}}
-    <div class="panel-head"><h2>{{icon "edit"}} Your tracking</h2><button type="button" class="icon-btn" data-toggle="tracker" aria-label="Close">{{icon "x"}}</button></div>
+  <form class="panel tracker editor{{if not (or $u.AlwaysShowTracker $d.EditMode)}} collapsed{{end}}" id="tracker" method="post" action="/entry/{{$e.ID}}" data-seasons="{{jsonAttr $m.Seasons}}">{{template "csrf" $p}}
+    <div class="ed-head"><h2>{{icon "edit"}} Notes, review &amp; dates</h2><button type="button" class="icon-btn" data-toggle="tracker" aria-label="Close" title="Close">{{icon "x"}}</button></div>
     <div class="tracker-grid">
       <label>{{icon "flag"}} Status
         <select name="status" data-autodate>{{template "statusOptions" (dict "U" $u "T" $m.Type "S" $e.Status "C" $e.CustomStatus)}}</select>
@@ -175,7 +175,6 @@
             <input type="number" name="score" min="0" max="{{$p.RS.Max}}" step="{{$p.RS.Step}}" value="{{scoreInput $p.RS $e.Score}}" placeholder="–" data-max="{{$p.RS.Max}}" class="score-input">
             <button type="button" class="mini" data-stepfor="score" data-d="{{$p.RS.Step}}" aria-label="Raise score">{{icon "plus"}}</button></div>
         {{end}}
-        <span class="score-guide muted small" data-guide="{{jsonAttr $u.ScoreGuide}}" aria-live="polite"></span>
       </label>
       {{if $ti.Unit}}
       <label>{{icon "layers"}} {{$ti.Unit}}
@@ -201,11 +200,11 @@
         <div class="stepper"><button type="button" class="mini" data-stepfor="repeats" data-d="-1" aria-label="Fewer">{{icon "minus"}}</button>
         <input type="number" name="repeats" min="0" value="{{$e.Repeats}}"><button type="button" class="mini" data-stepfor="repeats" data-d="1" aria-label="More">{{icon "plus"}}</button></div></label>
       <label>{{icon "flag"}} Priority<select name="priority">{{range $i, $l := (list4)}}<option value="{{$i}}" {{if eq $i $e.Priority}}selected{{end}}>{{$l}}</option>{{end}}</select></label>
-      <div class="quick-save"><button class="btn primary">{{icon "check"}} Save</button></div>
       {{if $u.AdvancedScoring}}<fieldset class="span-all subscores"><legend>{{icon "star"}} Category scores{{if $u.AutoOverall}} <span class="muted small">(overall = average)</span>{{end}}</legend>
         {{range $i, $c := $u.Categories}}<label>{{$c}}<input type="number" name="sub_{{$i}}" min="0" max="{{$p.RS.Max}}" step="{{$p.RS.Step}}" value="{{subScore $p.RS $e.SubScores $c}}" placeholder="–" class="score-input" data-max="{{$p.RS.Max}}"></label>{{end}}
       </fieldset>{{end}}
     </div>
+    <span class="score-guide muted small" data-guide="{{jsonAttr $u.ScoreGuide}}" aria-live="polite"></span>
     <div class="row gap wrap toggles">
       <label class="check"><input type="checkbox" name="owned" {{if $e.Owned}}checked{{end}}> {{icon "owned"}} I own it</label>
       <label class="owned-tpl" title="Also add a copy to Owned &amp; Inventory, with the details of one of your templates (Settings → Inventory)"><span>{{icon "layers"}} Add a copy</span><select name="owned_tpl"><option value="">No, just mark it owned</option><option value="digital">Digital copy</option>{{range $i, $t := $u.InvTemplates}}<option value="{{$i}}">{{$t.Name}}</option>{{end}}</select></label>
@@ -214,12 +213,12 @@
       <input type="hidden" name="owned_format" value="{{$e.OwnedFormat}}">
     </div>
     {{if encrypted $e.Notes}}<p class="muted small">{{icon "lock"}} Notes and tags are encrypted — <a href="/settings#privacy">unlock your vault</a> to view or edit them.</p>
-    {{else}}<label>Notes <span class="muted small">(general: where you left off, reminders…)</span><textarea name="notes" rows="3" placeholder="Where you left off, things to remember…">{{$e.Notes}}</textarea></label>
-    <label>{{icon "message"}} Review <span class="muted small">(why you gave it this score)</span><textarea name="review" rows="5" placeholder="What worked, what didn't, and why it earned its score…">{{$e.Review}}</textarea></label>
+    {{else}}<div class="ed-text"><label>{{icon "edit"}} Notes <span class="muted small">(where you left off, reminders…)</span><textarea name="notes" rows="5" placeholder="Where you left off, things to remember…">{{$e.Notes}}</textarea></label>
+    <label>{{icon "message"}} Review <span class="muted small">(why you gave it this score)</span><textarea name="review" rows="5" placeholder="What worked, what didn't, and why it earned its score…">{{$e.Review}}</textarea></label></div>
     <label>{{icon "tag"}} Your tags <span class="muted small">(Enter or comma to add · drag to reorder · × to remove)</span><input name="tags" id="tags" value="{{join $e.Tags ", "}}" data-chips data-list="sg-tags"><datalist id="sg-tags">{{range suggest $p.User.ID "tags"}}<option value="{{.}}">{{end}}</datalist></label>{{end}}
-    <div class="row gap between wrap">
-      <button class="btn primary">{{icon "check"}} Save</button>
+    <div class="ed-foot">
       <span class="muted small">{{if $d.Watched}}Time spent: {{minutes $d.Watched}} · {{end}}Added {{date $e.CreatedAt}}{{if $d.AniListPush}} · syncs to AniList{{end}}</span>
+      <span class="ed-acts"><button type="button" class="btn ghost" data-toggle="tracker">Close</button><button class="btn primary">{{icon "check"}} Save</button></span>
     </div>
   </form>
 
@@ -636,7 +635,7 @@ Darling in the FranXX E08.mp4</pre>
   {{template "csrf" $p}}
   <div class="qe-head">
     {{if $e.Cover}}<img src="{{img $e.Cover}}" alt="">{{end}}
-    <div><div class="muted small upper">{{$ti.Singular}}{{with $m.AgeRating}} · {{.}}{{end}}</div><h2>{{titleOf $u $m}}</h2>
+    <div><div class="muted small">{{$ti.Singular}}{{with $m.AgeRating}} · {{.}}{{end}}</div><h2>{{titleOf $u $m}}</h2>
     {{if $d.Preset}}<p class="muted small">Moving to <b>{{statusText $u $e.Status $m.Type $e.CustomStatus}}</b> — check the details and save.</p>{{end}}</div>
     <button type="button" class="icon-btn" data-close aria-label="Close">{{icon "x"}}</button>
   </div>
@@ -662,7 +661,7 @@ Darling in the FranXX E08.mp4</pre>
     {{if $e.Private}}<input type="hidden" name="private" value="on">{{end}}
   </div>
   {{if not (encrypted $e.Notes)}}<label>Notes<textarea name="notes" rows="2">{{$e.Notes}}</textarea></label>{{end}}
-  <div class="row gap between"><a class="btn ghost small" href="/entry/{{$e.ID}}">Open full page →</a><button class="btn primary">{{icon "check"}} Save</button></div>
+  <div class="ed-foot"><a class="btn ghost small" href="/entry/{{$e.ID}}">{{icon "external"}} Open entry</a><span class="ed-acts"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">{{icon "check"}} Save</button></span></div>
 </form>
 {{end}}
 

@@ -32,7 +32,7 @@
           <button type="button" class="vov-big" data-v="play" aria-label="Play">{{icon "play"}}</button>
           <div class="vov-bottom">
             <div class="vov-seek" id="vSeek" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-              <div class="vov-rail"><i class="vov-buf"></i><i class="vov-done"></i></div><span class="vov-knob"></span><span class="vov-tip" hidden></span>
+              <div class="vov-rail"><i class="vov-buf"></i><i class="vov-done"></i></div><span class="vov-knob"></span><span class="vov-tip" hidden><canvas class="vov-thumb" width="192" height="108" hidden></canvas><b class="vov-tipt"></b></span>
             </div>
             <div class="vov-row">
               <button type="button" class="vov-btn" data-v="play" title="Play / pause (Space)" aria-label="Play or pause"><span class="i-play">{{icon "play"}}</span><span class="i-pause">{{icon "pause"}}</span></button>
@@ -63,9 +63,14 @@
               <label title="Shift subtitles earlier/later">Sync <span class="muted small">(seconds)</span><input type="number" id="vSubShift" value="0" step="0.25" class="tiny" aria-label="Subtitle offset (seconds)"></label>
               <label>Size <span class="muted small" id="vsSizeOut">100%</span><input type="range" id="vsSize" min="50" max="250" step="10" value="100"></label>
               <div class="vp-two"><label>Text colour <input type="color" id="vsColor" value="#ffffff"></label><label>Background colour <input type="color" id="vsBgColor" value="#000000"></label></div>
-              <label>Background<select id="vsBg"><option value="0">None</option><option value="0.5">See-through</option><option value="0.8" selected>Dark</option><option value="1">Solid</option></select></label>
+              <label>Background <span class="muted small" id="vsBgOut">80%</span><input type="range" id="vsBg" min="0" max="1" step="0.05" value="0.8" aria-label="Subtitle background opacity"></label>
               <label>Edge<select id="vsEdge"><option value="none">None</option><option value="outline" selected>Outline</option><option value="shadow">Drop shadow</option><option value="raised">Raised</option></select></label>
-              <label>Position<select id="vsPos"><option value="bottom" selected>Bottom</option><option value="raised">A little higher</option><option value="middle">Middle</option><option value="top">Top</option></select></label>
+              <label>Position<select id="vsPos"><option value="bottom" selected>Bottom</option><option value="raised">A little higher</option><option value="middle">Middle</option><option value="top">Top</option><option value="custom">Custom (drag it on the picture)</option></select></label>
+              <div class="vp-custom" id="vsCustom" hidden>
+                <label>Across <span class="muted small" id="vsXOut">50%</span><input type="range" id="vsX" min="5" max="95" step="1" value="50" aria-label="Subtitle position across"></label>
+                <label>Down <span class="muted small" id="vsYOut">85%</span><input type="range" id="vsY" min="5" max="95" step="1" value="85" aria-label="Subtitle position down"></label>
+                <p class="muted small">Or drag the dotted box on the picture while this panel is open.</p>
+              </div>
               <label>Font
                 <select id="vsFont"><option value="">Default</option><option value="system-ui, sans-serif">Sans-serif</option><option value="Georgia, serif">Serif</option><option value="ui-monospace, Consolas, monospace">Monospace</option><option value="'Comic Sans MS', 'Comic Neue', cursive">Casual</option></select></label>
               <label class="check small"><input type="checkbox" id="vsBold"> Bold</label>
@@ -81,9 +86,13 @@
               <div class="row between"><span class="muted small" id="vHdr" hidden>{{icon "info"}} Your screen supports HDR.</span><button type="button" class="btn small" id="vPicReset">Reset</button></div>
             </div>
             <div class="vp-pane" data-vp-pane="play" hidden>
+              <div class="vp-quality">
+                <div class="vp-q-head"><b>Quality</b><span class="vp-q-now" id="vqInfo">Original file</span></div>
+                {{if $d.Versions}}<label>Version<select id="vVersion" aria-label="Version / quality">{{range $d.Versions}}<option value="/play/{{$e.ID}}?f={{.Index}}" {{if eq .Index $c.Index}}selected{{end}}>{{with fileQuality .Name}}{{.}} · {{end}}{{.Name}} ({{fsize .Size}})</option>{{end}}</select></label>
+                {{else}}<p class="muted small">This is the only copy of this episode, so it plays at its own quality. GoTracker doesn't convert videos to lower qualities; another release in the same folder (e.g. a 720p file) shows up here to switch to.</p>{{end}}
+              </div>
               <label title="Playback speed">Speed<select id="vSpeed" aria-label="Speed">{{range $v := list "0.5" "0.75" "1" "1.25" "1.5" "1.75" "2" "2.5" "3"}}<option value="{{$v}}" {{if eq $v "1"}}selected{{end}}>{{$v}}×</option>{{end}}</select></label>
               {{if $c.Variants}}<label title="Play episode type: the other files of this episode (switches at the same point)">{{icon "layers"}} Episode type <select id="vType" data-entry="{{$e.ID}}" aria-label="Play episode type"><option value="/play/{{$e.ID}}?f={{$c.Index}}" data-label="{{$c.Variant}}" selected>{{$c.Variant}}</option>{{range $c.Variants}}<option value="/play/{{$e.ID}}?f={{.Index}}" data-label="{{.Label}}">{{.Label}}</option>{{end}}</select></label>{{end}}
-              {{if $d.Versions}}<label class="icon-only" title="Other versions / quality">{{icon "layers"}}<select id="vVersion" aria-label="Version">{{range $d.Versions}}<option value="/play/{{$e.ID}}?f={{.Index}}" {{if eq .Index $c.Index}}selected{{end}}>{{.Name}} ({{fsize .Size}})</option>{{end}}</select></label>{{end}}
               <label class="check small"><input type="checkbox" id="vAuto" checked> Auto-play the next file</label>
               <button type="button" class="btn small" id="vTheater" title="Theatre mode (T)">{{icon "grid"}} Theatre mode</button>
             </div>

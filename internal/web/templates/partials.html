@@ -115,3 +115,19 @@
       </form></div></details>
   </figcaption>
 </figure>{{end}}
+
+{{/* the Featured banner: slides of titles with their background picture.
+   Home page and (Settings → Appearance) the top of library pages. */}}
+{{define "featured"}}{{$u := .U}}
+<section class="featured{{with .Class}} {{.}}{{end}}" data-featured{{if .Slide}} data-slide{{end}} aria-roledescription="carousel" aria-label="{{or .Name "Featured"}}">
+  {{range $i, $it := .Items}}{{$e := $it.E}}{{$m := $e.Media}}<a class="ft-slide{{if eq $i 0}} on{{end}}" href="/entry/{{$e.ID}}" aria-hidden="{{if eq $i 0}}false{{else}}true{{end}}"{{if $i}} tabindex="-1"{{end}}>
+    <span class="ft-bg" {{if eq $i 0}}style="background-image:url('{{img $m.Backdrop}}')"{{else}}data-bg="{{img $m.Backdrop}}"{{end}}></span>
+    <span class="ft-text">{{with $it.Kicker}}<span class="ft-pick">{{.}}</span>{{end}}<span class="ft-kicker">{{(typeInfo $m.Type).Singular}}{{with $m.Year}} · {{.}}{{end}}{{with $m.AgeRating}} · {{.}}{{end}}</span>
+      <b class="ft-title">{{titleOf $u $m}}</b>
+      {{with $m.Genres}}<span class="ft-genres">{{range $j, $g := .}}{{if lt $j 3}}{{if $j}} · {{end}}{{$g}}{{end}}{{end}}</span>{{end}}
+      <span class="ft-status">{{statusText $u $e.Status $m.Type $e.CustomStatus}}{{if $m.TotalUnits}} · {{$e.Progress}}/{{$m.TotalUnits}}{{end}}</span></span>
+  </a>{{end}}
+  {{if gt (len .Items) 1}}<div class="ft-dots" role="tablist">{{range $i, $it := .Items}}<button type="button" role="tab" aria-label="{{$it.E.Media.Title}}" aria-selected="{{if eq $i 0}}true{{else}}false{{end}}"{{if eq $i 0}} class="on"{{end}}></button>{{end}}</div>
+  <button type="button" class="ft-arrow prev" aria-label="Previous">{{icon "chevron"}}</button><button type="button" class="ft-arrow next" aria-label="Next">{{icon "chevron"}}</button>{{end}}
+</section>
+{{end}}

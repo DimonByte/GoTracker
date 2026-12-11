@@ -218,8 +218,19 @@ var funcs = template.FuncMap{
 	"keyLabel": keyLabel,
 	// copiesOf: how many copies an entry has, on the Owned page (0 elsewhere)
 	"hasPrefix": strings.HasPrefix,
-	"seasonEp":  func(m *core.Media, ep int) [2]int { s, e := m.SeasonOf(ep); return [2]int{s, e} },
-	"nowLocal":  func() string { return time.Now().Format("2006-01-02T15:04") },
+	// fileQuality: "HD 1080p · HDR10" from a file name ("" when it says nothing)
+	"fileQuality": func(name string) string {
+		q, d := videoQuality([]string{name})
+		if q == "" {
+			return ""
+		}
+		if d != "" && d != "SDR" {
+			return q + " · " + d
+		}
+		return q
+	},
+	"seasonEp": func(m *core.Media, ep int) [2]int { s, e := m.SeasonOf(ep); return [2]int{s, e} },
+	"nowLocal": func() string { return time.Now().Format("2006-01-02T15:04") },
 	"ordinal": func(n int) string {
 		suf := "th"
 		if n%100 < 11 || n%100 > 13 {

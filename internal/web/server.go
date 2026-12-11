@@ -196,6 +196,12 @@ func (s *Server) routes() {
 	a("GET /net/status", s.netStatus)
 	a("POST /tags/manage", s.tagsManage)
 	a("GET /about", s.aboutPage)
+	a("GET /styleguide", s.styleguidePage)
+	a("GET /tv", s.tvHome)
+	a("GET /tv/library/{type}", s.tvLibrary)
+	a("GET /tv/search", s.tvSearch)
+	a("GET /tv/entry/{id}", s.tvEntry)
+	a("GET /tv/play/{id}", s.tvPlayer)
 	a("GET /about/licenses.txt", s.aboutLicenses)
 	a("GET /music", s.musicPage)
 	a("GET /music/album/{id}", s.musicAlbumJSON)
@@ -630,6 +636,7 @@ type Page struct {
 	Q           string
 	Types       []core.TypeInfo
 	Version     string
+	AssetV      string // "?v=" for app.css / app.js: changes whenever they do
 	Bare        bool
 	Counts      map[core.MediaType]int
 	Data        any
@@ -645,7 +652,7 @@ type Page struct {
 }
 
 func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
-	p := &Page{Title: title, Nav: nav, Data: data, Version: Version, Req: r, CSRF: s.csrfFor(r), Offline: meta.Offline(), Purge: s.purgeAllowed()}
+	p := &Page{Title: title, Nav: nav, Data: data, Version: Version, AssetV: assetVersion(), Req: r, CSRF: s.csrfFor(r), Offline: meta.Offline(), Purge: s.purgeAllowed()}
 	p.User = s.currentUser(r)
 	p.Incognito = incognito(r)
 	p.PrivSearch = privateSearch(r, p.User)
@@ -785,10 +792,10 @@ func (s *Server) loadTemplates() error {
 	if err != nil {
 		return err
 	}
-	shared := []string{"templates/base.html", "templates/partials.html"}
+	shared := []string{"templates/base.html", "templates/partials.html", "templates/tvbase.html"}
 	for _, e := range entries {
 		n := e.Name()
-		if n == "base.html" || n == "partials.html" {
+		if n == "base.html" || n == "partials.html" || n == "tvbase.html" {
 			continue
 		}
 		t := template.New(n).Funcs(funcs)

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"html/template"
 	"log"
-	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"os"
@@ -32,17 +31,27 @@ type homeSection struct {
 	Stats   *core.Stats
 	Acts    []core.Activity
 	Counts  map[core.MediaType]int
+	Feat    []featItem
+	Width   string // "" full, "twothird", "half", "third"
+	Off     bool   // hidden (only drawn while customizing)
+	Empty   bool   // nothing to show yet (only drawn while customizing)
 }
 
 func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	noAdult := !u.Settings.ShowAdult
 	var secs []homeSection
+	// while customizing, every section is drawn (hidden ones dimmed) so it
+	// can be placed and switched on where it is
+	customize := r.URL.Query().Get("customize") == "1"
 	for _, h := range u.Settings.Home {
-		if !h.Enabled {
+		if !h.Enabled && !customize {
 			continue
 		}
-		sec := homeSection{Key: h.Key, Name: core.HomeSectionNames[h.Key], Type: h.Type}
+		if _, ok := core.HomeWidths[h.Width]; !ok {
+			h.Width = ""
+		}
+		sec := homeSection{Key: h.Key, Name: core.HomeSectionNames[h.Key], Type: h.Type, Width: h.Width, Off: !h.Enabled}
 		if h.Title != "" {
 			sec.Name = h.Title
 		}
@@ -53,20 +62,14 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 		f := core.EntryFilter{UserID: u.ID, Limit: limit, NoAdult: noAdult, NoHidden: true, Desc: true, Type: h.Type}
 		switch h.Key {
 		case "featured":
-			// random titles of the chosen library that have a background picture
+			// titles of the chosen library that have a background picture:
+			// random, or what to watch next, rewatch, a classic… (Customize home)
 			if h.Limit <= 0 {
 				limit = 8
 			}
-			f.Sort, f.Limit = "updated", 200
-			all, _, _ := s.Store.ListEntries(f)
-			rand.Shuffle(len(all), func(i, j int) { all[i], all[j] = all[j], all[i] })
-			for _, e := range all {
-				if e.Media.Backdrop() != "" && !e.Media.IsAdult {
-					sec.Entries = append(sec.Entries, e)
-					if len(sec.Entries) == limit {
-						break
-					}
-				}
+			sec.Feat = s.featuredEntries(u, h.Type, h.Mode, limit, h.No18)
+			for _, it := range sec.Feat {
+				sec.Entries = append(sec.Entries, it.E)
 			}
 			if sec.Name == core.HomeSectionNames["featured"] {
 				sec.Name = ""
@@ -127,17 +130,20 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 		case "typecounts":
 			sec.Counts = s.Store.TypeCounts(u.ID)
 		}
-		if sec.Entries == nil && sec.Weeks == nil && sec.Stats == nil && sec.Acts == nil && sec.Counts == nil {
-			continue
-		}
+		empty := sec.Entries == nil && sec.Weeks == nil && sec.Stats == nil && sec.Acts == nil && sec.Counts == nil
 		switch h.Key {
 		case "featured", "nextup", "continue", "upcoming", "recent", "added", "planned", "favorites", "owned":
-			if len(sec.Entries) == 0 {
+			empty = empty || len(sec.Entries) == 0
+		case "activity":
+			empty = empty || len(sec.Acts) == 0
+		}
+		if empty {
+			if !customize {
 				continue
 			}
-		case "activity":
-			if len(sec.Acts) == 0 {
-				continue
+			sec.Empty = true
+			if sec.Name == "" {
+				sec.Name = core.HomeSectionNames[h.Key]
 			}
 		}
 		secs = append(secs, sec)
@@ -146,8 +152,8 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 	for _, n := range s.Store.TypeCounts(u.ID) {
 		total += n
 	}
-	s.render(w, "home", s.page(r, "Home", "home", map[string]any{"Sections": secs, "Total": total, "Customize": r.URL.Query().Get("customize") == "1",
-		"Layout": u.Settings.Home, "Names": core.HomeSectionNames}))
+	s.render(w, "home", s.page(r, "Home", "home", map[string]any{"Sections": secs, "Total": total, "Customize": customize,
+		"Layout": u.Settings.Home, "Names": core.HomeSectionNames, "Modes": core.FeaturedModes}))
 }
 
 // ---------- library ----------
@@ -190,8 +196,9 @@ type libData struct {
 	Adv        map[string]string // advanced filter values (for the form)
 	AdvOn      bool
 	Banner     string
-	Banners    []string // backgrounds to fade between (Settings → Appearance → Library banner)
-	Custom     string   // custom status filter
+	Banners    []string   // backgrounds to fade between (Settings → Appearance → Library banner)
+	Feat       []featItem // the Featured banner at the top (Settings → Appearance → Library banner)
+	Custom     string     // custom status filter
 	Lists      []core.List
 	Inventory  []*core.InventoryItem
 	Totals     map[string]float64
@@ -379,7 +386,17 @@ func (s *Server) libraryPage(w http.ResponseWriter, r *http.Request) {
 	d.Genres = s.Store.Genres(u.ID, t)
 	d.BaseURL = "/library/" + string(t)
 	d.Heading = t.Info().Name
-	if u.Settings.BannerRotate > 0 {
+	if u.Settings.BannerFeatured {
+		// the Featured banner (titles, turning by itself) instead of the faint
+		// background; it follows the home page's Featured choices
+		mode, no18 := "", false
+		for _, h := range u.Settings.Home {
+			if h.Key == "featured" {
+				mode, no18 = h.Mode, h.No18
+			}
+		}
+		d.Feat = s.featuredEntries(u, t, mode, 8, no18)
+	} else if u.Settings.BannerRotate > 0 {
 		d.Banners = s.bannersFor(u, t, 30)
 		if len(d.Banners) > 0 {
 			d.Banner = d.Banners[0]

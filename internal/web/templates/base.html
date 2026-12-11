@@ -1,5 +1,5 @@
 {{define "base"}}<!doctype html>
-<html lang="{{if .User}}{{with .User.Settings.Language}}{{.}}{{else}}en{{end}}{{else}}en{{end}}" {{if .User}}data-theme="{{.User.Settings.Theme}}" data-font="{{.User.Settings.FontSize}}" data-corners="{{.User.Settings.Corners}}"{{else}}data-theme="liquid"{{end}}>
+<html lang="{{if .User}}{{with .User.Settings.Language}}{{.}}{{else}}en{{end}}{{else}}en{{end}}" {{if .User}}data-theme="{{.User.Settings.Theme}}" data-font="{{.User.Settings.FontSize}}" data-corners="{{.User.Settings.Corners}}"{{else}}data-theme="midnight"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,13 +7,13 @@
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0c1224">
-<link rel="stylesheet" href="/static/app.css?v={{.Version}}">
-{{if .User}}<style>:root{--accent:{{.User.Settings.Accent}}{{with fontStack .User.Settings}};--font:{{.}}{{end}}}{{range $k, $v := .User.Settings.StatusColors}}.st-{{$k}}{color:{{$v}} !important}{{end}}</style>{{end}}
+<link rel="stylesheet" href="/static/app.css?v={{.AssetV}}">
+{{if .User}}<style>:root{--accent:{{.User.Settings.Accent}}{{with fontStack .User.Settings}};--font:{{.}};--font-display:{{.}}{{end}}}{{range $k, $v := .User.Settings.StatusColors}}.st-{{$k}}{color:{{$v}} !important}{{end}}</style>{{end}}
   <!-- open entry pages faster: the browser fetches one while the mouse rests on its link -->
   <!-- pages reached with the browser's Back / Forward show at once instead of
        fading in (the browser paints them before the fade could start) -->
   <script>try{var n=performance.getEntriesByType("navigation")[0];if(sessionStorage.getItem("gt-backin")){document.documentElement.classList.add("gt-backin");sessionStorage.removeItem("gt-backin");sessionStorage.removeItem("gt-bf")}else if((n&&n.type==="back_forward")||sessionStorage.getItem("gt-bf")){document.documentElement.classList.add("gt-histnav");sessionStorage.removeItem("gt-bf")}}catch(e){}</script>
-  <script>try{if(localStorage.getItem("gt-view")==="tv")document.documentElement.classList.add("tv-view")}catch(e){}</script>
+  <script>try{if(localStorage.getItem("gt-view")==="tv"){var p=location.pathname,t=p==="/"?"/tv":/^\/library\/[a-z0-9_-]+$/.test(p)?"/tv"+p+location.search:/^\/entry\/\d+$/.test(p)?"/tv"+p:"";if(t)location.replace(t);document.documentElement.classList.add("tv-view")}}catch(e){}</script>
   <script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/entry/:id"},"eagerness":"moderate"}]}</script>
 </head>
 {{if .Bare}}
@@ -160,7 +160,7 @@
 </div>
 <div class="toast" id="toast"></div>
 <div class="ntoasts" id="ntoasts" aria-live="polite"></div>
-<script src="/static/app.js?v={{.Version}}"></script>
+<script src="/static/app.js?v={{.AssetV}}"></script>
 </body>
 {{end}}
 </html>{{end}}
