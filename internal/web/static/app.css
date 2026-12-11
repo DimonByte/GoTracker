@@ -3256,6 +3256,12 @@ html.tv-app body.tv-body { background: #070a12; color: var(--tv-ink); font: 1rem
 .tv-round .icon { width: 1.5rem; height: 1.5rem; }
 .tv-round.huge .icon { width: 2rem; height: 2rem; }
 .tv-round[aria-label="Previous episode"] .icon { transform: scaleX(-1); }
+/* drawn icons (10 s, full screen) take the button's colour like the others */
+.tvp svg.icon { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.tvp svg.icon text { fill: currentColor; stroke: none; }
+/* a darker glass so the buttons stay readable over a bright picture */
+.tvp-row .tv-round:not(.huge), .tvp-row .tv-btn { background: rgba(12,15,24,.55); border-color: rgba(255,255,255,.28); color: #fff; backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); box-shadow: 0 4px 16px rgba(0,0,0,.35); }
+.tvp-row .tv-round:not(.huge):focus, .tvp-row .tv-btn:focus { background: #fff; color: #0b0f1a; }
 .tvp .i-pause, .tvp.paused .i-play { display: inline; }
 .tvp .i-play, .tvp.paused .i-pause { display: none; }
 .tvp-skip { position: absolute; z-index: 3; right: 3rem; bottom: 13rem; }
