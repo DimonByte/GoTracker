@@ -1,5 +1,5 @@
 {{define "base"}}<!doctype html>
-<html lang="{{if .User}}{{with .User.Settings.Language}}{{.}}{{else}}en{{end}}{{else}}en{{end}}" {{if .User}}data-theme="{{.User.Settings.Theme}}" data-font="{{.User.Settings.FontSize}}" data-corners="{{.User.Settings.Corners}}"{{else}}data-theme="midnight"{{end}}>
+<html lang="{{if .User}}{{langTag .User.Settings.Language}}{{else}}en{{end}}" {{if .User}}data-theme="{{.User.Settings.Theme}}" data-font="{{.User.Settings.FontSize}}" data-corners="{{.User.Settings.Corners}}"{{else}}data-theme="midnight"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -13,7 +13,7 @@
   <!-- pages reached with the browser's Back / Forward show at once instead of
        fading in (the browser paints them before the fade could start) -->
   <script>try{var n=performance.getEntriesByType("navigation")[0];if(sessionStorage.getItem("gt-backin")){document.documentElement.classList.add("gt-backin");sessionStorage.removeItem("gt-backin");sessionStorage.removeItem("gt-bf")}else if((n&&n.type==="back_forward")||sessionStorage.getItem("gt-bf")){document.documentElement.classList.add("gt-histnav");sessionStorage.removeItem("gt-bf")}}catch(e){}</script>
-  <script>try{if(localStorage.getItem("gt-view")==="tv"){var p=location.pathname,t=p==="/"?"/tv":/^\/library\/[a-z0-9_-]+$/.test(p)?"/tv"+p+location.search:/^\/entry\/\d+$/.test(p)?"/tv"+p:"";if(t)location.replace(t);document.documentElement.classList.add("tv-view")}}catch(e){}</script>
+  <script>try{ {{with .User}}{{with .Settings.StartView}}if(!sessionStorage.getItem("gt-started")){sessionStorage.setItem("gt-started","1");localStorage.setItem("gt-view",{{.}})}{{end}}{{end}}if(localStorage.getItem("gt-view")==="tv"){var p=location.pathname,t=p==="/"?"/tv":/^\/library\/[a-z0-9_-]+$/.test(p)?"/tv"+p+location.search:/^\/entry\/\d+$/.test(p)?"/tv"+p:"";if(t)location.replace(t);document.documentElement.classList.add("tv-view")}}catch(e){}</script>
   <script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/entry/:id"},"eagerness":"moderate"}]}</script>
 </head>
 {{if .Bare}}
@@ -28,7 +28,7 @@
 </main>
 </body>
 {{else}}{{$s := .User.Settings}}
-<body data-hover-start="{{$s.HoverStart}}" data-date-mode="{{$s.DateOnStatus}}"{{if .Purge}} data-purge="1"{{end}} data-datefmt="{{$s.DateFormat}}"{{if $s.Clock24}} data-clock24="1"{{end}} class="cards-{{$s.CardSize}} ic-{{$s.IconSet}}{{if $s.SpoilerGuard}} spoil-guard{{end}}{{with $s.ProgressStyle}} pb-{{.}}{{end}}{{if $s.BlurAdult}} blur-adult{{end}}{{if $s.Compact}} compact{{end}}{{if $s.HideAgeBadge}} hide-age{{end}}{{if $s.HideScoreBadge}} hide-score{{end}}{{if $s.HideStatusChip}} hide-status{{end}}{{if $s.ReduceMotion}} no-anim{{end}}{{if $s.ForceMotion}} force-motion{{end}}{{if $s.NoAnimHover}} no-anim-hover{{end}}{{if $s.NoAnimProgress}} no-anim-progress{{end}}{{if $s.NoAnimPage}} no-anim-page{{end}}{{if $s.HighContrast}} high-contrast{{end}}{{if $s.ReadableHover}} readable-hover{{end}}{{if not $s.HoverPreviewOff}} hover-preview{{end}}{{if eq $s.SidebarPos "right"}} side-right{{else if eq $s.SidebarPos "top"}} side-top{{end}}{{if $s.AnimTilt}} anim-tilt{{end}}{{if not $s.NoAnimHoverProg}} anim-hover-prog{{end}}{{if not $s.NoAnimShine}} anim-shine{{end}}{{if not $s.NoAnimNavSlide}} anim-nav-slide{{end}}" data-csrf="{{.CSRF}}"{{if $s.HoverTrailer}} data-trailer="{{$s.TrailerVolume}}"{{end}}{{if $s.NavArt}} data-nav-art="1"{{end}}{{if $s.Sounds}} data-sounds="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}"{{end}}>
+<body data-hover-start="{{$s.HoverStart}}" data-date-mode="{{$s.DateOnStatus}}"{{if .Purge}} data-purge="1"{{end}} data-datefmt="{{$s.DateFormat}}"{{if $s.Clock24}} data-clock24="1"{{end}} class="cards-{{$s.CardSize}} ic-{{$s.IconSet}}{{if $s.SpoilerGuard}} spoil-guard{{end}}{{with $s.ProgressStyle}} pb-{{.}}{{end}}{{if $s.BlurAdult}} blur-adult{{end}}{{if $s.Compact}} compact{{end}}{{if $s.HideAgeBadge}} hide-age{{end}}{{if $s.HideScoreBadge}} hide-score{{end}}{{if $s.HideStatusChip}} hide-status{{end}}{{if $s.ReduceMotion}} no-anim{{end}}{{if $s.ForceMotion}} force-motion{{end}}{{if $s.NoAnimHover}} no-anim-hover{{end}}{{if $s.NoAnimProgress}} no-anim-progress{{end}}{{if $s.NoAnimPage}} no-anim-page{{end}}{{if $s.HighContrast}} high-contrast{{end}}{{if $s.LargeText}} a11y-text{{end}}{{if $s.BigTargets}} a11y-targets{{end}}{{if $s.AlwaysFocus}} a11y-focus{{end}}{{if $s.ReadableHover}} readable-hover{{end}}{{if not $s.HoverPreviewOff}} hover-preview{{end}}{{if eq $s.SidebarPos "right"}} side-right{{else if eq $s.SidebarPos "top"}} side-top{{end}}{{if $s.AnimTilt}} anim-tilt{{end}}{{if not $s.NoAnimHoverProg}} anim-hover-prog{{end}}{{if not $s.NoAnimShine}} anim-shine{{end}}{{if not $s.NoAnimNavSlide}} anim-nav-slide{{end}}" data-csrf="{{.CSRF}}"{{if $s.HoverTrailer}} data-trailer="{{$s.TrailerVolume}}"{{end}}{{if $s.NavArt}} data-nav-art="1"{{end}}{{if and $s.Sounds (not $s.SoundsTVOnly)}} data-sounds="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}"{{end}}>
 <script type="application/json" id="gtStatuses">{{statusMenu $s .Type}}</script>
 <script>try{if(localStorage.getItem("sideMini")==="1")document.body.classList.add("side-mini")}catch(e){}</script>
 <aside class="sidebar" id="sidebar">
@@ -37,9 +37,11 @@
   <nav>
     <a href="/" data-ic="home" class="{{if eq .Nav "home"}}active{{end}}">{{icon "home"}}<span>{{t $ "nav.home"}}</span></a>
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "layers"}}<span>{{t $ "nav.library"}}</span>{{if .User.IsAdmin}}<a class="nav-add" href="/admin#addLibrary" title="Add a custom library (Light Novels, Audio Dramas…)" aria-label="Add a custom library">{{icon "plus"}}</a>{{else}}<a class="nav-add" href="/settings#appearance" title="Choose which libraries show here (an admin can add new ones)" aria-label="Choose libraries">{{icon "plus"}}</a>{{end}}</div><div class="nav-items">
+    {{$empty := 0}}{{if not .User.Settings.ShowEmptyTypes}}{{$empty = emptyTypes .Types .Counts}}{{end}}
     {{range .Types}}
-      <a href="/library/{{.Key}}" data-ic="{{.Key}}" data-movetype="{{.Key}}" class="{{if eq $.Nav (printf "%s" .Key)}}active{{end}}">{{icon .Icon}}<span>{{tx $ .Name}}</span>{{with index $.Counts .Key}}<em>{{.}}</em>{{end}}</a>
+      <a href="/library/{{.Key}}" data-ic="{{.Key}}" data-movetype="{{.Key}}" class="{{if eq $.Nav (printf "%s" .Key)}}active{{else if and $empty (not (index $.Counts .Key))}}nav-empty{{end}}">{{icon .Icon}}<span>{{tx $ .Name}}</span>{{with index $.Counts .Key}}<em>{{.}}</em>{{end}}</a>
     {{end}}
+    {{if $empty}}<button type="button" class="nav-show-empty" data-show-empty aria-expanded="false" title="Libraries with no entries yet (Settings → Appearance lists them always)">{{icon "plus"}}<span data-se-label>Show {{$empty}} empty</span></button>{{end}}
     </div></div>
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "box"}}<span>{{t $ "nav.collections"}}</span></div><div class="nav-items">
     <a href="/owned" data-ic="owned" class="{{if eq .Nav "owned"}}active{{end}}">{{icon "owned"}}<span>{{t $ "nav.owned"}}</span>{{with index $.Side "owned"}}<em>{{.}}</em>{{end}}</a>
@@ -87,10 +89,26 @@
       <button class="icon-btn" aria-label="Search">{{icon "search"}}</button>
       <div class="find-results" id="findResults" hidden></div>
     </form>
-    <label class="view-pick" title="PC view, or TV view: big, and moved around with the arrow keys, a TV remote or a game controller (saved on this device)"><span>{{icon "tv"}}</span><select data-view-pick aria-label="View"><option value="pc">PC view</option><option value="tv">TV view</option></select></label>
-    <div class="setting-find top-setting-find" role="search"><input type="search" data-setting-find placeholder="Settings…" aria-label="Find a setting" autocomplete="off" title="Find a setting"><div class="setting-find-results" hidden></div></div>
     <a class="btn ghost" href="/manual{{if .Type}}?type={{.Type}}{{end}}" title="Add an entry: look it up on a metadata site, or type it in yourself">{{icon "plus"}}<span class="hide-sm">{{t $ "top.manual"}}</span></a>
-    {{if .User.IsAdmin}}<form method="post" action="/offline/toggle" class="inline">{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}"><button class="btn ghost offline-toggle{{if .Offline}} on{{end}}" data-net-status title="{{if .Offline}}Offline mode is ON: nothing goes to or comes from the internet. Click to go online.{{else}}Online. Click to switch to offline mode (no data leaves this computer).{{end}}">{{icon "globe"}}<span class="hide-sm net-label">{{if .Offline}}{{t $ "top.offline"}}{{else}}{{t $ "top.online"}}{{end}}</span></button></form>
+    {{if .User.IsAdmin}}{{$mode := "local"}}{{if .Offline}}{{$mode = "offline"}}{{else if hosting}}{{$mode = "server"}}{{end}}<details class="netmenu" data-mode="{{$mode}}">
+      <summary class="btn ghost offline-toggle{{if .Offline}} on{{end}}" data-net-status title="Network: who can open GoTracker, and whether it uses the internet">{{icon "globe"}}<span class="hide-sm net-label">{{if .Offline}}No internet{{else if hosting}}Hosting{{else}}Local PC{{end}}</span>{{icon "chevron"}}</summary>
+      <div class="menu net-menu">
+        <div class="menu-head"><b>Network</b><span class="muted small">Who can open GoTracker, and if it uses the internet</span></div>
+        <form method="post" action="/net/mode">{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}">
+          <button class="net-opt{{if eq $mode "local"}} on{{end}}" name="mode" value="local"{{if and (addrFixed) hosting}} disabled{{end}}>{{icon "home"}}<span><b>Local PC only</b><small>Online. Only this computer can open GoTracker.</small></span></button>
+          <button class="net-opt{{if eq $mode "offline"}} on{{end}}" name="mode" value="offline">{{icon "globe"}}<span><b>Offline</b><small>Nothing goes to or comes from the internet.</small></span></button>
+        </form>
+        <details class="net-server"{{if eq $mode "server"}} open{{end}}>
+          <summary class="net-opt{{if eq $mode "server"}} on{{end}}">{{icon "tv"}}<span><b>Server</b><small>Phones, tablets and TVs on your network can open it.</small></span></summary>
+          {{if eq $mode "server"}}<p class="muted small">On now, at {{.Req.Host}}. Devices on your network sign in with their own account.</p>
+          {{else if addrFixed}}<p class="muted small">The address was set with -addr or GOTRACKER_ADDR when GoTracker started, so change it there.</p>
+          {{else}}<form method="post" action="/net/mode" class="stack">{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}"><input type="hidden" name="mode" value="server">
+            <p class="muted small">Anyone on your network can reach the sign-in page, so use strong passwords. GoTracker restarts to switch.</p>
+            <label class="check small"><input type="checkbox" name="understood" required> I understand</label>
+            <button class="btn primary small">Switch and restart</button></form>{{end}}
+        </details>
+      </div>
+    </details>
     {{else if .Offline}}<span class="chip inline offline-pill" title="An admin turned on offline mode">{{icon "globe"}} Offline</span>{{end}}
     {{if .Incognito}}<span class="icon-btn incog-btn on" title="Incognito is on (turn it off in your user menu)" aria-label="Incognito is on">{{icon "eye-off"}}</span>{{end}}
     <details class="act-ind" id="actInd">
@@ -117,6 +135,7 @@
         <div class="menu-head"><b>{{.User.DisplayName}}</b><span class="muted small">@{{.User.Username}}{{if .User.IsAdmin}} · admin{{end}}</span></div>
         <a href="/profile">{{icon "user"}} {{t $ "menu.profile"}}</a>
         <a href="/settings#appearance">{{icon "palette"}} {{t $ "menu.appearance"}}</a>
+        <label class="menu-view" title="PC view, or TV view: big, and moved around with the arrow keys, a TV remote or a game controller (saved on this device)">{{icon "tv"}}<span>View</span><select data-view-pick aria-label="View"><option value="pc">PC view</option><option value="tv">TV view</option></select></label>
         <a href="/settings">{{icon "settings"}} {{t $ "menu.settings"}}</a>
         {{if .User.IsAdmin}}<a href="/admin">{{icon "shield"}} {{t $ "menu.admin"}}</a>{{end}}
         <a href="/data">{{icon "db"}} {{tx $ "Data Providers"}}</a>

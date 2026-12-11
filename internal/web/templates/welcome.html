@@ -15,7 +15,7 @@
   <div class="panel-head"><h2><span class="step-n">1</span> Your preferences</h2><span class="muted small">Just for your account</span></div>
   <form method="post" action="/welcome" class="stack">{{template "csrf" $p}}<input type="hidden" name="step" value="prefs">
     <div class="form-grid">
-      <label>{{t $p "settings.language"}}<select name="ui_language">{{range languages}}<option value="{{if ne .Code "en"}}{{.Code}}{{end}}" {{if or (eq .Code $s.Language) (and (eq .Code "en") (not $s.Language))}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+      <label>{{t $p "settings.language"}}<select name="ui_language">{{range languages}}<option value="{{.Code}}" {{if or (eq .Code $s.Language) (and (eq .Code "en") (not $s.Language))}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
       <label>Rating system<select name="rating_system">{{range $d.RatingSystems}}<option value="{{.Key}}" {{if eq .Key $s.RatingSystem}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
       <label>Title language <span class="muted small">(anime &amp; manga)</span><select name="title_language">{{range $k, $v := dict "english" "English (when available)" "romaji" "Romaji" "native" "Native (日本語…)"}}<option value="{{$k}}" {{if eq $k $s.TitleLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
       <label>Metadata language <span class="muted small">(titles and descriptions, where the sites have it)</span><select name="meta_language">{{range $k, $v := dict "" "English" "de" "Deutsch" "fr" "Français" "es" "Español" "it" "Italiano" "pt" "Português" "nl" "Nederlands" "ja" "日本語" "ko" "한국어" "zh" "中文"}}<option value="{{$k}}" {{if eq $k $s.MetaLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>

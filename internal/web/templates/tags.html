@@ -6,8 +6,9 @@
 <form class="row gap wrap tag-search" method="get" action="/tags">
   <input type="search" name="q" value="{{$d.Query}}" placeholder="Search tags and genres…" aria-label="Search tags and genres" autofocus>
   <select name="kind" aria-label="Kind"><option value="">Genres, tags &amp; mine</option><option value="genre" {{if eq $d.Kind "genre"}}selected{{end}}>Genres</option><option value="tag" {{if eq $d.Kind "tag"}}selected{{end}}>Tags (from metadata)</option><option value="mine" {{if eq $d.Kind "mine"}}selected{{end}}>My own tags</option></select>
+  <select name="sort" aria-label="Order"><option value="">Most used first</option><option value="name"{{if eq $d.Sort "name"}} selected{{end}}>A to Z</option></select>
   <select name="type" aria-label="Library"><option value="">All libraries</option>{{range types}}<option value="{{.Key}}" {{if eq (printf "%s" .Key) (printf "%s" $d.Filter)}}selected{{end}}>{{.Name}}</option>{{end}}</select>
-  <button class="btn primary">{{icon "search"}} Search</button>
+  <button class="btn">{{icon "search"}} Search</button>
 </form>
 
 {{with $d.Name}}
@@ -29,7 +30,7 @@
 
 <section class="panel">
   <div class="panel-head"><h2>{{if $d.Query}}Matching “{{$d.Query}}”{{else}}All{{end}} <span class="muted small">({{len $d.Tags}})</span></h2></div>
-  {{if $d.Tags}}<div class="tag-cloud">{{range $d.Tags}}<a class="tag-pill k-{{.Kind}}{{if eq .Name $d.Name}} on{{end}}" href="/tags?name={{.Name}}&kind={{.Kind}}{{with $d.Query}}&q={{.}}{{end}}{{with $d.Filter}}&type={{.}}{{end}}" title="{{if eq .Kind "mine"}}Your tag{{else if eq .Kind "genre"}}Genre{{else}}Tag{{end}}: {{.Count}} {{if eq .Count 1}}entry{{else}}entries{{end}}">{{.Name}} <em>{{.Count}}</em></a>{{end}}</div>
+  {{if $d.Tags}}<div class="tag-cloud">{{range $d.Tags}}<a class="tag-pill lv{{tagLevel .Count $d.Most}} k-{{.Kind}}{{if eq .Name $d.Name}} on{{end}}" href="/tags?name={{.Name}}&kind={{.Kind}}{{with $d.Query}}&q={{.}}{{end}}{{with $d.Filter}}&type={{.}}{{end}}" title="{{if eq .Kind "mine"}}Your tag{{else if eq .Kind "genre"}}Genre{{else}}Tag{{end}}: {{.Count}} {{if eq .Count 1}}entry{{else}}entries{{end}}">{{.Name}} <em>{{.Count}}</em></a>{{end}}</div>
   {{else}}<p class="muted">Nothing matches.</p>{{end}}
 </section>
 <section class="panel" id="manage">
@@ -37,7 +38,7 @@
     <div class="row gap wrap">
       <form method="post" action="/tags/manage" class="inline">{{template "csrf" $p}}<input type="hidden" name="action" value="prune"><button class="btn small ghost" title="Remove the tags you made that no entry uses">{{icon "x"}} Remove unused</button></form>
       <form method="post" action="/tags/manage" class="inline">{{template "csrf" $p}}<input type="hidden" name="action" value="auto"><input type="hidden" name="on" value="{{if $d.AutoPrune}}0{{else}}1{{end}}">
-        <button class="btn small {{if $d.AutoPrune}}primary{{else}}ghost{{end}}" title="Remove tags automatically once no entry uses them">{{icon "check"}} Auto-remove unused: {{if $d.AutoPrune}}on{{else}}off{{end}}</button></form>
+        <button class="switch-btn" role="switch" aria-checked="{{if $d.AutoPrune}}true{{else}}false{{end}}" title="Remove tags automatically once no entry uses them"><span class="switch" aria-hidden="true"></span> Auto-remove unused tags</button></form>
     </div></div>
   <form method="post" action="/tags/manage" class="row gap wrap">{{template "csrf" $p}}<input type="hidden" name="action" value="add">
     <input name="name" maxlength="60" placeholder="New tag… (Parent/Child to nest)" aria-label="New tag" title="Use a slash to put a tag under another: Genre/Sci-fi. Filtering by the parent shows its children too." required><button class="btn small primary">{{icon "plus"}} Add tag</button></form>

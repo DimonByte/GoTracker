@@ -21,6 +21,11 @@ func DefaultUserSettings() UserSettings {
 		st = UserSettings{}
 	}
 	st.Normalize()
+	// new accounts start in British English (the app's own wording: colour,
+	// favourites); "" stays US English for accounts made before
+	if st.Language == "" {
+		st.Language = "en_gb"
+	}
 	return st
 }
 
@@ -54,21 +59,39 @@ var FeaturedModes = []struct{ Key, Name, Kicker string }{
 	{"mix", "A bit of everything", ""},
 }
 
-// HomeSectionNames maps keys to display names.
+// HomeSectionNames maps keys to display names (short: they are the titles on
+// the home page; HomeSectionHints says what each one shows).
 var HomeSectionNames = map[string]string{
-	"featured":   "Featured (a rotating banner)",
-	"nextup":     "Next up (the next episode of what you're watching)",
-	"continue":   "Continue (in progress)",
+	"featured":   "Featured",
+	"nextup":     "Next up",
+	"continue":   "Continue",
 	"upcoming":   "Upcoming episodes",
 	"heatmap":    "Activity heatmap",
-	"summary":    "Statistics summary",
+	"summary":    "Statistics",
 	"recent":     "Recently updated",
 	"added":      "Recently added",
-	"planned":    "Up next (planned)",
-	"favorites":  "Favorites",
-	"owned":      "Owned but not started",
-	"activity":   "Activity feed",
+	"planned":    "Planned",
+	"favorites":  "Favourites",
+	"owned":      "Owned, not started",
+	"activity":   "Activity",
 	"typecounts": "Library by type",
+}
+
+// HomeSectionHints explains each home section (hover text and Customize home).
+var HomeSectionHints = map[string]string{
+	"featured":   "A rotating banner",
+	"nextup":     "The next episode or chapter of what you're watching or reading",
+	"continue":   "Everything in progress that isn't already in Next up",
+	"upcoming":   "New episodes of what you follow, by air date",
+	"heatmap":    "How much you watched, read and played each day",
+	"summary":    "Totals, mean score and time spent",
+	"recent":     "Entries you changed most recently",
+	"added":      "Entries you added most recently",
+	"planned":    "What you plan to start, newest first",
+	"favorites":  "Your favourites, best scored first",
+	"owned":      "Things you own but haven't started",
+	"activity":   "What you did lately",
+	"typecounts": "How many entries each library has",
 }
 
 // DefaultHomeSections is the default home layout.
@@ -131,6 +154,9 @@ type UserSettings struct {
 	Corners           string            `json:"corners"`                      // sharp, rounded, round
 	Compact           bool              `json:"compact"`                      // tighter spacing
 	ReduceMotion      bool              `json:"reduce_motion,omitempty"`      // turn off every animation
+	ShowEmptyTypes    bool              `json:"show_empty_types,omitempty"`   // sidebar: list libraries with no entries too
+	TVLocalOnly       bool              `json:"tv_local_only,omitempty"`      // TV view: only titles with files on this computer
+	StartView         string            `json:"start_view,omitempty"`         // view a new browser session opens in: "" last used, "pc", "tv"
 	ForceMotion       bool              `json:"force_motion,omitempty"`       // animate even when the system asks for reduced motion
 	PerPage           string            `json:"per_page,omitempty"`           // library entries per page: 25, 50, 100 or all ("" = 50)
 	ProviderKeys      map[string]string `json:"provider_keys,omitempty"`      // the user's own API keys (override the server's)
@@ -149,6 +175,7 @@ type UserSettings struct {
 	HoverTrailer      bool              `json:"hover_trailer,omitempty"`      // play the trailer in hover previews
 	TrailerVolume     int               `json:"trailer_volume,omitempty"`     // 0 (muted) - 100
 	Sounds            bool              `json:"sounds,omitempty"`             // little sound effects
+	SoundsTVOnly      bool              `json:"sounds_tv_only,omitempty"`     // sound effects in the TV view only (quiet PC view)
 	SoundVolume       int               `json:"sound_volume,omitempty"`       // 1 - 100 (0 = 40)
 	ErrorsSeen        int64             `json:"errors_seen,omitempty"`        // when this admin last opened the Errors page (unix)
 	SteamDir          string            `json:"steam_dir,omitempty"`          // Steam folder for the installed-games scan
@@ -164,6 +191,9 @@ type UserSettings struct {
 	NoAnimProgress    bool              `json:"no_anim_progress,omitempty"`  // progress bars don't animate
 	NoAnimPage        bool              `json:"no_anim_page,omitempty"`      // pages and cards don't fade in
 	HighContrast      bool              `json:"high_contrast,omitempty"`     // stronger text, borders and focus rings
+	LargeText         bool              `json:"large_text,omitempty"`        // accessibility: everything a size bigger
+	BigTargets        bool              `json:"big_targets,omitempty"`       // accessibility: taller buttons, rows and steppers
+	AlwaysFocus       bool              `json:"always_focus,omitempty"`      // accessibility: focus outlines with the mouse too
 	HoverPreviewOff   bool              `json:"hover_preview_off,omitempty"` // no preview when hovering a card
 	HideAgeBadge      bool              `json:"hide_age"`                    // hide age rating on covers
 	HideScoreBadge    bool              `json:"hide_score"`                  // hide my score on covers

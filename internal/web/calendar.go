@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -133,7 +134,20 @@ func (s *Server) tagsPage(w http.ResponseWriter, r *http.Request) {
 		}
 		shown = append(shown, c)
 	}
-	data := map[string]any{"Tags": shown, "Total": len(all), "Query": q.Get("q"), "Kind": kind, "Filter": t, "Mine": s.myTags(u), "AutoPrune": u.Settings.AutoPruneTags}
+	// most used first (the default) or A to Z; the biggest count sizes the pills
+	order := q.Get("sort")
+	if order == "name" {
+		sort.SliceStable(shown, func(i, j int) bool { return strings.ToLower(shown[i].Name) < strings.ToLower(shown[j].Name) })
+	} else {
+		order = ""
+		sort.SliceStable(shown, func(i, j int) bool { return shown[i].Count > shown[j].Count })
+	}
+	most := 0
+	for _, c := range shown {
+		most = max(most, c.Count)
+	}
+	data := map[string]any{"Tags": shown, "Total": len(all), "Query": q.Get("q"), "Kind": kind, "Filter": t, "Mine": s.myTags(u), "AutoPrune": u.Settings.AutoPruneTags,
+		"Sort": order, "Most": most}
 	if name := strings.TrimSpace(q.Get("name")); name != "" {
 		f := core.EntryFilter{UserID: u.ID, Type: t, Sort: "title", Limit: 1000}
 		if q.Get("kind") == "mine" {

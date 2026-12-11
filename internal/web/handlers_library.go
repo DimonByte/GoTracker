@@ -148,12 +148,43 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 		}
 		secs = append(secs, sec)
 	}
+	// Continue leaves out what Next up already shows (they were the same titles twice)
+	inNext := map[int64]bool{}
+	for _, sec := range secs {
+		if sec.Key == "nextup" && !sec.Off {
+			for _, e := range sec.Entries {
+				inNext[e.ID] = true
+			}
+		}
+	}
+	if len(inNext) > 0 {
+		kept := secs[:0]
+		for _, sec := range secs {
+			if sec.Key == "continue" {
+				var rest []*core.Entry
+				for _, e := range sec.Entries {
+					if !inNext[e.ID] {
+						rest = append(rest, e)
+					}
+				}
+				sec.Entries = rest
+				if len(rest) == 0 {
+					if !customize {
+						continue
+					}
+					sec.Empty = true
+				}
+			}
+			kept = append(kept, sec)
+		}
+		secs = kept
+	}
 	total := 0
 	for _, n := range s.Store.TypeCounts(u.ID) {
 		total += n
 	}
 	s.render(w, "home", s.page(r, "Home", "home", map[string]any{"Sections": secs, "Total": total, "Customize": customize,
-		"Layout": u.Settings.Home, "Names": core.HomeSectionNames, "Modes": core.FeaturedModes}))
+		"Layout": u.Settings.Home, "Names": core.HomeSectionNames, "Hints": core.HomeSectionHints, "Modes": core.FeaturedModes}))
 }
 
 // ---------- library ----------

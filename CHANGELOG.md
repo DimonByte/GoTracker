@@ -101,6 +101,40 @@ Compared with 2.0.0. The database gets a small update on first start (tables for
 - The TV view has its own player for a remote or a controller. It has big buttons, and the controls fade away while you watch. With the controls hidden, left and right jump 10 seconds and select pauses. It also has subtitles with sizes, speed, how the picture fits, other versions, an episode list, skip intro, and a countdown to the next episode. It picks up where you stopped, the same as the PC player. The details page lists the episodes on your device, and pages remember where you were when you come back.
 - TV player buttons are easier to see over a bright picture. The 10-second and full-screen icons were showing as solid black.
 - Built with Go 1.27.5, which fixes six security issues in Go's own web, form and JSON code.
+- Game controllers in TV view: a press only counts once. Holding A while a page opened used to press something on the next page too, and a controller Windows lists twice could be ignored.
+- TV view has a side menu, like a games console: press the Home or View button on a controller, M on a keyboard, or the menu button at the top left.
+- The TV player starts playing by itself. If the browser blocks sound, it plays muted until you press a button.
+- New setting: Settings → Appearance → Start in (the view you used last, PC view or TV view).
+- The network button at the top opens a menu: Local PC only, Offline, or Server so phones, tablets and other devices on your network can connect.
+- Calmer Liquid Glass: one faint glow instead of three coloured washes, and flat glass buttons. On an entry page, Play is the only filled button. The tags page filters sit on one line.
+- One search box at the top: settings now show up in its results, so the separate Settings box is gone. The Settings page keeps its own.
+- The sidebar hides libraries with no entries behind "Show N empty". Settings → Appearance can list them always.
+- Entry page: Open folder location and Website moved into More, and "Open file externally" is no longer a second green button.
+- Editor hints sit on their own line instead of in brackets, and the library's storage line is quieter until you point at it.
+- Design review fixes:
+  - Entry pages no longer show "Image:" or "()" with nothing after them, the age chip shows one rating, and the Trailer panel's text reads as one sentence.
+  - Share and Find similar moved into More. Visibility and Background have words, and empty tabs shrink to an icon at the end.
+  - Your own video beside the background waits as a still and plays while you point at it.
+  - Editor: rewatches and priority sit beside the owned / favourite / private boxes, a score shows its colour in the number, and the notes boxes show examples.
+  - Library: the classic list's columns line up across statuses with calmer group headers, covers show the edit and play buttons on hover, the view buttons have matching icons, and addresses leave out empty filters.
+  - Sidebar groups fold from their label (Tools starts folded). The activity tick shows only while something runs, and PC / TV view moved to the user menu. Labels are sentence case at 12px or more.
+  - Home: Continue leaves out what Next up shows, section titles are short, and Next up cards have Watched, Play and "I own it".
+  - Tags: sort by most used or A to Z, more used tags are bigger, and auto-remove is a switch.
+- TV view, round three:
+  - Only libraries you watch, listen to or play show there (no books, comics or manga), and a setting shows only titles with files on this computer.
+  - A Play now page in the top bar lists what starts from your files.
+  - Moving up never hides the library filters under the top bar, and moving up from the top reaches the bar.
+  - Animations follow "Animate despite system reduced animations".
+  - Details pages play your own video behind the text, muted with a Sound button. Episodes show their picture and characters show their voice actor, and the scoring panel is smaller.
+  - The player has volume, subtitle position and background, a button that hides the controls at once, and proper previous / next icons. The PC player's next button has the right icon too.
+  - Search has an on-screen keyboard with results as you type, and resting the mouse on a title shows a hover card.
+  - The side menu has PC view next to your name.
+- New setting: sound effects only in the TV view.
+- New accessibility switches: Larger text, Bigger click targets (good on touch screens) and Always show the focus outline.
+- New accounts start in English (UK). Choosing English (US) is now saved as a choice of its own.
+- Fixed: the View row in the user menu pushed its neighbours out of line, and the sidebar's + for adding a library sat in the wrong place.
+  - Entry page: the Play button keeps one place and width (dimmed when there's nothing to play), so Notes, review & dates never moves. Open file externally moved into More.
+  - TV view: bigger text, episodes named "Episode 2" instead of file names, subtitles above the player's controls, the same status names everywhere, no title twice on the home page, a poster when there's no background picture, and Up next instead of Continue and PC view in the top bar.
 - "Notes, review & dates" is tidier: the fields line up in one grid, the score guide sits under them, notes and review are side by side, and Save and Close are at the bottom. The quick edit (the pencil on a cover) gets a Cancel button, and Add an entry / Edit metadata keep their Save bar in reach while you scroll.
 - **Admin → Encryption** is its own tab instead of sitting at the bottom of Database.
 - **Admin → Storage** now also holds the image settings (compression, offline copies), the cache options, "Download everything for offline use" and Clean up unused data, in tidy groups; the separate Images tab is gone.

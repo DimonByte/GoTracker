@@ -54,9 +54,17 @@
       const r = el.getBoundingClientRect(), s = shelf.getBoundingClientRect();
       if (r.left < s.left + 40 || r.right > s.right - 40) shelf.scrollBy({ left: r.left - s.left - 48, behavior: "smooth" });
     }
-    const top = el.closest(".tv-row, .tv-grid > *, .tv-page-h, .tv-track") ? el.closest(".tv-row") || el : el;
-    if (el.closest(".tv-hero, .tv-detail-text") && !el.closest(".tv-track")) window.scrollTo({ top: 0, behavior: "smooth" });
-    else top.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (el.closest(".tv-top, .tv-sidemenu, dialog, #tvp")) return; // the bar and panels don't scroll the page
+    // the page header (title, filters, search box) and the hero: the very top of the page
+    if (el.closest(".tv-page-h, .tv-search, .tv-hero, .tv-empty") || (el.closest(".tv-detail-text") && !el.closest(".tv-track"))) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    // everything else stays clear of the glass bar at the top and of the bottom edge
+    const box = (el.closest(".tv-row, .tv-track") || el).getBoundingClientRect();
+    const bar = $(".tv-top"), topLimit = (bar ? bar.getBoundingClientRect().bottom : 0) + 18, bottomLimit = innerHeight - 28;
+    if (box.top < topLimit) window.scrollBy({ top: box.top - topLimit, behavior: "smooth" });
+    else if (box.bottom > bottomLimit) window.scrollBy({ top: Math.min(box.bottom - bottomLimit, box.top - topLimit), behavior: "smooth" });
   }
   function move(dir) {
     const cur = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
@@ -75,7 +83,9 @@
       const d = main + side * (dir === "up" || dir === "down" ? 0.6 : 2.5);
       if (d < bestD) { bestD = d; best = el; }
     }
-    if (best) { focusEl(best); sound(best.classList.contains("tv-tile") ? "tv-hover" : "tv-move"); }
+    // nothing above in the page: up goes to the glass bar at the top
+    if (!best && dir === "up" && !cur.closest(".tv-top") && !$("dialog[open]")) best = $(".tv-nav a.on") || $(".tv-nav a");
+    if (best) { if (best.closest(".tv-top")) window.scrollTo({ top: 0, behavior: "smooth" }); focusEl(best); sound(best.classList.contains("tv-tile") ? "tv-hover" : "tv-move"); }
     else sound("tv-error");
   }
   const typing = (el) => el && el.tagName === "INPUT" && el.type !== "checkbox";
@@ -90,7 +100,34 @@
   // A page part (the player) can take an action first: playerHook returns
   // true when it handled it.
   let playerHook = null;
+  // ---------- the side menu (Home button), like a console's ----------
+  const menu = $("#tvMenu");
+  function toggleMenu() {
+    if (!menu) return;
+    if (menu.open) { menu.close(); return; }
+    $("dialog[open]")?.close();
+    const here = location.pathname + location.search;
+    $$("a", menu).forEach((a) => a.classList.toggle("on", a.getAttribute("href") === here));
+    menu.showModal();
+    sound("tv-open");
+    const on = $("a.on", menu) || $("a", menu);
+    on.focus({ preventScroll: true }); on.scrollIntoView({ block: "nearest" });
+  }
+  if (menu) {
+    $$("[data-tv-menu]").forEach((b) => b.addEventListener("click", toggleMenu));
+    menu.addEventListener("click", (e) => { if (e.target === menu) menu.close(); });
+    menu.addEventListener("close", () => { const b = $("[data-tv-menu]"); if (b && !$("#tvp")) b.focus({ preventScroll: true }); });
+  }
+
   function act(k, native) {
+    if (k === "menu") { toggleMenu(); return true; }
+    if (menu && menu.open) {
+      if (native) return false;
+      if (k === "enter") { document.activeElement?.click(); return true; }
+      if (k === "back") { menu.close(); sound("tv-back"); return true; }
+      if (k === "up" || k === "down") { move(k); return true; }
+      return true; // left / right and player keys do nothing while the menu is open
+    }
     if (playerHook && playerHook(k)) return true;
     if (native) return false; // the browser presses buttons and links itself
     const t = document.activeElement;
@@ -103,13 +140,13 @@
   }
   const keyNames = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", Escape: "back", BrowserBack: "back", GoBack: "back",
     " ": "play", k: "play", MediaPlayPause: "play", MediaPlay: "play", MediaPause: "play", MediaTrackNext: "next", MediaTrackPrevious: "prev",
-    MediaFastForward: "ffwd", MediaRewind: "rew", f: "full", c: "subs", n: "next", Enter: "enter" };
+    MediaFastForward: "ffwd", MediaRewind: "rew", f: "full", c: "subs", n: "next", Enter: "enter", m: "menu", M: "menu", ContextMenu: "menu", GoHome: "menu" };
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const t = document.activeElement;
     let k = keyNames[e.key] || (e.key === "Backspace" && !typing(t) ? "back" : "");
     if (!k) return;
-    if (typing(t) && (k === "left" || k === "right" || k === "play" || k === "full" || k === "subs" || k === "next" || k === "enter")) return;
+    if (typing(t) && (k === "left" || k === "right" || k === "play" || k === "full" || k === "subs" || k === "next" || k === "enter" || k === "menu")) return;
     // keys only the player uses
     if (!playerHook && ["play", "full", "subs", "next", "prev", "ffwd", "rew"].includes(k)) return;
     if (k === "enter") { if (act("enter", true)) e.preventDefault(); return; }
@@ -123,37 +160,57 @@
 
   // ---------- game controllers (and remotes that show up as one) ----------
   // A select · B back · X play/pause · Y subtitles · LB/RB 30 s · Start search
-  let polling = false, last = {}, lastAxis = 0, held = {};
-  const map = { 12: "up", 13: "down", 14: "left", 15: "right", 0: "enter", 1: "back", 2: "play", 3: "subs", 4: "rew", 5: "ffwd", 9: "start" };
+  // Read every connected controller together: on Windows one pad often shows
+  // up twice (XInput and HID) and the first copy may never change.
+  const padState = () => {
+    const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter((p) => p && p.connected) : [];
+    const use = pads.some((p) => p.mapping === "standard") ? pads.filter((p) => p.mapping === "standard") : pads;
+    const b = {}; let x = 0, y = 0;
+    for (const p of use) {
+      p.buttons.forEach((bt, i) => { if (bt.pressed) b[i] = true; });
+      const px = p.axes[0] || 0, py = p.axes[1] || 0;
+      if (Math.abs(px) > Math.abs(x)) x = px;
+      if (Math.abs(py) > Math.abs(y)) y = py;
+    }
+    return { n: pads.length, b, x, y };
+  };
+  // A button still held from the page before (the press that opened this
+  // one) must not count again here: it has to be let go first. Only a press
+  // well after the page opened counts straight away (Chrome shows a pad to a
+  // page on its first press).
+  const born = performance.now();
+  const wasUp = (last, i, now) => last[i] === false || (last[i] === undefined && now - born > 600);
+  let polling = false, last = {}, lastAxis = 0, held = {}, stickFree = false;
+  const map = { 12: "up", 13: "down", 14: "left", 15: "right", 0: "enter", 1: "back", 2: "play", 3: "subs", 4: "rew", 5: "ffwd", 9: "start", 8: "menu", 16: "menu" };
   const dirs = new Set(["up", "down", "left", "right"]);
   function poll() {
     if (!polling) return;
-    const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : [];
-    if (!pads.length) { polling = false; return; }
-    if (!document.hidden) {
-      const p = pads[0], now = performance.now();
+    const st = padState(), now = performance.now();
+    if (!document.hidden && st.n) {
       for (const [i, k] of Object.entries(map)) {
-        const down = !!p.buttons[i]?.pressed;
-        if (down && !last[i]) { act(k); held[i] = now + 420; }
-        else if (down && dirs.has(k) && now > held[i]) { act(k); held[i] = now + 110; } // holding the D-pad repeats
+        const down = !!st.b[i];
+        if (down && wasUp(last, i, now)) { act(k); held[i] = now + 420; }
+        else if (down && last[i] === true && dirs.has(k) && now > held[i]) { act(k); held[i] = now + 110; } // holding the D-pad repeats
         last[i] = down;
       }
-      const x = p.axes[0] || 0, y = p.axes[1] || 0;
-      if ((Math.abs(x) > 0.6 || Math.abs(y) > 0.6) && now - lastAxis > 180) { lastAxis = now; act(Math.abs(x) > Math.abs(y) ? (x > 0 ? "right" : "left") : (y > 0 ? "down" : "up")); }
+      const mag = Math.max(Math.abs(st.x), Math.abs(st.y));
+      if (mag < 0.3) stickFree = true;
+      if (stickFree && mag > 0.6 && now - lastAxis > 180) { lastAxis = now; act(Math.abs(st.x) > Math.abs(st.y) ? (st.x > 0 ? "right" : "left") : (st.y > 0 ? "down" : "up")); }
     }
     requestAnimationFrame(poll);
   }
-  const startPads = () => { if (!polling && navigator.getGamepads && Array.from(navigator.getGamepads()).some(Boolean)) { polling = true; requestAnimationFrame(poll); } };
+  const startPads = () => { if (!polling && navigator.getGamepads) { polling = true; requestAnimationFrame(poll); } };
+  window.addEventListener("gamepaddisconnected", () => { if (!padState().n) { polling = false; last = {}; } });
   window.addEventListener("gamepadconnected", startPads);
-  startPads();
+  if (navigator.getGamepads && Array.from(navigator.getGamepads()).some(Boolean)) startPads();
 
   const onScroll = () => document.body.classList.toggle("tv-scrolled", window.scrollY > 40);
   window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
 
   // ---------- clock in the corner ----------
-  const clock = $("#tvClock");
-  if (clock) {
-    const tick = () => { clock.textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
+  const clocks = $$("#tvClock, [data-clock]");
+  if (clocks.length) {
+    const tick = () => { const t = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); clocks.forEach((c) => { c.textContent = t; }); };
     tick(); setInterval(tick, 15000);
   }
 
@@ -210,12 +267,27 @@
     const panelOpen = () => $("dialog[open]", tvp);
     const isAwake = () => tvp.classList.contains("awake");
     let hideT = 0;
-    function sleep() {
-      if (v.paused || panelOpen() || (upNext && !upNext.hidden)) return;
+    // subtitles move up above the controls while they show, and back down after
+    const placeCues = () => {
+      const up = tvp.classList.contains("awake");
+      for (const t of Array.from(v.textTracks || [])) {
+        if (t.mode !== "showing" || !t.cues) continue;
+        const pos = tvp.dataset.subpos || "bottom";
+        const line = pos === "top" ? 1 : pos === "higher" ? (up ? -6 : -4) : (up ? -5 : "auto");
+        for (const c of Array.from(t.cues)) { try { c.snapToLines = true; c.line = line; } catch (e) { /* read-only cue */ } }
+      }
+    };
+    Array.from(v.textTracks || []).forEach((t) => t.addEventListener("cuechange", placeCues));
+    function sleep(force) {
+      if (!force && (v.paused || panelOpen() || (upNext && !upNext.hidden))) return;
+      clearTimeout(hideT);
       tvp.classList.remove("awake");
+      placeCues();
     }
     function wake(to) {
+      const was = tvp.classList.contains("awake");
       tvp.classList.add("awake");
+      if (!was) placeCues();
       if (to) to.focus({ preventScroll: true });
       clearTimeout(hideT);
       hideT = setTimeout(sleep, 4000);
@@ -264,7 +336,26 @@
     });
     paintPlay();
     // a browser can refuse to start sound by itself: then it waits for select
-    v.play?.().catch(() => { tvp.classList.add("paused"); wake(playBtn); });
+    // Start by itself. A browser lets a page play sound by itself only after
+    // a click or a key on the site (a controller press doesn't count), so
+    // when it says no, play muted and turn the sound on at the next press.
+    const soundNote = $("#tvpSound");
+    let wantSound = false;
+    const autoStart = () => v.play().catch((err) => {
+      if (err && err.name === "NotAllowedError" && !v.muted) {
+        v.muted = true; wantSound = true; soundNote.hidden = false;
+        return v.play().catch(() => { tvp.classList.add("paused"); wake(playBtn); });
+      }
+      tvp.classList.add("paused"); wake(playBtn);
+    });
+    const soundOn = () => {
+      if (!wantSound) return;
+      wantSound = false; soundNote.hidden = true; v.muted = false;
+      // a browser may pause it when the sound comes back without a click: play on muted then
+      if (v.paused) v.play().catch(() => { v.muted = true; wantSound = true; soundNote.hidden = false; v.play().catch(() => {}); });
+    };
+    ["keydown", "pointerdown"].forEach((ev) => document.addEventListener(ev, soundOn, true));
+    if (v.readyState >= 1) autoStart(); else v.addEventListener("loadedmetadata", autoStart, { once: true });
 
     // where you were (Settings → Playback → continue where I stopped), or ?t=
     const q = new URLSearchParams(location.search), startAt = parseFloat(q.get("t") || "0");
@@ -322,6 +413,29 @@
     if (!tracks.length) $("#tvpSubsBtn").hidden = true;
     const setSize = (x) => { tvp.dataset.cue = x; $$("[data-subsize]", tvp).forEach((b) => b.classList.toggle("on", b.dataset.subsize === x)); store.set("gt-tv-subsize", x); };
     setSize(store.get("gt-tv-subsize") || "100");
+    const setSubPos = (x) => { tvp.dataset.subpos = x; $$("[data-subpos]", tvp).forEach((b) => b.classList.toggle("on", b.dataset.subpos === x)); store.set("gt-tv-subpos", x); placeCues(); };
+    setSubPos(store.get("gt-tv-subpos") || "bottom");
+    const setSubBg = (x) => { tvp.dataset.cuebg = x; $$("[data-subbg]", tvp).forEach((b) => b.classList.toggle("on", b.dataset.subbg === x)); store.set("gt-tv-subbg", x); };
+    setSubBg(store.get("gt-tv-subbg") || "soft");
+    // volume, remembered on this device
+    const volOut = $("#tvpVolOut"), volLabel = $("#tvpVolLabel"), volBar = $("#tvpVolBar"), muteBtn = $("#tvpMuteBtn");
+    const paintVol = () => {
+      const pct = v.muted ? 0 : Math.round(v.volume * 100);
+      volOut.textContent = v.muted ? "Muted" : pct + "%"; volLabel.textContent = v.muted ? "Muted" : pct + "%";
+      volBar.style.width = pct + "%"; tvp.classList.toggle("muted", v.muted || pct === 0);
+      muteBtn.textContent = v.muted ? "Sound on" : "Mute"; muteBtn.classList.toggle("on", v.muted);
+    };
+    const setVol = (x) => { v.volume = Math.min(1, Math.max(0, Math.round(x * 10) / 10)); if (v.volume > 0) v.muted = false; store.set("gt-tv-vol", String(v.volume)); paintVol(); };
+    { const sv = parseFloat(store.get("gt-tv-vol")); if (sv >= 0 && sv <= 1) v.volume = sv; }
+    v.addEventListener("volumechange", paintVol);
+    paintVol();
+    $$("[data-vol]", tvp).forEach((b) => b.addEventListener("click", () => {
+      const d = b.dataset.vol;
+      if (d === "mute") { v.muted = !v.muted; paintVol(); }
+      else if (b.closest(".tvp-vol")) setVol(v.volume + parseFloat(d));
+      else setVol(parseFloat(d));
+      showFlash(v.muted ? "Muted" : Math.round(v.volume * 100) + "%");
+    }));
 
     // speed and picture
     const setSpeed = (x) => { v.playbackRate = +x; $("#tvpSpeedLabel").textContent = x === "1" ? "1×" : x + "×"; $$("[data-speed]", tvp).forEach((b) => b.classList.toggle("on", b.dataset.speed === x)); };
@@ -343,11 +457,13 @@
       dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
     });
     tvp.addEventListener("click", (e) => {
-      const b = e.target.closest("[data-p], [data-sub], [data-subsize], [data-speed], [data-fit], [data-same-time]");
+      const b = e.target.closest("[data-p], [data-sub], [data-subsize], [data-subpos], [data-subbg], [data-speed], [data-fit], [data-same-time]");
       if (!b) return;
       if (b.dataset.sameTime !== undefined) { e.preventDefault(); location.href = b.getAttribute("href") + "&t=" + Math.floor(v.currentTime); return; }
       if (b.dataset.sub !== undefined) setSub(+b.dataset.sub);
-      else if (b.dataset.subsize) setSize(b.dataset.subsize);
+      else if (b.dataset.subsize) { setSize(b.dataset.subsize); return; }
+      else if (b.dataset.subpos) { setSubPos(b.dataset.subpos); return; }
+      else if (b.dataset.subbg) { setSubBg(b.dataset.subbg); return; }
       else if (b.dataset.speed) setSpeed(b.dataset.speed);
       else if (b.dataset.fit) setFit(b.dataset.fit);
       else {
@@ -357,6 +473,7 @@
         else if (p === "fwd") jump(10);
         else if (p === "full") toggleFull();
         else if (p === "stay") stay();
+        else if (p === "hide") { sleep(true); showFlash("Any button brings the controls back"); return; }
         else if (p === "skip") { v.currentTime = Math.min(v.duration - 1, v.currentTime + (+tvp.dataset.skip || 85)); showFlash("Skipped"); }
         wake();
         return;
@@ -366,6 +483,7 @@
     ["mousemove", "pointerdown"].forEach((ev) => document.addEventListener(ev, () => wake()));
 
     playerHook = (k) => {
+      if (wantSound) { soundOn(); if (k === "enter" || k === "play") return true; }
       if (upNext && !upNext.hidden) { if (k === "back") { stay(); return true; } return false; }
       if (panelOpen()) return false; // move inside the panel; back closes it
       switch (k) {
@@ -388,6 +506,24 @@
       wake();
       return false;
     };
+  }
+
+  // ---------- details: your own video behind the page, muted until asked ----------
+  const bgv = $(".tv-bg-video"), bgBtn = $("[data-bg-sound]");
+  if (bgv) {
+    // past the opening, so it shows the show rather than its intro
+    bgv.addEventListener("loadedmetadata", () => { if (isFinite(bgv.duration) && bgv.duration > 120) bgv.currentTime = Math.min(bgv.duration * 0.15, 300); }, { once: true });
+    bgv.addEventListener("playing", () => bgv.closest(".tv-hero-bg")?.classList.add("has-video"));
+    bgv.play().catch(() => {});
+    if (bgBtn) {
+      const paintBg = () => { const on = !bgv.muted; bgBtn.classList.toggle("on", on); bgBtn.setAttribute("aria-pressed", String(on)); $("[data-l]", bgBtn).textContent = on ? "Sound on" : "Sound off"; };
+      bgBtn.addEventListener("click", () => {
+        bgv.muted = !bgv.muted;
+        if (!bgv.muted) bgv.play().catch(() => { bgv.muted = true; paintBg(); });
+        paintBg();
+      });
+      paintBg();
+    }
   }
 
   // ---------- details: status, score and progress, saved right away ----------
@@ -438,4 +574,67 @@
   if (back2) focusEl(back2);
   else if (!document.activeElement || document.activeElement === document.body) focusEl(first());
   window.addEventListener("pageshow", (e) => { if (e.persisted) { const r = restore(); if (r) focusEl(r); } });
+})();
+
+// ---------- TV search: an on-screen keyboard, results as you type ----------
+(() => {
+  const inp = document.getElementById("tvQ"), kb = document.querySelector(".tv-kb"), out = document.getElementById("tvResults");
+  if (!inp || !kb || !out) return;
+  let t = 0, seq = 0;
+  const run = () => {
+    clearTimeout(t);
+    t = setTimeout(async () => {
+      const q = inp.value.trim(), my = ++seq;
+      const url = "/tv/search" + (q ? "?q=" + encodeURIComponent(q) : "");
+      history.replaceState(null, "", url);
+      if (!q) { out.innerHTML = ""; return; }
+      try {
+        const html = await fetch(url, { credentials: "same-origin" }).then((r) => r.text());
+        if (my !== seq) return;
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        const fresh = doc.getElementById("tvResults");
+        if (fresh) out.replaceChildren(...Array.from(fresh.childNodes).map((n) => document.importNode(n, true)));
+      } catch (e) { /* keep the last results */ }
+    }, 350);
+  };
+  kb.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-key]");
+    if (!b) return;
+    const k = b.dataset.key;
+    if (k === "back") inp.value = inp.value.slice(0, -1);
+    else if (k === "clear") inp.value = "";
+    else inp.value += k;
+    run();
+  });
+  inp.addEventListener("input", run);
+})();
+
+// ---------- TV hover card: rest the mouse on a title for a moment ----------
+(() => {
+  if (!matchMedia("(hover: hover)").matches) return;
+  let timer = 0, card = null, over = null;
+  const hide = () => { clearTimeout(timer); if (card) { card.remove(); card = null; } };
+  const show = (tile) => {
+    hide();
+    card = document.createElement("div");
+    card.className = "tv-hovercard"; card.setAttribute("role", "tooltip");
+    const add = (tag, cls, txt) => { if (!txt) return; const el = document.createElement(tag); el.className = cls; el.textContent = txt; card.append(el); };
+    add("small", "hc-meta", tile.dataset.meta);
+    add("b", "hc-title", tile.dataset.title);
+    add("span", "hc-status", tile.dataset.status);
+    add("p", "hc-desc", tile.dataset.desc);
+    document.body.append(card);
+    const r = tile.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    let x = r.right + 16;
+    if (x + w > innerWidth - 16) x = r.left - w - 16;
+    const y = Math.min(Math.max(16, r.top + r.height / 2 - h / 2), innerHeight - h - 16);
+    card.style.left = Math.max(16, x) + "px"; card.style.top = y + "px";
+  };
+  document.addEventListener("mouseover", (e) => {
+    const tile = e.target.closest(".tv-tile");
+    if (tile === over) return;
+    over = tile; hide();
+    if (tile) timer = setTimeout(() => { if (over === tile) show(tile); }, 2500);
+  });
+  ["scroll", "keydown", "mousedown"].forEach((ev) => window.addEventListener(ev, hide, { passive: true, capture: true }));
 })();

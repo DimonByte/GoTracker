@@ -1,9 +1,20 @@
 {{define "content"}}{{end}}
 {{define "tvcontent"}}{{$d := .Data}}{{$u := .User.Settings}}
 <form class="tv-search" action="/tv/search" method="get" role="search">
-  <span aria-hidden="true">{{icon "search"}}</span><input type="search" name="q" value="{{$d.Query}}" placeholder="Search your library" aria-label="Search your library" autocomplete="off"{{if not $d.Query}} autofocus{{end}}>
+  <span aria-hidden="true">{{icon "search"}}</span><input type="search" name="q" value="{{$d.Query}}" placeholder="Search your library" aria-label="Search your library" autocomplete="off" id="tvQ">
   <button class="tv-btn lead" type="submit">Search</button>
 </form>
-{{if $d.Query}}{{if $d.Entries}}<div class="tv-grid">{{range $d.Entries}}{{template "tvtile" (dict "E" . "U" $u)}}{{end}}</div>
-{{else}}<p class="tv-desc">Nothing in your library matches “{{$d.Query}}”. Try fewer words, or add it in the PC view.</p>{{end}}{{end}}
+<div class="tv-search-wrap">
+  <div class="tv-kb" role="group" aria-label="Keyboard">
+    {{range $k := list "a" "b" "c" "d" "e" "f" "g" "h" "i" "j" "k" "l" "m" "n" "o" "p" "q" "r" "s" "t" "u" "v" "w" "x" "y" "z" "1" "2" "3" "4" "5" "6" "7" "8" "9" "0"}}<button type="button" data-key="{{$k}}"{{if and (eq $k "a") (not $d.Query)}} autofocus{{end}}>{{$k}}</button>{{end}}
+    <button type="button" class="wide" data-key=" " aria-label="Space">Space</button>
+    <button type="button" class="wide" data-key="back" aria-label="Delete a letter">{{icon "x"}} Delete</button>
+    <button type="button" class="wide" data-key="clear">Clear</button>
+  </div>
+  <div class="tv-search-results" id="tvResults" aria-live="polite">
+    {{if $d.Query}}{{if $d.Entries}}<div class="tv-grid">{{range $d.Entries}}{{template "tvtile" (dict "E" . "U" $u)}}{{end}}</div>
+    {{else}}<p class="tv-desc">Nothing in your library matches “{{$d.Query}}”. Try fewer words, or add it in the PC view.</p>{{end}}
+    {{else}}<p class="tv-desc">Type with the keyboard here, or a real one. Results show as you go.</p>{{end}}
+  </div>
+</div>
 {{end}}

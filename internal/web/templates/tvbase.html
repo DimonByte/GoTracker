@@ -1,5 +1,5 @@
 {{define "tvbase"}}<!doctype html>{{$s := .User.Settings}}
-<html lang="{{with $s.Language}}{{.}}{{else}}en{{end}}" class="tv-app" data-theme="tv">
+<html lang="{{langTag $s.Language}}" class="tv-app" data-theme="tv">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,19 +8,41 @@
 <meta name="theme-color" content="#070a12">
 <link rel="stylesheet" href="/static/app.css?v={{.AssetV}}">
 <style>:root{--accent:{{$s.Accent}}}</style>
-<script>try{localStorage.setItem("gt-view","tv")}catch(e){}</script>
+<script>try{ {{if eq $s.StartView "pc"}}if(!sessionStorage.getItem("gt-started")){sessionStorage.setItem("gt-started","1");localStorage.setItem("gt-view","pc");location.replace("/")}else {{end}}{sessionStorage.setItem("gt-started","1");localStorage.setItem("gt-view","tv")}}catch(e){}</script>
 </head>
-<body class="tv-body{{if eq .Nav "tv-player"}} tv-playing{{end}}{{if $s.ReduceMotion}} no-anim{{end}}" data-csrf="{{.CSRF}}"{{if $s.Sounds}} data-sounds="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}"{{end}}>
+<body class="tv-body{{if eq .Nav "tv-player"}} tv-playing{{end}}{{if $s.ReduceMotion}} no-anim{{else if $s.ForceMotion}} force-motion{{end}}{{if $s.LargeText}} a11y-text{{end}}" data-csrf="{{.CSRF}}"{{if $s.Sounds}} data-sounds="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}"{{end}}>
 {{if ne .Nav "tv-player"}}<header class="tv-top">
-  <a class="tv-brand" href="/tv" tabindex="-1" aria-label="GoTracker TV home"><img src="/static/logo.svg" alt=""></a>
+  <button type="button" class="tv-menu-btn" data-tv-menu aria-label="Menu (Home button)" title="Menu · Home button on a controller, M on a keyboard">{{icon "menu"}}</button>
   <nav class="tv-nav" aria-label="TV">
     <a href="/tv"{{if eq .Nav "tv-home"}} class="on" aria-current="page"{{end}}>{{icon "home"}} Home</a>
     <a href="/tv/library/all"{{if eq .Nav "tv-library"}} class="on" aria-current="page"{{end}}>{{icon "grid"}} Library</a>
-    <a href="/tv/library/all?status=current">{{icon "play"}} Continue</a>
+    <a href="/tv/library/all?status=planned">{{icon "st-planned"}} Up next</a>
+    <a href="/tv/playnow"{{if eq .Nav "tv-playnow"}} class="on" aria-current="page"{{end}}>{{icon "play"}} Play now</a>
     <a href="/tv/search"{{if eq .Nav "tv-search"}} class="on" aria-current="page"{{end}}>{{icon "search"}} Search</a>
   </nav>
-  <span class="tv-side"><time class="tv-clock" id="tvClock"></time><a class="tv-exit" href="/" data-view-set="pc" title="Back to the full PC view">{{icon "sidebar"}} PC view</a></span>
+  <span class="tv-side"><time class="tv-clock" id="tvClock"></time></span>
 </header>{{end}}
+<dialog class="tv-sidemenu" id="tvMenu" aria-label="Menu">
+  <div class="tv-sm-head">
+    {{if .User.Profile.Avatar}}<img src="/img/{{.User.Profile.Avatar}}" alt="" class="tv-sm-avatar">{{else}}<span class="tv-sm-avatar">{{slice .User.Username 0 1 | upper}}</span>{{end}}
+    <span><b>{{.User.DisplayName}}</b><time class="tv-clock" data-clock></time></span>
+    <a class="tv-sm-pc" href="/" data-view-set="pc" title="Leave TV view">{{icon "sidebar"}} PC view</a>
+  </div>
+  <nav class="tv-sm-nav" aria-label="Menu">
+    <a href="/tv">{{icon "home"}} Home</a>
+    <a href="/tv/library/all?status=current">{{icon "play"}} Continue</a>
+    <a href="/tv/library/all?status=planned">{{icon "st-planned"}} Up next</a>
+    <a href="/tv/playnow">{{icon "play"}} Play now</a>
+    <a href="/tv/search">{{icon "search"}} Search</a>
+    <h3>Libraries</h3>
+    <a href="/tv/library/all">{{icon "grid"}} Everything</a>
+    {{range .Types}}<a href="/tv/library/{{.Key}}">{{icon .Icon}} {{.Name}}</a>{{end}}
+    <h3>GoTracker</h3>
+    <a href="/settings" data-view-set="pc">{{icon "settings"}} Settings</a>
+    <a href="/" data-view-set="pc">{{icon "sidebar"}} PC view</a>
+  </nav>
+  <p class="tv-sm-hint">{{icon "menu"}} Home or B to close</p>
+</dialog>
 <main class="tv-main" id="tvMain">{{template "tvcontent" .}}</main>
 <div class="tv-toast" id="tvToast" role="status" aria-live="polite"></div>
 <script src="/static/tv.js?v={{.AssetV}}" defer></script>
@@ -28,7 +50,7 @@
 </html>{{end}}
 
 {{define "tvtile"}}{{$e := .E}}{{$m := $e.Media}}{{$u := .U}}
-<a class="tv-tile{{if .Wide}} wide{{end}}" href="/tv/entry/{{$e.ID}}" data-bg="{{with $m.Backdrop}}{{img .}}{{end}}" data-title="{{titleOf $u $m}}" data-meta="{{(typeInfo $m.Type).Singular}}{{with $m.Year}} · {{.}}{{end}}{{with $m.AgeRating}} · {{.}}{{end}}" data-desc="{{truncate $m.Description 320}}">
+<a class="tv-tile{{if .Wide}} wide{{end}}" href="{{with .Href}}{{.}}{{else}}/tv/entry/{{$e.ID}}{{end}}" data-bg="{{with $m.Backdrop}}{{img .}}{{end}}" data-title="{{titleOf $u $m}}" data-meta="{{(typeInfo $m.Type).Singular}}{{with $m.Year}} · {{.}}{{end}}{{with $m.AgeRating}} · {{.}}{{end}}" data-desc="{{truncate $m.Description 320}}" data-status="{{statusText $u $e.Status $m.Type $e.CustomStatus}}{{if $m.TotalUnits}} · {{(typeInfo $m.Type).UnitShort}} {{$e.Progress}} of {{$m.TotalUnits}}{{end}}">
   <span class="tv-art">{{if .Wide}}{{with $m.Backdrop}}<img loading="lazy" src="{{img .}}" alt="">{{else}}{{with $e.Cover}}<img loading="lazy" src="{{img .}}" alt="">{{end}}{{end}}{{else}}{{with $e.Cover}}<img loading="lazy" src="{{img .}}" alt="">{{else}}<span class="tv-noart">{{titleOf $u $m}}</span>{{end}}{{end}}
     {{if and $m.TotalUnits (gt $e.Progress 0)}}<i class="tv-prog"><b style="width:{{$e.ProgressPct}}%"></b></i>{{end}}</span>
   <span class="tv-tile-t">{{titleOf $u $m}}</span>

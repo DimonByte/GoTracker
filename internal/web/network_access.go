@@ -151,6 +151,79 @@ func (s *Server) adminNetwork(w http.ResponseWriter, r *http.Request) {
 	s.restartPage(w, r, msg)
 }
 
+// netMode: POST /net/mode — the network menu at the top. "local": online,
+// for this computer only; "offline": nothing goes to or comes from the
+// internet; "server": phones and other devices on the network can connect
+// (after the risks are confirmed, with a restart).
+func (s *Server) netMode(w http.ResponseWriter, r *http.Request) {
+	back, mode := r.FormValue("back"), r.FormValue("mode")
+	u := s.currentUser(r)
+	setOffline := func(on bool) error {
+		v := map[bool]string{true: "1", false: "0"}[on]
+		if s.Store.GetSetting("offline_mode") == v {
+			return nil
+		}
+		if err := s.Store.SetSetting("offline_mode", v); err != nil {
+			return err
+		}
+		s.applyNetSettings()
+		s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "settings", Source: "web", Detail: map[bool]string{true: "offline mode on", false: "offline mode off"}[on]})
+		return nil
+	}
+	switch mode {
+	case "offline":
+		if err := setOffline(true); err != nil {
+			redirectMsg(w, r, back, "", err.Error())
+			return
+		}
+		redirectMsg(w, r, back, "Offline: nothing goes to or comes from the internet.", "")
+		return
+	case "local", "server":
+	default:
+		redirectMsg(w, r, back, "", "Pick Local PC only, Offline or Server.")
+		return
+	}
+	server := mode == "server"
+	if server && r.FormValue("understood") != "on" {
+		redirectMsg(w, r, back, "", "Tick the box to confirm you've read the risks first.")
+		return
+	}
+	if err := setOffline(false); err != nil {
+		redirectMsg(w, r, back, "", err.Error())
+		return
+	}
+	if server == hosting() {
+		msg := "Local PC only: online, and only this computer can open GoTracker."
+		if server {
+			msg = "Server: online, and phones and other devices on your network can open GoTracker."
+		}
+		redirectMsg(w, r, back, msg, "")
+		return
+	}
+	if AddrFromFlag {
+		redirectMsg(w, r, back, "", "The address was chosen with -addr or GOTRACKER_ADDR when GoTracker was started, so change it there.")
+		return
+	}
+	addr := "127.0.0.1:" + listenPort(ListenAddr)
+	if server {
+		addr = "0.0.0.0:" + listenPort(ListenAddr)
+	}
+	if err := os.WriteFile(filepath.Join(s.Store.DataDir, listenFile), []byte(addr+"\n"), 0o600); err != nil {
+		redirectMsg(w, r, back, "", err.Error())
+		return
+	}
+	s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "settings", Source: "web", Detail: "listen address set to " + addr})
+	if s.Restart == nil {
+		redirectMsg(w, r, back, "Saved: restart GoTracker for it to take effect.", "")
+		return
+	}
+	msg := "Restarting GoTracker so only this computer can open it."
+	if server {
+		msg = "Restarting GoTracker so phones and other devices on your network can open it."
+	}
+	s.restartPage(w, r, msg)
+}
+
 func runtimeOS() string { return runtime.GOOS }
 
 // ---------- console ----------

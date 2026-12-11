@@ -2302,8 +2302,8 @@ body.has-savebar .bulkbar { bottom: 76px; }
 .sync-help p { margin: 6px 0 0; overflow-wrap: anywhere; }
 .sync-card { align-content: start; }
 /* a label that starts with an icon keeps the icon on the label's line */
-label:not(.check):not(.qb-item):not(.icon-only):not(.menu-lang label):has(> svg.icon:first-child) { display: grid; grid-template-columns: auto 1fr; column-gap: 6px; align-items: center; }
-label:not(.check):not(.qb-item):not(.icon-only):not(.menu-lang label):has(> svg.icon:first-child) > :not(svg.icon:first-child) { grid-column: 1 / -1; }
+label:not(.check):not(.qb-item):not(.icon-only):not(.menu-lang label):not(.menu-view):has(> svg.icon:first-child) { display: grid; grid-template-columns: auto 1fr; column-gap: 6px; align-items: center; }
+label:not(.check):not(.qb-item):not(.icon-only):not(.menu-lang label):not(.menu-view):has(> svg.icon:first-child) > :not(svg.icon:first-child) { grid-column: 1 / -1; }
 label .lbl { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
 label .lbl .icon { width: 14px; height: 14px; color: var(--muted); }
 /* Settings / Admin tabs: they wrap instead of hiding off the edge; links
@@ -3255,7 +3255,7 @@ html.tv-app body.tv-body { background: #070a12; color: var(--tv-ink); font: 1rem
 .tv-round.huge { width: 4.6rem; height: 4.6rem; background: rgba(255,255,255,.9); color: #0b0f1a; }
 .tv-round .icon { width: 1.5rem; height: 1.5rem; }
 .tv-round.huge .icon { width: 2rem; height: 2rem; }
-.tv-round[aria-label="Previous episode"] .icon { transform: scaleX(-1); }
+.tvp-skip .icon { transform: rotate(-90deg); }
 /* drawn icons (10 s, full screen) take the button's colour like the others */
 .tvp svg.icon { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .tvp svg.icon text { fill: currentColor; stroke: none; }
@@ -3273,6 +3273,8 @@ html.tv-app body.tv-body { background: #070a12; color: var(--tv-ink); font: 1rem
 .tvp-flash.show { animation: tvFlash .9s ease-out both; }
 @keyframes tvFlash { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.9); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 70% { opacity: 1; } 100% { opacity: 0; } }
 
+.tvp-sound { position: absolute; z-index: 4; top: 2rem; left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: .6rem; padding: .7rem 1.4rem; border-radius: 999px; background: rgba(12,15,24,.7); border: 1px solid rgba(255,255,255,.22); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); font-weight: 600; }
+.tvp-sound[hidden] { display: none; }
 /* side panels: subtitles, speed, picture, episodes */
 .tvp-panel { position: fixed; inset: 0 0 0 auto; margin: 0; height: 100vh; max-height: none; width: min(28rem, 92vw); padding: 2.4rem 2rem; border: 0; border-left: 1px solid var(--tv-edge); background: rgba(14,18,28,.72); color: var(--tv-ink); backdrop-filter: blur(30px) saturate(1.5); -webkit-backdrop-filter: blur(30px) saturate(1.5); overflow-y: auto; scrollbar-width: none; animation: tvPanel .25s ease-out both; }
 .tvp-panel.wide { width: min(36rem, 92vw); }
@@ -3301,10 +3303,286 @@ html.tv-app body.tv-body { background: #070a12; color: var(--tv-ink); font: 1rem
   .tv-nav, .tv-exit, .tv-track, .tv-toast, .tv-search, .tvp-panel, .tvp-upnext, .tvp-flash { background: #161b29; }
 }
 /* less motion */
-@media (prefers-reduced-motion: reduce) { .tv-body * { transition: none !important; animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .tv-body:not(.force-motion) * { transition: none !important; animation: none !important; } }
 .tv-body.no-anim * { transition: none !important; animation: none !important; }
 @media (max-width: 760px) {
   .tv-top { left: .8rem; right: .8rem; } .tv-brand, .tv-exit { display: none; }
   .tv-hero, .tv-detail { padding: 6rem 1.2rem 2rem; } .tv-row, .tv-grid, .tv-page-h, .tv-main > .tv-desc { padding-left: 1.2rem; padding-right: 1.2rem; }
   .tv-title { font-size: 2.4rem; } .tv-search { margin: 6rem 1.2rem 1.5rem; }
 }
+
+/* network menu (top bar): Local PC only / Offline / Server (Phone) */
+.netmenu { position: relative; }
+.netmenu > summary { list-style: none; cursor: pointer; }
+.netmenu > summary::-webkit-details-marker { display: none; }
+.netmenu > summary > .icon:last-child { width: 12px; height: 12px; opacity: .7; transform: rotate(90deg); transition: transform .15s; }
+.netmenu[open] > summary > .icon:last-child { transform: rotate(-90deg); }
+.net-menu { position: absolute; right: 0; top: calc(100% + 8px); width: min(340px, 92vw); padding: 6px; z-index: 60; display: flex; flex-direction: column; gap: 2px; border-radius: var(--r-lg); border: 1px solid var(--line2); background: var(--glass-bg, var(--panel)); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); box-shadow: var(--shadow-lg); animation: gtPop .16s ease-out both; }
+.net-menu .menu-head { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px 6px; }
+.net-menu form { margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.net-opt { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 9px 10px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text2); font: inherit; text-align: left; cursor: pointer; list-style: none; }
+.net-opt::-webkit-details-marker { display: none; }
+.net-opt > .icon { margin-top: 2px; flex: none; }
+.net-opt span { display: flex; flex-direction: column; gap: 2px; }
+.net-opt b { color: var(--text); font-weight: 600; }
+.net-opt small { color: var(--muted); font-size: 12px; line-height: 1.35; }
+.net-opt:hover:not(:disabled) { background: var(--panel2); }
+.net-opt.on { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.net-opt.on b::after { content: " · on"; color: var(--accent); font-weight: 600; }
+.net-opt:disabled { opacity: .5; cursor: not-allowed; }
+.net-server > form, .net-server > p { margin: 4px 10px 10px 40px; }
+.net-server form { gap: 8px; align-items: flex-start; }
+
+/* TV side menu (Home button): a glass panel from the left, like a console's */
+.tv-menu-btn { width: 3rem; height: 3rem; border-radius: 50%; display: inline-grid; place-items: center; border: 1px solid var(--tv-edge); background: rgba(20,24,36,.45); color: var(--tv-ink); backdrop-filter: blur(22px) saturate(1.6); -webkit-backdrop-filter: blur(22px) saturate(1.6); box-shadow: 0 10px 30px rgba(0,0,0,.35); cursor: pointer; transition: transform .15s, background .15s, color .15s; }
+.tv-menu-btn:focus { background: #fff; color: #0b0f1a; transform: scale(1.08); }
+.tv-sidemenu { position: fixed; inset: 0 auto 0 0; margin: 0; height: 100vh; max-height: none; width: min(23rem, 88vw); padding: 2rem 1.2rem 1.4rem; border: 0; border-right: 1px solid var(--tv-edge); background: rgba(14,18,28,.7); color: var(--tv-ink); backdrop-filter: blur(34px) saturate(1.5); -webkit-backdrop-filter: blur(34px) saturate(1.5); box-shadow: 30px 0 80px rgba(0,0,0,.45); display: none; flex-direction: column; gap: 1rem; overflow: hidden; }
+.tv-sidemenu[open] { display: flex; animation: tvSide .28s cubic-bezier(.2,.8,.2,1) both; }
+.tv-sidemenu::backdrop { background: rgba(4,6,12,.45); backdrop-filter: blur(3px); }
+@keyframes tvSide { from { transform: translateX(-100%); } to { transform: none; } }
+.tv-sm-head { display: flex; align-items: center; gap: .9rem; padding: 0 .6rem .6rem; }
+.tv-sm-avatar { width: 3rem; height: 3rem; border-radius: 50%; object-fit: cover; display: grid; place-items: center; background: var(--accent); color: #fff; font: 700 1.3rem var(--font-display); flex: none; }
+.tv-sm-head span { display: flex; flex-direction: column; }
+.tv-sm-head b { font: 650 1.1rem var(--font-display); }
+.tv-sm-head .tv-clock { font-size: .9rem; color: var(--tv-dim); text-shadow: none; }
+.tv-sm-nav { flex: 1; display: flex; flex-direction: column; gap: .2rem; overflow-y: auto; scrollbar-width: none; padding: .3rem .2rem; margin: 0 -.2rem; }
+.tv-sm-nav::-webkit-scrollbar { display: none; }
+.tv-sm-nav h3 { margin: 1rem .8rem .3rem; font-size: .8rem; font-weight: 600; color: var(--tv-dim); }
+.tv-sm-nav a { display: flex; align-items: center; gap: .9rem; min-height: 2.9rem; padding: 0 1rem; border-radius: .9rem; color: var(--tv-ink); font-weight: 600; font-size: 1rem; transition: background .15s, color .15s, transform .15s; }
+.tv-sm-nav a.on { background: var(--tv-glass-2); }
+.tv-sm-nav a.on::after { content: ""; margin-left: auto; width: .5rem; height: .5rem; border-radius: 50%; background: var(--accent); }
+.tv-sm-nav a:focus { background: #fff; color: #0b0f1a; transform: scale(1.03); }
+.tv-sm-hint { margin: 0; padding: 0 .8rem; color: var(--tv-dim); font-size: .8rem; display: inline-flex; gap: .5rem; align-items: center; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .tv-sidemenu, .tv-menu-btn { background: #161b29; } }
+
+/* ===================================================================
+   Design pass (design kit): calmer Liquid Glass, one primary per view
+   =================================================================== */
+/* Liquid Glass: one faint glow of your accent in the corner instead of three
+   coloured washes; the glass shows depth by blur and edge light, not colour */
+[data-theme="liquid"] body { background: radial-gradient(1200px 700px at 0% -20%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%), #0b0f1a; background-attachment: fixed; }
+[data-theme="liquid"] .panel { background: rgba(255,255,255,.045); }
+[data-theme="liquid"] .btn { background: rgba(255,255,255,.08); }
+[data-theme="liquid"] .btn:hover { background: rgba(255,255,255,.13); }
+[data-theme="liquid"] .btn.primary { background: var(--accent); border-color: transparent; box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 6px 18px color-mix(in srgb, var(--accent) 30%, transparent); }
+[data-theme="liquid"] .btn.primary:hover { background: color-mix(in srgb, var(--accent) 88%, #fff); }
+[data-theme="liquid"] .btn.ghost { background: transparent; }
+[data-theme="liquid"] .btn.ghost:hover { background: rgba(255,255,255,.08); }
+[data-theme="liquid"] .sidebar nav a.active { background: rgba(255,255,255,.1); }
+
+/* favourite: a pink heart, not a pink button competing with Play */
+.btn.fav-toggle.on { background: color-mix(in srgb, #ff6b8b 12%, transparent); color: #ff8aa3; border-color: color-mix(in srgb, #ff6b8b 35%, transparent); box-shadow: none; }
+
+/* tags page: the filters on one line */
+.tag-search { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.tag-search select { width: auto; flex: none; min-width: 170px; }
+.tag-search input[type=search] { width: auto; }
+
+/* network menu: the heading's line wraps instead of running out */
+.net-menu .menu-head span { white-space: normal; }
+
+/* sidebar: empty libraries behind "Show N empty" */
+.sidebar nav a.nav-empty { display: none; }
+.sidebar .show-empty a.nav-empty { display: flex; opacity: .6; }
+.nav-show-empty { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px; margin-top: 2px; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; text-align: left; }
+.nav-show-empty:hover { background: var(--hover); color: var(--text); }
+.nav-show-empty .icon { width: 14px; height: 14px; transition: transform .15s; }
+.show-empty .nav-show-empty .icon { transform: rotate(45deg); }
+body.side-mini .nav-show-empty span { display: none; }
+body.side-mini .nav-show-empty { justify-content: center; }
+
+/* settings found from the main search */
+.fr-set-ic { display: inline-block; background: color-mix(in srgb, var(--accent) 18%, var(--panel2)); -webkit-mask: none; position: relative; }
+.fr-set-ic::after { content: ""; position: absolute; inset: 25%; background: var(--accent); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0'/%3E%3Ccircle cx='16' cy='6' r='2'/%3E%3Ccircle cx='10' cy='12' r='2'/%3E%3Ccircle cx='18' cy='18' r='2'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0'/%3E%3Ccircle cx='16' cy='6' r='2'/%3E%3Ccircle cx='10' cy='12' r='2'/%3E%3Ccircle cx='18' cy='18' r='2'/%3E%3C/svg%3E") center / contain no-repeat; }
+
+/* entry page: "Open in VLC" is a second way to play, so it isn't green too */
+.btn.play-now.open-ext { background: var(--panel2); border-color: var(--line2); color: var(--text); }
+.btn.play-now.open-ext:hover { background: var(--hover); }
+
+/* editor: a hint sits on its own line under the label, no brackets */
+.field-hint { display: block; margin-top: 1px; color: var(--muted); font-size: 12px; font-weight: 400; letter-spacing: 0; }
+/* library header: the storage line stays out of the way until you look at it */
+.lib-storage { font-size: 11.5px; opacity: .55; transition: opacity .15s; }
+.page-head:hover .lib-storage, .lib-storage:focus-within { opacity: 1; }
+
+/* classic list: every status group uses the same columns, so they line up */
+.mal-group .table.mal { table-layout: fixed; width: 100%; }
+.mal col.c-sel { width: 34px; } .mal col.c-num { width: 40px; } .mal col.c-img { width: 60px; }
+.mal col.c-score { width: 84px; } .mal col.c-type { width: 120px; } .mal col.c-prog { width: 150px; }
+.mal col.c-tags { width: 18%; } .mal col.c-prio { width: 96px; }
+.mal td { overflow: hidden; text-overflow: ellipsis; }
+.mal td.nowrap { white-space: nowrap; }
+.mal td.nowrap .mini { display: inline-flex; vertical-align: middle; position: static; }
+/* group headers: neutral, the status colour on the icon and a thin edge */
+.mal-title { background: var(--panel2); border-bottom: 1px solid var(--line); box-shadow: inset 3px 0 0 var(--stc, var(--accent)); font-size: 14.5px; }
+.mal-title .st-ic { color: var(--stc, var(--accent)); }
+.mal-group tr td:first-child { box-shadow: none; }
+
+/* editor: rewatches and priority share the line with the owned / favourite / private boxes */
+.tracker.editor .ed-extras { align-items: flex-end; gap: 12px 22px; }
+.ed-extras .ed-small { display: flex; flex-direction: column; gap: 6px; width: 170px; margin: 0; }
+.ed-extras .ed-small select { width: 100%; }
+.ed-extras > .check, .ed-extras > .owned-tpl { min-height: 38px; display: inline-flex; align-items: center; }
+/* a score shows its colour in the number, not as a stripe down the box */
+.score-input.scored { border-color: var(--line2); box-shadow: none; color: var(--sc); font-weight: 700; }
+
+/* design kit: no small all-caps labels anywhere; sentence case, 12px or more */
+.fav-star small, .nav-label, .table th, .fk, .fr-head, .more-menu > b, .lib-more .pop-body > b, .act-done-head, .cal-head,
+.slide .kicker, .ft-kicker, .mp-kicker, .mp-artist, .vov-show, .vov-paused .vp-hint, h3 { text-transform: none; letter-spacing: 0; }
+.fav-star small { font-size: 12px; }
+.nav-label, .fr-head, .more-menu > b, .lib-more .pop-body > b, .act-done-head { font-size: 12px; font-weight: 600; }
+.brand-ver { font-size: 12px; }
+/* where to watch: the copy button shows on hover or keyboard focus */
+.link-pair .copy-link { opacity: 0; transition: opacity .12s; }
+.link-pair:hover .copy-link, .link-pair:focus-within .copy-link, .copy-link:focus-visible { opacity: 1; }
+@media (hover: none) { .link-pair .copy-link { opacity: 1; } }
+
+/* entry tabs with nothing in them: just their icon, at the end */
+.entry-tabs a.tab-quiet { order: 10; opacity: .7; }
+.entry-tabs a.tab-quiet .tab-l { display: none; }
+.entry-tabs a.tab-quiet.active, .entry-tabs a.tab-quiet[aria-selected="true"] { opacity: 1; }
+.entry-tabs a.tab-quiet.active .tab-l { display: inline; }
+
+/* covers: the edit pencil and the play button appear on hover (or keyboard focus);
+   the cover itself keeps only score, favourite, status and age */
+.card .card-edit, .card-hover-actions > a { opacity: 0; transition: opacity .15s; }
+.card:hover .card-edit, .card:focus-within .card-edit, .card:hover .card-hover-actions > a, .card-hover-actions > a:focus-visible { opacity: 1; }
+.card-hover-actions > a { pointer-events: auto; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--ok); color: #fff; }
+@media (hover: none) { .card .card-edit, .card-hover-actions > a { opacity: 1; } }
+
+/* library toolbar: everything fits on one line on a normal screen */
+.toolbar select { max-width: 170px; }
+.toolbar .seg { margin-left: auto; }
+
+/* sidebar groups fold from their label */
+.sidebar .nav-label[role="button"] { cursor: pointer; user-select: none; position: relative; }
+.sidebar .nav-label[role="button"]::after { content: ""; margin-left: auto; width: 7px; height: 7px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(45deg); opacity: .6; transition: transform .15s; flex: none; }
+.sidebar .nav-group.folded .nav-label[role="button"]::after { transform: rotate(-45deg); }
+.sidebar .nav-group.folded > :not(.nav-label) { display: none; }
+body.side-mini .sidebar .nav-group.folded > :not(.nav-label) { display: revert; }
+
+/* the activity tick shows only while something runs, just after it ends, or when something went wrong */
+.act-ind:not(.busy):not(.done):not([open]):not(:has(.act-warn:not([hidden]))) { display: none; }
+/* PC / TV view, in the user menu */
+.usermenu .menu .menu-view { display: flex; align-items: center; gap: 10px; padding: 6px 10px; color: var(--text2); }
+.usermenu .menu .menu-view select { margin-left: auto; width: auto; padding: 4px 8px; min-height: 0; }
+
+/* tags: more used, a little bigger */
+.tag-pill.lv2 { font-size: 13.5px; } .tag-pill.lv3 { font-size: 14.5px; padding: 5px 12px; } .tag-pill.lv4 { font-size: 15.5px; padding: 6px 14px; font-weight: 600; }
+/* an on/off switch (instead of a button saying "on" or "off") */
+.switch-btn { display: inline-flex; align-items: center; gap: 10px; background: none; border: 0; color: var(--text2); font: inherit; font-size: 13px; cursor: pointer; padding: 4px 6px; border-radius: var(--r-sm); }
+.switch-btn:hover { color: var(--text); }
+.switch-btn .switch { position: relative; width: 34px; height: 20px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line2); transition: background .15s, border-color .15s; flex: none; }
+.switch-btn .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); transition: transform .15s, background .15s; }
+.switch-btn[aria-checked="true"] .switch { background: var(--accent); border-color: transparent; }
+.switch-btn[aria-checked="true"] .switch::after { transform: translateX(14px); background: #fff; }
+/* next up: the Watched button is a normal button here (the cover cards' floating +1 style hid it) */
+.nu-actions .quick-inc { position: static; opacity: 1; transform: none; width: auto; height: auto; border-radius: var(--r-pill); display: inline-flex; }
+
+/* TV: bigger type for reading across a room (about 25px body on a 1080p TV) */
+html.tv-app { font-size: clamp(17px, 1.3vw, 40px); }
+/* TV details: the cover on the right when there is no background picture */
+.tv-detail-poster { position: absolute; right: 6vw; top: 50%; transform: translateY(-50%); height: min(62vh, 36rem); aspect-ratio: 2 / 3; object-fit: cover; border-radius: 1.2rem; box-shadow: 0 30px 80px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.08); z-index: -1; }
+@media (max-width: 1100px) { .tv-detail-poster { display: none; } }
+
+/* design kit: the "upper" label style is sentence case too */
+.upper { text-transform: none; letter-spacing: 0; font-size: 12.5px; }
+
+/* entry page: the Play slot keeps one width, so Notes, Edit and the rest never move */
+.actions .play-slot { display: inline-flex; width: 172px; flex: none; }
+.actions .play-slot > .btn { width: 100%; justify-content: center; min-width: 0; }
+.actions .play-slot > .btn > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn.play-now.is-empty { background: var(--panel2); border-color: var(--line); color: var(--muted); opacity: .7; cursor: not-allowed; }
+
+/* user menu: the View row lines up with the other rows */
+.usermenu .menu label.menu-view { display: flex; flex-direction: row; align-items: center; gap: 10px; padding: 6px 10px; margin: 0; font-size: inherit; font-weight: inherit; color: var(--text2); width: 100%; }
+.usermenu .menu label.menu-view > span { flex: 1; }
+.usermenu .menu label.menu-view select { flex: none; width: auto; margin: 0; }
+/* sidebar: the + to add a library sits at the right, before the fold arrow */
+.sidebar .nav-label .nav-add { margin-left: auto; }
+.sidebar .nav-label:has(.nav-add)::after { margin-left: 8px; }
+
+/* ---------- TV round 3 ---------- */
+/* details: the scoring panel is smaller */
+.tv-track { gap: .7rem 1.8rem; margin-top: 1.4rem; padding: .8rem 1.1rem; border-radius: 1.1rem; }
+.tv-track .tv-round { width: 2.2rem; height: 2.2rem; }
+.tv-track .tv-round .icon { width: 1rem; height: 1rem; }
+.tv-track .tv-num { font-size: 1.3rem; min-width: 2.6rem; }
+.tv-track .tv-num small { font-size: .85rem; }
+.tv-track .tv-step { gap: .6rem; }
+.tv-track .tv-label { font-size: .78rem; }
+.tv-track .tv-pills > * { min-height: 2.1rem; padding: 0 .9rem; font-size: .82rem; }
+
+/* details: your own video instead of the background picture */
+.tv-hero-bg .tv-bg-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .8s ease; }
+.tv-hero-bg.has-video { background-image: none !important; }
+.tv-hero-bg.has-video .tv-bg-video { opacity: 1; }
+[data-bg-sound] .i-on, [data-bg-sound].on .i-off { display: none; }
+[data-bg-sound].on .i-on { display: inline; }
+
+/* details: episodes with their picture */
+.tv-ep { width: 17rem; min-height: 0; display: flex; flex-direction: column; gap: .45rem; padding: .55rem .55rem .8rem; }
+.tv-ep-art { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; border-radius: .7rem; overflow: hidden; background: rgba(255,255,255,.06); }
+.tv-ep-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tv-ep-art .tv-ep-n { grid-row: auto; font-size: 2.4rem; }
+.tv-ep-badge { position: absolute; right: .45rem; top: .45rem; width: 1.6rem; height: 1.6rem; border-radius: 50%; display: grid; place-items: center; background: var(--ok); color: #06140d; }
+.tv-ep-badge .icon { width: .9rem; height: .9rem; }
+.tv-ep-t { padding: 0 .35rem; }
+.tv-ep-t b { color: var(--tv-dim); margin-right: .25rem; }
+.tv-ep-s { padding: 0 .35rem; }
+.tv-ep.seen { opacity: .75; }
+
+/* details: character pictures, with the voice actor in the corner */
+.tv-face-wrap { position: relative; display: inline-block; }
+.tv-face-wrap .tv-actor { position: absolute; right: -.3rem; bottom: -.3rem; width: 2.6rem; height: 2.6rem; border-radius: 50%; object-fit: cover; border: .18rem solid #070a12; box-shadow: none; }
+
+/* side menu: leave TV view, next to your name */
+.tv-sm-head { flex-wrap: wrap; }
+.tv-sm-pc { margin-left: auto; display: inline-flex; align-items: center; gap: .45rem; padding: .45rem .9rem; border-radius: 999px; border: 1px solid var(--tv-edge); background: var(--tv-glass); color: var(--tv-ink); font-size: .85rem; font-weight: 600; transition: background .15s, color .15s, transform .15s; }
+.tv-sm-pc:focus { background: #fff; color: #0b0f1a; transform: scale(1.05); }
+
+/* focused things stay clear of the glass bar when the page scrolls to them */
+.tv-main a, .tv-main button, .tv-main [tabindex] { scroll-margin-top: 6.5rem; scroll-margin-bottom: 2rem; }
+
+/* TV player: volume panel */
+.tvp-vol { display: flex; align-items: center; gap: 1.2rem; margin: .4rem 0 1rem; }
+.tvp-vol .tv-num { min-width: 5rem; text-align: center; font-size: 1.6rem; }
+.tvp-vol-bar { height: .4rem; border-radius: 999px; background: rgba(255,255,255,.15); overflow: hidden; margin-bottom: 1.2rem; }
+.tvp-vol-bar i { display: block; height: 100%; background: var(--accent); border-radius: inherit; transition: width .15s; }
+.tvp .i-mute, .tvp.muted .i-vol { display: none; }
+.tvp.muted .i-mute { display: inline; }
+/* TV player: subtitle background */
+.tvp[data-cuebg="none"] video::cue { background: transparent; text-shadow: 0 0 4px #000, 0 2px 3px #000, 0 0 1px #000; }
+.tvp[data-cuebg="soft"] video::cue { background: rgba(0,0,0,.45); }
+.tvp[data-cuebg="solid"] video::cue { background: rgba(0,0,0,.9); }
+
+/* TV search: keyboard on the left, results beside it */
+.tv-search-wrap { display: grid; grid-template-columns: minmax(22rem, 30rem) 1fr; gap: 2rem; padding: 0 4rem; align-items: start; }
+.tv-search-wrap .tv-grid { padding: 0; }
+.tv-kb { display: grid; grid-template-columns: repeat(6, 1fr); gap: .45rem; padding: 1rem; border-radius: 1.3rem; background: rgba(20,24,36,.42); border: 1px solid var(--tv-edge); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); position: sticky; top: 6rem; }
+.tv-kb button { min-height: 2.9rem; border-radius: .8rem; border: 1px solid transparent; background: rgba(255,255,255,.07); color: var(--tv-ink); font: 600 1.15rem var(--font); text-transform: uppercase; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: .4rem; transition: background .12s, color .12s, transform .12s; }
+.tv-kb button.wide { grid-column: span 2; font-size: .95rem; text-transform: none; }
+.tv-kb button:focus { background: #fff; color: #0b0f1a; transform: scale(1.08); }
+.tv-search { margin-bottom: 1.4rem; }
+@media (max-width: 900px) { .tv-search-wrap { grid-template-columns: 1fr; padding: 0 1.2rem; } .tv-kb { position: static; } }
+/* TV hover card */
+.tv-hovercard { position: fixed; z-index: 40; width: 22rem; padding: 1.1rem 1.2rem; border-radius: 1.1rem; background: rgba(14,18,28,.78); border: 1px solid var(--tv-edge); backdrop-filter: blur(26px) saturate(1.5); -webkit-backdrop-filter: blur(26px) saturate(1.5); box-shadow: 0 24px 60px rgba(0,0,0,.55); color: var(--tv-ink); display: flex; flex-direction: column; gap: .35rem; pointer-events: none; animation: tvIn .25s ease-out both; }
+.tv-hovercard .hc-meta { color: var(--tv-dim); font-size: .8rem; }
+.tv-hovercard .hc-title { font: 700 1.25rem/1.2 var(--font-display); }
+.tv-hovercard .hc-status { color: var(--accent); font-size: .85rem; font-weight: 600; }
+.tv-hovercard .hc-desc { margin: .3rem 0 0; color: var(--tv-dim); font-size: .88rem; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* accessibility: larger text (the whole page a size up, like browser zoom) */
+html:has(> body.a11y-text) { zoom: 1.14; }
+html.tv-view:has(> body.a11y-text) { zoom: 1.38; }
+html.tv-app:has(> body.a11y-text) { zoom: 1; font-size: clamp(20px, 1.55vw, 46px); }
+/* accessibility: bigger click targets (44px, the touch size) */
+body.a11y-targets .btn { min-height: 44px; padding-inline: 18px; }
+body.a11y-targets .btn.small { min-height: 38px; }
+body.a11y-targets :is(.mini, .icon-btn, .quickbar button, .stepper button) { min-width: 36px; min-height: 36px; }
+body.a11y-targets :is(input:not([type=checkbox]):not([type=radio]):not([type=range]), select) { min-height: 44px; }
+body.a11y-targets input[type=checkbox], body.a11y-targets input[type=radio] { width: 22px; height: 22px; }
+body.a11y-targets .sidebar nav a { min-height: 42px; }
+body.a11y-targets .table td { padding-top: 12px; padding-bottom: 12px; }
+/* accessibility: the focus outline shows with the mouse too */
+body.a11y-focus :is(a, button, input, select, textarea, summary, [tabindex]):focus { outline: 3px solid var(--accent) !important; outline-offset: 2px; }

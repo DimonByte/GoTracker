@@ -688,7 +688,18 @@
         const v = document.createElement("video");
         v.src = d.src; v.loop = true; v.playsInline = true; v.preload = "metadata";
         v.volume = vol / 100;
-        if (auto) { v.muted = true; v.autoplay = true; } else v.controls = true;
+        if (auto) {
+          v.muted = true;
+          // as the background it plays by itself; beside it, it shows a still and plays
+          // while the mouse is over it (no spoilers or test patterns running while you read)
+          v.autoplay = mode === "replace";
+          if (mode !== "replace") {
+            let kept = false;
+            v.addEventListener("mouseenter", () => { v.play().catch(() => {}); });
+            v.addEventListener("mouseleave", () => { if (!kept) v.pause(); });
+            v.addEventListener("click", () => { setTimeout(() => { kept = !v.paused; }, 0); });
+          }
+        } else v.controls = true;
         // start past the opening (Settings → Playback: "Your own file starts at")
         v.addEventListener("loadedmetadata", () => { const at = +d.start || 0; if (at > 0 && isFinite(v.duration) && v.duration > at + 30) v.currentTime = at; }, { once: true });
         if (typeof d.sub === "string" && d.sub.startsWith("/media/")) {
@@ -738,7 +749,7 @@
         const fit = () => { qb.classList.remove("qb-beside"); if (qb.getBoundingClientRect().top < wrap.getBoundingClientRect().bottom + 8) qb.classList.add("qb-beside"); };
         fit(); addEventListener("resize", fit);
       }
-      if (tools && d.link) {
+      if (tools && d.link && !local) { // your own file: the Play button under the title already opens it
         const a = document.createElement("a");
         a.className = "btn small ghost"; a.href = d.link;
         if (!local) { a.target = "_blank"; a.rel = "noopener"; }
@@ -2007,7 +2018,7 @@
 
   // ---------- user menu: close when clicking elsewhere ----------
   document.addEventListener("click", (e) => {
-    $$("details.usermenu[open], details.pop[open]").forEach((d) => { if (!d.contains(e.target)) d.removeAttribute("open"); });
+    $$("details.usermenu[open], details.pop[open], details.netmenu[open]").forEach((d) => { if (!d.contains(e.target)) d.removeAttribute("open"); });
   });
 
   // ---------- generic toggles (filters panel, tracker form) ----------
@@ -2077,6 +2088,16 @@
       if (e.target.matches("input[type=text], input:not([type])")) { clearTimeout(t); t = setTimeout(() => f.requestSubmit(), 600); }
     });
     $$("[data-view]", f).forEach((b) => b.addEventListener("click", () => { f.querySelector("input[name=view]").value = b.dataset.view; f.requestSubmit(); }));
+    // a short address: leave out the filters that are empty (?q=&genre=&… made links unreadable)
+    if ((f.getAttribute("method") || "get").toLowerCase() === "get") f.addEventListener("submit", (e) => {
+      if (e.defaultPrevented) return;
+      e.preventDefault();
+      const q = new URLSearchParams();
+      for (const [k, v] of new FormData(f, e.submitter || undefined)) if (typeof v === "string" && v !== "") q.append(k, v);
+      const to = new URL(f.getAttribute("action") || location.pathname, location.href);
+      to.search = q.toString();
+      location.href = to.pathname + to.search;
+    });
   });
   // genre filter: "Search genres…" turns the list into a search box
   $$("[data-genre-select]").forEach((sel) => sel.addEventListener("change", () => {
@@ -3102,7 +3123,10 @@ Switch anyway?`)) { sel.value = was; return; }
       if (q.length < 2) { box.hidden = true; return; }
       const my = ++seq;
       try {
+        // settings come from the same box (there's no second search in the top bar)
+        const setsP = mode ? Promise.resolve(null) : fetch(`/settings/find?q=${encodeURIComponent(q)}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
         const j = await fetch(`/find?q=${encodeURIComponent(q)}`, { credentials: "same-origin" }).then((r) => r.json());
+        const sets = await setsP;
         if (my !== seq) return;
         box.textContent = "";
         let n = 0;
@@ -3119,6 +3143,17 @@ Switch anyway?`)) { sel.value = was; return; }
             a.append(d); box.append(a);
           });
         });
+        if (sets?.results?.length) {
+          const h = document.createElement("div"); h.className = "fr-head"; h.textContent = "Settings"; box.append(h);
+          sets.results.slice(0, 4).forEach((x) => {
+            const a = document.createElement("a"); a.href = x.url; a.className = "fr-hit fr-setting"; n++;
+            const s = document.createElement("span"); s.className = "fr-noimg fr-set-ic"; s.setAttribute("aria-hidden", "true");
+            const d = document.createElement("span"); const b = document.createElement("b"); b.textContent = x.label; d.append(b);
+            const sm = document.createElement("small"); sm.textContent = x.where; d.append(sm);
+            a.append(s, d); box.append(a);
+            a.addEventListener("click", () => { box.hidden = true; if (a.pathname === location.pathname) setTimeout(() => window.dispatchEvent(new HashChangeEvent("hashchange")), 0); });
+          });
+        }
         if (lib) {
           const tg = document.createElement("label"); tg.className = "fr-offline";
           const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = libOnly();
@@ -3272,7 +3307,7 @@ Switch anyway?`)) { sel.value = was; return; }
     const v = parseFloat(inp.value);
     if (!isNaN(v)) inp.value = v.toFixed(dec);
   }
-  $$(".qb-scoreval").forEach((i) => { fmtScore(i); i.addEventListener("blur", () => fmtScore(i)); });
+  $$(".qb-scoreval, input.score-input").forEach((i) => { fmtScore(i); i.addEventListener("blur", () => fmtScore(i)); i.addEventListener("input", () => { if (document.activeElement !== i) fmtScore(i); }); });
 
   // ---------- import page: source cards ----------
   const wireCards = (form, out) => {
@@ -4191,37 +4226,58 @@ Switch anyway?`)) { sel.value = was; return; }
     else if (key === "search") document.querySelector(".search input[name=q]")?.focus();
     else move(key);
   };
+  // Read every connected controller together: on Windows one pad often shows
+  // up twice (XInput and HID) and the first copy may never change.
+  const padState = () => {
+    const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter((p) => p && p.connected) : [];
+    const use = pads.some((p) => p.mapping === "standard") ? pads.filter((p) => p.mapping === "standard") : pads;
+    const b = {}; let x = 0, y = 0;
+    for (const p of use) {
+      p.buttons.forEach((bt, i) => { if (bt.pressed) b[i] = true; });
+      const px = p.axes[0] || 0, py = p.axes[1] || 0;
+      if (Math.abs(px) > Math.abs(x)) x = px;
+      if (Math.abs(py) > Math.abs(y)) y = py;
+    }
+    return { n: pads.length, b, x, y };
+  };
+  // A button still held from the page before (the press that opened this
+  // one) must not count again here: it has to be let go first. Only a press
+  // well after the page opened counts straight away (Chrome shows a pad to a
+  // page on its first press).
+  const born = performance.now();
+  const wasUp = (last, i, now) => last[i] === false || (last[i] === undefined && now - born > 600);
   const map = { 12: "up", 13: "down", 14: "left", 15: "right", 0: "enter", 1: "back", 9: "search", 4: "pgup", 5: "pgdn", 2: "play" };
+  let stickFree = false;
   function poll() {
     if (!polling) return;
-    const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : [];
-    if (!pads.length) { polling = false; return; }
-    if (!document.hidden) {
-      const p = pads[0], now = performance.now();
+    const st = padState(), now = performance.now();
+    if (!document.hidden && st.n) {
       for (const [i, key] of Object.entries(map)) {
-        const down = !!p.buttons[i]?.pressed;
-        if (down && !last[i]) {
+        const down = !!st.b[i];
+        if (down && wasUp(last, i, now)) {
+          last[i] = true;
           // a controller press switches to the TV pages (unless watching something)
-          if (!isTV() && !onPlayer()) { try { localStorage.setItem("gt-view", "tv"); } catch (e) {} goTV(); return; }
+          if (!isTV() && !onPlayer()) { try { localStorage.setItem("gt-view", "tv"); } catch (e) {} polling = false; goTV(); return; }
           press(key);
         }
         last[i] = down;
       }
-      const x = p.axes[0] || 0, y = p.axes[1] || 0;
-      if ((Math.abs(x) > 0.6 || Math.abs(y) > 0.6) && now - lastAxis > 220) {
+      const mag = Math.max(Math.abs(st.x), Math.abs(st.y));
+      if (mag < 0.3) stickFree = true;
+      if (stickFree && mag > 0.6 && now - lastAxis > 220) {
         lastAxis = now;
-        press(Math.abs(x) > Math.abs(y) ? (x > 0 ? "right" : "left") : (y > 0 ? "down" : "up"));
+        press(Math.abs(st.x) > Math.abs(st.y) ? (st.x > 0 ? "right" : "left") : (st.y > 0 ? "down" : "up"));
       }
     }
     requestAnimationFrame(poll);
   }
   function start() {
     if (polling || !navigator.getGamepads) return;
-    if (!Array.from(navigator.getGamepads()).some(Boolean)) return;
     polling = true; requestAnimationFrame(poll);
   }
   window.addEventListener("gamepadconnected", start);
-  start();
+  window.addEventListener("gamepaddisconnected", () => { if (!padState().n) { polling = false; last = {}; } });
+  if (Array.from(navigator.getGamepads?.() || []).some(Boolean)) start();
   if (isTV()) setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) focusFirst(); }, 300);
 })();
 
@@ -4656,13 +4712,14 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
   const show = (d) => {
     if (!d) return;
     b.dataset.mode = d.mode;
+    b.closest(".netmenu")?.setAttribute("data-mode", d.mode === "hosting" ? "server" : d.mode);
     let text, tip;
-    if (d.mode === "offline") { text = "No internet"; tip = "Offline mode: nothing goes to or comes from the internet. Click to go online."; }
+    if (d.mode === "offline") { text = "No internet"; tip = "Offline: nothing goes to or comes from the internet. Click to change."; }
     else if (d.mode === "hosting") {
       const n = d.others || 0;
       text = `Hosting · ${n}`;
-      tip = `Hosting as a server on ${d.address}: ${n} other device${n === 1 ? "" : "s"} connected in the last 5 minutes (${d.devices} in all). Click to switch to offline mode.`;
-    } else { text = "Local PC"; tip = "Online, for this computer only (other devices can't connect). Click to switch to offline mode."; }
+      tip = `Hosting as a server on ${d.address}: ${n} other device${n === 1 ? "" : "s"} connected in the last 5 minutes (${d.devices} in all). Click to change.`;
+    } else { text = "Local PC"; tip = "Online, for this computer only (other devices can't connect). Click to change."; }
     if (label) label.textContent = text;
     b.title = tip || base;
   };
@@ -4727,7 +4784,7 @@ document.addEventListener("click", async (e) => {
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || "failed");
     b.classList.toggle("on", !!j.owned);
-    b.lastChild.textContent = j.owned ? " Collected" : " Collect";
+    b.lastChild.textContent = j.owned ? " Owned" : " I own it";
     window.gtToast?.(j.owned ? "Marked as owned" : "No longer marked as owned");
   } catch (err) { window.gtToast?.("Couldn't change it"); }
 });
@@ -4749,4 +4806,37 @@ document.addEventListener("click", async (e) => {
     setTimeout(tick, every);
   };
   setTimeout(tick, every);
+})();
+
+// ---------- sidebar: libraries with no entries sit behind "Show N empty" ----------
+(() => {
+  const b = document.querySelector("[data-show-empty]");
+  if (!b) return;
+  const g = b.closest(".nav-group"), label = b.querySelector("[data-se-label]"), text = label.textContent;
+  let on = false;
+  try { on = localStorage.getItem("gt-show-empty") === "1"; } catch (e) { /* private mode */ }
+  const paint = () => { g.classList.toggle("show-empty", on); b.setAttribute("aria-expanded", String(on)); label.textContent = on ? "Hide empty" : text; };
+  paint();
+  b.addEventListener("click", () => { on = !on; try { localStorage.setItem("gt-show-empty", on ? "1" : "0"); } catch (e) { /* private mode */ } paint(); });
+})();
+
+// ---------- sidebar groups fold (remembered in this browser) ----------
+(() => {
+  const groups = Array.from(document.querySelectorAll(".sidebar .nav-group"));
+  if (!groups.length || document.body.classList.contains("side-top")) return;
+  const keyOf = (g) => g.querySelector(".nav-label span")?.textContent.trim() || "";
+  let folded;
+  try { folded = JSON.parse(localStorage.getItem("gt-nav-folded") || "null"); } catch (e) { folded = null; }
+  if (!Array.isArray(folded)) folded = groups.slice(-1).map(keyOf); // Tools starts folded
+  const save = () => { try { localStorage.setItem("gt-nav-folded", JSON.stringify(folded)); } catch (e) { /* private mode */ } };
+  groups.forEach((g) => {
+    const label = g.querySelector(".nav-label"), k = keyOf(g);
+    if (!label || !k) return;
+    label.setAttribute("role", "button");
+    const paint = () => { const f = folded.includes(k) && !g.querySelector("a.active"); g.classList.toggle("folded", f); label.setAttribute("aria-expanded", String(!f)); };
+    const flip = () => { folded = folded.includes(k) ? folded.filter((x) => x !== k) : folded.concat(k); save(); paint(); };
+    label.addEventListener("click", (e) => { if (e.target.closest("a, button")) return; flip(); });
+    label.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); } });
+    paint();
+  });
 })();

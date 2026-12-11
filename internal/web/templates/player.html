@@ -41,7 +41,7 @@
               <span class="vov-vol"><button type="button" class="vov-btn" data-v="mute" title="Mute (M)" aria-label="Mute"><svg class="icon" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4z"/><path class="w1" d="M15.5 8.5a5 5 0 0 1 0 7"/><path class="w2" d="M19 5a10 10 0 0 1 0 14"/><path class="mx" d="m22 9-6 6M16 9l6 6"/></svg></button><input type="range" id="vVol" min="0" max="1" step="0.05" aria-label="Volume"></span>
               <span class="vov-time"><span id="vCur">0:00</span> <span class="muted">/</span> <span id="vDur">0:00</span></span>
               <span class="vov-grow"></span>
-              {{if ge $d.Next 0}}<a class="vov-btn vov-next" href="/play/{{$e.ID}}?f={{$d.Next}}" title="Next episode (N)" aria-label="Next">{{icon "chevron"}}<span>Next</span></a>{{end}}
+              {{if ge $d.Next 0}}<a class="vov-btn vov-next" href="/play/{{$e.ID}}?f={{$d.Next}}" title="Next episode (N)" aria-label="Next">{{icon "skip-next"}}<span>Next</span></a>{{end}}
               {{if $d.Files}}{{if gt (len $d.Files) 1}}<button type="button" class="vov-btn" data-v="list" title="Episodes" aria-label="Episodes">{{icon "list"}}</button>{{end}}{{end}}
               <button type="button" class="vov-btn" data-v="cast" title="Cast to a TV or speaker (Chromecast, AirPlay…)" aria-label="Cast" hidden>{{icon "cast"}}</button>
               <button type="button" class="vov-btn" id="vMark" title="Save this moment as a marker (B)" aria-label="Marker">{{icon "marker"}}</button>

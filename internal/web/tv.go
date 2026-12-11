@@ -4,6 +4,8 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -36,6 +38,9 @@ type tvRow struct {
 
 // renderTV draws a TV page inside the TV frame.
 func (s *Server) renderTV(w http.ResponseWriter, name string, p *Page) {
+	if p.User != nil {
+		p.Types = tvTypes(p.User)
+	}
 	t := s.pages[name]
 	if t == nil {
 		http.Error(w, "template "+name+" missing", 500)
@@ -55,7 +60,50 @@ func (s *Server) renderTV(w http.ResponseWriter, name string, p *Page) {
 // tvFilter is the base filter for every TV list: no hidden entries, and adult
 // titles only when the user shows them.
 func tvFilter(u *core.User) core.EntryFilter {
-	return core.EntryFilter{UserID: u.ID, NoHidden: true, NoAdult: !u.Settings.ShowAdult}
+	f := core.EntryFilter{UserID: u.ID, NoHidden: true, NoAdult: !u.Settings.ShowAdult, HasLocal: u.Settings.TVLocalOnly}
+	for _, t := range tvTypes(u) {
+		f.Types = append(f.Types, t.Key)
+	}
+	return f
+}
+
+// tvTypes: the libraries that make sense on a TV — what you watch, listen to
+// or play. Books, comics, manga, fanfiction and board games stay in the PC view.
+func tvTypes(u *core.User) []core.TypeInfo {
+	var out []core.TypeInfo
+	for _, t := range core.AllTypes() {
+		if u.Settings.TypeHidden(t.Key) || t.ConsumeWord == "read" || t.Key == core.BoardGame {
+			continue
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+// tvPlayNow: GET /tv/playnow — everything with files on this computer that
+// plays here, newest first; a tile starts it straight away.
+func (s *Server) tvPlayNow(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	f := tvFilter(u)
+	f.HasLocal, f.Sort, f.Desc, f.Limit = true, "updated", true, 60
+	es, _, _ := s.Store.ListEntries(f)
+	type item struct {
+		E    *core.Entry
+		Href string
+	}
+	var items []item
+	for _, e := range es {
+		href := ""
+		if pn := s.playNow(u, e); pn != nil && pn.URL != "" {
+			href = tvPlayLink(pn).URL
+		}
+		if href == "" || !strings.HasPrefix(href, "/") {
+			href = "/tv/entry/" + strconv.FormatInt(e.ID, 10)
+		}
+		items = append(items, item{e, href})
+	}
+	p := s.page(r, "Play now", "tv-playnow", map[string]any{"Items": items})
+	s.renderTV(w, "tvplaynow", p)
 }
 
 // tvHome: GET /tv
@@ -69,9 +117,20 @@ func (s *Server) tvHome(w http.ResponseWriter, r *http.Request) {
 		return es
 	}
 	var rows []tvRow
+	shown := map[int64]bool{}
+	// each title shows once: a later row leaves out what an earlier row has
 	add := func(name, more string, wide bool, es []*core.Entry) {
-		if len(es) > 0 {
-			rows = append(rows, tvRow{Name: name, More: more, Wide: wide, Entries: es})
+		var keep []*core.Entry
+		for _, e := range es {
+			if !shown[e.ID] {
+				keep = append(keep, e)
+			}
+		}
+		for _, e := range keep {
+			shown[e.ID] = true
+		}
+		if len(keep) > 0 {
+			rows = append(rows, tvRow{Name: name, More: more, Wide: wide, Entries: keep})
 		}
 	}
 	add("Continue", "/tv/library/all?status=current", true, list(func(f *core.EntryFilter) { f.Status, f.Sort, f.Desc = core.Current, "updated", true }))
@@ -111,7 +170,7 @@ func (s *Server) tvLibrary(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		f.Type, name = t, t.Info().Name
+		f.Type, f.Types, name = t, nil, t.Info().Name
 	}
 	st := core.Status(r.URL.Query().Get("status"))
 	if st != "" && !validStatus(st) {
@@ -125,7 +184,7 @@ func (s *Server) tvLibrary(w http.ResponseWriter, r *http.Request) {
 	const per = 60
 	f.Limit, f.Offset = per, (page-1)*per
 	es, total, _ := s.Store.ListEntries(f)
-	p := s.page(r, name, "tv-library", map[string]any{"Entries": es, "Name": name, "Key": key, "Status": string(st),
+	p := s.page(r, name, "tv-library", map[string]any{"Entries": es, "Name": name, "Key": key, "Type": f.Type, "Status": string(st),
 		"Total": total, "Page": page, "Next": page*per < total})
 	s.renderTV(w, "tvlibrary", p)
 }
@@ -166,6 +225,25 @@ func (s *Server) tvEntry(w http.ResponseWriter, r *http.Request) {
 			eps := tvEpisodes(files)
 			if len(eps) > 1 && len(eps) <= 500 {
 				data["Episodes"] = eps
+			}
+			// the background: your own video of the next episode, muted, instead of the picture
+			if pick := tvBackgroundFile(files, e.Progress); pick >= 0 {
+				data["BgVideo"] = "/media/" + strconv.FormatInt(e.ID, 10) + "/" + strconv.Itoa(pick)
+			}
+			if len(eps) > 1 && len(eps) <= 500 {
+			}
+		}
+	}
+	// pictures and titles of each episode from the metadata (by its overall number)
+	info := map[int]core.Episode{}
+	data["EpInfo"] = info
+	if meta := s.Store.MediaEpisodes(m.ID); len(meta) > 0 {
+		for _, ep := range meta {
+			if ep.Abs > 0 {
+				if ep.Thumb == "" {
+					ep.Thumb = ep.ThumbAlt
+				}
+				info[ep.Abs] = ep
 			}
 		}
 	}
@@ -233,4 +311,45 @@ func tvEpisodes(files []MediaFile) []MediaFile {
 		eps = append(eps, f)
 	}
 	return eps
+}
+
+var (
+	reEpNoise   = regexp.MustCompile(`(?i)\[[^\]]*\]|\([^)]*\)|\b(s\d{1,2}[ ._-]?e\d{1,4}|e\d{1,4}|ep(isode)?[ ._-]?\d{1,4}|\d{3,4}p|x26[45]|h\.?26[45]|hevc|web[ -]?(dl|rip)|bluray|bdrip|hdtv|aac|flac|10bit)\b`)
+	reEpSpacing = regexp.MustCompile(`[._]+|\s{2,}`)
+)
+
+// epTitle turns a file name into an episode title for the TV view:
+// "Red Planet S01E02 The Long Night 1080p.mkv" → "The Long Night". It drops the
+// show's name, episode codes, quality tags and the extension; "" when nothing
+// is left (the page then says "Episode 2").
+func epTitle(f MediaFile, show string) string {
+	n := strings.TrimSuffix(f.Name, filepath.Ext(f.Name))
+	if show != "" && len(n) >= len(show) && strings.EqualFold(n[:len(show)], show) {
+		n = n[len(show):]
+	}
+	n = reEpNoise.ReplaceAllString(n, " ")
+	n = reEpSpacing.ReplaceAllString(n, " ")
+	n = strings.Trim(n, " -–—·:")
+	if f.Episode > 0 && n == strconv.Itoa(f.Episode) {
+		return ""
+	}
+	return n
+}
+
+// tvBackgroundFile: the video to show behind a details page — the next
+// episode, else the first video; -1 when there is none.
+func tvBackgroundFile(files []MediaFile, progress int) int {
+	first := -1
+	for _, f := range files {
+		if f.Hidden || f.Kind != "video" {
+			continue
+		}
+		if first < 0 {
+			first = f.Index
+		}
+		if f.Episode == progress+1 {
+			return f.Index
+		}
+	}
+	return first
 }

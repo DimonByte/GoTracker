@@ -6,7 +6,7 @@
   <div class="panel-head"><h2>{{tx $p "Preferences"}}</h2></div>
   <form method="post" action="/settings" class="form-grid">{{template "csrf" $p}}<input type="hidden" name="part" value="prefs">
     <fieldset class="span2 form-grid"><legend>{{icon "globe"}} {{tx $p "Language & region"}}</legend>
-    <label><span class="lbl">{{icon "globe"}} {{t $p "settings.language"}}</span><select name="ui_language">{{range languages}}<option value="{{if ne .Code "en"}}{{.Code}}{{end}}" {{if or (eq .Code $s.Language) (and (eq .Code "en") (not $s.Language))}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+    <label><span class="lbl">{{icon "globe"}} {{t $p "settings.language"}}</span><select name="ui_language">{{range languages}}<option value="{{.Code}}" {{if or (eq .Code $s.Language) (and (eq .Code "en") (not $s.Language))}}selected{{end}}>{{.Name}}</option>{{end}}</select>
       <span class="muted small">Want GoTracker in your language? See “Translating” in the README.</span></label>
     <label><span class="lbl">{{icon "globe"}} Metadata language <span class="muted small">(titles and descriptions from TMDB and others, where they have it)</span></span><select name="meta_language">{{range $k, $v := dict "" "English" "de" "Deutsch" "fr" "Français" "es" "Español" "it" "Italiano" "pt" "Português" "nl" "Nederlands" "sv" "Svenska" "pl" "Polski" "ru" "Русский" "ja" "日本語" "ko" "한국어" "zh" "中文" "tr" "Türkçe"}}<option value="{{$k}}" {{if eq $k $s.MetaLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
     <label><span class="lbl">{{icon "globe"}} Title language <span class="muted small">(anime &amp; manga)</span></span><select name="title_language">{{range $k, $v := dict "english" "English (when available)" "romaji" "Romaji" "native" "Native (日本語…)"}}<option value="{{$k}}" {{if eq $k $s.TitleLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
@@ -60,6 +60,8 @@
       <label>Corners<select name="corners">{{range $k, $v := dict "sharp" "Sharp" "rounded" "Rounded" "round" "Extra round"}}<option value="{{$k}}" {{if eq $k $s.Corners}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
       <label>Sidebar position<select name="sidebar_pos">{{range $k, $v := dict "left" "Left (default)" "right" "Right" "top" "Top bar (libraries in a hover menu)"}}<option value="{{$k}}" {{if or (eq $k $s.SidebarPos) (and (eq $k "left") (not $s.SidebarPos))}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
       <label title="How progress shows on cards and entry pages">Progress bars<select name="progress_style"><option value="" {{if not $s.ProgressStyle}}selected{{end}}>Normal (gradient bar)</option><option value="stepped" {{if eq $s.ProgressStyle "stepped"}}selected{{end}}>Stepped (one step per episode, up to 100)</option><option value="circle" {{if eq $s.ProgressStyle "circle"}}selected{{end}}>Circular</option></select></label>
+      <label title="The view GoTracker opens in when you start the app or open it in a new browser window">Start in<select name="start_view"><option value=""{{if not $s.StartView}} selected{{end}}>The view I used last</option><option value="pc"{{if eq $s.StartView "pc"}} selected{{end}}>PC view</option><option value="tv"{{if eq $s.StartView "tv"}} selected{{end}}>TV view (remote and controller)</option></select></label>
+      <label class="check" title="Games, your own films and shows, music…: titles you can start from this computer"><input type="checkbox" name="tv_local_only" {{if $s.TVLocalOnly}}checked{{end}}> TV view: only show titles with files on this computer</label>
       <label>Card size<select name="card_size">{{range $k, $v := dict "s" "Small" "m" "Medium" "l" "Large"}}<option value="{{$k}}" {{if eq $k $s.CardSize}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
     </div>
     <fieldset><legend>{{tx $p "On covers show"}}</legend><div class="row gap wrap">
@@ -73,6 +75,7 @@
     </fieldset>
     <fieldset><legend>{{tx $p "Media types shown in the sidebar"}}</legend>
       <input type="hidden" name="types_sent" value="1"><div class="row gap wrap">{{range types}}<label class="check"><input type="checkbox" name="types" value="{{.Key}}" {{if not ($s.TypeHidden .Key)}}checked{{end}}> {{.Name}}</label>{{end}}</div>
+      <label class="check"><input type="checkbox" name="show_empty_types" {{if $s.ShowEmptyTypes}}checked{{end}}> Show libraries with no entries in the sidebar (otherwise they sit behind “Show empty”)</label>
       <label class="check"><input type="checkbox" name="hide_hidden_nav" {{if $s.HideHiddenNav}}checked{{end}}> Hide the “Hidden” button in the sidebar (your hidden entries stay hidden)</label>
     </fieldset>
     <fieldset><legend>{{icon "photo"}} {{tx $p "Library banner"}}</legend>
@@ -89,6 +92,9 @@
     </fieldset>
     <fieldset><legend>{{icon "eye"}} {{tx $p "Accessibility & motion"}}</legend>
       <label class="check"><input type="checkbox" name="high_contrast" {{if $s.HighContrast}}checked{{end}}> High contrast (stronger text, borders and focus outlines)</label>
+      <label class="check"><input type="checkbox" name="large_text" {{if $s.LargeText}}checked{{end}}> Larger text (everything a size bigger, the TV view too)</label>
+      <label class="check"><input type="checkbox" name="big_targets" {{if $s.BigTargets}}checked{{end}}> Bigger click targets (taller buttons, rows and steppers; good on touch screens)</label>
+      <label class="check"><input type="checkbox" name="always_focus" {{if $s.AlwaysFocus}}checked{{end}}> Always show the focus outline (also when using the mouse)</label>
       <label class="check"><input type="checkbox" name="readable_hover" {{if $s.ReadableHover}}checked{{end}}> Entry pages: when the mouse is over the title, ratings and details, blur and dim the background picture more so the text is easier to read</label>
       <label class="check"><input type="checkbox" name="reduce_motion" {{if $s.ReduceMotion}}checked{{end}}> Disable all animations</label>
       <div class="row gap wrap sub-checks">
@@ -174,6 +180,7 @@
     </fieldset>
     <fieldset><legend>{{icon "music"}} {{tx $p "Sound effects"}}</legend>
       <label class="check"><input type="checkbox" name="sounds" {{if $s.Sounds}}checked{{end}}> Sound effects (finishing something, scoring, opening a title, the sidebar)</label>
+      <label class="check"><input type="checkbox" name="sounds_tv_only" {{if $s.SoundsTVOnly}}checked{{end}}> Only in the TV view (the PC view stays quiet)</label>
       <label>Sound effects volume <span class="muted small" data-out="svol">{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}%</span><input type="range" name="sound_volume" min="1" max="100" value="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}" data-show="svol" data-suffix="%"></label>
       <details class="sound-files"><summary class="small">Use your own sounds (also the TV view's)</summary>
         <p class="small muted">Each sound is a file. Put a <code>.wav</code>, <code>.mp3</code> or <code>.ogg</code> with one of these names in the <code>sounds</code> folder inside your data folder and it's used instead, with no restart. To build your own sounds into the program, replace the files in <code>internal/web/static/sounds</code> and run the build script. Sound effects must be on for any of them to play.</p>

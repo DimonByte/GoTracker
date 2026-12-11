@@ -8,7 +8,7 @@
   </div>
   <div class="tv-pills" role="group" aria-label="Status">
     <a href="/tv/library/{{$d.Key}}"{{if not $d.Status}} class="on"{{end}}>All</a>
-    {{range statuses}}<a href="/tv/library/{{$d.Key}}?status={{.}}"{{if eq (print .) $d.Status}} class="on"{{end}}>{{statusText $u . "" ""}}</a>{{end}}
+    {{range statuses}}<a href="/tv/library/{{$d.Key}}?status={{.}}"{{if eq (print .) $d.Status}} class="on"{{end}}>{{statusText $u . $d.Type ""}}</a>{{end}}
   </div>
 </div>
 {{if $d.Entries}}<div class="tv-grid">{{range $d.Entries}}{{template "tvtile" (dict "E" . "U" $u)}}{{end}}</div>

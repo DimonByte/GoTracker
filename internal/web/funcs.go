@@ -69,58 +69,69 @@ var icons = map[string]string{
 	"star":         `<path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>`,
 	"list":         `<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>`,
 	"grid":         `<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>`,
-	"calendar":     `<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>`,
-	"copy":         `<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>`,
-	"scan":         `<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/>`,
-	"shield":       `<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>`,
-	"refresh":      `<path d="M21 12a9 9 0 0 1-15 6.7L3 16M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/>`,
-	"edit":         `<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>`,
-	"trash":        `<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>`,
-	"link":         `<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>`,
-	"external":     `<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14 21 3"/>`,
-	"logout":       `<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>`,
-	"check":        `<path d="M20 6 9 17l-5-5"/>`,
-	"x":            `<path d="M18 6 6 18M6 6l12 12"/>`,
-	"menu":         `<path d="M3 6h18M3 12h18M3 18h18"/>`,
-	"db":           `<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5M3 12c0 1.7 4 3 9 3s9-1.3 9-3"/>`,
-	"user":         `<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>`,
-	"key":          `<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/>`,
-	"clock":        `<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>`,
-	"api":          `<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>`,
-	"eye-off":      `<path d="M17.9 17.9A10 10 0 0 1 12 20c-7 0-10-8-10-8a18 18 0 0 1 5-5.9M9.9 4.2A9 9 0 0 1 12 4c7 0 10 8 10 8a18 18 0 0 1-2.2 3.2M1 1l22 22"/>`,
-	"sync":         `<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>`,
-	"play":         `<path d="m6 3 14 9-14 9z"/>`,
-	"share":        `<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>`,
-	"more":         `<circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>`,
-	"floppy":       `<path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/>`,
-	"tag":          `<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>`,
-	"filter":       `<path d="M3 4h18l-7 8v6l-4 2v-8z"/>`,
-	"photo":        `<rect x="3" y="5" width="18" height="15" rx="2"/><circle cx="9" cy="11" r="2"/><path d="m21 17-5-5-9 8"/>`,
-	"upload":       `<path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 20h14"/>`,
-	"money":        `<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h.01M18 12h.01"/>`,
-	"pin":          `<path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/>`,
-	"layers":       `<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 12 10 5 10-5M2 17l10 5 10-5"/>`,
-	"zoom":         `<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/>`,
-	"sliders":      `<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>`,
-	"palette":      `<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.5-.8 1.5-1.6 0-1.1-.9-1.4-.9-2.5 0-.9.7-1.4 1.6-1.4H17a4 4 0 0 0 4-4c0-4.7-4-8.5-9-8.5z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>`,
-	"bell":         `<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>`,
-	"globe":        `<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>`,
-	"flag":         `<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>`,
-	"select":       `<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m8 12 3 3 5-6"/>`,
-	"move":         `<path d="M7 7h13M16 3l4 4-4 4M17 17H4M8 13l-4 4 4 4"/>`,
-	"building":     `<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01"/>`,
-	"eye":          `<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>`,
-	"download":     `<path d="M12 4v12M7 11l5 5 5-5"/><path d="M5 20h14"/>`,
-	"flame":        `<path d="M12 22c4 0 7-3 7-7 0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-4-2 2-5 5-5 8 0 4 3 7 7 7z"/>`,
-	"folder":       `<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>`,
-	"wand":         `<path d="m15 4 5 5M4 20 15 9M14 3l1 1M20 9l1 1M18 2v2M22 6h-2"/>`,
-	"info":         `<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>`,
-	"wrench":       `<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>`,
-	"cloud":        `<path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.8A6 6 0 0 0 4.5 12 3.5 3.5 0 0 0 6 19z"/>`,
-	"lock":         `<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>`,
-	"chevron":      `<path d="m6 9 6 6 6-6"/>`,
-	"rocket":       `<path d="M5 15c-1.5 1.5-2 5-2 5s3.5-.5 5-2M14 4c3 0 6 3 6 6-2 4-6 7-9 8l-5-5c1-3 4-7 8-9z"/><circle cx="14.5" cy="9.5" r="1.5"/>`,
-	"stats-bar":    `<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>`,
+	"volume":       `<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/>`,
+	"volume-x":     `<path d="M11 5 6 9H2v6h4l5 4z"/><path d="m22 9-6 6M16 9l6 6"/>`,
+	"eye-hide":     `<path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 3.9M6.1 6.1A17 17 0 0 0 2 12s4 7 10 7a9.7 9.7 0 0 0 5-1.4"/>`,
+	// players: previous / next episode
+	"skip-next": `<path d="M5 4.5 15 12 5 19.5z" fill="currentColor"/><path d="M19 5v14"/>`,
+	"skip-prev": `<path d="M19 4.5 9 12l10 7.5z" fill="currentColor"/><path d="M5 5v14"/>`,
+	// library views
+	"v-large":   `<rect x="3" y="3" width="8" height="18" rx="1.5"/><rect x="13" y="3" width="8" height="18" rx="1.5"/>`,
+	"v-wall":    `<rect x="3" y="3" width="4.5" height="4.5"/><rect x="9.75" y="3" width="4.5" height="4.5"/><rect x="16.5" y="3" width="4.5" height="4.5"/><rect x="3" y="9.75" width="4.5" height="4.5"/><rect x="9.75" y="9.75" width="4.5" height="4.5"/><rect x="16.5" y="9.75" width="4.5" height="4.5"/><rect x="3" y="16.5" width="4.5" height="4.5"/><rect x="9.75" y="16.5" width="4.5" height="4.5"/><rect x="16.5" y="16.5" width="4.5" height="4.5"/>`,
+	"v-detail":  `<rect x="3" y="4" width="6" height="7" rx="1"/><path d="M12 5h9M12 9h6"/><rect x="3" y="13" width="6" height="7" rx="1"/><path d="M12 14h9M12 18h6"/>`,
+	"v-table":   `<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9h18M3 14.5h18M9 4v16"/>`,
+	"calendar":  `<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>`,
+	"copy":      `<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>`,
+	"scan":      `<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/>`,
+	"shield":    `<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>`,
+	"refresh":   `<path d="M21 12a9 9 0 0 1-15 6.7L3 16M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/>`,
+	"edit":      `<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>`,
+	"trash":     `<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>`,
+	"link":      `<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>`,
+	"external":  `<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14 21 3"/>`,
+	"logout":    `<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>`,
+	"check":     `<path d="M20 6 9 17l-5-5"/>`,
+	"x":         `<path d="M18 6 6 18M6 6l12 12"/>`,
+	"menu":      `<path d="M3 6h18M3 12h18M3 18h18"/>`,
+	"db":        `<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5M3 12c0 1.7 4 3 9 3s9-1.3 9-3"/>`,
+	"user":      `<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>`,
+	"key":       `<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/>`,
+	"clock":     `<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>`,
+	"api":       `<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>`,
+	"eye-off":   `<path d="M17.9 17.9A10 10 0 0 1 12 20c-7 0-10-8-10-8a18 18 0 0 1 5-5.9M9.9 4.2A9 9 0 0 1 12 4c7 0 10 8 10 8a18 18 0 0 1-2.2 3.2M1 1l22 22"/>`,
+	"sync":      `<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>`,
+	"play":      `<path d="m6 3 14 9-14 9z"/>`,
+	"share":     `<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>`,
+	"more":      `<circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>`,
+	"floppy":    `<path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/>`,
+	"tag":       `<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>`,
+	"filter":    `<path d="M3 4h18l-7 8v6l-4 2v-8z"/>`,
+	"photo":     `<rect x="3" y="5" width="18" height="15" rx="2"/><circle cx="9" cy="11" r="2"/><path d="m21 17-5-5-9 8"/>`,
+	"upload":    `<path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 20h14"/>`,
+	"money":     `<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h.01M18 12h.01"/>`,
+	"pin":       `<path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/>`,
+	"layers":    `<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 12 10 5 10-5M2 17l10 5 10-5"/>`,
+	"zoom":      `<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/>`,
+	"sliders":   `<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>`,
+	"palette":   `<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.5-.8 1.5-1.6 0-1.1-.9-1.4-.9-2.5 0-.9.7-1.4 1.6-1.4H17a4 4 0 0 0 4-4c0-4.7-4-8.5-9-8.5z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>`,
+	"bell":      `<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>`,
+	"globe":     `<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>`,
+	"flag":      `<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>`,
+	"select":    `<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m8 12 3 3 5-6"/>`,
+	"move":      `<path d="M7 7h13M16 3l4 4-4 4M17 17H4M8 13l-4 4 4 4"/>`,
+	"building":  `<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01"/>`,
+	"eye":       `<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>`,
+	"download":  `<path d="M12 4v12M7 11l5 5 5-5"/><path d="M5 20h14"/>`,
+	"flame":     `<path d="M12 22c4 0 7-3 7-7 0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-4-2 2-5 5-5 8 0 4 3 7 7 7z"/>`,
+	"folder":    `<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>`,
+	"wand":      `<path d="m15 4 5 5M4 20 15 9M14 3l1 1M20 9l1 1M18 2v2M22 6h-2"/>`,
+	"info":      `<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>`,
+	"wrench":    `<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>`,
+	"cloud":     `<path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.8A6 6 0 0 0 4.5 12 3.5 3.5 0 0 0 6 19z"/>`,
+	"lock":      `<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>`,
+	"chevron":   `<path d="m6 9 6 6 6-6"/>`,
+	"rocket":    `<path d="M5 15c-1.5 1.5-2 5-2 5s3.5-.5 5-2M14 4c3 0 6 3 6 6-2 4-6 7-9 8l-5-5c1-3 4-7 8-9z"/><circle cx="14.5" cy="9.5" r="1.5"/>`,
+	"stats-bar": `<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>`,
 }
 
 func iconHTML(name string, class ...string) template.HTML {
@@ -677,7 +688,18 @@ var funcs = template.FuncMap{
 		}
 		return ""
 	},
-	"ageClass":   core.AgeClass,
+	"ageClass": core.AgeClass,
+	// srcOf: where a field came from, or nothing when no source was recorded
+	// (so "Image:" and "()" never show with nothing after them)
+	"srcOf": func(m *core.Media, field string) *core.SourceRef {
+		if m == nil {
+			return nil
+		}
+		if r, ok := m.Sources[field]; ok && strings.TrimSpace(r.Provider) != "" {
+			return &r
+		}
+		return nil
+	},
 	"ageOptions": func() any { return core.AgeOptions },
 	"subLabel":   subLabel,
 	"splitLines": func(s string) []string {
@@ -699,6 +721,49 @@ var funcs = template.FuncMap{
 		}
 		return m
 	},
+	"hosting": hosting,
+	// langTag: a locale code as an HTML language tag ("en_gb" → "en-GB")
+	"langTag": func(code string) string {
+		if code == "" {
+			return "en"
+		}
+		if i := strings.IndexAny(code, "_-"); i > 0 {
+			return code[:i] + "-" + strings.ToUpper(code[i+1:])
+		}
+		return code
+	},
+	"epTitle": epTitle,
+	// tagLevel: 1 (rare) to 4 (most used), for sizing tag pills
+	"tagLevel": func(n, most int) int {
+		if most <= 1 || n <= 0 {
+			return 1
+		}
+		switch r := float64(n) / float64(most); {
+		case r > .66:
+			return 4
+		case r > .33:
+			return 3
+		case r > .12:
+			return 2
+		}
+		return 1
+	},
+	// emptyTypes: how many of these libraries have no entries (0 when nothing has any,
+	// so a new library list stays whole)
+	"emptyTypes": func(ts []core.TypeInfo, counts map[core.MediaType]int) int {
+		n, total := 0, 0
+		for _, t := range ts {
+			if counts[t.Key] == 0 {
+				n++
+			}
+			total += counts[t.Key]
+		}
+		if total == 0 {
+			return 0
+		}
+		return n
+	},
+	"addrFixed": func() bool { return AddrFromFlag },
 	"fsize": func(n int64) string {
 		f := float64(n)
 		for _, u := range []string{"B", "KB", "MB", "GB"} {

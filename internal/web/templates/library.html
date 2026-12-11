@@ -166,7 +166,7 @@
 <form class="toolbar" method="get" id="libFilters" data-autosubmit>{{if eq $p.Nav "favorites"}}{{with $p.Req.URL.Query.Get "tab"}}<input type="hidden" name="tab" value="{{.}}">{{end}}{{end}}
   {{if $d.Status}}<input type="hidden" name="status" value="{{$d.Status}}">{{end}}
   <input name="q" value="{{$d.Query}}" placeholder="Filter by title, creator, notes…" class="grow" aria-label="Filter">
-  {{if $d.Genres}}<select name="genre" aria-label="Genre" data-genre-select><option value="">All genres</option><option value="__search">🔍 Search genres…</option>{{range $d.Genres}}<option {{if eq . $d.Genre}}selected{{end}}>{{.}}</option>{{end}}</select>
+  {{if $d.Genres}}<select name="genre" aria-label="Genre" data-genre-select><option value="">All genres</option><option value="__search">Search genres…</option>{{range $d.Genres}}<option {{if eq . $d.Genre}}selected{{end}}>{{.}}</option>{{end}}</select>
   <datalist id="genreList">{{range $d.Genres}}<option value="{{.}}">{{end}}</datalist>{{end}}
   <select name="sort" aria-label="Sort">
     {{range $k, $v := dict "updated" "Last updated" "added" "Date added" "title" "Title" "score" "My score" "rating" "Average rating" "year" "Release year" "progress" "Progress" "finished" "Date finished" "started" "Date started" "playtime" "Playtime" "age" "Age rating" "priority" "Priority" "format" "Format" "status" "Status (finished first)" "popular" "Popularity (most people)"}}
@@ -175,15 +175,15 @@
   <select name="per" aria-label="Entries per page" title="{{if eq $d.View "mal"}}The classic list always shows everything, grouped by status{{else}}Entries per page{{end}}" {{if eq $d.View "mal"}}disabled{{end}}>{{range (list "25" "50" "100" "all")}}<option value="{{.}}" {{if eq . $d.Per}}selected{{end}}>{{if eq . "all"}}All{{else}}{{.}}{{end}} per page</option>{{end}}<option value="scroll" {{if eq "scroll" $d.Per}}selected{{end}}>Seamless scrolling</option></select>
   <select name="dir" aria-label="Direction"><option value="desc" {{if $d.Desc}}selected{{end}}>↓ Desc</option><option value="asc" {{if not $d.Desc}}selected{{end}}>↑ Asc</option></select>
   <input type="hidden" name="view" value="{{$d.View}}">
-  <div class="seg" role="group" aria-label="View">
-    <button type="button" data-view="grid" class="{{if or (eq $d.View "grid") (eq $d.View "")}}on{{end}}" title="Covers">{{icon "grid"}}</button>
-    <button type="button" data-view="large" class="{{if eq $d.View "large"}}on{{end}}" title="Large covers">{{icon "photo"}}</button>
-    <button type="button" data-view="wall" class="{{if eq $d.View "wall"}}on{{end}}" title="Cover wall (covers only, dense)">{{icon "layers"}}</button>
-    <button type="button" data-view="detail" class="{{if eq $d.View "detail"}}on{{end}}" title="Detailed list with descriptions">{{icon "info"}}</button>
-    <button type="button" data-view="list" class="{{if eq $d.View "list"}}on{{end}}" title="Compact list">{{icon "list"}}</button>
-    <button type="button" data-view="mal" class="{{if eq $d.View "mal"}}on{{end}}" title="Classic list (MyAnimeList style)">{{icon "stats-bar"}}</button>
-  </div>
   <button type="button" class="btn ghost{{if $d.AdvOn}} on{{end}}" data-toggle="advFilters">{{icon "filter"}} Filters{{if $d.AdvOn}} •{{end}}</button>
+  <div class="seg" role="group" aria-label="View">
+    <button type="button" data-view="grid" class="{{if or (eq $d.View "grid") (eq $d.View "")}}on{{end}}" title="Covers" aria-label="Covers">{{icon "grid"}}</button>
+    <button type="button" data-view="large" class="{{if eq $d.View "large"}}on{{end}}" title="Large covers" aria-label="Large covers">{{icon "v-large"}}</button>
+    <button type="button" data-view="wall" class="{{if eq $d.View "wall"}}on{{end}}" title="Cover wall (covers only, dense)" aria-label="Cover wall">{{icon "v-wall"}}</button>
+    <button type="button" data-view="detail" class="{{if eq $d.View "detail"}}on{{end}}" title="Detailed list with descriptions" aria-label="Detailed list">{{icon "v-detail"}}</button>
+    <button type="button" data-view="list" class="{{if eq $d.View "list"}}on{{end}}" title="Compact list" aria-label="Compact list">{{icon "list"}}</button>
+    <button type="button" data-view="mal" class="{{if eq $d.View "mal"}}on{{end}}" title="Classic list (MyAnimeList style)" aria-label="Classic list">{{icon "v-table"}}</button>
+  </div>
   <div class="adv-filters" id="advFilters" hidden role="dialog" aria-modal="true" aria-label="Filters">
     <div class="adv-head span-all"><h2>{{icon "filter"}} Filters</h2><button type="button" class="icon-btn" data-adv-close aria-label="Close filters">{{icon "x"}}</button></div>
     <label>{{icon "tag"}} Tag / genre<input name="tag" value="{{$d.Adv.tag}}" placeholder="comfort"></label>
@@ -208,7 +208,7 @@
     <label>{{icon "wand"}} Missing<select name="missing"><option value="">—</option>{{range $k, $v := dict "cover" "Cover" "backdrop" "Background" "description" "Description" "rating" "Average rating" "age" "Age rating" "total" "Episode count"}}<option value="{{$k}}" {{if eq $k $d.Adv.missing}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
     <div class="checks">
       <label class="check"><input type="checkbox" name="owned" value="1" {{if eq $d.Adv.owned "1"}}checked{{end}}> Owned</label>
-      <label class="check"><input type="checkbox" name="fav" value="1" {{if eq $d.Adv.fav "1"}}checked{{end}}> Favorite</label>
+      <label class="check"><input type="checkbox" name="fav" value="1" {{if eq $d.Adv.fav "1"}}checked{{end}}> Favourite</label>
       <label class="check"><input type="checkbox" name="local" value="1" {{if eq $d.Adv.local "1"}}checked{{end}}> Has local files</label>
     </div>
     <div class="adv-foot span-all"><a class="btn ghost small" href="{{$d.BaseURL}}{{if $d.Status}}?status={{$d.Status}}{{end}}">{{icon "x"}} Clear filters</a>
@@ -239,6 +239,7 @@
   <section class="mal-group" style="--stc:{{statusColor $u $st ""}}">
     <h3 class="mal-title">{{statusIcon $st}} {{statusText $u $st $p.Type ""}}</h3>
     <table class="table mal">
+      <colgroup><col class="c-sel"><col class="c-num"><col class="c-img"><col><col class="c-score"><col class="c-type"><col class="c-prog"><col class="c-tags"><col class="c-prio"></colgroup>
       <thead><tr><th class="selcell"></th><th class="num">#</th><th>Image</th>{{template "sortth" (dict "D" $d "K" "title" "L" "Title")}}{{template "sortth" (dict "D" $d "K" "score" "L" "Score" "C" "num")}}{{template "sortth" (dict "D" $d "K" "format" "L" "Type")}}{{template "sortth" (dict "D" $d "K" "progress" "L" "Progress" "C" "num")}}<th>Tags</th>{{template "sortth" (dict "D" $d "K" "priority" "L" "Priority")}}</tr></thead>
       <tbody>{{$i := 0}}{{range $d.Entries}}{{if eq .Status $st}}{{$i = add $i 1}}{{$m := .Media}}
         <tr data-id="{{.ID}}" draggable="true"{{if eq .Visibility "blur"}} class="ent-blur"{{end}}>

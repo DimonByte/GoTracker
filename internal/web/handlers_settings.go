@@ -576,8 +576,18 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	if r.Form.Has("types_sent") { // Media types shown in the sidebar
 		setVisibleTypes(&st, r.Form["types"])
 		st.HideHiddenNav = r.FormValue("hide_hidden_nav") == "on"
+		st.ShowEmptyTypes = r.FormValue("show_empty_types") == "on"
 	}
 	st.ReduceMotion = r.FormValue("reduce_motion") == "on"
+	if r.Form.Has("start_view") {
+		st.TVLocalOnly = r.FormValue("tv_local_only") == "on"
+		switch v := r.FormValue("start_view"); v {
+		case "pc", "tv":
+			st.StartView = v
+		default:
+			st.StartView = ""
+		}
+	}
 	st.ForceMotion = r.FormValue("force_motion") == "on"
 	st.NoAnimHover = r.FormValue("no_anim_hover") == "on"
 	st.NoAnimProgress = r.FormValue("no_anim_progress") == "on"
@@ -592,6 +602,9 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 		st.SidebarPos = v
 	}
 	st.HighContrast = r.FormValue("high_contrast") == "on"
+	st.LargeText = r.FormValue("large_text") == "on"
+	st.BigTargets = r.FormValue("big_targets") == "on"
+	st.AlwaysFocus = r.FormValue("always_focus") == "on"
 	st.ReadableHover = r.FormValue("readable_hover") == "on"
 	st.HoverPreviewOff = r.FormValue("hover_preview") != "on"
 	st.SpoilerGuard = r.FormValue("spoiler_guard") == "on"
@@ -667,6 +680,7 @@ func (s *Server) settingsPlayback(w http.ResponseWriter, r *http.Request) {
 		st.TrailerVolume = clamp(v, 0, 100)
 	}
 	st.Sounds = r.FormValue("sounds") == "on"
+	st.SoundsTVOnly = r.FormValue("sounds_tv_only") == "on"
 	if v, err := strconv.Atoi(r.FormValue("sound_volume")); err == nil {
 		st.SoundVolume = clamp(v, 1, 100)
 	}

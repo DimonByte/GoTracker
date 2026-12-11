@@ -86,9 +86,9 @@ type RatingSystem struct {
 var RatingSystems = []RatingSystem{
 	{"stars5", "5 stars (half stars)", 5, 0.5, true},
 	{"stars5whole", "5 stars (whole)", 5, 1, true},
-	{"point5dec", "5 point decimal (e.g. 4.3)", 5, 0.1, false},
-	{"point10", "10 point (whole numbers)", 10, 1, false},
-	{"point10dec", "10 point decimal (e.g. 8.5)", 10, 0.1, false},
+	{"point5dec", "5 point decimal, e.g. 4.3", 5, 0.1, false},
+	{"point10", "10 point, whole numbers", 10, 1, false},
+	{"point10dec", "10 point decimal, e.g. 8.5", 10, 0.1, false},
 	{"point100", "100 point", 100, 1, false},
 	{"point3", "3 point smiley", 3, 1, false},
 }
