@@ -19,10 +19,11 @@ type seasonCard struct {
 	RuntimeMin, WatchedMin    int
 	AvgRating                 string
 	Rated                     int
-	NextEp                    string // the next episode to watch in this season
-	Upcoming                  int    // episodes not aired yet
-	MyScore                   string // your score for the whole season (display)
-	MyScoreUser               string // the same in your rating scale, for the input
+	NextEp                    string  // the next episode to watch in this season
+	Upcoming                  int     // episodes not aired yet
+	MyScore                   string  // your score for the whole season (display)
+	MyScoreRaw                float64 // the same, 0–100 (0 = not rated)
+	MyScoreUser               string  // the same in your rating scale, for the input
 }
 
 // buildSeasons describes each season of a show: air dates, runtime, how far
@@ -112,6 +113,10 @@ func buildSeasons(u *core.User, e *core.Entry, eps []core.Episode, ratings map[i
 		switch {
 		case c.Episodes > 0 && c.Watched >= c.Episodes:
 			c.State, c.StateLabel = "done", "Watched"
+		case c.Watched > 0 && e.Status == core.Paused:
+			c.State, c.StateLabel = "paused", "Paused"
+		case c.Watched > 0 && e.Status == core.Dropped:
+			c.State, c.StateLabel = "dropped", "Dropped"
 		case c.Watched > 0:
 			c.State, c.StateLabel = "current", "Watching"
 		case c.FirstAired > today:
@@ -193,7 +198,7 @@ func (s *Server) withSeasonScores(u *core.User, e *core.Entry, cards []seasonCar
 	scores := s.Store.SeasonScores(e.ID)
 	for i := range cards {
 		if v, ok := scores[cards[i].Number]; ok {
-			cards[i].MyScore, cards[i].MyScoreUser = rs.Format(v), fmt.Sprint(rs.ToUser(v))
+			cards[i].MyScore, cards[i].MyScoreUser, cards[i].MyScoreRaw = rs.Format(v), fmt.Sprint(rs.ToUser(v)), v
 		}
 	}
 	return cards
