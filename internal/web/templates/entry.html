@@ -301,6 +301,9 @@
           </div>
         </section>
         {{end}}
+        {{if eq $m.Type "anime"}}<section class="panel" data-xsrc="/entry/{{$e.ID}}/sources/themes" data-xkind="themes" hidden></section>{{end}}
+        {{if or (eq $m.Type "movie") (eq $m.Type "tv")}}<section class="panel" data-xsrc="/entry/{{$e.ID}}/sources/watch" data-xkind="watch" hidden></section>{{end}}
+        {{if eq $m.Type "movie"}}<section class="panel" data-xsrc="/entry/{{$e.ID}}/sources/collection" data-xkind="collection" hidden></section>{{end}}
         {{with $d.X.Recs}}
         <section class="panel" id="recs">
           <div class="panel-head"><h2>{{icon "heart"}} If you like {{$m.Title}}, you might like…</h2><span class="muted small">Recommended by {{with srcOf $m "title"}}{{.Provider}} {{end}}users</span></div>

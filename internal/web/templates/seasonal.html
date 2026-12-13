@@ -1,0 +1,32 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head"><div><h1>{{icon "leaf"}} {{$d.SeasonName}} {{$d.Year}} anime</h1><p class="muted">The season's shows from AniList, most popular first. “Plan to watch” adds one to your Anime library.</p></div>
+  <nav class="seg season-nav" aria-label="Season">
+    <a href="?season={{$d.PrevS}}&amp;year={{$d.PrevY}}" title="The season before" aria-label="The season before">←</a>
+    {{range $d.Seasons}}<a href="?season={{.}}&amp;year={{$d.Year}}" class="{{if eq . $d.Season}}on{{end}}">{{if eq . "WINTER"}}Winter{{else if eq . "SPRING"}}Spring{{else if eq . "SUMMER"}}Summer{{else}}Fall{{end}}</a>{{end}}
+    <a href="?season={{$d.NextS}}&amp;year={{$d.NextY}}" title="The season after" aria-label="The season after">→</a>
+  </nav></div>
+<form method="get" class="toolbar season-tools">
+  <input type="hidden" name="season" value="{{$d.Season}}"><input type="hidden" name="year" value="{{$d.Year}}">
+  <select name="sort" aria-label="Sort" onchange="this.form.submit()"><option value="">Most popular</option><option value="score" {{if eq $d.Sort "score"}}selected{{end}}>Best rated</option><option value="start" {{if eq $d.Sort "start"}}selected{{end}}>Start date</option><option value="title" {{if eq $d.Sort "title"}}selected{{end}}>Title</option></select>
+  <select name="format" aria-label="Format" onchange="this.form.submit()"><option value="">Every format</option>{{range $d.Formats}}<option value="{{.}}" {{if eq . $d.Format}}selected{{end}}>{{.}}</option>{{end}}</select>
+  <label class="check"><input type="checkbox" name="sequels" value="0" {{if $d.HideSequels}}checked{{end}} onchange="this.form.submit()"> Hide sequels</label>
+  <label class="check"><input type="checkbox" name="mine" value="0" {{if $d.HideMine}}checked{{end}} onchange="this.form.submit()"> Hide what's in my library</label>
+  <span class="grow"></span><span class="muted small">{{len $d.Cards}} of {{$d.Total}} shows · data from <a href="https://anilist.co" rel="noopener" target="_blank">AniList</a></span>
+</form>
+{{if $d.Err}}<div class="notice warn">Couldn't load the season from AniList: {{$d.Err}}</div>{{end}}
+{{if and (not $d.Cards) (not $d.Err)}}{{template "empty" "No shows to list for this season (or the filters hide them all)."}}{{end}}
+<div class="season-grid">
+{{range $d.Cards}}<article class="season-card">
+  <a class="sc-cover" href="{{if .EntryID}}/entry/{{.EntryID}}{{else}}{{.URL}}{{end}}"{{if not .EntryID}} target="_blank" rel="noopener"{{end}}>{{if .Cover}}<img loading="lazy" src="{{img .Cover}}" alt="">{{end}}</a>
+  <div class="sc-body">
+    <b class="clamp2" title="{{.AltTitle}}">{{.Title}}</b>
+    <span class="muted small">{{.Format}}{{if .Episodes}} · {{.Episodes}} eps{{end}}{{with .Studio}} · {{.}}{{end}}</span>
+    <span class="muted small">{{if .NextEp}}Ep {{.NextEp}} {{until .NextAtText}}{{else if .Start}}Starts {{date .Start}}{{end}}{{if .Rating}} · ★ {{printf "%.0f" .Rating}}%{{end}}</span>
+    {{with .Genres}}<div class="sc-genres">{{range $i, $g := .}}{{if lt $i 3}}<span class="chip inline">{{$g}}</span>{{end}}{{end}}</div>{{end}}
+    <p class="small clamp3 sc-desc">{{.Description}}</p>
+    <div class="sc-acts">{{if .EntryID}}<a class="btn small ghost on" href="/entry/{{.EntryID}}">{{icon "check"}} {{.Status}}</a>
+      {{else}}<button type="button" class="btn small primary" data-season-plan data-id="{{.ID}}" data-title="{{.Title}}">{{icon "plus"}} Plan to watch</button>{{end}}</div>
+  </div>
+</article>{{end}}
+</div>
+{{end}}

@@ -521,7 +521,8 @@ func (s *Server) personPage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "person", s.page(r, p.Name, "people", map[string]any{
 		"P": p, "Titles": titles, "Genres": top(genres, 12), "Tags": top(tags, 16), "Web": web, "Other": other,
 		"Edit": pe, "Hidden": s.peopleHidden(u)[p.Key()], "FavMedia": favMedia,
-		"Fav": s.Store.FavPeopleKeys(u.ID)[core.FavKey(kind, p.Name, favMedia)],
+		"Fav":       s.Store.FavPeopleKeys(u.ID)[core.FavKey(kind, p.Name, favMedia)],
+		"Following": kind != "character" && s.Store.IsFollowing(u.ID, "person", p.Name), "CanFollow": kind != "character",
 	}))
 }
 

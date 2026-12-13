@@ -519,6 +519,7 @@ var providerKeyURL = map[string]string{
 	"tvdb":        "https://thetvdb.com/api-information",
 	"hardcover":   "https://hardcover.app/account/api",
 	"giantbomb":   "https://www.giantbomb.com/api/",
+	"rawg":        "https://rawg.io/apidocs",
 	"listennotes": "https://www.listennotes.com/api/",
 	"metron":      "https://metron.cloud/accounts/signup/",
 	"spotify":     "https://developer.spotify.com/dashboard",
@@ -607,6 +608,7 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	st.AlwaysFocus = r.FormValue("always_focus") == "on"
 	st.ReadableHover = r.FormValue("readable_hover") == "on"
 	st.HoverPreviewOff = r.FormValue("hover_preview") != "on"
+	st.NowPlayingOff = r.FormValue("now_playing") != "on"
 	st.SpoilerGuard = r.FormValue("spoiler_guard") == "on"
 	st.OneClickWatched = r.FormValue("one_click_watched") == "on"
 	switch v := r.FormValue("icon_set"); v {
@@ -732,6 +734,8 @@ func (s *Server) settingsPlayback(w http.ResponseWriter, r *http.Request) {
 	}
 	if v, err := strconv.Atoi(r.FormValue("player_skip")); err == nil {
 		st.PlayerSkip = clamp(v, 0, 600)
+		st.IntroDetectOff = r.FormValue("intro_detect") != "on"
+		st.IntroAutoSkip = r.FormValue("intro_auto") == "on"
 	}
 	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
 		redirectMsg(w, r, "/settings#playback", "", err.Error())

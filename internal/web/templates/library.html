@@ -5,6 +5,8 @@
   <div class="page-head">
     <div>
       <h1>{{if .Type}}{{icon (typeInfo .Type).Icon}} {{end}}{{$d.Heading}}</h1>
+      {{with $d.FollowStudio}}<form method="post" action="/follow" class="inline follow-studio">{{template "csrf" $p}}<input type="hidden" name="kind" value="studio"><input type="hidden" name="name" value="{{.}}"><input type="hidden" name="on" value="{{if $d.Following}}0{{else}}1{{end}}"><input type="hidden" name="back" value="{{$p.Req.URL.RequestURI}}">
+        <button class="btn small ghost{{if $d.Following}} on{{end}}" aria-pressed="{{if $d.Following}}true{{else}}false{{end}}" title="Release radar: hear about {{.}}'s new titles">{{icon "radar"}} {{if $d.Following}}Following {{.}}{{else}}Follow {{.}}{{end}}</button></form>{{end}}
       {{with $d.List}}{{if .Description}}<p class="muted">{{.Description}}</p>{{end}}{{end}}
       {{if $d.Hidden}}{{with $d.HiddenTabs}}<nav class="tabs hidden-tabs" aria-label="Libraries"><a href="/library/all?hidden=1"{{if not $p.Type}} class="active"{{end}}>{{icon "layers"}} All <em>{{$d.HiddenAll}}</em></a>{{range .}}<a href="/library/{{.Key}}?hidden=1"{{if eq (print $p.Type) .Key}} class="active"{{end}}>{{icon .Icon}} {{.Name}} <em>{{.N}}</em></a>{{end}}</nav>{{end}}<p class="muted">Entries you've hidden (or blurred) one by one, and titles that would be hidden or blurred if “Hide 18+” were on, e.g. adult games. Hidden entries stay out of your libraries, home and search; change one from its page (the eye button next to the title).</p>{{end}}
       <p class="muted small">{{$d.Total}} {{if eq $d.Total 1}}entry{{else}}entries{{end}}{{if $d.MeanN}} · <span class="mean" title="Average of your {{$d.MeanN}} scored entries">{{icon "star"}} Mean score <b style="color:{{scoreColorF $d.Mean}}">{{scoreF $p.RS $d.Mean}}</b>{{with $d.Grade}} <span class="grade" title="Based on your mean score (turn this off in Settings → Preferences)">({{.}})</span>{{end}}</span>{{end}}
@@ -177,6 +179,7 @@
   <input type="hidden" name="view" value="{{$d.View}}"><input type="hidden" name="playable" value="{{if $d.Playable}}1{{end}}">
   {{if ne $d.View "mal"}}<button type="button" class="btn ghost{{if $d.Playable}} on{{end}}" data-playable-toggle aria-pressed="{{if $d.Playable}}true{{else}}false{{end}}" title="Titles you can play from this computer first, then the rest under “Not playable”">{{icon "play"}} Playable first</button>{{end}}
   <button type="button" class="btn ghost{{if $d.AdvOn}} on{{end}}" data-toggle="advFilters">{{icon "filter"}} Filters{{if $d.AdvOn}} •{{end}}</button>
+  <button type="button" class="btn ghost" data-smart-open title="Save these filters as a list that updates itself, and pin it to the home page">{{icon "plus"}} Save as smart list</button>
   <div class="seg" role="group" aria-label="View">
     <button type="button" data-view="grid" class="{{if or (eq $d.View "grid") (eq $d.View "")}}on{{end}}" title="Covers" aria-label="Covers">{{icon "grid"}}</button>
     <button type="button" data-view="large" class="{{if eq $d.View "large"}}on{{end}}" title="Large covers" aria-label="Large covers">{{icon "v-large"}}</button>
@@ -194,6 +197,7 @@
     <label>{{icon "star"}} My score from–to<span class="pair"><input name="score_min" type="number" step="any" value="{{$d.Adv.score_min}}" placeholder="min"><input name="score_max" type="number" step="any" value="{{$d.Adv.score_max}}" placeholder="max"></span></label>
     <label>{{icon "chart"}} Average rating (out of 10)<span class="pair"><input name="avg_min" type="number" step="0.1" value="{{$d.Adv.avg_min}}" placeholder="min"><input name="avg_max" type="number" step="0.1" value="{{$d.Adv.avg_max}}" placeholder="max"></span></label>
     <label>{{icon "layers"}} Progress<span class="pair"><input name="prog_min" type="number" value="{{$d.Adv.prog_min}}" placeholder="min"><input name="prog_max" type="number" value="{{$d.Adv.prog_max}}" placeholder="max"></span></label>
+    <label title="How many episodes or chapters the title has in all">{{icon "list"}} Length<span class="pair"><input name="len_min" type="number" min="0" value="{{$d.Adv.len_min}}" placeholder="min"><input name="len_max" type="number" min="0" value="{{$d.Adv.len_max}}" placeholder="max"></span></label>
     <label>{{icon "calendar"}} Release year<span class="pair"><input name="year_from" type="number" value="{{$d.Adv.year_from}}" placeholder="from"><input name="year_to" type="number" value="{{$d.Adv.year_to}}" placeholder="to"></span></label>
     <label>{{icon "shield"}} Age rating
       <select name="age_max"><option value="">Any</option>{{range $k, $v := dict "7" "Kids (≤ PG)" "13" "≤ 13+" "16" "≤ 16+" "17" "≤ 17+ / M"}}<option value="{{$k}}" {{if eq $k $d.Adv.age_max}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
@@ -216,6 +220,15 @@
       <button class="btn primary">{{icon "check"}} Apply filters</button></div>
   </div>
 </form>
+<dialog class="modal smart-dlg" id="smartDlg" aria-labelledby="smartDlgTitle">
+  <form method="post" action="/smart">{{template "csrf" $p}}<input type="hidden" name="url" value="{{$p.Req.URL.RequestURI}}"><input type="hidden" name="back" value="{{$p.Req.URL.RequestURI}}">
+    <h2 id="smartDlgTitle">{{icon "filter"}} Save as smart list</h2>
+    <p class="muted small">Saves this page's search (tab, sort and filters), not the titles: it updates as your library changes.</p>
+    <label>Name<input name="name" required maxlength="120" placeholder="Unwatched anime under 13 episodes rated above 8"></label>
+    <label class="check"><input type="checkbox" name="pin" value="1" checked> Show it on the home page</label>
+    <div class="row gap end"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">{{icon "check"}} Save</button></div>
+  </form>
+</dialog>
 
 {{if $d.Grouped}}
   {{range $d.FavGroups}}

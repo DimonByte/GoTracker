@@ -190,3 +190,58 @@ func (OpenLibrary) Get(ctx context.Context, id string, t core.MediaType) (*core.
 }
 
 func init() { meta.Register(&OpenLibrary{}) }
+
+// AuthorWork is a book by a followed author (the release radar).
+type AuthorWork struct {
+	Key, Title, Cover string
+	Year              int
+}
+
+// AuthorWorks lists an author's newest books (Open Library search, newest first).
+func AuthorWorks(ctx context.Context, author string) ([]AuthorWork, error) {
+	u := "https://openlibrary.org/search.json?limit=15&sort=new&fields=key,title,author_name,first_publish_year,cover_i&author=" + meta.Q(author)
+	var out struct {
+		Docs []struct {
+			Key              string   `json:"key"`
+			Title            string   `json:"title"`
+			AuthorName       []string `json:"author_name"`
+			FirstPublishYear int      `json:"first_publish_year"`
+			CoverI           int      `json:"cover_i"`
+		} `json:"docs"`
+	}
+	if err := meta.GetJSON(ctx, u, &out, nil); err != nil {
+		return nil, err
+	}
+	var res []AuthorWork
+	for _, d := range out.Docs {
+		match := false
+		for _, a := range d.AuthorName {
+			if strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(author)) {
+				match = true
+			}
+		}
+		if !match || d.Title == "" {
+			continue
+		}
+		w := AuthorWork{Key: d.Key, Title: d.Title, Year: d.FirstPublishYear}
+		if d.CoverI > 0 {
+			w.Cover = fmt.Sprintf("https://covers.openlibrary.org/b/id/%d-L.jpg", d.CoverI)
+		}
+		res = append(res, w)
+	}
+	return res, nil
+}
+
+// ISBN looks a book up by its ISBN (10 or 13 digits): the edition id (for
+// Get), its title and its physical format ("Paperback", "Hardcover"…).
+func ISBN(ctx context.Context, isbn string) (edition, title, format string, err error) {
+	var ed struct {
+		Key            string `json:"key"`
+		Title          string `json:"title"`
+		PhysicalFormat string `json:"physical_format"`
+	}
+	if err = meta.GetJSON(ctx, "https://openlibrary.org/isbn/"+meta.Q(isbn)+".json", &ed, nil); err != nil {
+		return "", "", "", err
+	}
+	return strings.TrimPrefix(ed.Key, "/books/"), ed.Title, ed.PhysicalFormat, nil
+}

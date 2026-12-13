@@ -1,6 +1,6 @@
 {{define "content"}}{{end}}
 {{define "tvcontent"}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$c := $d.Cur}}{{$set := $d.Set}}{{$u := .User.Settings}}
-<div class="tvp awake" id="tvp" data-entry="{{$e.ID}}" data-episode="{{$c.Episode}}" data-progress="{{$e.Progress}}" data-key="pos-{{$e.ID}}-{{$c.Index}}"{{if $set.PlayerResume}} data-resume="1"{{end}} data-subs="{{$set.PlayerSubs}}" data-sublang="{{$set.PlayerSubLang}}" data-fit="{{$set.PlayerFit}}" data-skip="{{$set.PlayerSkip}}" data-back="/tv/entry/{{$e.ID}}">
+<div class="tvp awake" id="tvp" data-entry="{{$e.ID}}" data-file-rel="{{$d.FileRel}}"{{if $set.IntroAutoSkip}} data-auto-skip="1"{{end}} data-f="{{$c.Index}}" data-episode="{{$c.Episode}}" data-progress="{{$e.Progress}}" data-key="pos-{{$e.ID}}-{{$c.Index}}"{{if $set.PlayerResume}} data-resume="1"{{end}} data-subs="{{$set.PlayerSubs}}" data-sublang="{{$set.PlayerSubLang}}" data-fit="{{$set.PlayerFit}}" data-skip="{{$set.PlayerSkip}}" data-back="/tv/entry/{{$e.ID}}">
   <video id="tvVideo" playsinline preload="auto" src="/media/{{$e.ID}}/{{$c.Index}}"{{if eq $c.Kind "audio"}} class="audio"{{end}}{{with $e.Backdrop}} poster="{{img .}}"{{end}}>
     {{range $k, $s := $c.Subs}}<track kind="subtitles" src="/media/{{$e.ID}}/{{$c.Index}}/sub/{{$k}}" label="{{subLabel $s $c.Path}}">{{end}}
   </video>
@@ -15,7 +15,7 @@
     <time class="tv-clock" id="tvClock"></time>
   </div>
 
-  {{if gt $set.PlayerSkip 0}}<button type="button" class="tv-btn tvp-skip" id="tvpSkip" data-p="skip" hidden>Skip intro {{icon "chevron"}}</button>{{end}}
+  <button type="button" class="tv-btn tvp-skip" id="tvpSkip" data-p="skip" hidden{{if not (gt $set.PlayerSkip 0)}} data-off="1"{{end}}>Skip intro {{icon "chevron"}}</button>
 
   <div class="tvp-bottom">
     <div class="tvp-seek" id="tvpSeek" role="slider" tabindex="0" aria-label="Position (left and right to move)" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">

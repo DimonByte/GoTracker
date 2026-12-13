@@ -66,6 +66,13 @@
   </section>
   {{end}}
 
+  {{with $d.Goals}}
+  <section class="slide s5g">
+    <div class="kicker">Your goals for {{$w.Year}}</div>
+    <div class="goal-row">{{range .}}{{template "goalCard" .}}{{end}}</div>
+  </section>
+  {{end}}
+
   {{if and (not $d.Type) (gt (len $w.ByType) 1)}}
   <section class="slide s5c">
     <div class="kicker">Library by library</div>

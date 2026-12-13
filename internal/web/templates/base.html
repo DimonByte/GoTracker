@@ -28,7 +28,7 @@
 </main>
 </body>
 {{else}}{{$s := .User.Settings}}
-<body data-hover-start="{{$s.HoverStart}}" data-date-mode="{{$s.DateOnStatus}}"{{if .Purge}} data-purge="1"{{end}} data-datefmt="{{$s.DateFormat}}"{{if $s.Clock24}} data-clock24="1"{{end}} class="cards-{{$s.CardSize}} ic-{{$s.IconSet}}{{if $s.SpoilerGuard}} spoil-guard{{end}}{{with $s.ProgressStyle}} pb-{{.}}{{end}}{{if $s.BlurAdult}} blur-adult{{end}}{{if $s.Compact}} compact{{end}}{{if $s.HideAgeBadge}} hide-age{{end}}{{if $s.HideScoreBadge}} hide-score{{end}}{{if $s.HideStatusChip}} hide-status{{end}}{{if $s.ReduceMotion}} no-anim{{end}}{{if $s.ForceMotion}} force-motion{{end}}{{if $s.NoAnimHover}} no-anim-hover{{end}}{{if $s.NoAnimProgress}} no-anim-progress{{end}}{{if $s.NoAnimPage}} no-anim-page{{end}}{{if $s.HighContrast}} high-contrast{{end}}{{if $s.LargeText}} a11y-text{{end}}{{if $s.BigTargets}} a11y-targets{{end}}{{if $s.AlwaysFocus}} a11y-focus{{end}}{{if $s.ReadableHover}} readable-hover{{end}}{{if not $s.HoverPreviewOff}} hover-preview{{end}}{{if eq $s.SidebarPos "right"}} side-right{{else if eq $s.SidebarPos "top"}} side-top{{end}}{{if $s.AnimTilt}} anim-tilt{{end}}{{if not $s.NoAnimHoverProg}} anim-hover-prog{{end}}{{if not $s.NoAnimShine}} anim-shine{{end}}{{if not $s.NoAnimNavSlide}} anim-nav-slide{{end}}" data-csrf="{{.CSRF}}"{{if $s.HoverTrailer}} data-trailer="{{$s.TrailerVolume}}"{{end}}{{if $s.NavArt}} data-nav-art="1"{{end}}{{if and $s.Sounds (not $s.SoundsTVOnly)}} data-sounds="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}"{{end}}>
+<body{{if $s.NowPlayingOff}} data-no-now-playing="1"{{end}} data-hover-start="{{$s.HoverStart}}" data-date-mode="{{$s.DateOnStatus}}"{{if .Purge}} data-purge="1"{{end}} data-datefmt="{{$s.DateFormat}}"{{if $s.Clock24}} data-clock24="1"{{end}} class="cards-{{$s.CardSize}} ic-{{$s.IconSet}}{{if $s.SpoilerGuard}} spoil-guard{{end}}{{with $s.ProgressStyle}} pb-{{.}}{{end}}{{if $s.BlurAdult}} blur-adult{{end}}{{if $s.Compact}} compact{{end}}{{if $s.HideAgeBadge}} hide-age{{end}}{{if $s.HideScoreBadge}} hide-score{{end}}{{if $s.HideStatusChip}} hide-status{{end}}{{if $s.ReduceMotion}} no-anim{{end}}{{if $s.ForceMotion}} force-motion{{end}}{{if $s.NoAnimHover}} no-anim-hover{{end}}{{if $s.NoAnimProgress}} no-anim-progress{{end}}{{if $s.NoAnimPage}} no-anim-page{{end}}{{if $s.HighContrast}} high-contrast{{end}}{{if $s.LargeText}} a11y-text{{end}}{{if $s.BigTargets}} a11y-targets{{end}}{{if $s.AlwaysFocus}} a11y-focus{{end}}{{if $s.ReadableHover}} readable-hover{{end}}{{if not $s.HoverPreviewOff}} hover-preview{{end}}{{if eq $s.SidebarPos "right"}} side-right{{else if eq $s.SidebarPos "top"}} side-top{{end}}{{if $s.AnimTilt}} anim-tilt{{end}}{{if not $s.NoAnimHoverProg}} anim-hover-prog{{end}}{{if not $s.NoAnimShine}} anim-shine{{end}}{{if not $s.NoAnimNavSlide}} anim-nav-slide{{end}}" data-csrf="{{.CSRF}}"{{if $s.HoverTrailer}} data-trailer="{{$s.TrailerVolume}}"{{end}}{{if $s.NavArt}} data-nav-art="1"{{end}}{{if and $s.Sounds (not $s.SoundsTVOnly)}} data-sounds="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}"{{end}}>
 <script type="application/json" id="gtStatuses">{{statusMenu $s .Type}}</script>
 <script>try{if(localStorage.getItem("sideMini")==="1")document.body.classList.add("side-mini")}catch(e){}</script>
 <aside class="sidebar" id="sidebar">
@@ -45,6 +45,7 @@
     </div></div>
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "box"}}<span>{{t $ "nav.collections"}}</span></div><div class="nav-items">
     <a href="/owned" data-ic="owned" class="{{if eq .Nav "owned"}}active{{end}}">{{icon "owned"}}<span>{{t $ "nav.owned"}}</span>{{with index $.Side "owned"}}<em>{{.}}</em>{{end}}</a>
+    <a href="/scan" data-ic="scan" class="{{if eq .Nav "scan"}}active{{end}}">{{icon "barcode"}}<span>{{tx $ "Scan a barcode"}}</span></a>
     <a href="/playnow" data-ic="playnow" class="{{if eq .Nav "playnow"}}active{{end}}">{{icon "play"}}<span>{{t $ "nav.playnow"}}</span></a>
     <a href="/local" data-ic="local" class="{{if eq .Nav "local"}}active{{end}}">{{icon "folder"}}<span>{{t $ "nav.local"}}</span>{{with index $.Side "local"}}<em>{{.}}</em>{{end}}</a>
     <a href="/music" data-ic="music" class="{{if eq .Nav "music"}}active{{end}}">{{icon "music"}}<span>{{t $ "nav.music"}}</span></a>
@@ -52,6 +53,8 @@
     <a href="/lists" data-ic="lists" class="{{if eq .Nav "lists"}}active{{end}}">{{icon "list"}}<span>{{t $ "nav.lists"}}</span>{{with index $.Side "lists"}}<em>{{.}}</em>{{end}}</a>
     <a href="/upcoming" data-ic="upcoming" class="{{if eq .Nav "upcoming"}}active{{end}}">{{icon "calendar"}}<span>{{t $ "nav.upcoming"}}</span>{{with index $.Side "upcoming"}}<em>{{.}}</em>{{end}}</a>
     <a href="/calendar" data-ic="calendar" class="{{if eq .Nav "calendar"}}active{{end}}">{{icon "calendar"}}<span>{{t $ "nav.calendar"}}</span></a>
+    <a href="/seasonal" data-ic="seasonal" class="{{if eq .Nav "seasonal"}}active{{end}}">{{icon "leaf"}}<span>{{tx $ "Seasonal anime"}}</span></a>
+    <a href="/radar" data-ic="radar" class="{{if eq .Nav "radar"}}active{{end}}">{{icon "radar"}}<span>{{tx $ "Release radar"}}</span>{{with index $.Side "radar"}}<em>{{.}}</em>{{end}}</a>
     <a href="/reminders" data-ic="bell" class="{{if eq .Nav "reminders"}}active{{end}}">{{icon "bell"}}<span>{{tx $ "Reminders"}}</span></a>
     <a href="/tags" data-ic="tags" class="{{if eq .Nav "tags"}}active{{end}}">{{icon "tag"}}<span>{{t $ "nav.tags"}}</span></a>
     <a href="/screenshots" data-ic="screenshots" class="{{if eq .Nav "screenshots"}}active{{end}}">{{icon "photo"}}<span>{{t $ "nav.screenshots"}}</span></a>
@@ -63,6 +66,7 @@
     <a href="/stats" data-ic="stats" class="{{if eq .Nav "stats"}}active{{end}}">{{icon "chart"}}<span>{{t $ "nav.stats"}}</span></a>
     <a href="/history" data-ic="history" class="{{if eq .Nav "history"}}active{{end}}">{{icon "clock"}}<span>{{t $ "nav.history"}}</span></a>
     <a href="/wrapped" data-ic="wrapped" class="{{if eq .Nav "wrapped"}}active{{end}}">{{icon "star"}}<span>{{t $ "nav.wrapped"}}</span></a>
+    <a href="/goals" data-ic="goals" class="{{if eq .Nav "goals"}}active{{end}}">{{icon "flag"}}<span>{{tx $ "Goals"}}</span></a>
     </div></div>
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "wrench"}}<span>{{t $ "nav.tools"}}</span></div><div class="nav-items">
     <a href="/data" data-ic="import" class="{{if eq .Nav "import"}}active{{end}}">{{icon "db"}}<span>{{t $ "nav.import"}}</span></a>
@@ -73,6 +77,28 @@
     </div></div>
   </nav>
 </aside>
+<script>/* runs before the page is drawn: the sidebar's folded groups and empty libraries, then the selection sliding from the button you came from (app.js keeps the clicks) */
+(function(){try{
+var nav=document.querySelector(".sidebar nav");if(!nav)return;
+var b=document.querySelector("[data-show-empty]");if(b&&localStorage.getItem("gt-show-empty")==="1")b.closest(".nav-group").classList.add("show-empty");
+if(!document.body.classList.contains("side-top")){var f=null;try{f=JSON.parse(localStorage.getItem("gt-nav-folded")||"null")}catch(e){}
+var gs=nav.querySelectorAll(".nav-group");if(!Array.isArray(f))f=gs.length?[((gs[gs.length-1].querySelector(".nav-label span")||{}).textContent||"").trim()]:[];
+gs.forEach(function(g){var k=(g.querySelector(".nav-label span")||{textContent:""}).textContent.trim();if(k&&f.indexOf(k)>=0&&!g.querySelector("a.active"))g.classList.add("folded")})}
+var y=parseInt(sessionStorage.getItem("gt-side-scroll")||"0",10);if(y>0)nav.scrollTop=y;
+var from=sessionStorage.getItem("gt-nav-from");sessionStorage.removeItem("gt-nav-from");
+var bc=document.body.classList,root=document.documentElement;
+if(!from||!bc.contains("anim-nav-slide")||bc.contains("no-anim")||root.classList.contains("gt-histnav")||(matchMedia("(prefers-reduced-motion: reduce)").matches&&!bc.contains("force-motion")))return;
+var to=nav.querySelector("a.active"),fa=null;nav.querySelectorAll("a[href]").forEach(function(a){if(a.getAttribute("href")===from)fa=a});
+if(!to||!fa||fa===to||!fa.offsetParent||!to.offsetParent)return;
+var cs=getComputedStyle(to),fr=fa.getBoundingClientRect(),tr=to.getBoundingClientRect(),gh=document.createElement("div");
+gh.className="nav-slide";var st=gh.style;st.left=tr.left+"px";st.top=tr.top+"px";st.width=tr.width+"px";st.height=tr.height+"px";
+st.background=cs.backgroundColor;st.backgroundImage=cs.backgroundImage;st.boxShadow=cs.boxShadow;st.borderRadius=cs.borderRadius;
+st.transform="translate("+(fr.left-tr.left)+"px,"+(fr.top-tr.top)+"px)";
+document.body.appendChild(gh);to.classList.add("nav-sliding-to");
+requestAnimationFrame(function(){requestAnimationFrame(function(){st.transform="none"})});
+var done=false,end=function(){if(done)return;done=true;to.classList.remove("nav-sliding-to");gh.remove()};
+gh.addEventListener("transitionend",end);setTimeout(end,700);
+}catch(e){}})();</script>
 <div class="scrim" id="scrim"></div>
 <div class="main">
   <header class="topbar">

@@ -26,7 +26,22 @@ func (s *Server) tagPeek(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "missing tag"})
 		return
 	}
+	// the LIKE match is loose ("Action" also finds "Action Comedy"): keep the
+	// exact ones, as the Tags & Genres page does
+	f.Limit = 1000
 	entries, total, _ := s.Store.ListEntries(f)
+	var exact []*core.Entry
+	for _, e := range entries {
+		if hasFold(e.Media.Genres, name) || hasFold(e.Media.Tags, name) || hasFold(e.Tags, name) {
+			exact = append(exact, e)
+		}
+	}
+	if len(exact) > 0 {
+		entries, total = exact, len(exact)
+	}
+	if len(entries) > 8 {
+		entries = entries[:8]
+	}
 	type hit struct {
 		ID    int64  `json:"id"`
 		Title string `json:"title"`

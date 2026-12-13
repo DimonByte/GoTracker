@@ -347,6 +347,34 @@
 
     // picture, time and the bar
     const done = $(".tvp-done", tvp), buf = $(".tvp-buf", tvp), knob = $(".tvp-knob", tvp);
+    // intro and credits found by listening to the season (intro_marks.go); else the fixed jump
+    let marks = null, autoDone = false, creditsShown = false;
+    const introTick = () => {
+      const t = v.currentTime, d = v.duration || 0;
+      if (marks && marks.intro_start >= 0) {
+        const inIntro = t >= marks.intro_start - 1 && t < marks.intro_end - 2;
+        if (inIntro && tvp.dataset.autoSkip && !autoDone) { autoDone = true; v.currentTime = marks.intro_end; showFlash("Intro skipped"); return; }
+        if (skipBtn) skipBtn.hidden = !inIntro;
+      } else if (skipBtn) skipBtn.hidden = skipBtn.dataset.off === "1" || !(t < 300 && d > 600);
+      if (marks && marks.credits > 0 && upNext && !creditsShown && t >= marks.credits && t < d - 1) {
+        creditsShown = true; upNext.hidden = false; tvp.classList.add("awake"); // "Next episode" at the credits; it counts down at the end
+      }
+    };
+    {
+      let tries = 0;
+      const [, , fi] = (tvp.dataset.key || "").split("-");
+      const ask = () => fetch(`/play/${tvp.dataset.entry}/intro?f=${fi}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+        if (!j) return;
+        if (j.found) marks = j; else if (j.pending && ++tries < 12) setTimeout(ask, 15000);
+        else if (j.error && !sessionStorage.getItem("gt-intro-err")) { sessionStorage.setItem("gt-intro-err", "1"); showFlash(j.error); }
+      }).catch(() => {});
+      ask();
+    }
+    window.gtTvSkip = () => {
+      if (marks && marks.intro_end > 0 && v.currentTime < marks.intro_end) { v.currentTime = marks.intro_end; showFlash("Intro skipped"); }
+      else v.currentTime = Math.min(v.duration - 1, v.currentTime + (+tvp.dataset.skip || 85));
+      if (skipBtn) skipBtn.hidden = true;
+    };
     const paint = () => {
       const d = v.duration || 0, pct = d ? (v.currentTime / d) * 100 : 0;
       done.style.width = pct + "%"; knob.style.left = pct + "%";
@@ -355,7 +383,7 @@
       $("#tvpCur").textContent = clockOf(v.currentTime);
       $("#tvpLeft").textContent = "−" + clockOf(d - v.currentTime);
       try { if (v.buffered.length && d) buf.style.width = (v.buffered.end(v.buffered.length - 1) / d) * 100 + "%"; } catch (e) { /* not yet */ }
-      if (skipBtn) skipBtn.hidden = !(v.currentTime < 300 && d > 600);
+      introTick();
     };
     v.addEventListener("timeupdate", paint);
     v.addEventListener("progress", paint);
@@ -405,6 +433,57 @@
     let lastSave = 0;
     v.addEventListener("timeupdate", () => { if (Date.now() - lastSave > 5000) { lastSave = Date.now(); store.set(key, String(v.currentTime)); } });
 
+    // other tabs show a "Now playing" bar (app.js)
+    if (window.BroadcastChannel && !shell) {
+      const ch = new BroadcastChannel("gt-now"), tab = Math.random().toString(36).slice(2);
+      const tell = () => ch.postMessage({ tab, title: $(".tvp-show")?.textContent || "", sub: $(".tvp-title")?.textContent || "", url: location.pathname + location.search,
+        cover: $("#tvVideo")?.getAttribute("poster") || "", paused: v.paused, t: v.currentTime || 0, d: v.duration || 0, at: Date.now() });
+      ["play", "pause", "seeked", "loadedmetadata"].forEach((ev) => v.addEventListener(ev, tell));
+      setInterval(() => { if (!v.paused) tell(); }, 2000);
+      window.addEventListener("pagehide", () => ch.postMessage({ tab, gone: true }));
+      ch.onmessage = (e) => { const m = e.data || {}; if (m.to !== tab) return; if (m.cmd === "toggle") { if (v.paused) v.play().catch(() => {}); else v.pause(); } else if (m.cmd === "back") v.currentTime = Math.max(0, v.currentTime - 10); else if (m.cmd === "fwd") v.currentTime = Math.min(v.duration || 1e9, v.currentTime + 10); };
+    }
+    // ---- continue on another device (the PC player's twin, in app.js) ----
+    {
+      const entry = tvp.dataset.entry, file = tvp.dataset.fileRel, csrf = document.body.dataset.csrf || "";
+      let dev = store.get("gt-device-id") || "";
+      if (!dev) { dev = Math.random().toString(36).slice(2, 12); store.set("gt-device-id", dev); }
+      let last = 0;
+      const save = (force) => {
+        if (!file || !v.duration || (!force && Date.now() - last < 10000)) return;
+        last = Date.now();
+        const body = new URLSearchParams({ csrf, entry, file, f: tvp.dataset.f || "0", ep: tvp.dataset.episode || "0", pos: String(v.ended ? v.duration : v.currentTime), dur: String(v.duration), device: dev, tv: "1" });
+        fetch("/play/pos", { method: "POST", body, credentials: "same-origin", keepalive: true, headers: { "X-CSRF-Token": csrf } }).catch(() => {});
+      };
+      v.addEventListener("timeupdate", () => { if (!v.paused) save(false); });
+      ["pause", "ended", "seeked"].forEach((ev) => v.addEventListener(ev, () => save(true)));
+      window.addEventListener("pagehide", () => save(true));
+      const ask = (text, yesLabel, yes) => {
+        const box = document.createElement("div"); box.className = "tvp-continue"; box.setAttribute("role", "dialog");
+        const t = document.createElement("p"); t.textContent = text;
+        const acts = document.createElement("div"); acts.className = "tv-acts";
+        const b1 = document.createElement("button"); b1.type = "button"; b1.className = "tv-btn lead"; b1.textContent = yesLabel;
+        const b2 = document.createElement("button"); b2.type = "button"; b2.className = "tv-btn"; b2.textContent = "Stay here";
+        const done = () => { box.remove(); playBtn?.focus({ preventScroll: true }); };
+        b1.addEventListener("click", () => { yes(); done(); });
+        b2.addEventListener("click", done);
+        acts.append(b1, b2); box.append(t, acts); tvp.append(box);
+        b1.focus({ preventScroll: true }); sound("tv-panel");
+        setTimeout(() => { if (box.isConnected) done(); }, 20000);
+      };
+      if (file && !(startAt > 0)) v.addEventListener("loadedmetadata", () => {
+        fetch(`/play/pos?entry=${encodeURIComponent(entry)}&file=${encodeURIComponent(file)}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : {})).then((j) => {
+          const h = j.here, l = j.latest;
+          if (l && l.file !== file && l.device_id !== dev && (!h || l.updated > h.updated) && l.pos > 30 && l.pos < l.dur - 30) {
+            ask(`${l.ep ? "Episode " + l.ep : "Another file"} was left at ${clockOf(l.pos)} on ${l.device} (${j.latest_ago}).`, "Go there", () => go(`/tv/play/${entry}?f=${l.f}&t=${Math.floor(l.pos)}`));
+            return;
+          }
+          if (!h || h.device_id === dev || h.pos < 30 || h.pos > v.duration - 30 || Math.abs(h.pos - v.currentTime) < 20) return;
+          ask(`Continue from ${clockOf(h.pos)}? You stopped there on ${h.device} (${j.ago}).`, "Continue", () => { v.currentTime = h.pos; v.play().catch(() => {}); });
+        }).catch(() => {});
+      }, { once: true });
+    }
+
     // counted as watched at 85%, like the PC player
     let marked = false;
     const ep = parseInt(tvp.dataset.episode, 10) || 0;
@@ -445,19 +524,38 @@
       $("#tvpSubsLabel").textContent = lab;
       $("#tvpSubsBtn").title = i < 0 ? "Subtitles off" : tracks[i].label || "Subtitles";
       if (say) showFlash(i < 0 ? "Subtitles off" : tracks[i].label || "Subtitles on");
+      // a track you pick (or Off) is remembered for this title; the PC player shares it
+      if (say) store.set(pickKey, JSON.stringify(i < 0 ? { off: 1 } : { label: tracks[i].label || "", lang: tracks[i].language || "" }));
     };
-    if (tracks.length && tvp.dataset.subs !== "off") {
+    const pickKey = "gt-subpick:" + (tvp.dataset.entry || "");
+    let mem = null;
+    try { mem = JSON.parse(store.get(pickKey) || "null"); } catch (e) { mem = null; }
+    let memIdx = -1;
+    if (mem && !mem.off) { memIdx = tracks.findIndex((t) => (t.label || "") === mem.label); if (memIdx < 0 && mem.lang) memIdx = tracks.findIndex((t) => (t.language || "") === mem.lang); }
+    if (mem && mem.off) setSub(-1);
+    else if (memIdx >= 0) setSub(memIdx);
+    else if (tracks.length && tvp.dataset.subs !== "off") {
       const lang = (tvp.dataset.sublang || "").toLowerCase();
       const pref = lang ? tracks.findIndex((t) => (t.label + " " + t.language).toLowerCase().includes(lang)) : -1;
       setSub(pref >= 0 ? pref : 0);
     } else setSub(-1);
     if (!tracks.length) $("#tvpSubsBtn").hidden = true;
-    const setSize = (x) => { tvp.dataset.cue = x; $$("[data-subsize]", tvp).forEach((b) => b.classList.toggle("on", b.dataset.subsize === x)); store.set("gt-tv-subsize", x); };
-    setSize(store.get("gt-tv-subsize") || "100");
-    const setSubPos = (x) => { tvp.dataset.subpos = x; $$("[data-subpos]", tvp).forEach((b) => b.classList.toggle("on", b.dataset.subpos === x)); store.set("gt-tv-subpos", x); placeCues(); };
-    setSubPos(store.get("gt-tv-subpos") || "bottom");
-    const setSubBg = (x) => { tvp.dataset.cuebg = x; $$("[data-subbg]", tvp).forEach((b) => b.classList.toggle("on", b.dataset.subbg === x)); store.set("gt-tv-subbg", x); };
-    setSubBg(store.get("gt-tv-subbg") || "soft");
+    // position, background and size are shared with the PC player (its "gt-subs"),
+    // so a change in either player carries over to the other
+    let pcSubs = {};
+    try { pcSubs = JSON.parse(store.get("gt-subs") || "{}") || {}; } catch (e) { pcSubs = {}; }
+    const toPC = (k, x) => { pcSubs[k] = x; store.set("gt-subs", JSON.stringify(pcSubs)); };
+    const fromPC = {
+      size: () => { const n = parseInt(pcSubs.size, 10); return n ? String([80, 100, 130, 160].reduce((b, x) => (Math.abs(x - n) < Math.abs(b - n) ? x : b), 100)) : ""; },
+      pos: () => ({ bottom: "bottom", raised: "higher", middle: "higher", top: "top" }[pcSubs.pos] || ""),
+      bg: () => { if (pcSubs.bg === undefined) return ""; const b = parseFloat(pcSubs.bg) || 0; return b < 0.15 ? "none" : b < 0.7 ? "soft" : "solid"; },
+    };
+    const setSize = (x, keep) => { tvp.dataset.cue = x; $$("[data-subsize]", tvp).forEach((b) => b.classList.toggle("on", b.dataset.subsize === x)); store.set("gt-tv-subsize", x); if (!keep) toPC("size", x); };
+    setSize(store.get("gt-tv-subsize") || fromPC.size() || "100", true);
+    const setSubPos = (x, keep) => { tvp.dataset.subpos = x; $$("[data-subpos]", tvp).forEach((b) => b.classList.toggle("on", b.dataset.subpos === x)); store.set("gt-tv-subpos", x); if (!keep) toPC("pos", { higher: "raised" }[x] || x); placeCues(); };
+    setSubPos(store.get("gt-tv-subpos") || fromPC.pos() || "bottom", true);
+    const setSubBg = (x, keep) => { tvp.dataset.cuebg = x; $$("[data-subbg]", tvp).forEach((b) => b.classList.toggle("on", b.dataset.subbg === x)); store.set("gt-tv-subbg", x); if (!keep) toPC("bg", { none: "0", soft: "0.45", solid: "0.9" }[x]); };
+    setSubBg(store.get("gt-tv-subbg") || fromPC.bg() || "soft", true);
     // volume, remembered on this device
     const volOut = $("#tvpVolOut"), volLabel = $("#tvpVolLabel"), volBar = $("#tvpVolBar"), muteBtn = $("#tvpMuteBtn");
     const paintVol = () => {
@@ -501,7 +599,7 @@
       const b = e.target.closest("[data-p], [data-sub], [data-subsize], [data-subpos], [data-subbg], [data-speed], [data-fit], [data-same-time]");
       if (!b) return;
       if (b.dataset.sameTime !== undefined) { e.preventDefault(); location.href = b.getAttribute("href") + "&t=" + Math.floor(v.currentTime); return; }
-      if (b.dataset.sub !== undefined) setSub(+b.dataset.sub);
+      if (b.dataset.sub !== undefined) setSub(+b.dataset.sub, true);
       else if (b.dataset.subsize) { setSize(b.dataset.subsize); return; }
       else if (b.dataset.subpos) { setSubPos(b.dataset.subpos); return; }
       else if (b.dataset.subbg) { setSubBg(b.dataset.subbg); return; }
@@ -515,7 +613,7 @@
         else if (p === "full") toggleFull();
         else if (p === "stay") stay();
         else if (p === "hide") { sleep(true); showFlash("Any button brings the controls back"); return; }
-        else if (p === "skip") { v.currentTime = Math.min(v.duration - 1, v.currentTime + (+tvp.dataset.skip || 85)); showFlash("Skipped"); }
+        else if (p === "skip") window.gtTvSkip();
         wake();
         return;
       }

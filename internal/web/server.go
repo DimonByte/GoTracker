@@ -269,6 +269,9 @@ func (s *Server) routes() {
 	a("POST /entry/{id}/local", s.entryLocalSave)
 	a("GET /entry/{id}/local/find", s.entryLocalFind)
 	a("GET /play/{id}", s.playerPage)
+	a("POST /play/pos", s.playPosSave)
+	a("GET /play/pos", s.playPosGet)
+	a("GET /play/{id}/intro", s.introGet)
 	a("GET /playnow", s.playNowPage)
 	a("GET /playnow/{id}", s.playNowFiles)
 	a("GET /media/{id}/{n}", s.serveMediaFile)
@@ -277,6 +280,17 @@ func (s *Server) routes() {
 	a("POST /entry/{id}/open", s.openExternally)
 	a("GET /lists", s.listsPage)
 	a("POST /lists", s.listsPost)
+	a("GET /seasonal", s.seasonalPage)
+	a("GET /entry/{id}/sources/{what}", s.entryExtraSources)
+	a("GET /scan", s.scanPage)
+	a("POST /scan", s.scanAdd)
+	a("GET /radar", s.radarPage)
+	a("POST /follow", s.followPost)
+	a("GET /goals", s.goalsPage)
+	a("POST /goals", s.goalsPost)
+	a("POST /goals/{id}/delete", s.goalDelete)
+	a("POST /smart", s.smartSave)
+	a("POST /smart/{id}/delete", s.smartDelete)
 	a("GET /lists/{id}", s.listPage)
 	a("POST /lists/{id}", s.listUpdate)
 	a("POST /lists/{id}/delete", s.listDelete)
@@ -676,6 +690,9 @@ func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
 			p.Side = map[string]int{}
 		}
 		p.Side["upcoming"] = s.upcomingCount(p.User)
+		if n := s.Store.NewFollowHits(p.User.ID); n > 0 {
+			p.Side["radar"] = n
+		}
 		if n := s.dupCount(p.User.ID); n > 0 {
 			if p.Side == nil {
 				p.Side = map[string]int{}

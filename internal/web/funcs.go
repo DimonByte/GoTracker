@@ -15,6 +15,7 @@ import (
 
 	apis "gotracker/internal/apis"
 	"gotracker/internal/core"
+	"gotracker/internal/intro"
 	"gotracker/internal/meta"
 )
 
@@ -106,6 +107,9 @@ var icons = map[string]string{
 	"floppy":    `<path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/>`,
 	"tag":       `<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>`,
 	"filter":    `<path d="M3 4h18l-7 8v6l-4 2v-8z"/>`,
+	"radar":     `<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/><circle cx="12" cy="12" r="1"/>`,
+	"leaf":      `<path d="M5 19c0-9 6-14 15-14 0 9-5 15-14 15z"/><path d="M5 19l8-8"/>`,
+	"barcode":   `<path d="M4 5v14M7 5v14M11 5v14M14 5v14M17 5v14M20 5v14M3 3h4M17 3h4M3 21h4M17 21h4"/>`,
 	"photo":     `<rect x="3" y="5" width="18" height="15" rx="2"/><circle cx="9" cy="11" r="2"/><path d="m21 17-5-5-9 8"/>`,
 	"upload":    `<path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 20h14"/>`,
 	"money":     `<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h.01M18 12h.01"/>`,
@@ -420,6 +424,13 @@ var funcs = template.FuncMap{
 			return fmt.Sprintf("%dd ago", int(d.Hours()/24))
 		}
 		return t.Format("Jan 2, 2006")
+	},
+	"ffmpeg": func() bool { return intro.FFmpeg() != "" },
+	"ffmpegError": func() string {
+		if stopped, why := intro.Stopped(); stopped {
+			return why
+		}
+		return ""
 	},
 	"until": func(s string) string {
 		t, err := time.Parse(time.RFC3339, s)
@@ -797,7 +808,7 @@ var idLabels = map[string]string{
 	"openlibrary": "Open Library", "googlebooks": "Google Books", "comicvine": "Comic Vine", "steam": "Steam", "vndb": "VNDB", "modrinth": "Modrinth",
 	"bgg": "BoardGameGeek", "itunes": "Apple Music", "musicbrainz": "MusicBrainz", "podcast": "Apple Podcasts", "trakt": "Trakt", "simkl": "Simkl",
 	"letterboxd": "Letterboxd", "goodreads": "Goodreads", "isbn": "ISBN", "psn": "PlayStation", "xbox": "Xbox", "igdb": "IGDB", "hardcover": "Hardcover",
-	"mangaupdates": "MangaUpdates", "audible": "Audible", "giantbomb": "Giant Bomb", "listennotes": "Listen Notes", "metron": "Metron", "spotify": "Spotify", "anidb": "AniDB",
+	"mangaupdates": "MangaUpdates", "audible": "Audible", "giantbomb": "Giant Bomb", "jikan": "Jikan (MyAnimeList)", "rawg": "RAWG", "animethemes": "AnimeThemes", "listennotes": "Listen Notes", "metron": "Metron", "spotify": "Spotify", "anidb": "AniDB",
 }
 
 var reColor = regexp.MustCompile(`^(#[0-9a-fA-F]{3,8}|(rgb|hsl)a?\([0-9., %]+\))$`)

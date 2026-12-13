@@ -3,11 +3,15 @@
   <div><h1>{{icon "tag"}} Tags &amp; genres</h1>
   <p class="muted">Every genre and tag in your library ({{$d.Total}}), with how many entries have it. Pick one to see them.</p></div>
 </div>
+{{if $d.Libs}}<nav class="tabs status-tabs" aria-label="Library">
+  <a href="/tags{{with $d.Query}}?q={{.}}{{end}}" class="{{if not $d.Filter}}active{{end}}">{{icon "layers"}} All <em>{{$d.AllCount}}</em></a>
+  {{range $d.Libs}}<a href="/tags?type={{.Key}}{{with $d.Query}}&q={{.}}{{end}}" class="{{if eq (printf "%s" .Key) (printf "%s" $d.Filter)}}active{{end}}">{{icon .Icon}} {{.Name}} <em>{{.N}}</em></a>{{end}}
+</nav>{{end}}
 <form class="row gap wrap tag-search" method="get" action="/tags">
   <input type="search" name="q" value="{{$d.Query}}" placeholder="Search tags and genres…" aria-label="Search tags and genres" autofocus>
   <select name="kind" aria-label="Kind"><option value="">Genres, tags &amp; mine</option><option value="genre" {{if eq $d.Kind "genre"}}selected{{end}}>Genres</option><option value="tag" {{if eq $d.Kind "tag"}}selected{{end}}>Tags (from metadata)</option><option value="mine" {{if eq $d.Kind "mine"}}selected{{end}}>My own tags</option></select>
   <select name="sort" aria-label="Order"><option value="">Most used first</option><option value="name"{{if eq $d.Sort "name"}} selected{{end}}>A to Z</option></select>
-  <select name="type" aria-label="Library"><option value="">All libraries</option>{{range types}}<option value="{{.Key}}" {{if eq (printf "%s" .Key) (printf "%s" $d.Filter)}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+  {{with $d.Filter}}<input type="hidden" name="type" value="{{.}}">{{end}}
   <button class="btn">{{icon "search"}} Search</button>
 </form>
 

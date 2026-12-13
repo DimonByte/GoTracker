@@ -195,6 +195,7 @@ type UserSettings struct {
 	BigTargets        bool              `json:"big_targets,omitempty"`       // accessibility: taller buttons, rows and steppers
 	AlwaysFocus       bool              `json:"always_focus,omitempty"`      // accessibility: focus outlines with the mouse too
 	HoverPreviewOff   bool              `json:"hover_preview_off,omitempty"` // no preview when hovering a card
+	NowPlayingOff     bool              `json:"now_playing_off,omitempty"`   // no "Now playing" bar for a video in another tab
 	HideAgeBadge      bool              `json:"hide_age"`                    // hide age rating on covers
 	HideScoreBadge    bool              `json:"hide_score"`                  // hide my score on covers
 	HideStatusChip    bool              `json:"hide_status"`                 // hide status on covers
@@ -244,6 +245,8 @@ type UserSettings struct {
 	PlayerFit         string            `json:"player_fit,omitempty"`         // contain (default), cover, fill
 	PlayerAmbient     bool              `json:"player_ambient,omitempty"`     // a soft glow of the picture around the video
 	PlayerSkip        int               `json:"player_skip,omitempty"`        // seconds the "Skip intro" button jumps (0 = no button)
+	IntroDetectOff    bool              `json:"intro_detect_off,omitempty"`   // don't look for intros and credits (FFmpeg)
+	IntroAutoSkip     bool              `json:"intro_auto_skip,omitempty"`    // skip a found intro without asking
 	PlayerBest        bool              `json:"player_best,omitempty"`        // open the largest (highest-quality) version of a file
 	PlayerResume      bool              `json:"player_resume,omitempty"`      // pick up where you stopped (otherwise start at the beginning)
 	SavedTags         []string          `json:"saved_tags,omitempty"`         // tags made in the tag manager (kept even before any entry has them)

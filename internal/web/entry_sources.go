@@ -1,0 +1,133 @@
+package web
+
+import (
+	"context"
+	"net/http"
+	"sync"
+	"time"
+
+	"gotracker/internal/core"
+	"gotracker/internal/meta"
+	"gotracker/internal/providers/animethemes"
+	"gotracker/internal/providers/tmdb"
+)
+
+// Extra panels on an entry page, loaded after the page: where to watch it
+// (TMDB / JustWatch, in your country), the rest of its film collection, and
+// anime opening / ending videos (AnimeThemes). Answers are kept for 6 hours.
+
+var extraCache = struct {
+	sync.Mutex
+	m map[string]extraHit
+}{m: map[string]extraHit{}}
+
+type extraHit struct {
+	at time.Time
+	v  any
+}
+
+func cachedExtra(key string, fill func() any) any {
+	extraCache.Lock()
+	h, ok := extraCache.m[key]
+	extraCache.Unlock()
+	if ok && time.Since(h.at) < 6*time.Hour {
+		return h.v
+	}
+	v := fill()
+	extraCache.Lock()
+	extraCache.m[key] = extraHit{time.Now(), v}
+	extraCache.Unlock()
+	return v
+}
+
+func (s *Server) entryExtraSources(w http.ResponseWriter, r *http.Request) {
+	u, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	if meta.Offline() {
+		writeJSON(w, 200, map[string]any{})
+		return
+	}
+	m := e.Media
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	switch r.PathValue("what") {
+	case "watch":
+		id := m.ExtID("tmdb")
+		if id == "" || meta.Setting(ctx, "tmdb_api_key") == "" {
+			writeJSON(w, 200, map[string]any{})
+			return
+		}
+		region := u.Settings.Region
+		if region == "" {
+			region = meta.Region(ctx)
+		}
+		writeJSON(w, 200, cachedExtra("watch|"+id+"|"+region, func() any {
+			list, link, err := tmdb.WatchProviders(ctx, id, region)
+			if err != nil {
+				return map[string]any{}
+			}
+			return map[string]any{"region": region, "providers": list, "link": link}
+		}))
+	case "collection":
+		id := m.ExtID("tmdb")
+		if id == "" || m.Type != core.Movie || meta.Setting(ctx, "tmdb_api_key") == "" {
+			writeJSON(w, 200, map[string]any{})
+			return
+		}
+		v := cachedExtra("coll|"+id, func() any {
+			name, parts, err := tmdb.Collection(ctx, id)
+			if err != nil || len(parts) < 2 {
+				return map[string]any{}
+			}
+			return map[string]any{"name": name, "parts": parts}
+		})
+		// which ones are in your library, and finished (not cached: it's yours)
+		out, _ := v.(map[string]any)
+		parts, _ := out["parts"].([]tmdb.Part)
+		type row struct {
+			tmdb.Part
+			Entry  int64  `json:"entry,omitempty"`
+			Status string `json:"status,omitempty"`
+			Done   bool   `json:"done,omitempty"`
+		}
+		var rows []row
+		done := 0
+		for _, p := range parts {
+			x := row{Part: p}
+			if mm, err := s.Store.FindMediaByExternal("tmdb", p.ID); err == nil {
+				if en, err := s.Store.GetEntryByMedia(u.ID, mm.ID); err == nil {
+					x.Entry, x.Status, x.Done = en.ID, en.Status.Label(core.Movie), en.Status == core.Completed
+					if x.Done {
+						done++
+					}
+				}
+			}
+			rows = append(rows, x)
+		}
+		if len(rows) == 0 {
+			writeJSON(w, 200, map[string]any{})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"name": out["name"], "parts": rows, "done": done})
+	case "themes":
+		site, id := "AniList", m.ExtID("anilist")
+		if id == "" {
+			site, id = "MyAnimeList", m.ExtID("mal")
+		}
+		if id == "" || m.Type != core.Anime {
+			writeJSON(w, 200, map[string]any{})
+			return
+		}
+		writeJSON(w, 200, cachedExtra("themes|"+site+id, func() any {
+			list, page, err := animethemes.ForAnime(ctx, site, id)
+			if err != nil || len(list) == 0 {
+				return map[string]any{}
+			}
+			return map[string]any{"themes": list, "page": page}
+		}))
+	default:
+		http.NotFound(w, r)
+	}
+}

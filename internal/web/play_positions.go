@@ -1,0 +1,122 @@
+package web
+
+import (
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"gotracker/internal/core"
+)
+
+// Continue on another device: the players save where you stopped (every few
+// seconds while playing, and on pause), with a name for the device, so the
+// same title opened on a phone, another PC or the TV view can offer
+// "Continue from 12:34 (on your phone)".
+
+// deviceName is a short, readable name for the device a request came from.
+func deviceName(ua string, tv bool) string {
+	if tv {
+		return "the TV view"
+	}
+	l := strings.ToLower(ua)
+	switch {
+	case strings.Contains(l, "iphone"):
+		return "your iPhone"
+	case strings.Contains(l, "ipad"):
+		return "your iPad"
+	case strings.Contains(l, "android") && strings.Contains(l, "mobile"):
+		return "your phone"
+	case strings.Contains(l, "android"):
+		return "your tablet"
+	case strings.Contains(l, "cros"):
+		return "a Chromebook"
+	case strings.Contains(l, "windows"):
+		return "a Windows PC"
+	case strings.Contains(l, "macintosh"), strings.Contains(l, "mac os"):
+		return "a Mac"
+	case strings.Contains(l, "linux"):
+		return "a Linux PC"
+	}
+	return "another device"
+}
+
+// playPosSave: POST /play/pos — entry, f (file index), file (path in the
+// entry's folder), ep, pos and dur (seconds), device (this browser's id), tv.
+func (s *Server) playPosSave(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	id, _ := strconv.ParseInt(r.FormValue("entry"), 10, 64)
+	if _, err := s.Store.GetEntry(u.ID, id); err != nil {
+		writeJSON(w, 404, map[string]string{"error": "not found"})
+		return
+	}
+	file := strings.TrimSpace(r.FormValue("file"))
+	pos, _ := strconv.ParseFloat(r.FormValue("pos"), 64)
+	dur, _ := strconv.ParseFloat(r.FormValue("dur"), 64)
+	if file == "" || len(file) > 1000 || pos < 0 || pos > 1e6 || dur < 0 || dur > 1e6 {
+		writeJSON(w, 400, map[string]string{"error": "bad position"})
+		return
+	}
+	fi, _ := strconv.Atoi(r.FormValue("f"))
+	ep, _ := strconv.Atoi(r.FormValue("ep"))
+	dev := strings.TrimSpace(r.FormValue("device"))
+	if len(dev) > 64 {
+		dev = dev[:64]
+	}
+	p := core.PlayPos{EntryID: id, File: file, FileIndex: fi, Episode: ep, Pos: pos, Dur: dur,
+		Device: deviceName(r.UserAgent(), r.FormValue("tv") == "1"), DeviceID: dev}
+	if err := s.Store.SavePlayPos(u.ID, p); err != nil {
+		writeJSON(w, 500, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+// playPosGet: GET /play/pos?entry=&file= — where this file stopped last, on
+// which device and how long ago; also the entry's latest file when that's a
+// different one ("latest").
+func (s *Server) playPosGet(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	id, _ := strconv.ParseInt(r.URL.Query().Get("entry"), 10, 64)
+	if _, err := s.Store.GetEntry(u.ID, id); err != nil {
+		writeJSON(w, 404, map[string]string{"error": "not found"})
+		return
+	}
+	out := map[string]any{}
+	if p, ok := s.Store.PlayPosFor(u.ID, id, r.URL.Query().Get("file")); ok {
+		out["here"] = p
+		out["ago"] = agoText(p.Updated)
+	}
+	if p, ok := s.Store.LatestPlayPos(u.ID, id); ok {
+		out["latest"] = p
+		out["latest_ago"] = agoText(p.Updated)
+	}
+	writeJSON(w, 200, out)
+}
+
+// agoText says how long ago an RFC 3339 time was ("5 minutes ago").
+func agoText(t string) string {
+	at, err := time.Parse(time.RFC3339, t)
+	if err != nil {
+		return ""
+	}
+	d := time.Since(at)
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		n := int(d.Minutes())
+		return pluralN(n, "minute") + " ago"
+	case d < 48*time.Hour:
+		n := int(d.Hours())
+		return pluralN(n, "hour") + " ago"
+	}
+	return pluralN(int(d.Hours()/24), "day") + " ago"
+}
+
+func pluralN(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return strconv.Itoa(n) + " " + word + "s"
+}

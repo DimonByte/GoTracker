@@ -17,6 +17,7 @@ var notifyKinds = []struct{ Key, Name string }{
 	{"sync", "A sync with another site finished"},
 	{"import", "An import or scan finished"},
 	{"release", "Something I plan to watch / read comes out soon"},
+	{"radar", "A studio or person I follow has something new (Release radar)"},
 	{"reminder", "A reminder I set is due"},
 	{"badge", "I earned an achievement badge"},
 	{"stalled", "Something I'm in the middle of hasn't moved in a month"},

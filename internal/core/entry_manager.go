@@ -105,6 +105,8 @@ type EntryFilter struct {
 	AvgMax       float64
 	ProgMin      int
 	ProgMax      int
+	LenMin       int // total episodes / chapters at least (titles with an unknown length are left out)
+	LenMax       int // total episodes / chapters at most
 	YearFrom     int
 	YearTo       int
 	Priority     int // -1 = any
@@ -241,6 +243,14 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 	if f.ProgMax > 0 {
 		where = append(where, "e.progress<=?")
 		args = append(args, f.ProgMax)
+	}
+	if f.LenMin > 0 {
+		where = append(where, "m.total_units>=?")
+		args = append(args, f.LenMin)
+	}
+	if f.LenMax > 0 {
+		where = append(where, "m.total_units>0 AND m.total_units<=?")
+		args = append(args, f.LenMax)
 	}
 	if f.YearFrom > 0 {
 		where = append(where, "m.year>=?")

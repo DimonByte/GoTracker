@@ -1,0 +1,34 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head"><div><h1>{{icon "radar"}} Release radar</h1><p class="muted">Follow a studio, an author, a director or any other person, and their new and announced titles show up here (looked up every 12 hours on AniList and Open Library).</p></div></div>
+<div class="radar-layout">
+<section class="panel radar-follows">
+  <div class="panel-head"><h2>Following</h2></div>
+  <form method="post" action="/follow" class="row gap wrap">{{template "csrf" $p}}<input type="hidden" name="back" value="/radar">
+    <select name="kind" aria-label="What to follow"><option value="studio">Studio</option><option value="person">Person</option></select>
+    <input name="name" required maxlength="200" placeholder="MAPPA, Naoki Urasawa, Brandon Sanderson…" class="grow" aria-label="Name">
+    <button class="btn primary small">{{icon "plus"}} Follow</button></form>
+  <p class="muted small">Or press Follow on a person's page, or on a studio's titles (Studios → a studio).</p>
+  {{with $d.Follows}}<ul class="radar-list">{{range .}}<li>
+    <span class="radar-kind" title="{{if eq .Kind "studio"}}Studio{{else}}Person{{end}}">{{if eq .Kind "studio"}}{{icon "building"}}{{else}}{{icon "users"}}{{end}}</span>
+    <a href="{{if eq .Kind "studio"}}/library/all?studio={{.Name}}{{else}}/people/view?kind=person&amp;name={{.Name}}{{end}}"><b>{{.Name}}</b></a>
+    {{if .New}}<em class="badge">{{.New}} new</em>{{end}}
+    <span class="grow"></span><span class="muted small">{{if .Checked}}checked {{ago .Checked}}{{else}}checking…{{end}}</span>
+    <form method="post" action="/follow" class="inline">{{template "csrf" $p}}<input type="hidden" name="kind" value="{{.Kind}}"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="on" value="0"><input type="hidden" name="back" value="/radar"><button class="mini ghost" title="Stop following" aria-label="Stop following {{.Name}}">{{icon "x"}}</button></form>
+  </li>{{end}}</ul>{{else}}<p class="muted small">Nothing followed yet.</p>{{end}}
+</section>
+<section class="radar-hits">
+  {{with $d.Hits}}<div class="season-grid">{{range .}}<article class="season-card radar-card{{if not .Seen}} is-new{{end}}">
+    <a class="sc-cover" href="{{if .InLib}}/entry/{{.InLib}}{{else}}{{.URL}}{{end}}"{{if not .InLib}} target="_blank" rel="noopener"{{end}}>{{if .Cover}}<img loading="lazy" src="{{img .Cover}}" alt="">{{end}}</a>
+    <div class="sc-body">
+      {{if not .Seen}}<span class="badge new-badge">New</span>{{end}}
+      <b class="clamp2">{{.Title}}</b>
+      <span class="muted small">{{(typeInfo .Type).Singular}} · {{if .Release}}{{.Release}}{{else}}date not announced{{end}}</span>
+      <span class="muted small">via {{.Who}}</span>
+      <div class="sc-acts">{{if .InLib}}<a class="btn small ghost on" href="/entry/{{.InLib}}">{{icon "check"}} In your library</a>
+        {{else if eq .Provider "anilist"}}<button type="button" class="btn small primary" data-radar-add data-provider="anilist" data-id="{{.ExtID}}" data-type="{{.Type}}" data-title="{{.Title}}">{{icon "plus"}} Plan to {{if eq .Type "anime"}}watch{{else}}read{{end}}</button>
+        {{else}}<a class="btn small ghost" href="{{.URL}}" target="_blank" rel="noopener">Open Library ↗</a>{{end}}</div>
+    </div></article>{{end}}</div>
+  {{else}}{{template "empty" "Nothing new yet. Follow a studio or a person: their upcoming and recent titles show here."}}{{end}}
+</section>
+</div>
+{{end}}

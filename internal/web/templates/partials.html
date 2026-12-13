@@ -132,3 +132,9 @@
   <button type="button" class="ft-arrow prev" aria-label="Previous">{{icon "chevron"}}</button><button type="button" class="ft-arrow next" aria-label="Next">{{icon "chevron"}}</button>{{end}}
 </section>
 {{end}}
+
+{{define "goalCard"}}<div class="goal-card{{if ge .Percent 100}} done{{end}}">
+  <div class="goal-top"><b>{{.Title}}</b><span class="goal-n">{{if eq .Kind "plandown"}}{{.Done}} → {{.Target}}{{else}}{{.Done}} / {{.Target}}{{end}}</span></div>
+  <div class="goal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{.Percent}}" aria-label="{{.Title}}"><i style="width:{{.Percent}}%"></i></div>
+  <span class="muted small">{{if ge .Percent 100}}Done. Nice.{{else if .Note}}{{.Note}}{{else}}{{.Percent}}%{{end}}</span>
+</div>{{end}}

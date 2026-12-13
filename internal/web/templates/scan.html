@@ -1,0 +1,24 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head"><div><h1>{{icon "barcode"}} Scan a barcode</h1><p class="muted">Point your phone's camera at a book's barcode (its ISBN) to add it to Owned, format filled in. Blu-rays and games: scan to keep the format, then pick the title.</p></div></div>
+<div class="scan-layout">
+  <section class="panel scan-cam">
+    <div class="scan-view" id="scanView" hidden><video id="scanVideo" playsinline muted></video><i class="scan-frame" aria-hidden="true"></i></div>
+    <div class="row gap wrap">
+      <button type="button" class="btn primary" id="scanStart" {{if not $d.Secure}}data-insecure="1"{{end}}>{{icon "photo"}} Use the camera</button>
+      <label class="btn ghost scan-photo">{{icon "photo"}} Take a photo of it<input type="file" accept="image/*" capture="environment" id="scanPhoto" hidden></label>
+    </div>
+    <p class="muted small" id="scanNote">{{if not $d.Secure}}The live camera only works over HTTPS (or on this computer itself); “Take a photo of it” works everywhere.{{end}}</p>
+  </section>
+  <section class="panel">
+    <form id="scanForm" class="stack">
+      <label>Barcode / ISBN<input name="code" id="scanCode" inputmode="numeric" autocomplete="off" placeholder="9780261102217" required></label>
+      <label>Format<input name="format" list="scanFormats" placeholder="From Open Library, or choose" maxlength="60"></label>
+      <datalist id="scanFormats"><option value="Paperback"><option value="Hardcover"><option value="Mass Market Paperback"><option value="Blu-ray"><option value="4K Blu-ray"><option value="DVD"><option value="PS5"><option value="Nintendo Switch"><option value="Xbox"></datalist>
+      <button class="btn primary">{{icon "plus"}} Add to Owned</button>
+    </form>
+    <div id="scanResult" class="scan-result" role="status" aria-live="polite"></div>
+    <ul id="scanLog" class="scan-log"></ul>
+    <p class="muted small">Book data from <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>.</p>
+  </section>
+</div>
+{{end}}

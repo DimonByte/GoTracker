@@ -5,10 +5,10 @@
 ## Search sources — most need no API key
 | Tab | Sources |
 |---|---|
-| Anime / Manga | AniList, Kitsu, MangaDex, MangaUpdates, MangaBaka, Google Books (manga volumes), *MyAnimeList (free client ID)*, *AniDB (your registered client; ratings, 18+ flag and details by id — no search)* |
+| Anime / Manga | AniList, Kitsu, Jikan (MyAnimeList data, no key), MangaDex, MangaUpdates, MangaBaka, Google Books (manga volumes), *MyAnimeList (free client ID)*, *AniDB (your registered client; ratings, 18+ flag and details by id — no search)* |
 | TV / Movies | TVmaze, Wikidata, *TMDB, TheTVDB and Trakt with a free key* — Wikidata works for movies without a key; TMDB gives the fullest details |
 | Books / Audiobooks / Comics | Open Library, Google Books, Audible, *Hardcover, Comic Vine and Metron (optional key)* |
-| Games / VNs / Mods | Steam, VNDB, Modrinth, *IGDB (optional free Twitch key)*, *Giant Bomb (optional key)* |
+| Games / VNs / Mods | Steam, VNDB, Modrinth, *IGDB (optional free Twitch key)*, *Giant Bomb (optional key)*, *RAWG (free key)* |
 | Board games | BoardGameGeek (*BGG now requires an application token*) |
 | Music / Podcasts | Apple Music, MusicBrainz + Cover Art Archive, Apple Podcasts + RSS, *Spotify and Listen Notes (optional key)* |
 | Fanfiction | Archive of Our Own; ebooks and PDFs from your media folders and Calibre |
@@ -35,6 +35,13 @@ GoTracker only contacts a site when you search, add, sync or refresh. It sends a
 | Xbox | ⚠️ Uses the third-party OpenXBL service with your own key |
 | Archive of Our Own | ⚠️ AO3 has no API, so GoTracker reads a work's public page (title, author, fandoms, rating, tags, chapters, words, kudos) — only when you search, add or refresh, never the story text, and at most one page every 5 seconds |
 | YouTube, Niconico | ✅ Trailers play in each site's own embedded player; nothing is loaded from them until a trailer is shown or you press Load. Trailer search on YouTube uses the official YouTube Data API with your key. Watching YouTube trailers here means agreeing to YouTube's Terms of Service |
+| Jikan (api.jikan.moe) | ✅ A free, unofficial API for MyAnimeList's public pages, made for apps like this (used by many trackers and bots). GoTracker keeps to its rate limit of a few requests a second; MyAnimeList's terms apply to the data, and each title links back to MyAnimeList |
+| AnimeThemes | ✅ Public API for anime opening and ending videos. GoTracker links to the videos on AnimeThemes and credits it on the panel |
+| RAWG | ✅ Official API with your own free key; RAWG asks for a link back, which every RAWG field and the entry's sources have |
+| JustWatch (through TMDB) | ✅ "Where to watch" uses TMDB's watch providers with your TMDB key. TMDB gets that data from JustWatch, so the panel says "Data by JustWatch" and links to it. GoTracker never reads JustWatch itself (JustWatch has no public API, and its terms don't allow scraping) |
+| HowLongToBeat | ↗ No public API, and its terms don't allow scraping: GoTracker only links to a search on its site from a game's page |
+| Epic Games, GOG | ✅ No public library APIs. GoTracker reads only files on your own computer: the launchers' install records (installed games) and the Heroic Games Launcher's library cache (games you own there). Nothing is sent anywhere |
+| Open Library (ISBN) | ✅ Barcode scanning looks a book's ISBN up on Open Library's public API. Other barcodes (films, games) have no free lookup that allows this, so you type the title instead |
 
 ## Your own providers
 

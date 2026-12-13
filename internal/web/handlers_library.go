@@ -35,6 +35,9 @@ type homeSection struct {
 	Width   string // "" full, "twothird", "half", "third"
 	Off     bool   // hidden (only drawn while customizing)
 	Empty   bool   // nothing to show yet (only drawn while customizing)
+	More    string // "All →" link (smart lists)
+	SmartID int64
+	Goals   []core.Goal
 }
 
 func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
@@ -181,6 +184,23 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 		}
 		secs = kept
 	}
+	// goals first, then the pinned smart lists after the chosen sections
+	if !customize {
+		if gs := s.Store.Goals(u.ID); len(gs) > 0 {
+			for i := range gs {
+				s.Store.GoalProgress(u.ID, &gs[i])
+			}
+			secs = append([]homeSection{{Key: "goals", Name: "Goals", Goals: gs, More: "/goals"}}, secs...)
+		}
+		for _, l := range s.Store.SmartLists(u.ID) {
+			if !l.Pinned {
+				continue
+			}
+			if es, _ := s.smartEntries(r, u, l, 18); len(es) > 0 {
+				secs = append(secs, homeSection{Key: "smart", Name: l.Name, Entries: es, More: l.URL, SmartID: l.ID})
+			}
+		}
+	}
 	total := 0
 	for _, n := range s.Store.TypeCounts(u.ID) {
 		total += n
@@ -213,55 +233,57 @@ type libData struct {
 	HiddenAll  int
 	// playable first: how many titles on this page come before "Not playable"
 	// (LocalSplit), and whether the "Playable on this computer" label starts the page
-	LocalSplit int
-	HasSplit   bool
-	LocalTop   bool
-	Playable   bool // the "Playable first" switch is on
-	FavTabs    []favTab
-	FavPane    string         // characters | staff | studios | tags | genres: that instead of the titles
-	FavCount   []favCount     // studios, tags or genres of your favourite titles
-	Physical   map[int64]bool // entries with a physical copy (their owned badge is green)
-	Entries    []*core.Entry
-	Total      int
-	Counts     map[string]int
-	Status     string
-	Sort       string
-	Desc       bool
-	View       string
-	Query      string
-	Genre      string
-	Genres     []string
-	Page       int
-	Pages      int
-	Per        string // entries per page: 25, 50, 100 or all
-	Tabs       []libTab
-	Grade      string // a friendly label for the mean score
-	BaseURL    string
-	Heading    string
-	ShowType   bool
-	List       *core.List
-	Adv        map[string]string // advanced filter values (for the form)
-	AdvOn      bool
-	Banner     string
-	Banners    []string   // backgrounds to fade between (Settings → Appearance → Library banner)
-	Feat       []featItem // the Featured banner at the top (Settings → Appearance → Library banner)
-	Custom     string     // custom status filter
-	Lists      []core.List
-	Inventory  []*core.InventoryItem
-	Totals     map[string]float64
-	Owned      *ownedView // Owned & Inventory: titles or copies, and the local-files filter
-	People     []core.FavPerson
-	Keep       template.URL // "&view=…&sort=…" carried over by the status tabs
-	Hidden     bool         // the Hidden page
-	Similar    *simPage     // "Find similar": the options and why each matched
-	Mean       float64      // mean score 0-100 (0 = nothing scored)
-	MeanN      int
-	TypeTabs   []libTab   // Owned & Inventory: one tab per library
-	StrayEnd   int        // entries with a finish date that aren't completed
-	DefaultTab string     // the tab this page opens on when no tab is chosen ("" = All)
-	Grouped    bool       // favourites: grouped
-	FavGroups  []favGroup // favourites: one group per library / kind of person
-	Path       string     // this page's path (the default tab is kept per page)
+	LocalSplit   int
+	HasSplit     bool
+	LocalTop     bool
+	Playable     bool // the "Playable first" switch is on
+	FavTabs      []favTab
+	FavPane      string         // characters | staff | studios | tags | genres: that instead of the titles
+	FavCount     []favCount     // studios, tags or genres of your favourite titles
+	Physical     map[int64]bool // entries with a physical copy (their owned badge is green)
+	Entries      []*core.Entry
+	Total        int
+	Counts       map[string]int
+	Status       string
+	Sort         string
+	Desc         bool
+	View         string
+	Query        string
+	Genre        string
+	Genres       []string
+	Page         int
+	Pages        int
+	Per          string // entries per page: 25, 50, 100 or all
+	Tabs         []libTab
+	Grade        string // a friendly label for the mean score
+	BaseURL      string
+	Heading      string
+	ShowType     bool
+	List         *core.List
+	Adv          map[string]string // advanced filter values (for the form)
+	AdvOn        bool
+	FollowStudio string // the studio filter, for the Follow button
+	Following    bool
+	Banner       string
+	Banners      []string   // backgrounds to fade between (Settings → Appearance → Library banner)
+	Feat         []featItem // the Featured banner at the top (Settings → Appearance → Library banner)
+	Custom       string     // custom status filter
+	Lists        []core.List
+	Inventory    []*core.InventoryItem
+	Totals       map[string]float64
+	Owned        *ownedView // Owned & Inventory: titles or copies, and the local-files filter
+	People       []core.FavPerson
+	Keep         template.URL // "&view=…&sort=…" carried over by the status tabs
+	Hidden       bool         // the Hidden page
+	Similar      *simPage     // "Find similar": the options and why each matched
+	Mean         float64      // mean score 0-100 (0 = nothing scored)
+	MeanN        int
+	TypeTabs     []libTab   // Owned & Inventory: one tab per library
+	StrayEnd     int        // entries with a finish date that aren't completed
+	DefaultTab   string     // the tab this page opens on when no tab is chosen ("" = All)
+	Grouped      bool       // favourites: grouped
+	FavGroups    []favGroup // favourites: one group per library / kind of person
+	Path         string     // this page's path (the default tab is kept per page)
 }
 
 func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter, *libData) {
@@ -270,6 +292,9 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	// the default tab: opening a library without choosing a tab shows the one
 	// the user picked (the pin next to the tabs)
 	d.DefaultTab = u.Settings.DefaultTabs[r.URL.Path]
+	if st := strings.TrimSpace(q.Get("studio")); st != "" {
+		d.FollowStudio, d.Following = st, s.Store.IsFollowing(u.ID, "studio", st)
+	}
 	// a studio, person, tag or "similar" link shows everything that matches,
 	// whatever tab the page normally opens on
 	filtered := q.Has("similar") || q.Has("hidden")
@@ -376,7 +401,7 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	// advanced filters
 	rs := core.GetRatingSystem(u.Settings.RatingSystem)
 	d.Adv = map[string]string{}
-	for _, k := range []string{"tag", "person", "studio", "format", "age_only", "notes", "age_max", "age_min", "score_min", "score_max", "avg_min", "avg_max", "prog_min", "prog_max", "year_from", "year_to", "priority", "local", "source", "nosource", "missing", "owned", "fav"} {
+	for _, k := range []string{"tag", "person", "studio", "format", "age_only", "notes", "age_max", "age_min", "score_min", "score_max", "avg_min", "avg_max", "prog_min", "prog_max", "len_min", "len_max", "year_from", "year_to", "priority", "local", "source", "nosource", "missing", "owned", "fav"} {
 		if v := strings.TrimSpace(q.Get(k)); v != "" {
 			d.Adv[k] = v
 			d.AdvOn = true
@@ -399,6 +424,7 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	}
 	f.AvgMin, f.AvgMax = num("avg_min")*10, num("avg_max")*10 // average ratings are entered out of 10
 	f.ProgMin, f.ProgMax = int(num("prog_min")), int(num("prog_max"))
+	f.LenMin, f.LenMax = int(num("len_min")), int(num("len_max"))
 	f.YearFrom, f.YearTo = int(num("year_from")), int(num("year_to"))
 	f.Priority = int(num("priority"))
 	f.HasLocal = d.Adv["local"] == "1"
@@ -1786,7 +1812,7 @@ func (s *Server) activityDelete(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) listsPage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
-	s.render(w, "lists", s.page(r, "Lists", "lists", map[string]any{"Lists": s.Store.Lists(u.ID), "Shared": s.Store.PublicLists(u.ID)}))
+	s.render(w, "lists", s.page(r, "Lists", "lists", map[string]any{"Lists": s.Store.Lists(u.ID), "Shared": s.Store.PublicLists(u.ID), "Smart": s.smartCards(r, u)}))
 }
 
 func (s *Server) listsPost(w http.ResponseWriter, r *http.Request) {

@@ -50,7 +50,8 @@ More: [install & command-line options](docs/configuration.md) · [build it yours
 - **Tracking**: custom statuses, priorities, auto-filling start and end dates when changing an entry's status, seasons & episode count and metadata, per-episode ratings, advanced scoring, reviews, an inventory of what you own, drag & drop and bulk edits. → [All features](docs/features.md)
 - **Metadata from 25+ sites**, each field linking to its source, with ratings side by side and age ratings. Most sources need no API key. → [Sources & their terms](docs/providers.md)
 - **Import & sync** from AniList, MyAnimeList, Trakt, Steam, Letterboxd, Goodreads, Yamtrack, Calibre, Playnite and more. Imports merge and never duplicate. → [Import, export & sync](docs/importing.md)
-- **Your own files**: a built-in video player (subtitles, auto-next, marks episodes watched) and an EPUB/PDF/CBZ reader. → [Watch & read](docs/local-files.md)
+- **Your own files**: a built-in video player (subtitles, auto-next, marks episodes watched, finds each season's intro and credits by listening for what repeats, carries on where you stopped on another device) and an EPUB/PDF/CBZ reader. → [Watch & read](docs/local-files.md)
+- **Plan and discover**: smart lists that update themselves, goals like "52 books this year", the seasonal anime chart, a release radar for studios and people you follow, barcode scanning to add books you own, and a Ctrl+K command palette. → [All features](docs/features.md)
 - **Privacy**: multiple users, a per-user encrypted vault, optional whole-database encryption, two-factor login and an offline mode. → [Encryption & security](docs/encryption.md)
 - **REST API** plus Plex / Jellyfin / Emby webhooks. → [API & automation](docs/api.md)
 - **On the sofa**: a full-screen TV view you move around with arrow keys, a remote or a game controller. It lists what you can play on this computer, previews it when you rest on a cover, and **Play now** picks something and starts it. → [All features](docs/features.md#on-the-sofa-the-tv-view)
@@ -111,10 +112,12 @@ All in the default **Midnight** theme, unless the caption says otherwise.
 | **Light** theme, plus follow-system, accent colour, text size and corners | **Aero Glass** theme with the sidebar as a **top bar**: hover an icon for its menu |
 | ![2000's theme](docs/screenshots/theme-2000s.jpg) | ![Classic theme](docs/screenshots/theme-classic.jpg) |
 | **2000's** theme: glossy blue, bevelled buttons, Tahoma | **Classic** theme: the clean blue-and-white tracker look |
-<!-- Video players, to add once the screenshots exist:
 | ![Video player](docs/screenshots/player.jpg) | ![TV player](docs/screenshots/tv-player.jpg) |
-| **Video player** for your own files: subtitles, auto-next, marks episodes watched | **TV player**: subtitles, volume and skip buttons, made for a remote |
--->
+| **Video player** for your own files: subtitles you can move and resize, **Skip intro** where the season's intro really is, "Continue from 12:34 (on your phone)" | **TV player**: the same, made for a remote; subtitle settings are shared with the PC player |
+| ![Command palette](docs/screenshots/command-palette.jpg) | ![Seasonal anime](docs/screenshots/seasonal.jpg) |
+| **Command palette** (Ctrl+K): jump to a title, page or setting, or run an action like "mark the next episode watched" | **Seasonal anime**: the season's shows from AniList, one click to Plan to watch |
+| ![Release radar](docs/screenshots/release-radar.jpg) | |
+| **Release radar**: follow a studio, author or director and see their new and announced titles | |
 
 ## Licence
 

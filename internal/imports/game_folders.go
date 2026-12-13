@@ -208,3 +208,72 @@ func ScanGOG(gamesDir string) ([]InstalledGame, error) {
 	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
 	return out, nil
 }
+
+// DefaultHeroicDir is where the Heroic Games Launcher keeps its store cache
+// (your Epic and GOG libraries, installed or not), "" when it isn't there.
+func DefaultHeroicDir() string {
+	var dirs []string
+	if cfg, err := os.UserConfigDir(); err == nil {
+		dirs = append(dirs, filepath.Join(cfg, "heroic", "store_cache"))
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(home, ".var", "app", "com.heroicgameslauncher.hgl", "config", "heroic", "store_cache"))
+	}
+	for _, d := range dirs {
+		if st, err := os.Stat(d); err == nil && st.IsDir() {
+			return d
+		}
+	}
+	return ""
+}
+
+// ScanHeroic lists the Epic and GOG games you own, from the Heroic Games
+// Launcher's own files on this computer (no account sign-in, nothing sent
+// anywhere): store_cache/legendary_library.json and gog_library.json.
+func ScanHeroic(dir string) ([]InstalledGame, error) {
+	type game struct {
+		AppName     string `json:"app_name"`
+		Title       string `json:"title"`
+		IsInstalled bool   `json:"is_installed"`
+		IsDLC       bool   `json:"is_dlc"`
+		Install     struct {
+			InstallPath string `json:"install_path"`
+		} `json:"install"`
+	}
+	var out []InstalledGame
+	read := func(file, store string) error {
+		b, err := os.ReadFile(filepath.Join(dir, file)) // #nosec G304 -- the launcher's own cache in a folder the user chose
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return nil
+			}
+			return err
+		}
+		var lib struct {
+			Library []game `json:"library"`
+			Games   []game `json:"games"`
+		}
+		if err := json.Unmarshal(b, &lib); err != nil {
+			return errors.New(file + ": " + err.Error())
+		}
+		for _, g := range append(lib.Library, lib.Games...) {
+			if g.AppName == "" || g.Title == "" || g.IsDLC {
+				continue
+			}
+			ig := InstalledGame{Store: store, ID: g.AppName, Name: g.Title}
+			if g.IsInstalled {
+				ig.InstallTo = g.Install.InstallPath
+			}
+			out = append(out, ig)
+		}
+		return nil
+	}
+	if err := read("legendary_library.json", "Epic"); err != nil {
+		return nil, err
+	}
+	if err := read("gog_library.json", "GOG"); err != nil {
+		return nil, err
+	}
+	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
+	return out, nil
+}

@@ -43,6 +43,15 @@ Everything GoTracker does, grouped by area.
 - Titles in **Romaji (Western order), Romaji or Native** script, and cast and staff names the same way.
 - Statistics: click a day on the heatmap to see exactly what you did that day, and browse the heatmap **year by year**.
 
+## Plan and discover
+- **Command palette** (Ctrl+K, ⌘K on a Mac): type to jump to a title, person, studio, tag, page or setting, or run an action — mark the next episode watched, set a status, favourite, play, find similar, add an entry, switch to the TV view. Titles have a **+1** button right in the list.
+- **Smart lists**: on any library page, set the tab, sort and filters (for example Planned, Length at most 13, Average rating at least 8), then **Save as smart list**. It's a saved search, so it updates itself as your library changes; pin it to the home page, and manage them on the Lists page. Filters have a new **Length** (total episodes or chapters).
+- **Goals and challenges** (Insights → Goals): finish N titles this year, watch or read N episodes or chapters, finish N from your backlog, or bring the planned list down to N, for one library or all. Progress shows on the home page, the Goals page and in Wrapped.
+- **Seasonal anime** (Collections → Seasonal anime): a season's shows from AniList with studio, airing time, score and genres; hide sequels or what you already have, and **Plan to watch** in one click.
+- **Release radar**: follow a studio (Follow on its titles' page) or a person — an author, a director, a composer (Follow on their page). Their announced and recent titles are looked up every 12 hours on AniList and Open Library, show on the Release radar page with a count in the sidebar, and send a notification.
+- **Scan a barcode** (best on a phone in Server mode): scan a book's ISBN to add it to Owned with its format filled in from Open Library. The live camera needs HTTPS (or the computer itself); *Take a photo of it* works anywhere, or type the number.
+- **Tags & Genres** has library tabs (All, Anime, Books…) like Studios.
+
 ## Make it yours
 - **Customisable home**: choose, reorder and size the sections (full, half or a third of the width, so two or three sit side by side), or limit one to a single type. The default is: featured, next up, continue, upcoming episodes, library by type, statistics summary, activity heatmap, recently added, planned, favourites, owned but not started, activity feed. *Next up* and *Continue* show only what has files on this computer, when some do.
 - **Themes**: Midnight (the default), Liquid Glass, OLED, Slate, Frost, Forest, Rosé, Ocean, Dusk, Mocha, Terminal, Light, Sepia, Paper, Mint, follow-system, the see-through **Glass**, **Mica** and **Acrylic**, plus ones that restyle the whole interface — **Aero Glass** (Windows 7), **2000's** and **Classic**, the last two also in dark. **Icon sets**: Mono, Colourful, Retro, *Corporate 2005*, Thin, Bold and Duotone.
@@ -60,6 +69,9 @@ Everything GoTracker does, grouped by area.
 - **Home** with a big picture of what you're watching and *Continue* and *Up next* rows; **Library**, **Search** with an on-screen keyboard, and **Play now** to pick something and start it.
 - Rest on a cover for a second and its file starts playing in a small preview, with sound (or the trailer, without sound, when there's no file).
 - The **player** has subtitles (position and background), a volume panel, skip buttons, and hides its controls while you watch.
+- **Skip intro / Next episode**: with FFmpeg installed, GoTracker listens to a season's episodes for the part that repeats (the opening theme and the end credits), then shows **Skip intro** exactly over the intro and **Next episode** at the credits, in both players. Without FFmpeg the fixed jump from Settings stays. *Skip a found intro without asking* is in Settings → Playback.
+- **Continue on another device**: where you stopped is saved for every device, so opening the same episode on your phone, another PC or the TV view offers "Continue from 12:34? You stopped there on your phone".
+- **Now playing** bar: while a video plays in one tab, every other GoTracker page shows a small bar to pause it, skip 10 seconds or go back to it (Settings → Appearance can turn it off).
 
 ## Metadata, with a link to every source
 - Covers, backgrounds, descriptions, cast with voice actors, staff, studios, genres, runtimes, episode counts and trailers. **Each field links to the site it came from.**
@@ -68,4 +80,8 @@ Everything GoTracker does, grouped by area.
 - **Works offline**: covers and backgrounds are stored locally, and every other image (cast, characters, search results) is cached the first time you see it.
 - **Metadata Scanner**: lists every entry with a problem (no background, no description, no rating, not linked to its usual source such as TMDB) so you can fix them one by one, or scan and approve fixes in bulk.
 - **Per-field sources**: from an entry's *Sources* panel, replace everything from another site or only one field (just the description from AniList, say). In Edit metadata, **↻** next to a field restores it from the linked source if you deleted it by accident.
+- **Where to watch** on films and shows: the streaming services, rentals and shops in your country (Settings → Region), from TMDB with data by JustWatch (needs a TMDB key).
+- **Finish the franchise**: a film's page shows the rest of its TMDB collection, which ones you have, and how many you've watched.
+- **Openings & endings**: anime pages list the theme songs with a link to watch each video on AnimeThemes.
+- New sources: **Jikan** (MyAnimeList data without a MyAnimeList key) and **RAWG** (games, free key). The Steam / Epic / GOG games scan also reads the **Heroic Games Launcher**'s library, so Epic and GOG games you own (not only installed ones) can be added.
 - **Duplicate finder** with merge, and **manual entries** (with image upload) for anything no database has.

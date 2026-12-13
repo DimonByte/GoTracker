@@ -50,6 +50,9 @@
     {{if eq .Key "summary"}}<a href="/stats" class="more">All statistics →</a>{{end}}
     {{if eq .Key "favorites"}}<a href="/favorites" class="more">All →</a>{{end}}
     {{if eq .Key "owned"}}<a href="/owned" class="more">All owned →</a>{{end}}
+    {{if eq .Key "smart"}}<span class="muted small smart-tag" title="A saved search: it updates as your library changes">{{icon "filter"}} Smart list</span><a href="{{.More}}" class="more">All →</a>
+      <form method="post" action="/smart" class="inline">{{template "csrf" $p}}<input type="hidden" name="id" value="{{.SmartID}}"><input type="hidden" name="pin" value="0"><input type="hidden" name="back" value="/"><button class="mini ghost" title="Take it off the home page (it stays on the Lists page)" aria-label="Unpin {{.Name}}">{{icon "x"}}</button></form>{{end}}
+    {{if eq .Key "goals"}}<a href="/goals" class="more">Goals →</a>{{end}}
   </div>
   {{if .Entries}}
     {{if eq .Key "nextup"}}{{$u := $.User.Settings}}
@@ -80,6 +83,7 @@
     <div class="shelf">{{range .Entries}}{{template "card" (dict "U" $p.User.Settings "E" . "RS" $p.RS "ShowType" true)}}{{end}}</div>
     {{end}}
   {{end}}
+  {{with .Goals}}<div class="goal-row">{{range .}}{{template "goalCard" .}}{{end}}</div>{{end}}
   {{with .Weeks}}<div class="panel heat-panel">{{template "heatmap" .}}</div>{{end}}
   {{with .Stats}}
   <div class="tiles">
