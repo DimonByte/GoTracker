@@ -381,4 +381,71 @@ CREATE TABLE comments (
 CREATE INDEX comments_media ON comments(media_id, season, episode, id);
 ALTER TABLE lists ADD COLUMN public INTEGER NOT NULL DEFAULT 0;
 `,
+	// 2.2.0: where you stopped (for every device), smart lists, goals, followed
+	// studios and people with what was found for them, and intro / credits times
+	`
+CREATE TABLE play_positions (
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+	file TEXT NOT NULL,
+	file_index INTEGER NOT NULL DEFAULT 0,
+	episode INTEGER NOT NULL DEFAULT 0,
+	pos REAL NOT NULL,
+	dur REAL NOT NULL DEFAULT 0,
+	device TEXT NOT NULL DEFAULT '',
+	device_id TEXT NOT NULL DEFAULT '',
+	updated TEXT NOT NULL,
+	PRIMARY KEY (user_id, entry_id, file)
+);
+CREATE INDEX play_positions_recent ON play_positions(user_id, updated);
+CREATE TABLE smart_lists (
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	name TEXT NOT NULL,
+	url TEXT NOT NULL,
+	pinned INTEGER NOT NULL DEFAULT 1,
+	created TEXT NOT NULL
+);
+CREATE TABLE goals (
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	kind TEXT NOT NULL,
+	type TEXT NOT NULL DEFAULT '',
+	target INTEGER NOT NULL,
+	year INTEGER NOT NULL DEFAULT 0,
+	title TEXT NOT NULL DEFAULT '',
+	created TEXT NOT NULL
+);
+CREATE TABLE follows (
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	kind TEXT NOT NULL,
+	name TEXT NOT NULL,
+	created TEXT NOT NULL,
+	checked TEXT NOT NULL DEFAULT '',
+	UNIQUE (user_id, kind, name)
+);
+CREATE TABLE follow_hits (
+	id INTEGER PRIMARY KEY,
+	follow_id INTEGER NOT NULL REFERENCES follows(id) ON DELETE CASCADE,
+	provider TEXT NOT NULL,
+	ext_id TEXT NOT NULL,
+	title TEXT NOT NULL,
+	type TEXT NOT NULL DEFAULT '',
+	cover TEXT NOT NULL DEFAULT '',
+	release TEXT NOT NULL DEFAULT '',
+	url TEXT NOT NULL DEFAULT '',
+	found TEXT NOT NULL,
+	seen INTEGER NOT NULL DEFAULT 0,
+	UNIQUE (follow_id, provider, ext_id)
+);
+CREATE TABLE intro_marks (
+	path TEXT PRIMARY KEY,
+	size INTEGER NOT NULL DEFAULT 0,
+	intro_start REAL NOT NULL DEFAULT -1,
+	intro_end REAL NOT NULL DEFAULT -1,
+	credits REAL NOT NULL DEFAULT -1,
+	analysed TEXT NOT NULL
+);
+`,
 }

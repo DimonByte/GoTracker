@@ -598,6 +598,7 @@ func (s *Server) schedulerPass(ctx context.Context) {
 	s.compressPass(ctx) // scheduled image compression (Admin → Storage → Images)
 	s.autoScanPass(ctx) // installed games and media folders, at startup and/or every few hours
 	s.releaseNotices()  // planned titles coming out soon (each one only once)
+	s.radarPass(ctx)    // followed studios and people: anything new (every 12 hours each)
 	s.moreNotices()     // badges earned, titles that stalled
 	if offline {
 		return // sync and refreshing airing titles need the internet

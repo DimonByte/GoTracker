@@ -1,0 +1,81 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head">
+  <div><h1>{{icon "layers"}} {{tx $p "Seasons"}}</h1>
+  <p class="muted">Every season of your shows and anime, with your progress in each. Give a season its own score right here.{{if not $d.Off}} {{$d.Total}} seasons.{{end}}</p></div>
+</div>
+{{if $d.Off}}
+<div class="empty"><p>The Seasons library is turned off.</p><a class="btn" href="/settings#appearance">{{icon "sliders"}} Turn it on in Settings</a></div>
+{{else}}
+<nav class="tabs" aria-label="Library">
+  {{range $d.Tabs}}<a href="{{.Href}}" class="{{if eq (printf "%s" .Key) $d.Type}}active{{end}}">{{with .Icon}}{{icon .}} {{end}}{{tx $p .Name}} <em>{{.Count}}</em></a>{{end}}
+</nav>
+<form class="toolbar seasons-filters" method="get" data-autosubmit>
+  <input type="hidden" name="type" value="{{$d.Type}}">
+  <input name="q" value="{{$d.Query}}" placeholder="Search titles…" class="grow" aria-label="Search titles">
+  <label class="sf"><span>Seasons</span><select name="state">{{range $d.States}}<option value="{{.Key}}" {{if eq .Key $d.State}}selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+  <label class="sf"><span>Your status</span><select name="status"><option value="">Any</option>{{range $d.Statuses}}<option value="{{.Key}}" {{if eq .Key $d.Status}}selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+  <label class="sf"><span>Aired</span><select name="year"><option value="">Any year</option>{{range $d.Years}}<option value="{{.}}" {{if eq . $d.Year}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label class="sf"><span>Sort</span><select name="sort">{{range $d.Sorts}}<option value="{{.Key}}" {{if eq .Key $d.Sort}}selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+  <label class="check sf-check" title="Hide titles that only have one season"><input type="checkbox" name="multi" value="1" {{if $d.Multi}}checked{{end}}> More than one season only</label>
+  <button class="btn">{{icon "filter"}} Filter</button>
+  {{if $d.Filtered}}<a class="btn ghost" href="{{$d.Clear}}">{{icon "x"}} Clear</a>{{end}}
+</form>
+<div class="row between gap wrap seasons-bar">
+  <p class="muted small">{{if $d.Titles}}Showing {{$d.Shown}} {{if eq $d.Shown 1}}season{{else}}seasons{{end}} of {{len $d.Titles}} {{if eq (len $d.Titles) 1}}title{{else}}titles{{end}}.{{end}}</p>
+  <div class="seg" role="group" aria-label="View">{{range $d.Views}}<a href="{{index $d.ViewLinks .Key}}" class="{{if eq .Key $d.View}}on{{end}}" title="{{.Label}}" aria-label="{{.Label}} view"{{if eq .Key $d.View}} aria-current="true"{{end}}>{{if eq .Key "tree"}}{{icon "list"}}{{else if eq .Key "cards"}}{{icon "grid"}}{{else}}{{icon "v-table"}}{{end}}</a>{{end}}</div>
+</div>
+{{if $d.Titles}}
+{{if eq $d.View "cards"}}
+<div class="scards">{{range $d.Titles}}{{$e := .E}}{{range .Seasons}}
+  <article class="scard s-{{.State}}">
+    <a class="scard-art" href="/entry/{{$e.ID}}#seasons">{{if .Thumb}}<img loading="lazy" src="{{img .Thumb}}" alt="">{{else}}{{with $e.Media.Cover}}<img loading="lazy" src="{{img .}}" alt="" class="scard-cover">{{else}}{{icon "tv"}}{{end}}{{end}}<span class="sc-num">S{{.Number}}</span><span class="chip inline sc-state">{{.StateLabel}}</span></a>
+    <div class="scard-body">
+      <a class="scard-title" href="/entry/{{$e.ID}}#seasons" title="{{$e.Media.Title}}">{{$e.Media.Title}}</a>
+      <div class="muted small">Season {{.Number}}{{with .Title}} · {{.}}{{end}}{{if .FirstAired}} · {{slice .FirstAired 0 4}}{{end}}</div>
+      <div class="sc-prog" title="{{.Watched}} of {{.Episodes}} watched"><span class="pbar"><i style="width:{{pct .Watched .Episodes}}%"></i></span><span class="small">{{.Watched}} / {{.Episodes}}</span></div>
+      {{template "seasonRate" (dict "ID" $e.ID "S" .)}}
+    </div>
+  </article>{{end}}{{end}}
+</div>
+{{else if eq $d.View "table"}}
+<div class="table-wrap"><table class="table stable">
+  <thead><tr><th scope="col">Title</th><th scope="col">Season</th><th scope="col">State</th><th scope="col">Aired</th><th scope="col" class="num">Watched</th><th scope="col" class="num">Episode avg.</th><th scope="col">Your score</th></tr></thead>
+  <tbody>{{range $d.Titles}}{{$e := .E}}{{$t := .}}{{range $i, $c := .Seasons}}
+  <tr class="s-{{$c.State}}">
+    <td>{{if eq $i 0}}<a href="/entry/{{$e.ID}}#seasons"><b>{{$e.Media.Title}}</b></a><div class="muted small">{{statusLabel $e.Status $e.Media.Type}} · {{$t.All}} {{if eq $t.All 1}}season{{else}}seasons{{end}}{{with $t.MeanTxt}} · avg. {{.}}{{end}}</div>{{end}}</td>
+    <td>S{{$c.Number}}{{with $c.Title}} · {{.}}{{end}}</td>
+    <td><span class="chip inline sc-state">{{$c.StateLabel}}</span></td>
+    <td class="small">{{if $c.FirstAired}}{{date $c.FirstAired}}{{else}}–{{end}}</td>
+    <td class="num"><span class="pbar stable-bar"><i style="width:{{pct $c.Watched $c.Episodes}}%"></i></span> {{$c.Watched}}/{{$c.Episodes}}</td>
+    <td class="num">{{or $c.AvgRating "–"}}</td>
+    <td>{{template "seasonRate" (dict "ID" $e.ID "S" $c)}}</td>
+  </tr>{{end}}{{end}}</tbody>
+</table></div>
+{{else}}
+<div class="stree">{{range $d.Titles}}{{$e := .E}}
+  <section class="stree-title">
+    <a class="stree-head" href="/entry/{{$e.ID}}#seasons">
+      <span class="stree-cover">{{with $e.Media.Cover}}<img loading="lazy" src="{{img .}}" alt="">{{else}}{{icon "tv"}}{{end}}</span>
+      <span class="stree-name"><b>{{$e.Media.Title}}</b>
+        <span class="muted small">{{tx $p (typeInfo $e.Media.Type).Name}} · {{statusLabel $e.Status $e.Media.Type}} · {{.Done}} of {{.All}} {{if eq .All 1}}season{{else}}seasons{{end}} watched{{with .MeanTxt}} · your season average <b>{{.}}</b>{{end}}</span></span>
+    </a>
+    <ul class="stree-seasons">{{range .Seasons}}
+      <li class="stree-season s-{{.State}}">
+        <span class="stree-num" aria-hidden="true">S{{.Number}}</span>
+        <div class="stree-info">
+          <div class="row gap wrap"><b>Season {{.Number}}{{with .Title}} · {{.}}{{end}}</b><span class="chip inline sc-state">{{.StateLabel}}</span></div>
+          <div class="muted small">{{.Episodes}} episodes{{if .FirstAired}} · {{date .FirstAired}}{{if and .LastAired (ne .LastAired .FirstAired)}} – {{date .LastAired}}{{end}}{{end}}{{if .Upcoming}} · {{.Upcoming}} still to air{{end}}{{if .AvgRating}} · episode average <b>{{.AvgRating}}</b>{{end}}</div>
+        </div>
+        <div class="sc-prog stree-prog" title="{{.Watched}} of {{.Episodes}} watched"><span class="pbar"><i style="width:{{pct .Watched .Episodes}}%"></i></span><span class="small">{{.Watched}} / {{.Episodes}}</span></div>
+        {{template "seasonRate" (dict "ID" $e.ID "S" .)}}
+      </li>{{end}}
+    </ul>
+  </section>{{end}}
+</div>
+{{end}}
+{{else}}
+<div class="empty"><p>{{if $d.Filtered}}No seasons match these filters.{{else}}No seasons yet. Shows and anime you add list their seasons here once their episode lists are loaded.{{end}}</p>
+{{if $d.Filtered}}<a class="btn" href="{{$d.Clear}}">{{icon "x"}} Clear the filters</a>{{else}}<a class="btn" href="/library/tv">{{icon "tv"}} Open TV</a>{{end}}</div>
+{{end}}
+{{end}}
+{{end}}

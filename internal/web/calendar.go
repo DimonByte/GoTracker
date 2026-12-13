@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -133,7 +134,20 @@ func (s *Server) tagsPage(w http.ResponseWriter, r *http.Request) {
 		}
 		shown = append(shown, c)
 	}
-	data := map[string]any{"Tags": shown, "Total": len(all), "Query": q.Get("q"), "Kind": kind, "Filter": t, "Mine": s.myTags(u), "AutoPrune": u.Settings.AutoPruneTags}
+	// most used first (the default) or A to Z; the biggest count sizes the pills
+	order := q.Get("sort")
+	if order == "name" {
+		sort.SliceStable(shown, func(i, j int) bool { return strings.ToLower(shown[i].Name) < strings.ToLower(shown[j].Name) })
+	} else {
+		order = ""
+		sort.SliceStable(shown, func(i, j int) bool { return shown[i].Count > shown[j].Count })
+	}
+	most := 0
+	for _, c := range shown {
+		most = max(most, c.Count)
+	}
+	data := map[string]any{"Tags": shown, "Total": len(all), "Query": q.Get("q"), "Kind": kind, "Filter": t, "Mine": s.myTags(u), "AutoPrune": u.Settings.AutoPruneTags,
+		"Sort": order, "Most": most, "Libs": s.tagLibTabs(u), "AllCount": len(s.Store.TagCounts(u.ID, ""))}
 	if name := strings.TrimSpace(q.Get("name")); name != "" {
 		f := core.EntryFilter{UserID: u.ID, Type: t, Sort: "title", Limit: 1000}
 		if q.Get("kind") == "mine" {
@@ -168,4 +182,24 @@ func hasFold(list []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// tagLibTab is one library tab on Tags & Genres, with how many tags it has.
+type tagLibTab struct {
+	Key  core.MediaType
+	Name string
+	N    int
+	Icon string
+}
+
+// tagLibTabs lists the libraries that have tags or genres, like the Studios page.
+func (s *Server) tagLibTabs(u *core.User) []tagLibTab {
+	var out []tagLibTab
+	for _, ti := range core.AllTypes() {
+		n := len(s.Store.TagCounts(u.ID, ti.Key))
+		if n > 0 {
+			out = append(out, tagLibTab{ti.Key, ti.Name, n, ti.Icon})
+		}
+	}
+	return out
 }

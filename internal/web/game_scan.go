@@ -133,6 +133,25 @@ func (s *Server) findInstalledGames(u *core.User) ([]foundGame, []string) {
 	scan("Steam", steam, imports.ScanSteam)
 	scan("Epic", epic, imports.ScanEpic)
 	scan("GOG", gog, imports.ScanGOG)
+	// the Heroic Games Launcher's copy of your Epic and GOG libraries: owned
+	// games too, not only installed ones (each game once)
+	if hd := imports.DefaultHeroicDir(); hd != "" {
+		seen := map[string]bool{}
+		for _, g := range found {
+			seen[g.Key] = true
+			seen[g.Store+":"+core.NormTitle(g.Name)] = true
+		}
+		before := len(found)
+		scan("Heroic", hd, imports.ScanHeroic)
+		kept := found[:before]
+		for _, g := range found[before:] {
+			if !seen[g.Key] && !seen[g.Store+":"+core.NormTitle(g.Name)] {
+				seen[g.Key] = true
+				kept = append(kept, g)
+			}
+		}
+		found = kept
+	}
 	// mark what's already in the library
 	entries, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: core.Game})
 	byTitle := map[string]int64{}

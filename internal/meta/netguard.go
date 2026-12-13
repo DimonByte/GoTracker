@@ -71,7 +71,7 @@ func guardedDial(ctx context.Context, network, addr string) (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
+	d := &net.Dialer{Timeout: dialWait(len(ips)), KeepAlive: 30 * time.Second}
 	var lastErr error = fmt.Errorf("no usable address for %s", host)
 	for _, ip := range ips {
 		if !allowPrivate && !localOK(ctx) && !publicIP(ip.IP) {
@@ -85,6 +85,23 @@ func guardedDial(ctx context.Context, network, addr string) (net.Conn, error) {
 		lastErr = err
 	}
 	return nil, lastErr
+}
+
+// connectBudget is how long opening a connection to a site may take, over
+// all its addresses. A site that doesn't answer in that time is down or
+// blocked: failing here (well inside a search's 25 s) gives a clear "could
+// not connect" and lets the site be skipped for a while, instead of every
+// search waiting out its whole deadline on it.
+const connectBudget = 10 * time.Second
+
+// dialWait shares connectBudget between a site's addresses (often one IPv6
+// and one IPv4), giving each at least 4 s so a dead IPv6 route can't use up
+// the time the IPv4 one needs.
+func dialWait(n int) time.Duration {
+	if n < 1 {
+		n = 1
+	}
+	return max(connectBudget/time.Duration(n), 4*time.Second)
 }
 
 func newClient() *http.Client {

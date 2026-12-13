@@ -19,10 +19,11 @@ type seasonCard struct {
 	RuntimeMin, WatchedMin    int
 	AvgRating                 string
 	Rated                     int
-	NextEp                    string // the next episode to watch in this season
-	Upcoming                  int    // episodes not aired yet
-	MyScore                   string // your score for the whole season (display)
-	MyScoreUser               string // the same in your rating scale, for the input
+	NextEp                    string  // the next episode to watch in this season
+	Upcoming                  int     // episodes not aired yet
+	MyScore                   string  // your score for the whole season (display)
+	MyScoreRaw                float64 // the same, 0–100 (0 = not rated)
+	MyScoreUser               string  // the same in your rating scale, for the input
 }
 
 // buildSeasons describes each season of a show: air dates, runtime, how far
@@ -112,6 +113,10 @@ func buildSeasons(u *core.User, e *core.Entry, eps []core.Episode, ratings map[i
 		switch {
 		case c.Episodes > 0 && c.Watched >= c.Episodes:
 			c.State, c.StateLabel = "done", "Watched"
+		case c.Watched > 0 && e.Status == core.Paused:
+			c.State, c.StateLabel = "paused", "Paused"
+		case c.Watched > 0 && e.Status == core.Dropped:
+			c.State, c.StateLabel = "dropped", "Dropped"
 		case c.Watched > 0:
 			c.State, c.StateLabel = "current", "Watching"
 		case c.FirstAired > today:
@@ -152,15 +157,21 @@ func (s *Server) fillVoiceActors(m *core.Media) {
 	if !need {
 		return
 	}
-	go func() { // #nosec G118 -- runs after the page was served
+	// The page waits a few seconds for the photos, so they show on this visit
+	// (they used to appear only after a reload); a slow answer finishes in the
+	// background and shows next time.
+	done := make(chan []core.Person, 1)
+	go func() { // #nosec G118 -- may outlive the request on purpose
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		src, err := s.Reg.Fetch(ctx, "anilist", id, m.Type)
 		if err != nil || src == nil {
+			done <- nil
 			return // try again next time the page is opened
 		}
 		fresh, gerr := s.Store.GetMedia(m.ID)
 		if gerr != nil {
+			done <- nil
 			return
 		}
 		if fresh.Extra == nil {
@@ -169,8 +180,16 @@ func (s *Server) fillVoiceActors(m *core.Media) {
 		fresh.Extra["va_filled"] = core.Today()
 		core.FillActorImages(fresh.Cast, src.Cast)
 		_ = s.Store.SaveMedia(fresh)
+		done <- fresh.Cast
 		s.prefetchPeople(fresh) // keep the new photos for offline use
 	}()
+	select {
+	case cast := <-done:
+		if cast != nil {
+			m.Cast = cast
+		}
+	case <-time.After(4 * time.Second):
+	}
 }
 
 // withSeasonScores adds your score for each whole season.
@@ -179,7 +198,7 @@ func (s *Server) withSeasonScores(u *core.User, e *core.Entry, cards []seasonCar
 	scores := s.Store.SeasonScores(e.ID)
 	for i := range cards {
 		if v, ok := scores[cards[i].Number]; ok {
-			cards[i].MyScore, cards[i].MyScoreUser = rs.Format(v), fmt.Sprint(rs.ToUser(v))
+			cards[i].MyScore, cards[i].MyScoreUser, cards[i].MyScoreRaw = rs.Format(v), fmt.Sprint(rs.ToUser(v)), v
 		}
 	}
 	return cards

@@ -412,3 +412,40 @@ func TestCastCellLinks(t *testing.T) {
 		t.Fatal("sidebar slide not on by default")
 	}
 }
+
+// Dubbed and subbed copies in two folders: the file list splits into two
+// groups, and Next / Previous step by episode inside the group you're in,
+// even across the folder boundary, and fall back to the other group when an
+// episode only exists there.
+func TestEpisodeGroupsNext(t *testing.T) {
+	mk := func(rel string, ep int) MediaFile {
+		return MediaFile{Name: filepath.Base(rel), Rel: rel, Kind: "video", Episode: ep}
+	}
+	files := []MediaFile{
+		mk(filepath.Join("Dub", "Show S01E01.mkv"), 1),
+		mk(filepath.Join("Dub", "Show S01E02.mkv"), 2),
+		mk(filepath.Join("Sub", "Show S01E01.mkv"), 1),
+		mk(filepath.Join("Sub", "Show S01E02.mkv"), 2),
+		mk(filepath.Join("Sub", "Show S01E03.mkv"), 3),
+	}
+	for i := range files {
+		files[i].Index = i
+	}
+	AnnotateVariants(files, nil)
+	if got := PlaylistGroupLabels(files); len(got) != 2 || got[0] != "Dubbed" || got[1] != "Subbed" {
+		t.Fatalf("groups = %q, want [Dubbed Subbed]", got)
+	}
+	cases := []struct{ from, dir, want int }{
+		{0, 1, 1},  // dub 1 → dub 2
+		{2, 1, 3},  // sub 1 → sub 2
+		{1, 1, 4},  // dub 2 → sub 3 (no dubbed episode 3), not back to sub 1
+		{3, -1, 2}, // sub 2 → sub 1
+		{1, -1, 0}, // dub 2 → dub 1
+		{4, 1, -1}, // last episode: nothing next
+	}
+	for _, c := range cases {
+		if got := StepInGroup(files, c.from, c.dir, ""); got != c.want {
+			t.Errorf("from %s dir %d = %d, want %d", files[c.from].Rel, c.dir, got, c.want)
+		}
+	}
+}

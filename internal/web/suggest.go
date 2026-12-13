@@ -20,7 +20,7 @@ var commonSuggest = map[string][]string{
 	"media_tags": {"Based on a novel", "Based on a manga", "Coming of age", "Female protagonist", "Male protagonist", "Ensemble cast", "Time travel", "Isekai", "School", "Workplace", "Military", "Space", "Post-apocalyptic", "Dystopia", "Magic", "Vampire", "Zombie", "Found family", "Revenge", "Tragedy", "Iyashikei", "LGBTQ+", "Anthology", "Nonlinear", "Open world", "Multiplayer", "Co-op", "Roguelike", "Soundtrack"},
 	"platforms":  {"PC", "Windows", "macOS", "Linux", "Steam Deck", "PlayStation 5", "PlayStation 4", "Xbox Series X|S", "Xbox One", "Nintendo Switch", "iOS", "Android", "Web"},
 	"studios":    {},
-	"tags":       {"Favourite", "Rewatch", "Recommended", "To buy", "Borrowed", "Gift", "Comfort", "Dropped early", "With friends"},
+	"tags":       {"Rewatch", "Recommended", "To buy", "Borrowed", "Gift", "Comfort", "Dropped early", "With friends"},
 }
 
 // suggestions returns the values for one box: the user's own first (most

@@ -1,5 +1,5 @@
 {{define "base"}}<!doctype html>
-<html lang="{{if .User}}{{with .User.Settings.Language}}{{.}}{{else}}en{{end}}{{else}}en{{end}}" {{if .User}}data-theme="{{.User.Settings.Theme}}" data-font="{{.User.Settings.FontSize}}" data-corners="{{.User.Settings.Corners}}"{{else}}data-theme="midnight"{{end}}>
+<html lang="{{if .User}}{{langTag .User.Settings.Language}}{{else}}en{{end}}" {{if .User}}data-theme="{{.User.Settings.Theme}}" data-font="{{.User.Settings.FontSize}}" data-corners="{{.User.Settings.Corners}}"{{else}}data-theme="midnight"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -13,7 +13,7 @@
   <!-- pages reached with the browser's Back / Forward show at once instead of
        fading in (the browser paints them before the fade could start) -->
   <script>try{var n=performance.getEntriesByType("navigation")[0];if(sessionStorage.getItem("gt-backin")){document.documentElement.classList.add("gt-backin");sessionStorage.removeItem("gt-backin");sessionStorage.removeItem("gt-bf")}else if((n&&n.type==="back_forward")||sessionStorage.getItem("gt-bf")){document.documentElement.classList.add("gt-histnav");sessionStorage.removeItem("gt-bf")}}catch(e){}</script>
-  <script>try{if(localStorage.getItem("gt-view")==="tv"){var p=location.pathname,t=p==="/"?"/tv":/^\/library\/[a-z0-9_-]+$/.test(p)?"/tv"+p+location.search:/^\/entry\/\d+$/.test(p)?"/tv"+p:"";if(t)location.replace(t);document.documentElement.classList.add("tv-view")}}catch(e){}</script>
+  <script>try{ {{with .User}}{{with .Settings.StartView}}if(!sessionStorage.getItem("gt-started")){sessionStorage.setItem("gt-started","1");localStorage.setItem("gt-view",{{.}})}{{end}}{{end}}if(localStorage.getItem("gt-view")==="tv"){var p=location.pathname,t=p==="/"?"/tv":/^\/library\/[a-z0-9_-]+$/.test(p)?"/tv"+p+location.search:/^\/entry\/\d+$/.test(p)?"/tv"+p:"";if(t)location.replace(t);document.documentElement.classList.add("tv-view")}}catch(e){}</script>
   <script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/entry/:id"},"eagerness":"moderate"}]}</script>
 </head>
 {{if .Bare}}
@@ -28,7 +28,7 @@
 </main>
 </body>
 {{else}}{{$s := .User.Settings}}
-<body data-hover-start="{{$s.HoverStart}}" data-date-mode="{{$s.DateOnStatus}}"{{if .Purge}} data-purge="1"{{end}} data-datefmt="{{$s.DateFormat}}"{{if $s.Clock24}} data-clock24="1"{{end}} class="cards-{{$s.CardSize}} ic-{{$s.IconSet}}{{if $s.SpoilerGuard}} spoil-guard{{end}}{{with $s.ProgressStyle}} pb-{{.}}{{end}}{{if $s.BlurAdult}} blur-adult{{end}}{{if $s.Compact}} compact{{end}}{{if $s.HideAgeBadge}} hide-age{{end}}{{if $s.HideScoreBadge}} hide-score{{end}}{{if $s.HideStatusChip}} hide-status{{end}}{{if $s.ReduceMotion}} no-anim{{end}}{{if $s.ForceMotion}} force-motion{{end}}{{if $s.NoAnimHover}} no-anim-hover{{end}}{{if $s.NoAnimProgress}} no-anim-progress{{end}}{{if $s.NoAnimPage}} no-anim-page{{end}}{{if $s.HighContrast}} high-contrast{{end}}{{if $s.ReadableHover}} readable-hover{{end}}{{if not $s.HoverPreviewOff}} hover-preview{{end}}{{if eq $s.SidebarPos "right"}} side-right{{else if eq $s.SidebarPos "top"}} side-top{{end}}{{if $s.AnimTilt}} anim-tilt{{end}}{{if not $s.NoAnimHoverProg}} anim-hover-prog{{end}}{{if not $s.NoAnimShine}} anim-shine{{end}}{{if not $s.NoAnimNavSlide}} anim-nav-slide{{end}}" data-csrf="{{.CSRF}}"{{if $s.HoverTrailer}} data-trailer="{{$s.TrailerVolume}}"{{end}}{{if $s.NavArt}} data-nav-art="1"{{end}}{{if $s.Sounds}} data-sounds="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}"{{end}}>
+<body{{if $s.NowPlayingOff}} data-no-now-playing="1"{{end}} data-hover-start="{{$s.HoverStart}}" data-date-mode="{{$s.DateOnStatus}}"{{if .Purge}} data-purge="1"{{end}} data-datefmt="{{$s.DateFormat}}"{{if $s.Clock24}} data-clock24="1"{{end}} class="cards-{{$s.CardSize}} ic-{{$s.IconSet}}{{if $s.SpoilerGuard}} spoil-guard{{end}}{{with $s.ProgressStyle}} pb-{{.}}{{end}}{{if $s.BlurAdult}} blur-adult{{end}}{{if $s.Compact}} compact{{end}}{{if $s.HideAgeBadge}} hide-age{{end}}{{if $s.HideScoreBadge}} hide-score{{end}}{{if $s.HideStatusChip}} hide-status{{end}}{{if $s.ReduceMotion}} no-anim{{end}}{{if $s.ForceMotion}} force-motion{{end}}{{if $s.NoAnimHover}} no-anim-hover{{end}}{{if $s.NoAnimProgress}} no-anim-progress{{end}}{{if $s.NoAnimPage}} no-anim-page{{end}}{{if $s.HighContrast}} high-contrast{{end}}{{if $s.LargeText}} a11y-text{{end}}{{if $s.BigTargets}} a11y-targets{{end}}{{if $s.AlwaysFocus}} a11y-focus{{end}}{{if $s.ReadableHover}} readable-hover{{end}}{{if not $s.HoverPreviewOff}} hover-preview{{end}}{{if eq $s.SidebarPos "right"}} side-right{{else if eq $s.SidebarPos "top"}} side-top{{end}}{{if $s.AnimTilt}} anim-tilt{{end}}{{if not $s.NoAnimHoverProg}} anim-hover-prog{{end}}{{if not $s.NoAnimShine}} anim-shine{{end}}{{if not $s.NoAnimNavSlide}} anim-nav-slide{{end}}" data-csrf="{{.CSRF}}"{{if $s.HoverTrailer}} data-trailer="{{$s.TrailerVolume}}"{{end}}{{if $s.NavArt}} data-nav-art="1"{{end}}{{if and $s.Sounds (not $s.SoundsTVOnly)}} data-sounds="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}"{{end}}>
 <script type="application/json" id="gtStatuses">{{statusMenu $s .Type}}</script>
 <script>try{if(localStorage.getItem("sideMini")==="1")document.body.classList.add("side-mini")}catch(e){}</script>
 <aside class="sidebar" id="sidebar">
@@ -37,12 +37,16 @@
   <nav>
     <a href="/" data-ic="home" class="{{if eq .Nav "home"}}active{{end}}">{{icon "home"}}<span>{{t $ "nav.home"}}</span></a>
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "layers"}}<span>{{t $ "nav.library"}}</span>{{if .User.IsAdmin}}<a class="nav-add" href="/admin#addLibrary" title="Add a custom library (Light Novels, Audio Dramas…)" aria-label="Add a custom library">{{icon "plus"}}</a>{{else}}<a class="nav-add" href="/settings#appearance" title="Choose which libraries show here (an admin can add new ones)" aria-label="Choose libraries">{{icon "plus"}}</a>{{end}}</div><div class="nav-items">
+    {{$empty := 0}}{{if not .User.Settings.ShowEmptyTypes}}{{$empty = emptyTypes .Types .Counts}}{{end}}
     {{range .Types}}
-      <a href="/library/{{.Key}}" data-ic="{{.Key}}" data-movetype="{{.Key}}" class="{{if eq $.Nav (printf "%s" .Key)}}active{{end}}">{{icon .Icon}}<span>{{tx $ .Name}}</span>{{with index $.Counts .Key}}<em>{{.}}</em>{{end}}</a>
+      <a href="/library/{{.Key}}" data-ic="{{.Key}}" data-movetype="{{.Key}}" class="{{if eq $.Nav (printf "%s" .Key)}}active{{else if and $empty (not (index $.Counts .Key))}}nav-empty{{end}}">{{icon .Icon}}<span>{{tx $ .Name}}</span>{{with index $.Counts .Key}}<em>{{.}}</em>{{end}}</a>
     {{end}}
+    {{if not .User.Settings.SeasonsLibOff}}<a href="/seasons" data-ic="seasons" class="{{if eq .Nav "seasons"}}active{{end}}">{{icon "layers"}}<span>{{tx $ "Seasons"}}</span></a>{{end}}
+    {{if $empty}}<button type="button" class="nav-show-empty" data-show-empty aria-expanded="false" title="Libraries with no entries yet (Settings → Appearance lists them always)">{{icon "plus"}}<span data-se-label>Show {{$empty}} empty</span></button>{{end}}
     </div></div>
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "box"}}<span>{{t $ "nav.collections"}}</span></div><div class="nav-items">
     <a href="/owned" data-ic="owned" class="{{if eq .Nav "owned"}}active{{end}}">{{icon "owned"}}<span>{{t $ "nav.owned"}}</span>{{with index $.Side "owned"}}<em>{{.}}</em>{{end}}</a>
+    <a href="/scan" data-ic="scan" class="{{if eq .Nav "scan"}}active{{end}}">{{icon "barcode"}}<span>{{tx $ "Scan a barcode"}}</span></a>
     <a href="/playnow" data-ic="playnow" class="{{if eq .Nav "playnow"}}active{{end}}">{{icon "play"}}<span>{{t $ "nav.playnow"}}</span></a>
     <a href="/local" data-ic="local" class="{{if eq .Nav "local"}}active{{end}}">{{icon "folder"}}<span>{{t $ "nav.local"}}</span>{{with index $.Side "local"}}<em>{{.}}</em>{{end}}</a>
     <a href="/music" data-ic="music" class="{{if eq .Nav "music"}}active{{end}}">{{icon "music"}}<span>{{t $ "nav.music"}}</span></a>
@@ -50,6 +54,8 @@
     <a href="/lists" data-ic="lists" class="{{if eq .Nav "lists"}}active{{end}}">{{icon "list"}}<span>{{t $ "nav.lists"}}</span>{{with index $.Side "lists"}}<em>{{.}}</em>{{end}}</a>
     <a href="/upcoming" data-ic="upcoming" class="{{if eq .Nav "upcoming"}}active{{end}}">{{icon "calendar"}}<span>{{t $ "nav.upcoming"}}</span>{{with index $.Side "upcoming"}}<em>{{.}}</em>{{end}}</a>
     <a href="/calendar" data-ic="calendar" class="{{if eq .Nav "calendar"}}active{{end}}">{{icon "calendar"}}<span>{{t $ "nav.calendar"}}</span></a>
+    <a href="/seasonal" data-ic="seasonal" class="{{if eq .Nav "seasonal"}}active{{end}}">{{icon "leaf"}}<span>{{tx $ "Seasonal anime"}}</span></a>
+    <a href="/radar" data-ic="radar" class="{{if eq .Nav "radar"}}active{{end}}">{{icon "radar"}}<span>{{tx $ "Release radar"}}</span>{{with index $.Side "radar"}}<em>{{.}}</em>{{end}}</a>
     <a href="/reminders" data-ic="bell" class="{{if eq .Nav "reminders"}}active{{end}}">{{icon "bell"}}<span>{{tx $ "Reminders"}}</span></a>
     <a href="/tags" data-ic="tags" class="{{if eq .Nav "tags"}}active{{end}}">{{icon "tag"}}<span>{{t $ "nav.tags"}}</span></a>
     <a href="/screenshots" data-ic="screenshots" class="{{if eq .Nav "screenshots"}}active{{end}}">{{icon "photo"}}<span>{{t $ "nav.screenshots"}}</span></a>
@@ -61,6 +67,7 @@
     <a href="/stats" data-ic="stats" class="{{if eq .Nav "stats"}}active{{end}}">{{icon "chart"}}<span>{{t $ "nav.stats"}}</span></a>
     <a href="/history" data-ic="history" class="{{if eq .Nav "history"}}active{{end}}">{{icon "clock"}}<span>{{t $ "nav.history"}}</span></a>
     <a href="/wrapped" data-ic="wrapped" class="{{if eq .Nav "wrapped"}}active{{end}}">{{icon "star"}}<span>{{t $ "nav.wrapped"}}</span></a>
+    <a href="/goals" data-ic="goals" class="{{if eq .Nav "goals"}}active{{end}}">{{icon "flag"}}<span>{{tx $ "Goals"}}</span></a>
     </div></div>
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "wrench"}}<span>{{t $ "nav.tools"}}</span></div><div class="nav-items">
     <a href="/data" data-ic="import" class="{{if eq .Nav "import"}}active{{end}}">{{icon "db"}}<span>{{t $ "nav.import"}}</span></a>
@@ -71,6 +78,28 @@
     </div></div>
   </nav>
 </aside>
+<script>/* runs before the page is drawn: the sidebar's folded groups and empty libraries, then the selection sliding from the button you came from (app.js keeps the clicks) */
+(function(){try{
+var nav=document.querySelector(".sidebar nav");if(!nav)return;
+var b=document.querySelector("[data-show-empty]");if(b&&localStorage.getItem("gt-show-empty")==="1")b.closest(".nav-group").classList.add("show-empty");
+if(!document.body.classList.contains("side-top")){var f=null;try{f=JSON.parse(localStorage.getItem("gt-nav-folded")||"null")}catch(e){}
+var gs=nav.querySelectorAll(".nav-group");if(!Array.isArray(f))f=gs.length?[((gs[gs.length-1].querySelector(".nav-label span")||{}).textContent||"").trim()]:[];
+gs.forEach(function(g){var k=(g.querySelector(".nav-label span")||{textContent:""}).textContent.trim();if(k&&f.indexOf(k)>=0&&!g.querySelector("a.active"))g.classList.add("folded")})}
+var y=parseInt(sessionStorage.getItem("gt-side-scroll")||"0",10);if(y>0)nav.scrollTop=y;
+var from=sessionStorage.getItem("gt-nav-from");sessionStorage.removeItem("gt-nav-from");
+var bc=document.body.classList,root=document.documentElement;
+if(!from||!bc.contains("anim-nav-slide")||bc.contains("no-anim")||root.classList.contains("gt-histnav")||(matchMedia("(prefers-reduced-motion: reduce)").matches&&!bc.contains("force-motion")))return;
+var to=nav.querySelector("a.active"),fa=null;nav.querySelectorAll("a[href]").forEach(function(a){if(a.getAttribute("href")===from)fa=a});
+if(!to||!fa||fa===to||!fa.offsetParent||!to.offsetParent)return;
+var cs=getComputedStyle(to),fr=fa.getBoundingClientRect(),tr=to.getBoundingClientRect(),gh=document.createElement("div");
+gh.className="nav-slide";var st=gh.style;st.left=tr.left+"px";st.top=tr.top+"px";st.width=tr.width+"px";st.height=tr.height+"px";
+st.background=cs.backgroundColor;st.backgroundImage=cs.backgroundImage;st.boxShadow=cs.boxShadow;st.borderRadius=cs.borderRadius;
+st.transform="translate("+(fr.left-tr.left)+"px,"+(fr.top-tr.top)+"px)";
+document.body.appendChild(gh);to.classList.add("nav-sliding-to");
+requestAnimationFrame(function(){requestAnimationFrame(function(){st.transform="none"})});
+var done=false,end=function(){if(done)return;done=true;to.classList.remove("nav-sliding-to");gh.remove()};
+gh.addEventListener("transitionend",end);setTimeout(end,700);
+}catch(e){}})();</script>
 <div class="scrim" id="scrim"></div>
 <div class="main">
   <header class="topbar">
@@ -87,10 +116,26 @@
       <button class="icon-btn" aria-label="Search">{{icon "search"}}</button>
       <div class="find-results" id="findResults" hidden></div>
     </form>
-    <label class="view-pick" title="PC view, or TV view: big, and moved around with the arrow keys, a TV remote or a game controller (saved on this device)"><span>{{icon "tv"}}</span><select data-view-pick aria-label="View"><option value="pc">PC view</option><option value="tv">TV view</option></select></label>
-    <div class="setting-find top-setting-find" role="search"><input type="search" data-setting-find placeholder="Settings…" aria-label="Find a setting" autocomplete="off" title="Find a setting"><div class="setting-find-results" hidden></div></div>
     <a class="btn ghost" href="/manual{{if .Type}}?type={{.Type}}{{end}}" title="Add an entry: look it up on a metadata site, or type it in yourself">{{icon "plus"}}<span class="hide-sm">{{t $ "top.manual"}}</span></a>
-    {{if .User.IsAdmin}}<form method="post" action="/offline/toggle" class="inline">{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}"><button class="btn ghost offline-toggle{{if .Offline}} on{{end}}" data-net-status title="{{if .Offline}}Offline mode is ON: nothing goes to or comes from the internet. Click to go online.{{else}}Online. Click to switch to offline mode (no data leaves this computer).{{end}}">{{icon "globe"}}<span class="hide-sm net-label">{{if .Offline}}{{t $ "top.offline"}}{{else}}{{t $ "top.online"}}{{end}}</span></button></form>
+    {{if .User.IsAdmin}}{{$mode := "local"}}{{if .Offline}}{{$mode = "offline"}}{{else if hosting}}{{$mode = "server"}}{{end}}<details class="netmenu" data-mode="{{$mode}}">
+      <summary class="btn ghost offline-toggle{{if .Offline}} on{{end}}" data-net-status title="Network: who can open GoTracker, and whether it uses the internet">{{icon "globe"}}<span class="hide-sm net-label">{{if .Offline}}No internet{{else if hosting}}Hosting{{else}}Local PC{{end}}</span>{{icon "chevron"}}</summary>
+      <div class="menu net-menu">
+        <div class="menu-head"><b>Network</b><span class="muted small">Who can open GoTracker, and if it uses the internet</span></div>
+        <form method="post" action="/net/mode">{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}">
+          <button class="net-opt{{if eq $mode "local"}} on{{end}}" name="mode" value="local"{{if and (addrFixed) hosting}} disabled{{end}}>{{icon "home"}}<span><b>Local PC only</b><small>Online. Only this computer can open GoTracker.</small></span></button>
+          <button class="net-opt{{if eq $mode "offline"}} on{{end}}" name="mode" value="offline">{{icon "globe"}}<span><b>Offline</b><small>Nothing goes to or comes from the internet.</small></span></button>
+        </form>
+        <details class="net-server"{{if eq $mode "server"}} open{{end}}>
+          <summary class="net-opt{{if eq $mode "server"}} on{{end}}">{{icon "tv"}}<span><b>Server</b><small>Host GoTracker for other devices on your network.</small></span></summary>
+          {{if eq $mode "server"}}<p class="muted small">On now, at {{.Req.Host}}. Devices on your network sign in with their own account.</p>
+          {{else if addrFixed}}<p class="muted small">The address was set with -addr or GOTRACKER_ADDR when GoTracker started, so change it there.</p>
+          {{else}}<form method="post" action="/net/mode" class="stack">{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}"><input type="hidden" name="mode" value="server">
+            <p class="muted small">Anyone on your network can reach the sign-in page, so use strong passwords. GoTracker restarts to switch.</p>
+            <label class="check small"><input type="checkbox" name="understood" required> I understand</label>
+            <button class="btn primary small">Switch and restart</button></form>{{end}}
+        </details>
+      </div>
+    </details>
     {{else if .Offline}}<span class="chip inline offline-pill" title="An admin turned on offline mode">{{icon "globe"}} Offline</span>{{end}}
     {{if .Incognito}}<span class="icon-btn incog-btn on" title="Incognito is on (turn it off in your user menu)" aria-label="Incognito is on">{{icon "eye-off"}}</span>{{end}}
     <details class="act-ind" id="actInd">
@@ -117,6 +162,7 @@
         <div class="menu-head"><b>{{.User.DisplayName}}</b><span class="muted small">@{{.User.Username}}{{if .User.IsAdmin}} · admin{{end}}</span></div>
         <a href="/profile">{{icon "user"}} {{t $ "menu.profile"}}</a>
         <a href="/settings#appearance">{{icon "palette"}} {{t $ "menu.appearance"}}</a>
+        <label class="menu-view" title="PC view, or TV view: big, and moved around with the arrow keys, a TV remote or a game controller (saved on this device)">{{icon "tv"}}<span>View</span><select data-view-pick aria-label="View"><option value="pc">PC view</option><option value="tv">TV view</option></select></label>
         <a href="/settings">{{icon "settings"}} {{t $ "menu.settings"}}</a>
         {{if .User.IsAdmin}}<a href="/admin">{{icon "shield"}} {{t $ "menu.admin"}}</a>{{end}}
         <a href="/data">{{icon "db"}} {{tx $ "Data Providers"}}</a>

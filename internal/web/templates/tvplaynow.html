@@ -1,0 +1,7 @@
+{{define "content"}}{{end}}
+{{define "tvcontent"}}{{$d := .Data}}{{$u := .User.Settings}}
+<div class="tv-page-h"><h1 class="tv-title small">Play now <span class="tv-count">{{len $d.Items}}</span></h1>
+  <p class="tv-desc">Everything with files on this computer. Pick one and it starts.</p></div>
+{{if $d.Items}}<div class="tv-grid">{{range $d.Items}}{{template "tvtile" (dict "E" .E "U" $u "Href" .Href)}}{{end}}</div>
+{{else}}<p class="tv-desc">Nothing here has files on this computer yet. Link a folder or file to an entry under Edit metadata in the PC view.</p>{{end}}
+{{end}}

@@ -8,10 +8,10 @@
   </div>
   <div class="tv-pills" role="group" aria-label="Status">
     <a href="/tv/library/{{$d.Key}}"{{if not $d.Status}} class="on"{{end}}>All</a>
-    {{range statuses}}<a href="/tv/library/{{$d.Key}}?status={{.}}"{{if eq (print .) $d.Status}} class="on"{{end}}>{{statusText $u . "" ""}}</a>{{end}}
+    {{range statuses}}<a href="/tv/library/{{$d.Key}}?status={{.}}"{{if eq (print .) $d.Status}} class="on"{{end}}>{{statusText $u . $d.Type ""}}</a>{{end}}
   </div>
 </div>
-{{if $d.Entries}}<div class="tv-grid">{{range $d.Entries}}{{template "tvtile" (dict "E" . "U" $u)}}{{end}}</div>
+{{if $d.Entries}}<div class="tv-grid">{{range $i, $e := $d.Entries}}{{if eq $i $d.Split}}<h2 class="tv-split">Not playable</h2>{{end}}{{template "tvtile" (dict "E" $e "U" $u)}}{{end}}</div>
 {{if $d.Next}}<div class="tv-acts center"><a class="tv-btn" href="/tv/library/{{$d.Key}}?{{with $d.Status}}status={{.}}&amp;{{end}}page={{add $d.Page 1}}">Show more</a></div>{{end}}
-{{else}}<p class="tv-desc">Nothing with this status yet. Pick another one above.</p>{{end}}
+{{else}}<p class="tv-desc">Nothing here you can play from this computer. Link files to your titles in the PC view, or turn on “TV view: also show titles without files” in Settings → Appearance.</p>{{end}}
 {{end}}

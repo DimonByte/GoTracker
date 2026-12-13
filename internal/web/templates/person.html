@@ -20,6 +20,8 @@
     <div class="person-title-row">
       <div><h1>{{$x.Name}}</h1>{{with $x.Native}}<p class="muted">{{.}}</p>{{end}}</div>
       <div class="row gap wrap person-actions">
+        {{if $d.CanFollow}}<form method="post" action="/follow" class="inline">{{template "csrf" $p}}<input type="hidden" name="kind" value="person"><input type="hidden" name="name" value="{{$x.Name}}"><input type="hidden" name="on" value="{{if $d.Following}}0{{else}}1{{end}}"><input type="hidden" name="back" value="{{$p.Req.URL.RequestURI}}">
+          <button class="btn small ghost{{if $d.Following}} on{{end}}" aria-pressed="{{if $d.Following}}true{{else}}false{{end}}" title="Release radar: hear about their new work">{{icon "radar"}} {{if $d.Following}}Following{{else}}Follow{{end}}</button></form>{{end}}
         <button type="button" class="btn small ghost fav-star-btn{{if $d.Fav}} on{{end}}" data-fav-person data-kind="{{$x.Kind}}" data-name="{{$x.Name}}" data-native="{{$x.Native}}" data-image="{{$x.Image}}" data-url="{{$x.URL}}" data-media="{{$d.FavMedia}}"{{with index $x.Roles 0}} data-role="{{.}}"{{end}} title="Favourite (on your Favourites page)">{{icon "star"}} Favourite</button>
         <details class="pop"><summary class="btn small ghost" title="Change their name in the original script or add a description">{{icon "edit"}} Edit</summary>
           <div class="pop-body stack person-edit-pop">

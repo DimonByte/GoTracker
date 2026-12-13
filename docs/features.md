@@ -8,6 +8,8 @@ Everything GoTracker does, grouped by area.
 - **Statuses**: Planning, Watching/Reading/Playing/Listening, Completed, Paused, Dropped, Rewatching. **Rename and recolour them** (Dropped in red, say) and **add your own**, such as *Might Continue*, in Settings → Statuses. Custom statuses get their own library tab.
 - **Priority** (Low / Medium / High) on any entry, shown on the cover and sortable.
 - **Seasons**: GoTracker splits a show into seasons (from TVmaze, TMDB or TheTVDB) and works out *S2 · E1* from your total progress. Edit the split by hand if a source gets it wrong.
+- **Season scores**: give each season its own score. The entry page's quick bar shows **Season scores** (how many you've rated) and opens the Seasons tab, where every season has a *Rate season* box.
+- **Seasons library** (sidebar, under Library): every season of your shows and anime, with your progress and score for each. Three views: **Tree** (each title with its seasons under it), **Cards** (one card per season) and **Table**; the one you pick is remembered. Tabs for All, TV, Anime…, a search, and filters: the season's state (*Watching*, *Paused*, *Dropped*, *Not started*, *Still airing*, *Not rated yet*…), your status for the title, the year it aired, and *More than one season only*. Sort by title, most or fewest seasons, your season scores, newest season or how much you've watched. A season you've started on a paused or dropped title shows as *Paused* or *Dropped*, not *Watching*. Turn it off in Settings → Appearance.
 - **Per-episode ratings** (turn on in Settings) with a bar chart of every episode's score.
 - **Episode list** on every show and anime: thumbnail, title, air date, synopsis, your rating and a ▶ play button when the episode is on your computer. Mark everything watched up to an episode with one click. (From TVmaze, TMDB, TheTVDB or Kitsu; anime also get AniList and TVmaze thumbnails, and a second image is kept in case the first can't be loaded.)
 - **Advanced scoring** (like AniList): score categories such as Story, Characters, Visuals, Audio and Enjoyment (your own list), and optionally let the overall score be their average.
@@ -23,31 +25,57 @@ Everything GoTracker does, grouped by area.
 - **Rating systems**: 5 stars (half or whole), 5-point decimal, 10-point (whole or decimal), 100-point, or 3 smileys. Scores are stored at 0–100 precision, so switching systems loses nothing.
 - **Drag & drop** a cover onto a status tab, or onto a category in the sidebar to move it (a Game that's really a Visual Novel). Press **✎** on any cover to edit it in a pop-up.
 - **Select mode**: tick many entries and change status, priority, owned/favourite, score, tags or category in one go, or remove them. Dragging one of the selected entries drags all of them.
+- **Remove from the quick bar**: the status list on an entry's quick bar ends with *Remove from library…*, which asks first.
 - **+ / −** buttons for score, progress and rewatches. The entry page is split into tabs (Overview, Episodes, Owned, Files, Statistics, Activity). Your score and notes open with **Edit score & progress**, or always show with a setting.
 - Progress counters, rewatches, playtime, notes, tags, favorites, custom lists, and an **upcoming episodes** calendar.
 
 ## Finding things in your library
 - Filters apply as you type. **Advanced filters**: tag, custom status, age rating range, your score, average rating, progress, release year, priority, text in notes, source (e.g. *not linked to TMDB*), local files, missing image or description. Every tag and genre is clickable.
 - **Mean score** for each library, in its header.
+- **Storage per library**: the storage line under a library's name links to its storage page, which shows what each title takes (covers and local files).
 - The top search bar can search **My libraries (offline)**: every type at once, without going online.
 - **Pick one for me** opens a random entry from the current tab (Planning by default).
 - The view you choose (covers, list, classic) **sticks** when you switch status tabs, per library.
 - **Show all providers** in search and Find metadata: also search sources made for other types — e.g. look up a mod on VNDB from the Game Mods tab; the result is added where you searched.
 - Edit **tags and genres as chips**: add, remove, rename and drag to reorder.
 - The sidebar shows how many entries are in Owned, Local files, Favorites, Lists and Upcoming.
-- **Views**: covers, compact list, or the **classic MyAnimeList list** (#, image, title, score, type, progress, tags, priority), grouped by status in its colours.
+- **Views**: covers, large covers, cover wall, detailed list, compact list, or the **classic MyAnimeList list** (#, image, title, score, type, progress, tags, priority), grouped by status in its colours.
+- **Find similar** (an entry's *More* menu): every title in your libraries that shares its genres, tags or studio, ranked by how much they share. Drag the tags to say which count most, untick the ones to ignore, and leave out titles with tags you don't want.
+- **Playable first**: a library button that puts what you can play on this computer at the top, under its own heading.
+- **Hide library tabs** you never use (Settings → Libraries); empty libraries fold into *Show N empty* in the sidebar.
+- **Characters & People**: everyone in the cast and crew of what you track, filtered by name, title or age, with their picture and description.
 - Titles in **Romaji (Western order), Romaji or Native** script, and cast and staff names the same way.
 - Statistics: click a day on the heatmap to see exactly what you did that day, and browse the heatmap **year by year**.
 
+## Plan and discover
+- **Command palette** (Ctrl+K, ⌘K on a Mac): type to jump to a title, person, studio, tag, page or setting, or run an action — mark the next episode watched, set a status, favourite, play, find similar, add an entry, switch to the TV view. Titles have a **+1** button right in the list.
+- **Smart lists**: on any library page, set the tab, sort and filters (for example Planned, Length at most 13, Average rating at least 8), then **Save as smart list**. It's a saved search, so it updates itself as your library changes; pin it to the home page, and manage them on the Lists page. Filters have a new **Length** (total episodes or chapters).
+- **Goals and challenges** (Insights → Goals): finish N titles this year, watch or read N episodes or chapters, finish N from your backlog, or bring the planned list down to N, for one library or all. Progress shows on the home page, the Goals page and in Wrapped.
+- **Seasonal anime** (Collections → Seasonal anime): a season's shows from AniList with studio, airing time, score and genres; hide sequels or what you already have, and **Plan to watch** in one click.
+- **Release radar**: follow a studio (Follow on its titles' page) or a person — an author, a director, a composer (Follow on their page). Their announced and recent titles are looked up every 12 hours on AniList and Open Library, show on the Release radar page with a count in the sidebar, and send a notification.
+- **Scan a barcode** (best on a phone in Server mode): scan a book's ISBN to add it to Owned with its format filled in from Open Library. The live camera needs HTTPS (or the computer itself); *Take a photo of it* works anywhere, or type the number.
+- **Tags & Genres** has library tabs (All, Anime, Books…) like Studios.
+
 ## Make it yours
-- **Customisable home**: choose, reorder and size the sections, or limit one to a single type. The default is: library by type, statistics summary, activity heatmap, continue, upcoming episodes, recently added, up next, favourites, owned but not started, activity feed.
-- **Themes**: Midnight, OLED, Slate, Frost, Forest, Rosé, Light, Sepia, follow-system, plus two that restyle the whole interface — **2000's** and **Classic**. **Icon sets**: Mono, Colourful, Retro and *Corporate 2005*.
+- **Customisable home**: choose, reorder and size the sections (full, half or a third of the width, so two or three sit side by side), or limit one to a single type. The default is: featured, next up, continue, upcoming episodes, library by type, statistics summary, activity heatmap, recently added, planned, favourites, owned but not started, activity feed. *Next up* and *Continue* show only what has files on this computer, when some do.
+- **Themes**: Midnight (the default), Liquid Glass, OLED, Slate, Frost, Forest, Rosé, Ocean, Dusk, Mocha, Terminal, Light, Sepia, Paper, Mint, follow-system, the see-through **Glass**, **Mica** and **Acrylic**, plus ones that restyle the whole interface — **Aero Glass** (Windows 7), **2000's** and **Classic**, the last two also in dark. **Icon sets**: Mono, Colourful, Retro, *Corporate 2005*, Thin, Bold and Duotone.
 - **Hover previews**: rest the mouse on a cover or row to see the background, description, ratings and progress (can be turned off).
-- **Accessibility & motion**: high contrast, turn off all animations, or only card hover / progress bar / page fade-in animations. Your system's *reduce motion* setting is respected. Uses the full width of large (1440p, 4K) screens.
+- **Accessibility & motion**: larger text, bigger click targets, an always-visible focus ring and high contrast; turn off all animations, or only card hover / progress bar / page fade-in animations. Your system's *reduce motion* setting is respected unless you choose otherwise. Uses the full width of large (1440p, 4K) screens.
+- **Sounds**: short sounds for opening panels, scoring, finishing a title and moving around the TV view, each with its own volume, or only in the TV view. Put a file of the same name in the data folder's `sounds` folder to use your own.
 - **Translatable**: the interface reads its text from language files — see [Translating GoTracker](translating.md).
 - A faint **random banner** from your library behind the library header, with opacity and blur sliders. 18+ titles are left out unless you turned blur-18+ off.
 - A **profile** (avatar, display name, bio) in the user menu at the top right.
 - **Status icons** everywhere (Planning, Watching, Completed, Paused, Dropped, Rewatching) and a **collapsible sidebar** (icons only).
+
+## On the sofa: the TV view
+- A separate, simpler set of pages for a TV or a big screen, moved around with the arrow keys, a remote or a game controller. Pick it from the user menu (*View*), or press any button on a game controller; it opens full screen and leaves full screen again when you go back to the PC view.
+- It lists only what you can play: titles with files on this computer, in the libraries that have a player. Turn on *TV view: also show titles without files on this computer* in Settings to see the rest, under a *Not playable* heading.
+- **Home** with a big picture of what you're watching and *Continue* and *Up next* rows; **Library**, **Search** with an on-screen keyboard, and **Play now** to pick something and start it.
+- Rest on a cover for a second and its file starts playing in a small preview, with sound (or the trailer, without sound, when there's no file).
+- The **player** has subtitles (position and background), a volume panel, skip buttons, and hides its controls while you watch.
+- **Skip intro / Next episode**: with FFmpeg installed, GoTracker listens to a season's episodes for the part that repeats (the opening theme and the end credits), then shows **Skip intro** exactly over the intro and **Next episode** at the credits, in both players. Without FFmpeg the fixed jump from Settings stays. *Skip a found intro without asking* is in Settings → Playback.
+- **Continue on another device**: where you stopped is saved for every device, so opening the same episode on your phone, another PC or the TV view offers "Continue from 12:34? You stopped there on your phone".
+- **Now playing** bar: while a video plays in one tab, every other GoTracker page shows a small bar to pause it, skip 10 seconds or go back to it (Settings → Appearance can turn it off).
 
 ## Metadata, with a link to every source
 - Covers, backgrounds, descriptions, cast with voice actors, staff, studios, genres, runtimes, episode counts and trailers. **Each field links to the site it came from.**
@@ -56,4 +84,8 @@ Everything GoTracker does, grouped by area.
 - **Works offline**: covers and backgrounds are stored locally, and every other image (cast, characters, search results) is cached the first time you see it.
 - **Metadata Scanner**: lists every entry with a problem (no background, no description, no rating, not linked to its usual source such as TMDB) so you can fix them one by one, or scan and approve fixes in bulk.
 - **Per-field sources**: from an entry's *Sources* panel, replace everything from another site or only one field (just the description from AniList, say). In Edit metadata, **↻** next to a field restores it from the linked source if you deleted it by accident.
+- **Where to watch** on films and shows: the streaming services, rentals and shops in your country (Settings → Region), from TMDB with data by JustWatch (needs a TMDB key).
+- **Finish the franchise**: a film's page shows the rest of its TMDB collection, which ones you have, and how many you've watched.
+- **Openings & endings**: anime pages list the theme songs with a link to watch each video on AnimeThemes.
+- New sources: **RAWG** (games, free key) and **Jikan**, a spare anime and manga source for when AniList is down (MyAnimeList data without a key), which falls back to **Tenrai** when Jikan itself is down. Jikan is unofficial, so it is off until an admin turns it on under Data Providers. The Steam / Epic / GOG games scan also reads the **Heroic Games Launcher**'s library, so Epic and GOG games you own (not only installed ones) can be added.
 - **Duplicate finder** with merge, and **manual entries** (with image upload) for anything no database has.

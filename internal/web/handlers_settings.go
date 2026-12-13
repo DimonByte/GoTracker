@@ -29,12 +29,25 @@ type userProviderKey struct {
 	ServerHasIt bool
 }
 
+// adminOff: the server has the provider switched off, by an admin or because
+// it starts off (unofficial sources) and no admin has turned it on.
+func (s *Server) adminOff(p meta.Provider) bool {
+	switch s.Store.GetSetting("provider_disabled_" + p.Key()) {
+	case "1":
+		return true
+	case "0":
+		return false
+	}
+	d, ok := p.(interface{ DefaultOff() bool })
+	return ok && d.DefaultOff()
+}
+
 // userProviders lists every metadata provider with this user's own choices.
 func (s *Server) userProviders(u *core.User) []userProvider {
 	var out []userProvider
 	for _, p := range s.Reg.All() {
 		up := userProvider{Key: p.Key(), Name: p.Name(), Notice: meta.Notice(p), Types: p.Types(), On: !u.Settings.ProviderOff[p.Key()],
-			AdminOff: s.Store.GetSetting("provider_disabled_"+p.Key()) == "1"}
+			AdminOff: s.adminOff(p)}
 		up.KeyURL = providerKeyURL[p.Key()]
 		var keys []string
 		if x, ok := p.(interface{ PathSetting() string }); ok && x.PathSetting() != "" {
@@ -228,6 +241,19 @@ func setVisibleTypes(st *core.UserSettings, types []string) {
 	if len(st.HiddenTypes) == len(core.AllTypes()) {
 		st.HiddenTypes = nil
 	}
+}
+
+// settingsPlayerFullscreen: POST /settings/player-fullscreen — the switch in
+// the video player's settings ("on" = "1").
+func (s *Server) settingsPlayerFullscreen(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := u.Settings
+	st.PlayerFullscreen = r.FormValue("on") == "1"
+	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
+		writeJSON(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "on": st.PlayerFullscreen})
 }
 
 func (s *Server) settingsHome(w http.ResponseWriter, r *http.Request) {
@@ -454,8 +480,8 @@ func (s *Server) settingsLanguage(w http.ResponseWriter, r *http.Request) {
 // providerTest checks one metadata provider with this user's own keys.
 func (s *Server) providerTest(w http.ResponseWriter, r *http.Request) {
 	key := r.FormValue("key")
-	if s.Store.GetSetting("provider_disabled_"+key) == "1" {
-		writeJSON(w, 200, meta.TestResult{Message: "turned off by an admin"})
+	if p := s.Reg.Get(key); p != nil && s.adminOff(p) {
+		writeJSON(w, 200, meta.TestResult{Message: "off on this server: an admin can turn it on"})
 		return
 	}
 	writeJSON(w, 200, s.Reg.TestProvider(meta.WithOnly(r.Context(), nil), key))
@@ -519,6 +545,7 @@ var providerKeyURL = map[string]string{
 	"tvdb":        "https://thetvdb.com/api-information",
 	"hardcover":   "https://hardcover.app/account/api",
 	"giantbomb":   "https://www.giantbomb.com/api/",
+	"rawg":        "https://rawg.io/apidocs",
 	"listennotes": "https://www.listennotes.com/api/",
 	"metron":      "https://metron.cloud/accounts/signup/",
 	"spotify":     "https://developer.spotify.com/dashboard",
@@ -576,8 +603,19 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	if r.Form.Has("types_sent") { // Media types shown in the sidebar
 		setVisibleTypes(&st, r.Form["types"])
 		st.HideHiddenNav = r.FormValue("hide_hidden_nav") == "on"
+		st.ShowEmptyTypes = r.FormValue("show_empty_types") == "on"
+		st.SeasonsLibOff = r.FormValue("seasons_lib") != "on"
 	}
 	st.ReduceMotion = r.FormValue("reduce_motion") == "on"
+	if r.Form.Has("start_view") {
+		st.TVShowAll = r.FormValue("tv_show_all") == "on"
+		switch v := r.FormValue("start_view"); v {
+		case "pc", "tv":
+			st.StartView = v
+		default:
+			st.StartView = ""
+		}
+	}
 	st.ForceMotion = r.FormValue("force_motion") == "on"
 	st.NoAnimHover = r.FormValue("no_anim_hover") == "on"
 	st.NoAnimProgress = r.FormValue("no_anim_progress") == "on"
@@ -592,8 +630,12 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 		st.SidebarPos = v
 	}
 	st.HighContrast = r.FormValue("high_contrast") == "on"
+	st.LargeText = r.FormValue("large_text") == "on"
+	st.BigTargets = r.FormValue("big_targets") == "on"
+	st.AlwaysFocus = r.FormValue("always_focus") == "on"
 	st.ReadableHover = r.FormValue("readable_hover") == "on"
 	st.HoverPreviewOff = r.FormValue("hover_preview") != "on"
+	st.NowPlayingOff = r.FormValue("now_playing") != "on"
 	st.SpoilerGuard = r.FormValue("spoiler_guard") == "on"
 	st.OneClickWatched = r.FormValue("one_click_watched") == "on"
 	switch v := r.FormValue("icon_set"); v {
@@ -667,6 +709,7 @@ func (s *Server) settingsPlayback(w http.ResponseWriter, r *http.Request) {
 		st.TrailerVolume = clamp(v, 0, 100)
 	}
 	st.Sounds = r.FormValue("sounds") == "on"
+	st.SoundsTVOnly = r.FormValue("sounds_tv_only") == "on"
 	if v, err := strconv.Atoi(r.FormValue("sound_volume")); err == nil {
 		st.SoundVolume = clamp(v, 1, 100)
 	}
@@ -718,6 +761,8 @@ func (s *Server) settingsPlayback(w http.ResponseWriter, r *http.Request) {
 	}
 	if v, err := strconv.Atoi(r.FormValue("player_skip")); err == nil {
 		st.PlayerSkip = clamp(v, 0, 600)
+		st.IntroDetectOff = r.FormValue("intro_detect") != "on"
+		st.IntroAutoSkip = r.FormValue("intro_auto") == "on"
 	}
 	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
 		redirectMsg(w, r, "/settings#playback", "", err.Error())

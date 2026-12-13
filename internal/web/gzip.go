@@ -24,7 +24,7 @@ func gzipWriter(w http.ResponseWriter, r *http.Request) (*gzipResponse, bool) {
 		return nil, false
 	}
 	p := r.URL.Path
-	if strings.HasPrefix(p, "/media/") || strings.HasPrefix(p, "/img/") || strings.HasPrefix(p, "/export/") || strings.Contains(p, "/download") ||
+	if strings.HasPrefix(p, "/media/") || strings.HasPrefix(p, "/party/") || strings.HasPrefix(p, "/img/") || strings.HasPrefix(p, "/export/") || strings.Contains(p, "/download") ||
 		strings.HasPrefix(p, "/admin/db/") || strings.HasPrefix(p, "/play/") && strings.Contains(p, "/zip/") {
 		return nil, false
 	}

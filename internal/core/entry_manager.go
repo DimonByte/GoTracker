@@ -105,10 +105,13 @@ type EntryFilter struct {
 	AvgMax       float64
 	ProgMin      int
 	ProgMax      int
+	LenMin       int // total episodes / chapters at least (titles with an unknown length are left out)
+	LenMax       int // total episodes / chapters at most
 	YearFrom     int
 	YearTo       int
 	Priority     int // -1 = any
 	HasLocal     bool
+	LocalFirst   bool   // titles with files on this computer before the rest (then the chosen sort)
 	NoAutoOnly   bool   // Owned: leave out titles whose only copies were added from local files
 	Provider     string // linked to this external source
 	NoProvider   string // NOT linked to this external source
@@ -241,6 +244,14 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 		where = append(where, "e.progress<=?")
 		args = append(args, f.ProgMax)
 	}
+	if f.LenMin > 0 {
+		where = append(where, "m.total_units>=?")
+		args = append(args, f.LenMin)
+	}
+	if f.LenMax > 0 {
+		where = append(where, "m.total_units>0 AND m.total_units<=?")
+		args = append(args, f.LenMax)
+	}
 	if f.YearFrom > 0 {
 		where = append(where, "m.year>=?")
 		args = append(args, f.YearFrom)
@@ -316,6 +327,9 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 		if f.Sort == "score" {
 			order = "e.score IS NULL, e.score"
 		}
+	}
+	if f.LocalFirst {
+		order = "(e.local_path<>'') DESC, " + order
 	}
 	q := `SELECT ` + entryCols + `,` + mediaCols + ` FROM entries e JOIN media m ON m.id=e.media_id WHERE ` + w + ` ORDER BY ` + order + dir + `, m.title COLLATE NOCASE` // #nosec G202 -- WHERE parts use ? placeholders; ORDER BY comes from a fixed whitelist
 	if f.Limit > 0 {

@@ -24,6 +24,7 @@ import (
 	_ "gotracker/internal/providers/hardcover"    // books
 	_ "gotracker/internal/providers/igdb"         // games, visual novels
 	_ "gotracker/internal/providers/itunes"       // music, podcasts
+	_ "gotracker/internal/providers/jikan"        // anime, manga (MyAnimeList data, keyless)
 	_ "gotracker/internal/providers/kitsu"        // anime, manga
 	_ "gotracker/internal/providers/listennotes"  // podcasts
 	_ "gotracker/internal/providers/local"        // this computer: Calibre, Playnite, installed games, .nfo, ComicInfo, EPUB
@@ -36,6 +37,7 @@ import (
 	_ "gotracker/internal/providers/musicbrainz"  // music
 	_ "gotracker/internal/providers/openlibrary"  // books
 	_ "gotracker/internal/providers/pcgamingwiki" // games (engine, modes, save locations; keyless)
+	_ "gotracker/internal/providers/rawg"         // games (free key)
 	_ "gotracker/internal/providers/spotify"      // music
 	_ "gotracker/internal/providers/steam"        // games, visual novels
 	_ "gotracker/internal/providers/steamgriddb"  // game covers, backgrounds, logos (free key)

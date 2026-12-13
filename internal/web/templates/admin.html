@@ -1,6 +1,6 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$i := $d.Info}}
 <div class="page-head"><div><h1>{{icon "shield"}} {{t $p "admin.title"}}</h1></div><div class="setting-find" role="search"><input type="search" data-setting-find placeholder="Find a setting… (e.g. trailer)" aria-label="Find a setting" autocomplete="off"><div class="setting-find-results" hidden></div></div></div>
-<nav class="tabs anchors" data-section-tabs><a href="#users">{{icon "user"}} {{t $p "admin.tab.users"}}</a><a href="#libraries">{{icon "layers"}} Libraries</a><a href="#media">{{icon "sliders"}} {{tx $p "Metadata options"}}</a><a href="#storage">{{icon "layers"}} {{tx $p "Storage"}}</a><a href="#database">{{icon "db"}} {{t $p "admin.tab.database"}}</a><a href="#encryption">{{icon "lock"}} {{tx $p "Encryption"}}</a><a href="#devices">{{icon "globe"}} Phones &amp; devices</a><a href="#features">{{icon "sliders"}} Features</a><a href="#console">{{icon "list"}} Console</a><a href="#updates">{{icon "download"}} {{t $p "admin.tab.updates"}}</a><span class="tab-sep" aria-hidden="true"></span><a class="tab-out" href="/data#globalmeta">{{icon "key"}} {{t $p "admin.tab.providers"}}</a><a class="tab-out" href="/data#computer">{{icon "folder"}} {{t $p "admin.tab.media"}}</a></nav>
+<nav class="tabs anchors" data-section-tabs><a href="#users">{{icon "user"}} {{t $p "admin.tab.users"}}</a><a href="#libraries">{{icon "layers"}} Libraries</a><a href="#media">{{icon "sliders"}} {{tx $p "Metadata options"}}</a><a href="#storage">{{icon "layers"}} {{tx $p "Storage"}}</a><a href="#database">{{icon "db"}} {{t $p "admin.tab.database"}}</a><a href="#encryption">{{icon "lock"}} {{tx $p "Encryption"}}</a><a href="#devices">{{icon "globe"}} Server hosting</a><a href="#features">{{icon "sliders"}} Features</a><a href="#console">{{icon "list"}} Console</a><a href="#updates">{{icon "download"}} {{t $p "admin.tab.updates"}}</a><span class="tab-sep" aria-hidden="true"></span><a class="tab-out" href="/data#globalmeta">{{icon "key"}} {{t $p "admin.tab.providers"}}</a><a class="tab-out" href="/data#computer">{{icon "folder"}} {{t $p "admin.tab.media"}}</a></nav>
 
 <section class="panel" id="users">
   <div class="panel-head"><h2>{{icon "user"}} Users</h2></div>
@@ -234,7 +234,7 @@
 </section>
 
 <section class="panel" id="devices">{{$n := $d.Net}}
-  <div class="panel-head"><h2>{{icon "globe"}} Phones &amp; other devices</h2><span class="muted small">Use GoTracker from your phone or another computer at home</span></div>
+  <div class="panel-head"><h2>{{icon "globe"}} Server hosting</h2><span class="muted small">Use GoTracker from your phone or another computer at home</span></div>
   {{if $n.OnNetwork}}
   <p class="flash ok">{{icon "check"}} GoTracker is listening on your network (<code>{{$n.Addr}}</code>). On a phone or tablet connected to the <b>same Wi-Fi</b>, open:</p>
   <div class="dev-urls">{{range $n.URLs}}<code class="big-url" data-copy>{{.}}</code>{{else}}<p class="muted">No network address found — is this computer connected to Wi-Fi or Ethernet?</p>{{end}}</div>
@@ -260,11 +260,11 @@
         <label class="check"><input type="checkbox" name="understood" required> I understand — let devices on my network connect</label>
       </div>
       <div class="row gap wrap"><label>Port <input type="number" name="port" value="{{$n.Port}}" min="1024" max="65535" class="tiny"></label>
-      <button class="btn primary">{{icon "globe"}} Let phones and other devices connect (restarts GoTracker)</button></div>
+      <button class="btn primary">{{icon "globe"}} Host as a server: let other devices on your network connect (restarts GoTracker)</button></div>
     {{end}}
   </form>
   {{end}}
-  <details class="howto"><summary><b>Step by step: set it up for your phone</b></summary>
+  <details class="howto"><summary><b>Step by step: open it from a phone, tablet or another computer</b></summary>
     <ol class="steps">
       <li><b>Start GoTracker</b> on the computer that keeps your data (it has to stay on while you use it from the phone).</li>
       <li><b>Let devices on your network connect</b> — the button above, or start it with <code>-addr 0.0.0.0:{{$n.Port}}</code> (or the environment variable <code>GOTRACKER_ADDR=0.0.0.0:{{$n.Port}}</code>).</li>

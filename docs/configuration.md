@@ -17,6 +17,9 @@ go test ./test/...                 # tests (they live in test/<package>/)
 ```
 No C compiler is needed, because the SQLite engine is pure Go.
 
+## Other devices on your network
+The network menu at the top (*Local PC*) switches between **Local PC** (this computer only), **Offline** (nothing goes to or comes from the internet) and **Server** (phones and other devices on the same network can connect). An admin can also choose this in Admin → **Server hosting**, which shows the addresses to open on the other device. Switching to Server asks you to confirm first, then restarts GoTracker. The choice is saved in `listen.txt` in the data folder and used from the next start; an `-addr` flag or `GOTRACKER_ADDR` still wins.
+
 ## Command-line options
 | Flag | Meaning |
 |---|---|

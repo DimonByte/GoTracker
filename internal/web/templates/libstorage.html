@@ -1,0 +1,21 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head">
+  <div><h1>{{icon $d.Info.Icon}} {{tx $p $d.Info.Name}}: storage</h1>
+  <p class="muted">What this library of yours takes on disk: <b>{{$d.Total}}</b>{{if $d.Files}}, with {{$d.Files}} local files{{if $d.Partial}} (counting stopped early: there are a lot){{end}}{{end}}. Measured a moment ago; it's remembered for 10 minutes.</p></div>
+  <div class="row gap wrap"><a class="btn ghost" href="/library/{{$d.Type}}">{{icon "chevron"}} Back to {{tx $p $d.Info.Name}}</a><a class="btn ghost" href="?fresh=1">{{icon "refresh"}} Measure again</a></div>
+</div>
+<section class="panel">
+  <div class="panel-head"><h2>{{icon "db"}} Breakdown</h2></div>
+  <div class="table-wrap"><table class="table"><thead><tr><th scope="col">What</th><th scope="col" class="num">Size</th><th scope="col">Share</th></tr></thead><tbody>
+  {{range $d.Parts}}<tr><td><b>{{.Label}}</b><div class="muted small">{{.Note}}</div></td><td class="num">{{.Size}}</td><td><span class="pbar lst-bar" title="{{.Pct}}%"><i style="width:{{.Pct}}%"></i></span> <span class="small muted">{{.Pct}}%</span></td></tr>{{end}}
+  </tbody></table></div>
+  {{if $d.Admin}}<p class="muted small">Clearing caches and compacting the database is under <a href="/admin#storage">Admin → Storage</a> (for the whole server).</p>{{end}}
+</section>
+<section class="panel">
+  <div class="panel-head"><h2>{{icon "layers"}} Titles that take the most</h2><span class="muted small">Covers and local files of each title</span></div>
+  {{if $d.Rows}}<div class="table-wrap"><table class="table"><thead><tr><th scope="col">Title</th><th scope="col" class="num">Local files</th><th scope="col" class="num">Covers</th><th scope="col" class="num">Total</th></tr></thead><tbody>
+  {{range $d.Rows}}<tr><td><a href="/entry/{{.EntryID}}">{{.Title}}</a>{{if .Path}}<div class="muted small lst-path" title="{{.Path}}">{{.Path}}</div>{{end}}</td><td class="num">{{if .Local}}{{bytes .Local}}<div class="muted small">{{.Files}} files</div>{{else}}–{{end}}</td><td class="num">{{if .Images}}{{bytes .Images}}{{else}}–{{end}}</td><td class="num"><b>{{bytes (add64 .Local .Images)}}</b></td></tr>{{end}}
+  </tbody></table></div>
+  {{else}}<p class="muted">No covers or local files in this library yet.</p>{{end}}
+</section>
+{{end}}

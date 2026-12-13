@@ -4,6 +4,16 @@
   const csrf = document.body.dataset.csrf || "";
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+  // a few of GoTracker's icons (funcs.go) for buttons drawn here, so no emoji stands in for them
+  const ICONS = {
+    volume: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/>',
+    "volume-low": '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>',
+    "volume-x": '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="m22 9-6 6M16 9l6 6"/>',
+    play: '<path d="m6 3 14 9-14 9z"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  };
+  const svgIcon = (name) => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`;
+  window.gtSvg = svgIcon;
 
   // ---------- dates and times in the user's format (Settings → Preferences) ----------
   const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -73,8 +83,6 @@
   // the next page draws the selection there and slides it to its new place.
   {
     const nav = $(".sidebar nav");
-    const on = () => document.body.classList.contains("anim-nav-slide") && !document.body.classList.contains("no-anim")
-      && !(matchMedia("(prefers-reduced-motion: reduce)").matches && !document.body.classList.contains("force-motion"));
     if (nav) {
       nav.addEventListener("click", (e) => {
         const a = e.target.closest("a[href]");
@@ -82,25 +90,7 @@
         if (!a || !from || a === from || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
         try { sessionStorage.setItem("gt-nav-from", from.getAttribute("href")); } catch (err) {}
       });
-      let fromHref = null;
-      try { fromHref = sessionStorage.getItem("gt-nav-from"); sessionStorage.removeItem("gt-nav-from"); } catch (e) {}
-      const to = $("a.active", nav);
-      const from = fromHref && [...nav.querySelectorAll("a[href]")].find((a) => a.getAttribute("href") === fromHref);
-      if (on() && to && from && from !== to && from.offsetParent && to.offsetParent && !document.documentElement.classList.contains("gt-histnav")) {
-        const cs = getComputedStyle(to);
-        const fr = from.getBoundingClientRect(), tr = to.getBoundingClientRect();
-        const ghost = document.createElement("div");
-        ghost.className = "nav-slide";
-        Object.assign(ghost.style, { left: tr.left + "px", top: tr.top + "px", width: tr.width + "px", height: tr.height + "px",
-          background: cs.backgroundColor, backgroundImage: cs.backgroundImage, boxShadow: cs.boxShadow, borderRadius: cs.borderRadius,
-          transform: `translate(${fr.left - tr.left}px, ${fr.top - tr.top}px)` });
-        document.body.append(ghost);
-        to.classList.add("nav-sliding-to");
-        requestAnimationFrame(() => requestAnimationFrame(() => { ghost.style.transform = "none"; }));
-        const end = () => { to.classList.remove("nav-sliding-to"); ghost.remove(); };
-        ghost.addEventListener("transitionend", end, { once: true });
-        setTimeout(end, 700);
-      }
+      // the slide itself runs in base.html, right after the sidebar, before the page is drawn
     }
   }
 
@@ -640,7 +630,7 @@
         const blocked = yt.st.muted === true || (navigator.userActivation && !navigator.userActivation.hasBeenActive);
         if (vol > 0 && blocked && f.parentNode && !f.parentNode.querySelector(".yt-sound")) {
           const b = document.createElement("button");
-          b.type = "button"; b.className = "yt-sound"; b.textContent = "🔊 Sound on";
+          b.type = "button"; b.className = "yt-sound"; b.innerHTML = svgIcon("volume") + " Sound on";
           b.title = "Your browser starts videos muted until you click on the page";
           b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); yt.setVolume(vol); setTimeout(() => yt.setVolume(vol), 400); b.remove(); });
           f.insertAdjacentElement("afterend", b);
@@ -677,7 +667,7 @@
         const r = document.createElement("input"); r.type = "range"; r.min = "0"; r.max = "100"; r.value = String(init);
         r.setAttribute("aria-label", "Volume"); r.title = "Volume";
         let last = vol || 50;
-        const show = () => { const v = +r.value; mute.textContent = v === 0 ? "🔇" : v < 50 ? "🔉" : "🔊"; mute.title = v === 0 ? "Sound on" : "Mute"; r.style.setProperty("--v", v + "%"); };
+        const show = () => { const v = +r.value; mute.innerHTML = svgIcon(v === 0 ? "volume-x" : v < 50 ? "volume-low" : "volume"); mute.title = v === 0 ? "Sound on" : "Mute"; mute.setAttribute("aria-label", mute.title); r.style.setProperty("--v", v + "%"); };
         r.addEventListener("input", () => { const v = +r.value; if (v > 0) last = v; localStorage.setItem("gt-evvol", String(v)); apply(v); show(); });
         mute.addEventListener("click", () => { r.value = String(+r.value === 0 ? last : 0); r.dispatchEvent(new Event("input")); });
         show();
@@ -688,7 +678,18 @@
         const v = document.createElement("video");
         v.src = d.src; v.loop = true; v.playsInline = true; v.preload = "metadata";
         v.volume = vol / 100;
-        if (auto) { v.muted = true; v.autoplay = true; } else v.controls = true;
+        if (auto) {
+          v.muted = true;
+          // as the background it plays by itself; beside it, it shows a still and plays
+          // while the mouse is over it (no spoilers or test patterns running while you read)
+          v.autoplay = mode === "replace";
+          if (mode !== "replace") {
+            let kept = false;
+            v.addEventListener("mouseenter", () => { v.play().catch(() => {}); });
+            v.addEventListener("mouseleave", () => { if (!kept) v.pause(); });
+            v.addEventListener("click", () => { setTimeout(() => { kept = !v.paused; }, 0); });
+          }
+        } else v.controls = true;
         // start past the opening (Settings → Playback: "Your own file starts at")
         v.addEventListener("loadedmetadata", () => { const at = +d.start || 0; if (at > 0 && isFinite(v.duration) && v.duration > at + 30) v.currentTime = at; }, { once: true });
         if (typeof d.sub === "string" && d.sub.startsWith("/media/")) {
@@ -721,6 +722,7 @@
           ? `${d.src}?${auto ? "autoplay=1&mute=1&" : ""}playsinline=1&rel=0&loop=1&playlist=${encodeURIComponent(vid)}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`
           : d.src + (auto ? "?autoplay=1" : "");
         wrap.append(f);
+        wrap.classList.add("is-embed"); // nothing may sit on top of a YouTube / Niconico player
         if (d.kind === "youtube") {
           let yt = null;
           f.addEventListener("load", () => {
@@ -738,7 +740,7 @@
         const fit = () => { qb.classList.remove("qb-beside"); if (qb.getBoundingClientRect().top < wrap.getBoundingClientRect().bottom + 8) qb.classList.add("qb-beside"); };
         fit(); addEventListener("resize", fit);
       }
-      if (tools && d.link) {
+      if (tools && d.link && !local) { // your own file: the Play button under the title already opens it
         const a = document.createElement("a");
         a.className = "btn small ghost"; a.href = d.link;
         if (!local) { a.target = "_blank"; a.rel = "noopener"; }
@@ -1225,6 +1227,12 @@
     } finally {
       b.disabled = false;
     }
+  });
+
+  // unofficial sources that start off: say what turning one on means first
+  document.addEventListener("change", (ev) => {
+    const c = ev.target;
+    if (c instanceof HTMLInputElement && c.checked && c.dataset.warnOn && !confirm(c.dataset.warnOn)) c.checked = false;
   });
 
   // confirmations
@@ -2007,7 +2015,7 @@
 
   // ---------- user menu: close when clicking elsewhere ----------
   document.addEventListener("click", (e) => {
-    $$("details.usermenu[open], details.pop[open]").forEach((d) => { if (!d.contains(e.target)) d.removeAttribute("open"); });
+    $$("details.usermenu[open], details.pop[open], details.netmenu[open]").forEach((d) => { if (!d.contains(e.target)) d.removeAttribute("open"); });
   });
 
   // ---------- generic toggles (filters panel, tracker form) ----------
@@ -2077,6 +2085,16 @@
       if (e.target.matches("input[type=text], input:not([type])")) { clearTimeout(t); t = setTimeout(() => f.requestSubmit(), 600); }
     });
     $$("[data-view]", f).forEach((b) => b.addEventListener("click", () => { f.querySelector("input[name=view]").value = b.dataset.view; f.requestSubmit(); }));
+    // a short address: leave out the filters that are empty (?q=&genre=&… made links unreadable)
+    if ((f.getAttribute("method") || "get").toLowerCase() === "get") f.addEventListener("submit", (e) => {
+      if (e.defaultPrevented) return;
+      e.preventDefault();
+      const q = new URLSearchParams();
+      for (const [k, v] of new FormData(f, e.submitter || undefined)) if (typeof v === "string" && v !== "") q.append(k, v);
+      const to = new URL(f.getAttribute("action") || location.pathname, location.href);
+      to.search = q.toString();
+      location.href = to.pathname + to.search;
+    });
   });
   // genre filter: "Search genres…" turns the list into a search box
   $$("[data-genre-select]").forEach((sel) => sel.addEventListener("change", () => {
@@ -2286,6 +2304,15 @@ ${k} = ${g[k]}` : "");
     prog?.addEventListener("change", () => send({ action: "progress", value: prog.value || "0" }));
     score?.addEventListener("change", () => { sfx("score", (parseFloat(score.value) || 0) / (parseFloat(score.max) || 10)); send({ action: "score", value: score.value || "0" }); });
     status?.addEventListener("change", async () => {
+      // "Remove from library…": the same as More → Remove, with its warning
+      if (status.value === "__remove") {
+        status.value = qb.dataset.status;
+        const f = document.querySelector(`form[action="/entry/${id}/delete"]`);
+        if (f) { f.requestSubmit(); return; }
+        if (!confirm("Remove this entry and its history from your library? (Local media files are not affected.)")) return;
+        try { await post(`/entry/${id}/delete`, {}); location.href = "/"; } catch (err) { toast(err.message); }
+        return;
+      }
       qb.classList.add("busy");
       try { const j = await quickStatus(id, status.value); if (j) sync(j); else status.value = qb.dataset.status; }
       catch (err) { toast(err.message); }
@@ -2493,9 +2520,11 @@ ${k} = ${g[k]}` : "");
     const hideSoon = () => { clearTimeout(hideTimer); hideTimer = setTimeout(hide, 1400); };
     const stay = () => { clearTimeout(hideTimer); hideTimer = null; };
     const place = (el) => {
-      const r = el.getBoundingClientRect(), w = 360, gap = 12;
+      const r = el.getBoundingClientRect(), w = pop.offsetWidth || 440, gap = 12;
       let left = r.right + gap;
-      if (left + w > window.innerWidth - 8) left = Math.max(8, r.left - w - gap);
+      if (left + w > window.innerWidth - 8) left = r.left - w - gap;
+      // no room on either side: over the card, kept inside the window
+      left = Math.min(Math.max(8, left), window.innerWidth - w - 8);
       let top = Math.min(Math.max(8, r.top), window.innerHeight - pop.offsetHeight - 8);
       pop.style.left = left + "px";
       pop.style.top = Math.max(8, top) + "px";
@@ -2561,12 +2590,26 @@ ${k} = ${g[k]}` : "");
         v.addEventListener("click", playHere);
         const acts = document.createElement("div");
         acts.className = "hp-actions";
-        const b1 = document.createElement("button"); b1.type = "button"; b1.className = "btn small primary"; b1.textContent = "▶ Play here"; b1.title = "Carry on in GoTracker's player from this moment"; b1.addEventListener("click", playHere); acts.append(b1);
-        const b0 = document.createElement("button"); b0.type = "button"; b0.className = "btn small"; b0.textContent = "⏮ Play at start"; b0.title = "Play this file from the beginning";
+        // round icon buttons (their names are in the tooltip and for screen readers)
+        const icoBtn = (paths, label, tip, primary) => {
+          const b = document.createElement("button"); b.type = "button";
+          b.className = "btn small hp-ico" + (primary ? " primary" : "");
+          b.title = tip; b.setAttribute("aria-label", label);
+          const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+          svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("class", "icon"); svg.setAttribute("aria-hidden", "true");
+          svg.setAttribute("fill", "none"); svg.setAttribute("stroke", "currentColor"); svg.setAttribute("stroke-width", "2.2");
+          svg.setAttribute("stroke-linecap", "round"); svg.setAttribute("stroke-linejoin", "round");
+          paths.forEach(([d, fill]) => { const pa = document.createElementNS("http://www.w3.org/2000/svg", "path"); pa.setAttribute("d", d); if (fill) pa.setAttribute("fill", "currentColor"); svg.append(pa); });
+          b.append(svg);
+          return b;
+        };
+        const b1 = icoBtn([["M7 4.5 19 12 7 19.5z", true]], "Play here", "Play here: carry on in GoTracker's player from this moment", true);
+        b1.addEventListener("click", playHere); acts.append(b1);
+        const b0 = icoBtn([["M19 4.5 9 12l10 7.5z", true], ["M5 5v14"]], "Play from the start", "Play this file from the beginning");
         b0.addEventListener("click", () => { location.href = `/play/${entry}?f=${pick.i}&start=1`; }); acts.append(b0);
         if (d.can_open) {
-          const b2 = document.createElement("button"); b2.type = "button"; b2.className = "btn small"; b2.textContent = "Open in my player";
-          b2.dataset.open = entry; b2.dataset.f = pick.i; b2.title = "Opens the file in your own video player (VLC, mpv…) on this computer";
+          const b2 = icoBtn([["M14 4h6v6"], ["M20 4 10 14"], ["M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"]], "Open in my player", "Open the file in your own video player (VLC, mpv…) on this computer");
+          b2.dataset.open = entry; b2.dataset.f = pick.i;
           acts.append(b2);
         }
         pop.append(acts);
@@ -2677,10 +2720,12 @@ ${k} = ${g[k]}` : "");
         rm.append(list);
         rm.addEventListener("toggle", () => { if (rm.open) pop.classList.add("has-yt"); });
         const open = document.createElement("a"); open.className = "btn small primary hp-open"; open.href = `/entry/${encodeURIComponent(id)}`; open.textContent = "Open entry";
-        // right under the status, episodes and score
-        const row = document.createElement("div"); row.className = "hp-actions hp-under";
-        row.append(open, rm);
-        (body.querySelector(".ep-bar") || chips).after(row);
+        // one bar under the picture: what plays on the left, Open entry + Remind me on the right
+        const right = document.createElement("span"); right.className = "hp-right";
+        right.append(rm, open);
+        const bar = pop.querySelector(":scope > .hp-actions");
+        if (bar) { bar.classList.add("hp-bar"); bar.append(right); }
+        else { const row = document.createElement("div"); row.className = "hp-actions hp-bar"; row.append(right); body.prepend(row); }
       }
       pop.append(body);
       pop.hidden = false;
@@ -2688,7 +2733,7 @@ ${k} = ${g[k]}` : "");
     };
     document.addEventListener("mouseover", (e) => {
       if (pop && !pop.hidden && pop.contains(e.target)) { clearTimeout(timer); timer = null; stay(); return; }
-      const el = e.target.closest(".card[data-id], tr[data-id], .rec[data-id]");
+      const el = e.target.closest(".card[data-id], tr[data-id], .rec[data-id], .cal-span[data-id], .cal-ev[data-id], .up-item[data-id]");
       if (!el || document.body.classList.contains("selecting")) return;
       if (el === current) { if (pop && !pop.hidden) { clearTimeout(timer); timer = null; stay(); } return; }
       clearTimeout(timer);
@@ -2703,7 +2748,7 @@ ${k} = ${g[k]}` : "");
       timer = setTimeout(() => show(el, el.dataset.id), 900);
     });
     document.addEventListener("mouseout", (e) => {
-      const el = e.target.closest(".card[data-id], tr[data-id], .rec[data-id]");
+      const el = e.target.closest(".card[data-id], tr[data-id], .rec[data-id], .cal-span[data-id], .cal-ev[data-id], .up-item[data-id]");
       // moving onto the preview (to use the YouTube player) keeps it open
       // leaving the card or the preview closes it after a moment, so you can
       // move from one to the other (and click what's playing)
@@ -2844,6 +2889,14 @@ ${k} = ${g[k]}` : "");
     };
     tabs.addEventListener("click", (e) => { const a = e.target.closest("a[data-tab]"); if (!a) return; e.preventDefault(); show(a.dataset.tab); history.replaceState(null, "", "#" + a.dataset.tab); });
     show(new URLSearchParams(location.search).get("tab") || location.hash.slice(1) || "overview");
+    // a link elsewhere on the page that opens a tab (the quick bar's "Season scores")
+    document.addEventListener("click", (e) => {
+      const a = e.target.closest("a[data-open-tab]");
+      if (!a) return;
+      e.preventDefault();
+      const t = $(`a[data-tab="${a.dataset.openTab}"]`, tabs);
+      if (t) { t.click(); t.scrollIntoView({ block: "start", behavior: "smooth" }); }
+    });
   }
 
   // ---------- per-episode ratings ----------
@@ -3102,7 +3155,10 @@ Switch anyway?`)) { sel.value = was; return; }
       if (q.length < 2) { box.hidden = true; return; }
       const my = ++seq;
       try {
+        // settings come from the same box (there's no second search in the top bar)
+        const setsP = mode ? Promise.resolve(null) : fetch(`/settings/find?q=${encodeURIComponent(q)}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
         const j = await fetch(`/find?q=${encodeURIComponent(q)}`, { credentials: "same-origin" }).then((r) => r.json());
+        const sets = await setsP;
         if (my !== seq) return;
         box.textContent = "";
         let n = 0;
@@ -3119,6 +3175,17 @@ Switch anyway?`)) { sel.value = was; return; }
             a.append(d); box.append(a);
           });
         });
+        if (sets?.results?.length) {
+          const h = document.createElement("div"); h.className = "fr-head"; h.textContent = "Settings"; box.append(h);
+          sets.results.slice(0, 4).forEach((x) => {
+            const a = document.createElement("a"); a.href = x.url; a.className = "fr-hit fr-setting"; n++;
+            const s = document.createElement("span"); s.className = "fr-noimg fr-set-ic"; s.setAttribute("aria-hidden", "true");
+            const d = document.createElement("span"); const b = document.createElement("b"); b.textContent = x.label; d.append(b);
+            const sm = document.createElement("small"); sm.textContent = x.where; d.append(sm);
+            a.append(s, d); box.append(a);
+            a.addEventListener("click", () => { box.hidden = true; if (a.pathname === location.pathname) setTimeout(() => window.dispatchEvent(new HashChangeEvent("hashchange")), 0); });
+          });
+        }
         if (lib) {
           const tg = document.createElement("label"); tg.className = "fr-offline";
           const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = libOnly();
@@ -3272,7 +3339,7 @@ Switch anyway?`)) { sel.value = was; return; }
     const v = parseFloat(inp.value);
     if (!isNaN(v)) inp.value = v.toFixed(dec);
   }
-  $$(".qb-scoreval").forEach((i) => { fmtScore(i); i.addEventListener("blur", () => fmtScore(i)); });
+  $$(".qb-scoreval, input.score-input").forEach((i) => { fmtScore(i); i.addEventListener("blur", () => fmtScore(i)); i.addEventListener("input", () => { if (document.activeElement !== i) fmtScore(i); }); });
 
   // ---------- import page: source cards ----------
   const wireCards = (form, out) => {
@@ -3303,10 +3370,103 @@ Switch anyway?`)) { sel.value = was; return; }
   document.addEventListener("click", (e) => { const b = e.target.closest("[data-remove-row]"); if (b) b.closest(".cs-row")?.remove(); });
   $$("input[data-show]").forEach((r) => r.addEventListener("input", () => { const o = $(`[data-out="${r.dataset.show}"]`); if (o) o.textContent = r.value + (r.dataset.suffix || ""); }));
 
+  // ---------- "Now playing": a video in another tab ----------
+  // The players tell the other tabs of this browser what they play
+  // (BroadcastChannel); every other page shows a small bar to pause, skip or
+  // open it (Settings → Appearance can turn the bar off).
+  window.gtNowPlaying = (v, info) => {
+    if (!window.BroadcastChannel || !v) return;
+    const ch = new BroadcastChannel("gt-now"), tab = Math.random().toString(36).slice(2);
+    const tell = () => ch.postMessage({ tab, ...info, cover: v.getAttribute("poster") || "", paused: v.paused, t: v.currentTime || 0, d: v.duration || 0, at: Date.now() });
+    ["play", "pause", "seeked", "loadedmetadata"].forEach((ev) => v.addEventListener(ev, tell));
+    setInterval(() => { if (!v.paused) tell(); }, 2000);
+    window.addEventListener("pagehide", () => ch.postMessage({ tab, gone: true }));
+    ch.onmessage = (e) => {
+      const m = e.data || {};
+      if (m.to !== tab) return;
+      if (m.cmd === "toggle") { if (v.paused) v.play().catch(() => {}); else v.pause(); }
+      else if (m.cmd === "back") v.currentTime = Math.max(0, v.currentTime - 10);
+      else if (m.cmd === "fwd") v.currentTime = Math.min(v.duration || 1e9, v.currentTime + 10);
+    };
+  };
+  if (window.BroadcastChannel && !document.body.dataset.noNowPlaying && !$("#vplayer") && !document.body.classList.contains("tv-body") && $(".sidebar")) {
+    const ch = new BroadcastChannel("gt-now");
+    let bar = null, cur = null, closed = "", stale = 0;
+    const fmt = (t) => { t = Math.max(0, Math.floor(t || 0)); const m = Math.floor(t / 60), x = t % 60; return m + ":" + String(x).padStart(2, "0"); };
+    const hideBar = () => { if (bar) bar.hidden = true; document.body.classList.remove("has-now-playing"); };
+    const build = () => {
+      bar = document.createElement("div"); bar.className = "now-bar"; bar.setAttribute("role", "region"); bar.setAttribute("aria-label", "Now playing in another tab");
+      bar.innerHTML = '<img class="nb-art" alt=""><div class="nb-text"><small>Now playing in another tab</small><b class="nb-title"></b><span class="nb-sub"></span><div class="nb-prog"><i></i></div></div>' +
+        '<button type="button" class="nb-btn" data-nb="back" title="Back 10 seconds" aria-label="Back 10 seconds">−10</button><button type="button" class="nb-btn nb-play" data-nb="toggle" aria-label="Play or pause"></button>' +
+        '<button type="button" class="nb-btn" data-nb="fwd" title="Forward 10 seconds" aria-label="Forward 10 seconds">+10</button><a class="nb-btn nb-open" title="Open it here" aria-label="Open it here">↗</a><button type="button" class="nb-btn nb-x" title="Hide until something else plays" aria-label="Hide">×</button>';
+      document.body.append(bar);
+      bar.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-nb]");
+        if (b && cur) { ch.postMessage({ to: cur.tab, cmd: b.dataset.nb }); return; }
+        if (e.target.closest(".nb-x") && cur) { closed = cur.url; hideBar(); }
+      });
+    };
+    const paint = () => {
+      if (!cur || cur.url === closed) { hideBar(); return; }
+      if (!bar) build();
+      bar.hidden = false; document.body.classList.add("has-now-playing");
+      const art = bar.querySelector(".nb-art"); if (cur.cover) { art.src = cur.cover; art.hidden = false; } else art.hidden = true;
+      bar.querySelector(".nb-title").textContent = cur.title || "A video";
+      bar.querySelector(".nb-sub").textContent = (cur.sub ? cur.sub + " · " : "") + fmt(cur.t) + (cur.d ? " / " + fmt(cur.d) : "");
+      bar.querySelector(".nb-prog i").style.width = cur.d ? (cur.t / cur.d * 100) + "%" : "0";
+      const pb = bar.querySelector(".nb-play"); pb.textContent = cur.paused ? "▶" : "❚❚"; pb.title = cur.paused ? "Play" : "Pause";
+      bar.querySelector(".nb-open").href = cur.url;
+    };
+    ch.onmessage = (e) => {
+      const m = e.data || {};
+      if (m.to || m.cmd) return;
+      if (m.gone) { if (cur && cur.tab === m.tab) { cur = null; hideBar(); } return; }
+      if (!m.tab) return;
+      if (cur && cur.tab !== m.tab && !cur.paused && m.paused) return; // keep showing the one that plays
+      if (!cur || cur.url !== m.url) closed = closed === m.url ? closed : "";
+      cur = m; paint();
+      clearTimeout(stale); stale = setTimeout(() => { if (cur && !cur.paused) { cur = null; hideBar(); } }, 8000);
+    };
+  }
+
+  // ---------- where you stopped, shared with your other devices ----------
+  // (the TV player has its own copy in tv.js)
+  window.gtPlayPos = (o) => {
+    const { v } = o;
+    if (!v || !o.entry || !o.file) return;
+    let dev = "";
+    try { dev = localStorage.getItem("gt-device-id") || ""; if (!dev) { dev = Math.random().toString(36).slice(2, 12); localStorage.setItem("gt-device-id", dev); } } catch (e) {}
+    const csrf = document.body.dataset.csrf || "";
+    const fmt = (t) => { t = Math.floor(t); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, x = t % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); };
+    let last = 0;
+    const save = (force) => {
+      if (!v.duration || (!force && Date.now() - last < 10000)) return;
+      last = Date.now();
+      const body = new URLSearchParams({ csrf, entry: o.entry, file: o.file, f: o.f, ep: o.ep, pos: String(v.ended ? v.duration : v.currentTime), dur: String(v.duration), device: dev, tv: o.tv ? "1" : "0" });
+      fetch("/play/pos", { method: "POST", body, credentials: "same-origin", keepalive: true, headers: { "X-CSRF-Token": csrf } }).catch(() => {});
+    };
+    v.addEventListener("timeupdate", () => { if (!v.paused) save(false); });
+    ["pause", "ended", "seeked"].forEach((ev) => v.addEventListener(ev, () => save(true)));
+    window.addEventListener("pagehide", () => save(true));
+    if (o.skip) return;
+    v.addEventListener("loadedmetadata", () => {
+      fetch(`/play/pos?entry=${encodeURIComponent(o.entry)}&file=${encodeURIComponent(o.file)}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : {})).then((j) => {
+        const h = j.here, l = j.latest;
+        // another file of this title was played later, on another device, and not finished
+        if (l && l.file !== o.file && l.device_id !== dev && (!h || l.updated > h.updated) && l.pos > 30 && l.pos < l.dur - 30) {
+          o.show(`${l.ep ? "Episode " + l.ep : "Another file"} was left at ${fmt(l.pos)} on ${l.device} (${j.latest_ago}).`, null, `${o.tv ? "/tv" : ""}/play/${o.entry}?f=${l.f}&t=${Math.floor(l.pos)}`);
+          return;
+        }
+        if (!h || h.device_id === dev || h.pos < 30 || h.pos > v.duration - 30 || Math.abs(h.pos - v.currentTime) < 20) return;
+        o.show(`Continue from ${fmt(h.pos)}? You stopped there on ${h.device} (${j.ago}).`, () => { v.currentTime = h.pos; v.play().catch(() => {}); });
+      }).catch(() => {});
+    }, { once: true });
+  };
+
   // ---------- video player ----------
   const vp = $("#vplayer"), v = $("#video");
   if (vp && v) {
-    const key = vp.dataset.key;
+    const key = vp.dataset.key, page = $(".player-page") || vp;
     // ---- markers & screenshots: save a moment / a picture, jump back to them ----
     (() => {
       const page = $(".player-page");
@@ -3399,6 +3559,19 @@ Switch anyway?`)) { sel.value = was; return; }
     let lastSave = 0;
     v.addEventListener("timeupdate", () => { if (Date.now() - lastSave > 5000) { lastSave = Date.now(); try { localStorage.setItem(key, String(v.currentTime)); } catch (e) {} } });
     v.addEventListener("ended", () => { try { localStorage.removeItem(key); } catch (e) {} });
+    window.gtNowPlaying?.(v, { title: $(".vov-show")?.textContent || document.title, sub: $(".vov-title")?.textContent || "", url: location.pathname + location.search });
+    // ---- continue on another device: where you stopped is saved for every device ----
+    window.gtPlayPos?.({ v, entry: page.dataset.entry, file: page.dataset.fileRel, f: (key.split("-")[2] || "0"), ep: page.dataset.episode || "0", tv: false,
+      skip: new URLSearchParams(location.search).has("start") || new URLSearchParams(location.search).has("t"),
+      show: (text, go, other) => {
+        const box = document.createElement("div"); box.className = "v-continue"; box.setAttribute("role", "status");
+        const t = document.createElement("span"); t.textContent = text;
+        const yes = document.createElement(other ? "a" : "button"); yes.className = "btn small primary"; yes.textContent = other ? "Go there" : "Continue";
+        if (other) yes.href = other; else { yes.type = "button"; yes.addEventListener("click", () => { go(); box.remove(); }); }
+        const no = document.createElement("button"); no.type = "button"; no.className = "btn small ghost"; no.textContent = "Stay here"; no.addEventListener("click", () => box.remove());
+        box.append(t, yes, no); $("#vStage")?.append(box);
+        setTimeout(() => box.remove(), 20000);
+      } });
     // volume: remembered in this browser, so it doesn't jump back to 100%
     try {
       const vol = parseFloat(localStorage.getItem("gt-vvol"));
@@ -3412,13 +3585,30 @@ Switch anyway?`)) { sel.value = was; return; }
     sp.addEventListener("change", () => { v.playbackRate = parseFloat(sp.value); try { localStorage.setItem("vspeed", sp.value); } catch (e) {} });
     // subtitles
     const subs = $("#vSubs");
+    // the subtitles button gets a dot when this file has subtitles (filled while they show)
+    const paintCC = () => {
+      const st = $("#vStage"), tt = Array.from(v.textTracks);
+      if (!st) return;
+      st.classList.toggle("has-subs", tt.length > 0);
+      st.classList.toggle("subs-on", tt.some((t) => t.mode === "showing"));
+      const b = $('[data-v="cc"]', st);
+      if (b) b.title = tt.length ? `Subtitles: ${tt.length} found${tt.some((t) => t.mode === "showing") ? " (showing)" : " (off)"} — track, file, size, colours, position (C cycles tracks)` : "Subtitles: none found for this file — load one, or change how they look";
+    };
     const fillSubs = () => {
       subs.innerHTML = '<option value="-1">Off</option>';
       Array.from(v.textTracks).forEach((t, i) => { const o = document.createElement("option"); o.value = i; o.textContent = t.label || t.language || `Track ${i + 1}`; if (t.mode === "showing") o.selected = true; subs.appendChild(o); });
+      paintCC();
     };
     v.textTracks.addEventListener?.("addtrack", fillSubs);
+    v.textTracks.addEventListener?.("change", paintCC);
     setTimeout(fillSubs, 300);
-    subs.addEventListener("change", () => Array.from(v.textTracks).forEach((t, i) => (t.mode = String(i) === subs.value ? "showing" : "disabled")));
+    // the track you pick (or Off) is remembered for this title, in this browser (the TV player shares it)
+    const pickKey = "gt-subpick:" + (page.dataset.entry || "");
+    const savePick = () => {
+      const t = Array.from(v.textTracks).find((x) => x.mode === "showing");
+      try { localStorage.setItem(pickKey, JSON.stringify(t ? { label: t.label || "", lang: t.language || "" } : { off: 1 })); } catch (e) {}
+    };
+    subs.addEventListener("change", () => { Array.from(v.textTracks).forEach((t, i) => (t.mode = String(i) === subs.value ? "showing" : "disabled")); paintCC(); savePick(); });
     $("#vSubFile").addEventListener("change", async (e) => {
       const f = e.target.files[0];
       if (!f) return;
@@ -3440,13 +3630,34 @@ Switch anyway?`)) { sel.value = was; return; }
       try { st = JSON.parse(localStorage.getItem("gt-subs") || "{}"); } catch (_) { st = {}; }
       st = Object.assign({}, defaults, st);
       const el = (k) => $("#" + ids[k]);
+      // the TV player keeps the same position, background and size (its own simpler steps)
+      const toTV = () => {
+        try {
+          const y = +st.y || 85;
+          localStorage.setItem("gt-tv-subpos", { bottom: "bottom", raised: "higher", middle: "higher", top: "top" }[st.pos] || (y < 35 ? "top" : y < 75 ? "higher" : "bottom"));
+          const bg = parseFloat(st.bg) || 0;
+          localStorage.setItem("gt-tv-subbg", bg < 0.15 ? "none" : bg < 0.7 ? "soft" : "solid");
+          const sz = parseInt(st.size, 10) || 100;
+          localStorage.setItem("gt-tv-subsize", String([80, 100, 130, 160].reduce((b, x) => (Math.abs(x - sz) < Math.abs(b - sz) ? x : b), 100)));
+        } catch (e) { /* private mode */ }
+      };
       const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
       const lineFor = { bottom: "auto", raised: -3, middle: 50, top: 0 };
+      // where the control bar starts, as a % of the video's height (subtitles end just above it)
+      const barLine = () => {
+        const stg = $("#vStage"), bar = $(".vov-bottom", stg || document);
+        if (!stg || !bar || !stg.offsetHeight) return 70;
+        return Math.max(40, Math.min(90, Math.floor((bar.offsetTop - 8) / stg.offsetHeight * 100)));
+      };
       const placeCues = () => Array.from(v.textTracks).forEach((t) => { if (t.cues) Array.from(t.cues).forEach((c) => {
         try {
           if (st.pos === "custom") { c.snapToLines = false; c.line = Math.min(95, Math.max(5, +st.y || 85)); c.position = Math.min(95, Math.max(5, +st.x || 50)); c.align = "center"; return; }
           c.position = "auto";
-          if (st.pos === "middle") { c.snapToLines = false; c.line = 50; } else { c.snapToLines = true; c.line = lineFor[st.pos] ?? "auto"; }
+          // while the controls show, low subtitles move up above them (as in the TV player)
+          const up = !!$("#vStage")?.matches(".awake, .paused:not(.paused-idle)");
+          if (st.pos === "middle") { c.snapToLines = false; c.line = 50; }
+          else if (up && (st.pos === "bottom" || st.pos === "raised")) { c.snapToLines = false; c.line = barLine(); c.lineAlign = "end"; }
+          else { c.snapToLines = true; c.lineAlign = "start"; c.line = lineFor[st.pos] ?? "auto"; }
         } catch (_) { /* a cue the browser won't move */ }
       }); });
       // Custom: a dotted box on the picture to drag the subtitles to a spot
@@ -3489,10 +3700,12 @@ Switch anyway?`)) { sel.value = was; return; }
       Object.keys(ids).forEach((k) => {
         const i = el(k); if (!i) return;
         if (i.type === "checkbox") i.checked = !!st[k]; else i.value = st[k];
-        i.addEventListener("input", () => { st[k] = i.type === "checkbox" ? i.checked : i.value; localStorage.setItem("gt-subs", JSON.stringify(st)); apply(); });
+        i.addEventListener("input", () => { st[k] = i.type === "checkbox" ? i.checked : i.value; localStorage.setItem("gt-subs", JSON.stringify(st)); toTV(); apply(); });
       });
       const reset = $("#vsReset");
       if (reset) reset.addEventListener("click", () => { st = Object.assign({}, defaults); localStorage.removeItem("gt-subs"); Object.keys(ids).forEach((k) => { const i = el(k); if (i) { if (i.type === "checkbox") i.checked = !!st[k]; else i.value = st[k]; } }); apply(); });
+      // the controls coming and going moves low subtitles out of their way
+      { const stg = $("#vStage"); if (stg) new MutationObserver(placeCues).observe(stg, { attributes: true, attributeFilter: ["class"] }); }
       // cues load after the track does: place them as they arrive
       Array.from(v.textTracks).forEach((t) => t.addEventListener("cuechange", placeCues));
       v.textTracks.addEventListener?.("addtrack", (e) => e.track.addEventListener("cuechange", placeCues));
@@ -3505,13 +3718,30 @@ Switch anyway?`)) { sel.value = was; return; }
       d.open = !d.open;
       if (d.open) d.scrollIntoView({ block: "nearest" });
     });
-    // subtitle offset: shift every cue of the showing track
-    let applied = 0;
-    $("#vSubShift").addEventListener("change", (e) => {
-      const want = parseFloat(e.target.value) || 0, d = want - applied;
-      Array.from(v.textTracks).forEach((t) => { if (t.cues) Array.from(t.cues).forEach((c) => { c.startTime = Math.max(0, c.startTime + d); c.endTime = Math.max(0, c.endTime + d); }); });
-      applied = want;
-    });
+    // subtitle sync: every track's cues move by the offset, also tracks whose
+    // cues load later; remembered for this title, in this browser
+    {
+      const shiftKey = "gt-subshift:" + (page.dataset.entry || ""), shiftIn = $("#vSubShift"), moved = new WeakMap();
+      let want = 0;
+      try { want = parseFloat(localStorage.getItem(shiftKey)) || 0; } catch (e) {}
+      shiftIn.value = want;
+      const applyShift = () => Array.from(v.textTracks).forEach((t) => {
+        if (!t.cues || !t.cues.length) return;
+        const d = want - (moved.get(t) || 0);
+        if (!d) return;
+        Array.from(t.cues).forEach((c) => { c.startTime = Math.max(0, c.startTime + d); c.endTime = Math.max(0, c.endTime + d); });
+        moved.set(t, want);
+      });
+      shiftIn.addEventListener("change", () => {
+        want = parseFloat(shiftIn.value) || 0;
+        try { if (want) localStorage.setItem(shiftKey, String(want)); else localStorage.removeItem(shiftKey); } catch (e) {}
+        applyShift();
+      });
+      $$("track", v).forEach((tr) => tr.addEventListener("load", applyShift));
+      Array.from(v.textTracks).forEach((t) => t.addEventListener("cuechange", applyShift));
+      v.textTracks.addEventListener?.("addtrack", (e) => e.track.addEventListener("cuechange", applyShift));
+      v.textTracks.addEventListener?.("change", () => setTimeout(applyShift, 300));
+    }
     $("#vType")?.addEventListener("change", (e) => {
       try { localStorage.setItem(key, String(v.currentTime)); } catch (err) {}
       const sel = e.target, to = String(sel.value), label = sel.selectedOptions[0]?.dataset.label || "";
@@ -3591,9 +3821,19 @@ Switch anyway?`)) { sel.value = was; return; }
     const glow = document.createElement("canvas");
     glow.className = "vglow"; glow.width = 32; glow.height = 18; glow.setAttribute("aria-hidden", "true");
     vp.prepend(glow);
-    const sizeGlow = () => { glow.style.height = v.offsetHeight + "px"; };
+    // the glow covers the whole picture: it follows the video's box whenever
+    // that changes (metadata, theatre mode, window size, full screen). It used
+    // to be sized once, so a video whose metadata came before this ran kept
+    // the browser's default 150px and only the top was lit.
+    const sizeGlow = () => {
+      const a = v.getBoundingClientRect(), b = vp.getBoundingClientRect();
+      glow.style.top = Math.max(0, a.top - b.top) + "px";
+      glow.style.height = a.height + "px";
+    };
     v.addEventListener("loadedmetadata", sizeGlow);
     addEventListener("resize", sizeGlow);
+    document.addEventListener("fullscreenchange", sizeGlow);
+    if (window.ResizeObserver) new ResizeObserver(sizeGlow).observe(v);
     sizeGlow();
     const gctx = glow.getContext("2d");
     setInterval(() => { if (!v.paused && vp.classList.contains("ambient") && !document.hidden) { try { gctx.drawImage(v, 0, 0, 32, 18); } catch (e) {} } }, 200);
@@ -3611,36 +3851,89 @@ Switch anyway?`)) { sel.value = was; return; }
     };
     // double-clicking the picture does the same (the browser's own would fullscreen the bare video)
     v.addEventListener("dblclick", (e) => { e.preventDefault(); videoFull().catch(() => {}); });
-    // fullscreen when you start playing (Settings → Playback & sound)
+    // fullscreen when you start playing (Settings → Playback & sound, or
+    // the switch in the player's settings). A video that starts by itself
+    // can't go full screen (browsers only allow it after a click or a key),
+    // so then the first click on the picture or key press does it.
     let fsDone = false;
+    const fsLater = () => {
+      toast("Click the video or press any key for full screen");
+      const go = (e) => {
+        if (e.type === "keydown" && ["Escape", "f", "F"].includes(e.key)) return;
+        removeEventListener("keydown", go, true); v.removeEventListener("click", go, true);
+        if (!o.fs || document.fullscreenElement) return;
+        videoFull().catch(() => {});
+      };
+      addEventListener("keydown", go, true); v.addEventListener("click", go, true);
+    };
     v.addEventListener("play", () => {
       if (!o.fs || fsDone || document.fullscreenElement) return;
       fsDone = true;
-      videoFull().catch(() => toast("Press F for fullscreen"));
+      if (navigator.userActivation && !navigator.userActivation.isActive) { fsLater(); return; }
+      videoFull().catch(fsLater);
+    });
+    $("#vAutoFs")?.addEventListener("change", async (e) => {
+      if (e.target.checked) o.fs = "1"; else delete o.fs;
+      try { await post("/settings/player-fullscreen", { on: e.target.checked ? "1" : "" }); toast(e.target.checked ? "Full screen when you press play: on" : "Full screen when you press play: off"); }
+      catch (err) { toast(err.message); }
     });
     // subtitles: off, the first track, or a preferred language
     setTimeout(() => {
       const tt = Array.from(v.textTracks);
       if (!tt.length) return;
-      let pick = -1;
+      let pick = -1, mem = null;
+      try { mem = JSON.parse(localStorage.getItem("gt-subpick:" + (page.dataset.entry || "")) || "null"); } catch (e) { mem = null; }
+      if (mem && mem.off) pick = -1;
+      else if (mem && (pick = tt.findIndex((t) => (t.label || "") === mem.label)) < 0 && mem.lang) pick = tt.findIndex((t) => (t.language || "") === mem.lang);
+      if (mem && (mem.off || pick >= 0)) { /* your own choice for this title */ }
+      else {
+      pick = -1;
       if (o.sublang) { const want = o.sublang.toLowerCase(); pick = tt.findIndex((t) => (t.language || "").toLowerCase() === want || (t.label || "").toLowerCase().includes(want)); }
       if (pick < 0 && o.subs === "on") pick = 0;
       if (o.subs === "off") pick = -1;
-      else if (pick < 0 && !o.sublang) return; // the browser's own default
+      else if (pick < 0 && !o.sublang) { fillSubs(); return; } // the browser's own default
+      }
       tt.forEach((t, i) => (t.mode = i === pick ? "showing" : "disabled"));
       fillSubs();
     }, 400);
     // skip intro
-    const skipBtn = $("#vSkip"), skipBy = parseInt(o.skip, 10) || 0;
-    const doSkip = () => { if (skipBy > 0) { v.currentTime = Math.min((v.duration || 1e9) - 1, v.currentTime + skipBy); toast(`Skipped ${skipBy} s`); } };
+    // skip intro: where the season's intro really is (found by listening, see
+    // intro_marks.go), else the fixed jump from Settings; "Next episode" at the credits
+    const skipBtn = $("#vSkip"), nextEp = $("#vNextEp"), skipBy = parseInt(o.skip, 10) || 0;
+    let marks = null, autoDone = false;
+    const doSkip = () => {
+      if (marks && marks.intro_end > 0 && v.currentTime < marks.intro_end) { v.currentTime = marks.intro_end; toast("Intro skipped"); }
+      else if (skipBy > 0) { v.currentTime = Math.min((v.duration || 1e9) - 1, v.currentTime + skipBy); toast(`Skipped ${skipBy} s`); }
+      if (skipBtn) skipBtn.hidden = true;
+    };
     skipBtn?.addEventListener("click", doSkip);
-    v.addEventListener("timeupdate", () => { if (skipBtn) skipBtn.hidden = v.currentTime > 600; });
+    window.gtSkipIntro = doSkip;
+    v.addEventListener("timeupdate", () => {
+      const t = v.currentTime;
+      if (marks && marks.intro_start >= 0) {
+        const inIntro = t >= marks.intro_start - 1 && t < marks.intro_end - 2;
+        if (inIntro && vp.dataset.autoSkip && !autoDone) { autoDone = true; doSkip(); return; }
+        if (skipBtn) skipBtn.hidden = !inIntro;
+      } else if (skipBtn && !skipBtn.dataset.off) skipBtn.hidden = t > 600;
+      if (nextEp) nextEp.hidden = !(marks && marks.credits > 0 && t >= marks.credits && t < (v.duration || 1e9) - 1);
+    });
+    {
+      const [, entryId, fileIdx] = (vp.dataset.key || "").split("-");
+      let tries = 0;
+      const ask = () => fetch(`/play/${entryId}/intro?f=${fileIdx}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+        if (!j) return;
+        if (j.found) marks = j;
+        else if (j.pending && ++tries < 12) setTimeout(ask, 15000); // the season is being listened to
+        else if (j.error && !sessionStorage.getItem("gt-intro-err")) { sessionStorage.setItem("gt-intro-err", "1"); window.gtToast?.(j.error); }
+      }).catch(() => {});
+      if (entryId) ask();
+    }
     // ---- the player's own controls, drawn over the picture (Apple TV / Netflix style) ----
     {
       const ov = $("#vOv"), stage = $("#vStage");
       if (ov && stage) {
         const seek = $("#vSeek"), done = $(".vov-done", ov), buf = $(".vov-buf", ov), knob = $(".vov-knob", ov), tip = $(".vov-tip", ov);
-        const cur = $("#vCur"), dur = $("#vDur"), vol = $("#vVol"), speedBtn = $(".vov-speed", ov), list = $("#vOvList"), panel = $("#vPanel");
+        const cur = $("#vCur"), left = $("#vLeft"), vol = $("#vVol"), volPct = $("#vVolPct"), speedBtn = $(".vov-speed", ov), list = $("#vOvList"), panel = $("#vPanel");
         // the settings panel inside the player (works in fullscreen too)
         const openPanel = (tab) => {
           if (!panel) return;
@@ -3693,7 +3986,8 @@ Switch anyway?`)) { sel.value = was; return; }
         const paintTime = () => {
           const d = v.duration || 0, p = d ? v.currentTime / d : 0;
           done.style.width = knob.style.left = (p * 100) + "%";
-          cur.textContent = fmtT(v.currentTime); dur.textContent = fmtT(d);
+          cur.textContent = fmtT(v.currentTime);
+          if (left) { left.textContent = "−" + fmtT(d - v.currentTime); left.title = "Time left of " + fmtT(d); }
           seek.setAttribute("aria-valuenow", Math.round(p * 100));
           try { if (v.buffered.length && d) buf.style.width = (v.buffered.end(v.buffered.length - 1) / d * 100) + "%"; } catch (e) {}
         };
@@ -3702,7 +3996,16 @@ Switch anyway?`)) { sel.value = was; return; }
         ["play", "pause", "ended"].forEach((ev) => v.addEventListener(ev, () => { paintPlay(); wake(); }));
         v.addEventListener("waiting", () => stage.classList.add("buffering"));
         ["playing", "canplay", "seeked"].forEach((ev) => v.addEventListener(ev, () => stage.classList.remove("buffering")));
-        const paintVol = () => { vol.value = v.muted ? 0 : v.volume; stage.dataset.vol = v.muted || v.volume === 0 ? "0" : v.volume < 0.5 ? "1" : "2"; };
+        // changing the volume shows the percentage next to the slider for a few seconds
+        let volT = 0, volReady = false;
+        setTimeout(() => { volReady = true; }, 1200); // not for the saved volume set at the start
+        const paintVol = () => {
+          vol.value = v.muted ? 0 : v.volume; stage.dataset.vol = v.muted || v.volume === 0 ? "0" : v.volume < 0.5 ? "1" : "2";
+          if (!volPct || !volReady) return;
+          volPct.textContent = v.muted ? "Muted" : Math.round(v.volume * 100) + "%";
+          volPct.hidden = false; stage.classList.add("vol-shown"); wake();
+          clearTimeout(volT); volT = setTimeout(() => { volPct.hidden = true; stage.classList.remove("vol-shown"); }, 2500);
+        };
         v.addEventListener("volumechange", paintVol);
         vol.addEventListener("input", () => { v.volume = parseFloat(vol.value); v.muted = v.volume === 0; });
         const paintSpeed = () => { speedBtn.textContent = (v.playbackRate || 1) + "×"; };
@@ -3746,7 +4049,7 @@ Switch anyway?`)) { sel.value = was; return; }
           mute: () => { v.muted = !v.muted; if (!v.muted && v.volume === 0) v.volume = 0.5; },
           cc: () => { if (panel?.dataset.hover && panel.dataset.tab === "subs") { pin(); return; } pin(); openPanel("subs"); },
           settings: () => { if (panel?.dataset.hover && panel.dataset.tab !== "subs") { pin(); return; } pin(); openPanel(panel?.dataset.tab && panel.dataset.tab !== "subs" ? panel.dataset.tab : "pic"); },
-          cycleSubs: () => { const tt = Array.from(v.textTracks); if (!tt.length) { toast("No subtitles for this file — load one under the video"); return; } const on = tt.findIndex((t) => t.mode === "showing"); const nx = (on + 1) % (tt.length + 1); tt.forEach((t, i) => (t.mode = i === nx ? "showing" : "disabled")); fillSubs(); toast(nx < tt.length ? "Subtitles: " + (tt[nx].label || tt[nx].language || "on") : "Subtitles off"); },
+          cycleSubs: () => { const tt = Array.from(v.textTracks); if (!tt.length) { toast("No subtitles for this file — load one under the video"); return; } const on = tt.findIndex((t) => t.mode === "showing"); const nx = (on + 1) % (tt.length + 1); tt.forEach((t, i) => (t.mode = i === nx ? "showing" : "disabled")); fillSubs(); savePick(); toast(nx < tt.length ? "Subtitles: " + (tt[nx].label || tt[nx].language || "on") : "Subtitles off"); },
           speed: () => { const opts = Array.from(sp.options).map((x) => x.value); sp.value = opts[(opts.indexOf(sp.value) + 1) % opts.length]; sp.dispatchEvent(new Event("change")); },
           pip: () => { if (document.pictureInPictureElement) document.exitPictureInPicture(); else v.requestPictureInPicture?.(); },
           full: () => videoFull().catch(() => toast("Fullscreen isn't available here")),
@@ -4096,14 +4399,48 @@ Switch anyway?`)) { sel.value = was; return; }
     pick.addEventListener("change", () => {
       try { localStorage.setItem("gt-view", pick.value); } catch (e) {}
       root.classList.toggle("tv-view", pick.value === "tv");
-      if (pick.value === "tv") goTV();
+      if (pick.value === "tv") { try { localStorage.setItem("gt-tv-fs", "1"); } catch (e) {} goTV(true); }
     });
   }
   // the TV pages for this page (home, a library, an entry), else the TV home
-  function goTV() {
+  // Switching to TV view goes full screen: the TV pages open in a full-screen
+  // frame over this page. A frame stays full screen while its pages change
+  // (a page of its own would leave full screen at every page change), and the
+  // TV view's sounds play from here, so a page change can't cut them off.
+  // Choosing PC view, or leaving full screen, closes the frame.
+  function goTV(full) {
     const p = location.pathname;
-    location.href = /^\/library\/[a-z0-9_-]+$/.test(p) ? "/tv" + p + location.search : /^\/entry\/\d+$/.test(p) ? "/tv" + p : "/tv";
+    const url = /^\/library\/[a-z0-9_-]+$/.test(p) ? "/tv" + p + location.search : /^\/entry\/\d+$/.test(p) ? "/tv" + p : "/tv";
+    if (!full || !document.documentElement.requestFullscreen) { location.href = url; return; }
+    const f = document.createElement("iframe");
+    f.className = "tv-shell"; f.title = "GoTracker TV"; f.src = url;
+    f.allow = "fullscreen; autoplay; encrypted-media; gamepad; clipboard-read"; f.allowFullscreen = true;
+    document.body.append(f);
+    f.requestFullscreen({ navigationUI: "hide" }).then(() => { f.focus(); }).catch(() => { f.remove(); location.href = url; });
+    f.addEventListener("load", () => { try { document.title = f.contentDocument.title; f.contentWindow.focus(); } catch (e) {} });
   }
+  window.addEventListener("message", (e) => {
+    if (e.origin !== location.origin || !e.data || typeof e.data !== "object") return;
+    const shell = document.querySelector(".tv-shell");
+    if (!shell || e.source !== shell.contentWindow) return;
+    if (e.data.gt === "sound" && typeof e.data.name === "string" && /^[a-z0-9-]{1,32}$/.test(e.data.name)) {
+      const a = new Audio(`/sounds/${e.data.name}`);
+      a.volume = Math.min(1, Math.max(0, +e.data.vol || 0.4));
+      a.play().catch(() => {});
+    } else if (e.data.gt === "leave-tv") {
+      const to = typeof e.data.url === "string" && e.data.url.startsWith("/") && !e.data.url.startsWith("//") ? e.data.url : "/";
+      try { localStorage.setItem("gt-view", "pc"); } catch (er) {}
+      (document.fullscreenElement ? document.exitFullscreen() : Promise.resolve()).catch(() => {}).finally(() => { location.href = to; });
+    }
+  });
+  // leaving full screen yourself (Esc, F11): carry on in the TV view without the frame
+  document.addEventListener("fullscreenchange", () => {
+    const shell = document.querySelector(".tv-shell");
+    if (!shell || document.fullscreenElement) return;
+    let at = "/tv";
+    try { at = shell.contentWindow.location.pathname + shell.contentWindow.location.search; } catch (e) {}
+    location.href = at;
+  });
   const FOCUSABLE = 'a[href], button:not([disabled]), input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea, summary, [tabindex]:not([tabindex="-1"])';
   const visible = (el) => {
     if (el.closest("[hidden], .gt-far")) return false;
@@ -4191,37 +4528,59 @@ Switch anyway?`)) { sel.value = was; return; }
     else if (key === "search") document.querySelector(".search input[name=q]")?.focus();
     else move(key);
   };
+  // Read every connected controller together: on Windows one pad often shows
+  // up twice (XInput and HID) and the first copy may never change.
+  const padState = () => {
+    const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter((p) => p && p.connected) : [];
+    const use = pads.some((p) => p.mapping === "standard") ? pads.filter((p) => p.mapping === "standard") : pads;
+    const b = {}; let x = 0, y = 0;
+    for (const p of use) {
+      p.buttons.forEach((bt, i) => { if (bt.pressed) b[i] = true; });
+      const px = p.axes[0] || 0, py = p.axes[1] || 0;
+      if (Math.abs(px) > Math.abs(x)) x = px;
+      if (Math.abs(py) > Math.abs(y)) y = py;
+    }
+    return { n: pads.length, b, x, y };
+  };
+  // A button still held from the page before (the press that opened this
+  // one) must not count again here: it has to be let go first. Only a press
+  // well after the page opened counts straight away (Chrome shows a pad to a
+  // page on its first press).
+  const born = performance.now();
+  const wasUp = (last, i, now) => last[i] === false || (last[i] === undefined && now - born > 600);
   const map = { 12: "up", 13: "down", 14: "left", 15: "right", 0: "enter", 1: "back", 9: "search", 4: "pgup", 5: "pgdn", 2: "play" };
+  let stickFree = false;
   function poll() {
+    if (document.querySelector(".tv-shell")) { requestAnimationFrame(poll); return; } // the TV frame reads the controller itself
     if (!polling) return;
-    const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : [];
-    if (!pads.length) { polling = false; return; }
-    if (!document.hidden) {
-      const p = pads[0], now = performance.now();
+    const st = padState(), now = performance.now();
+    if (!document.hidden && st.n) {
       for (const [i, key] of Object.entries(map)) {
-        const down = !!p.buttons[i]?.pressed;
-        if (down && !last[i]) {
+        const down = !!st.b[i];
+        if (down && wasUp(last, i, now)) {
+          last[i] = true;
           // a controller press switches to the TV pages (unless watching something)
-          if (!isTV() && !onPlayer()) { try { localStorage.setItem("gt-view", "tv"); } catch (e) {} goTV(); return; }
+          if (!isTV() && !onPlayer()) { try { localStorage.setItem("gt-view", "tv"); localStorage.setItem("gt-tv-fs", "1"); } catch (e) {} polling = false; goTV(true); return; }
           press(key);
         }
         last[i] = down;
       }
-      const x = p.axes[0] || 0, y = p.axes[1] || 0;
-      if ((Math.abs(x) > 0.6 || Math.abs(y) > 0.6) && now - lastAxis > 220) {
+      const mag = Math.max(Math.abs(st.x), Math.abs(st.y));
+      if (mag < 0.3) stickFree = true;
+      if (stickFree && mag > 0.6 && now - lastAxis > 220) {
         lastAxis = now;
-        press(Math.abs(x) > Math.abs(y) ? (x > 0 ? "right" : "left") : (y > 0 ? "down" : "up"));
+        press(Math.abs(st.x) > Math.abs(st.y) ? (st.x > 0 ? "right" : "left") : (st.y > 0 ? "down" : "up"));
       }
     }
     requestAnimationFrame(poll);
   }
   function start() {
     if (polling || !navigator.getGamepads) return;
-    if (!Array.from(navigator.getGamepads()).some(Boolean)) return;
     polling = true; requestAnimationFrame(poll);
   }
   window.addEventListener("gamepadconnected", start);
-  start();
+  window.addEventListener("gamepaddisconnected", () => { if (!padState().n) { polling = false; last = {}; } });
+  if (Array.from(navigator.getGamepads?.() || []).some(Boolean)) start();
   if (isTV()) setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) focusFirst(); }, 300);
 })();
 
@@ -4437,11 +4796,16 @@ document.querySelectorAll("[data-font-pick]").forEach((sel) => {
   let card = null, timer = null, cur = null;
   const cache = new Map();
   const target = (el) => {
-    const a = el.closest?.('a[href*="tag="], a[href*="genre="], a.tag[href]');
+    const a = el.closest?.('a[href*="tag="], a[href*="genre="], a.tag[href], a[href^="/tags?name="]');
     if (!a || a.dataset.noPeek || a.closest(".tag-peek")) return null;
     let u;
     try { u = new URL(a.href, location.href); } catch (e) { return null; }
     if (u.origin !== location.origin) return null;
+    // Tags & Genres links: /tags?name=…&kind=mine (your tags) or another kind (genres and site tags)
+    if (u.pathname === "/tags" && u.searchParams.get("name")) {
+      const nm = u.searchParams.get("name"), mine = u.searchParams.get("kind") === "mine";
+      return { a, q: `${mine ? "tag" : "genre"}=${encodeURIComponent(nm)}`, type: u.searchParams.get("type") || "", name: nm };
+    }
     const tag = u.searchParams.get("tag"), genre = u.searchParams.get("genre");
     if (!tag && !genre) return null;
     const m = /^\/library\/([a-z0-9_-]+)/.exec(u.pathname);
@@ -4491,7 +4855,8 @@ document.querySelectorAll("[data-font-pick]").forEach((sel) => {
   });
   document.addEventListener("mouseout", (e) => {
     const a = e.target.closest?.("a");
-    if (a && a === cur && !(card && card.contains(e.relatedTarget))) { clearTimeout(timer); timer = setTimeout(hide, 250); }
+    // moving onto a part of the same link (the count) is not leaving it
+    if (a && a === cur && !a.contains(e.relatedTarget) && !(card && card.contains(e.relatedTarget))) { clearTimeout(timer); timer = setTimeout(hide, 250); }
   });
   ["scroll", "mousedown", "keydown"].forEach((ev) => window.addEventListener(ev, (e) => { if (card && e.target instanceof Node && card.contains(e.target)) return; hide(); }, { passive: true, capture: true }));
 })();
@@ -4656,13 +5021,14 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
   const show = (d) => {
     if (!d) return;
     b.dataset.mode = d.mode;
+    b.closest(".netmenu")?.setAttribute("data-mode", d.mode === "hosting" ? "server" : d.mode);
     let text, tip;
-    if (d.mode === "offline") { text = "No internet"; tip = "Offline mode: nothing goes to or comes from the internet. Click to go online."; }
+    if (d.mode === "offline") { text = "No internet"; tip = "Offline: nothing goes to or comes from the internet. Click to change."; }
     else if (d.mode === "hosting") {
       const n = d.others || 0;
       text = `Hosting · ${n}`;
-      tip = `Hosting as a server on ${d.address}: ${n} other device${n === 1 ? "" : "s"} connected in the last 5 minutes (${d.devices} in all). Click to switch to offline mode.`;
-    } else { text = "Local PC"; tip = "Online, for this computer only (other devices can't connect). Click to switch to offline mode."; }
+      tip = `Hosting as a server on ${d.address}: ${n} other device${n === 1 ? "" : "s"} connected in the last 5 minutes (${d.devices} in all). Click to change.`;
+    } else { text = "Local PC"; tip = "Online, for this computer only (other devices can't connect). Click to change."; }
     if (label) label.textContent = text;
     b.title = tip || base;
   };
@@ -4707,12 +5073,17 @@ document.addEventListener("change", async (e) => {
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || "failed");
     let out = f.querySelector(".sc-myscore");
-    if (!out) { out = document.createElement("span"); out.className = "small sc-myscore"; e.target.closest("label").after(out); }
+    if (!out) { out = document.createElement("span"); out.className = "small sc-myscore"; (e.target.closest(".sc-rate-box") || e.target.closest("label")).after(out); }
     out.textContent = d.display || "";
+    f.classList.toggle("rated", !!d.display);
+    const lb = f.querySelector(".sc-rate-label");
+    if (lb) lb.textContent = d.display ? "Your score" : `Rate season ${fd.get("season")}`;
     window.gtToast?.(d.display ? `Season score: ${d.display}` : "Season score cleared");
   } catch (err) { window.gtToast?.("Couldn't save the season score"); }
 });
 document.addEventListener("submit", (e) => { if (e.target.matches("form[data-season-rate]")) e.preventDefault(); });
+// clicking anywhere on the season score pill puts the cursor in its box
+document.addEventListener("click", (e) => { const b = e.target.closest(".sc-rate-box"); if (b && e.target.tagName !== "INPUT") b.querySelector("input")?.focus(); });
 // a comment marked as a spoiler shows when clicked
 document.addEventListener("click", (e) => { const c = e.target.closest(".comment.spoiler:not(.shown)"); if (c && !e.target.closest("button, a")) c.classList.add("shown"); });
 
@@ -4727,7 +5098,7 @@ document.addEventListener("click", async (e) => {
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || "failed");
     b.classList.toggle("on", !!j.owned);
-    b.lastChild.textContent = j.owned ? " Collected" : " Collect";
+    b.lastChild.textContent = j.owned ? " Owned" : " I own it";
     window.gtToast?.(j.owned ? "Marked as owned" : "No longer marked as owned");
   } catch (err) { window.gtToast?.("Couldn't change it"); }
 });
@@ -4749,4 +5120,633 @@ document.addEventListener("click", async (e) => {
     setTimeout(tick, every);
   };
   setTimeout(tick, every);
+})();
+
+// ---------- sidebar: libraries with no entries sit behind "Show N empty" ----------
+(() => {
+  const b = document.querySelector("[data-show-empty]");
+  if (!b) return;
+  const g = b.closest(".nav-group"), label = b.querySelector("[data-se-label]"), text = label.textContent;
+  let on = false;
+  try { on = localStorage.getItem("gt-show-empty") === "1"; } catch (e) { /* private mode */ }
+  const paint = () => { g.classList.toggle("show-empty", on); b.setAttribute("aria-expanded", String(on)); label.textContent = on ? "Hide empty" : text; };
+  paint();
+  b.addEventListener("click", () => { on = !on; try { localStorage.setItem("gt-show-empty", on ? "1" : "0"); } catch (e) { /* private mode */ } paint(); });
+})();
+
+// ---------- sidebar groups fold (remembered in this browser) ----------
+(() => {
+  const groups = Array.from(document.querySelectorAll(".sidebar .nav-group"));
+  if (!groups.length || document.body.classList.contains("side-top")) return;
+  const keyOf = (g) => g.querySelector(".nav-label span")?.textContent.trim() || "";
+  let folded;
+  try { folded = JSON.parse(localStorage.getItem("gt-nav-folded") || "null"); } catch (e) { folded = null; }
+  if (!Array.isArray(folded)) folded = groups.slice(-1).map(keyOf); // Tools starts folded
+  const save = () => { try { localStorage.setItem("gt-nav-folded", JSON.stringify(folded)); } catch (e) { /* private mode */ } };
+  groups.forEach((g) => {
+    const label = g.querySelector(".nav-label"), k = keyOf(g);
+    if (!label || !k) return;
+    label.setAttribute("role", "button");
+    const paint = () => { const f = folded.includes(k) && !g.querySelector("a.active"); g.classList.toggle("folded", f); label.setAttribute("aria-expanded", String(!f)); };
+    const flip = () => { folded = folded.includes(k) ? folded.filter((x) => x !== k) : folded.concat(k); save(); paint(); };
+    label.addEventListener("click", (e) => { if (e.target.closest("a, button")) return; flip(); });
+    label.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); } });
+    paint();
+  });
+})();
+
+// ---------- each library remembers how you sorted it (this browser) ----------
+(() => {
+  const f = document.getElementById("libFilters");
+  if (!f) return;
+  const sortSel = f.querySelector("select[name=sort]"), dirSel = f.querySelector("select[name=dir]");
+  if (!sortSel || !dirSel) return;
+  const key = "gt-lib-sort:" + location.pathname;
+  const q = new URLSearchParams(location.search);
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(key) || "null"); } catch (e) { saved = null; }
+  // opened without a sort of its own: use the one you picked last time
+  const wantPlay = saved && saved.playable === "1" && !q.has("playable") && !q.has("sort");
+  if (!q.has("sort") && !q.has("dir") && saved && (saved.sort !== sortSel.value || saved.dir !== dirSel.value || wantPlay)
+      && [...sortSel.options].some((o) => o.value === saved.sort)) {
+    q.set("sort", saved.sort); q.set("dir", saved.dir);
+    if (wantPlay) q.set("playable", "1");
+    location.replace(location.pathname + "?" + q.toString() + location.hash);
+    return;
+  }
+  const playIn = f.querySelector("input[name=playable]");
+  const remember = () => { try { localStorage.setItem(key, JSON.stringify({ sort: sortSel.value, dir: dirSel.value, playable: playIn?.value || "" })); } catch (e) { /* private mode */ } };
+  // "Playable first": a switch remembered with the sort
+  f.querySelector("[data-playable-toggle]")?.addEventListener("click", () => { if (!playIn) return; playIn.value = playIn.value === "1" ? "" : "1"; remember(); f.requestSubmit(); });
+  sortSel.addEventListener("change", remember);
+  dirSel.addEventListener("change", remember);
+  // clicking a column header in a list sorts too
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("th a[href*='sort=']");
+    if (!a) return;
+    const u = new URL(a.href, location.href);
+    try { localStorage.setItem(key, JSON.stringify({ sort: u.searchParams.get("sort") || sortSel.value, dir: u.searchParams.get("dir") || dirSel.value })); } catch (er) { /* private mode */ }
+  });
+})();
+
+// ---------- pick one of your titles: cover, kind and description as you type ----------
+(() => {
+  document.querySelectorAll("[data-title-pick]").forEach((box) => {
+    const hid = box.querySelector("input[type=hidden]"), q = box.querySelector(".title-pick-q"), list = box.querySelector(".title-pick-list");
+    if (!hid || !q || !list) return;
+    let t = 0, seq = 0;
+    const choose = (id, title) => { hid.value = id; q.value = title; list.hidden = true; hid.form?.requestSubmit(); };
+    const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
+    q.addEventListener("input", () => {
+      clearTimeout(t);
+      const v = q.value.trim();
+      if (!v) { list.hidden = true; if (hid.value) choose("", ""); return; }
+      if (v.length < 2) return;
+      t = setTimeout(async () => {
+        const my = ++seq;
+        const hits = await fetch(`/find/titles?q=${encodeURIComponent(v)}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+        if (my !== seq) return;
+        list.textContent = "";
+        hits.forEach((h) => {
+          const b = el("button", "tp-hit"); b.type = "button";
+          if (h.img) { const im = new Image(); im.src = h.img; im.alt = ""; im.loading = "lazy"; b.append(im); } else b.append(el("span", "tp-noimg"));
+          const txt = el("span", "tp-text");
+          txt.append(el("b", "", h.title), el("small", "", h.sub));
+          if (h.desc) txt.append(el("span", "tp-desc", h.desc));
+          b.append(txt);
+          b.addEventListener("click", () => choose(h.id, h.title));
+          list.append(b);
+        });
+        if (!hits.length) list.append(el("p", "muted small tp-none", `None of your titles match “${v}”.`));
+        list.hidden = false;
+      }, 200);
+    });
+    q.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); list.querySelector("button")?.click(); }
+      if (e.key === "Escape") list.hidden = true;
+      if (e.key === "ArrowDown" && !list.hidden) { e.preventDefault(); list.querySelector("button")?.focus(); }
+    });
+    list.addEventListener("keydown", (e) => {
+      const items = [...list.querySelectorAll("button")], i = items.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") { e.preventDefault(); items[Math.min(i + 1, items.length - 1)]?.focus(); }
+      if (e.key === "ArrowUp") { e.preventDefault(); if (i <= 0) q.focus(); else items[i - 1].focus(); }
+      if (e.key === "Escape") { list.hidden = true; q.focus(); }
+    });
+    document.addEventListener("click", (e) => { if (!box.contains(e.target)) list.hidden = true; });
+  });
+})();
+
+// ---------- add / edit entry: cast & characters, with pictures as you type ----------
+(() => {
+  const box = document.querySelector("[data-cast-edit]");
+  if (box) {
+    const rows = box.querySelector(".cast-rows");
+    const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
+    const setFace = (row, shown) => {
+      const face = row.querySelector(".cast-face");
+      face.textContent = "";
+      if (shown) { const im = new Image(); im.alt = ""; im.src = shown; face.append(im); }
+    };
+    const wire = (row) => {
+      row.querySelector("[data-cast-remove]").addEventListener("click", () => row.remove());
+      row.querySelectorAll("[data-person-pick]").forEach((inp) => {
+        const list = inp.parentElement.querySelector(".pick-list");
+        let t = 0, seq = 0;
+        inp.addEventListener("input", () => {
+          clearTimeout(t);
+          const v = inp.value.trim();
+          if (v.length < 2) { list.hidden = true; return; }
+          t = setTimeout(async () => {
+            const my = ++seq;
+            const hits = await fetch(`/find/people?kind=${inp.dataset.personPick}&q=${encodeURIComponent(v)}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+            if (my !== seq) return;
+            list.textContent = "";
+            hits.forEach((h) => {
+              const b = el("button", "tp-hit"); b.type = "button";
+              if (h.img) { const im = new Image(); im.src = h.img; im.alt = ""; b.append(im); } else b.append(el("span", "tp-noimg"));
+              const txt = el("span", "tp-text"); txt.append(el("b", "", h.name));
+              if (h.other) txt.append(el("small", "", (h.kind === "character" ? "Played by " : "Plays ") + h.other));
+              if (h.desc) txt.append(el("span", "tp-desc", h.desc));
+              b.append(txt);
+              b.addEventListener("click", () => {
+                inp.value = h.name; list.hidden = true;
+                const img = row.querySelector("[name=cast_img]"), act = row.querySelector("[name=cast_actimg]");
+                if (h.kind === "character") {
+                  if (h.src) { if (img.value && !act.value) act.value = img.value; img.value = h.src; }
+                  const person = row.querySelector("[name=cast_name]");
+                  if (!person.value && h.other) person.value = h.other;
+                  if (h.img) setFace(row, h.img);
+                } else if (h.src) {
+                  if (img.value && row.querySelector("[name=cast_char]").value) act.value = h.src;
+                  else { img.value = h.src; setFace(row, h.img); }
+                }
+              });
+              list.append(b);
+            });
+            list.hidden = !hits.length;
+          }, 200);
+        });
+        inp.addEventListener("keydown", (e) => { if (e.key === "Escape") list.hidden = true; if (e.key === "ArrowDown" && !list.hidden) { e.preventDefault(); list.querySelector("button")?.focus(); } });
+        document.addEventListener("click", (e) => { if (!inp.parentElement.contains(e.target)) list.hidden = true; });
+      });
+    };
+    rows.querySelectorAll(".cast-row").forEach(wire);
+    box.querySelector("[data-cast-add]").addEventListener("click", () => {
+      const tpl = rows.querySelector(".cast-row");
+      let row;
+      if (tpl) {
+        row = tpl.cloneNode(true);
+        row.querySelectorAll("input").forEach((i) => { i.value = i.name === "cast_idx" ? "-1" : ""; });
+        row.querySelector(".cast-face").textContent = "";
+        row.querySelectorAll(".pick-list").forEach((l) => { l.textContent = ""; l.hidden = true; });
+      } else {
+        row = el("div", "cast-row");
+        row.innerHTML = '<input type="hidden" name="cast_idx" value="-1"><span class="cast-face"></span>'
+          + '<span class="cast-field"><input name="cast_name" placeholder="Person (actor, voice)" aria-label="Person" autocomplete="off" data-person-pick="person"><span class="pick-list" hidden></span></span>'
+          + '<span class="cast-field"><input name="cast_char" placeholder="Character" aria-label="Character" autocomplete="off" data-person-pick="character"><span class="pick-list" hidden></span></span>'
+          + '<input name="cast_role" placeholder="Main, Supporting…" aria-label="Role" class="cast-role">'
+          + '<input type="hidden" name="cast_img"><input type="hidden" name="cast_actimg">'
+          + '<button type="button" class="icon-btn" data-cast-remove aria-label="Remove" title="Remove">✕</button>';
+      }
+      rows.append(row); wire(row);
+      row.querySelector("[name=cast_name]").focus();
+    });
+  }
+  // the year follows the release date; type one only when there's no date
+  const rel = document.querySelector("input[name=release_date]"), yr = document.querySelector("input[name=year]");
+  if (rel && yr) {
+    const sync = () => {
+      const y = /^(\d{4})/.exec(rel.value || "");
+      yr.readOnly = !!y; yr.title = y ? "Comes from the release date" : "Only when the exact release date isn't known";
+      if (y) yr.value = y[1];
+    };
+    rel.addEventListener("input", sync); rel.addEventListener("change", sync); sync();
+  }
+})();
+
+// ---------- add / edit entry: a cover or background from the clipboard ----------
+(() => {
+  const put = (input, blob) => {
+    const ext = (blob.type.split("/")[1] || "png").replace("jpeg", "jpg");
+    const dt = new DataTransfer();
+    dt.items.add(new File([blob], `pasted.${ext}`, { type: blob.type }));
+    input.files = dt.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    window.gtToast?.("Picture pasted — it's used when you save");
+  };
+  document.querySelectorAll("[data-paste-into]").forEach((b) => b.addEventListener("click", async () => {
+    const input = b.form?.querySelector(`input[name="${b.dataset.pasteInto}"]`);
+    if (!input) return;
+    try {
+      const items = await navigator.clipboard.read();
+      for (const it of items) {
+        const type = it.types.find((t) => t.startsWith("image/"));
+        if (type) { put(input, await it.getType(type)); return; }
+      }
+      window.gtToast?.("There's no picture on the clipboard. Copy one first.");
+    } catch (e) { window.gtToast?.("The browser didn't allow reading the clipboard. Press Ctrl+V on the page instead."); }
+  }));
+  // Ctrl+V with a picture while the Media part of the form is open: the cover
+  const pane = document.querySelector('[data-me-pane="media"]');
+  if (pane) document.addEventListener("paste", (e) => {
+    if (pane.hidden || e.target.closest("input:not([type=file]), textarea")) return;
+    const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith("image/"));
+    const input = pane.querySelector('input[name="cover_file"]');
+    if (f && input) { e.preventDefault(); put(input, f); }
+  });
+})();
+
+// ---------- command palette (Ctrl+K / ⌘K): jump to anything, or run an action ----------
+(() => {
+  if (document.body.classList.contains("tv-body") || !document.querySelector(".sidebar")) return;
+  const csrf = document.body.dataset.csrf || "";
+  const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  let dlg = null, inp = null, list = null, items = [], sel = 0, seq = 0, timer = 0;
+  const quick = async (id, body, say) => {
+    const r = await fetch(`/entry/${id}/quick`, { method: "POST", credentials: "same-origin", headers: { Accept: "application/json", "X-CSRF-Token": csrf },
+      body: new URLSearchParams({ csrf, ...body }) });
+    if (!r.ok) { window.gtToast?.("That didn't work: " + r.status); return; }
+    window.gtToast?.(say);
+    if (location.pathname === `/entry/${id}`) setTimeout(() => location.reload(), 500);
+  };
+  // what you can do on this page
+  const actions = () => {
+    const out = [];
+    const qb = document.getElementById("quickbar");
+    if (qb && qb.dataset.entry) {
+      const id = qb.dataset.entry, name = (document.querySelector(".entry-head h1, h1")?.textContent || "this title").trim();
+      out.push({ label: "Mark the next episode / chapter done", sub: name, ic: "plus", run: () => quick(id, { action: "inc" }, "+1 progress") });
+      out.push({ label: "Undo one episode / chapter", sub: name, ic: "minus", run: () => quick(id, { action: "dec" }, "−1 progress") });
+      out.push({ label: "Toggle favourite", sub: name, ic: "heart", run: () => quick(id, { action: "favorite" }, "Favourite changed") });
+      out.push({ label: "Toggle owned", sub: name, ic: "box", run: () => quick(id, { action: "owned" }, "Owned changed") });
+      let sts = [];
+      try { sts = JSON.parse(document.getElementById("gtStatuses")?.textContent || "[]") || []; } catch (e) { sts = []; }
+      sts.forEach((s) => out.push({ label: "Set status: " + s.l.replace(/^↳ /, ""), sub: name, ic: "flag", run: () => quick(id, { action: "status", value: s.v }, "Status: " + s.l.replace(/^↳ /, "")) }));
+      const play = document.querySelector('a[href^="/play/"]');
+      if (play) out.push({ label: "Play", sub: (play.textContent || "").trim() || name, ic: "play", url: play.getAttribute("href") });
+      out.push({ label: "Find similar titles", sub: name, ic: "layers", url: `/library/all?similar=${id}` });
+      const meta = document.querySelector('a[href$="/meta"], a[href*="/metadata"]');
+      if (meta) out.push({ label: "Edit metadata", sub: name, ic: "edit", url: meta.getAttribute("href") });
+    }
+    const pickBtn = [...document.querySelectorAll("a, button")].find((b) => /^\s*Pick one for me\s*$/i.test(b.textContent));
+    if (pickBtn) out.push({ label: "Pick one for me", sub: "A random title from this tab", ic: "shuffle", run: () => pickBtn.click() });
+    out.push({ label: "Add an entry", sub: "Look it up, or type it in", ic: "plus", url: "/manual" });
+    const vp = document.querySelector("[data-view-pick]");
+    if (vp) out.push({ label: "Switch to the TV view", sub: "Full screen, for a remote or a controller", ic: "tv", run: () => { vp.value = "tv"; vp.dispatchEvent(new Event("change")); } });
+    const st = document.getElementById("sideToggle");
+    if (st) out.push({ label: "Collapse / expand the sidebar", sub: "", ic: "sidebar", run: () => st.click() });
+    return out.map((a) => ({ ...a, group: "Actions" }));
+  };
+  // every page in the sidebar and the user menu
+  const pages = () => {
+    const seen = new Set(), out = [];
+    document.querySelectorAll(".sidebar nav a[href], .user-menu a[href], .menu a[href^='/']").forEach((a) => {
+      const href = a.getAttribute("href"), label = (a.querySelector("span")?.textContent || a.textContent || "").trim();
+      if (!href || href.startsWith("#") || !label || seen.has(href)) return;
+      seen.add(href); out.push({ label, sub: href, url: href, group: "Pages", ic: "arrow" });
+    });
+    return out;
+  };
+  const score = (it, q) => { const l = norm(it.label), s = norm(it.sub); if (!q) return 1; if (l.startsWith(q)) return 3; if (l.includes(q)) return 2; return q.split(/\s+/).every((w) => l.includes(w) || s.includes(w)) ? 1 : 0; };
+  const paint = () => {
+    list.textContent = "";
+    let group = "";
+    items.forEach((it, i) => {
+      if (it.group !== group) { group = it.group; const h = document.createElement("div"); h.className = "cp-head"; h.textContent = group; list.append(h); }
+      const row = document.createElement(it.url ? "a" : "button");
+      row.className = "cp-item" + (i === sel ? " on" : ""); row.setAttribute("role", "option"); row.setAttribute("aria-selected", i === sel);
+      if (it.url) row.href = it.url; else row.type = "button";
+      if (it.img) { const im = document.createElement("img"); im.src = it.img; im.alt = ""; im.loading = "lazy"; row.append(im); }
+      else { const ic = document.createElement("span"); ic.className = "cp-ic"; ic.setAttribute("aria-hidden", "true"); ic.textContent = { plus: "+", minus: "−", heart: "♥", box: "▣", flag: "⚑", play: "▶", layers: "≋", edit: "✎", shuffle: "⤨", tv: "▭", sidebar: "◧", arrow: "→", settings: "⚙" }[it.ic] || "•"; row.append(ic); }
+      const t = document.createElement("span"); t.className = "cp-text";
+      const b = document.createElement("b"); b.textContent = it.label; t.append(b);
+      if (it.sub) { const sm = document.createElement("small"); sm.textContent = it.sub; t.append(sm); }
+      row.append(t);
+      if (it.entry) {
+        const plus = document.createElement("button"); plus.type = "button"; plus.className = "cp-mini"; plus.textContent = "+1"; plus.title = "Mark the next episode / chapter done";
+        plus.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); quick(it.entry, { action: "inc" }, "+1 · " + it.label); });
+        row.append(plus);
+      }
+      row.addEventListener("click", (e) => { if (!it.url) { e.preventDefault(); close(); it.run?.(); } else close(); });
+      row.addEventListener("mousemove", () => { if (sel !== i) { sel = i; mark(); } });
+      list.append(row);
+    });
+    if (!items.length) { const p = document.createElement("p"); p.className = "cp-empty muted"; p.textContent = "Nothing found. Try other words."; list.append(p); }
+  };
+  const mark = () => { list.querySelectorAll(".cp-item").forEach((r, i) => { r.classList.toggle("on", i === sel); r.setAttribute("aria-selected", i === sel); }); list.querySelectorAll(".cp-item")[sel]?.scrollIntoView({ block: "nearest" }); };
+  const update = () => {
+    const q = norm(inp.value.trim());
+    const local = [...actions(), ...pages()].map((it) => ({ it, s: score(it, q) })).filter((x) => x.s > 0);
+    local.sort((a, b) => b.s - a.s);
+    const byGroup = (g, n) => local.filter((x) => x.it.group === g).slice(0, q ? n : (g === "Actions" ? 8 : 6)).map((x) => x.it);
+    items = [...byGroup("Actions", 8), ...byGroup("Pages", 6)]; sel = 0; paint();
+    clearTimeout(timer);
+    if (q.length < 2) return;
+    const my = ++seq;
+    timer = setTimeout(async () => {
+      const [found, sets] = await Promise.all([
+        fetch(`/find?q=${encodeURIComponent(inp.value.trim())}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
+        fetch(`/settings/find?q=${encodeURIComponent(inp.value.trim())}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      ]);
+      if (my !== seq) return;
+      const more = [];
+      (found.titles || []).slice(0, 6).forEach((x) => { const m = /^\/entry\/(\d+)/.exec(x.url || ""); more.push({ label: x.label, sub: x.sub, img: x.img, url: x.url, group: "Your titles", entry: m ? m[1] : "" }); });
+      [["people", "People"], ["characters", "Characters"], ["studios", "Studios"], ["tags", "Genres & tags"]].forEach(([k, g]) => (found[k] || []).slice(0, 3).forEach((x) => more.push({ label: x.label, sub: x.sub, img: x.img, url: x.url, group: g })));
+      (sets?.results || []).slice(0, 5).forEach((x) => more.push({ label: x.label, sub: x.where, url: x.url, group: "Settings", ic: "settings" }));
+      const keepSel = items[sel];
+      items = [...items.filter((x) => x.group === "Actions"), ...more, ...items.filter((x) => x.group === "Pages")];
+      sel = Math.max(0, items.indexOf(keepSel)); paint();
+    }, 160);
+  };
+  const close = () => { if (dlg?.open) dlg.close(); };
+  const open = () => {
+    if (!dlg) {
+      dlg = document.createElement("dialog"); dlg.className = "cpal"; dlg.setAttribute("aria-label", "Command palette");
+      dlg.innerHTML = '<div class="cp-box"><input type="search" class="cp-input" placeholder="Search titles, pages, settings and actions…" aria-label="Command" autocomplete="off" spellcheck="false"><div class="cp-list" role="listbox"></div><div class="cp-foot muted small"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></div></div>';
+      document.body.append(dlg);
+      inp = dlg.querySelector(".cp-input"); list = dlg.querySelector(".cp-list");
+      inp.addEventListener("input", update);
+      inp.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowDown") { e.preventDefault(); sel = Math.min(items.length - 1, sel + 1); mark(); }
+        else if (e.key === "ArrowUp") { e.preventDefault(); sel = Math.max(0, sel - 1); mark(); }
+        else if (e.key === "Enter") { e.preventDefault(); const it = items[sel]; if (!it) return; close(); if (it.url) { if (e.ctrlKey || e.metaKey) window.open(it.url, "_blank"); else location.href = it.url; } else it.run?.(); }
+      });
+      dlg.addEventListener("click", (e) => { if (e.target === dlg) close(); });
+    }
+    inp.value = ""; update();
+    dlg.showModal(); inp.focus();
+  };
+  window.gtPalette = open;
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") { e.preventDefault(); if (dlg?.open) close(); else open(); }
+  });
+})();
+
+// ---------- smart lists: "Save as smart list" on library pages ----------
+(() => {
+  const dlg = document.getElementById("smartDlg");
+  if (!dlg) return;
+  document.querySelector("[data-smart-open]")?.addEventListener("click", () => { dlg.showModal(); dlg.querySelector("input[name=name]")?.focus(); });
+  dlg.querySelector("[data-close]")?.addEventListener("click", () => dlg.close());
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+})();
+
+// ---------- seasonal chart: one click to Plan to watch ----------
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-season-plan], [data-radar-add]");
+  if (!b) return;
+  b.disabled = true; const was = b.innerHTML; b.textContent = "Adding…";
+  const csrf = document.body.dataset.csrf || "";
+  try {
+    const r = await fetch("/add", { method: "POST", credentials: "same-origin", headers: { Accept: "application/json", "X-CSRF-Token": csrf },
+      body: new URLSearchParams({ csrf, provider: b.dataset.provider || "anilist", id: b.dataset.id, type: b.dataset.type || "anime", status: "planned" }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || r.status);
+    const a = document.createElement("a"); a.className = "btn small ghost on"; a.href = j.url; a.textContent = "✓ Planned";
+    b.replaceWith(a); window.gtToast?.(`Added “${b.dataset.title}” to Planned`);
+  } catch (err) { b.disabled = false; b.innerHTML = was; window.gtToast?.("Couldn't add it: " + err.message); }
+});
+
+// ---------- barcode scanning (/scan) ----------
+(() => {
+  const form = document.getElementById("scanForm");
+  if (!form) return;
+  const code = document.getElementById("scanCode"), out = document.getElementById("scanResult"), log = document.getElementById("scanLog");
+  const note = document.getElementById("scanNote"), view = document.getElementById("scanView"), video = document.getElementById("scanVideo");
+  const csrf = document.body.dataset.csrf || "";
+  const detector = "BarcodeDetector" in window ? new window.BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128"] }) : null;
+  if (!detector) note.textContent = (note.textContent + " This browser can't read barcodes itself: type the number under the barcode instead.").trim();
+  let busy = false, last = "", stream = null;
+  const say = (html, cls) => { out.className = "scan-result " + (cls || ""); out.textContent = ""; out.append(html); };
+  const submit = async () => {
+    const v = code.value.trim(); if (!v || busy) return;
+    busy = true; say(document.createTextNode("Looking it up…"));
+    try {
+      const r = await fetch("/scan", { method: "POST", credentials: "same-origin", headers: { Accept: "application/json", "X-CSRF-Token": csrf }, body: new URLSearchParams({ csrf, code: v, format: form.format.value }) });
+      const j = await r.json();
+      if (j.ok) {
+        const a = document.createElement("a"); a.href = j.url; a.textContent = `Added “${j.title}”${j.format ? " (" + j.format + ")" : ""} to Owned`;
+        say(a, "good"); const li = document.createElement("li"); li.append(a.cloneNode(true)); log.prepend(li);
+        navigator.vibrate?.(80); code.value = "";
+      } else {
+        const p = document.createElement("span"); p.textContent = j.message + " ";
+        const s = document.createElement("a"); s.href = "/search?q=" + encodeURIComponent(v); s.textContent = "Search instead";
+        if (!j.isbn) { s.href = "/manual"; s.textContent = "Find the title"; }
+        p.append(s); say(p, "warn");
+      }
+    } catch (e) { say(document.createTextNode("Couldn't reach GoTracker: " + e.message), "warn"); }
+    busy = false;
+  };
+  form.addEventListener("submit", (e) => { e.preventDefault(); submit(); });
+  const found = (v) => { if (!v || v === last) return; last = v; code.value = v; submit(); setTimeout(() => { last = ""; }, 4000); };
+  document.getElementById("scanPhoto")?.addEventListener("change", async (e) => {
+    const f = e.target.files?.[0]; if (!f) return;
+    if (!detector) { say(document.createTextNode("This browser can't read barcodes from photos: type the number instead."), "warn"); return; }
+    try { const bmp = await createImageBitmap(f); const hits = await detector.detect(bmp); if (hits[0]) found(hits[0].rawValue); else say(document.createTextNode("No barcode found in that photo. Try closer, with more light."), "warn"); }
+    catch (err) { say(document.createTextNode("Couldn't read the photo: " + err.message), "warn"); }
+  });
+  document.getElementById("scanStart")?.addEventListener("click", async (e) => {
+    if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; view.hidden = true; e.currentTarget.lastChild.textContent = " Use the camera"; return; }
+    if (!navigator.mediaDevices?.getUserMedia) { say(document.createTextNode("The live camera needs HTTPS here. Use “Take a photo of it”, or type the number."), "warn"); return; }
+    if (!detector) { say(document.createTextNode("This browser can't read barcodes: type the number instead."), "warn"); return; }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+      video.srcObject = stream; await video.play(); view.hidden = false; e.currentTarget.lastChild.textContent = " Stop the camera";
+      const tick = async () => { if (!stream) return; try { const hits = await detector.detect(video); if (hits[0]) found(hits[0].rawValue); } catch (err) { /* next frame */ } setTimeout(tick, 250); };
+      tick();
+    } catch (err) { stream = null; say(document.createTextNode("No camera: " + err.message), "warn"); }
+  });
+})();
+
+// ---------- entry page: where to watch, the film's collection, theme videos ----------
+document.querySelectorAll("[data-xsrc]").forEach(async (sec) => {
+  let j = {};
+  try { const r = await fetch(sec.dataset.xsrc, { credentials: "same-origin" }); if (r.ok) j = await r.json(); } catch (e) { return; }
+  const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
+  const head = (title, src, href) => {
+    const h = el("div", "panel-head"); h.append(el("h2", "", title));
+    const s = href ? el("a", "src", src) : el("span", "src", src); if (href) { s.href = href; s.target = "_blank"; s.rel = "noopener"; } h.append(s); return h;
+  };
+  const k = sec.dataset.xkind;
+  if (k === "watch" && j.providers) {
+    sec.append(head(`Where to watch (${j.region})`, "Data by JustWatch", j.link || "https://www.justwatch.com"));
+    if (!j.providers.length) { sec.append(el("p", "muted small", "Not streaming, for rent or for sale in this country right now.")); }
+    const names = { stream: "Stream", free: "Free", ads: "Free with ads", rent: "Rent", buy: "Buy" };
+    const groups = {};
+    j.providers.forEach((p) => (groups[p.Kind] = groups[p.Kind] || []).push(p));
+    const wrap = el("div", "watch-groups");
+    Object.keys(names).forEach((kind) => {
+      if (!groups[kind]) return;
+      const g = el("div", "watch-group"); g.append(el("h3", "", names[kind]));
+      const row = el("div", "watch-row");
+      groups[kind].forEach((p) => { const a = el("a", "watch-prov"); a.href = j.link || "#"; a.target = "_blank"; a.rel = "noopener"; a.title = p.Name;
+        if (p.Logo) { const im = el("img"); im.src = p.Logo; im.alt = ""; im.loading = "lazy"; a.append(im); } a.append(el("span", "", p.Name)); row.append(a); });
+      g.append(row); wrap.append(g);
+    });
+    sec.append(wrap); sec.hidden = false;
+  } else if (k === "collection" && j.parts) {
+    sec.append(head(j.name || "Collection", `${j.done} of ${j.parts.length} watched`));
+    const bar = el("div", "goal-bar"); const i = el("i"); i.style.width = (j.done / j.parts.length * 100) + "%"; bar.append(i); sec.append(bar);
+    const row = el("div", "recs coll-row");
+    j.parts.forEach((p) => {
+      const a = el("a", "rec"); a.href = p.entry ? `/entry/${p.entry}` : `/search?q=${encodeURIComponent(p.Title)}&type=movie`;
+      const cv = el("span", "rec-cover"); if (p.Poster) { const im = el("img"); im.src = p.Poster; im.alt = ""; im.loading = "lazy"; cv.append(im); }
+      if (p.status) { const em = el("em", "rec-have", (p.done ? "✓ " : "") + p.status); cv.append(em); }
+      a.append(cv, el("b", "", p.Title)); if (p.Release) a.append(el("small", "muted", p.Release.slice(0, 4))); row.append(a);
+    });
+    sec.append(row); sec.hidden = false;
+  } else if (k === "themes" && j.themes) {
+    // the panel's own heading stays; AnimeThemes' list (with videos) replaces MyAnimeList's
+    let h = sec.querySelector(".panel-head");
+    if (!h) { h = head("Theme songs", ""); sec.prepend(h); }
+    h.querySelector(".src")?.remove();
+    const src = el("a", "src", "AnimeThemes"); src.href = j.page || "https://animethemes.moe"; src.target = "_blank"; src.rel = "noopener"; h.append(src);
+    sec.querySelector(".themes")?.remove();
+    const box = el("div", "themes");
+    [["OP", "Opening"], ["ED", "Ending"]].forEach(([kind, label]) => {
+      const list = j.themes.filter((t) => t.Kind === kind);
+      if (!list.length) return;
+      const col = el("div"); col.append(el("h3", "", label));
+      const ul = el("ul", "theme-videos");
+      list.forEach((t) => {
+        const li = el("li"); li.append(el("b", "theme-tag", kind + (t.Sequence || "")));
+        const txt = el("span", "theme-text", t.Title || "Untitled");
+        if (t.Artist) txt.append(el("span", "muted", " · " + t.Artist));
+        if (t.Episodes) txt.append(el("span", "muted small", " (eps " + t.Episodes + ")"));
+        li.append(txt);
+        if (t.Video) { const a = el("a", "btn small ghost"); a.innerHTML = (window.gtSvg ? window.gtSvg("play") : "") + " Watch"; a.href = t.Video; a.target = "_blank"; a.rel = "noopener"; a.title = t.NSFW ? "Watch on AnimeThemes (marked NSFW there)" : "Watch on AnimeThemes"; li.append(a); }
+        ul.append(li);
+      });
+      col.append(ul); box.append(col);
+    });
+    sec.append(box); sec.hidden = false;
+  }
+});
+
+// ---------- watch party: play, pause and seeking move everyone ----------
+// The host's player (/play/…?party=code) and a guest's party page share this.
+// The server sends the room's state on every change (server-sent events);
+// this page follows it, and tells the server when you play, pause or seek.
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const csrf = document.body.dataset.csrf || "";
+  const send = (url, data) => fetch(url, { method: "POST", credentials: "same-origin", headers: { "X-CSRF-Token": csrf, Accept: "application/json" }, body: new URLSearchParams({ ...data, csrf }) })
+    .then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "Failed"); return j; });
+  const toast = (m) => window.gtToast?.(m);
+  const clock = (t) => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = String(t % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`; };
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  function join(v, code, host) {
+    const panel = $("#partyPanel");
+    let file = parseInt(v.dataset.file ?? $("#partyStart")?.dataset.file ?? "0", 10);
+    let applying = 0, last = null, lastAt = 0, started = false, ended = false;
+    if (panel) {
+      panel.hidden = false;
+      const link = $("#partyLink", panel);
+      if (link) link.value = `${location.origin}/party/${code}`;
+      $("#partyCopy", panel)?.addEventListener("click", () => { link.select(); navigator.clipboard?.writeText(link.value).then(() => toast("Invite link copied"), () => document.execCommand("copy")); });
+      $("#partyEnd", panel)?.addEventListener("click", async () => {
+        if (!confirm("End the watch party for everyone?")) return;
+        try { await send(`/party/${code}/end`, {}); } catch (e) { toast(e.message); }
+      });
+    }
+    const status = (t) => { const s = $("#partyStatus"); if (s) s.textContent = t; };
+    // what the room says the position is right now
+    const target = () => !last ? 0 : last.pos + (last.playing ? (Date.now() - lastAt) / 1000 : 0);
+    const apply = () => {
+      if (!last || (!host && v.dataset.loaded !== String(last.file))) return;
+      applying = Date.now();
+      const t = target();
+      if (Math.abs(v.currentTime - t) > 0.75) v.currentTime = t;
+      if (last.playing && v.paused) v.play().catch(() => status("Press play to join in (your browser wants a click first)"));
+      else if (!last.playing && !v.paused) v.pause();
+    };
+    const tell = (action) => {
+      if (ended || Date.now() - applying < 600) return; // this page following the room, not you
+      send(`/party/${code}/state`, { action, pos: v.currentTime.toFixed(3), file }).catch((e) => toast(e.message));
+    };
+    // pressing play when the party is already playing (joining in after the
+    // browser wanted a click) catches up instead of moving everyone back
+    v.addEventListener("play", () => { if (last && last.playing) { if (Date.now() - applying > 600) apply(); return; } tell("play"); });
+    v.addEventListener("pause", () => { if (v.ended || (last && !last.playing)) return; tell("pause"); });
+    v.addEventListener("seeked", () => tell("seek"));
+    // keep together: if this page drifts more than a second and a half, catch up
+    setInterval(() => { if (last && last.playing && !v.paused && Math.abs(v.currentTime - target()) > 1.5) apply(); }, 4000);
+
+    const people = (list) => {
+      const ul = $("#partyPeople");
+      if (!ul) return;
+      ul.innerHTML = list.length ? list.map((p) => `<li>${window.gtSvg ? window.gtSvg("user") : ""}<span>${esc(p.name)}</span>${p.host ? ' <span class="chip inline">Host</span>' : ""}${p.pages > 1 ? ` <span class="muted small">on ${p.pages} devices</span>` : ""}</li>`).join("") : '<li class="muted small">Nobody yet</li>';
+    };
+    const es = new EventSource(`/party/${code}/events`);
+    es.onmessage = (ev) => {
+      let d; try { d = JSON.parse(ev.data); } catch (e) { return; }
+      people(d.people || []);
+      if (d.type === "end") { ended = true; es.close(); status("The host ended the watch party."); toast("The watch party has ended"); if (panel) panel.querySelector("#partyLast").textContent = "This watch party has ended."; return; }
+      const fileChanged = d.file !== file;
+      // the host's video may already be playing (it starts by itself): the party follows it
+      if (host && !started && !fileChanged && !v.paused && !d.playing) {
+        started = true; last = d; lastAt = Date.now();
+        send(`/party/${code}/state`, { action: "play", pos: v.currentTime.toFixed(3), file }).catch(() => {});
+        status(`Joined: ${(d.people || []).length} watching`);
+        return;
+      }
+      last = d; lastAt = Date.now();
+      const what = { play: "played", pause: "paused", seek: "moved to" }[d.type];
+      const lineTxt = what ? `${d.by} ${what} ${clock(d.pos)}` : "";
+      if (lineTxt) { const l = $("#partyLast"); if (l) l.textContent = lineTxt; status(lineTxt); }
+      if (fileChanged) {
+        file = d.file;
+        if (host) { location.href = `${location.pathname}?f=${d.file}&party=${code}`; return; }
+        v.dataset.loaded = "";
+        const n = $("#partyFileName"); if (n) n.textContent = d.fileName || "";
+      }
+      if (!host && v.dataset.loaded !== String(d.file)) {
+        v.src = `/party/${code}/media?f=${d.file}&v=${d.seq}`;
+        v.addEventListener("loadedmetadata", () => { v.dataset.loaded = String(d.file); apply(); }, { once: true });
+        if (!started) { started = true; status(`Joined: ${(d.people || []).length} watching`); }
+        return;
+      }
+      if (!started) { started = true; status(`Joined: ${(d.people || []).length} watching`); }
+      apply();
+    };
+    es.onerror = () => { if (!ended) status("Reconnecting…"); };
+    // the host's links to other files keep the party
+    if (host) {
+      document.querySelectorAll(`a[href^="/play/"]`).forEach((a) => {
+        const u = new URL(a.href, location.origin);
+        if (u.pathname === location.pathname && u.searchParams.has("f")) { u.searchParams.set("party", code); a.href = u.pathname + u.search; }
+      });
+    }
+    return { es };
+  }
+
+  // a guest's party page
+  const pv = $("#partyVideo");
+  if (pv) join(pv, pv.dataset.party, false);
+
+  // the host's video player
+  const v = document.getElementById("video");
+  const startBtn = $("#partyStart");
+  if (v && startBtn) {
+    const params = new URLSearchParams(location.search);
+    const go = (code) => {
+      startBtn.hidden = true;
+      join(v, code, true);
+    };
+    const code = params.get("party");
+    if (code && /^[a-z0-9]{6,16}$/.test(code)) {
+      // tell the party which file is playing (after Next episode…)
+      send(`/party/${code}/file`, { f: startBtn.dataset.file }).then(() => go(code)).catch((e) => { toast(e.message); params.delete("party"); history.replaceState(null, "", location.pathname + "?" + params); });
+    }
+    startBtn.addEventListener("click", async () => {
+      try {
+        const j = await send("/party", { entry: startBtn.dataset.entry, f: startBtn.dataset.file });
+        params.set("party", j.code); history.replaceState(null, "", location.pathname + "?" + params);
+        go(j.code);
+        toast("Watch party started: copy the invite link and send it");
+        $("#partyPanel")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      } catch (e) { toast(e.message); }
+    });
+  }
 })();

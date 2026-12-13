@@ -16,6 +16,11 @@
   <input type="hidden" name="kind" value="{{$d.Kind}}">
   {{if $d.ShowHidden}}<input type="hidden" name="hidden" value="1">{{end}}
   <input name="q" value="{{$d.Q}}" placeholder="Search names, characters or titles, or #tag…" class="grow" aria-label="Search people, characters or titles" autocomplete="off">
+  <span class="title-pick" data-title-pick>
+    <input type="hidden" name="title" value="{{if $d.Title}}{{$d.Title}}{{end}}">
+    <input type="search" class="title-pick-q" value="{{$d.TitleName}}" placeholder="Filter by title…" aria-label="Only people and characters in this title" autocomplete="off">
+    <span class="title-pick-list" hidden></span>
+  </span>
   <select name="sort" aria-label="Sort">
     {{range $k, $v := dict "titles" "Most titles" "name" "Name" "recent" "Latest title"}}<option value="{{$k}}" {{if eq $k $d.Sort}}selected{{end}}>{{$v}}</option>{{end}}
   </select>
@@ -26,6 +31,7 @@
     <div class="adv-head span-all"><h2>{{icon "filter"}} Filters</h2><button type="button" class="icon-btn" data-adv-close aria-label="Close filters">{{icon "x"}}</button></div>
     <label>{{icon "layers"}} In a library<select name="type"><option value="">Any library</option>{{range $d.Libs}}<option value="{{.Key}}" {{if eq (printf "%s" .Key) $d.Lib}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
     {{if ne $d.Kind "character"}}<label>{{icon "user"}} Role<select name="role"><option value="">Any role</option>{{range $d.Roles}}<option value="{{.Name}}" {{if eq $d.Role .Name}}selected{{end}}>{{.Name}} ({{.N}})</option>{{end}}</select></label>{{end}}
+    <label>{{icon "shield"}} Age rating<select name="age"><option value="">Any age rating</option><option value="0" {{if eq $d.Age 0}}selected{{end}}>All ages only</option><option value="7" {{if eq $d.Age 7}}selected{{end}}>7+ or younger</option><option value="13" {{if eq $d.Age 13}}selected{{end}}>13+ or younger</option><option value="16" {{if eq $d.Age 16}}selected{{end}}>16+ or younger</option><option value="17" {{if eq $d.Age 17}}selected{{end}}>17+ or younger</option><option value="18" {{if eq $d.Age 18}}selected{{end}}>18+ or younger</option></select></label>
     <label>{{icon "photo"}} Picture<select name="pic"><option value="">With or without</option><option value="yes" {{if eq $d.Pic "yes"}}selected{{end}}>Only with a picture</option><option value="no" {{if eq $d.Pic "no"}}selected{{end}}>Only without one</option></select></label>
     <label>{{icon "tag"}} Tag or genre of their titles<input name="tag" value="{{$d.Tag}}" placeholder="e.g. Comfort, Fantasy" list="sg-ptags" autocomplete="off"><datalist id="sg-ptags">{{range suggest $p.User.ID "tags"}}<option value="{{.}}">{{end}}</datalist></label>
     <label>{{icon "layers"}} In at least<select name="min"><option value="">any number of titles</option>{{range (list "2" "3" "5" "10")}}<option value="{{.}}" {{if eq . (printf "%d" $d.Min)}}selected{{end}}>{{.}} titles</option>{{end}}</select></label>

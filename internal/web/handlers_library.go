@@ -35,6 +35,9 @@ type homeSection struct {
 	Width   string // "" full, "twothird", "half", "third"
 	Off     bool   // hidden (only drawn while customizing)
 	Empty   bool   // nothing to show yet (only drawn while customizing)
+	More    string // "All →" link (smart lists)
+	SmartID int64
+	Goals   []core.Goal
 }
 
 func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
@@ -87,6 +90,7 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			sort.SliceStable(list, func(i, j int) bool { return list[i].UpdatedAt > list[j].UpdatedAt })
+			list = onThisComputer(list)
 			if len(list) > min(limit, 12) {
 				list = list[:min(limit, 12)]
 			}
@@ -99,6 +103,7 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 				list = append(list, e...)
 			}
 			sort.SliceStable(list, func(i, j int) bool { return list[i].UpdatedAt > list[j].UpdatedAt })
+			list = onThisComputer(list)
 			if len(list) > limit {
 				list = list[:limit]
 			}
@@ -148,12 +153,60 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 		}
 		secs = append(secs, sec)
 	}
+	// Continue leaves out what Next up already shows (they were the same titles twice)
+	inNext := map[int64]bool{}
+	for _, sec := range secs {
+		if sec.Key == "nextup" && !sec.Off {
+			for _, e := range sec.Entries {
+				inNext[e.ID] = true
+			}
+		}
+	}
+	if len(inNext) > 0 {
+		kept := secs[:0]
+		for _, sec := range secs {
+			if sec.Key == "continue" {
+				var rest []*core.Entry
+				for _, e := range sec.Entries {
+					if !inNext[e.ID] {
+						rest = append(rest, e)
+					}
+				}
+				sec.Entries = rest
+				if len(rest) == 0 {
+					if !customize {
+						continue
+					}
+					sec.Empty = true
+				}
+			}
+			kept = append(kept, sec)
+		}
+		secs = kept
+	}
+	// goals first, then the pinned smart lists after the chosen sections
+	if !customize {
+		if gs := s.Store.Goals(u.ID); len(gs) > 0 {
+			for i := range gs {
+				s.Store.GoalProgress(u.ID, &gs[i])
+			}
+			secs = append([]homeSection{{Key: "goals", Name: "Goals", Goals: gs, More: "/goals"}}, secs...)
+		}
+		for _, l := range s.Store.SmartLists(u.ID) {
+			if !l.Pinned {
+				continue
+			}
+			if es, _ := s.smartEntries(r, u, l, 18); len(es) > 0 {
+				secs = append(secs, homeSection{Key: "smart", Name: l.Name, Entries: es, More: l.URL, SmartID: l.ID})
+			}
+		}
+	}
 	total := 0
 	for _, n := range s.Store.TypeCounts(u.ID) {
 		total += n
 	}
 	s.render(w, "home", s.page(r, "Home", "home", map[string]any{"Sections": secs, "Total": total, "Customize": customize,
-		"Layout": u.Settings.Home, "Names": core.HomeSectionNames, "Modes": core.FeaturedModes}))
+		"Layout": u.Settings.Home, "Names": core.HomeSectionNames, "Hints": core.HomeSectionHints, "Modes": core.FeaturedModes}))
 }
 
 // ---------- library ----------
@@ -169,52 +222,68 @@ type favCount struct {
 	N          int
 }
 
+// hiddenTab: one library's tab on the Hidden page
+type hiddenTab struct {
+	Key, Name, Icon string
+	N               int
+}
+
 type libData struct {
-	FavTabs    []favTab
-	FavPane    string         // characters | staff | studios | tags | genres: that instead of the titles
-	FavCount   []favCount     // studios, tags or genres of your favourite titles
-	Physical   map[int64]bool // entries with a physical copy (their owned badge is green)
-	Entries    []*core.Entry
-	Total      int
-	Counts     map[string]int
-	Status     string
-	Sort       string
-	Desc       bool
-	View       string
-	Query      string
-	Genre      string
-	Genres     []string
-	Page       int
-	Pages      int
-	Per        string // entries per page: 25, 50, 100 or all
-	Tabs       []libTab
-	Grade      string // a friendly label for the mean score
-	BaseURL    string
-	Heading    string
-	ShowType   bool
-	List       *core.List
-	Adv        map[string]string // advanced filter values (for the form)
-	AdvOn      bool
-	Banner     string
-	Banners    []string   // backgrounds to fade between (Settings → Appearance → Library banner)
-	Feat       []featItem // the Featured banner at the top (Settings → Appearance → Library banner)
-	Custom     string     // custom status filter
-	Lists      []core.List
-	Inventory  []*core.InventoryItem
-	Totals     map[string]float64
-	Owned      *ownedView // Owned & Inventory: titles or copies, and the local-files filter
-	People     []core.FavPerson
-	Keep       template.URL // "&view=…&sort=…" carried over by the status tabs
-	Hidden     bool         // the Hidden page
-	Similar    *simPage     // "Find similar": the options and why each matched
-	Mean       float64      // mean score 0-100 (0 = nothing scored)
-	MeanN      int
-	TypeTabs   []libTab   // Owned & Inventory: one tab per library
-	StrayEnd   int        // entries with a finish date that aren't completed
-	DefaultTab string     // the tab this page opens on when no tab is chosen ("" = All)
-	Grouped    bool       // favourites: grouped
-	FavGroups  []favGroup // favourites: one group per library / kind of person
-	Path       string     // this page's path (the default tab is kept per page)
+	HiddenTabs []hiddenTab
+	HiddenAll  int
+	// playable first: how many titles on this page come before "Not playable"
+	// (LocalSplit), and whether the "Playable on this computer" label starts the page
+	LocalSplit   int
+	HasSplit     bool
+	LocalTop     bool
+	Playable     bool // the "Playable first" switch is on
+	FavTabs      []favTab
+	FavPane      string         // characters | staff | studios | tags | genres: that instead of the titles
+	FavCount     []favCount     // studios, tags or genres of your favourite titles
+	Physical     map[int64]bool // entries with a physical copy (their owned badge is green)
+	Entries      []*core.Entry
+	Total        int
+	Counts       map[string]int
+	Status       string
+	Sort         string
+	Desc         bool
+	View         string
+	Query        string
+	Genre        string
+	Genres       []string
+	Page         int
+	Pages        int
+	Per          string // entries per page: 25, 50, 100 or all
+	Tabs         []libTab
+	Grade        string // a friendly label for the mean score
+	BaseURL      string
+	Heading      string
+	ShowType     bool
+	List         *core.List
+	Adv          map[string]string // advanced filter values (for the form)
+	AdvOn        bool
+	FollowStudio string // the studio filter, for the Follow button
+	Following    bool
+	Banner       string
+	Banners      []string   // backgrounds to fade between (Settings → Appearance → Library banner)
+	Feat         []featItem // the Featured banner at the top (Settings → Appearance → Library banner)
+	Custom       string     // custom status filter
+	Lists        []core.List
+	Inventory    []*core.InventoryItem
+	Totals       map[string]float64
+	Owned        *ownedView // Owned & Inventory: titles or copies, and the local-files filter
+	People       []core.FavPerson
+	Keep         template.URL // "&view=…&sort=…" carried over by the status tabs
+	Hidden       bool         // the Hidden page
+	Similar      *simPage     // "Find similar": the options and why each matched
+	Mean         float64      // mean score 0-100 (0 = nothing scored)
+	MeanN        int
+	TypeTabs     []libTab   // Owned & Inventory: one tab per library
+	StrayEnd     int        // entries with a finish date that aren't completed
+	DefaultTab   string     // the tab this page opens on when no tab is chosen ("" = All)
+	Grouped      bool       // favourites: grouped
+	FavGroups    []favGroup // favourites: one group per library / kind of person
+	Path         string     // this page's path (the default tab is kept per page)
 }
 
 func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter, *libData) {
@@ -223,6 +292,9 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	// the default tab: opening a library without choosing a tab shows the one
 	// the user picked (the pin next to the tabs)
 	d.DefaultTab = u.Settings.DefaultTabs[r.URL.Path]
+	if st := strings.TrimSpace(q.Get("studio")); st != "" {
+		d.FollowStudio, d.Following = st, s.Store.IsFollowing(u.ID, "studio", st)
+	}
 	// a studio, person, tag or "similar" link shows everything that matches,
 	// whatever tab the page normally opens on
 	filtered := q.Has("similar") || q.Has("hidden")
@@ -305,6 +377,14 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 		Limit: per, Offset: (d.Page - 1) * per, NoAdult: !u.Settings.ShowAdult, NoHidden: true}
 	if q.Get("hidden") == "1" { // the Hidden page: what you've hidden, and adult titles
 		f.NoAdult, f.NoHidden, f.OnlyHidden, d.Hidden = false, false, true, true
+		// a tab for each library that has something hidden
+		for _, t := range core.AllTypes() {
+			hf := core.EntryFilter{UserID: u.ID, Type: t.Key, OnlyHidden: true, Limit: 1}
+			if _, n, err := s.Store.ListEntries(hf); err == nil && n > 0 {
+				d.HiddenTabs = append(d.HiddenTabs, hiddenTab{Key: string(t.Key), Name: t.Name, Icon: t.Icon, N: n})
+				d.HiddenAll += n
+			}
+		}
 	}
 	if d.Status == "unrated" {
 		f.Status, f.Unrated = "", true
@@ -321,7 +401,7 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	// advanced filters
 	rs := core.GetRatingSystem(u.Settings.RatingSystem)
 	d.Adv = map[string]string{}
-	for _, k := range []string{"tag", "person", "studio", "format", "age_only", "notes", "age_max", "age_min", "score_min", "score_max", "avg_min", "avg_max", "prog_min", "prog_max", "year_from", "year_to", "priority", "local", "source", "nosource", "missing", "owned", "fav"} {
+	for _, k := range []string{"tag", "person", "studio", "format", "age_only", "notes", "age_max", "age_min", "score_min", "score_max", "avg_min", "avg_max", "prog_min", "prog_max", "len_min", "len_max", "year_from", "year_to", "priority", "local", "source", "nosource", "missing", "owned", "fav"} {
 		if v := strings.TrimSpace(q.Get(k)); v != "" {
 			d.Adv[k] = v
 			d.AdvOn = true
@@ -344,6 +424,7 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	}
 	f.AvgMin, f.AvgMax = num("avg_min")*10, num("avg_max")*10 // average ratings are entered out of 10
 	f.ProgMin, f.ProgMax = int(num("prog_min")), int(num("prog_max"))
+	f.LenMin, f.LenMax = int(num("len_min")), int(num("len_max"))
 	f.YearFrom, f.YearTo = int(num("year_from")), int(num("year_to"))
 	f.Priority = int(num("priority"))
 	f.HasLocal = d.Adv["local"] == "1"
@@ -351,6 +432,9 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	f.Favorite = f.Favorite || d.Adv["fav"] == "1"
 	if d.View == "mal" { // grouped by status: show everything, not one page
 		f.Limit, f.Offset = 0, 0
+	} else if q.Get("playable") == "1" {
+		// the "Playable first" switch: what plays from this computer first, then the rest under "Not playable"
+		f.LocalFirst, d.Playable = true, true
 	}
 	return f, d
 }
@@ -364,6 +448,16 @@ func (s *Server) finishLib(d *libData, f core.EntryFilter) {
 	d.Pages = 1
 	if f.Limit > 0 {
 		d.Pages = (d.Total + f.Limit - 1) / f.Limit
+	}
+	if f.LocalFirst && len(d.Entries) > 0 {
+		lf := f
+		lf.HasLocal, lf.LocalFirst, lf.Limit, lf.Offset = true, false, 1, 0
+		if _, nLocal, err := s.Store.ListEntries(lf); err == nil && nLocal > 0 && nLocal < d.Total {
+			d.LocalTop = f.Offset == 0
+			if at := nLocal - f.Offset; at >= 0 && at < len(d.Entries) {
+				d.HasSplit, d.LocalSplit = true, at
+			}
+		}
 	}
 }
 
@@ -990,9 +1084,11 @@ func mediaFromForm(r *http.Request, m *core.Media) {
 	m.AltTitles = splitComma(r.FormValue("alt_titles"))
 	m.ReleaseDate = core.NormDate(r.FormValue("release_date"))
 	m.EndDate = core.NormDate(r.FormValue("end_date"))
+	// the year comes from the release date when there is one; the Year box is
+	// for titles where only the year is known
 	m.Year = formInt(r, "year")
-	if m.Year == 0 {
-		m.Year = core.YearOf(m.ReleaseDate)
+	if y := core.YearOf(m.ReleaseDate); y > 0 {
+		m.Year = y
 	}
 	m.Description = strings.TrimSpace(r.FormValue("description"))
 	if v := strings.TrimSpace(r.FormValue("cover_url")); v != m.CoverURL {
@@ -1039,6 +1135,36 @@ func mediaFromForm(r *http.Request, m *core.Media) {
 	m.Genres = splitComma(r.FormValue("genres"))
 	if _, ok := r.Form["media_tags"]; ok {
 		m.Tags = splitComma(r.FormValue("media_tags"))
+	}
+	if r.Form.Has("cast_sent") { // the cast & characters rows
+		names, chars, roles := r.Form["cast_name"], r.Form["cast_char"], r.Form["cast_role"]
+		imgs, actImgs := r.Form["cast_img"], r.Form["cast_actimg"]
+		idxs := r.Form["cast_idx"] // the row's place in the cast before (keeps links and native names)
+		at := func(list []string, i int) string {
+			if i < len(list) {
+				return strings.TrimSpace(list[i])
+			}
+			return ""
+		}
+		var cast []core.Person
+		for i := range names {
+			var p core.Person
+			if k, err := strconv.Atoi(at(idxs, i)); err == nil && k >= 0 && k < len(m.Cast) {
+				p = m.Cast[k]
+			}
+			p.Name, p.Character, p.Role, p.Image, p.ActorImage = at(names, i), at(chars, i), at(roles, i), at(imgs, i), at(actImgs, i)
+			if p.Name == "" && p.Character == "" {
+				continue
+			}
+			if p.Name == "" { // a character with nobody named yet
+				p.Name = p.Character
+			}
+			cast = append(cast, p)
+		}
+		if !sameCast(cast, m.Cast) {
+			m.Cast = cast
+			m.SetSource("cast", "Manual", "")
+		}
 	}
 	m.Studios = splitCompanies(r.FormValue("studios"))
 	m.Platforms = splitComma(r.FormValue("platforms"))
@@ -1287,7 +1413,14 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 		}
 		data["SeasonInfo"] = s.withSeasonScores(u, e, buildSeasons(u, e, eps, s.Store.EpisodeRatings(u.ID, e.ID)))
 		// TV shows always get the tab; it loads the episode list when opened
-		data["SeasonTab"] = t == core.TV || len(data["SeasonInfo"].([]seasonCard)) > 1
+		data["SeasonTab"] = t == core.TV || len(data["SeasonInfo"].([]seasonCard)) > 0
+		rated := 0
+		for _, c := range data["SeasonInfo"].([]seasonCard) {
+			if c.MyScore != "" {
+				rated++
+			}
+		}
+		data["SeasonRated"] = rated
 	}
 	if pn := s.playNow(u, e); pn != nil {
 		data["PlayNow"] = pn
@@ -1686,7 +1819,7 @@ func (s *Server) activityDelete(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) listsPage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
-	s.render(w, "lists", s.page(r, "Lists", "lists", map[string]any{"Lists": s.Store.Lists(u.ID), "Shared": s.Store.PublicLists(u.ID)}))
+	s.render(w, "lists", s.page(r, "Lists", "lists", map[string]any{"Lists": s.Store.Lists(u.ID), "Shared": s.Store.PublicLists(u.ID), "Smart": s.smartCards(r, u)}))
 }
 
 func (s *Server) listsPost(w http.ResponseWriter, r *http.Request) {
@@ -2057,4 +2190,32 @@ func (s *Server) favTabs(u *core.User, d *libData, tab string) {
 			d.People = nil // a library's tab: its titles only
 		}
 	}
+}
+
+// onThisComputer keeps the titles you can carry on with from files on this
+// computer; when there are none it keeps them all (so the section isn't empty).
+func onThisComputer(list []*core.Entry) []*core.Entry {
+	var local []*core.Entry
+	for _, e := range list {
+		if e.LocalPath != "" {
+			local = append(local, e)
+		}
+	}
+	if len(local) == 0 {
+		return list
+	}
+	return local
+}
+
+// sameCast: the same people, characters, roles and pictures in the same order.
+func sameCast(a, b []core.Person) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].Name != b[i].Name || a[i].Character != b[i].Character || a[i].Role != b[i].Role || a[i].Image != b[i].Image || a[i].ActorImage != b[i].ActorImage {
+			return false
+		}
+	}
+	return true
 }

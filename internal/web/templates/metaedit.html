@@ -96,11 +96,22 @@
   </div>
   <div class="form-grid me-pane" data-me-pane="media" hidden>
   <label>Cover image URL{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="cover_url" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="cover_url" value="{{$m.CoverURL}}" placeholder="https://…"></label>
-  <label>…or upload cover<input type="file" name="cover_file" accept="image/*"></label>
+  <label>…or upload cover<span class="file-paste"><input type="file" name="cover_file" accept="image/*"><button type="button" class="btn small" data-paste-into="cover_file" title="Use the picture you copied">{{icon "copy"}} Paste</button></span></label>
   <label>Background image URL{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="backdrop_url" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="backdrop_url" value="{{$m.BackdropURL}}" placeholder="https://…"></label>
-  <label>…or upload background<input type="file" name="backdrop_file" accept="image/*"></label>
+  <label>…or upload background<span class="file-paste"><input type="file" name="backdrop_file" accept="image/*"><button type="button" class="btn small" data-paste-into="backdrop_file" title="Use the picture you copied">{{icon "copy"}} Paste</button></span></label>
   </div>
   <div class="form-grid me-pane" data-me-pane="people" hidden>
+  <fieldset class="span2 cast-edit" data-cast-edit><legend>{{icon "users"}} Cast &amp; characters</legend>
+    <input type="hidden" name="cast_sent" value="1">
+    <p class="muted small">Type a name: people and characters from your other titles show up with their picture, so you can pick one.</p>
+    <div class="cast-rows">{{range $i, $c := $m.Cast}}<div class="cast-row"><input type="hidden" name="cast_idx" value="{{$i}}"><span class="cast-face">{{with .Image}}<img src="{{img .}}" alt="">{{end}}</span>
+      <span class="cast-field"><input name="cast_name" value="{{.Name}}" placeholder="Person (actor, voice)" aria-label="Person" autocomplete="off" data-person-pick="person"><span class="pick-list" hidden></span></span>
+      <span class="cast-field"><input name="cast_char" value="{{.Character}}" placeholder="Character" aria-label="Character" autocomplete="off" data-person-pick="character"><span class="pick-list" hidden></span></span>
+      <input name="cast_role" value="{{.Role}}" placeholder="Main, Supporting…" aria-label="Role" class="cast-role">
+      <input type="hidden" name="cast_img" value="{{.Image}}"><input type="hidden" name="cast_actimg" value="{{.ActorImage}}">
+      <button type="button" class="icon-btn" data-cast-remove aria-label="Remove" title="Remove">{{icon "x"}}</button></div>{{end}}</div>
+    <button type="button" class="btn small" data-cast-add>{{icon "plus"}} Add a person or character</button>
+  </fieldset>
   <label>Creators <span class="muted small">(e.g. “Jane Doe (Author), Studio X (Director)”)</span><input name="creators" value="{{roleNames $m.Creators "!Developer"}}"></label>
   <label>Studios / publishers / networks{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="studios" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="studios" value="{{join $m.Studios ", "}}" data-chips data-list="sg-studios"></label>
   </div>

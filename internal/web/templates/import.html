@@ -35,16 +35,16 @@
     <div class="table-wrap"><table class="table prov-table">
       <thead><tr><th>Use</th><th>Site</th><th>For</th><th>Your key <span class="muted small">(optional)</span></th></tr></thead>
       <tbody>{{range $d.UserProvs}}{{if .Keys}}<tr>
-        <td><label class="cell-check"><input type="checkbox" name="on_{{.Key}}" {{if .On}}checked{{end}} {{if .AdminOff}}disabled title="Turned off by an admin"{{end}} aria-label="Use {{.Name}}"></label></td>
-        <td class="strong">{{.Name}}{{if .AdminOff}} <span class="muted small">(turned off by an admin)</span>{{end}}{{with .Notice}}<div class="note-warn small">{{icon "info"}} {{.}}</div>{{end}}<div class="test-cell"><button type="button" class="btn small ghost" data-test-provider="{{.Key}}" data-test-url="/settings/providers/test" title="Check that this site answers (uses the saved keys)">{{icon "check"}} Test</button><span class="test-result small" aria-live="polite"></span></div></td>
+        <td><label class="cell-check"><input type="checkbox" name="on_{{.Key}}" {{if .On}}checked{{end}} {{if .AdminOff}}disabled title="Off on this server: an admin can turn it on"{{end}} aria-label="Use {{.Name}}"></label></td>
+        <td class="strong">{{.Name}}{{if .AdminOff}} <span class="muted small">(off on this server: an admin can turn it on)</span>{{end}}{{with .Notice}}<div class="note-warn small">{{icon "info"}} {{.}}</div>{{end}}<div class="test-cell"><button type="button" class="btn small ghost" data-test-provider="{{.Key}}" data-test-url="/settings/providers/test" title="Check that this site answers (uses the saved keys)">{{icon "check"}} Test</button><span class="test-result small" aria-live="polite"></span></div></td>
         <td class="small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}</td>
         <td><div class="key-fields">{{range .Keys}}<label class="key-field"><span class="muted small">{{keyLabel .Name}}</span><input type="password" name="key_{{.Name}}" value="{{.Value}}" placeholder="{{if .ServerHasIt}}blank = the admin's key{{else}}not set{{end}}" autocomplete="off"></label>{{end}}
           {{with .KeyURL}}<a class="small" href="{{.}}" target="_blank" rel="noopener">{{icon "external"}} Get a key</a>{{end}}</div></td></tr>{{end}}{{end}}
       </tbody></table></div>
     <h3 class="sub-head">{{icon "check"}} Sites that need no key</h3>
     <div class="prov-grid">{{range $d.UserProvs}}{{if and (not .Keys) (not .Local)}}
-      <div class="prov-pill{{if .AdminOff}} off{{end}}"><label class="check"><input type="checkbox" name="on_{{.Key}}" {{if .On}}checked{{end}} {{if .AdminOff}}disabled title="Turned off by an admin"{{end}}> <b>{{.Name}}</b></label>
-        <span class="muted small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}{{if .AdminOff}} · turned off by an admin{{end}}</span>
+      <div class="prov-pill{{if .AdminOff}} off{{end}}"><label class="check"><input type="checkbox" name="on_{{.Key}}" {{if .On}}checked{{end}} {{if .AdminOff}}disabled title="Off on this server: an admin can turn it on"{{end}}> <b>{{.Name}}</b></label>
+        <span class="muted small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}{{if .AdminOff}} · off on this server: an admin can turn it on{{end}}</span>
         {{with .Notice}}<details class="prov-note"><summary class="small">{{icon "info"}} Note</summary><p class="small">{{.}}</p></details>{{end}}
         <button type="button" class="btn small ghost" data-test-provider="{{.Key}}" data-test-url="/settings/providers/test" title="Check that this site answers">{{icon "check"}} Test</button><span class="test-result small" aria-live="polite"></span></div>{{end}}{{end}}
       {{range $d.Extra}}<div class="prov-pill"><label class="check"><input type="checkbox" name="on_{{.Key}}" {{if not (index $d.S.ProviderOff .Key)}}checked{{end}}> <b>{{.Name}}</b></label><span class="muted small">ratings &amp; age ratings</span>
@@ -52,7 +52,7 @@
     </div>
     <h3 class="sub-head">{{icon "folder"}} On this computer</h3>
     <div class="prov-grid">{{range $d.UserProvs}}{{if .Local}}
-      <div class="prov-pill{{if .AdminOff}} off{{end}}"><label class="check"><input type="checkbox" name="on_{{.Key}}" {{if .On}}checked{{end}} {{if .AdminOff}}disabled title="Turned off by an admin"{{end}}> <b>{{.Name}}</b></label>
+      <div class="prov-pill{{if .AdminOff}} off{{end}}"><label class="check"><input type="checkbox" name="on_{{.Key}}" {{if .On}}checked{{end}} {{if .AdminOff}}disabled title="Off on this server: an admin can turn it on"{{end}}> <b>{{.Name}}</b></label>
         <span class="muted small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}</span></div>{{end}}{{end}}
     </div>
     <p class="muted small">{{icon "folder"}} Their folders and files are set {{if $p.User.IsAdmin}}under <a href="#computer">This computer</a>{{else}}by an admin{{end}}. {{icon "info"}} <b>Test</b> uses the saved keys — save first after changing one. {{icon "lock"}} Turn on whole-database encryption (Admin → Database) to keep keys encrypted on disk.</p>
@@ -69,7 +69,7 @@
     <div class="table-wrap"><table class="table">
       <thead><tr><th>On</th><th>Provider</th><th>Types</th><th>Credentials</th></tr></thead>
       <tbody>{{range $d.AdminProvs}}{{if not .Local}}<tr>
-        <td><label class="cell-check"><input type="checkbox" name="enabled_{{.Key}}" {{if not .Disabled}}checked{{end}} aria-label="Enable {{.Name}}"></label></td>
+        <td><label class="cell-check"><input type="checkbox" name="enabled_{{.Key}}" {{if not .Disabled}}checked{{end}} aria-label="Enable {{.Name}}"{{if .WarnOn}} data-warn-on="Turn on {{.Name}}? It's off by default. {{.Notice}}"{{end}}></label></td>
         <td class="strong">{{.Name}}{{with .Local}}<div class="muted small">{{icon "folder"}} On this computer · {{.}}</div>{{end}}{{with .Notice}}<div class="note-warn small">{{icon "info"}} {{.}}</div>{{end}}<div class="test-cell"><button type="button" class="btn small ghost" data-test-provider="{{.Key}}" data-test-url="/admin/providers/test" title="Check that this site answers (uses the saved keys)">{{icon "check"}} Test</button><span class="test-result small" aria-live="polite"></span></div></td>
         <td class="small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}</td>
         <td>{{if .Pick}}<div class="stack"><input type="text" name="{{.KeySetting}}" value="{{.Value}}" data-pick="{{if eq .Pick "file"}}file{{else}}folder{{end}}" data-ext=".json" placeholder="{{if eq .Key "installedgames"}}auto (their usual folders), or steam=…;epic=…;gog=…{{else if eq .Pick "file"}}the file on this computer{{else if or (eq .Key "nfo") (eq .Key "comicinfo") (eq .Key "epublocal")}}blank = the media folders; or folders here, separated by ;{{else}}the folder on this computer (blank = the usual place){{end}}" autocomplete="off" spellcheck="false">{{with .Example}}<div class="muted small path-eg">e.g. <code>{{.}}</code></div>{{end}}</div>{{else if .KeySetting}}<div class="key-fields"><label class="key-field"><span class="muted small">{{keyLabel .KeySetting}} {{if .Required}}(required){{else}}(optional){{end}}</span><input type="password" name="{{.KeySetting}}" value="{{.Value}}" placeholder="not set" autocomplete="off"></label>

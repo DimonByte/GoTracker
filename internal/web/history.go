@@ -145,7 +145,7 @@ func (s *Server) wrappedPage(w http.ResponseWriter, r *http.Request) {
 			maxMonth = kv.Value
 		}
 	}
-	p := s.page(r, fmt.Sprintf("%d Wrapped", year), "wrapped", map[string]any{"W": wr, "Years": years, "MaxMonth": maxMonth, "Libs": libs, "Type": string(typ)})
+	p := s.page(r, fmt.Sprintf("%d Wrapped", year), "wrapped", map[string]any{"W": wr, "Years": years, "MaxMonth": maxMonth, "Libs": libs, "Type": string(typ), "Goals": s.yearGoals(u, year)})
 	s.render(w, "wrapped", p)
 }
 

@@ -1,0 +1,19 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head"><div><h1>{{icon "flag"}} Goals</h1><p class="muted">Challenges for yourself: “52 books this year”, “300 episodes”, “finish 10 from my backlog”. Progress shows here, on the home page and in Wrapped.</p></div></div>
+<form method="post" action="/goals" class="panel goal-form">{{template "csrf" $p}}
+  <label>Goal<select name="kind" required>
+    <option value="finish">Finish titles in a year</option>
+    <option value="units">Watch / read episodes or chapters in a year</option>
+    <option value="backlog">Finish titles from my backlog (already in my library)</option>
+    <option value="plandown">Bring my planned list down to</option>
+  </select></label>
+  <label>Number<input type="number" name="target" min="0" max="1000000" required placeholder="52" class="tiny"></label>
+  <label>Library<select name="type"><option value="">Every library</option>{{range types}}<option value="{{.Key}}">{{.Name}}</option>{{end}}</select></label>
+  <label>Year<input type="number" name="year" value="{{$d.Year}}" min="1970" max="2200" class="tiny" title="For the yearly goals"></label>
+  <label class="grow">Name (optional)<input name="title" maxlength="120" placeholder="Worked out from the choices"></label>
+  <button class="btn primary">{{icon "plus"}} Add goal</button>
+</form>
+{{with $d.Goals}}<div class="goal-row big">{{range .}}<div class="goal-wrap">{{template "goalCard" .}}
+  <form method="post" action="/goals/{{.ID}}/delete" class="inline goal-del" data-confirm="Remove the goal “{{.Title}}”?">{{template "csrf" $p}}<button class="mini ghost" title="Remove this goal" aria-label="Remove {{.Title}}">{{icon "x"}}</button></form></div>{{end}}</div>
+{{else}}{{template "empty" "No goals yet. Add one above: it fills in from what you finish and log."}}{{end}}
+{{end}}
