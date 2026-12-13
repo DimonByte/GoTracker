@@ -3896,9 +3896,17 @@ body.has-mini-music .now-bar { bottom: 88px; }
 .coll-row { margin-top: 12px; }
 .theme-videos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .theme-videos li { display: flex; align-items: center; gap: 10px; }
-.theme-videos li span { flex: 1; min-width: 0; }
+.theme-videos li > .theme-text { flex: 1; min-width: 0; }
+.themes .theme-videos { padding-left: 0; }
+.theme-videos .btn .icon { width: 12px; height: 12px; }
 .theme-tag { min-width: 3em; text-align: center; padding: 2px 6px; border-radius: 6px; background: var(--panel2); font-size: 12px; }
 .radar-card .new-badge, .radar-list .badge { position: static; transform: none; display: inline-block; width: auto; height: auto; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; line-height: 1.6; }
 .radar-list .badge { background: var(--accent); color: #fff; }
 .radar-kind { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 8px; background: var(--panel2); color: var(--text2); }
 .radar-kind svg { width: 15px; height: 15px; }
+
+/* trailer volume and Sound on: GoTracker's own icons instead of emoji */
+.entry-video .ev-mute, .ev-vol.in-tools .ev-mute { display: inline-grid; place-items: center; width: 22px; height: 22px; }
+.ev-mute .icon { width: 16px; height: 16px; }
+.yt-sound { display: inline-flex; align-items: center; gap: 5px; }
+.yt-sound .icon { width: 14px; height: 14px; }

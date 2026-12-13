@@ -52,6 +52,8 @@ var dataServices = []dataService{
 		Links: []serviceLink{{"RAWG", "https://rawg.io"}}},
 	{Name: "Jikan", Used: "MyAnimeList anime and manga details without a MyAnimeList key", Licence: "An unofficial, free API for MyAnimeList's public data; MyAnimeList's terms apply to the data", Terms: "https://jikan.moe",
 		Links: []serviceLink{{"MyAnimeList", "https://myanimelist.net"}}},
+	{Name: "Tenrai", Used: "Jikan's fallback: the same MyAnimeList anime and manga details when Jikan is down", Licence: "A free, unofficial API (in beta) serving MyAnimeList's public catalogue from its own copy; used under its terms, which allow metadata plugins. MyAnimeList's terms apply to the data", Terms: "https://tenrai.org/terms",
+		Notice: "Data from MyAnimeList, provided by Tenrai.", Links: []serviceLink{{"MyAnimeList", "https://myanimelist.net"}}},
 	{Name: "AnimeThemes", Used: "Anime opening and ending videos", Licence: "Videos and data from AnimeThemes.moe, linked and credited where shown", Notice: "Theme videos from AnimeThemes.moe.", Terms: "https://animethemes.moe/about/terms-of-service",
 		Links: []serviceLink{{"AnimeThemes", "https://animethemes.moe"}}},
 	{Name: "JustWatch (via TMDB)", Used: "Where to watch a film or show in your country", Licence: "TMDB's where-to-watch data is provided by JustWatch, credited where it's shown", Notice: "Where-to-watch data by JustWatch.", Terms: "https://www.themoviedb.org/api-terms-of-use",

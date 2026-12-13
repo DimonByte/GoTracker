@@ -4,6 +4,15 @@
   const csrf = document.body.dataset.csrf || "";
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+  // a few of GoTracker's icons (funcs.go) for buttons drawn here, so no emoji stands in for them
+  const ICONS = {
+    volume: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/>',
+    "volume-low": '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>',
+    "volume-x": '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="m22 9-6 6M16 9l6 6"/>',
+    play: '<path d="m6 3 14 9-14 9z"/>',
+  };
+  const svgIcon = (name) => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`;
+  window.gtSvg = svgIcon;
 
   // ---------- dates and times in the user's format (Settings → Preferences) ----------
   const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -620,7 +629,7 @@
         const blocked = yt.st.muted === true || (navigator.userActivation && !navigator.userActivation.hasBeenActive);
         if (vol > 0 && blocked && f.parentNode && !f.parentNode.querySelector(".yt-sound")) {
           const b = document.createElement("button");
-          b.type = "button"; b.className = "yt-sound"; b.textContent = "🔊 Sound on";
+          b.type = "button"; b.className = "yt-sound"; b.innerHTML = svgIcon("volume") + " Sound on";
           b.title = "Your browser starts videos muted until you click on the page";
           b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); yt.setVolume(vol); setTimeout(() => yt.setVolume(vol), 400); b.remove(); });
           f.insertAdjacentElement("afterend", b);
@@ -657,7 +666,7 @@
         const r = document.createElement("input"); r.type = "range"; r.min = "0"; r.max = "100"; r.value = String(init);
         r.setAttribute("aria-label", "Volume"); r.title = "Volume";
         let last = vol || 50;
-        const show = () => { const v = +r.value; mute.textContent = v === 0 ? "🔇" : v < 50 ? "🔉" : "🔊"; mute.title = v === 0 ? "Sound on" : "Mute"; r.style.setProperty("--v", v + "%"); };
+        const show = () => { const v = +r.value; mute.innerHTML = svgIcon(v === 0 ? "volume-x" : v < 50 ? "volume-low" : "volume"); mute.title = v === 0 ? "Sound on" : "Mute"; mute.setAttribute("aria-label", mute.title); r.style.setProperty("--v", v + "%"); };
         r.addEventListener("input", () => { const v = +r.value; if (v > 0) last = v; localStorage.setItem("gt-evvol", String(v)); apply(v); show(); });
         mute.addEventListener("click", () => { r.value = String(+r.value === 0 ? last : 0); r.dispatchEvent(new Event("input")); });
         show();
@@ -5535,14 +5544,29 @@ document.querySelectorAll("[data-xsrc]").forEach(async (sec) => {
     });
     sec.append(row); sec.hidden = false;
   } else if (k === "themes" && j.themes) {
-    sec.append(head("Openings & endings", "AnimeThemes", j.page));
-    const ul = el("ul", "theme-videos");
-    j.themes.forEach((t) => {
-      const li = el("li"); li.append(el("b", "theme-tag", t.Kind + (t.Sequence || "")));
-      li.append(el("span", "", (t.Title || "Untitled") + (t.Artist ? " · " + t.Artist : "") + (t.Episodes ? " (eps " + t.Episodes + ")" : "")));
-      if (t.Video) { const a = el("a", "btn small ghost", "▶ Watch"); a.href = t.Video; a.target = "_blank"; a.rel = "noopener"; if (t.NSFW) a.title = "Marked NSFW on AnimeThemes"; li.append(a); }
-      ul.append(li);
+    // the panel's own heading stays; AnimeThemes' list (with videos) replaces MyAnimeList's
+    let h = sec.querySelector(".panel-head");
+    if (!h) { h = head("Theme songs", ""); sec.prepend(h); }
+    h.querySelector(".src")?.remove();
+    const src = el("a", "src", "AnimeThemes"); src.href = j.page || "https://animethemes.moe"; src.target = "_blank"; src.rel = "noopener"; h.append(src);
+    sec.querySelector(".themes")?.remove();
+    const box = el("div", "themes");
+    [["OP", "Opening"], ["ED", "Ending"]].forEach(([kind, label]) => {
+      const list = j.themes.filter((t) => t.Kind === kind);
+      if (!list.length) return;
+      const col = el("div"); col.append(el("h3", "", label));
+      const ul = el("ul", "theme-videos");
+      list.forEach((t) => {
+        const li = el("li"); li.append(el("b", "theme-tag", kind + (t.Sequence || "")));
+        const txt = el("span", "theme-text", t.Title || "Untitled");
+        if (t.Artist) txt.append(el("span", "muted", " · " + t.Artist));
+        if (t.Episodes) txt.append(el("span", "muted small", " (eps " + t.Episodes + ")"));
+        li.append(txt);
+        if (t.Video) { const a = el("a", "btn small ghost"); a.innerHTML = (window.gtSvg ? window.gtSvg("play") : "") + " Watch"; a.href = t.Video; a.target = "_blank"; a.rel = "noopener"; a.title = t.NSFW ? "Watch on AnimeThemes (marked NSFW there)" : "Watch on AnimeThemes"; li.append(a); }
+        ul.append(li);
+      });
+      col.append(ul); box.append(col);
     });
-    sec.append(ul); sec.hidden = false;
+    sec.append(box); sec.hidden = false;
   }
 });

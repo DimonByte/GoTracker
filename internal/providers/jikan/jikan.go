@@ -2,6 +2,13 @@
 // data without a MyAnimeList account or app key (api.jikan.moe, a free,
 // unofficial API that reads MyAnimeList's public pages).
 //
+// When api.jikan.moe can't be reached or fails, the same request goes to
+// Tenrai (api.tenrai.org/v1), a separate free API that serves the same
+// MyAnimeList catalogue in Jikan's v4 format from its own copy (no request
+// reaches MyAnimeList). Its terms allow metadata plugins without a key, at
+// up to 4 requests a second and 120 a minute per address; GoTracker asks
+// once a second at most and backs off a minute after "too many requests".
+//
 // It is off until an admin turns it on (with a warning first). GoTracker
 // keeps under Jikan's limits of 3 requests a second and 60 a minute by
 // asking at most once a second (meta/client.go), and leaves it alone for a
@@ -13,6 +20,7 @@ package jikan
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 
@@ -35,7 +43,7 @@ func (Jikan) DefaultOff() bool { return true }
 
 // Notice is shown next to Jikan, and asked before an admin turns it on.
 func (Jikan) Notice() string {
-	return "Unofficial: Jikan isn't run by MyAnimeList; it reads MyAnimeList's public pages. GoTracker asks it at most once a second (Jikan allows 3 a second and 60 a minute) and only when you search, add or refresh, and MyAnimeList's terms apply to the data. Use it as a spare for when AniList is down; the official MyAnimeList source (with a free client ID) is preferred."
+	return "Unofficial: Jikan isn't run by MyAnimeList; it reads MyAnimeList's public pages. When Jikan is down, GoTracker asks Tenrai (tenrai.org), another free, unofficial API with the same MyAnimeList data. GoTracker asks each at most once a second (well within their limits) and only when you search, add or refresh, and MyAnimeList's terms apply to the data. Use it as a spare for when AniList is down; the official MyAnimeList source (with a free client ID) is preferred."
 }
 
 type named struct {
@@ -82,16 +90,47 @@ type item struct {
 	} `json:"trailer"`
 }
 
+// sources: Jikan first, then Tenrai with the same paths and answers.
+var sources = []struct{ base, name string }{
+	{"https://api.jikan.moe/v4", "Jikan"},
+	{"https://api.tenrai.org/v1", "Tenrai"},
+}
+
+// fetch gets path (e.g. "/anime/52991/full") from Jikan, or from Tenrai
+// when Jikan is down or failing. A "not found" or a bad request is an
+// answer, not an outage, so it isn't asked again elsewhere. The name of the
+// service that answered is returned for the field sources.
+func fetch(ctx context.Context, path string, out any) (string, error) {
+	var first error
+	for i, s := range sources {
+		err := meta.GetJSON(ctx, s.base+path, out, nil)
+		if err == nil {
+			return s.name, nil
+		}
+		if ctx.Err() != nil {
+			return "", err
+		}
+		var he *meta.HTTPError
+		if errors.As(err, &he) && he.Status >= 400 && he.Status < 500 && he.Status != 429 {
+			return "", err
+		}
+		if i == 0 {
+			first = err
+		}
+	}
+	return "", first
+}
+
 func (it item) start() string { return meta.FirstNonEmpty(it.Aired.From, it.Published.From) }
 
 func (Jikan) Search(ctx context.Context, q string, t core.MediaType, adult bool) ([]meta.Result, error) {
 	kind := meta.JikanKind(t)
-	u := fmt.Sprintf("https://api.jikan.moe/v4/%s?limit=20&q=%s", kind, meta.Q(q))
+	u := fmt.Sprintf("/%s?limit=20&q=%s", kind, meta.Q(q))
 	if !adult {
 		u += "&sfw=true"
 	}
 	var out struct{ Data []item }
-	if err := meta.GetJSON(ctx, u, &out, nil); err != nil {
+	if _, err := fetch(ctx, u, &out); err != nil {
 		return nil, err
 	}
 	var res []meta.Result
@@ -109,7 +148,8 @@ func (Jikan) Get(ctx context.Context, id string, t core.MediaType) (*core.Media,
 		return nil, fmt.Errorf("invalid MyAnimeList id %q", id)
 	}
 	var out struct{ Data item }
-	if err := meta.GetJSON(ctx, fmt.Sprintf("https://api.jikan.moe/v4/%s/%s/full", kind, id), &out, nil); err != nil {
+	via, err := fetch(ctx, fmt.Sprintf("/%s/%s/full", kind, id), &out)
+	if err != nil {
 		return nil, err
 	}
 	it := out.Data
@@ -141,7 +181,7 @@ func (Jikan) Get(ctx context.Context, id string, t core.MediaType) (*core.Media,
 	}
 	md.AddID("mal", id, it.URL)
 	for _, f := range []string{"title", "description", "cover", "genres", "year", "total", "runtime", "studios"} {
-		md.SetSource(f, "MyAnimeList (Jikan)", it.URL)
+		md.SetSource(f, "MyAnimeList ("+via+")", it.URL)
 	}
 	if it.Score > 0 {
 		md.SetRating("MyAnimeList", it.Score*10, it.ScoredBy, it.URL)

@@ -292,16 +292,17 @@
           {{end}}
         </section>
         {{end}}
+        {{/* one Theme songs panel: MyAnimeList's list, swapped for AnimeThemes' (with videos) when it has the anime */}}
         {{if or $d.X.Op $d.X.Ed}}
-        <section class="panel">
+        <section class="panel"{{if eq $m.Type "anime"}} data-xsrc="/entry/{{$e.ID}}/sources/themes" data-xkind="themes"{{end}}>
           <div class="panel-head"><h2>{{icon "music"}} Theme songs</h2><span class="src">MyAnimeList</span></div>
           <div class="themes">
             {{with $d.X.Op}}<div><h3>Opening</h3><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
             {{with $d.X.Ed}}<div><h3>Ending</h3><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
           </div>
         </section>
+        {{else if eq $m.Type "anime"}}<section class="panel" data-xsrc="/entry/{{$e.ID}}/sources/themes" data-xkind="themes" hidden><div class="panel-head"><h2>{{icon "music"}} Theme songs</h2></div></section>
         {{end}}
-        {{if eq $m.Type "anime"}}<section class="panel" data-xsrc="/entry/{{$e.ID}}/sources/themes" data-xkind="themes" hidden></section>{{end}}
         {{if or (eq $m.Type "movie") (eq $m.Type "tv")}}<section class="panel" data-xsrc="/entry/{{$e.ID}}/sources/watch" data-xkind="watch" hidden></section>{{end}}
         {{if eq $m.Type "movie"}}<section class="panel" data-xsrc="/entry/{{$e.ID}}/sources/collection" data-xkind="collection" hidden></section>{{end}}
         {{with $d.X.Recs}}
