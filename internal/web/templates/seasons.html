@@ -1,0 +1,47 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head">
+  <div><h1>{{icon "layers"}} {{tx $p "Seasons"}}</h1>
+  <p class="muted">Every season of your shows and anime, under the title it belongs to, with your progress in each. Give a season its own score right here.{{if not $d.Off}} {{$d.Total}} seasons.{{end}}</p></div>
+</div>
+{{if $d.Off}}
+<div class="empty"><p>The Seasons library is turned off.</p><a class="btn" href="/settings#appearance">{{icon "sliders"}} Turn it on in Settings</a></div>
+{{else}}
+<nav class="tabs" aria-label="Library">
+  <a href="?q={{$d.Query}}&amp;state={{$d.State}}&amp;sort={{$d.Sort}}" class="{{if not $d.Type}}active{{end}}">All <em>{{$d.Total}}</em></a>
+  {{range $d.Tabs}}<a href="?type={{.Key}}&amp;q={{$d.Query}}&amp;state={{$d.State}}&amp;sort={{$d.Sort}}" class="{{if eq (printf "%s" .Key) $d.Type}}active{{end}}">{{icon .Icon}} {{tx $p .Name}} <em>{{.Count}}</em></a>{{end}}
+</nav>
+<form class="toolbar" method="get">
+  <input type="hidden" name="type" value="{{$d.Type}}">
+  <input name="q" value="{{$d.Query}}" placeholder="Search titles…" class="grow" aria-label="Search titles">
+  <select name="state" aria-label="Which seasons">{{range $d.States}}<option value="{{.Key}}" {{if eq .Key $d.State}}selected{{end}}>{{.Label}}</option>{{end}}</select>
+  <select name="sort" aria-label="Order"><option value="">Recently updated</option><option value="title" {{if eq $d.Sort "title"}}selected{{end}}>Title</option></select>
+  <button class="btn">Filter</button>
+</form>
+{{if $d.Titles}}
+<p class="muted small">Showing {{$d.Shown}} seasons of {{len $d.Titles}} titles.</p>
+<div class="stree">{{range $d.Titles}}{{$e := .E}}
+  <section class="stree-title">
+    <a class="stree-head" href="/entry/{{$e.ID}}#seasons">
+      <span class="stree-cover">{{with $e.Media.Cover}}<img loading="lazy" src="{{img .}}" alt="">{{else}}{{icon "tv"}}{{end}}</span>
+      <span class="stree-name"><b>{{$e.Media.Title}}</b>
+        <span class="muted small">{{tx $p (typeInfo $e.Media.Type).Name}} · {{statusLabel $e.Status $e.Media.Type}} · {{.Done}} of {{len .Seasons}} {{if eq (len .Seasons) 1}}season{{else}}seasons{{end}} watched</span></span>
+    </a>
+    <ul class="stree-seasons">{{range .Seasons}}
+      <li class="stree-season s-{{.State}}">
+        <span class="stree-num" aria-hidden="true">S{{.Number}}</span>
+        <div class="stree-info">
+          <div class="row gap wrap"><b>Season {{.Number}}{{with .Title}} · {{.}}{{end}}</b><span class="chip inline sc-state">{{.StateLabel}}</span></div>
+          <div class="muted small">{{.Episodes}} episodes{{if .FirstAired}} · {{date .FirstAired}}{{if and .LastAired (ne .LastAired .FirstAired)}} – {{date .LastAired}}{{end}}{{end}}{{if .Upcoming}} · {{.Upcoming}} still to air{{end}}{{if .AvgRating}} · episode average <b>{{.AvgRating}}</b>{{end}}</div>
+        </div>
+        <div class="sc-prog stree-prog" title="{{.Watched}} of {{.Episodes}} watched"><span class="pbar"><i style="width:{{pct .Watched .Episodes}}%"></i></span><span class="small">{{.Watched}} / {{.Episodes}}</span></div>
+        {{template "seasonRate" (dict "ID" $e.ID "S" .)}}
+      </li>{{end}}
+    </ul>
+  </section>{{end}}
+</div>
+{{else}}
+<div class="empty"><p>{{if or $d.Query $d.State}}No seasons match this filter.{{else}}No seasons yet. Shows and anime you add list their seasons here once their episode lists are loaded.{{end}}</p>
+{{if or $d.Query $d.State}}<a class="btn" href="/seasons{{with $d.Type}}?type={{.}}{{end}}">Clear the filter</a>{{else}}<a class="btn" href="/library/tv">{{icon "tv"}} Open TV</a>{{end}}</div>
+{{end}}
+{{end}}
+{{end}}

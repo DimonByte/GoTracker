@@ -220,6 +220,7 @@ var funcs = template.FuncMap{
 	"hours":   func(m int) string { return fmt.Sprintf("%.1f", float64(m)/60) },
 	"days":    func(m int) string { return fmt.Sprintf("%.1f", float64(m)/1440) },
 	"add":     func(a, b int) int { return a + b },
+	"add64":   func(a, b int64) int64 { return a + b },
 	"sub":     func(a, b int) int { return a - b },
 	"mul":     func(a, b int) int { return a * b },
 	"div": func(a, b int) int {

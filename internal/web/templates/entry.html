@@ -68,7 +68,7 @@
         {{if and $e.StartDate $e.EndDate}}{{with took $e.StartDate $e.EndDate $ti.ConsumeWord}}<span class="chip inline big took-chip" title="From the start date to the finish date">{{icon "clock"}} {{.}}</span>{{end}}{{end}}
       </div>
       <div class="quickbar" id="quickbar" data-entry="{{$e.ID}}" data-status="{{$e.Status}}">
-        <label class="qb-item" title="Your status — changes save right away">{{icon "flag"}}<select class="qb-status" aria-label="Status">{{template "statusOptions" (dict "U" $u "T" $m.Type "S" $e.Status "C" $e.CustomStatus)}}</select></label>
+        <label class="qb-item" title="Your status — changes save right away">{{icon "flag"}}<select class="qb-status" aria-label="Status">{{template "statusOptions" (dict "U" $u "T" $m.Type "S" $e.Status "C" $e.CustomStatus)}}<option disabled>──────</option><option value="__remove" class="qb-remove">Remove from library…</option></select></label>
         {{if and $ti.Unit (ne $m.Type "movie")}}
         <div class="qb-item qb-prog" title="Your progress — − / + save right away; reaching the last one marks it completed">
           <button type="button" class="mini" data-qb="dec" aria-label="One {{lower $ti.UnitShort}} less">{{icon "minus"}}</button>
@@ -83,6 +83,7 @@
           <span class="muted">/ {{$p.RS.Max}}</span>
           <button type="button" class="mini" data-qb="score+" data-d="{{$p.RS.Step}}" aria-label="Raise score">{{icon "plus"}}</button>
         </div>
+        {{if and $d.SeasonTab $d.SeasonInfo}}<a class="qb-item qb-seasons" href="#seasons" data-open-tab="seasons" title="Give each season its own score, on the Seasons tab">{{icon "star"}} Season scores <em>{{$d.SeasonRated}}/{{len $d.SeasonInfo}}</em></a>{{end}}
         {{$rw := "Rewatches"}}{{if eq $ti.ConsumeWord "read"}}{{$rw = "Rereads"}}{{else if eq $ti.ConsumeWord "listen"}}{{$rw = "Relistens"}}{{else if ne $ti.ConsumeWord "watch"}}{{$rw = "Replays"}}{{end}}
         <div class="qb-item qb-rep" title="{{$rw}}: how many times you've been through it again — − / + save right away">{{icon "refresh"}}
           <button type="button" class="mini" data-qb="rep-" aria-label="One fewer">{{icon "minus"}}</button>
@@ -676,7 +677,7 @@ Darling in the FranXX E08.mp4</pre>
               <div class="sc-thumb">{{if .Thumb}}<img loading="lazy" src="{{img .Thumb}}" alt="">{{else}}{{icon "tv"}}{{end}}<span class="sc-num">S{{.Number}}</span></div>
               <div class="sc-body">
                 <div class="row between gap"><b>Season {{.Number}}{{with .Title}} · {{.}}{{end}}</b><span class="chip inline sc-state" title="Your progress in this season">{{.StateLabel}}</span></div>
-                <form class="sc-rate row gap" data-season-rate="{{$.E.ID}}"><input type="hidden" name="season" value="{{.Number}}"><label class="small muted">Your season score<input name="score" value="{{.MyScoreUser}}" inputmode="decimal" placeholder="—" aria-label="Your score for season {{.Number}}"></label>{{with .MyScore}}<span class="small sc-myscore">{{.}}</span>{{end}}<a class="small" href="/entry/{{$.E.ID}}/history?season={{.Number}}">Plays</a></form>
+                {{template "seasonRate" (dict "ID" $.E.ID "S" .)}}
                 <div class="muted small">{{.Episodes}} episodes{{if .FirstAired}} · {{date .FirstAired}}{{if and .LastAired (ne .LastAired .FirstAired)}} – {{date .LastAired}}{{end}}{{end}}{{if .RuntimeMin}} · {{minutes .RuntimeMin}}{{end}}{{if .Upcoming}} · {{.Upcoming}} still to air{{end}}</div>
                 <div class="sc-prog" title="{{.Watched}} of {{.Episodes}} watched"><span class="pbar"><i style="width:{{pct .Watched .Episodes}}%"></i></span><span class="small">{{.Watched}} / {{.Episodes}}</span></div>
                 <div class="muted small">{{if .WatchedMin}}Watched {{minutes .WatchedMin}}{{end}}{{if .AvgRating}}{{if .WatchedMin}} · {{end}}your episode average <b>{{.AvgRating}}</b> ({{.Rated}} rated){{end}}{{if and .NextEp (eq .State "current")}}{{if or .WatchedMin .AvgRating}} · {{end}}next: {{.NextEp}}{{end}}</div>

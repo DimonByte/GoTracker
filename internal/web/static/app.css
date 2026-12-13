@@ -1628,6 +1628,9 @@ dialog.ask-dates{width:min(480px,calc(100vw - 24px))}
 .vplayer{position:relative;isolation:isolate}
 .vglow{position:absolute;left:0;top:0;width:100%;height:0;filter:blur(48px) saturate(1.5);transform:scale(1.1);opacity:0;z-index:-1;pointer-events:none;transition:opacity .8s;border-radius:20px}
 .vplayer.ambient .vglow{opacity:.65}
+/* full screen: the glow fills the bars around the picture */
+.vplayer.ambient:fullscreen > .vglow{display:block !important;top:0 !important;height:100% !important;transform:scale(1.2);opacity:.55}
+.vplayer.ambient:fullscreen .vstage,.vplayer.ambient:fullscreen video{background:transparent}
 .vpic .pop-body{min-width:260px}
 .vpic input[type=range]{width:100%}
 
@@ -2761,10 +2764,15 @@ tr.tag-parent td:first-child a{font-weight:600}
 .play-log{align-items:flex-end;margin-bottom:10px}
 .play-log label{display:flex;flex-direction:column;gap:3px}
 ul.plays li img{width:26px;height:38px;object-fit:cover;border-radius:4px;flex:none}
-.sc-rate{align-items:center;margin:4px 0}
-.sc-rate label{display:flex;align-items:center;gap:6px}
-.sc-rate input{width:4.5em;padding:3px 6px}
+/* your season score: a clear pill with a star, gold once rated */
+.sc-rate{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}
+.sc-rate-box{flex:none;display:inline-flex;align-items:center;gap:6px;padding:3px 4px 3px 10px;border-radius:999px;background:var(--accent-soft, var(--panel2));border:1px solid var(--accent-line, var(--line));color:var(--text);font-weight:600;font-size:13px;cursor:text}
+.sc-rate-box svg{width:15px;height:15px;color:var(--accent)}
+.sc-rate.rated .sc-rate-box svg{color:var(--warn, #f5b301);fill:currentColor}
+.sc-rate .sc-rate-box input{flex:none;width:3.6em !important;min-width:0;padding:3px 6px;border-radius:999px;text-align:center;font-weight:700}
+.sc-rate-label{white-space:nowrap}
 .sc-myscore{font-weight:700}
+.sc-plays{margin-left:auto}
 .comment{padding:10px 0;border-bottom:1px solid var(--line)}
 .comment-body{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .comment.spoiler:not(.shown) .comment-body{filter:blur(6px);cursor:pointer;user-select:none}
@@ -3910,3 +3918,57 @@ body.has-mini-music .now-bar { bottom: 88px; }
 .ev-mute .icon { width: 16px; height: 16px; }
 .yt-sound { display: inline-flex; align-items: center; gap: 5px; }
 .yt-sound .icon { width: 14px; height: 14px; }
+
+/* ---------- Seasons library: titles with their seasons under them ---------- */
+.stree{display:flex;flex-direction:column;gap:14px}
+.stree-title{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px}
+.stree-head{display:flex;align-items:center;gap:12px;color:inherit;text-decoration:none}
+.stree-head:hover b{color:var(--accent)}
+.stree-cover{flex:none;width:44px;aspect-ratio:2/3;border-radius:6px;overflow:hidden;background:var(--panel2);display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.stree-cover img{width:100%;height:100%;object-fit:cover}
+.stree-name{display:flex;flex-direction:column;gap:2px;min-width:0}
+.stree-seasons{list-style:none;margin:8px 0 0 21px;padding:0 0 0 18px;border-left:2px solid var(--line)}
+.stree-season{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) 160px auto;align-items:center;gap:12px;padding:8px 0}
+.stree-season::before{content:"";position:absolute;left:-18px;top:50%;width:14px;border-top:2px solid var(--line)}
+.stree-season + .stree-season{border-top:1px solid var(--line)}
+.stree-num{font-weight:800;min-width:2.4em;text-align:center;padding:2px 6px;border-radius:6px;background:var(--panel2)}
+.stree-season.s-current .stree-num{background:var(--accent-soft);color:var(--accent)}
+.stree-season.s-done .sc-state{color:var(--ok)}
+.stree-season.s-current .sc-state{color:var(--accent)}
+.stree-season .sc-rate{margin:0}
+.stree-season .sc-plays{display:none}
+@media (max-width:760px){.stree-season{grid-template-columns:auto minmax(0,1fr)}.stree-prog,.stree-season .sc-rate{grid-column:2}}
+.quickbar .qb-seasons{color:var(--text);text-decoration:none;padding:4px 10px;border-radius:999px;border:1px solid var(--accent-line);background:var(--accent-soft);font-weight:600}
+.quickbar .qb-seasons svg{color:var(--accent)}
+.quickbar .qb-seasons em{font-style:normal;color:var(--muted);font-weight:500}
+/* player file list split into groups (Dubbed / Subbed…) */
+.playlist .pl-note{margin:0 0 8px}
+.pl-group{border-top:1px solid var(--line);padding:6px 0}
+.pl-group summary{display:flex;align-items:center;gap:6px;cursor:pointer;padding:4px 2px;font-size:13px;list-style:none}
+.pl-group summary::-webkit-details-marker{display:none}
+.pl-group summary svg{width:15px;height:15px;color:var(--accent)}
+.pl-group summary em{font-style:normal;color:var(--muted)}
+.pl-group[open] summary{margin-bottom:4px}
+/* library page: link from the storage line to the library's storage page */
+.lib-storage-link{display:inline-flex;vertical-align:middle;margin-left:4px;color:var(--accent)}
+.lib-storage-link svg{width:14px;height:14px}
+.lst-bar{display:inline-block;width:120px;vertical-align:middle}
+.lst-path{max-width:46ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qb-status option.qb-remove{color:var(--err)}
+
+/* ---------- watch party ---------- */
+.party-panel{margin-top:12px;padding:12px 14px;border-radius:var(--radius);background:var(--panel);border:1px solid var(--accent-line);display:flex;flex-direction:column;gap:8px}
+.party-panel h3{margin:0;display:flex;align-items:center;gap:6px;font-size:15px}
+.party-panel h4{margin:4px 0 0}
+.party-link{flex-wrap:nowrap}
+.party-link input{flex:1;min-width:0;font-size:12px}
+.party-people{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.party-people li{display:flex;align-items:center;gap:6px}
+.party-people li svg{width:15px;height:15px;color:var(--accent)}
+.party-last{margin:0;color:var(--muted)}
+.party-wrap{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:16px;align-items:start}
+.party-wrap .party-panel{margin-top:0}
+.party-stage video{width:100%;max-height:75vh;background:#000;border-radius:var(--radius)}
+.party-status{margin:6px 0 0}
+.party-mine{margin:0;padding-left:18px}
+@media (max-width:900px){.party-wrap{grid-template-columns:1fr}}

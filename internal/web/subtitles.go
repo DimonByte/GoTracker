@@ -20,6 +20,20 @@ var subExts = map[string]bool{".srt": true, ".vtt": true, ".ass": true, ".ssa": 
 
 var subDirNames = map[string]bool{"subs": true, "subtitles": true, "subtitle": true, "sub": true}
 
+// hasVideos says whether a folder holds video files itself.
+func hasVideos(dir string) bool {
+	list, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range list {
+		if !e.IsDir() && mediaKinds[strings.ToLower(filepath.Ext(e.Name()))] == "video" {
+			return true
+		}
+	}
+	return false
+}
+
 // dirCache avoids re-reading the same folder for every episode.
 type dirCache map[string][]os.DirEntry
 

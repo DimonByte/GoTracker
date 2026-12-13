@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -322,4 +323,138 @@ func (s *Server) entryVariantsReset(w http.ResponseWriter, r *http.Request) {
 	}
 	_, _ = s.Store.DB.Exec(`DELETE FROM file_prefs WHERE entry_id=?`, e.ID)
 	redirectMsg(w, r, fmt.Sprintf("/entry/%d#files", e.ID), "Every file is shown again", "")
+}
+
+// fileGroups names the group of every file: its episode type (Dubbed,
+// Subbed…), else the type of the other files in its folder, so an episode
+// that only exists dubbed still sits with the dubbed ones. "" = no groups.
+func fileGroups(files []MediaFile) []string {
+	out := make([]string, len(files))
+	byDir := map[string]string{}
+	mixed := map[string]bool{}
+	for i, f := range files {
+		if f.Variant == "" {
+			continue
+		}
+		out[i] = f.Variant
+		d := filepath.Dir(f.Rel)
+		if l, ok := byDir[d]; ok && l != f.Variant {
+			mixed[d] = true
+		}
+		byDir[d] = f.Variant
+	}
+	for i, f := range files {
+		if out[i] == "" && f.Kind == "video" {
+			if d := filepath.Dir(f.Rel); !mixed[d] {
+				out[i] = byDir[d]
+			}
+		}
+	}
+	return out
+}
+
+// stepInGroup finds the file before (dir -1) or after (dir 1) cur: by
+// season and episode when cur has a number, choosing the file of the same
+// group (else the type you prefer, else any); by position in the list
+// otherwise. -1 when there is none.
+func stepInGroup(files []MediaFile, groups []string, cur MediaFile, dir int, preferred string) int {
+	if cur.Index < 0 || cur.Index >= len(files) {
+		return -1
+	}
+	if cur.Episode <= 0 || cur.Kind != "video" {
+		ck := variantKey(cur)
+		for i := cur.Index + dir; i >= 0 && i < len(files); i += dir {
+			if f := files[i]; !f.Hidden && (ck == "" || variantKey(f) != ck) {
+				return preferVariant(files, f, cur.Variant).Index
+			}
+		}
+		return -1
+	}
+	key := func(f MediaFile) int { return seasonOf(f)*100000 + f.Episode }
+	mine, group := key(cur), groups[cur.Index]
+	best := -1
+	for _, f := range files {
+		if f.Hidden || f.Kind != "video" || f.Episode <= 0 {
+			continue
+		}
+		k := key(f)
+		if (dir > 0 && k <= mine) || (dir < 0 && k >= mine) {
+			continue
+		}
+		if best < 0 {
+			best = f.Index
+			continue
+		}
+		bk := key(files[best])
+		if (dir > 0 && k < bk) || (dir < 0 && k > bk) {
+			best = f.Index
+			continue
+		}
+		if k == bk && groupRank(f, groups, group, preferred) < groupRank(files[best], groups, group, preferred) {
+			best = f.Index
+		}
+	}
+	return best
+}
+
+// groupRank: lower is better — the group you're in, then the type you
+// prefer, then files of no group, then the rest.
+func groupRank(f MediaFile, groups []string, group, preferred string) int {
+	g := groups[f.Index]
+	switch {
+	case group != "" && g == group:
+		return 0
+	case preferred != "" && strings.EqualFold(g, preferred):
+		return 1
+	case g == "":
+		return 2
+	}
+	return 3
+}
+
+// playGroup is one group of the player's file list.
+type playGroup struct {
+	Label string
+	Files []MediaFile
+	On    bool // the file playing is in it
+}
+
+// playlistGroups splits the player's file list by group (only when there is
+// more than one); files of no group come last, as "Other files".
+func playlistGroups(files []MediaFile, groups []string, cur MediaFile) []playGroup {
+	var out []playGroup
+	at := map[string]int{}
+	for _, f := range files {
+		if f.Hidden {
+			continue
+		}
+		g := groups[f.Index]
+		n, ok := at[g]
+		if !ok {
+			n = len(out)
+			at[g] = n
+			out = append(out, playGroup{Label: g})
+		}
+		out[n].Files = append(out[n].Files, f)
+		if f.Index == cur.Index {
+			out[n].On = true
+		}
+	}
+	if n, ok := at[""]; ok && n != len(out)-1 {
+		other := out[n]
+		out = append(append(out[:n:n], out[n+1:]...), other)
+	}
+	for i := range out {
+		if out[i].Label == "" {
+			out[i].Label = "Other files"
+		}
+		sort.SliceStable(out[i].Files, func(a, b int) bool {
+			fa, fb := out[i].Files[a], out[i].Files[b]
+			if fa.Episode > 0 && fb.Episode > 0 {
+				return seasonOf(fa)*100000+fa.Episode < seasonOf(fb)*100000+fb.Episode
+			}
+			return fa.Index < fb.Index
+		})
+	}
+	return out
 }

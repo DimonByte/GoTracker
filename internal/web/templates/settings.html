@@ -75,6 +75,7 @@
     </fieldset>
     <fieldset><legend>{{tx $p "Media types shown in the sidebar"}}</legend>
       <input type="hidden" name="types_sent" value="1"><div class="row gap wrap">{{range types}}<label class="check"><input type="checkbox" name="types" value="{{.Key}}" {{if not ($s.TypeHidden .Key)}}checked{{end}}> {{.Name}}</label>{{end}}</div>
+      <label class="check"><input type="checkbox" name="seasons_lib" {{if not $s.SeasonsLibOff}}checked{{end}}> Seasons library: every season of your shows and anime in one list, with your score for each</label>
       <label class="check"><input type="checkbox" name="show_empty_types" {{if $s.ShowEmptyTypes}}checked{{end}}> Show libraries with no entries in the sidebar (otherwise they sit behind “Show empty”)</label>
       <label class="check"><input type="checkbox" name="hide_hidden_nav" {{if $s.HideHiddenNav}}checked{{end}}> Hide the “Hidden” button in the sidebar (your hidden entries stay hidden)</label>
     </fieldset>

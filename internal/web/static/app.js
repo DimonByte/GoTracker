@@ -10,6 +10,7 @@
     "volume-low": '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>',
     "volume-x": '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="m22 9-6 6M16 9l6 6"/>',
     play: '<path d="m6 3 14 9-14 9z"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   };
   const svgIcon = (name) => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`;
   window.gtSvg = svgIcon;
@@ -2303,6 +2304,15 @@ ${k} = ${g[k]}` : "");
     prog?.addEventListener("change", () => send({ action: "progress", value: prog.value || "0" }));
     score?.addEventListener("change", () => { sfx("score", (parseFloat(score.value) || 0) / (parseFloat(score.max) || 10)); send({ action: "score", value: score.value || "0" }); });
     status?.addEventListener("change", async () => {
+      // "Remove from library…": the same as More → Remove, with its warning
+      if (status.value === "__remove") {
+        status.value = qb.dataset.status;
+        const f = document.querySelector(`form[action="/entry/${id}/delete"]`);
+        if (f) { f.requestSubmit(); return; }
+        if (!confirm("Remove this entry and its history from your library? (Local media files are not affected.)")) return;
+        try { await post(`/entry/${id}/delete`, {}); location.href = "/"; } catch (err) { toast(err.message); }
+        return;
+      }
       qb.classList.add("busy");
       try { const j = await quickStatus(id, status.value); if (j) sync(j); else status.value = qb.dataset.status; }
       catch (err) { toast(err.message); }
@@ -2879,6 +2889,14 @@ ${k} = ${g[k]}` : "");
     };
     tabs.addEventListener("click", (e) => { const a = e.target.closest("a[data-tab]"); if (!a) return; e.preventDefault(); show(a.dataset.tab); history.replaceState(null, "", "#" + a.dataset.tab); });
     show(new URLSearchParams(location.search).get("tab") || location.hash.slice(1) || "overview");
+    // a link elsewhere on the page that opens a tab (the quick bar's "Season scores")
+    document.addEventListener("click", (e) => {
+      const a = e.target.closest("a[data-open-tab]");
+      if (!a) return;
+      e.preventDefault();
+      const t = $(`a[data-tab="${a.dataset.openTab}"]`, tabs);
+      if (t) { t.click(); t.scrollIntoView({ block: "start", behavior: "smooth" }); }
+    });
   }
 
   // ---------- per-episode ratings ----------
@@ -3803,9 +3821,19 @@ Switch anyway?`)) { sel.value = was; return; }
     const glow = document.createElement("canvas");
     glow.className = "vglow"; glow.width = 32; glow.height = 18; glow.setAttribute("aria-hidden", "true");
     vp.prepend(glow);
-    const sizeGlow = () => { glow.style.height = v.offsetHeight + "px"; };
+    // the glow covers the whole picture: it follows the video's box whenever
+    // that changes (metadata, theatre mode, window size, full screen). It used
+    // to be sized once, so a video whose metadata came before this ran kept
+    // the browser's default 150px and only the top was lit.
+    const sizeGlow = () => {
+      const a = v.getBoundingClientRect(), b = vp.getBoundingClientRect();
+      glow.style.top = Math.max(0, a.top - b.top) + "px";
+      glow.style.height = a.height + "px";
+    };
     v.addEventListener("loadedmetadata", sizeGlow);
     addEventListener("resize", sizeGlow);
+    document.addEventListener("fullscreenchange", sizeGlow);
+    if (window.ResizeObserver) new ResizeObserver(sizeGlow).observe(v);
     sizeGlow();
     const gctx = glow.getContext("2d");
     setInterval(() => { if (!v.paused && vp.classList.contains("ambient") && !document.hidden) { try { gctx.drawImage(v, 0, 0, 32, 18); } catch (e) {} } }, 200);
@@ -3823,12 +3851,31 @@ Switch anyway?`)) { sel.value = was; return; }
     };
     // double-clicking the picture does the same (the browser's own would fullscreen the bare video)
     v.addEventListener("dblclick", (e) => { e.preventDefault(); videoFull().catch(() => {}); });
-    // fullscreen when you start playing (Settings → Playback & sound)
+    // fullscreen when you start playing (Settings → Playback & sound, or
+    // the switch in the player's settings). A video that starts by itself
+    // can't go full screen (browsers only allow it after a click or a key),
+    // so then the first click on the picture or key press does it.
     let fsDone = false;
+    const fsLater = () => {
+      toast("Click the video or press any key for full screen");
+      const go = (e) => {
+        if (e.type === "keydown" && ["Escape", "f", "F"].includes(e.key)) return;
+        removeEventListener("keydown", go, true); v.removeEventListener("click", go, true);
+        if (!o.fs || document.fullscreenElement) return;
+        videoFull().catch(() => {});
+      };
+      addEventListener("keydown", go, true); v.addEventListener("click", go, true);
+    };
     v.addEventListener("play", () => {
       if (!o.fs || fsDone || document.fullscreenElement) return;
       fsDone = true;
-      videoFull().catch(() => toast("Press F for fullscreen"));
+      if (navigator.userActivation && !navigator.userActivation.isActive) { fsLater(); return; }
+      videoFull().catch(fsLater);
+    });
+    $("#vAutoFs")?.addEventListener("change", async (e) => {
+      if (e.target.checked) o.fs = "1"; else delete o.fs;
+      try { await post("/settings/player-fullscreen", { on: e.target.checked ? "1" : "" }); toast(e.target.checked ? "Full screen when you press play: on" : "Full screen when you press play: off"); }
+      catch (err) { toast(err.message); }
     });
     // subtitles: off, the first track, or a preferred language
     setTimeout(() => {
@@ -5026,12 +5073,17 @@ document.addEventListener("change", async (e) => {
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || "failed");
     let out = f.querySelector(".sc-myscore");
-    if (!out) { out = document.createElement("span"); out.className = "small sc-myscore"; e.target.closest("label").after(out); }
+    if (!out) { out = document.createElement("span"); out.className = "small sc-myscore"; (e.target.closest(".sc-rate-box") || e.target.closest("label")).after(out); }
     out.textContent = d.display || "";
+    f.classList.toggle("rated", !!d.display);
+    const lb = f.querySelector(".sc-rate-label");
+    if (lb) lb.textContent = d.display ? "Your score" : `Rate season ${fd.get("season")}`;
     window.gtToast?.(d.display ? `Season score: ${d.display}` : "Season score cleared");
   } catch (err) { window.gtToast?.("Couldn't save the season score"); }
 });
 document.addEventListener("submit", (e) => { if (e.target.matches("form[data-season-rate]")) e.preventDefault(); });
+// clicking anywhere on the season score pill puts the cursor in its box
+document.addEventListener("click", (e) => { const b = e.target.closest(".sc-rate-box"); if (b && e.target.tagName !== "INPUT") b.querySelector("input")?.focus(); });
 // a comment marked as a spoiler shows when clicked
 document.addEventListener("click", (e) => { const c = e.target.closest(".comment.spoiler:not(.shown)"); if (c && !e.target.closest("button, a")) c.classList.add("shown"); });
 
@@ -5570,3 +5622,131 @@ document.querySelectorAll("[data-xsrc]").forEach(async (sec) => {
     sec.append(box); sec.hidden = false;
   }
 });
+
+// ---------- watch party: play, pause and seeking move everyone ----------
+// The host's player (/play/…?party=code) and a guest's party page share this.
+// The server sends the room's state on every change (server-sent events);
+// this page follows it, and tells the server when you play, pause or seek.
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const csrf = document.body.dataset.csrf || "";
+  const send = (url, data) => fetch(url, { method: "POST", credentials: "same-origin", headers: { "X-CSRF-Token": csrf, Accept: "application/json" }, body: new URLSearchParams({ ...data, csrf }) })
+    .then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "Failed"); return j; });
+  const toast = (m) => window.gtToast?.(m);
+  const clock = (t) => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = String(t % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`; };
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  function join(v, code, host) {
+    const panel = $("#partyPanel");
+    let file = parseInt(v.dataset.file ?? $("#partyStart")?.dataset.file ?? "0", 10);
+    let applying = 0, last = null, lastAt = 0, started = false, ended = false;
+    if (panel) {
+      panel.hidden = false;
+      const link = $("#partyLink", panel);
+      if (link) link.value = `${location.origin}/party/${code}`;
+      $("#partyCopy", panel)?.addEventListener("click", () => { link.select(); navigator.clipboard?.writeText(link.value).then(() => toast("Invite link copied"), () => document.execCommand("copy")); });
+      $("#partyEnd", panel)?.addEventListener("click", async () => {
+        if (!confirm("End the watch party for everyone?")) return;
+        try { await send(`/party/${code}/end`, {}); } catch (e) { toast(e.message); }
+      });
+    }
+    const status = (t) => { const s = $("#partyStatus"); if (s) s.textContent = t; };
+    // what the room says the position is right now
+    const target = () => !last ? 0 : last.pos + (last.playing ? (Date.now() - lastAt) / 1000 : 0);
+    const apply = () => {
+      if (!last || (!host && v.dataset.loaded !== String(last.file))) return;
+      applying = Date.now();
+      const t = target();
+      if (Math.abs(v.currentTime - t) > 0.75) v.currentTime = t;
+      if (last.playing && v.paused) v.play().catch(() => status("Press play to join in (your browser wants a click first)"));
+      else if (!last.playing && !v.paused) v.pause();
+    };
+    const tell = (action) => {
+      if (ended || Date.now() - applying < 600) return; // this page following the room, not you
+      send(`/party/${code}/state`, { action, pos: v.currentTime.toFixed(3), file }).catch((e) => toast(e.message));
+    };
+    // pressing play when the party is already playing (joining in after the
+    // browser wanted a click) catches up instead of moving everyone back
+    v.addEventListener("play", () => { if (last && last.playing) { if (Date.now() - applying > 600) apply(); return; } tell("play"); });
+    v.addEventListener("pause", () => { if (v.ended || (last && !last.playing)) return; tell("pause"); });
+    v.addEventListener("seeked", () => tell("seek"));
+    // keep together: if this page drifts more than a second and a half, catch up
+    setInterval(() => { if (last && last.playing && !v.paused && Math.abs(v.currentTime - target()) > 1.5) apply(); }, 4000);
+
+    const people = (list) => {
+      const ul = $("#partyPeople");
+      if (!ul) return;
+      ul.innerHTML = list.length ? list.map((p) => `<li>${window.gtSvg ? window.gtSvg("user") : ""}<span>${esc(p.name)}</span>${p.host ? ' <span class="chip inline">Host</span>' : ""}${p.pages > 1 ? ` <span class="muted small">on ${p.pages} devices</span>` : ""}</li>`).join("") : '<li class="muted small">Nobody yet</li>';
+    };
+    const es = new EventSource(`/party/${code}/events`);
+    es.onmessage = (ev) => {
+      let d; try { d = JSON.parse(ev.data); } catch (e) { return; }
+      people(d.people || []);
+      if (d.type === "end") { ended = true; es.close(); status("The host ended the watch party."); toast("The watch party has ended"); if (panel) panel.querySelector("#partyLast").textContent = "This watch party has ended."; return; }
+      const fileChanged = d.file !== file;
+      // the host's video may already be playing (it starts by itself): the party follows it
+      if (host && !started && !fileChanged && !v.paused && !d.playing) {
+        started = true; last = d; lastAt = Date.now();
+        send(`/party/${code}/state`, { action: "play", pos: v.currentTime.toFixed(3), file }).catch(() => {});
+        status(`Joined: ${(d.people || []).length} watching`);
+        return;
+      }
+      last = d; lastAt = Date.now();
+      const what = { play: "played", pause: "paused", seek: "moved to" }[d.type];
+      const lineTxt = what ? `${d.by} ${what} ${clock(d.pos)}` : "";
+      if (lineTxt) { const l = $("#partyLast"); if (l) l.textContent = lineTxt; status(lineTxt); }
+      if (fileChanged) {
+        file = d.file;
+        if (host) { location.href = `${location.pathname}?f=${d.file}&party=${code}`; return; }
+        v.dataset.loaded = "";
+        const n = $("#partyFileName"); if (n) n.textContent = d.fileName || "";
+      }
+      if (!host && v.dataset.loaded !== String(d.file)) {
+        v.src = `/party/${code}/media?f=${d.file}&v=${d.seq}`;
+        v.addEventListener("loadedmetadata", () => { v.dataset.loaded = String(d.file); apply(); }, { once: true });
+        if (!started) { started = true; status(`Joined: ${(d.people || []).length} watching`); }
+        return;
+      }
+      if (!started) { started = true; status(`Joined: ${(d.people || []).length} watching`); }
+      apply();
+    };
+    es.onerror = () => { if (!ended) status("Reconnecting…"); };
+    // the host's links to other files keep the party
+    if (host) {
+      document.querySelectorAll(`a[href^="/play/"]`).forEach((a) => {
+        const u = new URL(a.href, location.origin);
+        if (u.pathname === location.pathname && u.searchParams.has("f")) { u.searchParams.set("party", code); a.href = u.pathname + u.search; }
+      });
+    }
+    return { es };
+  }
+
+  // a guest's party page
+  const pv = $("#partyVideo");
+  if (pv) join(pv, pv.dataset.party, false);
+
+  // the host's video player
+  const v = document.getElementById("video");
+  const startBtn = $("#partyStart");
+  if (v && startBtn) {
+    const params = new URLSearchParams(location.search);
+    const go = (code) => {
+      startBtn.hidden = true;
+      join(v, code, true);
+    };
+    const code = params.get("party");
+    if (code && /^[a-z0-9]{6,16}$/.test(code)) {
+      // tell the party which file is playing (after Next episode…)
+      send(`/party/${code}/file`, { f: startBtn.dataset.file }).then(() => go(code)).catch((e) => { toast(e.message); params.delete("party"); history.replaceState(null, "", location.pathname + "?" + params); });
+    }
+    startBtn.addEventListener("click", async () => {
+      try {
+        const j = await send("/party", { entry: startBtn.dataset.entry, f: startBtn.dataset.file });
+        params.set("party", j.code); history.replaceState(null, "", location.pathname + "?" + params);
+        go(j.code);
+        toast("Watch party started: copy the invite link and send it");
+        $("#partyPanel")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      } catch (e) { toast(e.message); }
+    });
+  }
+})();

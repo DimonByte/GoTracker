@@ -1,0 +1,30 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+{{with $d.Room}}
+<div class="page-head">
+  <div><h1>{{icon "users"}} Watch party: {{.Title}}</h1>
+  <p class="muted">Play, pause and seeking move everyone in the party. You're watching the host's file <b id="partyFileName">{{.FileName}}</b>.</p></div>
+  <a class="btn ghost" href="/party">{{icon "logout"}} Leave</a>
+</div>
+<div class="party-wrap">
+  <div class="party-stage">
+    <video id="partyVideo" controls playsinline preload="auto" data-party="{{.Code}}" data-file="{{.File}}"></video>
+    <p class="muted small party-status" id="partyStatus" aria-live="polite">Joining…</p>
+  </div>
+  {{template "partyPanel" (dict "Code" .Code "Host" false)}}
+</div>
+{{else}}
+<div class="page-head">
+  <div><h1>{{icon "users"}} Watch party</h1>
+  <p class="muted">Watch a video together, each on your own device: play, pause and seeking move everyone. Start one from the video player ({{icon "users"}} Watch together), then share its link with people on this GoTracker server.</p></div>
+</div>
+{{if $d.Gone}}<div class="flash err">{{icon "info"}} That watch party has ended, or the link is wrong.</div>{{end}}
+<section class="panel">
+  <div class="panel-head"><h2>{{icon "link"}} Join with a code</h2></div>
+  <form method="get" action="/party" class="row gap wrap"><input name="code" placeholder="Party code, e.g. k7mq2wx9ab" aria-label="Party code" autocomplete="off" required><button class="btn primary">{{icon "play"}} Join</button></form>
+</section>
+{{with $d.Mine}}<section class="panel">
+  <div class="panel-head"><h2>{{icon "users"}} Your watch parties</h2></div>
+  <ul class="party-mine">{{range .}}<li><a href="/play/{{.EntryID}}?f={{.FileIdx}}&amp;party={{.Code}}"><b>{{.Title}}</b></a> <span class="muted small">{{.File}} · {{.People}} watching · code {{.Code}}</span></li>{{end}}</ul>
+</section>{{end}}
+{{end}}
+{{end}}

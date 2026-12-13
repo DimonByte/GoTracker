@@ -138,3 +138,14 @@
   <div class="goal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{.Percent}}" aria-label="{{.Title}}"><i style="width:{{.Percent}}%"></i></div>
   <span class="muted small">{{if ge .Percent 100}}Done. Nice.{{else if .Note}}{{.Note}}{{else}}{{.Percent}}%{{end}}</span>
 </div>{{end}}
+{{/* your score for one season: on the entry page's Seasons tab and the Seasons library */}}
+{{define "seasonRate"}}{{$c := .S}}<form class="sc-rate{{if $c.MyScore}} rated{{end}}" data-season-rate="{{.ID}}"><input type="hidden" name="season" value="{{$c.Number}}"><span class="sc-rate-box" title="Your score for season {{$c.Number}}: type it and it saves. Empty clears it.">{{icon "star"}}<span class="sc-rate-label">{{if $c.MyScore}}Your score{{else}}Rate season {{$c.Number}}{{end}}</span><input name="score" value="{{$c.MyScoreUser}}" inputmode="decimal" placeholder="–" aria-label="Your score for season {{$c.Number}}"></span>{{with $c.MyScore}}<span class="small sc-myscore">{{.}}</span>{{end}}<a class="small muted sc-plays" href="/entry/{{.ID}}/history?season={{$c.Number}}">Plays</a></form>{{end}}
+{{/* the watch party panel: invite link and who's watching (player and party page) */}}
+{{define "partyPanel"}}<aside class="party-panel" id="partyPanel" data-code="{{.Code}}"{{if not .Code}} hidden{{end}}>
+  <div class="row between gap"><h3>{{icon "users"}} Watch party</h3>{{if .Host}}<button type="button" class="btn small ghost danger-text" id="partyEnd" title="Close the party for everyone">{{icon "x"}} End</button>{{end}}</div>
+  <label class="small muted">Invite link<span class="row gap party-link"><input readonly id="partyLink" value="" aria-label="Invite link"><button type="button" class="btn small" id="partyCopy">{{icon "copy"}} Copy</button></span></label>
+  <p class="muted small">Anyone signed in to this GoTracker server can join with the link.</p>
+  <h4 class="small">Watching now</h4>
+  <ul class="party-people" id="partyPeople"><li class="muted small">Connecting…</li></ul>
+  <p class="small party-last" id="partyLast"></p>
+</aside>{{end}}

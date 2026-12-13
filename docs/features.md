@@ -8,6 +8,8 @@ Everything GoTracker does, grouped by area.
 - **Statuses**: Planning, Watching/Reading/Playing/Listening, Completed, Paused, Dropped, Rewatching. **Rename and recolour them** (Dropped in red, say) and **add your own**, such as *Might Continue*, in Settings → Statuses. Custom statuses get their own library tab.
 - **Priority** (Low / Medium / High) on any entry, shown on the cover and sortable.
 - **Seasons**: GoTracker splits a show into seasons (from TVmaze, TMDB or TheTVDB) and works out *S2 · E1* from your total progress. Edit the split by hand if a source gets it wrong.
+- **Season scores**: give each season its own score. The entry page's quick bar shows **Season scores** (how many you've rated) and opens the Seasons tab, where every season has a *Rate season* box.
+- **Seasons library** (sidebar, under Library): every season of your shows and anime, each title with its seasons under it like a tree, with your progress and score for each. Tabs for All, TV, Anime…, a search, and filters such as *Watching* or *Not rated yet*. Turn it off in Settings → Appearance.
 - **Per-episode ratings** (turn on in Settings) with a bar chart of every episode's score.
 - **Episode list** on every show and anime: thumbnail, title, air date, synopsis, your rating and a ▶ play button when the episode is on your computer. Mark everything watched up to an episode with one click. (From TVmaze, TMDB, TheTVDB or Kitsu; anime also get AniList and TVmaze thumbnails, and a second image is kept in case the first can't be loaded.)
 - **Advanced scoring** (like AniList): score categories such as Story, Characters, Visuals, Audio and Enjoyment (your own list), and optionally let the overall score be their average.
@@ -23,12 +25,14 @@ Everything GoTracker does, grouped by area.
 - **Rating systems**: 5 stars (half or whole), 5-point decimal, 10-point (whole or decimal), 100-point, or 3 smileys. Scores are stored at 0–100 precision, so switching systems loses nothing.
 - **Drag & drop** a cover onto a status tab, or onto a category in the sidebar to move it (a Game that's really a Visual Novel). Press **✎** on any cover to edit it in a pop-up.
 - **Select mode**: tick many entries and change status, priority, owned/favourite, score, tags or category in one go, or remove them. Dragging one of the selected entries drags all of them.
+- **Remove from the quick bar**: the status list on an entry's quick bar ends with *Remove from library…*, which asks first.
 - **+ / −** buttons for score, progress and rewatches. The entry page is split into tabs (Overview, Episodes, Owned, Files, Statistics, Activity). Your score and notes open with **Edit score & progress**, or always show with a setting.
 - Progress counters, rewatches, playtime, notes, tags, favorites, custom lists, and an **upcoming episodes** calendar.
 
 ## Finding things in your library
 - Filters apply as you type. **Advanced filters**: tag, custom status, age rating range, your score, average rating, progress, release year, priority, text in notes, source (e.g. *not linked to TMDB*), local files, missing image or description. Every tag and genre is clickable.
 - **Mean score** for each library, in its header.
+- **Storage per library**: the storage line under a library's name links to its storage page, which shows what each title takes (covers and local files).
 - The top search bar can search **My libraries (offline)**: every type at once, without going online.
 - **Pick one for me** opens a random entry from the current tab (Planning by default).
 - The view you choose (covers, list, classic) **sticks** when you switch status tabs, per library.

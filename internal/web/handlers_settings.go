@@ -243,6 +243,19 @@ func setVisibleTypes(st *core.UserSettings, types []string) {
 	}
 }
 
+// settingsPlayerFullscreen: POST /settings/player-fullscreen — the switch in
+// the video player's settings ("on" = "1").
+func (s *Server) settingsPlayerFullscreen(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := u.Settings
+	st.PlayerFullscreen = r.FormValue("on") == "1"
+	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
+		writeJSON(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "on": st.PlayerFullscreen})
+}
+
 func (s *Server) settingsHome(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	st := u.Settings
@@ -591,6 +604,7 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 		setVisibleTypes(&st, r.Form["types"])
 		st.HideHiddenNav = r.FormValue("hide_hidden_nav") == "on"
 		st.ShowEmptyTypes = r.FormValue("show_empty_types") == "on"
+		st.SeasonsLibOff = r.FormValue("seasons_lib") != "on"
 	}
 	st.ReduceMotion = r.FormValue("reduce_motion") == "on"
 	if r.Form.Has("start_view") {

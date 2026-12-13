@@ -49,6 +49,21 @@ func AnnotateVariants(files []MediaFile, prefs map[string]core.FilePref) int {
 	return len(annotateVariants(files, prefs))
 }
 
+// StepInGroup finds the previous (-1) or next (1) file from file cur,
+// staying in its group (Dubbed, Subbed…).
+func StepInGroup(files []MediaFile, cur, dir int, preferred string) int {
+	return stepInGroup(files, fileGroups(files), files[cur], dir, preferred)
+}
+
+// PlaylistGroupLabels lists the player's file-list groups.
+func PlaylistGroupLabels(files []MediaFile) []string {
+	var out []string
+	for _, g := range playlistGroups(files, fileGroups(files), files[0]) {
+		out = append(out, g.Label)
+	}
+	return out
+}
+
 // RememberTTL is how long "Keep me signed in" lasts.
 var RememberTTL = rememberTTL
 

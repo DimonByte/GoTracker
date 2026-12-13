@@ -1413,7 +1413,14 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 		}
 		data["SeasonInfo"] = s.withSeasonScores(u, e, buildSeasons(u, e, eps, s.Store.EpisodeRatings(u.ID, e.ID)))
 		// TV shows always get the tab; it loads the episode list when opened
-		data["SeasonTab"] = t == core.TV || len(data["SeasonInfo"].([]seasonCard)) > 1
+		data["SeasonTab"] = t == core.TV || len(data["SeasonInfo"].([]seasonCard)) > 0
+		rated := 0
+		for _, c := range data["SeasonInfo"].([]seasonCard) {
+			if c.MyScore != "" {
+				rated++
+			}
+		}
+		data["SeasonRated"] = rated
 	}
 	if pn := s.playNow(u, e); pn != nil {
 		data["PlayNow"] = pn

@@ -155,6 +155,7 @@ type UserSettings struct {
 	Compact           bool              `json:"compact"`                      // tighter spacing
 	ReduceMotion      bool              `json:"reduce_motion,omitempty"`      // turn off every animation
 	ShowEmptyTypes    bool              `json:"show_empty_types,omitempty"`   // sidebar: list libraries with no entries too
+	SeasonsLibOff     bool              `json:"seasons_lib_off,omitempty"`    // sidebar: no Seasons library
 	TVShowAll         bool              `json:"tv_show_all,omitempty"`        // TV view: also titles without files on this computer (after the playable ones)
 	StartView         string            `json:"start_view,omitempty"`         // view a new browser session opens in: "" last used, "pc", "tv"
 	ForceMotion       bool              `json:"force_motion,omitempty"`       // animate even when the system asks for reduced motion

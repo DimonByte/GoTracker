@@ -184,7 +184,8 @@ func listMediaFiles(root string) ([]MediaFile, error) {
 				return nil
 			}
 			if d.IsDir() {
-				if strings.Count(p, string(filepath.Separator))-depth0 > 3 || strings.HasPrefix(d.Name(), ".") && p != root || subDirNames[strings.ToLower(d.Name())] {
+				// a "Subs" folder holds subtitles, unless it holds videos ("Sub" next to "Dub")
+				if strings.Count(p, string(filepath.Separator))-depth0 > 3 || strings.HasPrefix(d.Name(), ".") && p != root || subDirNames[strings.ToLower(d.Name())] && !hasVideos(p) {
 					return filepath.SkipDir
 				}
 				return nil
@@ -450,19 +451,11 @@ func (s *Server) playerData(u *core.User, e *core.Entry, files []MediaFile, r *h
 		data["FileRel"] = rel
 	}
 	// previous / next skip hidden files and other types of the same episode,
-	// staying on the type you're watching
-	ck := variantKey(cur)
-	for i := cur.Index - 1; i >= 0; i-- {
-		if f := files[i]; !f.Hidden && (ck == "" || variantKey(f) != ck) {
-			data["Prev"] = preferVariant(files, f, cur.Variant).Index
-			break
-		}
-	}
-	for i := cur.Index + 1; i < len(files); i++ {
-		if f := files[i]; !f.Hidden && (ck == "" || variantKey(f) != ck) {
-			data["Next"] = preferVariant(files, f, cur.Variant).Index
-			break
-		}
+	// staying in the group you're watching (Dubbed, Subbed…)
+	groups := fileGroups(files)
+	data["Prev"], data["Next"] = stepInGroup(files, groups, cur, -1, preferred), stepInGroup(files, groups, cur, 1, preferred)
+	if pl := playlistGroups(files, groups, cur); len(pl) > 1 {
+		data["Groups"] = pl
 	}
 	// other versions of the same episode (e.g. 1080p and 720p releases)
 	if cur.Kind == "video" && cur.Episode > 0 {

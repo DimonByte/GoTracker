@@ -100,6 +100,7 @@
               <label title="Playback speed">Speed<select id="vSpeed" aria-label="Speed">{{range $v := list "0.5" "0.75" "1" "1.25" "1.5" "1.75" "2" "2.5" "3"}}<option value="{{$v}}" {{if eq $v "1"}}selected{{end}}>{{$v}}×</option>{{end}}</select></label>
               {{if $c.Variants}}<label title="Play episode type: the other files of this episode (switches at the same point)">{{icon "layers"}} Episode type <select id="vType" data-entry="{{$e.ID}}" aria-label="Play episode type"><option value="/play/{{$e.ID}}?f={{$c.Index}}" data-label="{{$c.Variant}}" selected>{{$c.Variant}}</option>{{range $c.Variants}}<option value="/play/{{$e.ID}}?f={{.Index}}" data-label="{{.Label}}">{{.Label}}</option>{{end}}</select></label>{{end}}
               <label class="check small"><input type="checkbox" id="vAuto" checked> Auto-play the next file</label>
+              <label class="check small" title="Saved for your account (also under Settings → Playback &amp; sound)"><input type="checkbox" id="vAutoFs"{{if $d.Set.PlayerFullscreen}} checked{{end}}> Go full screen when I press play</label>
               <button type="button" class="btn small" id="vTheater" title="Theatre mode (T)">{{icon "grid"}} Theatre mode</button>
             </div>
             <div class="vp-pane" data-vp-pane="keys" hidden>
@@ -110,8 +111,10 @@
         </div>
         <div class="vcontrols">
           {{if or (ge $d.Prev 0) (ge $d.Next 0)}}<span class="v-prevnext">{{if ge $d.Prev 0}}<a class="btn small" href="/play/{{$e.ID}}?f={{$d.Prev}}" id="vPrev" title="Previous file (Shift+N)">‹ Previous</a>{{else}}<button type="button" class="btn small" disabled title="This is the first file">‹ Previous</button>{{end}}{{if ge $d.Next 0}}<a class="btn small" href="/play/{{$e.ID}}?f={{$d.Next}}" id="vNext" title="Next file (N)">Next ›</a>{{else}}<button type="button" class="btn small" disabled title="This is the last file">Next ›</button>{{end}}</span>{{end}}
+          <button type="button" class="btn small" id="partyStart" data-entry="{{$e.ID}}" data-file="{{$c.Index}}" title="Watch this together with someone else on this server, each on your own device: play, pause and seeking move everyone">{{icon "users"}} Watch together</button>
           <span class="muted small">{{icon "sliders"}} Subtitles, picture and playback settings are in the player: the {{icon "subtitles"}} and {{icon "settings"}} buttons.</span>
         </div>
+        {{template "partyPanel" (dict "Code" "" "Host" true)}}
         <p class="muted small" id="vResume" hidden></p>
         <div class="v-markers" id="vMarkers" aria-label="Markers along the video"></div>
         <details class="v-marks-box"{{if $d.Marks}} open{{end}}><summary class="muted small">{{icon "marker"}} Markers &amp; screenshots of this file <em id="vMarkCount">{{len $d.Marks}}</em> · <a href="/entry/{{$e.ID}}#markers">all of them</a></summary>
@@ -166,8 +169,12 @@
     {{if gt (len $d.Files) 1}}
     <aside class="playlist">
       <h3>{{len $d.Files}} files</h3>
-      <ol>{{range $d.Files}}<li class="{{if eq .Index $c.Index}}on{{end}}{{if and .Episode (le .Episode $e.Progress)}} seen{{end}}">
-        <a href="/play/{{$e.ID}}?f={{.Index}}" title="{{.Rel}}">{{if .Episode}}<b>{{.Episode}}</b>{{end}}<span>{{.Name}}</span></a></li>{{end}}</ol>
+      {{if $d.Groups}}<p class="muted small pl-note">Episodes with more than one file are split into groups. Next stays in the group you're watching.</p>
+      {{range $d.Groups}}<details class="pl-group"{{if .On}} open{{end}}><summary>{{icon "layers"}} <b>{{.Label}}</b> <em>{{len .Files}}</em>{{if .On}} <span class="chip inline">Playing</span>{{end}}</summary>
+      <ol>{{range .Files}}<li class="{{if eq .Index $c.Index}}on{{end}}{{if and .Episode (le .Episode $e.Progress)}} seen{{end}}">
+        <a href="/play/{{$e.ID}}?f={{.Index}}" title="{{.Rel}}">{{if .Episode}}<b>{{.Episode}}</b>{{end}}<span>{{.Name}}</span></a></li>{{end}}</ol></details>{{end}}
+      {{else}}<ol>{{range $d.Files}}<li class="{{if eq .Index $c.Index}}on{{end}}{{if and .Episode (le .Episode $e.Progress)}} seen{{end}}">
+        <a href="/play/{{$e.ID}}?f={{.Index}}" title="{{.Rel}}">{{if .Episode}}<b>{{.Episode}}</b>{{end}}<span>{{.Name}}</span></a></li>{{end}}</ol>{{end}}
     </aside>
     {{end}}
   </div>
