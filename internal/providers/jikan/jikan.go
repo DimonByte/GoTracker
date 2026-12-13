@@ -1,9 +1,13 @@
 // Package jikan is the Jikan data provider: MyAnimeList's anime and manga
 // data without a MyAnimeList account or app key (api.jikan.moe, a free,
-// unofficial API with rate limits: GoTracker asks at most a few times a
-// second).
+// unofficial API that reads MyAnimeList's public pages).
 //
-// Capabilities: metadata (search + details), no API key, no sign-in.
+// It is off until an admin turns it on (with a warning first). GoTracker
+// keeps under Jikan's limits of 3 requests a second and 60 a minute by
+// asking at most once a second (meta/client.go), and leaves it alone for a
+// minute after a "too many requests" answer.
+//
+// Capabilities: metadata (search + details), no API key, no sign-in, unofficial.
 // Libraries: Anime, Manga.
 package jikan
 
@@ -24,6 +28,15 @@ func (Jikan) Name() string            { return "Jikan (MyAnimeList)" }
 func (Jikan) Types() []core.MediaType { return []core.MediaType{core.Anime, core.Manga} }
 func (Jikan) KeySetting() string      { return "" }
 func (Jikan) KeyRequired() bool       { return false }
+func (Jikan) Caps() meta.Caps         { return meta.Caps{Metadata: true, KeyFree: true, Scrape: true} }
+
+// DefaultOff: an unofficial source, so an admin chooses to use it.
+func (Jikan) DefaultOff() bool { return true }
+
+// Notice is shown next to Jikan, and asked before an admin turns it on.
+func (Jikan) Notice() string {
+	return "Unofficial: Jikan isn't run by MyAnimeList; it reads MyAnimeList's public pages. GoTracker asks it at most once a second (Jikan allows 3 a second and 60 a minute) and only when you search, add or refresh, and MyAnimeList's terms apply to the data. Use it as a spare for when AniList is down; the official MyAnimeList source (with a free client ID) is preferred."
+}
 
 type named struct {
 	Name string `json:"name"`

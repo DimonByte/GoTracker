@@ -5,7 +5,7 @@
 ## Search sources — most need no API key
 | Tab | Sources |
 |---|---|
-| Anime / Manga | AniList, Kitsu, Jikan (MyAnimeList data, no key), MangaDex, MangaUpdates, MangaBaka, Google Books (manga volumes), *MyAnimeList (free client ID)*, *AniDB (your registered client; ratings, 18+ flag and details by id — no search)* |
+| Anime / Manga | AniList, Kitsu, MangaDex, MangaUpdates, MangaBaka, Google Books (manga volumes), *MyAnimeList (free client ID)*, Jikan (off by default, see below), *AniDB (your registered client; ratings, 18+ flag and details by id — no search)* |
 | TV / Movies | TVmaze, Wikidata, *TMDB, TheTVDB and Trakt with a free key* — Wikidata works for movies without a key; TMDB gives the fullest details |
 | Books / Audiobooks / Comics | Open Library, Google Books, Audible, *Hardcover, Comic Vine and Metron (optional key)* |
 | Games / VNs / Mods | Steam, VNDB, Modrinth, *IGDB (optional free Twitch key)*, *Giant Bomb (optional key)*, *RAWG (free key)* |
@@ -17,7 +17,7 @@
 
 ## Metadata sources and their terms
 
-GoTracker only contacts a site when you search, add, sync or refresh. It sends an honest User-Agent, stays under each site's published rate limit, and never sends personal details. Every source is either an **official API** or one that well-known trackers — Ryot, Yamtrack, MediaTracker, Playnite — use the same way; the unofficial ones show a notice under Data Providers. Each one's licence, terms and the credit it asks for are also listed on the **About** page. In 2.0, after a licensing and terms-of-service review, the providers that broke other services' terms were removed (see the [changelog](../CHANGELOG.md)). Removed in 1.2: the direct IMDb lookup (IMDb's terms forbid it), Cinemeta (no tracker uses it) and Jikan (a MyAnimeList scraper, replaced by MAL's official API). IMDb ids are still understood — they're looked up through TMDB and TVmaze. Where each source stands:
+GoTracker only contacts a site when you search, add, sync or refresh. It sends an honest User-Agent, stays under each site's published rate limit, and never sends personal details. Every source is either an **official API** or one that well-known trackers — Ryot, Yamtrack, MediaTracker, Playnite — use the same way; the unofficial ones show a notice under Data Providers. Each one's licence, terms and the credit it asks for are also listed on the **About** page. In 2.0, after a licensing and terms-of-service review, the providers that broke other services' terms were removed (see the [changelog](../CHANGELOG.md)). Removed in 1.2: the direct IMDb lookup (IMDb's terms forbid it), Cinemeta (no tracker uses it) and Jikan (a MyAnimeList scraper, replaced by MAL's official API). Jikan came back in 2.2 as an optional spare that starts off (see its row). IMDb ids are still understood — they're looked up through TMDB and TVmaze. Where each source stands:
 
 | Source | Status |
 |---|---|
@@ -35,7 +35,7 @@ GoTracker only contacts a site when you search, add, sync or refresh. It sends a
 | Xbox | ⚠️ Uses the third-party OpenXBL service with your own key |
 | Archive of Our Own | ⚠️ AO3 has no API, so GoTracker reads a work's public page (title, author, fandoms, rating, tags, chapters, words, kudos) — only when you search, add or refresh, never the story text, and at most one page every 5 seconds |
 | YouTube, Niconico | ✅ Trailers play in each site's own embedded player; nothing is loaded from them until a trailer is shown or you press Load. Trailer search on YouTube uses the official YouTube Data API with your key. Watching YouTube trailers here means agreeing to YouTube's Terms of Service |
-| Jikan (api.jikan.moe) | ✅ A free, unofficial API for MyAnimeList's public pages, made for apps like this (used by many trackers and bots). GoTracker keeps to its rate limit of a few requests a second; MyAnimeList's terms apply to the data, and each title links back to MyAnimeList |
+| Jikan (api.jikan.moe) | ⚠️ **Off by default.** An unofficial API that reads MyAnimeList's public pages; it isn't run by MyAnimeList. It's there as a second keyless anime and manga source for when AniList is down; the official MyAnimeList API (free client ID) is preferred. An admin turns it on under Data Providers, after a warning. GoTracker asks it at most once a second (Jikan allows 3 a second and 60 a minute), only when you search, add or refresh, and leaves it alone for a minute if it says "too many requests". It's read-only, MyAnimeList's terms apply to the data, and titles keep their MyAnimeList id and link. Used the same way by Jellyfin's MyAnimeList metadata plugin |
 | AnimeThemes | ✅ Public API for anime opening and ending videos. GoTracker links to the videos on AnimeThemes and credits it on the panel |
 | RAWG | ✅ Official API with your own free key; RAWG asks for a link back, which every RAWG field and the entry's sources have |
 | JustWatch (through TMDB) | ✅ "Where to watch" uses TMDB's watch providers with your TMDB key. TMDB gets that data from JustWatch, so the panel says "Data by JustWatch" and links to it. GoTracker never reads JustWatch itself (JustWatch has no public API, and its terms don't allow scraping) |

@@ -1219,6 +1219,12 @@
     }
   });
 
+  // unofficial sources that start off: say what turning one on means first
+  document.addEventListener("change", (ev) => {
+    const c = ev.target;
+    if (c instanceof HTMLInputElement && c.checked && c.dataset.warnOn && !confirm(c.dataset.warnOn)) c.checked = false;
+  });
+
   // confirmations
   document.addEventListener("submit", (ev) => {
     const f = ev.target;

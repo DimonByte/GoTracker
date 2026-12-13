@@ -133,10 +133,7 @@ func (s *Server) radarPage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) followPost(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	kind, name := r.FormValue("kind"), strings.TrimSpace(r.FormValue("name"))
-	back := r.FormValue("back")
-	if !strings.HasPrefix(back, "/") || strings.HasPrefix(back, "//") {
-		back = "/radar"
-	}
+	back := localBack(r.FormValue("back"), "/radar")
 	if (kind != "studio" && kind != "person") || name == "" || len(name) > 200 {
 		redirectMsg(w, r, back, "", "Follow a studio or a person by name")
 		return

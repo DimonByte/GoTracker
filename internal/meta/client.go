@@ -57,6 +57,8 @@ var (
 		"api4.thetvdb.com":     250 * time.Millisecond,
 		"api.hardcover.app":    1000 * time.Millisecond, // 60/min
 		"api.myanimelist.net":  1000 * time.Millisecond,
+		// Jikan: at most 3 a second and 60 a minute; one a second keeps under both
+		"api.jikan.moe": 1000 * time.Millisecond,
 		// niconico's Snapshot Search API: one request at a time, never in
 		// parallel, with a pause between them
 		"snapshot.search.nicovideo.jp": 2 * time.Second,
@@ -66,6 +68,7 @@ var (
 	// this long (niconico asks for at least 5 minutes after a 503).
 	busyBackoff = map[string]time.Duration{
 		"archiveofourown.org":          10 * time.Minute,
+		"api.jikan.moe":                time.Minute, // its limits count per minute
 		"snapshot.search.nicovideo.jp": 5 * time.Minute,
 	}
 )

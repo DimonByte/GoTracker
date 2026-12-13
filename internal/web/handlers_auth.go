@@ -221,6 +221,7 @@ type adminProv struct {
 	Types                                []core.MediaType
 	Extra                                []adminProvExtra
 	KeyURL                               string
+	WarnOn                               bool // unofficial and off by default: ask before turning it on
 }
 
 // adminProviderRows lists every metadata provider with the server's keys.
@@ -243,6 +244,9 @@ func (s *Server) adminProviderRows() []adminProv {
 		}
 		pv.Disabled = !s.Reg.Enabled(context.Background(), p) && !(p.KeyRequired() && pv.Value == "")
 		pv.Notice = meta.Notice(p)
+		if d, ok := p.(interface{ DefaultOff() bool }); ok && d.DefaultOff() && pv.Notice != "" {
+			pv.WarnOn = true
+		}
 		if x, ok := p.(interface{ ExtraKeys() []string }); ok {
 			for _, k := range x.ExtraKeys() {
 				pv.Extra = append(pv.Extra, adminProvExtra{k, s.Store.GetSetting(k)})

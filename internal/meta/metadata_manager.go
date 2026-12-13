@@ -121,8 +121,6 @@ func setting(key string) string {
 // Get returns a provider by key.
 func (r *Registry) Get(key string) Provider {
 	switch key {
-	case "jikan":
-		key = "mal" // MyAnimeList now uses the official API
 	case "imdb", "cinemeta":
 		// no direct IMDb source (IMDb's terms forbid automated access; Cinemeta was
 		// removed in 1.2): IMDb ids are resolved through TMDB (or TVmaze for shows)
@@ -264,6 +262,11 @@ func (r *Registry) Fetch(ctx context.Context, provider, id string, t core.MediaT
 		}
 	}
 	p := r.Get(provider)
+	if provider == "jikan" && (p == nil || !r.Enabled(ctx, p)) {
+		// Jikan is off (it is by default): its ids are MyAnimeList ids, so the
+		// official MyAnimeList API can fetch them when it has a client id
+		p = r.Get("mal")
+	}
 	if p == nil {
 		return nil, errors.New("unknown provider " + provider)
 	}

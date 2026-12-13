@@ -83,5 +83,5 @@ Everything GoTracker does, grouped by area.
 - **Where to watch** on films and shows: the streaming services, rentals and shops in your country (Settings → Region), from TMDB with data by JustWatch (needs a TMDB key).
 - **Finish the franchise**: a film's page shows the rest of its TMDB collection, which ones you have, and how many you've watched.
 - **Openings & endings**: anime pages list the theme songs with a link to watch each video on AnimeThemes.
-- New sources: **Jikan** (MyAnimeList data without a MyAnimeList key) and **RAWG** (games, free key). The Steam / Epic / GOG games scan also reads the **Heroic Games Launcher**'s library, so Epic and GOG games you own (not only installed ones) can be added.
+- New sources: **RAWG** (games, free key) and **Jikan**, a spare anime and manga source for when AniList is down (MyAnimeList data without a key). Jikan is unofficial, so it is off until an admin turns it on under Data Providers. The Steam / Epic / GOG games scan also reads the **Heroic Games Launcher**'s library, so Epic and GOG games you own (not only installed ones) can be added.
 - **Duplicate finder** with merge, and **manual entries** (with image upload) for anything no database has.

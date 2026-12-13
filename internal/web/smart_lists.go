@@ -74,10 +74,7 @@ func (s *Server) smartSave(w http.ResponseWriter, r *http.Request) {
 	if len(name) > 120 {
 		name = name[:120]
 	}
-	back := r.FormValue("back")
-	if !strings.HasPrefix(back, "/") || strings.HasPrefix(back, "//") {
-		back = "/"
-	}
+	back := localBack(r.FormValue("back"), "/")
 	if id > 0 {
 		for _, l := range s.Store.SmartLists(u.ID) {
 			if l.ID == id {

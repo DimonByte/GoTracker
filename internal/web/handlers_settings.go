@@ -29,12 +29,25 @@ type userProviderKey struct {
 	ServerHasIt bool
 }
 
+// adminOff: the server has the provider switched off, by an admin or because
+// it starts off (unofficial sources) and no admin has turned it on.
+func (s *Server) adminOff(p meta.Provider) bool {
+	switch s.Store.GetSetting("provider_disabled_" + p.Key()) {
+	case "1":
+		return true
+	case "0":
+		return false
+	}
+	d, ok := p.(interface{ DefaultOff() bool })
+	return ok && d.DefaultOff()
+}
+
 // userProviders lists every metadata provider with this user's own choices.
 func (s *Server) userProviders(u *core.User) []userProvider {
 	var out []userProvider
 	for _, p := range s.Reg.All() {
 		up := userProvider{Key: p.Key(), Name: p.Name(), Notice: meta.Notice(p), Types: p.Types(), On: !u.Settings.ProviderOff[p.Key()],
-			AdminOff: s.Store.GetSetting("provider_disabled_"+p.Key()) == "1"}
+			AdminOff: s.adminOff(p)}
 		up.KeyURL = providerKeyURL[p.Key()]
 		var keys []string
 		if x, ok := p.(interface{ PathSetting() string }); ok && x.PathSetting() != "" {
@@ -454,8 +467,8 @@ func (s *Server) settingsLanguage(w http.ResponseWriter, r *http.Request) {
 // providerTest checks one metadata provider with this user's own keys.
 func (s *Server) providerTest(w http.ResponseWriter, r *http.Request) {
 	key := r.FormValue("key")
-	if s.Store.GetSetting("provider_disabled_"+key) == "1" {
-		writeJSON(w, 200, meta.TestResult{Message: "turned off by an admin"})
+	if p := s.Reg.Get(key); p != nil && s.adminOff(p) {
+		writeJSON(w, 200, meta.TestResult{Message: "off on this server: an admin can turn it on"})
 		return
 	}
 	writeJSON(w, 200, s.Reg.TestProvider(meta.WithOnly(r.Context(), nil), key))
