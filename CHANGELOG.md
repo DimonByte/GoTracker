@@ -132,6 +132,24 @@ Compared with 2.0.0. The database gets a small update on first start (tables for
 - New setting: sound effects only in the TV view.
 - New accessibility switches: Larger text, Bigger click targets (good on touch screens) and Always show the focus outline.
 - New accounts start in English (UK). Choosing English (US) is now saved as a choice of its own.
+- Sound files have names that say when they play (tv-focus-title, panel-open, tv-saved…), grouped by view in Settings. Your own files with the old names still work. The TV view has five new sounds: side menu, keyboard key, player panel, video starting, and watched or saved.
+- TV view: Back always goes player → title → the list you came from → home (it could bounce between a title and its player), and the side menu scrolls with the selection.
+- Each library remembers its sort and direction in this browser.
+- Admin: Phones & devices is now Server hosting.
+- Hover card: wider, with round play buttons and more of the description. Its chips are readable on light themes.
+- Aero Glass looks like Windows 7: glass frames, gradient buttons, Explorer-blue selection, tab controls and small corners. Classic dark's header and top-bar text are readable again.
+- Hover card: the play buttons on the left and Open entry + Remind me on the right, in one bar under the picture, and it stays inside the window next to the screen edge.
+- YouTube's rules: nothing sits on top of an embedded YouTube player any more (the Sound on button and the trailer volume moved underneath).
+- Library pages have a **Playable first** button: what plays from this computer comes first, then the rest under "Not playable". It is off unless you turn it on, and remembered per library. The Hidden page has a tab for each library.
+- The TV view lists only what you can play on this computer (videos and games with files here), with that title as the big picture on its home page. Settings → Appearance → *TV view: also show titles without files on this computer* brings the rest back, under "Not playable".
+- Switching to the TV view opens it full screen, and going back to the PC view leaves full screen. Its sounds no longer cut off when a page changes.
+- TV view: the preview on a cover opens after one second instead of three, and your file plays with sound (at the player's volume). The subtitle button in the TV player no longer squashes long subtitle names.
+- Home: Next up and Continue show what you can carry on with from files on this computer (everything, when nothing has files). The TV home's Continue row too.
+- Characters & People: filter by age rating, and by one title, picked from a list with its cover and description as you type.
+- Add / edit entry: cast and characters, with people and characters from your other titles (picture and description) as you type; paste a cover or background from the clipboard; the year follows the release date.
+- TV view: sounds play before a page changes, the stick and arrow keys jump 10 seconds without bringing the controls up, full screen comes back on your first press on each page, and the hover card also shows for the remote and plays your file or the trailer.
+- The activity indicator stays in its place, and cast pictures that fail to download on the first visit are tried again.
+- Smaller fixes: "1 episode" instead of "1 episodes", no "0 p" under books with no page count, the Upcoming setting on one line, Read buttons in Local files are plain and Play is green, and Website has its own icon in More.
 - Fixed: the View row in the user menu pushed its neighbours out of line, and the sidebar's + for adding a library sat in the wrong place.
   - Entry page: the Play button keeps one place and width (dimmed when there's nothing to play), so Notes, review & dates never moves. Open file externally moved into More.
   - TV view: bigger text, episodes named "Episode 2" instead of file names, subtitles above the player's controls, the same status names everywhere, no title twice on the home page, a poster when there's no background picture, and Up next instead of Continue and PC view in the top bar.

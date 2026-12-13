@@ -47,13 +47,13 @@ More: [install & command-line options](docs/configuration.md) · [build it yours
 
 ## Highlights
 
-- **Tracking**: custom statuses, priorities, auto-filling start and end dates when changing a entry's status, seasons & episode count and metadata, per-episode ratings, advanced scoring, reviews, an inventory of what you own, drag & drop and bulk edits. → [All features](docs/features.md)
+- **Tracking**: custom statuses, priorities, auto-filling start and end dates when changing an entry's status, seasons & episode count and metadata, per-episode ratings, advanced scoring, reviews, an inventory of what you own, drag & drop and bulk edits. → [All features](docs/features.md)
 - **Metadata from 25+ sites**, each field linking to its source, with ratings side by side and age ratings. Most sources need no API key. → [Sources & their terms](docs/providers.md)
 - **Import & sync** from AniList, MyAnimeList, Trakt, Steam, Letterboxd, Goodreads, Yamtrack, Calibre, Playnite and more. Imports merge and never duplicate. → [Import, export & sync](docs/importing.md)
 - **Your own files**: a built-in video player (subtitles, auto-next, marks episodes watched) and an EPUB/PDF/CBZ reader. → [Watch & read](docs/local-files.md)
 - **Privacy**: multiple users, a per-user encrypted vault, optional whole-database encryption, two-factor login and an offline mode. → [Encryption & security](docs/encryption.md)
 - **REST API** plus Plex / Jellyfin / Emby webhooks. → [API & automation](docs/api.md)
-- **On the sofa**: a TV view you move around with arrow keys, a remote or a game controller, and **Play now** to pick something and start it.
+- **On the sofa**: a full-screen TV view you move around with arrow keys, a remote or a game controller. It lists what you can play on this computer, previews it when you rest on a cover, and **Play now** picks something and starts it. → [All features](docs/features.md#on-the-sofa-the-tv-view)
 
 ## Guides
 
@@ -79,32 +79,42 @@ One folder: `%AppData%\GoTracker` on Windows, `~/Library/Application Support/GoT
 
 ## Screenshots
 
+All in the default **Midnight** theme, unless the caption says otherwise.
+
 | | |
 |---|---|
-| ![Home](docs/screenshots/home.jpg) | ![Statistics](docs/screenshots/stats.jpg) |
-| **Home**: you choose which sections appear and in what order | **Statistics**: activity heatmap, time per month, scores, genres… |
-| ![Recommendations and theme songs](docs/screenshots/entry-extras.jpg) | ![Right-click menu](docs/screenshots/context-menu.jpg) |
-| **Entry extras**: recommendations, opening & ending themes, how people scored it, where to watch | **Right-click** any cover for quick actions (right-click again for the browser's menu) |
+| ![Home](docs/screenshots/home.jpg) | ![Owned & Inventory](docs/screenshots/owned.jpg) |
+| **Home**: you choose which sections appear, in what order and how wide; here *Featured* and *Library by type* share a row | **Owned & Inventory**: everything you own, physical and digital copies, with format, where it's kept and what it cost |
+| ![TV view home](docs/screenshots/tv-home.jpg) | ![TV view entry](docs/screenshots/tv-entry.jpg) |
+| **TV view**: full screen, for a remote or a game controller, listing what you can play on this computer | **TV view entry**: score, progress and status with the arrow keys; rest on a cover and it starts a preview |
+| ![Find similar](docs/screenshots/similar.jpg) | ![Search](docs/screenshots/search.jpg) |
+| **Find similar**: what in your libraries shares an entry's genres, tags and studio; drag the tags to choose what counts most | **Search** goes to the right sites for the tab you're on, and results stream in as each site answers |
+| ![Recommendations](docs/screenshots/entry-extras.jpg) | ![Right-click menu](docs/screenshots/context-menu.jpg) |
+| **Entry extras**: recommendations, where it came from (per field), how people scored it, where to watch | **Right-click** any cover for quick actions (right-click again for the browser's menu) |
+| ![Hover preview](docs/screenshots/hover-preview.jpg) | ![Quick edit](docs/screenshots/quick-edit.jpg) |
+| **Hover preview**: rest the mouse on a cover for the trailer or your file, description, ratings and progress | **Quick edit**: drag a cover onto a status tab, or press ✎ |
+| ![Episodes](docs/screenshots/episodes.jpg) | ![Statistics](docs/screenshots/stats.jpg) |
+| **Episodes**: thumbnails, synopses, per-episode ratings and a ▶ play button when the file is on your computer | **Statistics**: activity heatmap, time per month, scores, genres… |
 | ![Badges](docs/screenshots/badges.jpg) | ![Detailed list](docs/screenshots/detail-view.jpg) |
 | **Badges** for milestones, with progress toward the next ones | **Views**: covers, large covers, cover wall, detailed list, compact list or the classic list |
-| ![Theme picker](docs/screenshots/theme-glass.jpg) | ![Aero Glass theme with the top bar](docs/screenshots/theme-aero.jpg) |
-| **Themes**: over 20 to pick from, including **Liquid Glass** (the default), **Glass** (shown in most of these screenshots), Mica and Acrylic | **Aero Glass** theme with the sidebar as a **top bar**: hover an icon for its menu |
-| ![Wrapped](docs/screenshots/wrapped.jpg) | ![History](docs/screenshots/history.jpg) |
-| **Wrapped**: your year in review | **History**: every change, old → new value, and where it came from |
-| ![Quick edit](docs/screenshots/quick-edit.jpg) | ![Reader](docs/screenshots/reader.jpg) |
-| **Quick edit**: drag a cover onto a status tab, or press ✎ | **Built-in reader & player** for your own files |
-| ![Light theme](docs/screenshots/library-light.jpg) | ![Search](docs/screenshots/search-light.jpg) |
-| **Light** theme, plus follow-system, accent colour, text size and corners | **Search** goes to the right sites for the tab you're on, and results stream in as each site answers |
-| ![Episodes](docs/screenshots/episodes.jpg) | ![Classic list](docs/screenshots/mal-list.jpg) |
-| **Episodes**: thumbnails, synopses, per-episode ratings and a ▶ play button when the file is on your computer | **Classic list view** in the MyAnimeList style, grouped by status, with your mean score |
-| ![Data Providers](docs/screenshots/import.jpg) | ![Hover preview](docs/screenshots/hover-preview.jpg) |
-| **Data Providers**: every metadata site, account and import in one place, with what each can do | **Hover preview**: rest the mouse on a cover for the background, description, ratings and progress |
-| ![Metadata scanner](docs/screenshots/scanner.jpg) | ![Sync & accounts](docs/screenshots/data-providers.jpg) |
-| **Metadata scanner**: fix missing details in bulk, choosing which sites to ask | **Sync & accounts**: link AniList, MyAnimeList, Steam and more, then sync by hand or on a schedule |
-| ![Characters & People](docs/screenshots/people.jpg) | ![Games](docs/screenshots/games.jpg) |
-| **Characters & People**: everyone in the cast and crew of what you track | **Large covers** view, here for games with playtime |
+| ![Classic list](docs/screenshots/mal-list.jpg) | ![Games](docs/screenshots/games.jpg) |
+| **Classic list view** in the MyAnimeList style, grouped by status, with your mean score | **Large covers** view, here for games |
+| ![Characters & People](docs/screenshots/people.jpg) | ![Wrapped](docs/screenshots/wrapped.jpg) |
+| **Characters & People**: everyone in the cast and crew of what you track | **Wrapped**: your year in review |
+| ![History](docs/screenshots/history.jpg) | ![Reader](docs/screenshots/reader.jpg) |
+| **History**: every change, old → new value, and where it came from | **Built-in reader & player** for your own files |
+| ![Data Providers](docs/screenshots/import.jpg) | ![Sync & accounts](docs/screenshots/data-providers.jpg) |
+| **Data Providers**: every metadata site, account and import in one place, with what each can do | **Sync & accounts**: link AniList, MyAnimeList, Steam and more, then sync by hand or on a schedule |
+| ![Metadata scanner](docs/screenshots/scanner.jpg) | ![Theme picker](docs/screenshots/theme-glass.jpg) |
+| **Metadata scanner**: fix missing details in bulk, choosing which sites to ask | **Themes**: over 20 to pick from, including Liquid Glass, Glass, Mica and Acrylic |
+| ![Light theme](docs/screenshots/library-light.jpg) | ![Aero Glass theme with the top bar](docs/screenshots/theme-aero.jpg) |
+| **Light** theme, plus follow-system, accent colour, text size and corners | **Aero Glass** theme with the sidebar as a **top bar**: hover an icon for its menu |
 | ![2000's theme](docs/screenshots/theme-2000s.jpg) | ![Classic theme](docs/screenshots/theme-classic.jpg) |
 | **2000's** theme: glossy blue, bevelled buttons, Tahoma | **Classic** theme: the clean blue-and-white tracker look |
+<!-- Video players, to add once the screenshots exist:
+| ![Video player](docs/screenshots/player.jpg) | ![TV player](docs/screenshots/tv-player.jpg) |
+| **Video player** for your own files: subtitles, auto-next, marks episodes watched | **TV player**: subtitles, volume and skip buttons, made for a remote |
+-->
 
 ## Licence
 

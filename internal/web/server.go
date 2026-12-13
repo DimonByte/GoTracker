@@ -211,6 +211,8 @@ func (s *Server) routes() {
 	a("GET /reminders", s.remindersPage)
 	a("GET /studios", s.studiosPage)
 	a("GET /people", s.peoplePage)
+	a("GET /find/titles", s.findTitles)
+	a("GET /find/people", s.findPeople)
 	a("GET /welcome", s.welcomePage)
 	a("POST /welcome", s.welcomePost)
 	a("GET /activity.json", s.activityJSON)

@@ -48,7 +48,7 @@
       <div class="facts">
         {{if $m.ReleaseDate}}<span>{{icon "calendar"}} {{date $m.ReleaseDate}}{{if $m.EndDate}} – {{date $m.EndDate}}{{end}}</span>{{else if $m.Year}}<span>{{icon "calendar"}} {{$m.Year}}</span>{{end}}
         {{if $m.Runtime}}<span>{{icon "clock"}} {{minutes $m.Runtime}}{{if $ti.Unit}} / {{if eq $m.Type "music"}}track{{else}}{{$ti.UnitShort}}{{end}}{{end}}</span>{{end}}
-        {{if $m.TotalUnits}}{{if ne $m.Type "movie"}}<span>{{icon "layers"}} {{$m.TotalUnits}} {{lower $ti.Unit}}{{if $m.TotalSeasons}} · {{$m.TotalSeasons}} seasons{{end}}</span>{{end}}{{end}}
+        {{if $m.TotalUnits}}{{if ne $m.Type "movie"}}<span>{{icon "layers"}} {{units $m.TotalUnits $ti.Unit}}{{if $m.TotalSeasons}} · {{$m.TotalSeasons}} seasons{{end}}</span>{{end}}{{end}}
         {{with $m.Extra.length}}<span>{{icon "clock"}} {{.}} total</span>{{end}}
         <span class="age-chip {{ageClass $m.AgeMin $m.AgeRating}}" title="Age rating{{with srcOf $m "age"}} · from {{.Provider}}{{end}}{{if and $m.AgeRating (gt $m.AgeMin 0) (ne (printf "%d+" $m.AgeMin) $m.AgeRating)}} · suitable from age {{$m.AgeMin}}{{end}}">{{icon "shield"}} {{if $m.AgeRating}}{{$m.AgeRating}}{{else}}Age rating unknown{{end}}</span>
         {{with $m.Extra.players}}<span>{{icon "user"}} {{.}} players</span>{{end}}
@@ -111,7 +111,7 @@
         <details class="pop ent-more"><summary class="btn small ghost" title="{{tx $p "More actions"}}" aria-label="{{tx $p "More actions"}}">{{icon "more"}} {{tx $p "More"}}</summary>
           <div class="pop-body stack more-menu">
             {{if and $e.LocalPath $d.Local}}<button type="button" class="more-item" data-open="{{$e.ID}}" data-reveal="1" title="Show the files in your file manager">{{icon "folder"}} Open folder location</button>{{end}}
-            {{with $m.Extra.homepage}}<a class="more-item" href="{{safeURL .}}" target="_blank" rel="noopener">{{icon "external"}} Website</a>{{end}}
+            {{with $m.Extra.homepage}}<a class="more-item" href="{{safeURL .}}" target="_blank" rel="noopener">{{icon "globe"}} Website</a>{{end}}
             <button type="button" class="more-item" data-share="{{json (dict "kind" "entry" "title" (titleOf $u $m) "sub" (printf "%s%s" $ti.Singular (or (and $m.Year (printf " · %d" $m.Year)) "")) "status" (statusText $u $e.Status $m.Type $e.CustomStatus) "statusColor" (statusColor $u $e.Status $e.CustomStatus) "progress" $e.Progress "total" $m.TotalUnits "unit" $ti.Unit "score" $sc "scoreColor" (scoreColor $e.Score) "cover" (img $e.Cover) "repeats" $e.Repeats)}}" title="Make a picture of your progress to share">{{icon "export"}} {{tx $p "Share"}}</button>
             <a class="more-item" href="/library/all?similar={{$e.ID}}" title="Titles in your libraries with the same genres, tags, studios…">{{icon "layers"}} {{tx $p "Find similar"}}</a>
             {{if and (eq $m.Type "music") $e.LocalPath}}{{with $d.PlayNow}}{{if .URL}}<a class="more-item" href="{{launchURL .URL}}">{{icon .Icon}} {{.Label}}</a>{{end}}{{end}}{{end}}

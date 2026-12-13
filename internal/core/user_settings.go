@@ -80,8 +80,8 @@ var HomeSectionNames = map[string]string{
 // HomeSectionHints explains each home section (hover text and Customize home).
 var HomeSectionHints = map[string]string{
 	"featured":   "A rotating banner",
-	"nextup":     "The next episode or chapter of what you're watching or reading",
-	"continue":   "Everything in progress that isn't already in Next up",
+	"nextup":     "The next episode or chapter of what you're watching or reading (only what has files on this computer, when some do)",
+	"continue":   "Everything in progress that isn't already in Next up (only what has files on this computer, when some do)",
 	"upcoming":   "New episodes of what you follow, by air date",
 	"heatmap":    "How much you watched, read and played each day",
 	"summary":    "Totals, mean score and time spent",
@@ -155,7 +155,7 @@ type UserSettings struct {
 	Compact           bool              `json:"compact"`                      // tighter spacing
 	ReduceMotion      bool              `json:"reduce_motion,omitempty"`      // turn off every animation
 	ShowEmptyTypes    bool              `json:"show_empty_types,omitempty"`   // sidebar: list libraries with no entries too
-	TVLocalOnly       bool              `json:"tv_local_only,omitempty"`      // TV view: only titles with files on this computer
+	TVShowAll         bool              `json:"tv_show_all,omitempty"`        // TV view: also titles without files on this computer (after the playable ones)
 	StartView         string            `json:"start_view,omitempty"`         // view a new browser session opens in: "" last used, "pc", "tv"
 	ForceMotion       bool              `json:"force_motion,omitempty"`       // animate even when the system asks for reduced motion
 	PerPage           string            `json:"per_page,omitempty"`           // library entries per page: 25, 50, 100 or all ("" = 50)

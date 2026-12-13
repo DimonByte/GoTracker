@@ -60,7 +60,7 @@ func (s *Server) renderTV(w http.ResponseWriter, name string, p *Page) {
 // tvFilter is the base filter for every TV list: no hidden entries, and adult
 // titles only when the user shows them.
 func tvFilter(u *core.User) core.EntryFilter {
-	f := core.EntryFilter{UserID: u.ID, NoHidden: true, NoAdult: !u.Settings.ShowAdult, HasLocal: u.Settings.TVLocalOnly}
+	f := core.EntryFilter{UserID: u.ID, NoHidden: true, NoAdult: !u.Settings.ShowAdult, HasLocal: !u.Settings.TVShowAll, LocalFirst: true}
 	for _, t := range tvTypes(u) {
 		f.Types = append(f.Types, t.Key)
 	}
@@ -133,19 +133,37 @@ func (s *Server) tvHome(w http.ResponseWriter, r *http.Request) {
 			rows = append(rows, tvRow{Name: name, More: more, Wide: wide, Entries: keep})
 		}
 	}
-	add("Continue", "/tv/library/all?status=current", true, list(func(f *core.EntryFilter) { f.Status, f.Sort, f.Desc = core.Current, "updated", true }))
+	add("Continue", "/tv/library/all?status=current", true, onThisComputer(list(func(f *core.EntryFilter) { f.Status, f.Sort, f.Desc = core.Current, "updated", true })))
 	add("Up next", "/tv/library/all?status=planned", false, list(func(f *core.EntryFilter) { f.Status, f.Sort, f.Desc = core.Planned, "added", true }))
 	add("Recently updated", "/tv/library/all", false, list(func(f *core.EntryFilter) { f.Sort, f.Desc = "updated", true }))
 	add("Favourites", "", false, list(func(f *core.EntryFilter) { f.Favorite, f.Sort, f.Desc = true, "score", true }))
 	add("Your highest rated", "/tv/library/all?status=completed", false, list(func(f *core.EntryFilter) { f.Status, f.Sort, f.Desc = core.Completed, "score", true }))
-	hero := s.featuredEntries(u, "", "watching", 1, !u.Settings.ShowAdult)
-	if len(hero) == 0 {
-		hero = s.featuredEntries(u, "", "", 1, !u.Settings.ShowAdult)
+	// the big picture: something the TV view itself would list (a TV library,
+	// and with files on this computer unless everything is shown), with a backdrop
+	fits := func(e *core.Entry) bool {
+		if e == nil || e.Media == nil || (!u.Settings.TVShowAll && e.LocalPath == "") {
+			return false
+		}
+		for _, t := range tvTypes(u) {
+			if t.Key == e.Media.Type {
+				return true
+			}
+		}
+		return false
 	}
 	var top *core.Entry
-	if len(hero) > 0 {
-		top = hero[0].E
-	} else if len(rows) > 0 {
+	for _, mode := range []string{"watching", ""} {
+		for _, it := range s.featuredEntries(u, "", mode, 12, !u.Settings.ShowAdult) {
+			if fits(it.E) {
+				top = it.E
+				break
+			}
+		}
+		if top != nil {
+			break
+		}
+	}
+	if top == nil && len(rows) > 0 {
 		top = rows[0].Entries[0]
 	}
 	data := map[string]any{"Rows": rows, "Hero": top}
@@ -184,7 +202,18 @@ func (s *Server) tvLibrary(w http.ResponseWriter, r *http.Request) {
 	const per = 60
 	f.Limit, f.Offset = per, (page-1)*per
 	es, total, _ := s.Store.ListEntries(f)
-	p := s.page(r, name, "tv-library", map[string]any{"Entries": es, "Name": name, "Key": key, "Type": f.Type, "Status": string(st),
+	// showing everything (a setting): what plays here first, then "Not playable"
+	split := -1
+	if !f.HasLocal {
+		lf := f
+		lf.HasLocal, lf.Limit, lf.Offset = true, 1, 0
+		if _, n, err := s.Store.ListEntries(lf); err == nil && n > 0 && n < total {
+			if at := n - f.Offset; at >= 0 && at < len(es) {
+				split = at
+			}
+		}
+	}
+	p := s.page(r, name, "tv-library", map[string]any{"Entries": es, "Name": name, "Key": key, "Type": f.Type, "Status": string(st), "Split": split,
 		"Total": total, "Page": page, "Next": page*per < total})
 	s.renderTV(w, "tvlibrary", p)
 }

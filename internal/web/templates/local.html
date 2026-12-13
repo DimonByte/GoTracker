@@ -55,7 +55,7 @@
       <div class="small"><a href="/entry/{{$e.ID}}?tab=files">Link another folder</a></div>
       {{else}}<span class="fk fk-{{.Kind}}">{{.Kind}}</span> {{.Files}}{{end}}</td>
     <td><code class="path small" data-copy-text="{{$e.LocalPath}}" title="{{$e.LocalPath}} (click to copy)">{{.Rel}}</code></td>
-    <td class="nowrap">{{if and .OK (gt .Files 0)}}<a class="btn small primary" href="/play/{{$e.ID}}">{{icon "play"}} {{.Open}}</a>{{end}}
+    <td class="nowrap">{{if and .OK (gt .Files 0)}}<a class="btn small{{if eq .Open "Play"}} play-now{{end}}" href="/play/{{$e.ID}}">{{if eq .Open "Play"}}{{icon "play"}}{{else}}{{icon "book"}}{{end}} {{.Open}}</a>{{end}}
       {{with .Launch}}<a class="btn small" href="{{launchURL .}}">{{icon "rocket"}} Launch</a>{{end}}</td>
   </tr>{{end}}</tbody>
 </table></div>

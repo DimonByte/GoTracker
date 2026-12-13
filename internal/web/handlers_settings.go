@@ -580,7 +580,7 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	}
 	st.ReduceMotion = r.FormValue("reduce_motion") == "on"
 	if r.Form.Has("start_view") {
-		st.TVLocalOnly = r.FormValue("tv_local_only") == "on"
+		st.TVShowAll = r.FormValue("tv_show_all") == "on"
 		switch v := r.FormValue("start_view"); v {
 		case "pc", "tv":
 			st.StartView = v

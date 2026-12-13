@@ -4,7 +4,7 @@
   <div class="tv-hero-bg" style="background-image:url('{{with $m.Backdrop}}{{img .}}{{else}}{{img $e.Cover}}{{end}}')">{{with $d.BgVideo}}<video class="tv-bg-video" src="{{.}}" muted autoplay loop playsinline preload="metadata" aria-hidden="true"></video>{{end}}</div>
   {{if not $m.Backdrop}}{{with $e.Cover}}<img class="tv-detail-poster" src="{{img .}}" alt="">{{end}}{{end}}
   <div class="tv-detail-text">
-    <p class="tv-meta">{{$ti.Singular}}{{with $m.Year}} · {{.}}{{end}}{{with $m.AgeRating}} · {{.}}{{end}}{{if $m.Runtime}} · {{minutes $m.Runtime}}{{if $ti.Unit}} per {{lower $ti.UnitShort}}{{end}}{{end}}{{if $m.TotalUnits}} · {{$m.TotalUnits}} {{lower $ti.Unit}}{{end}}</p>
+    <p class="tv-meta">{{$ti.Singular}}{{with $m.Year}} · {{.}}{{end}}{{with $m.AgeRating}} · {{.}}{{end}}{{if $m.Runtime}} · {{minutes $m.Runtime}}{{if $ti.Unit}} per {{lower $ti.UnitShort}}{{end}}{{end}}{{if $m.TotalUnits}} · {{units $m.TotalUnits $ti.Unit}}{{end}}</p>
     <h1 class="tv-title">{{titleOf $u $m}}</h1>
     {{with $m.Description}}<p class="tv-desc">{{truncate . 480}}</p>{{end}}
     <div class="tv-acts">

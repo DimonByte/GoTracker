@@ -3,7 +3,7 @@
   <div><h1>{{icon "calendar"}} Calendar</h1>
   <p class="muted">Episodes airing and new releases for everything you track — except what you've paused or dropped. Episode dates come from each show's episode list (open a show's Episodes tab once to load it).</p></div>
   <form class="row gap" method="get" action="/calendar" data-autosubmit><input type="hidden" name="m" value="{{$d.M}}">
-    <label class="check small" title="Bars from the day you started each title to the day you finished it"><input type="checkbox" {{if $d.Spans}}checked{{end}} data-spans-toggle> Start → finish bars</label>{{if not $d.Spans}}<input type="hidden" name="spans" value="0">{{end}}
+    <label class="check small" title="Bars from the day you started each title to the day you finished it"><input type="checkbox" {{if $d.Spans}}checked{{end}} data-spans-toggle> <span class="nowrap">Start → finish bars</span></label>{{if not $d.Spans}}<input type="hidden" name="spans" value="0">{{end}}
     <select name="type" aria-label="Show only"><option value="">Everything</option>{{range types}}<option value="{{.Key}}" {{if eq (printf "%s" .Key) (printf "%s" $d.Filter)}}selected{{end}}>{{.Name}}</option>{{end}}</select>
   </form>
 </div>

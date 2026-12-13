@@ -732,6 +732,7 @@
           ? `${d.src}?${auto ? "autoplay=1&mute=1&" : ""}playsinline=1&rel=0&loop=1&playlist=${encodeURIComponent(vid)}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`
           : d.src + (auto ? "?autoplay=1" : "");
         wrap.append(f);
+        wrap.classList.add("is-embed"); // nothing may sit on top of a YouTube / Niconico player
         if (d.kind === "youtube") {
           let yt = null;
           f.addEventListener("load", () => {
@@ -2514,9 +2515,11 @@ ${k} = ${g[k]}` : "");
     const hideSoon = () => { clearTimeout(hideTimer); hideTimer = setTimeout(hide, 1400); };
     const stay = () => { clearTimeout(hideTimer); hideTimer = null; };
     const place = (el) => {
-      const r = el.getBoundingClientRect(), w = 360, gap = 12;
+      const r = el.getBoundingClientRect(), w = pop.offsetWidth || 440, gap = 12;
       let left = r.right + gap;
-      if (left + w > window.innerWidth - 8) left = Math.max(8, r.left - w - gap);
+      if (left + w > window.innerWidth - 8) left = r.left - w - gap;
+      // no room on either side: over the card, kept inside the window
+      left = Math.min(Math.max(8, left), window.innerWidth - w - 8);
       let top = Math.min(Math.max(8, r.top), window.innerHeight - pop.offsetHeight - 8);
       pop.style.left = left + "px";
       pop.style.top = Math.max(8, top) + "px";
@@ -2582,12 +2585,26 @@ ${k} = ${g[k]}` : "");
         v.addEventListener("click", playHere);
         const acts = document.createElement("div");
         acts.className = "hp-actions";
-        const b1 = document.createElement("button"); b1.type = "button"; b1.className = "btn small primary"; b1.textContent = "▶ Play here"; b1.title = "Carry on in GoTracker's player from this moment"; b1.addEventListener("click", playHere); acts.append(b1);
-        const b0 = document.createElement("button"); b0.type = "button"; b0.className = "btn small"; b0.textContent = "⏮ Play at start"; b0.title = "Play this file from the beginning";
+        // round icon buttons (their names are in the tooltip and for screen readers)
+        const icoBtn = (paths, label, tip, primary) => {
+          const b = document.createElement("button"); b.type = "button";
+          b.className = "btn small hp-ico" + (primary ? " primary" : "");
+          b.title = tip; b.setAttribute("aria-label", label);
+          const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+          svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("class", "icon"); svg.setAttribute("aria-hidden", "true");
+          svg.setAttribute("fill", "none"); svg.setAttribute("stroke", "currentColor"); svg.setAttribute("stroke-width", "2.2");
+          svg.setAttribute("stroke-linecap", "round"); svg.setAttribute("stroke-linejoin", "round");
+          paths.forEach(([d, fill]) => { const pa = document.createElementNS("http://www.w3.org/2000/svg", "path"); pa.setAttribute("d", d); if (fill) pa.setAttribute("fill", "currentColor"); svg.append(pa); });
+          b.append(svg);
+          return b;
+        };
+        const b1 = icoBtn([["M7 4.5 19 12 7 19.5z", true]], "Play here", "Play here: carry on in GoTracker's player from this moment", true);
+        b1.addEventListener("click", playHere); acts.append(b1);
+        const b0 = icoBtn([["M19 4.5 9 12l10 7.5z", true], ["M5 5v14"]], "Play from the start", "Play this file from the beginning");
         b0.addEventListener("click", () => { location.href = `/play/${entry}?f=${pick.i}&start=1`; }); acts.append(b0);
         if (d.can_open) {
-          const b2 = document.createElement("button"); b2.type = "button"; b2.className = "btn small"; b2.textContent = "Open in my player";
-          b2.dataset.open = entry; b2.dataset.f = pick.i; b2.title = "Opens the file in your own video player (VLC, mpv…) on this computer";
+          const b2 = icoBtn([["M14 4h6v6"], ["M20 4 10 14"], ["M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"]], "Open in my player", "Open the file in your own video player (VLC, mpv…) on this computer");
+          b2.dataset.open = entry; b2.dataset.f = pick.i;
           acts.append(b2);
         }
         pop.append(acts);
@@ -2698,10 +2715,12 @@ ${k} = ${g[k]}` : "");
         rm.append(list);
         rm.addEventListener("toggle", () => { if (rm.open) pop.classList.add("has-yt"); });
         const open = document.createElement("a"); open.className = "btn small primary hp-open"; open.href = `/entry/${encodeURIComponent(id)}`; open.textContent = "Open entry";
-        // right under the status, episodes and score
-        const row = document.createElement("div"); row.className = "hp-actions hp-under";
-        row.append(open, rm);
-        (body.querySelector(".ep-bar") || chips).after(row);
+        // one bar under the picture: what plays on the left, Open entry + Remind me on the right
+        const right = document.createElement("span"); right.className = "hp-right";
+        right.append(rm, open);
+        const bar = pop.querySelector(":scope > .hp-actions");
+        if (bar) { bar.classList.add("hp-bar"); bar.append(right); }
+        else { const row = document.createElement("div"); row.className = "hp-actions hp-bar"; row.append(right); body.prepend(row); }
       }
       pop.append(body);
       pop.hidden = false;
@@ -4131,14 +4150,48 @@ Switch anyway?`)) { sel.value = was; return; }
     pick.addEventListener("change", () => {
       try { localStorage.setItem("gt-view", pick.value); } catch (e) {}
       root.classList.toggle("tv-view", pick.value === "tv");
-      if (pick.value === "tv") goTV();
+      if (pick.value === "tv") { try { localStorage.setItem("gt-tv-fs", "1"); } catch (e) {} goTV(true); }
     });
   }
   // the TV pages for this page (home, a library, an entry), else the TV home
-  function goTV() {
+  // Switching to TV view goes full screen: the TV pages open in a full-screen
+  // frame over this page. A frame stays full screen while its pages change
+  // (a page of its own would leave full screen at every page change), and the
+  // TV view's sounds play from here, so a page change can't cut them off.
+  // Choosing PC view, or leaving full screen, closes the frame.
+  function goTV(full) {
     const p = location.pathname;
-    location.href = /^\/library\/[a-z0-9_-]+$/.test(p) ? "/tv" + p + location.search : /^\/entry\/\d+$/.test(p) ? "/tv" + p : "/tv";
+    const url = /^\/library\/[a-z0-9_-]+$/.test(p) ? "/tv" + p + location.search : /^\/entry\/\d+$/.test(p) ? "/tv" + p : "/tv";
+    if (!full || !document.documentElement.requestFullscreen) { location.href = url; return; }
+    const f = document.createElement("iframe");
+    f.className = "tv-shell"; f.title = "GoTracker TV"; f.src = url;
+    f.allow = "fullscreen; autoplay; encrypted-media; gamepad; clipboard-read"; f.allowFullscreen = true;
+    document.body.append(f);
+    f.requestFullscreen({ navigationUI: "hide" }).then(() => { f.focus(); }).catch(() => { f.remove(); location.href = url; });
+    f.addEventListener("load", () => { try { document.title = f.contentDocument.title; f.contentWindow.focus(); } catch (e) {} });
   }
+  window.addEventListener("message", (e) => {
+    if (e.origin !== location.origin || !e.data || typeof e.data !== "object") return;
+    const shell = document.querySelector(".tv-shell");
+    if (!shell || e.source !== shell.contentWindow) return;
+    if (e.data.gt === "sound" && typeof e.data.name === "string" && /^[a-z0-9-]{1,32}$/.test(e.data.name)) {
+      const a = new Audio(`/sounds/${e.data.name}`);
+      a.volume = Math.min(1, Math.max(0, +e.data.vol || 0.4));
+      a.play().catch(() => {});
+    } else if (e.data.gt === "leave-tv") {
+      const to = typeof e.data.url === "string" && e.data.url.startsWith("/") && !e.data.url.startsWith("//") ? e.data.url : "/";
+      try { localStorage.setItem("gt-view", "pc"); } catch (er) {}
+      (document.fullscreenElement ? document.exitFullscreen() : Promise.resolve()).catch(() => {}).finally(() => { location.href = to; });
+    }
+  });
+  // leaving full screen yourself (Esc, F11): carry on in the TV view without the frame
+  document.addEventListener("fullscreenchange", () => {
+    const shell = document.querySelector(".tv-shell");
+    if (!shell || document.fullscreenElement) return;
+    let at = "/tv";
+    try { at = shell.contentWindow.location.pathname + shell.contentWindow.location.search; } catch (e) {}
+    location.href = at;
+  });
   const FOCUSABLE = 'a[href], button:not([disabled]), input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea, summary, [tabindex]:not([tabindex="-1"])';
   const visible = (el) => {
     if (el.closest("[hidden], .gt-far")) return false;
@@ -4249,6 +4302,7 @@ Switch anyway?`)) { sel.value = was; return; }
   const map = { 12: "up", 13: "down", 14: "left", 15: "right", 0: "enter", 1: "back", 9: "search", 4: "pgup", 5: "pgdn", 2: "play" };
   let stickFree = false;
   function poll() {
+    if (document.querySelector(".tv-shell")) { requestAnimationFrame(poll); return; } // the TV frame reads the controller itself
     if (!polling) return;
     const st = padState(), now = performance.now();
     if (!document.hidden && st.n) {
@@ -4257,7 +4311,7 @@ Switch anyway?`)) { sel.value = was; return; }
         if (down && wasUp(last, i, now)) {
           last[i] = true;
           // a controller press switches to the TV pages (unless watching something)
-          if (!isTV() && !onPlayer()) { try { localStorage.setItem("gt-view", "tv"); } catch (e) {} polling = false; goTV(); return; }
+          if (!isTV() && !onPlayer()) { try { localStorage.setItem("gt-view", "tv"); localStorage.setItem("gt-tv-fs", "1"); } catch (e) {} polling = false; goTV(true); return; }
           press(key);
         }
         last[i] = down;
@@ -4838,5 +4892,206 @@ document.addEventListener("click", async (e) => {
     label.addEventListener("click", (e) => { if (e.target.closest("a, button")) return; flip(); });
     label.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); } });
     paint();
+  });
+})();
+
+// ---------- each library remembers how you sorted it (this browser) ----------
+(() => {
+  const f = document.getElementById("libFilters");
+  if (!f) return;
+  const sortSel = f.querySelector("select[name=sort]"), dirSel = f.querySelector("select[name=dir]");
+  if (!sortSel || !dirSel) return;
+  const key = "gt-lib-sort:" + location.pathname;
+  const q = new URLSearchParams(location.search);
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(key) || "null"); } catch (e) { saved = null; }
+  // opened without a sort of its own: use the one you picked last time
+  const wantPlay = saved && saved.playable === "1" && !q.has("playable") && !q.has("sort");
+  if (!q.has("sort") && !q.has("dir") && saved && (saved.sort !== sortSel.value || saved.dir !== dirSel.value || wantPlay)
+      && [...sortSel.options].some((o) => o.value === saved.sort)) {
+    q.set("sort", saved.sort); q.set("dir", saved.dir);
+    if (wantPlay) q.set("playable", "1");
+    location.replace(location.pathname + "?" + q.toString() + location.hash);
+    return;
+  }
+  const playIn = f.querySelector("input[name=playable]");
+  const remember = () => { try { localStorage.setItem(key, JSON.stringify({ sort: sortSel.value, dir: dirSel.value, playable: playIn?.value || "" })); } catch (e) { /* private mode */ } };
+  // "Playable first": a switch remembered with the sort
+  f.querySelector("[data-playable-toggle]")?.addEventListener("click", () => { if (!playIn) return; playIn.value = playIn.value === "1" ? "" : "1"; remember(); f.requestSubmit(); });
+  sortSel.addEventListener("change", remember);
+  dirSel.addEventListener("change", remember);
+  // clicking a column header in a list sorts too
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("th a[href*='sort=']");
+    if (!a) return;
+    const u = new URL(a.href, location.href);
+    try { localStorage.setItem(key, JSON.stringify({ sort: u.searchParams.get("sort") || sortSel.value, dir: u.searchParams.get("dir") || dirSel.value })); } catch (er) { /* private mode */ }
+  });
+})();
+
+// ---------- pick one of your titles: cover, kind and description as you type ----------
+(() => {
+  document.querySelectorAll("[data-title-pick]").forEach((box) => {
+    const hid = box.querySelector("input[type=hidden]"), q = box.querySelector(".title-pick-q"), list = box.querySelector(".title-pick-list");
+    if (!hid || !q || !list) return;
+    let t = 0, seq = 0;
+    const choose = (id, title) => { hid.value = id; q.value = title; list.hidden = true; hid.form?.requestSubmit(); };
+    const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
+    q.addEventListener("input", () => {
+      clearTimeout(t);
+      const v = q.value.trim();
+      if (!v) { list.hidden = true; if (hid.value) choose("", ""); return; }
+      if (v.length < 2) return;
+      t = setTimeout(async () => {
+        const my = ++seq;
+        const hits = await fetch(`/find/titles?q=${encodeURIComponent(v)}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+        if (my !== seq) return;
+        list.textContent = "";
+        hits.forEach((h) => {
+          const b = el("button", "tp-hit"); b.type = "button";
+          if (h.img) { const im = new Image(); im.src = h.img; im.alt = ""; im.loading = "lazy"; b.append(im); } else b.append(el("span", "tp-noimg"));
+          const txt = el("span", "tp-text");
+          txt.append(el("b", "", h.title), el("small", "", h.sub));
+          if (h.desc) txt.append(el("span", "tp-desc", h.desc));
+          b.append(txt);
+          b.addEventListener("click", () => choose(h.id, h.title));
+          list.append(b);
+        });
+        if (!hits.length) list.append(el("p", "muted small tp-none", `None of your titles match “${v}”.`));
+        list.hidden = false;
+      }, 200);
+    });
+    q.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); list.querySelector("button")?.click(); }
+      if (e.key === "Escape") list.hidden = true;
+      if (e.key === "ArrowDown" && !list.hidden) { e.preventDefault(); list.querySelector("button")?.focus(); }
+    });
+    list.addEventListener("keydown", (e) => {
+      const items = [...list.querySelectorAll("button")], i = items.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") { e.preventDefault(); items[Math.min(i + 1, items.length - 1)]?.focus(); }
+      if (e.key === "ArrowUp") { e.preventDefault(); if (i <= 0) q.focus(); else items[i - 1].focus(); }
+      if (e.key === "Escape") { list.hidden = true; q.focus(); }
+    });
+    document.addEventListener("click", (e) => { if (!box.contains(e.target)) list.hidden = true; });
+  });
+})();
+
+// ---------- add / edit entry: cast & characters, with pictures as you type ----------
+(() => {
+  const box = document.querySelector("[data-cast-edit]");
+  if (box) {
+    const rows = box.querySelector(".cast-rows");
+    const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
+    const setFace = (row, shown) => {
+      const face = row.querySelector(".cast-face");
+      face.textContent = "";
+      if (shown) { const im = new Image(); im.alt = ""; im.src = shown; face.append(im); }
+    };
+    const wire = (row) => {
+      row.querySelector("[data-cast-remove]").addEventListener("click", () => row.remove());
+      row.querySelectorAll("[data-person-pick]").forEach((inp) => {
+        const list = inp.parentElement.querySelector(".pick-list");
+        let t = 0, seq = 0;
+        inp.addEventListener("input", () => {
+          clearTimeout(t);
+          const v = inp.value.trim();
+          if (v.length < 2) { list.hidden = true; return; }
+          t = setTimeout(async () => {
+            const my = ++seq;
+            const hits = await fetch(`/find/people?kind=${inp.dataset.personPick}&q=${encodeURIComponent(v)}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+            if (my !== seq) return;
+            list.textContent = "";
+            hits.forEach((h) => {
+              const b = el("button", "tp-hit"); b.type = "button";
+              if (h.img) { const im = new Image(); im.src = h.img; im.alt = ""; b.append(im); } else b.append(el("span", "tp-noimg"));
+              const txt = el("span", "tp-text"); txt.append(el("b", "", h.name));
+              if (h.other) txt.append(el("small", "", (h.kind === "character" ? "Played by " : "Plays ") + h.other));
+              if (h.desc) txt.append(el("span", "tp-desc", h.desc));
+              b.append(txt);
+              b.addEventListener("click", () => {
+                inp.value = h.name; list.hidden = true;
+                const img = row.querySelector("[name=cast_img]"), act = row.querySelector("[name=cast_actimg]");
+                if (h.kind === "character") {
+                  if (h.src) { if (img.value && !act.value) act.value = img.value; img.value = h.src; }
+                  const person = row.querySelector("[name=cast_name]");
+                  if (!person.value && h.other) person.value = h.other;
+                  if (h.img) setFace(row, h.img);
+                } else if (h.src) {
+                  if (img.value && row.querySelector("[name=cast_char]").value) act.value = h.src;
+                  else { img.value = h.src; setFace(row, h.img); }
+                }
+              });
+              list.append(b);
+            });
+            list.hidden = !hits.length;
+          }, 200);
+        });
+        inp.addEventListener("keydown", (e) => { if (e.key === "Escape") list.hidden = true; if (e.key === "ArrowDown" && !list.hidden) { e.preventDefault(); list.querySelector("button")?.focus(); } });
+        document.addEventListener("click", (e) => { if (!inp.parentElement.contains(e.target)) list.hidden = true; });
+      });
+    };
+    rows.querySelectorAll(".cast-row").forEach(wire);
+    box.querySelector("[data-cast-add]").addEventListener("click", () => {
+      const tpl = rows.querySelector(".cast-row");
+      let row;
+      if (tpl) {
+        row = tpl.cloneNode(true);
+        row.querySelectorAll("input").forEach((i) => { i.value = i.name === "cast_idx" ? "-1" : ""; });
+        row.querySelector(".cast-face").textContent = "";
+        row.querySelectorAll(".pick-list").forEach((l) => { l.textContent = ""; l.hidden = true; });
+      } else {
+        row = el("div", "cast-row");
+        row.innerHTML = '<input type="hidden" name="cast_idx" value="-1"><span class="cast-face"></span>'
+          + '<span class="cast-field"><input name="cast_name" placeholder="Person (actor, voice)" aria-label="Person" autocomplete="off" data-person-pick="person"><span class="pick-list" hidden></span></span>'
+          + '<span class="cast-field"><input name="cast_char" placeholder="Character" aria-label="Character" autocomplete="off" data-person-pick="character"><span class="pick-list" hidden></span></span>'
+          + '<input name="cast_role" placeholder="Main, Supporting…" aria-label="Role" class="cast-role">'
+          + '<input type="hidden" name="cast_img"><input type="hidden" name="cast_actimg">'
+          + '<button type="button" class="icon-btn" data-cast-remove aria-label="Remove" title="Remove">✕</button>';
+      }
+      rows.append(row); wire(row);
+      row.querySelector("[name=cast_name]").focus();
+    });
+  }
+  // the year follows the release date; type one only when there's no date
+  const rel = document.querySelector("input[name=release_date]"), yr = document.querySelector("input[name=year]");
+  if (rel && yr) {
+    const sync = () => {
+      const y = /^(\d{4})/.exec(rel.value || "");
+      yr.readOnly = !!y; yr.title = y ? "Comes from the release date" : "Only when the exact release date isn't known";
+      if (y) yr.value = y[1];
+    };
+    rel.addEventListener("input", sync); rel.addEventListener("change", sync); sync();
+  }
+})();
+
+// ---------- add / edit entry: a cover or background from the clipboard ----------
+(() => {
+  const put = (input, blob) => {
+    const ext = (blob.type.split("/")[1] || "png").replace("jpeg", "jpg");
+    const dt = new DataTransfer();
+    dt.items.add(new File([blob], `pasted.${ext}`, { type: blob.type }));
+    input.files = dt.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    window.gtToast?.("Picture pasted — it's used when you save");
+  };
+  document.querySelectorAll("[data-paste-into]").forEach((b) => b.addEventListener("click", async () => {
+    const input = b.form?.querySelector(`input[name="${b.dataset.pasteInto}"]`);
+    if (!input) return;
+    try {
+      const items = await navigator.clipboard.read();
+      for (const it of items) {
+        const type = it.types.find((t) => t.startsWith("image/"));
+        if (type) { put(input, await it.getType(type)); return; }
+      }
+      window.gtToast?.("There's no picture on the clipboard. Copy one first.");
+    } catch (e) { window.gtToast?.("The browser didn't allow reading the clipboard. Press Ctrl+V on the page instead."); }
+  }));
+  // Ctrl+V with a picture while the Media part of the form is open: the cover
+  const pane = document.querySelector('[data-me-pane="media"]');
+  if (pane) document.addEventListener("paste", (e) => {
+    if (pane.hidden || e.target.closest("input:not([type=file]), textarea")) return;
+    const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith("image/"));
+    const input = pane.querySelector('input[name="cover_file"]');
+    if (f && input) { e.preventDefault(); put(input, f); }
   });
 })();

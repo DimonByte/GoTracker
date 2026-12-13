@@ -9,8 +9,13 @@
   // ---------- sounds (Settings → Appearance → Sound effects) ----------
   const vol = Math.min(100, Math.max(0, parseInt(document.body.dataset.sounds || "0", 10))) / 100;
   const sounds = new Map();
+  // inside the full-screen TV frame (switched from the PC view): the PC page
+  // plays the sounds, so changing page here doesn't cut them off
+  let shell = null;
+  try { if (window.parent !== window && window.parent.location.origin === location.origin && window.parent.document.querySelector(".tv-shell")) shell = window.parent; } catch (e) { shell = null; }
   const sound = (k) => {
     if (!vol) return;
+    if (shell) { shell.postMessage({ gt: "sound", name: k, vol }, location.origin); return; }
     let a = sounds.get(k);
     if (!a) { a = new Audio(`/sounds/${encodeURIComponent(k)}`); a.preload = "auto"; sounds.set(k, a); }
     try { a.volume = vol; a.currentTime = 0; a.play().catch(() => {}); } catch (e) { /* no sound */ }
@@ -35,6 +40,12 @@
   }
 
   // ---------- leaving TV view ----------
+  if (shell) document.addEventListener("click", (e) => {
+    const a = e.target.closest("a[data-view-set='pc']");
+    if (!a) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    shell.postMessage({ gt: "leave-tv", url: a.getAttribute("href") || "/" }, location.origin);
+  }, true);
   $$("[data-view-set]").forEach((a) => a.addEventListener("click", () => {
     try { localStorage.setItem("gt-view", a.dataset.viewSet); } catch (e) { /* private mode */ }
   }));
@@ -54,7 +65,8 @@
       const r = el.getBoundingClientRect(), s = shelf.getBoundingClientRect();
       if (r.left < s.left + 40 || r.right > s.right - 40) shelf.scrollBy({ left: r.left - s.left - 48, behavior: "smooth" });
     }
-    if (el.closest(".tv-top, .tv-sidemenu, dialog, #tvp")) return; // the bar and panels don't scroll the page
+    if (el.closest(".tv-sidemenu, dialog")) { el.scrollIntoView({ block: "nearest", behavior: "smooth" }); return; } // the menu and panels scroll themselves
+    if (el.closest(".tv-top, #tvp")) return; // the bar doesn't scroll the page
     // the page header (title, filters, search box) and the hero: the very top of the page
     if (el.closest(".tv-page-h, .tv-search, .tv-hero, .tv-empty") || (el.closest(".tv-detail-text") && !el.closest(".tv-track"))) {
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -89,11 +101,23 @@
     else sound("tv-error");
   }
   const typing = (el) => el && el.tagName === "INPUT" && el.type !== "checkbox";
+  // where Back goes: player → its title, a title → the list you came from,
+  // a list → home. Never the browser history, which could bounce between a
+  // title and its player.
+  const pageKind = document.body.dataset.nav || "";
+  const isList = ["tv-home", "tv-library", "tv-search", "tv-playnow"].includes(pageKind);
+  if (isList) { try { sessionStorage.setItem("gt-tv-list", location.pathname + location.search); } catch (e) { /* private mode */ } }
+  function upTarget() {
+    if (pageKind === "tv-entry") { let l = ""; try { l = sessionStorage.getItem("gt-tv-list") || ""; } catch (e) { /* private mode */ } return /^\/tv(\/|$)/.test(l) ? l : "/tv"; }
+    if (pageKind === "tv-home") return "";
+    return "/tv";
+  }
   function back() {
     const dlg = $("dialog[open]");
     sound("tv-back");
     if (dlg) { dlg.close(); return; }
-    if (history.length > 1) history.back(); else location.href = "/tv";
+    const to = upTarget();
+    if (to) go(to, true);
   }
 
   // ---------- one set of actions for keys, remotes and controllers ----------
@@ -109,7 +133,7 @@
     const here = location.pathname + location.search;
     $$("a", menu).forEach((a) => a.classList.toggle("on", a.getAttribute("href") === here));
     menu.showModal();
-    sound("tv-open");
+    sound("tv-menu");
     const on = $("a.on", menu) || $("a", menu);
     on.focus({ preventScroll: true }); on.scrollIntoView({ block: "nearest" });
   }
@@ -152,10 +176,24 @@
     if (k === "enter") { if (act("enter", true)) e.preventDefault(); return; }
     if (act(k)) e.preventDefault();
   });
+  // a sound and then a new page: wait a moment, or the page change cuts it off
+  const go = (url, replace) => {
+    const later = () => { if (replace) location.replace(url); else location.href = url; };
+    if (vol && !shell) setTimeout(later, 350); else later();
+  };
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("a[href]");
+    if (vol && a && !e.defaultPrevented && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0 && !a.target
+        && a.origin === location.origin && !a.getAttribute("href").startsWith("#")) {
+      e.preventDefault();
+      setTimeout(() => go(a.href), 0); // after the sound below has started
+    }
+  });
   document.addEventListener("click", (e) => {
     const el = e.target.closest("a[href], button");
     if (!el) return;
-    sound(el.matches(".tv-tile") ? "tv-open" : el.matches("[data-q]") ? "tv-toggle" : "tv-select");
+    sound(el.matches(".tv-tile") ? "tv-open" : el.matches("[data-key]") ? "tv-key" : el.matches("[data-panel]") ? "tv-panel"
+      : el.matches("[data-q]") ? "tv-toggle" : "tv-select");
   }, true);
 
   // ---------- game controllers (and remotes that show up as one) ----------
@@ -294,9 +332,7 @@
     }
     function leave() {
       store.set(key, String(v.currentTime || 0));
-      const ref = document.referrer ? new URL(document.referrer, location.href) : null;
-      if (ref && ref.origin === location.origin && ref.pathname === tvp.dataset.back && history.length > 1) history.back();
-      else location.href = tvp.dataset.back;
+      go(tvp.dataset.back, true);
     }
     const toggle = () => { if (v.paused || v.ended) v.play().catch(() => {}); else v.pause(); };
     const jump = (s) => {
@@ -326,7 +362,9 @@
     v.addEventListener("loadedmetadata", paint);
     const paintPlay = () => { tvp.classList.toggle("paused", v.paused); if (v.paused) wake(); };
     ["play", "pause", "ended"].forEach((ev) => v.addEventListener(ev, paintPlay));
-    v.addEventListener("playing", () => { tvp.classList.remove("loading"); wake(); });
+    let startedSound = false;
+    // only the first start shows the controls; playing on after a jump (the stick, ← →) leaves them hidden
+    v.addEventListener("playing", () => { tvp.classList.remove("loading"); if (!startedSound) { startedSound = true; sound("tv-play"); wake(); } });
     v.addEventListener("waiting", () => tvp.classList.add("loading"));
     v.addEventListener("error", () => toast("This file can't play in the browser. Try another version, or open it on the PC."));
     v.addEventListener("click", toggle);
@@ -375,7 +413,7 @@
       marked = true;
       const prog = parseInt(tvp.dataset.progress, 10) || 0, id = tvp.dataset.entry;
       try {
-        if (ep > prog) { await post(`/entry/${id}/quick`, { action: "progress", value: ep }); toast(`Episode ${ep} watched`); }
+        if (ep > prog) { await post(`/entry/${id}/quick`, { action: "progress", value: ep }); toast(`Episode ${ep} watched`); sound("tv-watched"); }
         else if (!ep) { await post(`/entry/${id}/quick`, { action: "inc" }); toast("Marked as watched"); }
       } catch (err) { toast(err.message); }
     });
@@ -402,7 +440,10 @@
       subIdx = i;
       tracks.forEach((t, j) => { t.mode = j === i ? "showing" : "disabled"; });
       $$("[data-sub]", tvp).forEach((b) => b.classList.toggle("on", +b.dataset.sub === i));
-      $("#tvpSubsLabel").textContent = i < 0 ? "Subtitles off" : tracks[i].label || "Subtitles";
+      // the button stays short: the language when the track has a short name, else "Subtitles on"
+      const lab = i < 0 ? "Subtitles off" : (tracks[i].label || "").length <= 14 && tracks[i].label ? tracks[i].label : (tracks[i].language || "Subtitles on");
+      $("#tvpSubsLabel").textContent = lab;
+      $("#tvpSubsBtn").title = i < 0 ? "Subtitles off" : tracks[i].label || "Subtitles";
       if (say) showFlash(i < 0 ? "Subtitles off" : tracks[i].label || "Subtitles on");
     };
     if (tracks.length && tvp.dataset.subs !== "off") {
@@ -488,8 +529,8 @@
       if (panelOpen()) return false; // move inside the panel; back closes it
       switch (k) {
         case "play": toggle(); wake(); return true;
-        case "ffwd": jump(30); wake(); return true;
-        case "rew": jump(-30); wake(); return true;
+        case "ffwd": jump(30); if (isAwake()) wake(); return true;
+        case "rew": jump(-30); if (isAwake()) wake(); return true;
         case "full": toggleFull(); return true;
         case "subs": if (tracks.length) setSub(subIdx + 1 >= tracks.length ? -1 : subIdx + 1, true); wake(); return true;
         case "next": { const n = $("#tvpNext"); if (n) location.href = n.href; return true; }
@@ -497,7 +538,7 @@
         case "back": leave(); return true;
       }
       if (!isAwake()) {
-        if (k === "left" || k === "right") { jump(k === "left" ? -10 : 10); wake(seek); return true; }
+        if (k === "left" || k === "right") { jump(k === "left" ? -10 : 10); return true; } // only the +10 / −10 in the middle
         if (k === "enter") { toggle(); wake(); return true; }
         wake(document.activeElement && document.activeElement !== document.body ? document.activeElement : playBtn);
         return true;
@@ -547,7 +588,7 @@
       try {
         const j = await post(`/entry/${id}/quick`, data);
         apply(j);
-        if (b.dataset.q === "status") toast(`Moved to ${j.status_text || b.textContent.trim()}`);
+        if (b.dataset.q === "status") { toast(`Moved to ${j.status_text || b.textContent.trim()}`); sound("tv-watched"); }
         else if (b.dataset.q === "score_step") { sound("tv-rate"); toast(j.score_display ? `Score: ${j.score_display}` : "Score cleared"); }
         else if (b.dataset.q === "favorite") toast(j.favorite ? "Added to favourites" : "Removed from favourites");
         else if (j.total) toast(`${j.progress} of ${j.total}`);
@@ -609,32 +650,93 @@
   inp.addEventListener("input", run);
 })();
 
-// ---------- TV hover card: rest the mouse on a title for a moment ----------
+// ---------- TV hover card: rest on a title (mouse, remote or controller) ----------
+// After a second on the same title a glass card shows what it is, and plays
+// your own file (with sound) or its trailer. The trailer is YouTube's own player,
+// shown whole with nothing on top of it (YouTube's rules).
 (() => {
-  if (!matchMedia("(hover: hover)").matches) return;
   let timer = 0, card = null, over = null;
-  const hide = () => { clearTimeout(timer); if (card) { card.remove(); card = null; } };
-  const show = (tile) => {
+  const cache = new Map();
+  const hide = () => { clearTimeout(timer); if (card) { card.querySelector("video")?.pause(); card.remove(); card = null; } };
+  const ytOK = (u) => /^https:\/\/www\.youtube(-nocookie)?\.com\/embed\/[\w-]+$/.test(u || "");
+  const show = async (tile) => {
     hide();
+    const id = tile.dataset.id;
+    let d = id ? cache.get(id) : null;
+    if (id && !d) {
+      try { d = await fetch(`/entry/${encodeURIComponent(id)}/preview`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : null)); } catch (e) { d = null; }
+      if (d) cache.set(id, d);
+    }
+    if (over !== tile) return;
     card = document.createElement("div");
     card.className = "tv-hovercard"; card.setAttribute("role", "tooltip");
+    // what plays: your own file first, else the trailer
+    if (d && /^\/media\/\d+\/\d+$/.test(d.local || "")) {
+      const v = document.createElement("video");
+      v.className = "hc-video"; v.src = d.local; v.loop = true; v.playsInline = true; v.preload = "metadata";
+      // with sound, at the player's volume; muted when the browser won't allow sound yet
+      let tvVol = 0.5; try { const x = parseFloat(localStorage.getItem("gt-tv-vol")); if (x >= 0 && x <= 1) tvVol = x; } catch (e) { /* private mode */ }
+      v.volume = tvVol;
+      v.addEventListener("loadeddata", () => { v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); }, { once: true });
+      v.addEventListener("loadedmetadata", () => { if (isFinite(v.duration) && v.duration > 120) v.currentTime = Math.min(v.duration * 0.15, 300); }, { once: true });
+      card.append(v);
+    } else if (d && ytOK(d.trailer)) {
+      const f = document.createElement("iframe");
+      f.className = "hc-video"; f.title = "Trailer"; f.allow = "autoplay; encrypted-media"; f.referrerPolicy = "strict-origin";
+      const vid = d.trailer.split("/").pop();
+      f.src = `${d.trailer}?autoplay=1&mute=1&playsinline=1&rel=0&controls=1&loop=1&playlist=${encodeURIComponent(vid)}`;
+      card.append(f);
+    }
     const add = (tag, cls, txt) => { if (!txt) return; const el = document.createElement(tag); el.className = cls; el.textContent = txt; card.append(el); };
     add("small", "hc-meta", tile.dataset.meta);
     add("b", "hc-title", tile.dataset.title);
     add("span", "hc-status", tile.dataset.status);
     add("p", "hc-desc", tile.dataset.desc);
     document.body.append(card);
-    const r = tile.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
-    let x = r.right + 16;
-    if (x + w > innerWidth - 16) x = r.left - w - 16;
-    const y = Math.min(Math.max(16, r.top + r.height / 2 - h / 2), innerHeight - h - 16);
-    card.style.left = Math.max(16, x) + "px"; card.style.top = y + "px";
+    const place = () => {
+      if (!card) return;
+      const r = tile.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+      let x = r.right + 16;
+      if (x + w > innerWidth - 16) x = r.left - w - 16;
+      x = Math.min(Math.max(16, x), innerWidth - w - 16);
+      const y = Math.min(Math.max(16, r.top + r.height / 2 - h / 2), innerHeight - h - 16);
+      card.style.left = x + "px"; card.style.top = y + "px";
+    };
+    place(); card.querySelector(".hc-video")?.addEventListener("loadeddata", place);
   };
-  document.addEventListener("mouseover", (e) => {
-    const tile = e.target.closest(".tv-tile");
+  const rest = (tile) => {
     if (tile === over) return;
     over = tile; hide();
-    if (tile) timer = setTimeout(() => { if (over === tile) show(tile); }, 2500);
+    if (tile) timer = setTimeout(() => { if (over === tile) show(tile); }, 1000);
+  };
+  if (matchMedia("(hover: hover)").matches) document.addEventListener("mouseover", (e) => rest(e.target.closest(".tv-tile")));
+  document.addEventListener("focusin", (e) => rest(e.target.closest(".tv-tile")));
+  document.addEventListener("focusout", (e) => { if (e.target.closest(".tv-tile") === over && !e.relatedTarget?.closest?.(".tv-tile")) { over = null; hide(); } });
+  ["scroll", "mousedown"].forEach((ev) => window.addEventListener(ev, () => { over = null; hide(); }, { passive: true, capture: true }));
+  window.addEventListener("pagehide", hide);
+})();
+
+// ---------- full screen ----------
+// TV view asks for full screen when you switch to it. Browsers end full screen
+// whenever the page changes and only allow it again after a key or a click on
+// the new page, so each TV page goes back to full screen on your first press.
+// Leaving full screen yourself (Esc, F11) turns it off until you switch again.
+(() => {
+  const root = document.documentElement;
+  if (!root.requestFullscreen) return;
+  try { if (window.parent !== window && window.parent.document.querySelector(".tv-shell")) return; } catch (e) { /* not ours */ } // the frame is already full screen
+  let want = false;
+  try { want = localStorage.getItem("gt-tv-fs") !== "0"; } catch (e) { /* private mode */ }
+  let leaving = false;
+  window.addEventListener("pagehide", () => { leaving = true; });
+  const enter = (e) => {
+    if (!want || document.fullscreenElement || (e && e.key === "Escape")) return;
+    root.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
+  };
+  ["keydown", "pointerdown"].forEach((ev) => document.addEventListener(ev, enter, { capture: true }));
+  document.addEventListener("fullscreenchange", () => {
+    if (document.fullscreenElement || leaving) return;
+    // out of full screen while the page stays: you left it on purpose
+    setTimeout(() => { if (!leaving && !document.fullscreenElement) { want = false; try { localStorage.setItem("gt-tv-fs", "0"); } catch (e) { /* private mode */ } } }, 300);
   });
-  ["scroll", "keydown", "mousedown"].forEach((ev) => window.addEventListener(ev, hide, { passive: true, capture: true }));
 })();

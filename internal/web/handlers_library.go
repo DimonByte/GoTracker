@@ -87,6 +87,7 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			sort.SliceStable(list, func(i, j int) bool { return list[i].UpdatedAt > list[j].UpdatedAt })
+			list = onThisComputer(list)
 			if len(list) > min(limit, 12) {
 				list = list[:min(limit, 12)]
 			}
@@ -99,6 +100,7 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 				list = append(list, e...)
 			}
 			sort.SliceStable(list, func(i, j int) bool { return list[i].UpdatedAt > list[j].UpdatedAt })
+			list = onThisComputer(list)
 			if len(list) > limit {
 				list = list[:limit]
 			}
@@ -200,7 +202,21 @@ type favCount struct {
 	N          int
 }
 
+// hiddenTab: one library's tab on the Hidden page
+type hiddenTab struct {
+	Key, Name, Icon string
+	N               int
+}
+
 type libData struct {
+	HiddenTabs []hiddenTab
+	HiddenAll  int
+	// playable first: how many titles on this page come before "Not playable"
+	// (LocalSplit), and whether the "Playable on this computer" label starts the page
+	LocalSplit int
+	HasSplit   bool
+	LocalTop   bool
+	Playable   bool // the "Playable first" switch is on
 	FavTabs    []favTab
 	FavPane    string         // characters | staff | studios | tags | genres: that instead of the titles
 	FavCount   []favCount     // studios, tags or genres of your favourite titles
@@ -336,6 +352,14 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 		Limit: per, Offset: (d.Page - 1) * per, NoAdult: !u.Settings.ShowAdult, NoHidden: true}
 	if q.Get("hidden") == "1" { // the Hidden page: what you've hidden, and adult titles
 		f.NoAdult, f.NoHidden, f.OnlyHidden, d.Hidden = false, false, true, true
+		// a tab for each library that has something hidden
+		for _, t := range core.AllTypes() {
+			hf := core.EntryFilter{UserID: u.ID, Type: t.Key, OnlyHidden: true, Limit: 1}
+			if _, n, err := s.Store.ListEntries(hf); err == nil && n > 0 {
+				d.HiddenTabs = append(d.HiddenTabs, hiddenTab{Key: string(t.Key), Name: t.Name, Icon: t.Icon, N: n})
+				d.HiddenAll += n
+			}
+		}
 	}
 	if d.Status == "unrated" {
 		f.Status, f.Unrated = "", true
@@ -382,6 +406,9 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	f.Favorite = f.Favorite || d.Adv["fav"] == "1"
 	if d.View == "mal" { // grouped by status: show everything, not one page
 		f.Limit, f.Offset = 0, 0
+	} else if q.Get("playable") == "1" {
+		// the "Playable first" switch: what plays from this computer first, then the rest under "Not playable"
+		f.LocalFirst, d.Playable = true, true
 	}
 	return f, d
 }
@@ -395,6 +422,16 @@ func (s *Server) finishLib(d *libData, f core.EntryFilter) {
 	d.Pages = 1
 	if f.Limit > 0 {
 		d.Pages = (d.Total + f.Limit - 1) / f.Limit
+	}
+	if f.LocalFirst && len(d.Entries) > 0 {
+		lf := f
+		lf.HasLocal, lf.LocalFirst, lf.Limit, lf.Offset = true, false, 1, 0
+		if _, nLocal, err := s.Store.ListEntries(lf); err == nil && nLocal > 0 && nLocal < d.Total {
+			d.LocalTop = f.Offset == 0
+			if at := nLocal - f.Offset; at >= 0 && at < len(d.Entries) {
+				d.HasSplit, d.LocalSplit = true, at
+			}
+		}
 	}
 }
 
@@ -1021,9 +1058,11 @@ func mediaFromForm(r *http.Request, m *core.Media) {
 	m.AltTitles = splitComma(r.FormValue("alt_titles"))
 	m.ReleaseDate = core.NormDate(r.FormValue("release_date"))
 	m.EndDate = core.NormDate(r.FormValue("end_date"))
+	// the year comes from the release date when there is one; the Year box is
+	// for titles where only the year is known
 	m.Year = formInt(r, "year")
-	if m.Year == 0 {
-		m.Year = core.YearOf(m.ReleaseDate)
+	if y := core.YearOf(m.ReleaseDate); y > 0 {
+		m.Year = y
 	}
 	m.Description = strings.TrimSpace(r.FormValue("description"))
 	if v := strings.TrimSpace(r.FormValue("cover_url")); v != m.CoverURL {
@@ -1070,6 +1109,36 @@ func mediaFromForm(r *http.Request, m *core.Media) {
 	m.Genres = splitComma(r.FormValue("genres"))
 	if _, ok := r.Form["media_tags"]; ok {
 		m.Tags = splitComma(r.FormValue("media_tags"))
+	}
+	if r.Form.Has("cast_sent") { // the cast & characters rows
+		names, chars, roles := r.Form["cast_name"], r.Form["cast_char"], r.Form["cast_role"]
+		imgs, actImgs := r.Form["cast_img"], r.Form["cast_actimg"]
+		idxs := r.Form["cast_idx"] // the row's place in the cast before (keeps links and native names)
+		at := func(list []string, i int) string {
+			if i < len(list) {
+				return strings.TrimSpace(list[i])
+			}
+			return ""
+		}
+		var cast []core.Person
+		for i := range names {
+			var p core.Person
+			if k, err := strconv.Atoi(at(idxs, i)); err == nil && k >= 0 && k < len(m.Cast) {
+				p = m.Cast[k]
+			}
+			p.Name, p.Character, p.Role, p.Image, p.ActorImage = at(names, i), at(chars, i), at(roles, i), at(imgs, i), at(actImgs, i)
+			if p.Name == "" && p.Character == "" {
+				continue
+			}
+			if p.Name == "" { // a character with nobody named yet
+				p.Name = p.Character
+			}
+			cast = append(cast, p)
+		}
+		if !sameCast(cast, m.Cast) {
+			m.Cast = cast
+			m.SetSource("cast", "Manual", "")
+		}
 	}
 	m.Studios = splitCompanies(r.FormValue("studios"))
 	m.Platforms = splitComma(r.FormValue("platforms"))
@@ -2088,4 +2157,32 @@ func (s *Server) favTabs(u *core.User, d *libData, tab string) {
 			d.People = nil // a library's tab: its titles only
 		}
 	}
+}
+
+// onThisComputer keeps the titles you can carry on with from files on this
+// computer; when there are none it keeps them all (so the section isn't empty).
+func onThisComputer(list []*core.Entry) []*core.Entry {
+	var local []*core.Entry
+	for _, e := range list {
+		if e.LocalPath != "" {
+			local = append(local, e)
+		}
+	}
+	if len(local) == 0 {
+		return list
+	}
+	return local
+}
+
+// sameCast: the same people, characters, roles and pictures in the same order.
+func sameCast(a, b []core.Person) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].Name != b[i].Name || a[i].Character != b[i].Character || a[i].Role != b[i].Role || a[i].Image != b[i].Image || a[i].ActorImage != b[i].ActorImage {
+			return false
+		}
+	}
+	return true
 }

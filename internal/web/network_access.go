@@ -14,7 +14,7 @@ import (
 	"gotracker/internal/core"
 )
 
-// Phones & other devices (Admin → Phones & devices).
+// Server hosting (Admin → Server hosting).
 //
 // GoTracker normally only answers on this computer (127.0.0.1). An admin can
 // let other devices on the same network (a phone on the home Wi-Fi) open it
@@ -146,7 +146,7 @@ func (s *Server) adminNetwork(w http.ResponseWriter, r *http.Request) {
 	}
 	msg := "Restarting GoTracker so only this computer can open it."
 	if r.FormValue("mode") == "network" {
-		msg = "Restarting GoTracker so phones and other devices on your network can open it."
+		msg = "Restarting GoTracker as a server, so other devices on your network can open it."
 	}
 	s.restartPage(w, r, msg)
 }
@@ -195,7 +195,7 @@ func (s *Server) netMode(w http.ResponseWriter, r *http.Request) {
 	if server == hosting() {
 		msg := "Local PC only: online, and only this computer can open GoTracker."
 		if server {
-			msg = "Server: online, and phones and other devices on your network can open GoTracker."
+			msg = "Server: online, and other devices on your network can open GoTracker."
 		}
 		redirectMsg(w, r, back, msg, "")
 		return
@@ -219,7 +219,7 @@ func (s *Server) netMode(w http.ResponseWriter, r *http.Request) {
 	}
 	msg := "Restarting GoTracker so only this computer can open it."
 	if server {
-		msg = "Restarting GoTracker so phones and other devices on your network can open it."
+		msg = "Restarting GoTracker as a server, so other devices on your network can open it."
 	}
 	s.restartPage(w, r, msg)
 }

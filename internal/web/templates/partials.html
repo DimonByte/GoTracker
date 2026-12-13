@@ -21,7 +21,8 @@
     <a class="card-title" href="/entry/{{$e.ID}}" title="{{$m.Title}}">{{if $u}}{{titleOf $u $m}}{{else}}{{$m.Title}}{{end}}</a>
     <div class="card-sub">
       {{if .ShowType}}<span>{{$ti.Singular}}</span>{{end}}
-      {{if $ti.Unit}}<span class="prog" data-prog="{{$e.ID}}">{{$e.Progress}}{{if $m.TotalUnits}}/{{$m.TotalUnits}}{{end}} {{$ti.UnitShort}}</span>
+      {{if and $ti.Unit (or $e.Progress $m.TotalUnits)}}<span class="prog" data-prog="{{$e.ID}}">{{$e.Progress}}{{if $m.TotalUnits}}/{{$m.TotalUnits}}{{end}} {{$ti.UnitShort}}</span>
+      {{else if $ti.Unit}}{{/* nothing read yet and no length known: the year, not "0 p" */}}<span class="prog" data-prog="{{$e.ID}}" hidden></span>{{with $m.Year}}<span>{{.}}</span>{{end}}
       {{else if $e.PlaytimeMin}}<span>{{minutes $e.PlaytimeMin}}</span>
       {{else if $m.Year}}<span>{{$m.Year}}</span>{{end}}
     </div>

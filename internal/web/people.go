@@ -24,6 +24,7 @@ type personTitle struct {
 	Type             core.MediaType
 	Role, Other      string // their role there; the character they play / who plays them
 	Year             int
+	AgeMin           int // the title's minimum age (-1 unknown)
 	Adult            bool
 	Genres, TagNames []string
 }
@@ -67,7 +68,7 @@ func (s *Server) peopleOf(u *core.User) *peopleIndex {
 	s.peopleMu.Unlock()
 	x := &peopleIndex{at: time.Now(), by: map[string]*personAgg{}}
 	q := `SELECT e.id, m.id, m.title, CASE WHEN e.custom_cover<>'' THEN '/img/'||e.custom_cover WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END,
-		m.type, m.year, m.is_adult, m.cast_json, m.staff, m.genres, m.tags
+		m.type, m.year, m.age_min, m.is_adult, m.cast_json, m.staff, m.genres, m.tags
 		FROM entries e JOIN media m ON m.id=e.media_id
 		WHERE e.user_id=? AND e.visibility<>'hidden' AND ((m.cast_json<>'' AND m.cast_json<>'[]') OR (m.staff<>'' AND m.staff<>'[]'))`
 	if !u.Settings.ShowAdult {
@@ -80,7 +81,7 @@ func (s *Server) peopleOf(u *core.User) *peopleIndex {
 			var t personTitle
 			var castJ, staffJ, genresJ, tagsJ string
 			var typ string
-			if rows.Scan(&t.EntryID, &t.MediaID, &t.Title, &t.Cover, &typ, &t.Year, &t.Adult, &castJ, &staffJ, &genresJ, &tagsJ) != nil {
+			if rows.Scan(&t.EntryID, &t.MediaID, &t.Title, &t.Cover, &typ, &t.Year, &t.AgeMin, &t.Adult, &castJ, &staffJ, &genresJ, &tagsJ) != nil {
 				continue
 			}
 			t.Type = core.MediaType(typ)
@@ -259,6 +260,12 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 	x := s.peopleOf(u)
 	hidden := s.peopleHidden(u)
 	showHidden := qv.Get("hidden") == "1"
+	// one title (by entry), and an age rating limit (only titles rated for this age or younger)
+	titleID, _ := strconv.ParseInt(qv.Get("title"), 10, 64)
+	ageMax := -1
+	if v, err := strconv.Atoi(qv.Get("age")); err == nil && v >= 0 && v <= 21 {
+		ageMax = v
+	}
 	tag := strings.TrimSpace(qv.Get("tag"))
 	if t, ok := hashTag(q); ok { // "#comfort" in the search box
 		tag, q = t, ""
@@ -320,6 +327,12 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if tagged != nil && !p.inEntries(tagged) {
+			continue
+		}
+		if titleID > 0 && !p.inEntries(map[int64]bool{titleID: true}) {
+			continue
+		}
+		if ageMax >= 0 && !p.inAgeLimit(ageMax) {
 			continue
 		}
 		// names, who they play / are played by, and their titles
@@ -393,7 +406,7 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	adv := 0
-	for _, v := range []bool{role != "", lib != "", pic != "", favOnly, minTitles > 1, qv.Get("tag") != ""} {
+	for _, v := range []bool{role != "", lib != "", pic != "", favOnly, minTitles > 1, qv.Get("tag") != "", ageMax >= 0} {
 		if v {
 			adv++
 		}
@@ -402,7 +415,18 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 		"List": out, "Total": total, "Q": qv.Get("q"), "Kind": kind, "Role": role, "Roles": roleList, "Lib": string(lib), "Libs": libList,
 		"Pic": pic, "Fav": favOnly, "Min": minTitles, "Sort": sortBy, "Desc": desc, "Per": per, "Page": page, "Pages": pages, "Adv": adv,
 		"Tag": strings.TrimSpace(qv.Get("tag")), "NPeople": nPeople, "NChars": nChars, "Hidden": len(hidden), "ShowHidden": showHidden,
+		"Title": titleID, "TitleName": s.entryTitle(u, titleID), "Age": ageMax,
 	}))
+}
+
+// inAgeLimit: is one of their titles rated for this age or younger (unknown counts as fine)?
+func (p *personAgg) inAgeLimit(max int) bool {
+	for _, t := range p.Titles {
+		if t.AgeMin <= max {
+			return true
+		}
+	}
+	return false
 }
 
 // inEntries: is one of their titles one of these entries?
@@ -507,4 +531,16 @@ func hashTag(q string) (string, bool) {
 		return t, true
 	}
 	return "", false
+}
+
+// entryTitle: the name of one of your entries ("" when it isn't one).
+func (s *Server) entryTitle(u *core.User, id int64) string {
+	if id <= 0 {
+		return ""
+	}
+	e, err := s.Store.GetEntry(u.ID, id)
+	if err != nil || e == nil || e.Media == nil {
+		return ""
+	}
+	return u.Settings.DisplayTitle(e.Media)
 }

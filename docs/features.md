@@ -35,19 +35,31 @@ Everything GoTracker does, grouped by area.
 - **Show all providers** in search and Find metadata: also search sources made for other types — e.g. look up a mod on VNDB from the Game Mods tab; the result is added where you searched.
 - Edit **tags and genres as chips**: add, remove, rename and drag to reorder.
 - The sidebar shows how many entries are in Owned, Local files, Favorites, Lists and Upcoming.
-- **Views**: covers, compact list, or the **classic MyAnimeList list** (#, image, title, score, type, progress, tags, priority), grouped by status in its colours.
+- **Views**: covers, large covers, cover wall, detailed list, compact list, or the **classic MyAnimeList list** (#, image, title, score, type, progress, tags, priority), grouped by status in its colours.
+- **Find similar** (an entry's *More* menu): every title in your libraries that shares its genres, tags or studio, ranked by how much they share. Drag the tags to say which count most, untick the ones to ignore, and leave out titles with tags you don't want.
+- **Playable first**: a library button that puts what you can play on this computer at the top, under its own heading.
+- **Hide library tabs** you never use (Settings → Libraries); empty libraries fold into *Show N empty* in the sidebar.
+- **Characters & People**: everyone in the cast and crew of what you track, filtered by name, title or age, with their picture and description.
 - Titles in **Romaji (Western order), Romaji or Native** script, and cast and staff names the same way.
 - Statistics: click a day on the heatmap to see exactly what you did that day, and browse the heatmap **year by year**.
 
 ## Make it yours
-- **Customisable home**: choose, reorder and size the sections, or limit one to a single type. The default is: library by type, statistics summary, activity heatmap, continue, upcoming episodes, recently added, up next, favourites, owned but not started, activity feed.
-- **Themes**: Midnight, OLED, Slate, Frost, Forest, Rosé, Light, Sepia, follow-system, plus two that restyle the whole interface — **2000's** and **Classic**. **Icon sets**: Mono, Colourful, Retro and *Corporate 2005*.
+- **Customisable home**: choose, reorder and size the sections (full, half or a third of the width, so two or three sit side by side), or limit one to a single type. The default is: featured, next up, continue, upcoming episodes, library by type, statistics summary, activity heatmap, recently added, planned, favourites, owned but not started, activity feed. *Next up* and *Continue* show only what has files on this computer, when some do.
+- **Themes**: Midnight (the default), Liquid Glass, OLED, Slate, Frost, Forest, Rosé, Ocean, Dusk, Mocha, Terminal, Light, Sepia, Paper, Mint, follow-system, the see-through **Glass**, **Mica** and **Acrylic**, plus ones that restyle the whole interface — **Aero Glass** (Windows 7), **2000's** and **Classic**, the last two also in dark. **Icon sets**: Mono, Colourful, Retro, *Corporate 2005*, Thin, Bold and Duotone.
 - **Hover previews**: rest the mouse on a cover or row to see the background, description, ratings and progress (can be turned off).
-- **Accessibility & motion**: high contrast, turn off all animations, or only card hover / progress bar / page fade-in animations. Your system's *reduce motion* setting is respected. Uses the full width of large (1440p, 4K) screens.
+- **Accessibility & motion**: larger text, bigger click targets, an always-visible focus ring and high contrast; turn off all animations, or only card hover / progress bar / page fade-in animations. Your system's *reduce motion* setting is respected unless you choose otherwise. Uses the full width of large (1440p, 4K) screens.
+- **Sounds**: short sounds for opening panels, scoring, finishing a title and moving around the TV view, each with its own volume, or only in the TV view. Put a file of the same name in the data folder's `sounds` folder to use your own.
 - **Translatable**: the interface reads its text from language files — see [Translating GoTracker](translating.md).
 - A faint **random banner** from your library behind the library header, with opacity and blur sliders. 18+ titles are left out unless you turned blur-18+ off.
 - A **profile** (avatar, display name, bio) in the user menu at the top right.
 - **Status icons** everywhere (Planning, Watching, Completed, Paused, Dropped, Rewatching) and a **collapsible sidebar** (icons only).
+
+## On the sofa: the TV view
+- A separate, simpler set of pages for a TV or a big screen, moved around with the arrow keys, a remote or a game controller. Pick it from the user menu (*View*), or press any button on a game controller; it opens full screen and leaves full screen again when you go back to the PC view.
+- It lists only what you can play: titles with files on this computer, in the libraries that have a player. Turn on *TV view: also show titles without files on this computer* in Settings to see the rest, under a *Not playable* heading.
+- **Home** with a big picture of what you're watching and *Continue* and *Up next* rows; **Library**, **Search** with an on-screen keyboard, and **Play now** to pick something and start it.
+- Rest on a cover for a second and its file starts playing in a small preview, with sound (or the trailer, without sound, when there's no file).
+- The **player** has subtitles (position and background), a volume panel, skip buttons, and hides its controls while you watch.
 
 ## Metadata, with a link to every source
 - Covers, backgrounds, descriptions, cast with voice actors, staff, studios, genres, runtimes, episode counts and trailers. **Each field links to the site it came from.**

@@ -99,7 +99,7 @@
           <button class="net-opt{{if eq $mode "offline"}} on{{end}}" name="mode" value="offline">{{icon "globe"}}<span><b>Offline</b><small>Nothing goes to or comes from the internet.</small></span></button>
         </form>
         <details class="net-server"{{if eq $mode "server"}} open{{end}}>
-          <summary class="net-opt{{if eq $mode "server"}} on{{end}}">{{icon "tv"}}<span><b>Server</b><small>Phones, tablets and TVs on your network can open it.</small></span></summary>
+          <summary class="net-opt{{if eq $mode "server"}} on{{end}}">{{icon "tv"}}<span><b>Server</b><small>Host GoTracker for other devices on your network.</small></span></summary>
           {{if eq $mode "server"}}<p class="muted small">On now, at {{.Req.Host}}. Devices on your network sign in with their own account.</p>
           {{else if addrFixed}}<p class="muted small">The address was set with -addr or GOTRACKER_ADDR when GoTracker started, so change it there.</p>
           {{else}}<form method="post" action="/net/mode" class="stack">{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}"><input type="hidden" name="mode" value="server">

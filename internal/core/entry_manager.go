@@ -109,6 +109,7 @@ type EntryFilter struct {
 	YearTo       int
 	Priority     int // -1 = any
 	HasLocal     bool
+	LocalFirst   bool   // titles with files on this computer before the rest (then the chosen sort)
 	NoAutoOnly   bool   // Owned: leave out titles whose only copies were added from local files
 	Provider     string // linked to this external source
 	NoProvider   string // NOT linked to this external source
@@ -316,6 +317,9 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 		if f.Sort == "score" {
 			order = "e.score IS NULL, e.score"
 		}
+	}
+	if f.LocalFirst {
+		order = "(e.local_path<>'') DESC, " + order
 	}
 	q := `SELECT ` + entryCols + `,` + mediaCols + ` FROM entries e JOIN media m ON m.id=e.media_id WHERE ` + w + ` ORDER BY ` + order + dir + `, m.title COLLATE NOCASE` // #nosec G202 -- WHERE parts use ? placeholders; ORDER BY comes from a fixed whitelist
 	if f.Limit > 0 {

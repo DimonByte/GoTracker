@@ -10,7 +10,7 @@
 <style>:root{--accent:{{$s.Accent}}}</style>
 <script>try{ {{if eq $s.StartView "pc"}}if(!sessionStorage.getItem("gt-started")){sessionStorage.setItem("gt-started","1");localStorage.setItem("gt-view","pc");location.replace("/")}else {{end}}{sessionStorage.setItem("gt-started","1");localStorage.setItem("gt-view","tv")}}catch(e){}</script>
 </head>
-<body class="tv-body{{if eq .Nav "tv-player"}} tv-playing{{end}}{{if $s.ReduceMotion}} no-anim{{else if $s.ForceMotion}} force-motion{{end}}{{if $s.LargeText}} a11y-text{{end}}" data-csrf="{{.CSRF}}"{{if $s.Sounds}} data-sounds="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}"{{end}}>
+<body data-nav="{{.Nav}}" class="tv-body{{if eq .Nav "tv-player"}} tv-playing{{end}}{{if $s.ReduceMotion}} no-anim{{else if $s.ForceMotion}} force-motion{{end}}{{if $s.LargeText}} a11y-text{{end}}" data-csrf="{{.CSRF}}"{{if $s.Sounds}} data-sounds="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}"{{end}}>
 {{if ne .Nav "tv-player"}}<header class="tv-top">
   <button type="button" class="tv-menu-btn" data-tv-menu aria-label="Menu (Home button)" title="Menu · Home button on a controller, M on a keyboard">{{icon "menu"}}</button>
   <nav class="tv-nav" aria-label="TV">
@@ -50,7 +50,7 @@
 </html>{{end}}
 
 {{define "tvtile"}}{{$e := .E}}{{$m := $e.Media}}{{$u := .U}}
-<a class="tv-tile{{if .Wide}} wide{{end}}" href="{{with .Href}}{{.}}{{else}}/tv/entry/{{$e.ID}}{{end}}" data-bg="{{with $m.Backdrop}}{{img .}}{{end}}" data-title="{{titleOf $u $m}}" data-meta="{{(typeInfo $m.Type).Singular}}{{with $m.Year}} · {{.}}{{end}}{{with $m.AgeRating}} · {{.}}{{end}}" data-desc="{{truncate $m.Description 320}}" data-status="{{statusText $u $e.Status $m.Type $e.CustomStatus}}{{if $m.TotalUnits}} · {{(typeInfo $m.Type).UnitShort}} {{$e.Progress}} of {{$m.TotalUnits}}{{end}}">
+<a class="tv-tile{{if .Wide}} wide{{end}}" data-id="{{$e.ID}}" href="{{with .Href}}{{.}}{{else}}/tv/entry/{{$e.ID}}{{end}}" data-bg="{{with $m.Backdrop}}{{img .}}{{end}}" data-title="{{titleOf $u $m}}" data-meta="{{(typeInfo $m.Type).Singular}}{{with $m.Year}} · {{.}}{{end}}{{with $m.AgeRating}} · {{.}}{{end}}" data-desc="{{truncate $m.Description 320}}" data-status="{{statusText $u $e.Status $m.Type $e.CustomStatus}}{{if $m.TotalUnits}} · {{(typeInfo $m.Type).UnitShort}} {{$e.Progress}} of {{$m.TotalUnits}}{{end}}">
   <span class="tv-art">{{if .Wide}}{{with $m.Backdrop}}<img loading="lazy" src="{{img .}}" alt="">{{else}}{{with $e.Cover}}<img loading="lazy" src="{{img .}}" alt="">{{end}}{{end}}{{else}}{{with $e.Cover}}<img loading="lazy" src="{{img .}}" alt="">{{else}}<span class="tv-noart">{{titleOf $u $m}}</span>{{end}}{{end}}
     {{if and $m.TotalUnits (gt $e.Progress 0)}}<i class="tv-prog"><b style="width:{{$e.ProgressPct}}%"></b></i>{{end}}</span>
   <span class="tv-tile-t">{{titleOf $u $m}}</span>

@@ -30,7 +30,7 @@
         <label class="check"><input type="checkbox" name="notify_reminder" {{if not (index $s.NotifyMute "reminder")}}checked{{end}}> A reminder I set is due (<a href="/reminders">Reminders</a>)</label>
       </div>
     </fieldset>
-    <label class="span2">{{icon "calendar"}} <a href="/upcoming">Upcoming</a> looks ahead
+    <label class="span2 inline-row">{{icon "calendar"}} <a href="/upcoming">Upcoming</a> looks ahead
       <input type="number" name="upcoming_days" min="1" max="730" value="{{if $s.UpcomingDays}}{{$s.UpcomingDays}}{{else}}30{{end}}" class="num-sm" aria-label="Days ahead"> days
       <span class="muted small">(the number on the sidebar's Upcoming button counts the titles coming out within this many days)</span></label>
     <fieldset class="span2"><legend>{{icon "edit"}} {{tx $p "Tracking"}}</legend>
@@ -61,7 +61,7 @@
       <label>Sidebar position<select name="sidebar_pos">{{range $k, $v := dict "left" "Left (default)" "right" "Right" "top" "Top bar (libraries in a hover menu)"}}<option value="{{$k}}" {{if or (eq $k $s.SidebarPos) (and (eq $k "left") (not $s.SidebarPos))}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
       <label title="How progress shows on cards and entry pages">Progress bars<select name="progress_style"><option value="" {{if not $s.ProgressStyle}}selected{{end}}>Normal (gradient bar)</option><option value="stepped" {{if eq $s.ProgressStyle "stepped"}}selected{{end}}>Stepped (one step per episode, up to 100)</option><option value="circle" {{if eq $s.ProgressStyle "circle"}}selected{{end}}>Circular</option></select></label>
       <label title="The view GoTracker opens in when you start the app or open it in a new browser window">Start in<select name="start_view"><option value=""{{if not $s.StartView}} selected{{end}}>The view I used last</option><option value="pc"{{if eq $s.StartView "pc"}} selected{{end}}>PC view</option><option value="tv"{{if eq $s.StartView "tv"}} selected{{end}}>TV view (remote and controller)</option></select></label>
-      <label class="check" title="Games, your own films and shows, music…: titles you can start from this computer"><input type="checkbox" name="tv_local_only" {{if $s.TVLocalOnly}}checked{{end}}> TV view: only show titles with files on this computer</label>
+      <label class="check" title="The TV view shows what you can play from this computer: your own films, shows, music and games. Tick this to also list the rest, under “Not playable”."><input type="checkbox" name="tv_show_all" {{if $s.TVShowAll}}checked{{end}}> TV view: also show titles without files on this computer</label>
       <label>Card size<select name="card_size">{{range $k, $v := dict "s" "Small" "m" "Medium" "l" "Large"}}<option value="{{$k}}" {{if eq $k $s.CardSize}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
     </div>
     <fieldset><legend>{{tx $p "On covers show"}}</legend><div class="row gap wrap">
@@ -184,7 +184,7 @@
       <label>Sound effects volume <span class="muted small" data-out="svol">{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}%</span><input type="range" name="sound_volume" min="1" max="100" value="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}" data-show="svol" data-suffix="%"></label>
       <details class="sound-files"><summary class="small">Use your own sounds (also the TV view's)</summary>
         <p class="small muted">Each sound is a file. Put a <code>.wav</code>, <code>.mp3</code> or <code>.ogg</code> with one of these names in the <code>sounds</code> folder inside your data folder and it's used instead, with no restart. To build your own sounds into the program, replace the files in <code>internal/web/static/sounds</code> and run the build script. Sound effects must be on for any of them to play.</p>
-        <table class="table compact"><tbody>{{range soundNames}}<tr><td><code>{{index . 0}}</code></td><td class="small">{{index . 1}}</td><td><button type="button" class="btn small ghost" data-sound-try="{{index . 0}}" title="Play it">{{icon "play"}}</button></td></tr>{{end}}</tbody></table>
+        <table class="table compact sound-table"><tbody>{{$g := ""}}{{range soundNames}}{{if ne .Group $g}}{{$g = .Group}}<tr class="sound-group"><th colspan="3">{{.Group}}</th></tr>{{end}}<tr><td><code>{{.Name}}</code></td><td class="small">{{.When}}</td><td><button type="button" class="btn small ghost" data-sound-try="{{.Name}}" title="Play it">{{icon "play"}}</button></td></tr>{{end}}</tbody></table>
       </details>
     </fieldset>
     <div><button class="btn primary">{{icon "check"}} Save</button></div>

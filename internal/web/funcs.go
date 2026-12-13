@@ -256,7 +256,7 @@ var funcs = template.FuncMap{
 		}
 		return strconv.Itoa(n) + suf
 	},
-	"soundNames": func() [][2]string { return SoundNames },
+	"soundNames": func() []SoundInfo { return SoundNames },
 	"copiesOf": func(o *ownedView, id int64) int {
 		if o == nil {
 			return 0
@@ -722,6 +722,14 @@ var funcs = template.FuncMap{
 		return m
 	},
 	"hosting": hosting,
+	// units: "1 episode", "12 episodes" (the unit names are plural)
+	"units": func(n int, unit string) string {
+		u := strings.ToLower(unit)
+		if n == 1 {
+			u = strings.TrimSuffix(u, "s")
+		}
+		return strconv.Itoa(n) + " " + u
+	},
 	// langTag: a locale code as an HTML language tag ("en_gb" → "en-GB")
 	"langTag": func(code string) string {
 		if code == "" {

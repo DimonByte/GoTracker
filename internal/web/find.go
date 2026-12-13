@@ -293,3 +293,103 @@ func (s *Server) studiosPage(w http.ResponseWriter, r *http.Request) {
 		"Min": minN, "Status": string(status), "Statuses": core.Statuses, "Adv": adv, "Tag": strings.TrimSpace(qv.Get("tag")),
 	}))
 }
+
+// titleHit: one of your titles for a "pick a title" box (cover, kind, year
+// and the start of its description).
+type titleHit struct {
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
+	Sub   string `json:"sub"`
+	Img   string `json:"img,omitempty"`
+	Desc  string `json:"desc,omitempty"`
+}
+
+// findTitles: GET /find/titles?q= — your titles matching the words, with a
+// picture and a description, for the title filter and the add-entry form.
+func (s *Server) findTitles(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	out := []titleHit{}
+	if len([]rune(q)) >= 2 {
+		es, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Query: q, Limit: 8, Sort: "title", NoAdult: !u.Settings.ShowAdult, NoHidden: true})
+		for _, e := range es {
+			sub := e.Media.Type.Info().Singular
+			if e.Media.Year > 0 {
+				sub += fmt.Sprintf(" · %d", e.Media.Year)
+			}
+			if e.Media.AgeRating != "" {
+				sub += " · " + e.Media.AgeRating
+			}
+			d := []rune(strings.TrimSpace(e.Media.Description))
+			if len(d) > 170 {
+				d = append(d[:167], '…')
+			}
+			img := ""
+			if c := e.Cover(); c != "" {
+				img = cacheImageURL(c)
+			}
+			out = append(out, titleHit{e.ID, u.Settings.DisplayTitle(e.Media), sub, img, string(d)})
+		}
+	}
+	writeJSON(w, 200, out)
+}
+
+// personHit: someone (or a character) from the titles you track, for the
+// cast fields of the add / edit form.
+type personHit struct {
+	Name  string `json:"name"`
+	Kind  string `json:"kind"` // person | character
+	Img   string `json:"img,omitempty"` // to show it (from the picture cache)
+	Src   string `json:"src,omitempty"` // the picture's own address, to keep with the entry
+	Desc  string `json:"desc,omitempty"`
+	Other string `json:"other,omitempty"` // who plays them / whom they play (first one)
+}
+
+// findPeople: GET /find/people?q=&kind= — people or characters whose name
+// matches, with their picture and where they're from.
+func (s *Server) findPeople(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+	kind := r.URL.Query().Get("kind")
+	out := []personHit{}
+	if len([]rune(q)) >= 2 {
+		for _, p := range s.peopleOf(u).list {
+			if kind != "" && p.Kind != kind {
+				continue
+			}
+			if !strings.Contains(strings.ToLower(p.Name+" "+p.Native), q) {
+				continue
+			}
+			h := personHit{Name: p.Name, Kind: p.Kind}
+			if p.Image != "" {
+				h.Img, h.Src = cacheImageURL(p.Image), p.Image
+			}
+			var in []string
+			for i, t := range p.Titles {
+				if i == 3 {
+					break
+				}
+				in = append(in, t.Title)
+			}
+			h.Desc = strings.TrimSpace(p.About)
+			if h.Desc == "" && len(in) > 0 {
+				if p.Kind == "character" {
+					h.Desc = "Character in " + strings.Join(in, ", ")
+				} else {
+					h.Desc = "In " + strings.Join(in, ", ")
+				}
+			}
+			if d := []rune(h.Desc); len(d) > 150 {
+				h.Desc = string(d[:147]) + "…"
+			}
+			if len(p.Others) > 0 {
+				h.Other = p.Others[0]
+			}
+			out = append(out, h)
+			if len(out) == 8 {
+				break
+			}
+		}
+	}
+	writeJSON(w, 200, out)
+}

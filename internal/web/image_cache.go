@@ -123,6 +123,16 @@ func (s *Server) serveCache(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	had := s.cachedFile(u) != ""
 	p, err := s.ensureCached(ctx, u)
+	// a picture site can turn a download away when the entry page asks for many
+	// at once (and the background copy is busy with the same ones): try again
+	// twice, so the first visit shows every face instead of a grey square
+	for try := 1; err != nil && try <= 2 && !meta.Offline() && ctx.Err() == nil; try++ {
+		select {
+		case <-ctx.Done():
+		case <-time.After(time.Duration(try) * 700 * time.Millisecond):
+			p, err = s.ensureCached(ctx, u)
+		}
+	}
 	if err == nil && !had && incognito(r) {
 		s.noteIncognitoFile(p) // deleted again when incognito ends
 	}
@@ -131,9 +141,14 @@ func (s *Server) serveCache(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "image not available", http.StatusNotFound)
 			return
 		}
-		// offline and never cached: placeholder (short cache so it retries later)
+		// offline and never cached: placeholder (short cache so it retries later);
+		// online, the browser mustn't keep it at all, so the next look tries again
 		w.Header().Set("Content-Type", "image/svg+xml")
-		w.Header().Set("Cache-Control", "private, max-age=300")
+		if meta.Offline() {
+			w.Header().Set("Cache-Control", "private, max-age=300")
+		} else {
+			w.Header().Set("Cache-Control", "no-store")
+		}
 		_, _ = w.Write([]byte(missingImageSVG))
 		return
 	}
