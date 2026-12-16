@@ -779,11 +779,19 @@
       v.addEventListener("loadedmetadata", () => { if (isFinite(v.duration) && v.duration > 120) v.currentTime = Math.min(v.duration * 0.15, 300); }, { once: true });
       card.append(v);
     } else if (d && ytOK(d.trailer)) {
-      const f = document.createElement("iframe");
-      f.className = "hc-video"; f.title = "Trailer"; f.allow = "autoplay; encrypted-media"; f.referrerPolicy = "strict-origin";
-      const vid = d.trailer.split("/").pop();
-      f.src = `${d.trailer}?autoplay=1&mute=1&playsinline=1&rel=0&controls=1&loop=1&playlist=${encodeURIComponent(vid)}`;
-      card.append(f);
+      // YouTube's terms: hovering or focusing may not start a video, so it waits for a click / OK
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "hc-video hc-play"; b.setAttribute("aria-label", "Play the trailer (YouTube)");
+      b.innerHTML = `<span class="hp-play-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5 19 12 8 18.5z" fill="currentColor"/></svg></span>`;
+      b.addEventListener("click", (e) => {
+        e.preventDefault(); e.stopPropagation();
+        const f = document.createElement("iframe");
+        f.className = "hc-video"; f.title = "Trailer"; f.allow = "autoplay; encrypted-media; fullscreen"; f.allowFullscreen = true; f.referrerPolicy = "strict-origin";
+        const vid = d.trailer.split("/").pop();
+        f.src = `${d.trailer}?autoplay=1&playsinline=1&rel=0&controls=1&loop=1&playlist=${encodeURIComponent(vid)}`;
+        b.replaceWith(f);
+      });
+      card.append(b);
     }
     const add = (tag, cls, txt) => { if (!txt) return; const el = document.createElement(tag); el.className = cls; el.textContent = txt; card.append(el); };
     add("small", "hc-meta", tile.dataset.meta);

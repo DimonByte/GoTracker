@@ -153,8 +153,9 @@
 </div>
 {{if .Bare}}<p class="muted small owned-bare-note">{{icon "info"}} {{.Bare}} {{if eq .Bare 1}}title is{{else}}titles are{{end}} marked owned without a copy yet. Add its details (format, where it's kept, price) to sort it properly.</p>{{end}}
 {{if $d.Inventory}}<div class="table-wrap panel owned-copies"><table class="table">
-    <thead><tr><th></th><th>Title</th><th>Format</th><th>Edition</th><th>Location</th><th>Bought</th><th>Store</th><th class="num">Price</th></tr></thead>
-    <tbody>{{range $d.Inventory}}<tr{{if .Bare}} class="bare"{{end}}>
+    <thead><tr><th class="selcell"><span class="sr-only">Select</span></th><th></th><th>Title</th><th>Format</th><th>Edition</th><th>Location</th><th>Bought</th><th>Store</th><th class="num">Price</th></tr></thead>
+    <tbody>{{range $d.Inventory}}<tr data-id="{{.EntryID}}"{{if .Bare}} class="bare"{{end}}>
+      <td class="selcell"><input type="checkbox" class="sel" value="{{.EntryID}}" aria-label="Select {{.Title}}"></td>
       <td class="thumb">{{if .Cover}}<img loading="lazy" decoding="async" src="{{img .Cover}}" alt="">{{end}}</td>
       <td><a class="strong" href="/entry/{{.EntryID}}?tab=owned">{{.Title}}</a><div class="muted small">{{(typeInfo .Type).Singular}}{{if gt .Quantity 1}} · ×{{.Quantity}}{{end}}</div></td>
       {{if .Bare}}<td colspan="6"><span class="muted small">{{with .Format}}{{.}} · {{end}}Marked owned, no copy details yet</span> <a class="btn small ghost" href="/entry/{{.EntryID}}?tab=owned">{{icon "plus"}} Add details</a></td>

@@ -279,6 +279,11 @@
   </form>
 </section>
 
+<section class="panel" id="datause" data-tab-group="privacy">
+  <div class="panel-head"><h2>{{icon "shield"}} {{tx $p "What GoTracker keeps and sends"}}</h2></div>
+  {{template "dataUse" $d.Services}}
+</section>
+
 <section class="panel" id="privacyprefs" data-tab-group="privacy">
   <div class="panel-head"><h2>{{icon "eye-off"}} {{tx $p "Searching & 18+ content"}}</h2></div>
   <form method="post" action="/settings" class="stack">{{template "csrf" $p}}<input type="hidden" name="part" value="content">

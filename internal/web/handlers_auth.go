@@ -28,7 +28,7 @@ func (s *Server) setupPage(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, "/login")
 		return
 	}
-	p := s.page(r, "Welcome to GoTracker", "", nil)
+	p := s.page(r, "Welcome to GoTracker", "", map[string]any{"Services": dataServices, "License": strings.TrimSpace(LicenseText)})
 	p.Bare = true
 	s.render(w, "setup", p)
 }
@@ -36,6 +36,10 @@ func (s *Server) setupPage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) setupPost(w http.ResponseWriter, r *http.Request) {
 	if s.Store.UserCount() > 0 || !s.sameOrigin(r) {
 		redirect(w, r, "/login")
+		return
+	}
+	if r.FormValue("accept_license") != "on" {
+		redirectMsg(w, r, "/setup", "", "Accept GoTracker's licence to set it up.")
 		return
 	}
 	if r.FormValue("password") != r.FormValue("password2") {
@@ -62,6 +66,7 @@ func (s *Server) setupPost(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, "/setup", "", err.Error())
 		return
 	}
+	s.licenceAccepted()
 	if r.FormValue("vault") == "on" {
 		_ = s.Store.EnableVault(u.ID, r.FormValue("password"))
 	}
@@ -222,6 +227,8 @@ type adminProv struct {
 	Extra                                []adminProvExtra
 	KeyURL                               string
 	WarnOn                               bool // unofficial and off by default: ask before turning it on
+	Terms                                *dataService
+	Agreed                               bool // the server's terms agreement for it is on record
 }
 
 // adminProviderRows lists every metadata provider with the server's keys.
@@ -230,6 +237,9 @@ func (s *Server) adminProviderRows() []adminProv {
 	for _, p := range s.Reg.All() {
 		pv := adminProv{Key: p.Key(), Name: p.Name(), KeySetting: p.KeySetting(), Required: p.KeyRequired(), Types: p.Types()}
 		pv.KeyURL = providerKeyURL[p.Key()]
+		if pv.Terms = s.termsFor(p.Key()); pv.Terms != nil {
+			pv.Agreed = s.Store.GetSetting(termsAgreedKey(0, p.Key())) != ""
+		}
 		if x, ok := p.(interface{ PathExample() string }); ok {
 			pv.Example = x.PathExample()
 		}
@@ -377,6 +387,7 @@ func (s *Server) adminProviders(w http.ResponseWriter, r *http.Request) {
 		x, ok := p.(interface{ PathSetting() string })
 		return ok && x.PathSetting() != ""
 	}
+	var refused []string
 	for _, p := range s.Reg.All() {
 		if (scope == "local" && !isLocal(p)) || (scope == "global" && isLocal(p)) {
 			continue
@@ -387,6 +398,11 @@ func (s *Server) adminProviders(w http.ResponseWriter, r *http.Request) {
 		v := "1"
 		if r.FormValue("enabled_"+p.Key()) == "on" {
 			v = "0"
+			// turning one on that was off: its terms first
+			if s.adminOff(p) && !s.mayTurnOn(0, p, r.FormValue("agree_"+p.Key()) == "1") {
+				v = "1"
+				refused = append(refused, p.Name())
+			}
 		}
 		_ = s.Store.SetSetting("provider_disabled_"+p.Key(), v)
 	}
@@ -407,6 +423,10 @@ func (s *Server) adminProviders(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.FormValue("youtube_api_key_clear") == "on" {
 		_ = s.Store.SetSetting("youtube_api_key", "")
+	}
+	if len(refused) > 0 {
+		redirectMsg(w, r, "/data#globalmeta", "Providers saved", "Left off until their terms are agreed to: "+strings.Join(refused, ", "))
+		return
 	}
 	redirectMsg(w, r, "/data#globalmeta", "Providers saved", "")
 }

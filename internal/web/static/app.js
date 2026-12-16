@@ -608,6 +608,16 @@
   // press play, and only then gets the volume.
   // It asks the player to start only until it has started: once it's playing,
   // pausing it stays paused (it used to keep asking for a few seconds).
+  // a video from another site that starts only when clicked: the cover (from
+  // GoTracker's cache) with a play button, swapped for the player on click
+  const clickToPlay = (bg, label, make) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "hp-video hp-play"; b.title = label; b.setAttribute("aria-label", label);
+    if (bg && bg.startsWith("/")) b.style.backgroundImage = `url("${bg.replace(/"/g, "%22")}")`;
+    b.innerHTML = `<span class="hp-play-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5 19 12 8 18.5z" fill="currentColor"/></svg></span>`;
+    b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); b.replaceWith(make()); });
+    return b;
+  };
   const ytVolume = (f, vol, play = true) => {
     const yt = ytPlayer(f);
     let n = 0;
@@ -1229,10 +1239,44 @@
     }
   });
 
-  // unofficial sources that start off: say what turning one on means first
-  document.addEventListener("change", (ev) => {
+  // turning a metadata site on: agree to its terms first (and, for the
+  // unofficial ones that start off, read what that means)
+  const askTerms = (c) => new Promise((resolve) => {
+    const d = c.dataset, dlg = document.createElement("dialog");
+    dlg.className = "modal terms-dlg";
+    dlg.innerHTML = `<form method="dialog" class="stack"><h2></h2><p class="note-warn small terms-warn" hidden></p>
+      <p class="terms-lic"></p><p><a class="terms-link" target="_blank" rel="noopener"></a></p>
+      <label class="check"><input type="checkbox" class="terms-ok"> <span></span></label>
+      <div class="row gap form-actions"><button class="btn ghost" value="no">Cancel</button><button class="btn primary terms-yes" value="yes" disabled>Turn on</button></div></form>`;
+    const q = (s) => dlg.querySelector(s);
+    q("h2").textContent = `Turn on ${d.terms}?`;
+    if (d.warnOn) { q(".terms-warn").hidden = false; q(".terms-warn").textContent = d.warnOn; }
+    q(".terms-lic").textContent = `${d.terms}'s data is used under: ${d.termsLicence}.`;
+    const a = q(".terms-link");
+    if (/^https:\/\//.test(d.termsUrl)) a.href = d.termsUrl;
+    a.textContent = ("termsSite" in d ? `Its terms are on ${d.terms}'s site` : `Read ${d.terms}'s terms`) + " ↗";
+    q(".terms-ok + span").textContent = `I've read and agree to ${d.terms}'s terms`;
+    q(".terms-ok").addEventListener("change", (e) => { q(".terms-yes").disabled = !e.target.checked; });
+    dlg.addEventListener("close", () => { const ok = dlg.returnValue === "yes"; dlg.remove(); resolve(ok); });
+    document.body.append(dlg);
+    dlg.showModal();
+  });
+  document.addEventListener("change", async (ev) => {
     const c = ev.target;
-    if (c instanceof HTMLInputElement && c.checked && c.dataset.warnOn && !confirm(c.dataset.warnOn)) c.checked = false;
+    if (!(c instanceof HTMLInputElement) || !c.checked || c.defaultChecked) return;
+    if (c.dataset.terms) {
+      const key = c.name.replace(/^(on|enabled)_/, "");
+      if (c.form?.querySelector(`input[name="agree_${CSS.escape(key)}"]`)) return;
+      c.checked = false;
+      if (!(await askTerms(c))) return;
+      const h = document.createElement("input");
+      h.type = "hidden"; h.name = "agree_" + key; h.value = "1";
+      c.form?.append(h);
+      c.checked = true;
+      c.dispatchEvent(new Event("input", { bubbles: true }));
+      return;
+    }
+    if (c.dataset.warnOn && !confirm(c.dataset.warnOn)) c.checked = false;
   });
 
   // confirmations
@@ -2126,16 +2170,21 @@
     if (!document.body.classList.contains("selecting")) $$(".sel").forEach((c) => (c.checked = false));
     updateBulk();
   });
-  document.addEventListener("change", (e) => { if (e.target.matches(".sel")) { e.target.closest(".card,tr")?.classList.toggle("picked", e.target.checked); updateBulk(); } });
+  // one title can be on several rows (Owned & Inventory lists each copy): its boxes move together
+  const pick = (value, on) => {
+    $$(".sel").forEach((c) => { if (c.value === value) { c.checked = on; c.closest(".card,tr")?.classList.toggle("picked", on); } });
+    updateBulk();
+  };
+  document.addEventListener("change", (e) => { if (e.target.matches(".sel")) pick(e.target.value, e.target.checked); });
   document.addEventListener("click", (e) => {
     if (!document.body.classList.contains("selecting")) return;
-    const card = e.target.closest(".card[data-id]");
-    if (card && !e.target.closest(".card-check")) {
+    // a click anywhere on a cover or a row (but its own box) picks it
+    const item = e.target.closest(".card[data-id], tr[data-id]");
+    if (item && !e.target.closest(".card-check, .selcell")) {
+      const c = $(".sel", item);
+      if (!c) return;
       e.preventDefault();
-      const c = $(".sel", card);
-      c.checked = !c.checked;
-      card.classList.toggle("picked", c.checked);
-      updateBulk();
+      pick(c.value, !c.checked);
     }
   }, true);
   $("#bulkClear")?.addEventListener("click", () => { $$(".sel").forEach((c) => (c.checked = false)); $$(".picked").forEach((c) => c.classList.remove("picked")); updateBulk(); });
@@ -2623,37 +2672,43 @@ ${k} = ${g[k]}` : "");
         paint();
         if (bg && bg.startsWith("/")) { body.classList.add("with-bg"); body.style.setProperty("--hp-bg", `url("${bg.replace(/"/g, "%22")}")`); }
       } else if (d.trailer && trailerVol !== undefined && /^https:\/\/embed\.nicovideo\.jp\/watch\/(sm|so|nm)\d+$/.test(d.trailer)) {
-        // Niconico's own embedded player, as Niconico provides it
-        const f = document.createElement("iframe");
-        f.className = "hp-video";
-        f.allow = "autoplay; encrypted-media; fullscreen";
-        f.allowFullscreen = true; // the player's maximize button
-        f.referrerPolicy = "strict-origin";
-        f.title = "Video (Niconico)";
-        f.src = d.trailer + "?autoplay=1";
-        pop.append(f);
+        // Niconico's own embedded player, as Niconico provides it, once it's clicked
+        pop.append(clickToPlay(bg, `Play ${d.trailer_title || "the video"} (Niconico)`, () => {
+          const f = document.createElement("iframe");
+          f.className = "hp-video";
+          f.allow = "autoplay; encrypted-media; fullscreen";
+          f.allowFullscreen = true; // the player's maximize button
+          f.referrerPolicy = "strict-origin";
+          f.title = "Video (Niconico)";
+          f.src = d.trailer + "?autoplay=1";
+          return f;
+        }));
         pop.classList.add("has-yt");
         pop.append(watchOn("Niconico", "https://www.nicovideo.jp/watch/" + d.trailer.split("/").pop()));
-        pop.append(nowLine(`Currently playing: ${d.trailer_title || "Video"} (Niconico${d.trailer_auto ? ", found automatically" : ""})`).box);
+        pop.append(nowLine(`Video: ${d.trailer_title || "Video"} (Niconico${d.trailer_auto ? ", found automatically" : ""})`).box);
         if (bg && bg.startsWith("/")) { body.classList.add("with-bg"); body.style.setProperty("--hp-bg", `url("${bg.replace(/"/g, "%22")}")`); }
       } else if (d.trailer && trailerVol !== undefined && /^https:\/\/www\.youtube(-nocookie)?\.com\/embed\/[\w-]+/.test(d.trailer)) {
         // the trailer plays where the picture was; the picture moves behind the text, blurred and faint
         const vid = d.trailer.split("?")[0].split("/").pop();
-        const f = document.createElement("iframe");
-        f.className = "hp-video";
-        f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
-        f.allowFullscreen = true; // YouTube's maximize button
-        f.referrerPolicy = "strict-origin";
-        f.title = "Trailer";
-        // YouTube's player as YouTube shows it (its title, logo and links stay visible and
-        // clickable, as YouTube's terms require), at least 200 px tall
-        f.src = `${d.trailer.split("?")[0]}?autoplay=1&mute=1&playsinline=1&rel=0&iv_load_policy=3&loop=1&playlist=${encodeURIComponent(vid)}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
-        const vol = parseInt(trailerVol, 10) || 0;
-        f.addEventListener("load", () => ytVolume(f, vol));
-        pop.append(f);
+        // YouTube's terms: a mouseover may not start a video, so the card shows a
+        // play button and the player loads when it's clicked
+        pop.append(clickToPlay(bg, `Play ${d.trailer_title || "the trailer"} (YouTube)`, () => {
+          const f = document.createElement("iframe");
+          f.className = "hp-video";
+          f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+          f.allowFullscreen = true; // YouTube's maximize button
+          f.referrerPolicy = "strict-origin";
+          f.title = "Trailer";
+          // YouTube's player as YouTube shows it (its title, logo and links stay visible and
+          // clickable, as YouTube's terms require), at least 200 px tall
+          f.src = `${d.trailer.split("?")[0]}?autoplay=1&playsinline=1&rel=0&iv_load_policy=3&loop=1&playlist=${encodeURIComponent(vid)}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+          const vol = parseInt(trailerVol, 10) || 0;
+          f.addEventListener("load", () => ytVolume(f, vol));
+          return f;
+        }));
         pop.classList.add("has-yt"); // the card takes the mouse so the player can be used
         pop.append(watchOn("YouTube", "https://www.youtube.com/watch?v=" + encodeURIComponent(vid)));
-        pop.append(nowLine(`Currently playing: ${d.trailer_title || "Trailer"} (YouTube${d.trailer_auto ? ", found automatically" : ""})`).box);
+        pop.append(nowLine(`Trailer: ${d.trailer_title || "Trailer"} (YouTube${d.trailer_auto ? ", found automatically" : ""})`).box);
         if (bg && bg.startsWith("/")) { body.classList.add("with-bg"); body.style.setProperty("--hp-bg", `url("${bg.replace(/"/g, "%22")}")`); }
       } else if (bg && bg.startsWith("/")) { const im = document.createElement("div"); im.className = "hp-img"; im.style.backgroundImage = `url("${bg.replace(/"/g, "%22")}")`; pop.append(im); }
       const h = document.createElement("b"); h.textContent = d.title; body.append(h);

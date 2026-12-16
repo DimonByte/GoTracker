@@ -149,3 +149,46 @@
   <ul class="party-people" id="partyPeople"><li class="muted small">Connecting…</li></ul>
   <p class="small party-last" id="partyLast"></p>
 </aside>{{end}}
+
+{{/* What GoTracker keeps and sends; the argument is the online services list.
+     Used on the first setup page and Settings → Privacy. */}}
+{{define "dataUse"}}
+<div class="data-use">
+  <div class="two-col data-use-cols">
+    <div>
+      <h3>{{icon "folder"}} Kept on this computer</h3>
+      <p class="muted small">Everything stays in GoTracker's data folder on the computer it runs on. Nothing is kept anywhere else.</p>
+      <ul class="checklist">
+        <li><b>Accounts:</b> usernames, passwords (only as a bcrypt hash, never the password itself), two-factor secrets and sign-in sessions</li>
+        <li><b>Your library:</b> entries, statuses, progress, scores, notes, tags, lists, favourites, history and reminders</li>
+        <li><b>Owned copies:</b> format, edition, where each is kept, store, price and purchase date</li>
+        <li><b>Settings</b> and the provider keys you or an admin enter</li>
+        <li><b>Linked accounts:</b> the sign-in tokens of the services you connect for import or sync (AniList, MyAnimeList, Trakt and others)</li>
+        <li><b>Local files:</b> the folders you point it at, what it found there and where you stopped watching</li>
+        <li><b>A cache</b> of details and pictures fetched from online services, and your backups</li>
+      </ul>
+      <p class="muted small">{{icon "lock"}} The encrypted vault (per account) and whole-database encryption can lock this away with a password. GoTracker has <b>no telemetry, analytics or ads</b>.</p>
+    </div>
+    <div>
+      <h3>{{icon "globe"}} What leaves this computer</h3>
+      <ul class="checklist">
+        <li><b>Look-ups:</b> what you search for, and the titles' ids, go to the online services that are on, when you search, add, refresh or scan. They see this computer's internet address, as any website does, and a User-Agent that names GoTracker. Your library, notes and scores aren't sent.</li>
+        <li><b>Pictures</b> are downloaded by GoTracker and kept in its cache, so your browser doesn't contact the services for them (unless an admin turns the image cache off).</li>
+        <li><b>Videos</b> (trailers, anime openings) play from YouTube, Niconico or AnimeThemes only when you press play; those sites then see your browser. YouTube's player is loaded from youtube-nocookie.com and collects data as <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google's Privacy Policy</a> describes. GoTracker uses the YouTube API Services for trailer look-ups when an admin adds a key.</li>
+        <li><b>Sync and import</b> send your list changes to the accounts you connect, and only those.</li>
+        <li><b>Update check:</b> asks GitHub every few hours whether there's a newer version (Admin → Updates turns it off).</li>
+        <li><b>Offline mode</b> (the globe in the top bar) stops all of it.</li>
+      </ul>
+    </div>
+  </div>
+  <details class="data-use-services">
+    <summary>{{icon "list"}} The online services, what each is used for, and its terms</summary>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Service</th><th>Used for</th><th>Licence / terms</th></tr></thead>
+      <tbody>{{range .}}<tr><td class="strong">{{.Name}}</td><td class="small">{{.Used}}</td>
+        <td class="small">{{.Licence}} · <a href="{{safeURL .Terms}}" target="_blank" rel="noopener">{{if .SiteOnly}}its site{{else}}terms{{end}} {{icon "external"}}</a>{{range .Links}} · <a href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Name}}</a>{{end}}</td></tr>{{end}}</tbody>
+    </table></div>
+    <p class="muted small">Services that are off until you turn them on ask you to agree to their terms first.</p>
+  </details>
+</div>
+{{end}}

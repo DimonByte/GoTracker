@@ -4000,3 +4000,51 @@ body.has-mini-music .now-bar { bottom: 88px; }
 .s-done .sc-state{color:var(--ok)}
 .s-paused .sc-state{color:var(--warn)}
 .s-dropped .sc-state{color:var(--err)}
+
+/* ---------- menus never show the page through them ----------
+   Menus, pop-ups and lists that float over the page are painted in the
+   theme's menu colour over its solid background colour. Translucent themes
+   (Liquid, Glass, Mica, Acrylic) used to leave them see-through: a blur
+   can't help a menu inside a bar that blurs too (the user menu in the top
+   bar), so the page showed through, sharp. Opaque themes look the same. */
+:root { --menu-tint: var(--glass-bg, var(--panel)); }
+[data-theme="liquid"] { --menu-tint: rgba(20,24,40,.72); }
+[data-theme="glass"], [data-theme="mica"] { --menu-tint: color-mix(in srgb, var(--panel2) 70%, transparent); }
+[data-theme="acrylic"] { --menu-tint: rgba(249,250,252,.9); }
+[data-theme="aero"] { --menu-tint: #f5f6f7; }
+html[data-theme] :is(.usermenu .menu, .pop-body, .ctx-menu, .ctx-sublist, .bell .menu, .act-menu, .act-ind .menu, .net-menu, .netmenu .menu,
+  .find-results, .setting-find-results, .card-list-menu, .tag-peek, body.side-top .nav-items) {
+  background: linear-gradient(var(--menu-tint), var(--menu-tint)), var(--bg);
+}
+
+/* ---------- what GoTracker keeps and sends; agreeing to a site's terms ---------- */
+.data-use h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 1rem; }
+.data-use-cols { gap: 20px; align-items: start; }
+.data-use .checklist li { margin: 4px 0; line-height: 1.45; }
+.data-use-services { margin-top: 12px; }
+.data-use-services > summary { cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+.setup-privacy, .setup-licence { border-top: 1px solid var(--line); padding-top: 14px; }
+.setup-privacy h2, .setup-licence h2 { display: flex; align-items: center; gap: 8px; font-size: 1.1rem; margin: 0; }
+.setup-privacy .data-use-cols { grid-template-columns: 1fr; }
+.licence-peek > summary { cursor: pointer; }
+.licence-peek .licence-text { max-height: 220px; overflow: auto; }
+dialog.terms-dlg { max-width: 460px; }
+dialog.terms-dlg h2 { margin: 0; font-size: 1.15rem; }
+.setup-privacy .data-use { max-height: 300px; overflow: auto; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); }
+
+/* ---------- videos from other sites: YouTube's player rules ---------- */
+/* a hover card's trailer waits for a click (no starting on mouseover) */
+.hp-play, .hc-play { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; min-height: 200px; padding: 0; border: 0; cursor: pointer;
+  background: #000 center / cover no-repeat; color: #fff; }
+.hp-play-ico { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: rgba(0,0,0,.62); box-shadow: 0 4px 18px rgba(0,0,0,.45); transition: transform .15s, background .15s; }
+.hp-play-ico svg { width: 26px; height: 26px; margin-left: 3px; }
+.hp-play:hover .hp-play-ico, .hp-play:focus-visible .hp-play-ico, .hc-play:hover .hp-play-ico, .hc-play:focus-visible .hp-play-ico { transform: scale(1.08); background: var(--accent); }
+.tv-hovercard .hc-play { border-radius: .7rem; margin-bottom: .5rem; }
+.tv-hovercard:has(.hc-play) { pointer-events: auto; }
+/* nothing may sit on top of an embedded player: its volume goes under it */
+.entry-video.is-embed .ev-vol { position: static; opacity: 1; width: auto; margin: 6px 10px; align-self: stretch; transition: none; }
+/* at least 200 px tall (YouTube's minimum player size) */
+.entry-video.side.is-embed { aspect-ratio: auto; width: max(356px, min(420px, 34%)); }
+.entry-video.side.is-embed iframe { height: auto; aspect-ratio: 16 / 9; min-height: 200px; }
+.detail:has(.entry-video.side.is-embed) .detail-top { padding-right: max(376px, min(440px, 36%)); }
+.hover-pop .hp-play { display: grid; }

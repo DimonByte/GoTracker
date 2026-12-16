@@ -89,3 +89,9 @@ Everything GoTracker does, grouped by area.
 - **Openings & endings**: anime pages list the theme songs with a link to watch each video on AnimeThemes.
 - New sources: **RAWG** (games, free key) and **Jikan**, a spare anime and manga source for when AniList is down (MyAnimeList data without a key), which falls back to **Tenrai** when Jikan itself is down. Jikan is unofficial, so it is off until an admin turns it on under Data Providers. The Steam / Epic / GOG games scan also reads the **Heroic Games Launcher**'s library, so Epic and GOG games you own (not only installed ones) can be added.
 - **Duplicate finder** with merge, and **manual entries** (with image upload) for anything no database has.
+- **Terms before turning a source on**: a metadata site that is off shows its licence and terms first, and stays off until you agree (once per server for admins, once per account for everyone else).
+
+## Your data and the licence
+- The first setup page shows what GoTracker keeps (all of it on your own computer), what leaves it and when, and every online service with its terms; creating the first account means accepting GoTracker's MIT licence.
+- The same overview is always in **Settings → Privacy**. No telemetry, analytics or ads.
+- Videos from YouTube and Niconico in hover cards start only when you press play, in each site's own player, with nothing placed over it.

@@ -22,6 +22,8 @@ type userProvider struct {
 	Types             []core.MediaType
 	On, AdminOff      bool
 	Keys              []userProviderKey
+	Terms             *dataService // its terms, agreed to before turning it on
+	Agreed            bool         // ...which this account already did
 }
 
 type userProviderKey struct {
@@ -49,6 +51,9 @@ func (s *Server) userProviders(u *core.User) []userProvider {
 		up := userProvider{Key: p.Key(), Name: p.Name(), Notice: meta.Notice(p), Types: p.Types(), On: !u.Settings.ProviderOff[p.Key()],
 			AdminOff: s.adminOff(p)}
 		up.KeyURL = providerKeyURL[p.Key()]
+		if up.Terms = s.termsFor(p.Key()); up.Terms != nil {
+			up.Agreed = s.Store.GetSetting(termsAgreedKey(u.ID, p.Key())) != ""
+		}
 		var keys []string
 		if x, ok := p.(interface{ PathSetting() string }); ok && x.PathSetting() != "" {
 			up.Local = true // its "key" is a path an admin sets under This computer
@@ -74,9 +79,16 @@ func (s *Server) settingsProviders(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	st := u.Settings
 	off, keys := map[string]bool{}, map[string]string{}
+	var refused []string
 	for _, p := range s.userProviders(u) {
 		if r.FormValue("on_"+p.Key) != "on" {
 			off[p.Key] = true
+		} else if !p.On && !p.AdminOff {
+			// turning one on: its terms first
+			if pr := s.Reg.Get(p.Key); pr != nil && !s.mayTurnOn(u.ID, pr, r.FormValue("agree_"+p.Key) == "1") {
+				off[p.Key] = true
+				refused = append(refused, p.Name)
+			}
 		}
 		if p.Local { // no personal path box any more: keep one set before
 			if pr := s.Reg.Get(p.Key); pr != nil {
@@ -98,6 +110,10 @@ func (s *Server) settingsProviders(w http.ResponseWriter, r *http.Request) {
 	}
 	st.ProviderOff, st.ProviderKeys = off, keys
 	_ = s.Store.SaveUserSettings(u.ID, st)
+	if len(refused) > 0 {
+		redirectMsg(w, r, "/data#mymeta", "Metadata providers saved", "Left off until you agree to their terms: "+strings.Join(refused, ", "))
+		return
+	}
 	redirectMsg(w, r, "/data#mymeta", "Metadata providers saved", "")
 }
 
@@ -107,7 +123,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	vOn, vUnlocked := s.Store.VaultState(u.ID)
 	data := map[string]any{"TwoFA": s.settings2FAData(u, r), "VaultOn": vOn, "VaultUnlocked": vUnlocked, "S": u.Settings, "RatingSystems": core.RatingSystems, "Tokens": s.Store.ListAPITokens(u.ID), "NewToken": newTok,
 		"Sections": core.HomeSectionNames, "Providers": s.userProviders(u), "Extra": meta.ExtraSources(""), "TabOrder": tabOrderRows(u.Settings),
-		"TrailerRows": trailerRows(u.Settings), "YouTubeKey": s.Store.GetSetting("youtube_api_key") != ""}
+		"TrailerRows": trailerRows(u.Settings), "YouTubeKey": s.Store.GetSetting("youtube_api_key") != "", "Services": dataServices}
 	s.render(w, "settings", s.page(r, "Settings", "settings", data))
 }
 

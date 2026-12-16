@@ -17,6 +17,17 @@
     </div>
   </div>
 
+  <section class="setup-privacy stack">
+    <h2>{{icon "shield"}} Your data</h2>
+    {{template "dataUse" $.Data.Services}}
+    <p class="muted small">You can read this again any time in Settings → Privacy.</p>
+  </section>
+  <section class="setup-licence stack">
+    <h2>{{icon "book"}} GoTracker's licence</h2>
+    {{with $.Data.License}}<details class="licence-peek"><summary>Read the licence (MIT)</summary><pre class="licence-text">{{.}}</pre></details>{{end}}
+    <label class="check"><input type="checkbox" name="accept_license" required> <span>I accept GoTracker's licence (MIT), and the terms of the online services above that it uses</span></label>
+  </section>
+
   <button class="btn primary wide">Create account</button>
 </form>
 {{end}}

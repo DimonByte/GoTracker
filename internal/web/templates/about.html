@@ -15,7 +15,7 @@
     <tbody>{{range $d.Services}}<tr>
       <td class="strong">{{.Name}}</td>
       <td class="small">{{.Used}}</td>
-      <td class="small">{{.Licence}} · <a href="{{safeURL .Terms}}" target="_blank" rel="noopener">terms {{icon "external"}}</a>{{range .Links}} · <a href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Name}}</a>{{end}}
+      <td class="small">{{.Licence}} · <a href="{{safeURL .Terms}}" target="_blank" rel="noopener">{{if .SiteOnly}}its site{{else}}terms{{end}} {{icon "external"}}</a>{{range .Links}} · <a href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Name}}</a>{{end}}
         {{with .Notice}}<div class="svc-notice">{{.}}</div>{{end}}</td></tr>{{end}}</tbody>
   </table></div>
 </section>
