@@ -1,5 +1,5 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$ti := typeInfo $m.Type}}{{$u := $p.User.Settings}}
-<div class="detail{{if $m.IsAdult}} adult{{end}}{{if eq $e.Visibility "blur"}} ent-blur{{end}}" data-entry-video="{{$e.ID}}" data-ev-mode="{{$u.EntryVideo}}"{{with $u.EntryVideoStartMode}} data-ev-start="{{.}}"{{end}}>
+<div class="detail{{if $m.IsAdult}} adult{{end}}{{if eq $e.Visibility "blur"}} ent-blur{{end}}" data-entry-video="{{$e.ID}}" data-ev-mode="1"{{with $u.EntryVideoStartMode}} data-ev-start="{{.}}"{{end}}>
   <a class="btn small ghost ent-back" href="/library/{{$m.Type}}" data-back title="{{t $p "entry.back_title"}}">{{icon "chevron"}} {{t $p "entry.back"}}</a>
   <div class="backdrop" {{if $e.Backdrop}}style="background-image:url('{{img $e.Backdrop}}')"{{end}}></div>
   <div class="bd-tools">
@@ -98,10 +98,10 @@
       {{if $m.NextAirAt}}<div class="next-air">{{icon "calendar"}} Episode {{$m.NextEpisode}}{{with $m.Extra.next_episode_label}} ({{.}}){{end}} airs {{localTime $m.NextAirAt}} · <b>{{until $m.NextAirAt}}</b></div>{{end}}
       <div class="row gap wrap actions">
         {{/* the Play slot is always here and always the same width, so the buttons after it never move */}}
-        <span class="play-slot">{{if and (eq $m.Type "music") $e.LocalPath}}<a class="btn small play-now" href="/music?album={{$e.ID}}" title="Play in the music player">{{icon "music"}} <span>Play in music player</span></a>{{else if $d.PlayNow}}{{with $d.PlayNow}}{{if .URL}}<a class="btn small play-now" href="{{launchURL .URL}}" title="{{.Label}}">{{icon .Icon}} <span>{{.Label}}</span></a>{{else}}<button type="button" class="btn small play-now" data-open="{{$e.ID}}" title="{{.Label}}">{{icon .Icon}} <span>{{.Label}}</span></button>{{end}}{{end}}{{else}}<button type="button" class="btn small play-now is-empty" disabled title="Nothing to play yet: link your files under Edit metadata">{{icon "play"}} <span>Play</span></button>{{end}}</span>
+        <span class="play-slot">{{if and (eq $m.Type "music") $e.LocalPath}}<a class="btn small play-now" href="/music?album={{$e.ID}}&amp;play=1" data-play-album="{{$e.ID}}" title="Play it here (the small player keeps going on every page). Ctrl+click opens the music player">{{icon "play"}} <span>Play</span></a>{{else if $d.PlayNow}}{{with $d.PlayNow}}{{if .URL}}<a class="btn small play-now" href="{{launchURL .URL}}" title="{{.Label}}">{{icon .Icon}} <span>{{.Label}}</span></a>{{else}}<button type="button" class="btn small play-now" data-open="{{$e.ID}}" title="{{.Label}}">{{icon .Icon}} <span>{{.Label}}</span></button>{{end}}{{end}}{{else}}<button type="button" class="btn small play-now is-empty" disabled title="Nothing to play yet: link your files under Edit metadata">{{icon "play"}} <span>Play</span></button>{{end}}</span>
         <button type="button" class="btn small" data-toggle="tracker">{{icon "edit"}} Notes, review &amp; dates</button>
         <a class="btn small" href="/entry/{{$e.ID}}/edit">{{icon "sliders"}} Edit metadata</a>
-        <button type="button" class="btn small ghost fav-toggle{{if $e.Favorite}} on{{end}}" data-entry-fav="{{$e.ID}}" aria-pressed="{{if $e.Favorite}}true{{else}}false{{end}}" title="{{if $e.Favorite}}Remove from favourites{{else}}Add to favourites{{end}}">{{icon "heart"}} <span>Favourite</span></button>
+        <button type="button" class="btn small ghost fav-toggle{{if $e.Favorite}} on{{end}}" data-entry-fav="{{$e.ID}}" aria-pressed="{{if $e.Favorite}}true{{else}}false{{end}}" title="{{if $e.Favorite}}Remove from favourites{{else}}Add to favourites{{end}}">{{icon "heart"}} <span>{{if $e.Favorite}}Favourited{{else}}Favourite{{end}}</span></button>
         <details class="pop" id="lists"><summary class="btn small ghost" title="Add it to your lists">{{icon "list"}} Lists{{with $d.InLists}} <em>{{len .}}</em>{{end}}</summary>
           <form method="post" action="/entry/{{$e.ID}}/lists" class="pop-body stack">{{template "csrf" $p}}
             {{range $d.Lists}}<label class="check"><input type="checkbox" name="list" value="{{.ID}}" {{if index $d.InLists .ID}}checked{{end}}> {{.Name}}</label>{{else}}<p class="muted small">No lists yet — name one below.</p>{{end}}
@@ -433,7 +433,7 @@
             {{if $d.Files}}
             <ul class="filelist">{{range $d.Files}}{{if not .Hidden}}<li>
               <span class="fk fk-{{.Kind}}">{{.Kind}}</span>
-              <span class="fn" title="{{.Rel}}">{{if .Episode}}<b>Ep {{.Episode}}</b> · {{end}}{{.Rel}}{{with .Variant}} <span class="chip inline small">{{.}}</span>{{end}}</span>
+              <span class="fn" title="{{.Rel}}">{{if .Episode}}<b>{{if .Season}}{{.EpShort}}{{else}}Ep {{.Episode}}{{end}}</b> · {{end}}{{.Rel}}{{with .Variant}} <span class="chip inline small">{{.}}</span>{{end}}</span>
               <span class="muted small">{{fsize .Size}}</span>
               {{if ne .Kind "other"}}<a class="mini" href="/play/{{$e.ID}}?f={{.Index}}" title="Open in GoTracker">{{icon "play"}}</a>{{end}}
               {{if $d.Local}}<button class="mini" data-open="{{$e.ID}}" data-f="{{.Index}}" title="Open externally">{{icon "external"}}</button>{{end}}

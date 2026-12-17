@@ -45,6 +45,7 @@
       {{if eq (printf "%s" .Type) "music"}}<form method="post" action="/local/scan" data-busy="Looking for music files…">{{template "csrf" $p}}<input type="hidden" name="type" value="music"><button class="btn ghost" title="Find albums in the media folders and read their tags and covers">{{icon "scan"}} Scan music files</button></form>{{end}}
       {{if .Type}}<a class="btn ghost" href="/library/{{.Type}}/random?status={{$d.Status}}{{$d.Keep}}" title="Open a random entry from this tab (Planning when on All)">{{icon "shuffle"}} Pick one for me</a>{{end}}
       {{if eq $p.Nav "favorites"}}<a class="btn ghost{{if $d.Grouped}} on{{end}}" href="?group={{if $d.Grouped}}0{{else}}1{{end}}" title="{{if $d.Grouped}}Show favourites as one list{{else}}Group favourites: Movies, Anime, Manga… and Characters, Actors, Musicians, Staff{{end}}">{{icon "layers"}} {{if $d.Grouped}}Ungroup{{else}}Group by type{{end}}</a>{{end}}
+      {{$st := printf "%s" .Type}}{{if or (eq $p.Nav "owned") (and (ne $p.Nav "favorites") (or (eq $st "book") (eq $st "comic") (eq $st "manga") (eq $st "movie") (eq $st "tv") (eq $st "anime") (eq $st "game") (eq $st "music") (eq $st "boardgame") (eq $st "vn")))}}<a class="btn ghost" href="/scan" title="Scan a book's ISBN, a Blu-ray's or a game's barcode to add it to Owned">{{icon "barcode"}} Scan a barcode</a>{{end}}
       <button type="button" class="btn ghost" id="selectMode">{{icon "select"}} Select</button>
       {{if .Type}}<a class="btn primary" href="/search?type={{.Type}}">{{icon "search"}} Add {{(typeInfo .Type).Singular}}</a>{{end}}
       {{if eq $p.Nav "owned"}}<details class="pop add-owned"><summary class="btn primary">{{icon "plus"}} Add</summary>
@@ -151,6 +152,12 @@
   <div class="row gap wrap owned-totals">{{range $cur, $v := $d.Totals}}<span class="chip inline" title="What the copies shown cost">{{moneyF $v $cur}}</span>{{end}}</div>
   {{if or .Auto .HideAuto}}<a class="btn ghost small{{if .HideAuto}} on{{end}}" href="{{.ToggleAuto}}" title="Digital copies GoTracker added by itself because the local files are the whole thing (Settings → Owned copies)">{{icon "folder"}} {{if .HideAuto}}Show{{else}}Hide{{end}} copies from local files{{if .Auto}} <em class="muted">{{.Auto}}</em>{{end}}</a>{{end}}
 </div>
+{{with .Gone}}<form method="post" action="/owned/gone-copies" class="panel owned-gone" role="alert">{{template "csrf" $p}}
+  <p><b>{{icon "folder"}} {{len .}} digital {{if eq (len .) 1}}copy was{{else}}copies were{{end}} added from local files that are gone or no longer the whole thing.</b> Remove {{if eq (len .) 1}}it{{else}}them{{end}} from Owned &amp; Inventory, or keep {{if eq (len .) 1}}it{{else}}them{{end}} (you might have the files elsewhere)?</p>
+  <ul class="owned-gone-list">{{range .}}<li><label class="check"><input type="checkbox" name="id" value="{{.ID}}" checked> <a href="/entry/{{.EntryID}}?tab=owned">{{.Title}}</a></label> <span class="muted small">— {{.Why}}</span></li>{{end}}</ul>
+  <div class="row gap wrap"><button class="btn small" name="do" value="remove">{{icon "trash"}} Remove the ticked copies</button><button class="btn small ghost" name="do" value="keep">{{icon "check"}} Keep them</button></div>
+  <p class="muted small">Kept copies become ordinary Digital copies: GoTracker won't ask about them again.</p>
+</form>{{end}}
 {{if .Bare}}<p class="muted small owned-bare-note">{{icon "info"}} {{.Bare}} {{if eq .Bare 1}}title is{{else}}titles are{{end}} marked owned without a copy yet. Add its details (format, where it's kept, price) to sort it properly.</p>{{end}}
 {{if $d.Inventory}}<div class="table-wrap panel owned-copies"><table class="table">
     <thead><tr><th class="selcell"><span class="sr-only">Select</span></th><th></th><th>Title</th><th>Format</th><th>Edition</th><th>Location</th><th>Bought</th><th>Store</th><th class="num">Price</th></tr></thead>

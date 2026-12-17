@@ -1,0 +1,10 @@
+{{define "content"}}{{$d := .Data}}
+<div class="page-head"><div><h1>{{with $d.Icon}}{{icon .}} {{end}}{{.Title}}</h1></div></div>
+<section class="panel page-loading" data-fill aria-busy="true">
+  <div class="pl-bar" role="progressbar" aria-label="{{$d.What}}"><i></i></div>
+  <p class="muted">{{$d.What}}</p>
+  <p class="muted small pl-slow" hidden>This is taking a while — the site may be slow right now.</p>
+  <p class="warn small pl-err" hidden></p>
+</section>
+<div class="gh-page" aria-hidden="true"><i class="gh gh-bar"></i><div class="gh-grid">{{range (seq 12)}}<div><i class="gh gh-card"></i><i class="gh gh-line"></i><i class="gh gh-line short"></i></div>{{end}}</div></div>
+{{end}}

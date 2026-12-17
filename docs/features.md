@@ -53,8 +53,9 @@ Everything GoTracker does, grouped by area.
 - **Goals and challenges** (Insights → Goals): finish N titles this year, watch or read N episodes or chapters, finish N from your backlog, or bring the planned list down to N, for one library or all. Progress shows on the home page, the Goals page and in Wrapped.
 - **Seasonal anime** (Collections → Seasonal anime): a season's shows from AniList with studio, airing time, score and genres; hide sequels or what you already have, and **Plan to watch** in one click.
 - **Release radar**: follow a studio (Follow on its titles' page) or a person — an author, a director, a composer (Follow on their page). Their announced and recent titles are looked up every 12 hours on AniList and Open Library, show on the Release radar page with a count in the sidebar, and send a notification.
-- **Scan a barcode** (best on a phone in Server mode): scan a book's ISBN to add it to Owned with its format filled in from Open Library. The live camera needs HTTPS (or the computer itself); *Take a photo of it* works anywhere, or type the number.
+- **Scan a barcode** (from the *Scan a barcode* button on Owned and on the book, comic, film, TV, game, music and board-game libraries; best on a phone in Server mode): a book's ISBN adds it to Owned with its format filled in from Open Library. Films, games and music have no free barcode lookup, so GoTracker sends you to search for the title instead, and it's added to Owned in the format you picked (Blu-ray, say). The live camera needs HTTPS (or the computer itself); *Take a photo of it* works anywhere, or type the number.
 - **Tags & Genres** has library tabs (All, Anime, Books…) like Studios.
+- **Pages open at once**: a page that waits on an online site (Seasonal anime, say) shows its frame straight away with grey placeholder cards, then fills in. A link that takes a moment shows the next page's placeholder layout while it loads.
 
 ## Make it yours
 - **Customisable home**: choose, reorder and size the sections (full, half or a third of the width, so two or three sit side by side), or limit one to a single type. The default is: featured, next up, continue, upcoming episodes, library by type, statistics summary, activity heatmap, recently added, planned, favourites, owned but not started, activity feed. *Next up* and *Continue* show only what has files on this computer, when some do.
@@ -93,5 +94,9 @@ Everything GoTracker does, grouped by area.
 
 ## Your data and the licence
 - The first setup page shows what GoTracker keeps (all of it on your own computer), what leaves it and when, and every online service with its terms; creating the first account means accepting GoTracker's MIT licence.
-- The same overview is always in **Settings → Privacy**. No telemetry, analytics or ads.
+- The same overview is always in **Settings → Privacy**, with the cookies GoTracker sets (only the ones it needs to work: signing in, the form check, two-factor and incognito) and what the browser keeps. No telemetry, analytics or ads.
+- **Every metadata site starts off.** Step 2 of first-time setup lists the sites that need no key, each with its terms; *Tick the recommended ones* and agree to their terms to turn them on, or keep them all off. A site given a key is turned on when its terms are agreed to.
+- The search page says which sites your search words are sent to (sources on this computer aren't counted).
+- **YouTube trailers wait for you to agree**: until you accept Google's Privacy Policy and YouTube's terms (on the entry page, or Settings → Playback), nothing is loaded from YouTube; the entry page shows the switched-off player with an agree button, unless you hide it.
+- **No sign-up page**: accounts are made by an admin in Admin → Users.
 - Videos from YouTube and Niconico in hover cards start only when you press play, in each site's own player, with nothing placed over it.

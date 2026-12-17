@@ -255,7 +255,10 @@ type UserSettings struct {
 	AutoPruneTags     bool              `json:"auto_prune_tags,omitempty"`    // drop saved tags no entry uses
 	EntryVideoClick   bool              `json:"entry_video_click,omitempty"`  // older form of EntryVideoStarts = "click"
 	EntryVideoStarts  string            `json:"entry_video_starts,omitempty"` // entry pages: "" everything starts by itself, "local" own files do and YouTube / Niconico wait for play, "click" a Load video button
-	EntryVideo        string            `json:"entry_video,omitempty"`        // entry pages: "" off, "side" next to the background, "replace" instead of it (own files only)
+	EntryVideo        string            `json:"entry_video,omitempty"`        // entry pages, trailers (YouTube / Niconico): "" off, "side" next to the background ("replace" from before counts as "side")
+	EntryVideoLocal   string            `json:"entry_video_local,omitempty"`  // entry pages, your own files: "" instead of the background, "side" next to it, "off"
+	TrailersAgreed    string            `json:"trailers_agreed,omitempty"`    // when you agreed to YouTube / Niconico players loading (their terms, Google's Privacy Policy); "" = not yet: none load
+	TrailerAskHidden  bool              `json:"trailer_ask_hidden,omitempty"` // don't show the "turn trailers on?" box on entry pages
 	EntryVideoStart   int               `json:"entry_video_start,omitempty"`  // your own file on entry pages starts this many seconds in (0 = 5 minutes, -1 = the beginning)
 	SearchLibrary     bool              `json:"search_library,omitempty"`     // the search box looks in your library first, whatever library you are in
 	PrivateSearch     bool              `json:"private_search,omitempty"`     // send top-bar searches as a form, so they stay out of the browser's history
@@ -438,4 +441,19 @@ func (s UserSettings) EntryVideoStartMode() string {
 		return "click"
 	}
 	return ""
+}
+
+// TrailersOn: YouTube / Niconico players may load (you agreed to it).
+func (s UserSettings) TrailersOn() bool { return s.TrailersAgreed != "" }
+
+// LocalVideoMode is where your own file plays on entry pages: "replace"
+// (instead of the background, the default), "side" or "" (off).
+func (s UserSettings) LocalVideoMode() string {
+	switch s.EntryVideoLocal {
+	case "side":
+		return "side"
+	case "off":
+		return ""
+	}
+	return "replace"
 }

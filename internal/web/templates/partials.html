@@ -181,6 +181,19 @@
       </ul>
     </div>
   </div>
+  <details class="data-use-services" id="cookies">
+    <summary>{{icon "lock"}} Cookies and what this browser keeps</summary>
+    <p class="small">GoTracker sets only the cookies it needs to work. None of them track you, none are shared, and no other site can set or read them. There's no consent banner because there is nothing optional to agree to.</p>
+    <div class="table-wrap"><table class="table compact">
+      <thead><tr><th>Cookie</th><th>What it's for</th><th>How long</th></tr></thead>
+      <tbody>
+        <tr><td class="strong">gotracker_session</td><td class="small">Keeps you signed in, and carries the form check (CSRF) that stops other sites acting as you</td><td class="small">As long as “Keep me signed in” says, or until the browser closes</td></tr>
+        <tr><td class="strong">gt_remember</td><td class="small">Remembers your “Keep me signed in” choice on the sign-in page</td><td class="small">About 13 months</td></tr>
+        <tr><td class="strong">gt_2fa</td><td class="small">Holds a sign-in open while you type a two-factor code</td><td class="small">A few minutes</td></tr>
+        <tr><td class="strong">gt_incognito</td><td class="small">Marks the browser as in incognito mode, when you turn that on</td><td class="small">Until you turn it off or close the browser</td></tr>
+      </tbody></table></div>
+    <p class="muted small">This browser's own storage (localStorage) also keeps small view choices: sidebar and layout states, player volume, speed and subtitles, the music queue and where you stopped. It stays in this browser and is never sent anywhere; clearing the site's data in the browser removes it.</p>
+  </details>
   <details class="data-use-services">
     <summary>{{icon "list"}} The online services, what each is used for, and its terms</summary>
     <div class="table-wrap"><table class="table">

@@ -67,6 +67,13 @@ func (s *Server) previewPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	m := previewGet(provider, id)
+	name := provider
+	if pr := s.Reg.Get(provider); pr != nil {
+		name = pr.Name()
+	}
+	if s.slowFirst(w, r, "Preview", string(t), "eye", "Loading the details from "+name+"…", m != nil || incognito(r)) {
+		return
+	}
 	errMsg := ""
 	if m == nil {
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)

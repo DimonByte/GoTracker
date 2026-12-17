@@ -1,6 +1,6 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$i := $d.Info}}
 <div class="page-head"><div><h1>{{icon "shield"}} {{t $p "admin.title"}}</h1></div><div class="setting-find" role="search"><input type="search" data-setting-find placeholder="Find a setting… (e.g. trailer)" aria-label="Find a setting" autocomplete="off"><div class="setting-find-results" hidden></div></div></div>
-<nav class="tabs anchors" data-section-tabs><a href="#users">{{icon "user"}} {{t $p "admin.tab.users"}}</a><a href="#libraries">{{icon "layers"}} Libraries</a><a href="#media">{{icon "sliders"}} {{tx $p "Metadata options"}}</a><a href="#storage">{{icon "layers"}} {{tx $p "Storage"}}</a><a href="#database">{{icon "db"}} {{t $p "admin.tab.database"}}</a><a href="#encryption">{{icon "lock"}} {{tx $p "Encryption"}}</a><a href="#devices">{{icon "globe"}} Server hosting</a><a href="#features">{{icon "sliders"}} Features</a><a href="#console">{{icon "list"}} Console</a><a href="#updates">{{icon "download"}} {{t $p "admin.tab.updates"}}</a><span class="tab-sep" aria-hidden="true"></span><a class="tab-out" href="/data#globalmeta">{{icon "key"}} {{t $p "admin.tab.providers"}}</a><a class="tab-out" href="/data#computer">{{icon "folder"}} {{t $p "admin.tab.media"}}</a></nav>
+<nav class="tabs anchors" data-section-tabs><a href="#users">{{icon "user"}} {{t $p "admin.tab.users"}}</a><a href="#libraries">{{icon "layers"}} Libraries</a><a href="#media">{{icon "sliders"}} {{tx $p "Metadata options"}}</a><a href="#storage">{{icon "layers"}} {{tx $p "Storage"}}</a><a href="#database">{{icon "db"}} {{t $p "admin.tab.database"}}</a><a href="#encryption">{{icon "lock"}} {{tx $p "Encryption"}}</a><a href="#devices">{{icon "globe"}} Server hosting</a><a href="#features">{{icon "sliders"}} Features</a><a href="#console">{{icon "list"}} Console</a><a href="#updates">{{icon "download"}} {{t $p "admin.tab.updates"}}</a><span class="tab-sep" aria-hidden="true"></span></nav>
 
 <section class="panel" id="users">
   <div class="panel-head"><h2>{{icon "user"}} Users</h2></div>
@@ -24,18 +24,14 @@
     <label class="check"><input type="checkbox" name="admin"> Admin</label>
     <button class="btn primary">{{icon "plus"}} Add user</button>
   </form>
-  <h3 class="sub-head">{{icon "lock"}} Signing up</h3>
-  <form method="post" action="/admin/settings" class="row gap wrap" data-no-savebar>{{template "csrf" $p}}<input type="hidden" name="registration_form" value="1">
-    <label class="check"><input type="checkbox" name="allow_registration" {{if $d.AllowRegister}}checked{{end}}> Allow anyone who can open GoTracker to create an account on the sign-in page</label>
-    <button class="btn small">{{icon "check"}} Save</button>
-  </form>
+  <p class="muted small">{{icon "lock"}} Only admins make accounts: there's no sign-up on the sign-in page.</p>
 </section>
 
 
 <section class="panel" id="media">
   <div class="panel-head"><h2>{{icon "sliders"}} Metadata options</h2></div>
   <form method="post" action="/admin/media" class="stack" data-no-savebar>{{template "csrf" $p}}<input type="hidden" name="part" value="meta">
-    <p class="help-box small">{{icon "folder"}} The media folders are now set under <a href="/data#computer">Data Providers → This computer</a>, with the other sources on this computer (Calibre, Playnite, installed games…).</p>
+    <p class="muted small">{{icon "folder"}} Media folders: <a href="/data#computer">Data Providers → This computer</a>, with the other sources on this computer (Calibre, Playnite, installed games…).</p>
     <label class="check"><input type="checkbox" name="enrich_ratings" {{if $d.Enrich}}checked{{end}}> Collect ratings &amp; age ratings from several sites when adding titles (MyAnimeList, Kitsu, Shikimori, IMDb, TVmaze, Wikidata…)</label>
     <p class="muted small">{{icon "key"}} Which sites each library uses, and their keys: <a href="/data#globalmeta">Data Providers → Global metadata</a>; the order per library: <a href="#libraries">Libraries</a>.</p>
     <div class="form-actions"><button class="btn primary">{{icon "check"}} Save</button></div>

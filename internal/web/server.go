@@ -94,6 +94,10 @@ func New(st *core.Store) (*Server, error) {
 	s.secret = []byte(sec)
 	// Terms-of-service defaults (v3): providers using unofficial endpoints start switched off.
 	_ = st.SetSetting("provider_disabled_imdb", "")
+	// accounts are made by admins only: the old sign-up switch is cleared
+	if st.GetSetting("allow_registration") != "" {
+		_ = st.SetSetting("allow_registration", "")
+	}
 	if st.GetSetting("tos_defaults_v3") == "" {
 		_ = st.SetSetting("provider_disabled_imdb", "1")
 		_ = st.SetSetting("tos_defaults_v3", "1")
@@ -175,8 +179,8 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /login", s.loginPost)
 	m.HandleFunc("GET /login/2fa", s.login2FAPage)
 	m.HandleFunc("POST /login/2fa", s.login2FAPost)
-	m.HandleFunc("GET /register", s.registerPage)
-	m.HandleFunc("POST /register", s.registerPost)
+	m.HandleFunc("GET /register", s.registerPage) // gone: points to the sign-in page
+	m.HandleFunc("POST /register", s.registerPage)
 	m.HandleFunc("POST /logout", s.logout)
 
 	// app (session auth)
@@ -188,6 +192,7 @@ func (s *Server) routes() {
 	a("GET /cache", s.serveCache)
 	a("GET /library/{type}", s.libraryPage)
 	a("GET /owned", s.ownedPage)
+	a("POST /owned/gone-copies", s.ownedGoneCopies)
 	a("GET /favorites", s.favoritesPage)
 	a("GET /upcoming", s.upcomingPage)
 	a("GET /calendar", s.calendarPage)
@@ -206,6 +211,7 @@ func (s *Server) routes() {
 	a("GET /about/licenses.txt", s.aboutLicenses)
 	a("GET /music", s.musicPage)
 	a("GET /music/album/{id}", s.musicAlbumJSON)
+	a("GET /music/songs", s.musicSongsJSON)
 	a("GET /settings/find", s.settingsFind)
 	a("GET /find", s.findAll)
 	a("GET /reminders", s.remindersPage)
@@ -285,6 +291,7 @@ func (s *Server) routes() {
 	a("GET /playnow/{id}", s.playNowFiles)
 	a("GET /media/{id}/{n}", s.serveMediaFile)
 	a("GET /media/{id}/{n}/sub/{k}", s.serveSubtitle)
+	a("GET /media/{id}/{n}/info", s.serveMediaInfo)
 	a("GET /media/{id}/{n}/zip/{path...}", s.serveArchiveFile)
 	a("POST /entry/{id}/open", s.openExternally)
 	a("GET /lists", s.listsPage)
@@ -358,6 +365,7 @@ func (s *Server) routes() {
 	a("POST /settings/delete-library", s.settingsDeleteLibrary)
 	a("POST /settings/playback", s.settingsPlayback)
 	a("POST /settings/date-mode", s.settingsDateMode)
+	a("POST /settings/trailers", s.settingsTrailers)
 	a("GET /notifications.json", s.notificationsJSON)
 	a("POST /notifications", s.notificationsPost)
 	a("POST /settings/providers/test", s.providerTest)
@@ -744,6 +752,18 @@ func (s *Server) render(w http.ResponseWriter, name string, p *Page) {
 	if err := t.ExecuteTemplate(w, "base", p); err != nil {
 		log.Printf("page %s failed to render: %v", name, err)
 	}
+}
+
+// slowFirst shows a page whose content takes a while (an online lookup) at
+// once, with a progress bar: the browser then asks for the page again with
+// X-GT-Fill (which waits for the lookup and fills the cache) and reloads,
+// so the full page comes from the cache. ready: the data is at hand already.
+func (s *Server) slowFirst(w http.ResponseWriter, r *http.Request, title, nav, icon, what string, ready bool) bool {
+	if ready || r.Method != http.MethodGet || r.Header.Get("X-GT-Fill") != "" {
+		return false
+	}
+	s.render(w, "loading", s.page(r, title, nav, map[string]any{"What": what, "Icon": icon}))
+	return true
 }
 
 func redirect(w http.ResponseWriter, r *http.Request, to string) {

@@ -515,8 +515,8 @@ func (s *Server) settingsDeleteLibrary(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	t := core.MediaType(r.FormValue("type"))
 	info := t.Info()
-	back := "/settings#deletelib"
-	if r.FormValue("back") == "library" && t.Valid() {
+	back := "/" // the form is on each library's own page
+	if t.Valid() {
 		back = "/library/" + string(t)
 	}
 	if info.Key == "" || info.Key != t {
@@ -746,8 +746,12 @@ func (s *Server) settingsPlayback(w http.ResponseWriter, r *http.Request) {
 	st.PlayerBest = r.FormValue("player_best") == "on"
 	st.PlayerResume = r.FormValue("player_resume") == "on"
 	switch v := r.FormValue("entry_video"); v {
-	case "", "side", "replace":
+	case "", "side":
 		st.EntryVideo = v
+	}
+	switch v := r.FormValue("entry_video_local"); v {
+	case "", "side", "off":
+		st.EntryVideoLocal = v
 	}
 	switch v := r.FormValue("entry_video_starts"); v {
 	case "local", "click":
@@ -804,4 +808,36 @@ func (s *Server) settingsDateMode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]string{"ok": "saved"})
+}
+
+// settingsTrailers: POST /settings/trailers — agree to YouTube / Niconico
+// players loading (agree=1, which also turns the entry-page trailer on),
+// withdraw it (withdraw=1), or hide the box that asks (hide=1).
+func (s *Server) settingsTrailers(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := u.Settings
+	msg := "Saved"
+	switch {
+	case r.FormValue("agree") == "1":
+		st.TrailersAgreed = time.Now().UTC().Format(time.RFC3339)
+		st.TrailerAskHidden = false
+		if r.FormValue("on") == "1" && st.EntryVideo == "" {
+			st.EntryVideo = "side"
+		}
+		msg = "Trailers are on"
+	case r.FormValue("withdraw") == "1":
+		st.TrailersAgreed = ""
+		msg = "Trailers are off: nothing loads from YouTube or Niconico"
+	case r.FormValue("hide") == "1":
+		st.TrailerAskHidden = true
+		msg = "Hidden — turn trailers on any time in Settings → Playback & sound"
+	default:
+		writeJSON(w, 400, map[string]string{"error": "unknown choice"})
+		return
+	}
+	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
+		writeJSON(w, 500, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]string{"ok": msg})
 }

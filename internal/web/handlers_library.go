@@ -603,6 +603,7 @@ type ownedView struct {
 	Auto       int           // copies added from local files (in this library tab)
 	PerEntry   map[int64]int // copies per entry, for the covers
 	ToggleAuto template.URL
+	Gone       []goneCopy // copies from local files whose files have gone
 }
 
 type ownedTab struct {
@@ -661,6 +662,7 @@ func (s *Server) ownedPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return strings.ToLower(rows[i].Title) < strings.ToLower(rows[j].Title) })
+	ov.Gone = s.goneAutoCopies(u, rows)
 	kindN := map[string]int{}
 	typeN := map[core.MediaType]int{}
 	var keep []*core.InventoryItem
@@ -899,7 +901,15 @@ func (s *Server) searchPage(w http.ResponseWriter, r *http.Request) {
 	if all {
 		provs = s.Reg.AllEnabled(r.Context())
 	}
-	data := map[string]any{"Query": q, "Adult": adult, "Provider": r.URL.Query().Get("provider"), "Providers": provs, "All": all}
+	// the sites a search here is sent to (sources on this computer aren't)
+	var online []string
+	for _, p := range provs {
+		if x, ok := p.(interface{ Local() string }); ok && x.Local() != "" {
+			continue
+		}
+		online = append(online, p.Name())
+	}
+	data := map[string]any{"Query": q, "Adult": adult, "Provider": r.URL.Query().Get("provider"), "Providers": provs, "Online": online, "All": all}
 	if q != "" {
 		local, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: t, Query: q, Limit: 12, Sort: "title"})
 		data["Local"] = local
@@ -1047,6 +1057,11 @@ func (s *Server) addPost(w http.ResponseWriter, r *http.Request) {
 	e, err := s.AddFromProvider(ctx, u, r.FormValue("provider"), r.FormValue("id"), t, st)
 	if err == nil && custom != "" && e.CustomStatus != custom {
 		e.CustomStatus = custom
+		err = s.Store.SaveEntry(e)
+	}
+	// from Scan a barcode (Blu-rays, games…): added as owned, in that format
+	if own := strings.TrimSpace(r.FormValue("owned_format")); err == nil && own != "" && len(own) <= 60 {
+		e.Owned, e.OwnedFormat = true, own
 		err = s.Store.SaveEntry(e)
 	}
 	if r.Header.Get("Accept") == "application/json" {

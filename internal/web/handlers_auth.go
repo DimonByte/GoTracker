@@ -67,11 +67,15 @@ func (s *Server) setupPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.licenceAccepted()
+	// a new GoTracker sends nothing to metadata sites until the admin turns
+	// them on (and agrees to their terms): Set up → step 2
+	for _, p := range s.Reg.All() {
+		if s.termsFor(p.Key()) != nil && s.Store.GetSetting(termsAgreedKey(0, p.Key())) == "" {
+			_ = s.Store.SetSetting("provider_disabled_"+p.Key(), "1")
+		}
+	}
 	if r.FormValue("vault") == "on" {
 		_ = s.Store.EnableVault(u.ID, r.FormValue("password"))
-	}
-	if r.FormValue("allow_register") == "on" {
-		_ = s.Store.SetSetting("allow_registration", "1")
 	}
 	_ = s.setSession(w, r, u)
 	if encrypt { // whole-database encryption, as Admin → Encryption does it
@@ -100,7 +104,7 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 			remember = c.Value
 		}
 	}
-	p := s.page(r, "Sign in", "", map[string]any{"Next": r.URL.Query().Get("next"), "AllowRegister": s.Store.GetSetting("allow_registration") == "1", "Remember": remember})
+	p := s.page(r, "Sign in", "", map[string]any{"Next": r.URL.Query().Get("next"), "Remember": remember})
 	p.Bare = true
 	s.render(w, "login", p)
 }
@@ -162,40 +166,11 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 	redirect(w, r, next)
 }
 
+// registerPage: GET/POST /register — accounts aren't made on the sign-in
+// page any more (anyone who could open GoTracker could make one); an admin
+// adds them in Admin → Users.
 func (s *Server) registerPage(w http.ResponseWriter, r *http.Request) {
-	if s.Store.GetSetting("allow_registration") != "1" {
-		redirectMsg(w, r, "/login", "", "Registration is disabled — ask an admin to create an account for you.")
-		return
-	}
-	p := s.page(r, "Create account", "", nil)
-	p.Bare = true
-	s.render(w, "register", p)
-}
-
-func (s *Server) registerPost(w http.ResponseWriter, r *http.Request) {
-	if s.Store.GetSetting("allow_registration") != "1" || !s.sameOrigin(r) {
-		redirect(w, r, "/login")
-		return
-	}
-	if s.tooManyFails("register|" + clientIP(r)) {
-		redirectMsg(w, r, "/register", "", "Too many attempts — try later.")
-		return
-	}
-	if r.FormValue("password") != r.FormValue("password2") {
-		redirectMsg(w, r, "/register", "", "Passwords do not match")
-		return
-	}
-	u, err := s.Store.CreateUser(r.FormValue("username"), r.FormValue("password"), false)
-	if err != nil {
-		s.recordFail("register|" + clientIP(r))
-		redirectMsg(w, r, "/register", "", err.Error())
-		return
-	}
-	if r.FormValue("vault") == "on" {
-		_ = s.Store.EnableVault(u.ID, r.FormValue("password"))
-	}
-	_ = s.setSession(w, r, u)
-	redirect(w, r, "/")
+	redirectMsg(w, r, "/login", "", "Accounts are made by an admin (Admin → Users) — ask yours for one.")
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
@@ -252,7 +227,7 @@ func (s *Server) adminProviderRows() []adminProv {
 		if pv.KeySetting != "" {
 			pv.Value = s.Store.GetSetting(pv.KeySetting)
 		}
-		pv.Disabled = !s.Reg.Enabled(context.Background(), p) && !(p.KeyRequired() && pv.Value == "")
+		pv.Disabled = s.adminOff(p) || (!s.Reg.Enabled(context.Background(), p) && !(p.KeyRequired() && pv.Value == ""))
 		pv.Notice = meta.Notice(p)
 		if d, ok := p.(interface{ DefaultOff() bool }); ok && d.DefaultOff() && pv.Notice != "" {
 			pv.WarnOn = true
@@ -273,8 +248,8 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 	provs := s.adminProviderRows()
 	cacheBytes, cacheFiles := s.CacheSize()
 	data := map[string]any{
-		"Users": users, "AllowRegister": s.Store.GetSetting("allow_registration") == "1",
-		"Info": s.Store.Info(), "Backups": s.Store.ListBackups(), "Providers": provs, "Encrypted": s.Store.Encrypted(), "ImgCompress": s.Store.GetSetting("image_compress") == "1", "ImgSched": s.compressDays() > 0, "ImgSchedDays": s.compressDaysShown(), "ImgLast": s.Store.GetSetting("last_image_compress_result"), "ImgCache": s.Store.GetSetting("image_cache") != "0", "CacheKeep": s.keepLibraryCache(), "ImgQuality": imageQuality(s.Store.GetSetting("image_quality")), "EncSaved": encSaved(s.Store), "EncErr": encErr(s.Store),
+		"Users": users,
+		"Info":  s.Store.Info(), "Backups": s.Store.ListBackups(), "Providers": provs, "Encrypted": s.Store.Encrypted(), "ImgCompress": s.Store.GetSetting("image_compress") == "1", "ImgSched": s.compressDays() > 0, "ImgSchedDays": s.compressDaysShown(), "ImgLast": s.Store.GetSetting("last_image_compress_result"), "ImgCache": s.Store.GetSetting("image_cache") != "0", "CacheKeep": s.keepLibraryCache(), "ImgQuality": imageQuality(s.Store.GetSetting("image_quality")), "EncSaved": encSaved(s.Store), "EncErr": encErr(s.Store),
 		"SteamKey": s.Store.GetSetting("steam_api_key"), "LastFMKey": s.Store.GetSetting("lastfm_api_key"), "MediaServersUsers": s.Store.GetSetting("media_servers_users") == "1",
 		"AutoBackup": s.Store.GetSetting("auto_backup_hours"),
 		"Check":      nil,
@@ -346,18 +321,9 @@ func (s *Server) adminUserUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// adminSettings saves the sign-up switch (Users) and the backup schedule
-// (Database); each form sends only its own part.
+// adminSettings saves the backup schedule (Database).
 func (s *Server) adminSettings(w http.ResponseWriter, r *http.Request) {
 	back := "/admin"
-	if r.Form.Has("registration_form") || !r.Form.Has("auto_backup_hours") {
-		v := "0"
-		if r.FormValue("allow_registration") == "on" {
-			v = "1"
-		}
-		_ = s.Store.SetSetting("allow_registration", v)
-		back = "/admin#users"
-	}
 	if r.Form.Has("auto_backup_hours") {
 		h := strings.TrimSpace(r.FormValue("auto_backup_hours"))
 		if n, err := strconv.Atoi(h); err != nil || n < 0 {

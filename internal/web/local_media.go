@@ -3,9 +3,11 @@ package web
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"io/fs"
 	"mime"
@@ -20,8 +22,11 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"gotracker/internal/core"
+	"gotracker/internal/intro"
 )
 
 // Local media: entries can point at a file or folder on the machine running
@@ -65,14 +70,16 @@ func (s *Server) pathAllowed(u *core.User, p string) bool {
 
 // MediaFile is one playable/readable file of an entry.
 type MediaFile struct {
-	Index   int
-	Name    string
-	Rel     string
-	Path    string
-	Kind    string // video, audio, pdf, epub, comic, image, other
-	Episode int
-	Size    int64
-	Subs    []string // sidecar subtitle files
+	Index    int
+	Name     string
+	Rel      string
+	Path     string
+	Kind     string // video, audio, pdf, epub, comic, image, other
+	Episode  int    // the show's absolute episode number when it's known (see entryFileList)
+	Season   int    // from "S05E01" / "S05EP01" / a "Season 5" folder; 0 when the name has none
+	SeasonEp int    // the number within that season
+	Size     int64
+	Subs     []string // sidecar subtitle files
 	// episode types (see variants.go)
 	Hidden   bool         // you chose another file for this episode
 	Variant  string       // its type when the episode has more than one file
@@ -88,7 +95,7 @@ var mediaKinds = map[string]string{
 }
 
 var (
-	reSE  = regexp.MustCompile(`(?i)s(\d{1,2})[ ._-]?e(\d{1,4})`)
+	reSE  = regexp.MustCompile(`(?i)s(\d{1,2})[ ._-]?ep?[ ._-]?(\d{1,4})`) // S05E01, S05EP01, S05 E01, s5.ep1
 	reEp  = regexp.MustCompile(`(?i)(?:episode|ep|e|第)[ ._-]?(\d{1,4})`)
 	reNum = regexp.MustCompile(`(?:^|[ ._\-\[(])(\d{1,4})(?:v\d)?(?:[ ._\-\])]|$)`)
 )
@@ -171,6 +178,17 @@ func listMediaFiles(root string) ([]MediaFile, error) {
 		mf := MediaFile{Name: filepath.Base(p), Rel: rel, Path: p, Kind: kind, Size: size}
 		if kind == "video" {
 			mf.Episode = episodeOf(mf.Name)
+			if m := reSE.FindStringSubmatch(strings.TrimSuffix(mf.Name, filepath.Ext(mf.Name))); m != nil {
+				mf.Season, _ = strconv.Atoi(m[1])
+				mf.SeasonEp = mf.Episode
+			} else if mf.Episode > 0 {
+				for _, part := range strings.Split(filepath.ToSlash(filepath.Dir(rel)), "/") {
+					if sm := reSeasonFolder.FindStringSubmatch(part); sm != nil {
+						mf.Season, _ = strconv.Atoi(sm[1] + sm[2])
+						mf.SeasonEp = mf.Episode
+					}
+				}
+			}
 			mf.Subs = subsFor(p, cache)
 		}
 		out = append(out, mf)
@@ -210,6 +228,10 @@ func listMediaFiles(root string) ([]MediaFile, error) {
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
+		// season first ("S01E05" before "S02E01"), then the episode
+		if out[i].Season != out[j].Season && out[i].Season > 0 && out[j].Season > 0 && filepath.Dir(out[i].Rel) == filepath.Dir(out[j].Rel) {
+			return out[i].Season < out[j].Season
+		}
 		if out[i].Episode != out[j].Episode && out[i].Episode > 0 && out[j].Episode > 0 && filepath.Dir(out[i].Rel) == filepath.Dir(out[j].Rel) {
 			return out[i].Episode < out[j].Episode
 		}
@@ -279,7 +301,11 @@ func (s *Server) entryLocalSave(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, fmt.Sprintf("/entry/%d#files", e.ID), "", err.Error())
 		return
 	}
-	redirectMsg(w, r, fmt.Sprintf("/entry/%d#files", e.ID), "Local files linked", "")
+	msg := "Local files linked"
+	if p != "" && s.ensureDigitalCopy(u, e) {
+		msg += " — they're the whole thing, so a Digital copy was added to Owned & Inventory"
+	}
+	redirectMsg(w, r, fmt.Sprintf("/entry/%d#files", e.ID), msg, "")
 }
 
 // entryLocalFind searches the media folders for a folder/file named like the title.
@@ -355,7 +381,11 @@ func (s *Server) serveMediaFile(w http.ResponseWriter, r *http.Request) {
 	if ct != "" {
 		w.Header().Set("Content-Type", ct)
 	}
-	w.Header().Set("Cache-Control", "private, max-age=3600")
+	// /media/{id}/{n} is the n-th file of the folder, so adding or removing a
+	// file moves the numbers: the browser checks it's still the same file
+	// (name, size, time) before using what it kept
+	w.Header().Set("Cache-Control", "private, no-cache")
+	w.Header().Set("ETag", fmt.Sprintf(`"%x-%x-%x"`, fnvString(f.Path), st.Size(), st.ModTime().UnixNano()))
 	http.ServeContent(w, r, f.Name, st.ModTime(), fh)
 }
 
@@ -902,4 +932,109 @@ func relToRoots(p string, roots []string) string {
 		}
 	}
 	return p
+}
+
+// probeCache keeps what ffmpeg said about a file, by path, size and time.
+var probeCache sync.Map
+
+// serveMediaInfo is a video file's streams, for the player's details label
+// (GET /media/{id}/{n}/info). Needs ffmpeg; without it the label shows what
+// the browser knows.
+func (s *Server) serveMediaInfo(w http.ResponseWriter, r *http.Request) {
+	_, _, files, ok := s.entryFiles(w, r)
+	if !ok {
+		return
+	}
+	f, ok := fileAt(files, r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	p, ok := localFile(f.Path)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	st, err := os.Stat(p)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	out := map[string]any{"name": filepath.Base(p), "size": st.Size(), "container_ext": strings.TrimPrefix(strings.ToLower(filepath.Ext(p)), ".")}
+	ck := p + "|" + strconv.FormatInt(st.Size(), 10) + "|" + st.ModTime().String()
+	if v, ok := probeCache.Load(ck); ok {
+		out["probe"] = v
+	} else {
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		in, err := intro.Probe(ctx, p)
+		cancel()
+		if err != nil {
+			out["probe_error"] = err.Error()
+		} else {
+			probeCache.Store(ck, in)
+			out["probe"] = in
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// entryFileList lists an entry's files with each episode's absolute number:
+// "S05E01" becomes the show's episode that is season 5's first, when the
+// episode list knows the seasons, so it doesn't land on season 1 episode 1.
+func (s *Server) entryFileList(e *core.Entry) ([]MediaFile, error) {
+	files, err := listMediaFiles(e.LocalPath)
+	if err != nil {
+		return nil, err
+	}
+	absolutize(files, s.Store.MediaEpisodes(e.MediaID))
+	return files, nil
+}
+
+// absolutize turns season + number into the absolute episode number.
+func absolutize(files []MediaFile, eps []core.Episode) {
+	bySE := map[[2]int]int{}
+	for _, ep := range eps {
+		if ep.Season > 0 && ep.Number > 0 && ep.Abs > 0 {
+			bySE[[2]int{ep.Season, ep.Number}] = ep.Abs
+		}
+	}
+	if len(bySE) == 0 {
+		return
+	}
+	for i := range files {
+		if f := files[i]; f.Season > 0 && f.SeasonEp > 0 {
+			if a, ok := bySE[[2]int{f.Season, f.SeasonEp}]; ok {
+				files[i].Episode = a
+			}
+		}
+	}
+}
+
+// EpShort is the file's episode for lists: "S5 E1", or "12".
+func (f MediaFile) EpShort() string {
+	if f.Season > 0 && f.SeasonEp > 0 {
+		return fmt.Sprintf("S%d E%d", f.Season, f.SeasonEp)
+	}
+	if f.Episode > 0 {
+		return strconv.Itoa(f.Episode)
+	}
+	return ""
+}
+
+// EpLong is the file's episode for titles: "Season 5 · Episode 1", or "Episode 12".
+func (f MediaFile) EpLong() string {
+	if f.Season > 0 && f.SeasonEp > 0 {
+		return fmt.Sprintf("Season %d · Episode %d", f.Season, f.SeasonEp)
+	}
+	if f.Episode > 0 {
+		return "Episode " + strconv.Itoa(f.Episode)
+	}
+	return ""
+}
+
+// fnvString: a short hash of s (for ETags).
+func fnvString(s string) uint32 {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(s))
+	return h.Sum32()
 }

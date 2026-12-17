@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -57,9 +55,8 @@ func episodeFileLinks(entryID int64, eps []core.Episode, files []MediaFile) map[
 			continue
 		}
 		abs := f.Episode
-		if m := reSE.FindStringSubmatch(strings.TrimSuffix(f.Name, filepath.Ext(f.Name))); m != nil {
-			season, _ := strconv.Atoi(m[1])
-			if a, ok := bySE[[2]int{season, f.Episode}]; ok {
+		if f.Season > 0 {
+			if a, ok := bySE[[2]int{f.Season, f.SeasonEp}]; ok {
 				abs = a
 			}
 		}

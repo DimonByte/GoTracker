@@ -11,7 +11,7 @@
 
   <div class="tvp-top">
     <div><span class="tvp-show">{{titleOf $u $m}}</span>
-    {{$et := epTitle $c $m.Title}}<b class="tvp-title">{{if $c.Episode}}Episode {{$c.Episode}}{{with $et}} · {{.}}{{end}}{{else}}{{or $et $c.Name}}{{end}}</b></div>
+    {{$et := epTitle $c $m.Title}}<b class="tvp-title">{{if $c.Episode}}{{$c.EpLong}}{{with $et}} · {{.}}{{end}}{{else}}{{or $et $c.Name}}{{end}}</b></div>
     <time class="tv-clock" id="tvClock"></time>
   </div>
 

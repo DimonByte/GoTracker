@@ -343,6 +343,13 @@ func TestCustomTrailerLink(t *testing.T) {
 		t.Fatalf("saved %q", got.Extra["trailer_custom"])
 	}
 	var j map[string]any
+	// nothing is loaded from YouTube until its terms are agreed to
+	_ = json.Unmarshal(c.do("GET", "/entry/"+id+"/video.json?load=1", nil).Body.Bytes(), &j)
+	if j["consent"] != true || j["src"] != nil {
+		t.Fatalf("before agreeing, video.json: %v", j)
+	}
+	c.do("POST", "/settings/trailers", url.Values{"agree": {"1"}})
+	j = nil
 	_ = json.Unmarshal(c.do("GET", "/entry/"+id+"/video.json?load=1", nil).Body.Bytes(), &j)
 	if j["kind"] != "youtube" || j["src"] != "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ" {
 		t.Fatalf("video.json: %v", j)

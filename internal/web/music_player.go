@@ -3,9 +3,11 @@ package web
 import (
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
 	"gotracker/internal/core"
 	"gotracker/internal/imports"
@@ -30,6 +32,7 @@ type playerAlbum struct {
 	Artist string `json:"artist,omitempty"`
 	Year   int    `json:"year,omitempty"`
 	Cover  string `json:"cover,omitempty"`
+	Added  string `json:"-"` // when it was added to the library (for "recently added")
 	First  bool   `json:"-"` // the first album of its artist (a heading goes above it)
 }
 
@@ -42,7 +45,7 @@ func (s *Server) musicPage(w http.ResponseWriter, r *http.Request) {
 		if !s.pathAllowed(u, e.LocalPath) {
 			continue
 		}
-		a := playerAlbum{ID: e.ID, Title: u.Settings.DisplayTitle(e.Media), Year: e.Media.Year, Cover: e.Cover()}
+		a := playerAlbum{ID: e.ID, Title: u.Settings.DisplayTitle(e.Media), Year: e.Media.Year, Cover: e.Cover(), Added: e.CreatedAt}
 		if len(e.Media.Creators) > 0 {
 			a.Artist = e.Media.Creators[0].Name
 		}
@@ -92,13 +95,39 @@ func (s *Server) musicAlbumJSON(w http.ResponseWriter, r *http.Request) {
 	if len(e.Media.Creators) > 0 {
 		artist = e.Media.Creators[0].Name
 	}
+	tracks := albumTracks(e.ID, files, artist)
+	cover := e.Cover()
+	if cover != "" {
+		cover = cacheImageURL(cover)
+	}
+	writeJSON(w, 200, map[string]any{"id": e.ID, "title": u.Settings.DisplayTitle(e.Media), "artist": artist, "year": e.Media.Year, "cover": cover,
+		"backdrop": cacheImageURL(e.Media.Backdrop()), "tracks": tracks})
+}
+
+// tagCache keeps the tags read from audio files (path|size|time → tags).
+var tagCache sync.Map
+
+// albumTracks lists an album folder's songs in album order (disc, track,
+// file name), with their tags.
+func albumTracks(entryID int64, files []MediaFile, artist string) []playerTrack {
 	var tracks []playerTrack
 	for _, f := range files {
 		if f.Kind != "audio" {
 			continue
 		}
-		t := playerTrack{N: f.Index, Title: strings.TrimSuffix(f.Name, filepath.Ext(f.Name)), Src: fmt.Sprintf("/media/%d/%d", e.ID, f.Index)}
-		if tg, err := imports.ReadAudioTags(f.Path); err == nil && tg != nil {
+		t := playerTrack{N: f.Index, Title: strings.TrimSuffix(f.Name, filepath.Ext(f.Name)), Src: fmt.Sprintf("/media/%d/%d", entryID, f.Index)}
+		key := f.Path
+		if st, err := os.Stat(f.Path); err == nil {
+			key = fmt.Sprintf("%s|%d|%d", f.Path, st.Size(), st.ModTime().UnixNano())
+		}
+		var tg *imports.AudioTags
+		if v, ok := tagCache.Load(key); ok {
+			tg = v.(*imports.AudioTags)
+		} else if x, err := imports.ReadAudioTags(f.Path); err == nil {
+			tg = x
+			tagCache.Store(key, x)
+		}
+		if tg != nil {
 			if tg.Title != "" {
 				t.Title = tg.Title
 			}
@@ -109,7 +138,6 @@ func (s *Server) musicAlbumJSON(w http.ResponseWriter, r *http.Request) {
 		}
 		tracks = append(tracks, t)
 	}
-	// album order: disc, then track number, then file name
 	sort.SliceStable(tracks, func(i, j int) bool {
 		a, b := tracks[i], tracks[j]
 		if a.Disc != b.Disc {
@@ -120,10 +148,42 @@ func (s *Server) musicAlbumJSON(w http.ResponseWriter, r *http.Request) {
 		}
 		return false
 	})
-	cover := e.Cover()
-	if cover != "" {
-		cover = cacheImageURL(cover)
+	return tracks
+}
+
+// musicSongsJSON lists every song of the playable albums (GET /music/songs),
+// for the music player's Songs view.
+func (s *Server) musicSongsJSON(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	entries, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Types: []core.MediaType{core.Music, core.Podcast}, HasLocal: true, Sort: "title", Limit: 5000})
+	type song struct {
+		playerTrack
+		Album   int64  `json:"album"`
+		AlbumT  string `json:"album_title"`
+		AlbumAr string `json:"album_artist,omitempty"`
 	}
-	writeJSON(w, 200, map[string]any{"id": e.ID, "title": u.Settings.DisplayTitle(e.Media), "artist": artist, "year": e.Media.Year, "cover": cover,
-		"backdrop": cacheImageURL(e.Media.Backdrop()), "tracks": tracks})
+	out := []song{}
+	for _, e := range entries {
+		if r.Context().Err() != nil {
+			return
+		}
+		if !s.pathAllowed(u, e.LocalPath) {
+			continue
+		}
+		files, err := listMediaFiles(e.LocalPath)
+		if err != nil {
+			continue
+		}
+		artist := ""
+		if len(e.Media.Creators) > 0 {
+			artist = e.Media.Creators[0].Name
+		}
+		for _, t := range albumTracks(e.ID, files, artist) {
+			out = append(out, song{playerTrack: t, Album: e.ID, AlbumT: u.Settings.DisplayTitle(e.Media), AlbumAr: artist})
+			if len(out) >= 20000 {
+				break
+			}
+		}
+	}
+	writeJSON(w, 200, map[string]any{"songs": out})
 }

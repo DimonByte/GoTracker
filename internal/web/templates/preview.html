@@ -31,7 +31,7 @@
     {{with .Studios}}<p><b>Studios / publishers:</b> {{join . ", "}}</p>{{end}}
     {{with .Platforms}}<p><b>Platforms:</b> {{join . ", "}}</p>{{end}}
     {{with .Description}}<div class="prose">{{paragraphs .}}</div>{{end}}
-    {{with $d.Trailer}}<div class="preview-trailer"><iframe src="{{.}}" title="Trailer" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe></div>{{end}}
+    {{with $d.Trailer}}<div class="preview-trailer tr-click" data-trailer-src="{{.}}" data-trailer-title="Trailer"><button type="button" class="btn" data-trailer-load>{{icon "play"}} Play the trailer <span class="muted small">(YouTube)</span></button></div>{{end}}
     {{with .Cast}}<h2 class="preview-h">Cast</h2>
     <div class="preview-people">{{range $i, $c := .}}{{if lt $i 12}}<div class="preview-person">{{if $c.Image}}<img loading="lazy" src="{{img $c.Image}}" alt="">{{else}}<span class="pp-noimg">{{icon "user"}}</span>{{end}}<div><b>{{$c.Name}}</b>{{with $c.Character}}<span class="muted small">{{.}}</span>{{end}}{{with $c.Role}}<span class="muted small">{{.}}</span>{{end}}</div></div>{{end}}{{end}}</div>{{end}}
     {{with .Tags}}<p class="muted small"><b>Tags:</b> {{join . ", "}}</p>{{end}}

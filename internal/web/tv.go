@@ -242,7 +242,7 @@ func (s *Server) tvEntry(w http.ResponseWriter, r *http.Request) {
 	s.fillVoiceActors(e.Media)
 	m := e.Media
 	data := map[string]any{"E": e, "M": m}
-	if tr := trailerOf(m); strings.HasPrefix(tr, "https://www.youtube.com/embed/") || strings.HasPrefix(tr, "https://www.youtube-nocookie.com/embed/") {
+	if tr := trailerOf(m); u.Settings.TrailersOn() && (strings.HasPrefix(tr, "https://www.youtube.com/embed/") || strings.HasPrefix(tr, "https://www.youtube-nocookie.com/embed/")) {
 		data["Trailer"] = template.URL(tr) // #nosec G203 -- only YouTube embed links, checked above
 	}
 	if pn := s.playNow(u, e); pn != nil {
