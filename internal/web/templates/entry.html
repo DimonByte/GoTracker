@@ -1,7 +1,7 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$ti := typeInfo $m.Type}}{{$u := $p.User.Settings}}
 <div class="detail{{if $m.IsAdult}} adult{{end}}{{if eq $e.Visibility "blur"}} ent-blur{{end}}" data-entry-video="{{$e.ID}}" data-ev-mode="1"{{with $u.EntryVideoStartMode}} data-ev-start="{{.}}"{{end}}>
   <a class="btn small ghost ent-back" href="/library/{{$m.Type}}" data-back title="{{t $p "entry.back_title"}}">{{icon "chevron"}} {{t $p "entry.back"}}</a>
-  <div class="backdrop" {{if $e.Backdrop}}style="background-image:url('{{img $e.Backdrop}}')"{{end}}></div>
+  <div class="backdrop" {{if $e.Backdrop}}data-late-bg="{{img $e.Backdrop}}"{{end}}></div>
   <div class="bd-tools">
     <button type="button" class="btn small ghost" data-ev-load hidden title="Load the trailer player here (it doesn't start by itself)">{{icon "play"}} {{tx $p "Load video"}}</button>
     <a class="btn small ghost ev-state" href="#trailer" data-ev-none hidden title="No video is linked to this entry. Overview → Trailer → Change video to add one">{{icon "video-off"}}</a>
@@ -23,7 +23,7 @@
   {{with $p.Req.URL.Query.Get "picked"}}{{if hasPrefix . "/library/"}}<div class="picked-bar">{{icon "dice"}} Picked at random from your list <a class="btn small" href="{{.}}">{{icon "dice"}} Pick another</a></div>{{end}}{{end}}
   <div class="detail-top">
     <div class="detail-cover">
-      {{if $e.Cover}}<img src="{{img $e.Cover}}" alt="Cover of {{$m.Title}}" data-zoom title="Click to enlarge">{{else}}<div class="noimg tall">{{icon $ti.Icon}}</div>{{end}}
+      {{if $e.Cover}}<img decoding="async" src="{{img $e.Cover}}" alt="Cover of {{$m.Title}}" data-zoom title="Click to enlarge">{{else}}<div class="noimg tall">{{icon $ti.Icon}}</div>{{end}}
       <details class="pop img-pop cover-pop"><summary class="btn small ghost wide" title="Change the cover image">{{icon "photo"}} {{tx $p "Cover image"}}</summary>
         <div class="pop-body stack">{{template "imgForm" (dict "P" $p "E" $e "Kind" "cover" "Label" "cover")}}
           {{if $e.CustomCover}}<form method="post" action="/entry/{{$e.ID}}/image/clear">{{template "csrf" $p}}<input type="hidden" name="kind" value="cover"><button class="btn small wide">Use the default cover</button></form>{{end}}
@@ -263,13 +263,13 @@
             <div class="person-cell">
             <div class="person{{if .ActorImage}} with-char{{end}}">
               <span class="faces">
-                {{if $personImg}}<a href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}"><img loading="lazy" src="{{img $personImg}}" alt="{{.Name}}"></a>{{end}}
-                {{if and .Character $charImg}}<a href="/people/view?kind=character&amp;name={{.Character}}" title="About {{.Character}} (the character)"><img class="{{if $personImg}}char-img{{end}}" loading="lazy" src="{{img $charImg}}" alt="{{.Character}}"></a>{{end}}
+                {{if $personImg}}<a href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}"><img decoding="async" loading="lazy" src="{{img $personImg}}" alt="{{.Name}}"></a>{{end}}
+                {{if and .Character $charImg}}<a href="/people/view?kind=character&amp;name={{.Character}}&amp;from={{$e.ID}}" title="About {{.Character}} (the character)"><img decoding="async" class="{{if $personImg}}char-img{{end}}" loading="lazy" src="{{img $charImg}}" alt="{{.Character}}"></a>{{end}}
                 {{if not (or $personImg (and .Character $charImg))}}<a href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}"><span class="avatar">{{icon "user"}}</span></a>{{end}}
               </span>
               <span class="pc-names">
                 <span class="pc-name"><a class="pc-link strong" href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}{{if .Character}} ({{if $drawn}}voice actor{{else}}actor{{end}}){{end}}">{{personName $u .}}</a><a class="pc-find" href="/people/view?kind=person&amp;name={{.Name}}" data-find-name="{{.Name}}" title="Open {{.Name}}'s page in Characters &amp; People" aria-label="Open {{.Name}}'s page">{{icon "search"}}</a></span>
-                {{with .Character}}<span class="pc-name pc-char"><span class="muted">as</span> <a class="pc-link" href="/people/view?kind=character&amp;name={{.}}" title="About {{.}} (the character)">{{.}}</a><a class="pc-find" href="/people/view?kind=character&amp;name={{.}}" data-find-name="{{.}}" title="Open {{.}}'s page in Characters &amp; People" aria-label="Open {{.}}'s page">{{icon "search"}}</a></span>{{end}}
+                {{with .Character}}<span class="pc-name pc-char"><span class="muted">as</span> <a class="pc-link" href="/people/view?kind=character&amp;name={{.}}&amp;from={{$e.ID}}" title="About {{.}} (the character)">{{.}}</a><a class="pc-find" href="/people/view?kind=character&amp;name={{.}}" data-find-name="{{.}}" title="Open {{.}}'s page in Characters &amp; People" aria-label="Open {{.}}'s page">{{icon "search"}}</a></span>{{end}}
                 {{with .Role}}<small class="muted">{{.}}</small>{{end}}
               </span>
             </div>
@@ -287,7 +287,7 @@
           {{if $m.Extra.staff_label}}
             <ol class="tracks">{{range $m.Staff}}<li><a href="/people/view?kind=person&amp;name={{.Name}}">{{.Name}}</a><span class="muted">{{.Role}}</span></li>{{end}}</ol>
           {{else}}
-            <div class="people">{{range $m.Staff}}<div class="person-cell"><div class="person"><span class="faces"><a href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}">{{if .Image}}<img loading="lazy" src="{{img .Image}}" alt="{{.Name}}">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}</a></span>
+            <div class="people">{{range $m.Staff}}<div class="person-cell"><div class="person"><span class="faces"><a href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}">{{if .Image}}<img decoding="async" loading="lazy" src="{{img .Image}}" alt="{{.Name}}">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}</a></span>
                 <span class="pc-names"><span class="pc-name"><a class="pc-link strong" href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}">{{personName $u .}}</a><a class="pc-find" href="/people/view?kind=person&amp;name={{.Name}}" data-find-name="{{.Name}}" title="Open {{.Name}}'s page in Characters &amp; People" aria-label="Open {{.Name}}'s page">{{icon "search"}}</a></span><small class="muted">{{.Role}}</small></span></div>
               <div class="fav-stars"><button type="button" class="fav-star{{if index $d.FavPeople (favKey "person" .Name 0)}} on{{end}}" data-fav-person data-kind="person" data-name="{{.Name}}" data-native="{{.Native}}" data-role="{{.Role}}" data-image="{{.Image}}" data-url="{{.URL}}" data-media="{{$m.ID}}" title="Favourite: {{.Name}}" aria-label="Favourite {{.Name}}">{{icon "star"}}</button></div></div>{{end}}</div>
           {{end}}
@@ -310,7 +310,7 @@
         <section class="panel" id="recs">
           <div class="panel-head"><h2>{{icon "heart"}} If you like {{$m.Title}}, you might like…</h2><span class="muted small">Recommended by {{with srcOf $m "title"}}{{.Provider}} {{end}}users</span></div>
           <div class="recs">{{range .}}<a class="rec" href="{{.URL}}" title="{{if .InLibrary}}In your library: {{.Status}}{{else}}Search for it to add it{{end}}">
-            <span class="rec-cover">{{if .Cover}}<img loading="lazy" src="{{img .Cover}}" alt="">{{else}}{{icon "box"}}{{end}}{{if .InLibrary}}<em class="rec-have">{{icon "check"}} {{.Status}}</em>{{end}}</span>
+            <span class="rec-cover">{{if .Cover}}<img decoding="async" loading="lazy" src="{{img .Cover}}" alt="">{{else}}{{icon "box"}}{{end}}{{if .InLibrary}}<em class="rec-have">{{icon "check"}} {{.Status}}</em>{{end}}</span>
             <b>{{.Title}}</b>{{if .Year}}<small class="muted">{{.Year}}</small>{{end}}</a>{{end}}</div>
         </section>
         {{end}}
@@ -375,7 +375,7 @@
           <details class="inv">
             <summary><b>{{with .Format}}{{.}}{{else}}Copy{{end}}</b>{{with .Edition}} · {{.}}{{end}}{{if gt .Quantity 1}} ×{{.Quantity}}{{end}}
               <span class="muted small">{{with .Location}}{{icon "pin"}} {{if encrypted .}}🔒{{else}}{{.}}{{end}}{{end}} {{with money .Price .Currency}}· {{.}}{{end}} {{with .PurchasedAt}}· bought {{date .}}{{end}}</span></summary>
-            {{if .Photos}}<div class="photos">{{range .Photos}}<figure><img src="/img/{{.File}}" alt="{{.Caption}}" data-zoom><figcaption>{{.Caption}}<form method="post" action="/attachment/{{.ID}}/delete" data-confirm="Delete this photo?">{{template "csrf" $p}}<button class="mini" title="Delete photo">{{icon "trash"}}</button></form></figcaption></figure>{{end}}</div>{{end}}
+            {{if .Photos}}<div class="photos">{{range .Photos}}<figure><img decoding="async" src="/img/{{.File}}" alt="{{.Caption}}" data-zoom><figcaption>{{.Caption}}<form method="post" action="/attachment/{{.ID}}/delete" data-confirm="Delete this photo?">{{template "csrf" $p}}<button class="mini" title="Delete photo">{{icon "trash"}}</button></form></figcaption></figure>{{end}}</div>{{end}}
             {{template "invform" (dict "P" $p "E" $e "I" . "K" $d.InvKit)}}
             <form method="post" action="/inventory/{{.ID}}/delete" data-confirm="Remove this copy from your inventory?">{{template "csrf" $p}}<button class="btn small danger">{{icon "trash"}} Remove copy</button></form>
           </details>
@@ -384,7 +384,7 @@
         </section>
         <section class="panel">
           <div class="panel-head"><h2>{{icon "photo"}} Photos</h2></div>
-          {{if $d.Photos}}<div class="photos">{{range $d.Photos}}<figure><img src="/img/{{.File}}" alt="{{.Caption}}" data-zoom><figcaption>{{.Caption}}<form method="post" action="/attachment/{{.ID}}/delete" data-confirm="Delete this photo?">{{template "csrf" $p}}<button class="mini" title="Delete">{{icon "trash"}}</button></form></figcaption></figure>{{end}}</div>{{end}}
+          {{if $d.Photos}}<div class="photos">{{range $d.Photos}}<figure><img decoding="async" src="/img/{{.File}}" alt="{{.Caption}}" data-zoom><figcaption>{{.Caption}}<form method="post" action="/attachment/{{.ID}}/delete" data-confirm="Delete this photo?">{{template "csrf" $p}}<button class="mini" title="Delete">{{icon "trash"}}</button></form></figcaption></figure>{{end}}</div>{{end}}
           <form method="post" action="/entry/{{$e.ID}}/upload" enctype="multipart/form-data" class="row gap wrap">{{template "csrf" $p}}
             <input type="hidden" name="kind" value="photo"><input type="file" name="file" accept="image/*" required><input name="caption" placeholder="Caption (optional)" class="grow">
             <button class="btn small">{{icon "upload"}} Add photo</button></form>
@@ -640,7 +640,7 @@ Darling in the FranXX E08.mp4</pre>
 <form class="quickedit" method="post" action="/entry/{{$e.ID}}" data-quickedit data-seasons="{{jsonAttr $m.Seasons}}">
   {{template "csrf" $p}}
   <div class="qe-head">
-    {{if $e.Cover}}<img src="{{img $e.Cover}}" alt="">{{end}}
+    {{if $e.Cover}}<img loading="lazy" decoding="async" src="{{img $e.Cover}}" alt="">{{end}}
     <div><div class="muted small">{{$ti.Singular}}{{with $m.AgeRating}} · {{.}}{{end}}</div><h2>{{titleOf $u $m}}</h2>
     {{if $d.Preset}}<p class="muted small">Moving to <b>{{statusText $u $e.Status $m.Type $e.CustomStatus}}</b> — check the details and save.</p>{{end}}</div>
     <button type="button" class="icon-btn" data-close aria-label="Close">{{icon "x"}}</button>
@@ -674,7 +674,7 @@ Darling in the FranXX E08.mp4</pre>
 {{define "seasoncards"}}{{if .Seasons}}
           <div class="season-cards">{{range .Seasons}}
             <article class="season-card s-{{.State}}">
-              <div class="sc-thumb">{{if .Thumb}}<img loading="lazy" src="{{img .Thumb}}" alt="">{{else}}{{icon "tv"}}{{end}}<span class="sc-num">S{{.Number}}</span></div>
+              <div class="sc-thumb">{{if .Thumb}}<img decoding="async" loading="lazy" src="{{img .Thumb}}" alt="">{{else}}{{icon "tv"}}{{end}}<span class="sc-num">S{{.Number}}</span></div>
               <div class="sc-body">
                 <div class="row between gap"><b>Season {{.Number}}{{with .Title}} · {{.}}{{end}}</b><span class="chip inline sc-state" title="Your progress in this season">{{.StateLabel}}</span></div>
                 {{template "seasonRate" (dict "ID" $.E.ID "S" .)}}
@@ -688,7 +688,7 @@ Darling in the FranXX E08.mp4</pre>
 {{define "eplist"}}{{$e := .E}}{{$rs := .RS}}{{$rate := .Rate}}{{$r := .Ratings}}{{$files := .Files}}
 {{if .Eps}}
 {{range .Eps}}<div class="ep-row{{if le .Abs $e.Progress}} seen{{end}}" data-abs="{{.Abs}}">
-  <div class="ep-thumb" data-num="{{.Number}}">{{if .Thumb}}<img loading="lazy" class="ep-img" src="{{imgStrict .Thumb}}" {{with .ThumbAlt}}data-alt="{{imgStrict .}}"{{end}} alt="">{{else}}<span class="ep-num">{{.Number}}</span>{{end}}
+  <div class="ep-thumb" data-num="{{.Number}}">{{if .Thumb}}<img decoding="async" loading="lazy" class="ep-img" src="{{imgStrict .Thumb}}" {{with .ThumbAlt}}data-alt="{{imgStrict .}}"{{end}} alt="">{{else}}<span class="ep-num">{{.Number}}</span>{{end}}
     {{with index $files .Abs}}<a class="ep-play" href="{{.}}" title="Play">{{icon "play"}}</a>{{end}}</div>
   <div class="ep-body">
     <div class="ep-head"><b>{{if .Season}}S{{.Season}} · E{{.Number}}{{else}}E{{.Number}}{{end}}</b>{{with .Title}} <span class="ep-title">{{.}}</span>{{end}}</div>

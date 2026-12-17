@@ -18,7 +18,7 @@
 </section>
 <section class="radar-hits">
   {{with $d.Hits}}<div class="season-grid">{{range .}}<article class="season-card radar-card{{if not .Seen}} is-new{{end}}">
-    <a class="sc-cover" href="{{if .InLib}}/entry/{{.InLib}}{{else}}{{.URL}}{{end}}"{{if not .InLib}} target="_blank" rel="noopener"{{end}}>{{if .Cover}}<img loading="lazy" src="{{img .Cover}}" alt="">{{end}}</a>
+    <a class="sc-cover" href="{{if .InLib}}/entry/{{.InLib}}{{else}}{{.URL}}{{end}}"{{if not .InLib}} target="_blank" rel="noopener"{{end}}>{{if .Cover}}<img decoding="async" loading="lazy" src="{{img .Cover}}" alt="">{{end}}</a>
     <div class="sc-body">
       {{if not .Seen}}<span class="badge new-badge">New</span>{{end}}
       <b class="clamp2">{{.Title}}</b>

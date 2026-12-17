@@ -24,7 +24,7 @@
 </header>{{end}}
 <dialog class="tv-sidemenu" id="tvMenu" aria-label="Menu">
   <div class="tv-sm-head">
-    {{if .User.Profile.Avatar}}<img src="/img/{{.User.Profile.Avatar}}" alt="" class="tv-sm-avatar">{{else}}<span class="tv-sm-avatar">{{slice .User.Username 0 1 | upper}}</span>{{end}}
+    {{if .User.Profile.Avatar}}<img loading="lazy" decoding="async" src="/img/{{.User.Profile.Avatar}}" alt="" class="tv-sm-avatar">{{else}}<span class="tv-sm-avatar">{{slice .User.Username 0 1 | upper}}</span>{{end}}
     <span><b>{{.User.DisplayName}}</b><time class="tv-clock" data-clock></time></span>
     <a class="tv-sm-pc" href="/" data-view-set="pc" title="Leave TV view">{{icon "sidebar"}} PC view</a>
   </div>
@@ -51,7 +51,7 @@
 
 {{define "tvtile"}}{{$e := .E}}{{$m := $e.Media}}{{$u := .U}}
 <a class="tv-tile{{if .Wide}} wide{{end}}" data-id="{{$e.ID}}" href="{{with .Href}}{{.}}{{else}}/tv/entry/{{$e.ID}}{{end}}" data-bg="{{with $m.Backdrop}}{{img .}}{{end}}" data-title="{{titleOf $u $m}}" data-meta="{{(typeInfo $m.Type).Singular}}{{with $m.Year}} · {{.}}{{end}}{{with $m.AgeRating}} · {{.}}{{end}}" data-desc="{{truncate $m.Description 320}}" data-status="{{statusText $u $e.Status $m.Type $e.CustomStatus}}{{if $m.TotalUnits}} · {{(typeInfo $m.Type).UnitShort}} {{$e.Progress}} of {{$m.TotalUnits}}{{end}}">
-  <span class="tv-art">{{if .Wide}}{{with $m.Backdrop}}<img loading="lazy" src="{{img .}}" alt="">{{else}}{{with $e.Cover}}<img loading="lazy" src="{{img .}}" alt="">{{end}}{{end}}{{else}}{{with $e.Cover}}<img loading="lazy" src="{{img .}}" alt="">{{else}}<span class="tv-noart">{{titleOf $u $m}}</span>{{end}}{{end}}
+  <span class="tv-art">{{if .Wide}}{{with $m.Backdrop}}<img decoding="async" loading="lazy" src="{{img .}}" alt="">{{else}}{{with $e.Cover}}<img decoding="async" loading="lazy" src="{{img .}}" alt="">{{end}}{{end}}{{else}}{{with $e.Cover}}<img decoding="async" loading="lazy" src="{{img .}}" alt="">{{else}}<span class="tv-noart">{{titleOf $u $m}}</span>{{end}}{{end}}
     {{if and $m.TotalUnits (gt $e.Progress 0)}}<i class="tv-prog"><b style="width:{{$e.ProgressPct}}%"></b></i>{{end}}</span>
   <span class="tv-tile-t">{{titleOf $u $m}}</span>
   {{if .Wide}}<span class="tv-tile-s">{{if $m.TotalUnits}}{{(typeInfo $m.Type).UnitShort}} {{$e.Progress}} of {{$m.TotalUnits}}{{else}}{{statusText $u $e.Status $m.Type $e.CustomStatus}}{{end}}</span>{{end}}

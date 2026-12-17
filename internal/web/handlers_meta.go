@@ -42,6 +42,9 @@ func saveImageIn(dir, sub string, f io.Reader, filename string) (string, error) 
 	if !strings.HasPrefix(ct, "image/") && ext != ".avif" {
 		return "", errors.New("not an image")
 	}
+	if meta.ImageTooBig(data) {
+		return "", errors.New("that image is too large (more than 64 megapixels): use a smaller one")
+	}
 	h := sha1.Sum(data) // #nosec G401 -- content-addressed file name, not security
 	rel := strings.TrimSuffix(sub, "/") + "/u-" + hex.EncodeToString(h[:8]) + ext
 	dst, err := core.SafeJoin(dir, rel)

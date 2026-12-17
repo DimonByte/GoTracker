@@ -38,7 +38,7 @@
     {{range $g.Results}}
     <div class="card result{{if .IsAdult}} adult{{end}}">
       <a class="poster" href="{{safeURL .URL}}" target="_blank" rel="noopener" title="Open on {{.ProviderName}}">
-        {{if .Cover}}<img loading="lazy" src="{{img .Cover}}" alt="">{{else}}<div class="noimg">{{icon $ti.Icon}}<span>{{.Title}}</span></div>{{end}}
+        {{if .Cover}}<img decoding="async" loading="lazy" src="{{img .Cover}}" alt="">{{else}}<div class="noimg">{{icon $ti.Icon}}<span>{{.Title}}</span></div>{{end}}
         {{with avg10 .Rating}}<span class="badge score">{{icon "star"}}{{.}}</span>{{end}}
         {{if .IsAdult}}<span class="badge age-badge">18+</span>{{end}}
         {{with .Format}}<span class="chip">{{.}}</span>{{end}}

@@ -313,4 +313,15 @@
     <form method="post" action="/admin/restart" data-confirm="Restart GoTracker now?">{{template "csrf" $p}}<button class="btn ghost">Restart GoTracker</button></form>
     <form method="post" action="/admin/shutdown" data-confirm="Shut GoTracker down? Everyone using it is disconnected until it's started again on this computer.">{{template "csrf" $p}}<button class="btn ghost danger-text">{{icon "x"}} Shut down GoTracker</button></form></div>
 </section>
+
+<section class="panel danger-zone" id="reset">
+  <div class="panel-head"><h2>{{icon "trash"}} Factory reset</h2></div>
+  <p>Start again as if GoTracker had just been installed: every account, entry, list, setting, saved login to other sites and intro mark is removed, and the next visit opens first-time setup.</p>
+  <p class="muted small">Before anything is removed, the database is backed up to <code>backups/</code> (as <i>before-factory-reset</i>), and <code>images/</code> is moved to a <code>before-reset-…</code> folder in the data folder, so it can be restored from <a href="#database">Backups</a> above or deleted by hand. Your media files are never touched.</p>
+  <form method="post" action="/admin/factory-reset" class="row gap wrap" autocomplete="off" data-confirm="Reset GoTracker to how it was when installed? Every account and everything in it is removed (a backup is kept in the backups folder).">{{template "csrf" $p}}
+    <label>Your password<input type="password" name="password" required autocomplete="current-password"></label>
+    <label>Type RESET<input name="confirm" required pattern="RESET" title="Type RESET in capitals" autocomplete="off" spellcheck="false"></label>
+    <button class="btn danger">{{icon "trash"}} Reset everything</button>
+  </form>
+</section>
 {{end}}

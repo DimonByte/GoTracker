@@ -272,6 +272,32 @@ func (s *Server) settingsPlayerFullscreen(w http.ResponseWriter, r *http.Request
 	writeJSON(w, 200, map[string]any{"ok": true, "on": st.PlayerFullscreen})
 }
 
+// settingsPlayerAutoSkip: POST /settings/player-auto-skip — the players'
+// "Skip intros on their own" switch ("on" = "1").
+func (s *Server) settingsPlayerAutoSkip(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := u.Settings
+	st.IntroAutoSkip = r.FormValue("on") == "1"
+	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
+		writeJSON(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "on": st.IntroAutoSkip})
+}
+
+// settingsPlayerAutoNext: POST /settings/player-auto-next — the video
+// player's "Play the next episode on its own" switch ("on" = "1").
+func (s *Server) settingsPlayerAutoNext(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := u.Settings
+	st.PlayerNoAutoNext = r.FormValue("on") != "1"
+	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
+		writeJSON(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "on": !st.PlayerNoAutoNext})
+}
+
 func (s *Server) settingsHome(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	st := u.Settings
@@ -783,6 +809,7 @@ func (s *Server) settingsPlayback(w http.ResponseWriter, r *http.Request) {
 		st.PlayerSkip = clamp(v, 0, 600)
 		st.IntroDetectOff = r.FormValue("intro_detect") != "on"
 		st.IntroAutoSkip = r.FormValue("intro_auto") == "on"
+		st.PlayerNoAutoNext = r.FormValue("player_auto_next") != "on"
 	}
 	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
 		redirectMsg(w, r, "/settings#playback", "", err.Error())

@@ -31,8 +31,8 @@
     </div>
     <table class="table diff compact"><tbody>{{range $pr.Diff}}
       <tr class="{{if .Same}}same{{end}}"><td><input type="checkbox" name="f_{{$i}}" value="{{.Key}}" {{if .Checked}}checked{{end}} aria-label="{{.Label}}"></td><td class="strong">{{.Label}}</td>
-      <td>{{if .Image}}{{if .Old}}<img class="diff-img sm" src="{{img .Old}}" alt="">{{else}}<span class="muted">—</span>{{end}}{{else}}{{if .Old}}{{truncate .Old 140}}{{else}}<span class="muted">—</span>{{end}}{{end}}</td>
-      <td>{{if .Image}}<img class="diff-img sm" src="{{img .New}}" alt="" referrerpolicy="no-referrer">{{else}}{{truncate .New 140}}{{end}}</td></tr>{{end}}
+      <td>{{if .Image}}{{if .Old}}<img loading="lazy" decoding="async" class="diff-img sm" src="{{img .Old}}" alt="">{{else}}<span class="muted">—</span>{{end}}{{else}}{{if .Old}}{{truncate .Old 140}}{{else}}<span class="muted">—</span>{{end}}{{end}}</td>
+      <td>{{if .Image}}<img loading="lazy" decoding="async" class="diff-img sm" src="{{img .New}}" alt="" referrerpolicy="no-referrer">{{else}}{{truncate .New 140}}{{end}}</td></tr>{{end}}
     </tbody></table>
   </div>
   {{end}}

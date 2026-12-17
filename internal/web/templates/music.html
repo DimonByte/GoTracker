@@ -21,7 +21,7 @@
     <div class="mp-albums" id="mpAlbums">{{range $d.Albums}}
       {{if .First}}<h3 class="mp-artist" data-artist="{{lower .Artist}}">{{if .Artist}}{{.Artist}}{{else}}Unknown artist{{end}}</h3>{{end}}
       <button type="button" class="mp-album" data-album="{{.ID}}" data-search="{{lower .Title}} {{lower .Artist}}" data-title="{{lower .Title}}" data-artist-key="{{lower .Artist}}" data-year="{{.Year}}" data-added="{{.Added}}">
-        <span class="mp-album-cover">{{if .Cover}}<img loading="lazy" src="{{.Cover}}" alt="">{{else}}{{icon "music"}}{{end}}</span>
+        <span class="mp-album-cover">{{if .Cover}}<img decoding="async" loading="lazy" src="{{.Cover}}" alt="">{{else}}{{icon "music"}}{{end}}</span>
         <span class="mp-album-text"><b>{{.Title}}</b><small>{{.Artist}}{{if .Year}} · {{.Year}}{{end}}</small></span>
       </button>{{end}}
     </div>

@@ -43,7 +43,7 @@
 
 {{if $d.List}}
 <div class="people-grid">{{range $d.List}}
-  <a class="people-tile k-{{.Kind}}" href="/people/view?kind={{.Kind}}&amp;name={{.Name}}">
+  <a class="people-tile k-{{.Kind}}" href="/people/view?kind={{.Kind}}&amp;name={{.Name}}{{with .Variant}}&amp;v={{.}}{{end}}">
     {{if .Image}}<img loading="lazy" decoding="async" src="{{img .Image}}" alt="" width="72" height="96">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}
     <span class="pt-text"><b>{{.Name}}</b>{{with .Native}}<small class="muted">{{.}}</small>{{end}}
       <small class="muted">{{if eq .Kind "character"}}Character{{with .Others}} · {{index . 0}}{{end}}{{else}}{{range $i, $r := .Roles}}{{if lt $i 2}}{{if $i}}, {{end}}{{$r}}{{end}}{{end}}{{end}}</small>

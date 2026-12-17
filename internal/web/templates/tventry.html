@@ -2,7 +2,7 @@
 {{define "tvcontent"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$u := .User.Settings}}{{$ti := typeInfo $m.Type}}
 <section class="tv-detail" data-entry="{{$e.ID}}">
   <div class="tv-hero-bg" style="background-image:url('{{with $m.Backdrop}}{{img .}}{{else}}{{img $e.Cover}}{{end}}')">{{with $d.BgVideo}}<video class="tv-bg-video" src="{{.}}" muted autoplay loop playsinline preload="metadata" aria-hidden="true"></video>{{end}}</div>
-  {{if not $m.Backdrop}}{{with $e.Cover}}<img class="tv-detail-poster" src="{{img .}}" alt="">{{end}}{{end}}
+  {{if not $m.Backdrop}}{{with $e.Cover}}<img loading="lazy" decoding="async" class="tv-detail-poster" src="{{img .}}" alt="">{{end}}{{end}}
   <div class="tv-detail-text">
     <p class="tv-meta">{{$ti.Singular}}{{with $m.Year}} · {{.}}{{end}}{{with $m.AgeRating}} · {{.}}{{end}}{{if $m.Runtime}} · {{minutes $m.Runtime}}{{if $ti.Unit}} per {{lower $ti.UnitShort}}{{end}}{{end}}{{if $m.TotalUnits}} · {{units $m.TotalUnits $ti.Unit}}{{end}}</p>
     <h1 class="tv-title">{{titleOf $u $m}}</h1>
@@ -25,12 +25,12 @@
 </section>
 {{with $d.Episodes}}<section class="tv-row"><div class="tv-row-h"><h2>{{$ti.Unit}}</h2><span class="tv-more" aria-hidden="true">{{len .}} on this device</span></div>
   <div class="tv-shelf eps">{{range .}}{{$info := index $d.EpInfo .Episode}}{{$t := or $info.Title (epTitle . $m.Title)}}<a class="tv-ep{{if and .Episode (le .Episode $e.Progress)}} seen{{end}}{{if and .Episode (eq .Episode (add $e.Progress 1))}} next{{end}}" href="/tv/play/{{$e.ID}}?f={{.Index}}">
-    <span class="tv-ep-art">{{with $info.Thumb}}<img loading="lazy" src="{{img .}}" alt="">{{else}}<span class="tv-ep-n num">{{if .Episode}}{{.Episode}}{{else}}{{icon "play"}}{{end}}</span>{{end}}
+    <span class="tv-ep-art">{{with $info.Thumb}}<img decoding="async" loading="lazy" src="{{img .}}" alt="">{{else}}<span class="tv-ep-n num">{{if .Episode}}{{.Episode}}{{else}}{{icon "play"}}{{end}}</span>{{end}}
       {{if and .Episode (le .Episode $e.Progress)}}<i class="tv-ep-badge" title="Watched">{{icon "check"}}</i>{{end}}</span>
     <span class="tv-ep-t">{{if .Episode}}<b class="num">{{.Episode}}</b> {{end}}{{if $t}}{{$t}}{{else if .Episode}}Episode {{.Episode}}{{else}}{{.Name}}{{end}}</span>
     <span class="tv-ep-s">{{if and .Episode (le .Episode $e.Progress)}}Watched{{else if and .Episode (eq .Episode (add $e.Progress 1))}}{{icon "play"}} Up next{{else}}{{with $info.Runtime}}{{minutes .}}{{else}}{{icon "play"}} Play{{end}}{{end}}</span></a>{{end}}</div></section>{{end}}
 {{if $d.Cast}}<section class="tv-row"><div class="tv-row-h"><h2>{{if or (eq $m.Type "anime") (eq $m.Type "manga") (eq $m.Type "vn")}}Characters{{else}}Cast{{end}}</h2></div>
-  <div class="tv-cast">{{range $d.Cast}}<div class="tv-person" tabindex="0"><span class="tv-face-wrap">{{if .Image}}<img loading="lazy" src="{{img .Image}}" alt="">{{else}}<span class="tv-face">{{icon "user"}}</span>{{end}}{{with .ActorImage}}<img class="tv-actor" loading="lazy" src="{{img .}}" alt="" title="Voice actor">{{end}}</span><b>{{.Name}}</b>{{with .Character}}<small>{{.}}</small>{{else}}{{with .Role}}<small>{{.}}</small>{{end}}{{end}}</div>{{end}}</div></section>{{end}}
+  <div class="tv-cast">{{range $d.Cast}}<div class="tv-person" tabindex="0"><span class="tv-face-wrap">{{if .Image}}<img decoding="async" loading="lazy" src="{{img .Image}}" alt="">{{else}}<span class="tv-face">{{icon "user"}}</span>{{end}}{{with .ActorImage}}<img decoding="async" class="tv-actor" loading="lazy" src="{{img .}}" alt="" title="Voice actor">{{end}}</span><b>{{.Name}}</b>{{with .Character}}<small>{{.}}</small>{{else}}{{with .Role}}<small>{{.}}</small>{{end}}{{end}}</div>{{end}}</div></section>{{end}}
 {{if $d.Tags}}<section class="tv-row"><div class="tv-row-h"><h2>Genres</h2></div><div class="tv-tags">{{range $d.Tags}}<span>{{.}}</span>{{end}}</div></section>{{end}}
 <section class="tv-row"><a class="tv-more" href="/entry/{{$e.ID}}" data-view-set="pc">{{icon "sidebar"}} All details in the PC view</a></section>
 <dialog class="tv-trailer" id="tvTrailer"><iframe title="Trailer" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe><button type="button" class="tv-btn" data-close-trailer>{{icon "x"}} Close</button></dialog>

@@ -194,6 +194,8 @@
       <label class="check"><input type="checkbox" name="intro_detect" {{if not $s.IntroDetectOff}}checked{{end}}> Find intros and end credits by listening for what repeats across a season's episodes <span class="muted small">({{if ffmpeg}}FFmpeg found{{else}}needs <a href="https://ffmpeg.org/download.html" target="_blank" rel="noopener">FFmpeg</a> installed; until then the fixed jump above is used{{end}})</span></label>
       {{with ffmpegError}}<p class="flash err small" role="alert">Intro detection stopped: ffmpeg failed 3 times in a row, so it won't be tried again until GoTracker restarts. Last error: {{.}}</p>{{end}}
       <label class="check"><input type="checkbox" name="intro_auto" {{if $s.IntroAutoSkip}}checked{{end}}> Skip a found intro without asking</label>
+      <label class="check"><input type="checkbox" name="player_auto_next" {{if not $s.PlayerNoAutoNext}}checked{{end}}> Play the next episode on its own: when an episode ends, and at its end credits when they were found (with a few seconds to stay)</label>
+      {{if and ffmpeg (not $s.IntroDetectOff)}}<div class="row gap wrap"><button class="btn small" form="findIntrosForm">{{icon "search"}} Find intros now</button><span class="muted small" data-intro-state>Intros and credits are found once per season and saved: when files are linked, when an episode is first played, or with this button for all your linked videos (also seasons where nothing was found before, in case episodes were added).</span></div>{{end}}
       <p class="muted small">Brightness, contrast, colour and fit can also be changed while watching (<b>Picture</b> under the video) and are remembered on that device. HDR videos play in HDR when your screen, browser and the video's format support it — there's nothing to turn on. Quality is whatever the file is: GoTracker plays your files as they are, without re-encoding.</p>
     </fieldset>
     <fieldset><legend>{{icon "music"}} {{tx $p "Sound effects"}}</legend>
@@ -208,6 +210,7 @@
     <div><button class="btn primary">{{icon "check"}} Save</button></div>
   </form>
 </section>
+<form method="post" action="/settings/find-intros" id="findIntrosForm" hidden>{{template "csrf" $p}}</form>
 
 <section class="panel" id="statuses">
   <div class="panel-head"><h2>{{icon "flag"}} {{tx $p "Statuses"}}</h2><span class="muted small">Rename, recolour, or add your own</span></div>

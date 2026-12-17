@@ -1,7 +1,7 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$u := $p.User.Settings}}
 <div class="page-head">
   <div><h1>{{icon "scan"}} Scan results</h1>
-  <p class="muted">Looked through {{$d.Scanned}} folders and files in your media folders ({{$d.Took}}). Tick the matches you want to link — nothing is changed until you press <b>Link selected</b>.</p></div>
+  <p class="muted">Looked through {{$d.Scanned}} folders and files in your media folders ({{$d.Took}}). Tick the matches you want to link — nothing is changed until you press <b>Link selected</b>. A wrong match? Type another entry in its <b>Link to</b> box, or clear the box to make it a new entry.</p></div>
   <a class="btn ghost" href="/local">← Local files</a>
 </div>
 {{if $d.Matches}}
@@ -9,14 +9,15 @@
   <div class="panel-head"><h2>{{icon "link"}} {{len $d.Matches}} matches</h2>
     <label class="check small"><input type="checkbox" data-checkall="link" checked> Select all</label></div>
   <div class="table-wrap"><table class="table">
-    <thead><tr><th></th><th></th><th>Entry</th><th>Found</th><th class="num">Files</th><th>Match</th></tr></thead>
+    <thead><tr><th></th><th></th><th>Entry</th><th>Found</th><th class="num">Files</th><th>Match</th><th>Link to</th></tr></thead>
     <tbody>{{range $d.Matches}}{{$e := .E}}<tr>
       <td><input type="checkbox" name="link" value="{{$e.ID}}|{{.C.Path}}" {{if eq .Confidence "exact"}}checked{{else}}checked{{end}} aria-label="Link {{$e.Media.Title}}"></td>
-      <td class="thumb">{{if $e.Cover}}<img src="{{img $e.Cover}}" alt="">{{end}}</td>
+      <td class="thumb">{{if $e.Cover}}<img loading="lazy" decoding="async" src="{{img $e.Cover}}" alt="">{{end}}</td>
       <td><a class="strong" href="/entry/{{$e.ID}}?tab=files">{{titleOf $u $e.Media}}</a><div class="muted small">{{(typeInfo $e.Media.Type).Singular}}{{with $e.Media.Year}} · {{.}}{{end}}</div></td>
       <td><code class="path small">{{.C.Path}}</code></td>
       <td class="num">{{.C.Files}}</td>
       <td>{{if eq .Confidence "exact"}}<span class="chip inline st-completed">{{icon "check"}} Title + year</span>{{else}}<span class="chip inline">Title only</span>{{end}}</td>
+      <td class="scan-to-cell"><input class="scan-to" name="to:{{.C.Path}}" value="{{titleOf $u $e.Media}}{{with $e.Media.Year}} ({{.}}){{end}} #{{$e.ID}}" list="scanEntries" placeholder="New entry" aria-label="Link {{.C.Path}} to" autocomplete="off"></td>
     </tr>{{end}}</tbody>
   </table></div>
   <div class="row gap"><button class="btn primary">{{icon "link"}} Link selected</button></div>
@@ -27,12 +28,13 @@
 <form method="post" action="/local/add" class="panel" data-need-one="add">{{template "csrf" $p}}
   <div class="panel-head"><h2>{{icon "folder"}} Not in your library ({{len .}})</h2>
     <label class="check small"><input type="checkbox" data-checkall="add"> Select all</label></div>
-  <p class="muted small">Tick what you want to add, check the library on each row (it follows an entry with the same title and year when you have one), and press <b>Add selected</b>. Each folder (or file) becomes one entry linked to its files.</p>
+  <p class="muted small">Tick what you want to add and press <b>Add selected</b>. Each folder (or file) becomes a new entry in the library on its row, unless its <b>Link to</b> box names an entry you have: then it's linked to that entry. A folder next to one the entry already has (“Season 1” and “Season 1 (Dubbed)”) links the folder that holds both.</p>
   <div class="table-wrap"><table class="table"><tbody>{{range .}}<tr>
     <td><input type="checkbox" name="add" value="{{.Path}}" aria-label="Add {{.Title}}"></td>
     <td><b>{{.Title}}</b>{{with .Year}} <span class="muted">({{.}})</span>{{end}}{{with .Artist}} <span class="muted">— {{.}}</span>{{end}}<div class="muted small"><code class="path">{{.Path}}</code></div>
       {{with .SameAs}}<div class="small">{{icon "info"}} Same as <a href="/entry/{{.ID}}?tab=files">{{titleOf $u .Media}}</a> in your {{(typeInfo .Media.Type).Name}} library{{if .LocalPath}} (already linked to other files){{end}}</div>{{end}}</td>
     <td class="num muted small">{{.Files}} {{.Kind}}</td>
+    <td class="scan-to-cell"><input class="scan-to" name="to:{{.Path}}" value="{{with .SameAs}}{{titleOf $u .Media}}{{with .Media.Year}} ({{.}}){{end}} #{{.ID}}{{end}}" list="scanEntries" placeholder="New entry" aria-label="Link {{.Title}} to" title="Leave empty to add it as a new entry, or type one of your entries to link it there" autocomplete="off"></td>
     <td><select name="type:{{.Path}}" aria-label="Library for {{.Title}}" class="scan-type">{{$at := printf "%s" .AddType}}{{range types}}<option value="{{.Key}}" {{if eq (printf "%s" .Key) $at}}selected{{end}}>{{.Name}}</option>{{end}}</select></td>
     <td class="nowrap"><a class="btn small ghost" href="/search?type={{if $d.Want}}{{$d.Want}}{{else if eq .Kind "video"}}{{if gt .Files 1}}tv{{else}}movie{{end}}{{else if eq .Kind "audio"}}music{{else}}book{{end}}&q={{.Title}}">{{icon "search"}} Search</a></td>
   </tr>{{end}}</tbody></table></div>
@@ -45,4 +47,5 @@
   </div>
 </form>
 {{end}}
+<datalist id="scanEntries">{{range $d.Entries}}<option value="{{titleOf $u .Media}}{{with .Media.Year}} ({{.}}){{end}} #{{.ID}}">{{(typeInfo .Media.Type).Singular}}{{if .LocalPath}} · has files{{end}}</option>{{end}}</datalist>
 {{end}}

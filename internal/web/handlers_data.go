@@ -445,14 +445,21 @@ func (s *Server) dbRestoreUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	defer f.Close()
 	tmp := filepath.Join(os.TempDir(), "gotracker-restore-"+core.RandomToken(6)+".db")
-	out, err := os.Create(tmp) // #nosec G304 -- random temp name
+	// only this user may read it: it holds every account's password hash
+	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) // #nosec G304 -- random temp name
 	if err != nil {
 		redirectMsg(w, r, "/admin#database", "", err.Error())
 		return
 	}
-	_, _ = io.Copy(out, f)
-	_ = out.Close()
 	defer os.Remove(tmp)
+	_, cerr := io.Copy(out, f)
+	if err := out.Close(); cerr == nil {
+		cerr = err
+	}
+	if cerr != nil {
+		redirectMsg(w, r, "/admin#database", "", "The upload didn't arrive whole ("+cerr.Error()+"); nothing was changed.")
+		return
+	}
 	if err := s.Store.RestoreFrom(tmp); err != nil {
 		redirectMsg(w, r, "/admin#database", "", "Restore failed: "+err.Error())
 		return

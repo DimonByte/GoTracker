@@ -31,7 +31,7 @@
 
   // ---------- requests: only ever to this site ----------
   async function post(path, data) {
-    if (!/^\/entry\/\d+\/(quick|open)$/.test(path)) throw new Error("blocked request");
+    if (!/^\/entry\/\d+\/(quick|open)$|^\/settings\/player-auto-(skip|next)$/.test(path)) throw new Error("blocked request");
     const body = new URLSearchParams(data); body.set("csrf", csrf);
     const r = await fetch(path, { method: "POST", body, headers: { "X-CSRF-Token": csrf, Accept: "application/json" }, credentials: "same-origin" });
     const j = await r.json().catch(() => ({}));
@@ -357,15 +357,27 @@
         if (skipBtn) skipBtn.hidden = !inIntro;
       } else if (skipBtn) skipBtn.hidden = skipBtn.dataset.off === "1" || !(t < 300 && d > 600);
       if (marks && marks.credits > 0 && upNext && !creditsShown && t >= marks.credits && t < d - 1) {
-        creditsShown = true; upNext.hidden = false; tvp.classList.add("awake"); // "Next episode" at the credits; it counts down at the end
+        // "Next episode" at the credits; with "Next episode on its own" it counts down from here
+        creditsShown = true;
+        if (tvp.dataset.autoNext) countDown(); else { upNext.hidden = false; tvp.classList.add("awake"); }
       }
     };
+    // the intro and the credits on the seek bar
+    const paintMarks = () => {
+      const d = v.duration;
+      if (!marks || !(d > 0)) return;
+      const pct = (x) => Math.max(0, Math.min(100, (x / d) * 100));
+      const mi = $(".tvp-mark-intro", tvp), mc = $(".tvp-mark-credits", tvp);
+      if (mi && marks.intro_start >= 0 && marks.intro_end > marks.intro_start) { mi.style.left = pct(marks.intro_start) + "%"; mi.style.width = pct(marks.intro_end) - pct(marks.intro_start) + "%"; mi.hidden = false; }
+      if (mc && marks.credits > 0) { mc.style.left = pct(marks.credits) + "%"; mc.style.width = 100 - pct(marks.credits) + "%"; mc.hidden = false; }
+    };
+    v.addEventListener("loadedmetadata", paintMarks);
     {
       let tries = 0;
       const [, , fi] = (tvp.dataset.key || "").split("-");
       const ask = () => fetch(`/play/${tvp.dataset.entry}/intro?f=${fi}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : null)).then((j) => {
         if (!j) return;
-        if (j.found) marks = j; else if (j.pending && ++tries < 12) setTimeout(ask, 15000);
+        if (j.found) { marks = j; paintMarks(); } else if (j.pending && ++tries < 120) setTimeout(ask, tries < 12 ? 5000 : 15000); // a long season takes minutes
         else if (j.error && !sessionStorage.getItem("gt-intro-err")) { sessionStorage.setItem("gt-intro-err", "1"); showFlash(j.error); }
       }).catch(() => {});
       ask();
@@ -497,18 +509,29 @@
       } catch (err) { toast(err.message); }
     });
 
-    // the end: the next episode starts by itself unless you stay
-    let countT = 0;
+    // the end (or the credits): with "Next episode on its own" the next one
+    // starts after a 10 s countdown unless you stay; without, it waits for you
+    let countT = 0, stayed = false;
     v.addEventListener("ended", () => {
       try { localStorage.removeItem(key); } catch (e) { /* private mode */ }
       if (!upNext) { wake(playBtn); return; }
+      if (tvp.dataset.autoNext && !stayed) { if (!countT) countDown(); return; }
+      upNext.hidden = false; tvp.classList.add("awake"); $(".tvp-count-line", upNext)?.setAttribute("hidden", "");
+      $("a", upNext).focus({ preventScroll: true });
+    });
+    function countDown() {
+      if (!upNext || countT || stayed) return;
       upNext.hidden = false; tvp.classList.add("awake");
+      $(".tvp-count-line", upNext)?.removeAttribute("hidden");
       const go = $("a", upNext); go.focus({ preventScroll: true });
       let n = 10; $("#tvpCount").textContent = n;
-      clearInterval(countT);
-      countT = setInterval(() => { n -= 1; $("#tvpCount").textContent = n; if (n <= 0) { clearInterval(countT); location.href = go.href; } }, 1000);
-    });
-    const stay = () => { clearInterval(countT); if (upNext) upNext.hidden = true; wake(playBtn); };
+      countT = setInterval(() => {
+        if (v.paused && !v.ended) return; // paused at the credits: the count waits
+        n -= 1; $("#tvpCount").textContent = n;
+        if (n <= 0) { clearInterval(countT); location.href = go.href; }
+      }, 1000);
+    }
+    const stay = () => { clearInterval(countT); countT = 0; stayed = true; if (upNext) upNext.hidden = true; wake(playBtn); };
 
     // subtitles: the setting's choice first (Settings → Playback)
     const tracks = Array.from(v.textTracks || []);
@@ -559,21 +582,36 @@
     // volume, remembered on this device
     const volOut = $("#tvpVolOut"), volLabel = $("#tvpVolLabel"), volBar = $("#tvpVolBar"), muteBtn = $("#tvpMuteBtn");
     const paintVol = () => {
-      const pct = v.muted ? 0 : Math.round(v.volume * 100);
+      const pct = Math.round(level() * 100);
       volOut.textContent = v.muted ? "Muted" : pct + "%"; volLabel.textContent = v.muted ? "Muted" : pct + "%";
-      volBar.style.width = pct + "%"; tvp.classList.toggle("muted", v.muted || pct === 0);
+      volBar.style.width = pct / 2 + "%"; volBar.classList.toggle("boosted", pct > 100); tvp.classList.toggle("muted", v.muted || pct === 0);
       muteBtn.textContent = v.muted ? "Sound on" : "Mute"; muteBtn.classList.toggle("on", v.muted);
     };
-    const setVol = (x) => { v.volume = Math.min(1, Math.max(0, Math.round(x * 10) / 10)); if (v.volume > 0) v.muted = false; store.set("gt-tv-vol", String(v.volume)); paintVol(); };
+    // past 100% (up to 200%) the sound goes through a Web Audio gain, made on
+    // first use; the boost isn't remembered, so the player never opens louder than 100%
+    let actx = null, gain = null;
+    const boostOK = () => {
+      if (gain) return true;
+      try { actx = new (window.AudioContext || window.webkitAudioContext)(); gain = actx.createGain(); actx.createMediaElementSource(v).connect(gain).connect(actx.destination); return true; } catch (e) { return false; }
+    };
+    const level = () => (v.muted ? 0 : v.volume * (gain ? gain.gain.value : 1));
+    const setVol = (x) => {
+      x = Math.min(2, Math.max(0, Math.round(x * 10) / 10));
+      if (x > 1 && !boostOK()) x = 1;
+      if (gain) gain.gain.value = Math.max(1, x);
+      if (actx && actx.state === "suspended") actx.resume().catch(() => {});
+      v.volume = Math.min(1, x); if (v.volume > 0) v.muted = false;
+      store.set("gt-tv-vol", String(v.volume)); paintVol();
+    };
     { const sv = parseFloat(store.get("gt-tv-vol")); if (sv >= 0 && sv <= 1) v.volume = sv; }
     v.addEventListener("volumechange", paintVol);
     paintVol();
     $$("[data-vol]", tvp).forEach((b) => b.addEventListener("click", () => {
       const d = b.dataset.vol;
       if (d === "mute") { v.muted = !v.muted; paintVol(); }
-      else if (b.closest(".tvp-vol")) setVol(v.volume + parseFloat(d));
+      else if (b.closest(".tvp-vol")) setVol(level() + parseFloat(d));
       else setVol(parseFloat(d));
-      showFlash(v.muted ? "Muted" : Math.round(v.volume * 100) + "%");
+      showFlash(v.muted ? "Muted" : Math.round(level() * 100) + "%");
     }));
 
     // speed and picture
@@ -596,6 +634,17 @@
       dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
     });
     tvp.addEventListener("click", (e) => {
+      const tg = e.target.closest("[data-toggle]");
+      if (tg) {
+        // "Skip intros on their own" / "Next episode on its own": saved for the account
+        const on = tg.getAttribute("aria-pressed") !== "true", k = tg.dataset.toggle;
+        tg.setAttribute("aria-pressed", String(on)); tg.classList.toggle("on", on);
+        const ds = k === "auto-skip" ? "autoSkip" : "autoNext";
+        if (on) tvp.dataset[ds] = "1"; else delete tvp.dataset[ds];
+        if (k === "auto-next") { if (on) stayed = false; else { clearInterval(countT); countT = 0; } }
+        post(`/settings/player-${k}`, { on: on ? "1" : "" }).then(() => showFlash(on ? "On" : "Off")).catch((err) => toast(err.message));
+        return;
+      }
       const b = e.target.closest("[data-p], [data-sub], [data-subsize], [data-subpos], [data-subbg], [data-speed], [data-fit], [data-same-time]");
       if (!b) return;
       if (b.dataset.sameTime !== undefined) { e.preventDefault(); location.href = b.getAttribute("href") + "&t=" + Math.floor(v.currentTime); return; }

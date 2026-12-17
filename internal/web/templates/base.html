@@ -20,7 +20,7 @@
 <body class="bare">
 <main class="auth-wrap">
   <div class="auth-card">
-    <div class="brand big"><img src="/static/logo.svg" alt="" class="brand-logo"><span>GoTracker</span></div>
+    <div class="brand big"><img loading="lazy" decoding="async" src="/static/logo.svg" alt="" class="brand-logo"><span>GoTracker</span></div>
     {{if .Flash}}<div class="flash ok">{{.Flash}}</div>{{end}}
     {{if .Error}}<div class="flash err">{{.Error}}</div>{{end}}
     {{template "content" .}}
@@ -30,9 +30,11 @@
 {{else}}{{$s := .User.Settings}}
 <body{{if $s.NowPlayingOff}} data-no-now-playing="1"{{end}}{{if $s.TrailersOn}} data-trailers-ok="1"{{end}} data-hover-start="{{$s.HoverStart}}" data-date-mode="{{$s.DateOnStatus}}"{{if .Purge}} data-purge="1"{{end}} data-datefmt="{{$s.DateFormat}}"{{if $s.Clock24}} data-clock24="1"{{end}} class="cards-{{$s.CardSize}} ic-{{$s.IconSet}}{{if $s.SpoilerGuard}} spoil-guard{{end}}{{with $s.ProgressStyle}} pb-{{.}}{{end}}{{if $s.BlurAdult}} blur-adult{{end}}{{if $s.Compact}} compact{{end}}{{if $s.HideAgeBadge}} hide-age{{end}}{{if $s.HideScoreBadge}} hide-score{{end}}{{if $s.HideStatusChip}} hide-status{{end}}{{if $s.ReduceMotion}} no-anim{{end}}{{if $s.ForceMotion}} force-motion{{end}}{{if $s.NoAnimHover}} no-anim-hover{{end}}{{if $s.NoAnimProgress}} no-anim-progress{{end}}{{if $s.NoAnimPage}} no-anim-page{{end}}{{if $s.HighContrast}} high-contrast{{end}}{{if $s.LargeText}} a11y-text{{end}}{{if $s.BigTargets}} a11y-targets{{end}}{{if $s.AlwaysFocus}} a11y-focus{{end}}{{if $s.ReadableHover}} readable-hover{{end}}{{if not $s.HoverPreviewOff}} hover-preview{{end}}{{if eq $s.SidebarPos "right"}} side-right{{else if eq $s.SidebarPos "top"}} side-top{{end}}{{if $s.AnimTilt}} anim-tilt{{end}}{{if not $s.NoAnimHoverProg}} anim-hover-prog{{end}}{{if not $s.NoAnimShine}} anim-shine{{end}}{{if not $s.NoAnimNavSlide}} anim-nav-slide{{end}}" data-csrf="{{.CSRF}}"{{if $s.HoverTrailer}} data-trailer="{{$s.TrailerVolume}}"{{end}}{{if $s.NavArt}} data-nav-art="1"{{end}}{{if and $s.Sounds (not $s.SoundsTVOnly)}} data-sounds="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}"{{end}}>
 <script type="application/json" id="gtStatuses">{{statusMenu $s .Type}}</script>
-<script>try{if(localStorage.getItem("sideMini")==="1")document.body.classList.add("side-mini")}catch(e){}</script>
+<script>try{if(localStorage.getItem("sideMini")==="1")document.body.classList.add("side-mini")}catch(e){}
+/* covers wait for their rise before the first paint (app.js starts it); without app.js they show after 3 s */
+try{var b=document.body.classList;if(!b.contains("no-anim")&&!b.contains("no-anim-page")&&"IntersectionObserver"in window&&(!matchMedia("(prefers-reduced-motion: reduce)").matches||b.contains("force-motion"))){document.documentElement.classList.add("gt-rise");setTimeout(function(){if(!window.gtRiseOn)document.documentElement.classList.remove("gt-rise")},3000)}}catch(e){}</script>
 <aside class="sidebar" id="sidebar">
-  <div class="brand-row"><a class="brand" href="/" title="GoTracker {{.Version}}"><img src="/static/logo.svg" alt="" class="brand-logo"><span class="brand-text">GoTracker<small class="brand-ver">v{{.Version}}</small></span></a>
+  <div class="brand-row"><a class="brand" href="/" title="GoTracker {{.Version}}"><img loading="lazy" decoding="async" src="/static/logo.svg" alt="" class="brand-logo"><span class="brand-text">GoTracker<small class="brand-ver">v{{.Version}}</small></span></a>
     <button type="button" class="icon-btn side-toggle" id="sideToggle" title="Collapse / expand the sidebar" aria-label="Collapse sidebar">{{icon "sidebar"}}</button></div>
   <nav>
     <a href="/" data-ic="home" class="{{if eq .Nav "home"}}active{{end}}">{{icon "home"}}<span>{{t $ "nav.home"}}</span></a>
@@ -154,7 +156,7 @@ gh.addEventListener("transitionend",end);setTimeout(end,700);
     </details>{{end}}
     <details class="usermenu">
       <summary class="userbtn" title="{{.User.DisplayName}}">
-        {{if .User.Profile.Avatar}}<img src="/img/{{.User.Profile.Avatar}}" alt="" class="avatar-sm">{{else}}<span class="avatar-sm initials">{{slice .User.Username 0 1 | upper}}</span>{{end}}
+        {{if .User.Profile.Avatar}}<img loading="lazy" decoding="async" src="/img/{{.User.Profile.Avatar}}" alt="" class="avatar-sm">{{else}}<span class="avatar-sm initials">{{slice .User.Username 0 1 | upper}}</span>{{end}}
         <span class="hide-sm">{{.User.DisplayName}}</span>{{icon "chevron"}}
       </summary>
       <div class="menu">
@@ -185,7 +187,7 @@ gh.addEventListener("transitionend",end);setTimeout(end,700);
   <footer class="foot">GoTracker {{.Version}} · your data stays on this machine · metadata from the sites linked on each page</footer>
 </div>
 <dialog class="modal" id="modal"><div class="modal-body" id="modalBody"></div></dialog>
-<div class="lightbox" id="lightbox" hidden><img alt=""><button class="icon-btn" aria-label="Close">{{icon "x"}}</button></div>
+<div class="lightbox" id="lightbox" hidden><img loading="lazy" decoding="async" alt=""><button class="icon-btn" aria-label="Close">{{icon "x"}}</button></div>
 <div class="bulkbar" id="bulkbar" hidden>
   <b><span id="bulkCount">0</span> selected</b>
   <select id="bulkOp" aria-label="Bulk action">

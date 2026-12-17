@@ -17,7 +17,7 @@
 {{if and (not $d.Cards) (not $d.Err)}}{{template "empty" "No shows to list for this season (or the filters hide them all)."}}{{end}}
 <div class="season-grid">
 {{range $d.Cards}}<article class="season-card">
-  <a class="sc-cover" href="{{if .EntryID}}/entry/{{.EntryID}}{{else}}{{.URL}}{{end}}"{{if not .EntryID}} target="_blank" rel="noopener"{{end}}>{{if .Cover}}<img loading="lazy" src="{{img .Cover}}" alt="">{{end}}</a>
+  <a class="sc-cover" href="{{if .EntryID}}/entry/{{.EntryID}}{{else}}{{.URL}}{{end}}"{{if not .EntryID}} target="_blank" rel="noopener"{{end}}>{{if .Cover}}<img decoding="async" loading="lazy" src="{{img .Cover}}" alt="">{{end}}</a>
   <div class="sc-body">
     <b class="clamp2" title="{{.AltTitle}}">{{.Title}}</b>
     <span class="muted small">{{.Format}}{{if .Episodes}} · {{.Episodes}} eps{{end}}{{with .Studio}} · {{.}}{{end}}</span>

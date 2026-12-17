@@ -44,7 +44,7 @@
   <section class="slide s4">
     <div class="kicker">Your top {{len $w.TopTitles}}</div>
     <ol class="wr-top">{{range $i, $t := $w.TopTitles}}<li><a href="/entry/{{$t.EntryID}}">
-      <span class="rank">{{add $i 1}}</span>{{if $t.Cover}}<img src="{{img $t.Cover}}" alt="">{{end}}
+      <span class="rank">{{add $i 1}}</span>{{if $t.Cover}}<img loading="lazy" decoding="async" src="{{img $t.Cover}}" alt="">{{end}}
       <span><b>{{$t.Title}}</b><small>{{(typeInfo $t.Type).Singular}}{{if $t.Minutes}} · {{minutes $t.Minutes}}{{else if $t.Units}} · {{$t.Units}} {{(typeInfo $t.Type).UnitShort}}{{end}}</small></span></a></li>{{end}}</ol>
   </section>
   {{end}}
@@ -88,7 +88,7 @@
   {{if $w.TopRated}}
   <section class="slide s7">
     <div class="kicker">Best of {{$w.Year}}</div>
-    <div class="wr-posters">{{range $w.TopRated}}<a href="/entry/{{.EntryID}}">{{if .Cover}}<img src="{{img .Cover}}" alt="">{{end}}<b>{{.Title}}</b>{{with score $p.RS .Score}}<span>{{.}}</span>{{end}}</a>{{end}}</div>
+    <div class="wr-posters">{{range $w.TopRated}}<a href="/entry/{{.EntryID}}">{{if .Cover}}<img loading="lazy" decoding="async" src="{{img .Cover}}" alt="">{{end}}<b>{{.Title}}</b>{{with score $p.RS .Score}}<span>{{.}}</span>{{end}}</a>{{end}}</div>
   </section>
   {{end}}
 

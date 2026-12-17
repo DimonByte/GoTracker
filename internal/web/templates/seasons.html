@@ -16,7 +16,7 @@
   <label class="sf"><span>Your status</span><select name="status"><option value="">Any</option>{{range $d.Statuses}}<option value="{{.Key}}" {{if eq .Key $d.Status}}selected{{end}}>{{.Label}}</option>{{end}}</select></label>
   <label class="sf"><span>Aired</span><select name="year"><option value="">Any year</option>{{range $d.Years}}<option value="{{.}}" {{if eq . $d.Year}}selected{{end}}>{{.}}</option>{{end}}</select></label>
   <label class="sf"><span>Sort</span><select name="sort">{{range $d.Sorts}}<option value="{{.Key}}" {{if eq .Key $d.Sort}}selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-  <label class="check sf-check" title="Hide titles that only have one season"><input type="checkbox" name="multi" value="1" {{if $d.Multi}}checked{{end}}> More than one season only</label>
+  <label class="check sf-check" title="Hide titles that only have one season"><input type="checkbox" name="multi" value="1" {{if $d.Multi}}checked{{end}}> More than one season only</label><input type="hidden" name="multi" value="0">
   <button class="btn">{{icon "filter"}} Filter</button>
   {{if $d.Filtered}}<a class="btn ghost" href="{{$d.Clear}}">{{icon "x"}} Clear</a>{{end}}
 </form>
@@ -28,7 +28,7 @@
 {{if eq $d.View "cards"}}
 <div class="scards">{{range $d.Titles}}{{$e := .E}}{{range .Seasons}}
   <article class="scard s-{{.State}}">
-    <a class="scard-art" href="/entry/{{$e.ID}}#seasons">{{if .Thumb}}<img loading="lazy" src="{{img .Thumb}}" alt="">{{else}}{{with $e.Media.Cover}}<img loading="lazy" src="{{img .}}" alt="" class="scard-cover">{{else}}{{icon "tv"}}{{end}}{{end}}<span class="sc-num">S{{.Number}}</span><span class="chip inline sc-state">{{.StateLabel}}</span></a>
+    <a class="scard-art" href="/entry/{{$e.ID}}#seasons">{{if .Thumb}}<img decoding="async" loading="lazy" src="{{img .Thumb}}" alt="">{{else}}{{with $e.Media.Cover}}<img decoding="async" loading="lazy" src="{{img .}}" alt="" class="scard-cover">{{else}}{{icon "tv"}}{{end}}{{end}}<span class="sc-num">S{{.Number}}</span><span class="chip inline sc-state">{{.StateLabel}}</span></a>
     <div class="scard-body">
       <a class="scard-title" href="/entry/{{$e.ID}}#seasons" title="{{$e.Media.Title}}">{{$e.Media.Title}}</a>
       <div class="muted small">Season {{.Number}}{{with .Title}} · {{.}}{{end}}{{if .FirstAired}} · {{slice .FirstAired 0 4}}{{end}}</div>
@@ -55,7 +55,7 @@
 <div class="stree">{{range $d.Titles}}{{$e := .E}}
   <section class="stree-title">
     <a class="stree-head" href="/entry/{{$e.ID}}#seasons">
-      <span class="stree-cover">{{with $e.Media.Cover}}<img loading="lazy" src="{{img .}}" alt="">{{else}}{{icon "tv"}}{{end}}</span>
+      <span class="stree-cover">{{with $e.Media.Cover}}<img decoding="async" loading="lazy" src="{{img .}}" alt="">{{else}}{{icon "tv"}}{{end}}</span>
       <span class="stree-name"><b>{{$e.Media.Title}}</b>
         <span class="muted small">{{tx $p (typeInfo $e.Media.Type).Name}} · {{statusLabel $e.Status $e.Media.Type}} · {{.Done}} of {{.All}} {{if eq .All 1}}season{{else}}seasons{{end}} watched{{with .MeanTxt}} · your season average <b>{{.}}</b>{{end}}</span></span>
     </a>

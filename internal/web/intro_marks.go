@@ -19,10 +19,246 @@ import (
 // the credits; without FFmpeg (or when nothing is found) the fixed "Skip
 // intro" jump from Settings stays.
 
-var introRuns = struct {
+// Seasons are listened to one at a time, in a line: a season someone is
+// watching goes to the front. They're added when files are linked to an
+// entry, when a video is played, and by "Find intros now" in Settings. What's
+// found is saved for each file (by path and size), so it's only done once.
+var introJobs = struct {
 	sync.Mutex
-	on map[string]bool // season folders being analysed now
+	on    map[string]bool // season folders waiting or being listened to
+	line  []seasonJob
+	busy  bool
+	done  int // seasons finished since the line was last empty
+	total int
+	now   string // the folder being listened to
 }{on: map[string]bool{}}
+
+// seasonJob is a season to listen to: its files, then (for a season with a
+// single episode) a few borrowed from another season of the same show to
+// compare with. Only the season's own files get their times saved.
+type seasonJob struct {
+	files []MediaFile
+	own   int // files[:own] are the season's own
+}
+
+// queueSeason puts a season in the line; front: someone is watching it now.
+// borrow are episodes of another season, for a season of one episode.
+func (s *Server) queueSeason(group []MediaFile, front bool, borrow ...MediaFile) {
+	if len(group)+len(borrow) < 2 || len(group) == 0 {
+		return
+	}
+	job := seasonJob{files: append(append([]MediaFile{}, group...), borrow...), own: len(group)}
+	key := filepath.Dir(group[0].Path)
+	introJobs.Lock()
+	defer introJobs.Unlock()
+	if introJobs.on[key] {
+		if front && introJobs.now != key {
+			for i, g := range introJobs.line {
+				if filepath.Dir(g.files[0].Path) == key {
+					introJobs.line = append(introJobs.line[:i], introJobs.line[i+1:]...)
+					introJobs.line = append([]seasonJob{g}, introJobs.line...)
+					break
+				}
+			}
+		}
+		return
+	}
+	introJobs.on[key] = true
+	introJobs.total++
+	if front {
+		introJobs.line = append([]seasonJob{job}, introJobs.line...)
+	} else {
+		introJobs.line = append(introJobs.line, job)
+	}
+	if !introJobs.busy {
+		introJobs.busy = true
+		go s.introWorker()
+	}
+}
+
+func (s *Server) introWorker() {
+	for {
+		introJobs.Lock()
+		if len(introJobs.line) == 0 {
+			introJobs.busy, introJobs.done, introJobs.total, introJobs.now = false, 0, 0, ""
+			introJobs.Unlock()
+			return
+		}
+		g := introJobs.line[0]
+		introJobs.line = introJobs.line[1:]
+		key := filepath.Dir(g.files[0].Path)
+		introJobs.now = key
+		introJobs.Unlock()
+		s.listenSeason(g)
+		introJobs.Lock()
+		delete(introJobs.on, key)
+		introJobs.done++
+		introJobs.Unlock()
+	}
+}
+
+// introQueueState: how far the line has got (for Settings).
+func introQueueState() (done, total int, now string) {
+	introJobs.Lock()
+	defer introJobs.Unlock()
+	return introJobs.done, introJobs.total, introJobs.now
+}
+
+// listenSeason finds the intro and credits of a season's files and saves them.
+func (s *Server) listenSeason(job seasonJob) {
+	group := job.files
+	if stopped, _ := intro.Stopped(); stopped || intro.FFmpeg() == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	defer cancel()
+	paths := make([]string, len(group))
+	for i, f := range group {
+		paths[i] = f.Path
+	}
+	found := intro.Season(ctx, paths)
+	if stopped, _ := intro.Stopped(); stopped || ctx.Err() != nil {
+		// ffmpeg is broken: don't remember "nothing found" for these files
+		return
+	}
+	for _, f := range group[:job.own] {
+		m, ok := found[f.Path]
+		if !ok {
+			if old, had := s.Store.IntroMarkFor(f.Path, f.Size); had && (old.IntroStart >= 0 || old.Credits >= 0) {
+				continue // found before: a later listen (with a new or doubled episode) doesn't undo it
+			}
+			m = intro.Marks{IntroStart: -1, IntroEnd: -1, Credits: -1}
+		}
+		_ = s.Store.SaveIntroMark(core.IntroMark{Path: f.Path, Size: f.Size, IntroStart: m.IntroStart, IntroEnd: m.IntroEnd, Credits: m.Credits})
+	}
+}
+
+// seasons splits an entry's videos into seasons (one per folder).
+func seasons(files []MediaFile) [][]MediaFile {
+	by := map[string][]MediaFile{}
+	var order []string
+	for _, f := range files {
+		if f.Kind != "video" || f.Hidden {
+			continue
+		}
+		d := filepath.Dir(f.Rel)
+		if _, ok := by[d]; !ok {
+			order = append(order, d)
+		}
+		by[d] = append(by[d], f)
+	}
+	var out [][]MediaFile
+	for _, d := range order {
+		g := by[d]
+		sort.SliceStable(g, func(i, j int) bool { return g[i].Index < g[j].Index })
+		out = append(out, g)
+	}
+	return out
+}
+
+// borrowFor picks up to 3 episodes from the season nearest to g (by season
+// number, else by folder order), so a season with one episode so far can be
+// compared with the rest of the show: the intro is usually the same.
+func borrowFor(all [][]MediaFile, g []MediaFile) []MediaFile {
+	if len(g) == 0 {
+		return nil
+	}
+	pos, sn := -1, g[0].Season
+	for i, x := range all {
+		if len(x) > 0 && filepath.Dir(x[0].Path) == filepath.Dir(g[0].Path) {
+			pos = i
+		}
+	}
+	best, bestD := -1, 1<<30
+	for i, x := range all {
+		if i == pos || len(x) == 0 {
+			continue
+		}
+		d := abs(i - pos)
+		if sn > 0 && x[0].Season > 0 {
+			d = abs(x[0].Season-sn)*1000 + d
+		}
+		if d < bestD {
+			best, bestD = i, d
+		}
+	}
+	if best < 0 {
+		return nil
+	}
+	return all[best][:min(3, len(all[best]))]
+}
+
+// queueEntryIntros lines up an entry's seasons that haven't been listened to;
+// again: also those where nothing was found before. A season of one episode
+// is compared with another season of the show; one where nothing was found
+// is tried again after a day (more episodes may have arrived). It returns how
+// many seasons were lined up.
+func (s *Server) queueEntryIntros(u *core.User, e *core.Entry, again bool) int {
+	if u.Settings.IntroDetectOff || intro.FFmpeg() == "" || e.LocalPath == "" || !s.pathAllowed(u, e.LocalPath) {
+		return 0
+	}
+	files, _, err := s.entryMediaFiles(e)
+	if err != nil {
+		return 0
+	}
+	all := seasons(files)
+	n := 0
+	for _, g := range all {
+		var borrow []MediaFile
+		if len(g) < 2 {
+			if borrow = borrowFor(all, g); len(borrow) == 0 {
+				continue
+			}
+		}
+		need := false
+		for _, f := range g {
+			m, ok := s.Store.IntroMarkFor(f.Path, f.Size)
+			stale := false
+			if t, err := time.Parse(time.RFC3339, m.Analysed); ok && err == nil && m.IntroStart < 0 && m.Credits < 0 {
+				stale = time.Since(t) > 24*time.Hour && (len(g) < 2 || time.Since(t) > 30*24*time.Hour)
+			}
+			if !ok || stale || (again && m.IntroStart < 0 && m.Credits < 0) {
+				need = true
+				break
+			}
+		}
+		if need {
+			s.queueSeason(g, false, borrow...)
+			n++
+		}
+	}
+	return n
+}
+
+// introSweep: every few hours, every user's linked shows are checked for
+// episodes whose intro hasn't been looked for (new files, never played).
+func (s *Server) introSweep() {
+	if intro.FFmpeg() == "" {
+		return
+	}
+	if t, err := time.Parse(time.RFC3339, s.Store.GetSetting("intro_sweep")); err == nil && time.Since(t) < 6*time.Hour {
+		return
+	}
+	_ = s.Store.SetSetting("intro_sweep", core.Now())
+	us, err := s.Store.ListUsers()
+	if err != nil {
+		return
+	}
+	for _, u := range us {
+		if u.Settings.IntroDetectOff {
+			continue
+		}
+		es, _, err := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, HasLocal: true, Limit: 100000})
+		if err != nil {
+			continue
+		}
+		for _, e := range es {
+			if t := e.Media.Type; t == core.TV || t == core.Anime {
+				s.queueEntryIntros(u, e, false)
+			}
+		}
+	}
+}
 
 // seasonFiles are the playable videos in the same folder as cur, in order.
 func seasonFiles(files []MediaFile, cur MediaFile) []MediaFile {
@@ -61,38 +297,48 @@ func (s *Server) introGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	group := seasonFiles(files, cur)
+	var borrow []MediaFile
 	if len(group) < 2 {
-		_ = s.Store.SaveIntroMark(core.IntroMark{Path: cur.Path, Size: cur.Size, IntroStart: -1, IntroEnd: -1, Credits: -1})
-		writeJSON(w, 200, map[string]any{"found": false})
+		// the only episode of its season: compared with another season of the
+		// show; with none, nothing is remembered, so it's tried again later
+		if borrow = borrowFor(seasons(files), group); len(borrow) == 0 {
+			writeJSON(w, 200, map[string]any{"found": false, "alone": true})
+			return
+		}
+	}
+	s.queueSeason(group, true, borrow...)
+	writeJSON(w, 200, map[string]any{"found": false, "pending": true})
+}
+
+// findIntrosNow: POST /settings/find-intros — line up every season of your
+// linked videos that hasn't been listened to, and those where nothing was
+// found before (more episodes may have been added since).
+func (s *Server) findIntrosNow(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	if u.Settings.IntroDetectOff || intro.FFmpeg() == "" {
+		redirectMsg(w, r, "/settings#playback", "", "Intro detection needs FFmpeg and “Find intros and end credits” turned on.")
 		return
 	}
-	key := filepath.Dir(cur.Path)
-	introRuns.Lock()
-	running := introRuns.on[key]
-	introRuns.on[key] = true
-	introRuns.Unlock()
-	if !running {
-		go func() {
-			defer func() { introRuns.Lock(); delete(introRuns.on, key); introRuns.Unlock() }()
-			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
-			defer cancel()
-			paths := make([]string, len(group))
-			for i, f := range group {
-				paths[i] = f.Path
+	go func() {
+		es, _, err := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, HasLocal: true, Limit: 100000})
+		if err != nil {
+			return
+		}
+		for _, e := range es {
+			if t := e.Media.Type; t == core.TV || t == core.Anime || t == core.Movie {
+				s.queueEntryIntros(u, e, true)
 			}
-			found := intro.Season(ctx, paths)
-			if stopped, _ := intro.Stopped(); stopped || ctx.Err() != nil {
-				// ffmpeg is broken: don't remember "nothing found" for these files
-				return
-			}
-			for _, f := range group {
-				m, ok := found[f.Path]
-				if !ok {
-					m = intro.Marks{IntroStart: -1, IntroEnd: -1, Credits: -1}
-				}
-				_ = s.Store.SaveIntroMark(core.IntroMark{Path: f.Path, Size: f.Size, IntroStart: m.IntroStart, IntroEnd: m.IntroEnd, Credits: m.Credits})
-			}
-		}()
+		}
+	}()
+	redirectMsg(w, r, "/settings#playback", "Looking for intros and credits in your linked videos. It runs in the background, one season at a time.", "")
+}
+
+// introState: GET /settings/intros.json — how far "Find intros now" has got.
+func (s *Server) introState(w http.ResponseWriter, r *http.Request) {
+	done, total, now := introQueueState()
+	name := ""
+	if now != "" {
+		name = filepath.Base(filepath.Dir(now)) + " › " + filepath.Base(now) // "She-ra › Season 5"
 	}
-	writeJSON(w, 200, map[string]any{"found": false, "pending": true})
+	writeJSON(w, 200, map[string]any{"done": done, "total": total, "now": name})
 }

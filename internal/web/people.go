@@ -2,6 +2,8 @@ package web
 
 import (
 	"encoding/json"
+	"fmt"
+	"hash/fnv"
 	"net/http"
 	"net/url"
 	"sort"
@@ -36,9 +38,25 @@ type personAgg struct {
 	Roles                    []string // distinct roles (Director, Voice actor…)
 	Others                   []string // characters they play / who plays them
 	About                    string   // a description someone wrote (Edit)
+	// Variant tells apart characters with the same name but another picture
+	// ("Yamada" in two different shows): "" for the first one found
+	Variant string
 }
 
-func (p *personAgg) Key() string { return p.Kind + "|" + strings.ToLower(p.Name) }
+func (p *personAgg) Key() string {
+	k := p.Kind + "|" + strings.ToLower(p.Name)
+	if p.Variant != "" {
+		k += "|" + p.Variant
+	}
+	return k
+}
+
+// picVariant is a short, stable name for a picture's address.
+func picVariant(img string) string {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(img))
+	return fmt.Sprintf("%08x", h.Sum32())
+}
 
 type tagCount struct {
 	Name string
@@ -166,6 +184,17 @@ func (x *peopleIndex) add(kind, name, native, img, link string, t personTitle, r
 	name = strings.TrimSpace(name)
 	k := kind + "|" + strings.ToLower(name)
 	p := x.by[k]
+	// characters: the same name with the same picture is the same character;
+	// the same name with another picture is someone else (two "Yamada"s in
+	// two shows). Without a picture they join the first one with that name.
+	if kind == "character" && p != nil && img != "" && p.Image != "" && p.Image != img {
+		v := picVariant(img)
+		k += "|" + v
+		if p = x.by[k]; p == nil {
+			p = &personAgg{Kind: kind, Name: name, Variant: v}
+			x.by[k] = p
+		}
+	}
 	if p == nil {
 		p = &personAgg{Kind: kind, Name: name}
 		x.by[k] = p
@@ -459,7 +488,20 @@ func (s *Server) personPage(w http.ResponseWriter, r *http.Request) {
 	}
 	name := strings.TrimSpace(r.URL.Query().Get("name"))
 	x := s.peopleOf(u)
-	p := x.by[kind+"|"+strings.ToLower(name)]
+	key := kind + "|" + strings.ToLower(name)
+	p := x.by[key]
+	// another character with the same name (another picture): by its variant,
+	// or the one that is in the title the link came from
+	if v := r.URL.Query().Get("v"); v != "" && x.by[key+"|"+v] != nil {
+		p = x.by[key+"|"+v]
+	} else if from, _ := strconv.ParseInt(r.URL.Query().Get("from"), 10, 64); from > 0 && (p == nil || !p.inEntries(map[int64]bool{from: true})) {
+		for _, o := range x.list {
+			if o.Kind == kind && strings.EqualFold(o.Name, name) && o.inEntries(map[int64]bool{from: true}) {
+				p = o
+				break
+			}
+		}
+	}
 	if p == nil {
 		// not in your titles (any more): still offer the searches
 		p = &personAgg{Kind: kind, Name: name}

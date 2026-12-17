@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"gotracker/internal/core"
@@ -23,6 +24,9 @@ func (s *Server) sameOrigin(r *http.Request) bool {
 	return err == nil && strings.EqualFold(u.Host, r.Host)
 }
 
+// setupMu makes first-time setup run one request at a time.
+var setupMu sync.Mutex
+
 func (s *Server) setupPage(w http.ResponseWriter, r *http.Request) {
 	if s.Store.UserCount() > 0 {
 		redirect(w, r, "/login")
@@ -34,6 +38,9 @@ func (s *Server) setupPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) setupPost(w http.ResponseWriter, r *http.Request) {
+	// one at a time: two first-setup forms sent at once mustn't both make an admin
+	setupMu.Lock()
+	defer setupMu.Unlock()
 	if s.Store.UserCount() > 0 || !s.sameOrigin(r) {
 		redirect(w, r, "/login")
 		return
@@ -109,9 +116,17 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "login", p)
 }
 
+// tooManyFails: 10 failures for one key (an address + a name) in 15 minutes,
+// or 30 from one address whatever names it tries (guessing many accounts).
 func (s *Server) tooManyFails(key string) bool {
 	s.loginMu.Lock()
 	defer s.loginMu.Unlock()
+	return s.failsIn(key) >= 10 || s.failsIn(ipOf(key)) >= 30
+}
+
+// failsIn counts a key's recent failures, forgetting old ones (and the key
+// itself when none are left, so the list can't grow without end).
+func (s *Server) failsIn(key string) int {
 	cut := time.Now().Add(-15 * time.Minute)
 	var keep []time.Time
 	for _, t := range s.loginFails[key] {
@@ -119,13 +134,34 @@ func (s *Server) tooManyFails(key string) bool {
 			keep = append(keep, t)
 		}
 	}
+	if len(keep) == 0 {
+		delete(s.loginFails, key)
+		return 0
+	}
 	s.loginFails[key] = keep
-	return len(keep) >= 10
+	return len(keep)
+}
+
+// ipOf is the address part of a fail key ("2fa|addr|id", "register|addr", "addr|name").
+func ipOf(key string) string {
+	parts := strings.Split(key, "|")
+	if len(parts) > 1 && (parts[0] == "2fa" || parts[0] == "register") {
+		return "ip|" + parts[1]
+	}
+	return "ip|" + parts[0]
 }
 
 func (s *Server) recordFail(key string) {
 	s.loginMu.Lock()
-	s.loginFails[key] = append(s.loginFails[key], time.Now())
+	now := time.Now()
+	s.loginFails[key] = append(s.loginFails[key], now)
+	s.loginFails[ipOf(key)] = append(s.loginFails[ipOf(key)], now)
+	// now and then, drop every key with nothing recent
+	if len(s.loginFails) > 10000 {
+		for k := range s.loginFails {
+			s.failsIn(k)
+		}
+	}
 	s.loginMu.Unlock()
 }
 

@@ -43,12 +43,12 @@
         </div></details>
       {{end}}
       {{if eq (printf "%s" .Type) "music"}}<form method="post" action="/local/scan" data-busy="Looking for music files…">{{template "csrf" $p}}<input type="hidden" name="type" value="music"><button class="btn ghost" title="Find albums in the media folders and read their tags and covers">{{icon "scan"}} Scan music files</button></form>{{end}}
-      {{if .Type}}<a class="btn ghost" href="/library/{{.Type}}/random?status={{$d.Status}}{{$d.Keep}}" title="Open a random entry from this tab (Planning when on All)">{{icon "shuffle"}} Pick one for me</a>{{end}}
+      {{if .Type}}<a class="btn ghost" data-pin="3" href="/library/{{.Type}}/random?status={{$d.Status}}{{$d.Keep}}" title="Open a random entry from this tab (Planning when on All)">{{icon "shuffle"}} Pick one for me</a>{{end}}
       {{if eq $p.Nav "favorites"}}<a class="btn ghost{{if $d.Grouped}} on{{end}}" href="?group={{if $d.Grouped}}0{{else}}1{{end}}" title="{{if $d.Grouped}}Show favourites as one list{{else}}Group favourites: Movies, Anime, Manga… and Characters, Actors, Musicians, Staff{{end}}">{{icon "layers"}} {{if $d.Grouped}}Ungroup{{else}}Group by type{{end}}</a>{{end}}
-      {{$st := printf "%s" .Type}}{{if or (eq $p.Nav "owned") (and (ne $p.Nav "favorites") (or (eq $st "book") (eq $st "comic") (eq $st "manga") (eq $st "movie") (eq $st "tv") (eq $st "anime") (eq $st "game") (eq $st "music") (eq $st "boardgame") (eq $st "vn")))}}<a class="btn ghost" href="/scan" title="Scan a book's ISBN, a Blu-ray's or a game's barcode to add it to Owned">{{icon "barcode"}} Scan a barcode</a>{{end}}
-      <button type="button" class="btn ghost" id="selectMode">{{icon "select"}} Select</button>
-      {{if .Type}}<a class="btn primary" href="/search?type={{.Type}}">{{icon "search"}} Add {{(typeInfo .Type).Singular}}</a>{{end}}
-      {{if eq $p.Nav "owned"}}<details class="pop add-owned"><summary class="btn primary">{{icon "plus"}} Add</summary>
+      {{$st := printf "%s" .Type}}{{if or (eq $p.Nav "owned") (and (ne $p.Nav "favorites") (or (eq $st "book") (eq $st "comic") (eq $st "manga") (eq $st "movie") (eq $st "tv") (eq $st "anime") (eq $st "game") (eq $st "music") (eq $st "boardgame") (eq $st "vn")))}}<a class="btn ghost" data-pin="2" href="/scan" title="Scan a book's ISBN, a Blu-ray's or a game's barcode to add it to Owned">{{icon "barcode"}} Scan a barcode</a>{{end}}
+      <button type="button" class="btn ghost" id="selectMode" data-pin="1">{{icon "select"}} Select</button>
+      {{if .Type}}<a class="btn primary" data-pin="0" href="/search?type={{.Type}}">{{icon "search"}} Add {{(typeInfo .Type).Singular}}</a>{{end}}
+      {{if eq $p.Nav "owned"}}<details class="pop add-owned"><summary class="btn primary" data-pin="0">{{icon "plus"}} Add</summary>
         <div class="pop-body stack">
           <label>Add it as<select id="ownedTpl" aria-describedby="ownedTplHelp">
             <option value="">A copy I fill in myself (opens its Owned tab)</option>
@@ -136,7 +136,7 @@
   <div class="people fav-people">{{range $d.People}}
     <div class="person-cell">
       <a class="person" {{if .EntryID}}href="/entry/{{.EntryID}}"{{else if .URL}}href="{{safeURL .URL}}" target="_blank" rel="noopener"{{end}}>
-        {{if .Image}}<img loading="lazy" src="{{img .Image}}" alt="">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}
+        {{if .Image}}<img decoding="async" loading="lazy" src="{{img .Image}}" alt="">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}
         <span><b>{{.Name}}</b><small class="muted">{{if eq .Kind "character"}}Character{{else}}{{.Role}}{{end}}{{with .MediaTitle}} · {{.}}{{end}}{{with .AlsoTitles}} <span class="chip inline" title="Also in: {{join . ", "}}">+{{len .}} more</span>{{end}}</small></span></a>
       <div class="fav-stars"><button type="button" class="fav-star on" data-fav-person data-kind="{{.Kind}}" data-name="{{.Name}}" data-media="{{.MediaID}}"{{with .Also}} data-also="{{range $i, $x := .}}{{if $i}},{{end}}{{$x}}{{end}}"{{end}} title="Remove from favourites">{{icon "star"}}</button></div>
     </div>{{end}}
@@ -246,7 +246,7 @@
     {{with .People}}<div class="people fav-people">{{range .}}
       <div class="person-cell">
         <a class="person" {{if .EntryID}}href="/entry/{{.EntryID}}"{{else if .URL}}href="{{safeURL .URL}}" target="_blank" rel="noopener"{{end}}>
-          {{if .Image}}<img loading="lazy" src="{{img .Image}}" alt="">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}
+          {{if .Image}}<img decoding="async" loading="lazy" src="{{img .Image}}" alt="">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}
           <span><b>{{.Name}}</b><small class="muted">{{if eq .Kind "character"}}Character{{else}}{{.Role}}{{end}}{{with .MediaTitle}} · {{.}}{{end}}{{with .AlsoTitles}} <span class="chip inline" title="Also in: {{join . ", "}}">+{{len .}} more</span>{{end}}</small></span></a>
         <div class="fav-stars"><button type="button" class="fav-star on" data-fav-person data-kind="{{.Kind}}" data-name="{{.Name}}" data-media="{{.MediaID}}"{{with .Also}} data-also="{{range $i, $x := .}}{{if $i}},{{end}}{{$x}}{{end}}"{{end}} title="Remove from favourites">{{icon "star"}}</button></div>
       </div>{{end}}</div>{{end}}
@@ -267,7 +267,7 @@
         <tr data-id="{{.ID}}" draggable="true"{{if eq .Visibility "blur"}} class="ent-blur"{{end}}>
           <td class="selcell"><input type="checkbox" class="sel" value="{{.ID}}" aria-label="Select"></td>
           <td class="num muted">{{$i}}</td>
-          <td class="thumb"><a href="/entry/{{.ID}}">{{if .Cover}}<img loading="lazy" src="{{img .Cover}}" alt="">{{end}}</a></td>
+          <td class="thumb"><a href="/entry/{{.ID}}">{{if .Cover}}<img decoding="async" loading="lazy" src="{{img .Cover}}" alt="">{{end}}</a></td>
           <td><a class="strong" href="/entry/{{.ID}}">{{titleOf $u $m}}</a> <button class="mini" data-edit="{{.ID}}" title="Edit">{{icon "edit"}}</button>
             <div class="muted small">{{if .CustomStatus}}<span style="color:{{statusColor $u .Status .CustomStatus}}">{{statusText $u .Status $m.Type .CustomStatus}}</span> · {{end}}{{with $m.AirStatus}}{{.}}{{end}}{{with $m.AgeRating}} · {{.}}{{end}}</div></td>
           <td class="num"><span class="scorepill" style="--sc:{{scoreColor .Score}}">{{with score $p.RS .Score}}{{.}}{{else}}–{{end}}</span></td>

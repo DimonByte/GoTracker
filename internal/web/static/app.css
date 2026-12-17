@@ -1011,7 +1011,10 @@ body.side-mini .brand { padding: 14px 0 4px; justify-content: center; }
 @keyframes gtPop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
 @keyframes gtShine { from { background-position: -200% 0; } to { background-position: 200% 0; } }
 .content { animation: gtFadeUp .28s ease-out both; }
-.grid .card, .shelf .card { animation: gtFadeUp .25s ease-out both; animation-delay: calc(var(--i, 0) * 12ms); }
+/* covers rise in when they scroll into view (app.js adds .risen); without JS
+   or with animations off they are simply there */
+html.gt-rise .grid > .card:not(.risen), html.gt-rise .shelf > .card:not(.risen) { opacity: 0; }
+html.gt-rise .grid > .card.risen, html.gt-rise .shelf > .card.risen { animation: gtFadeUp .32s cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(var(--i, 0) * 28ms); }
 .pbar i, .ep-bar i, .season .prog i, .hbar-track i { transform-origin: left center; animation: gtGrow .7s cubic-bezier(.2,.8,.2,1) both; }
 .ep-bar i { background-size: 200% 100%; background-image: linear-gradient(90deg, var(--accent) 0%, color-mix(in srgb, var(--accent) 50%, #fff) 50%, var(--accent) 100%); animation: gtGrow .7s cubic-bezier(.2,.8,.2,1) both, gtShine 3s linear .8s infinite; }
 .card .poster { transition: transform .18s ease, box-shadow .18s ease, border-color .15s; }
@@ -2410,7 +2413,7 @@ label[for=scanType]{white-space:nowrap;align-self:center}
    stutter. The badges are dark enough without the blur. */
 .card :is(.badge,.chip,.card-edit,.age-badge,.card-hover-actions > button){backdrop-filter:none;-webkit-backdrop-filter:none}
 /* only the first screenful fades in; cards further down just appear */
-.grid > .card:nth-child(n+41),.shelf > .card:nth-child(n+21){animation:none}
+/* every card rises in as it comes into view (app.js), not only the first screenful */
 /* tilt: a GPU layer only for the card under the mouse, not for every card */
 body.anim-tilt .card .poster{will-change:auto}
 body.anim-tilt .card:hover .poster{will-change:transform}
@@ -2563,7 +2566,7 @@ html.tv-view .tip{display:none}
 .stuck-tabs{position:fixed;z-index:15;padding:0 28px;background:color-mix(in srgb,var(--bg) 92%,transparent);border-bottom:1px solid var(--line);box-shadow:0 6px 18px rgba(0,0,0,.18);transform:translateY(-110%);opacity:0;pointer-events:none;transition:transform .18s ease,opacity .18s ease}
 .stuck-tabs.on{transform:none;opacity:1;pointer-events:auto}
 .stuck-tabs .tabs{margin:0;border-bottom:0}
-@media (prefers-reduced-motion:reduce){.stuck-tabs{transition:none}}
+@media (prefers-reduced-motion:reduce){body:not(.force-motion) .stuck-tabs{transition:none}}
 
 /* top-bar search on a library page: stay offline, or search everywhere */
 .find-results .fr-offline{display:flex;flex-direction:row;align-items:center;gap:8px;margin:0 0 4px;padding:8px 10px;font-size:12.5px;color:var(--text2);border-bottom:1px solid var(--line);cursor:pointer}
@@ -2731,7 +2734,7 @@ html.tv-view .tip{display:none}
 .featured:hover .ft-arrow,.ft-arrow:focus-visible{opacity:1}
 .ft-arrow.prev{left:10px}.ft-arrow.prev .icon{transform:rotate(90deg)}
 .ft-arrow.next{right:10px}.ft-arrow.next .icon{transform:rotate(-90deg)}
-@media (prefers-reduced-motion:reduce){.ft-slide,.ft-bg{transition:none}}
+@media (prefers-reduced-motion:reduce){body:not(.force-motion) .ft-slide,body:not(.force-motion) .ft-bg{transition:none}}
 /* calendar bars: a part that ended in a pause is dashed; a rewatch is striped */
 .cal-span.paused{background-image:none;border-right:2px dashed rgba(255,255,255,.55);opacity:.8}
 .cal-span.rewatch{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.14) 0 6px,transparent 6px 12px)}
@@ -2958,7 +2961,7 @@ th.sorted .th-sort{color:var(--accent)}
 .featured[data-slide] .ft-slide{opacity:1;transition:transform .8s cubic-bezier(.2,.7,.2,1)}
 .featured[data-slide] .ft-slide:not(.on){pointer-events:none}
 .featured.lib-featured{height:clamp(170px,22vw,260px);margin-bottom:16px}
-@media (prefers-reduced-motion:reduce){.featured[data-slide] .ft-slide{transition:none}}
+@media (prefers-reduced-motion:reduce){body:not(.force-motion) .featured[data-slide] .ft-slide{transition:none}}
 
 /* entry page: Play now / Play episode N is clearly green (the external-open button stays subtle) */
 .btn.play-now:not(.open-ext){background:color-mix(in srgb, var(--ok) 42%, var(--panel));border-color:color-mix(in srgb, var(--ok) 80%, transparent);color:#fff}
@@ -4057,7 +4060,7 @@ dialog.terms-dlg h2 { margin: 0; font-size: 1.15rem; }
 .vov-flash .vf-ico svg { width: 22px; height: 22px; display: block; }
 .vov-flash .vf-ico.back svg { transform: scaleX(-1); }
 @keyframes vflash { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.85); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1); } }
-@media (prefers-reduced-motion: reduce) { .vov-flash.on { animation: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { body:not(.force-motion) .vov-flash.on { animation: none; opacity: 1; } }
 /* details: top right, with the controls, or kept on screen */
 .vov-info { position: absolute; top: 14px; right: 14px; z-index: 5; min-width: 230px; max-width: min(360px, 60%); padding: 10px 12px; border-radius: 10px;
   background: rgba(8,10,16,.78); color: #fff; font: 500 12px/1.4 var(--font); box-shadow: 0 6px 24px rgba(0,0,0,.4); transition: opacity .25s ease; }
@@ -4111,7 +4114,7 @@ dialog.terms-dlg h2 { margin: 0; font-size: 1.15rem; }
 .pl-bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; position: relative; }
 .pl-bar i { position: absolute; inset: 0 auto 0 0; width: 35%; border-radius: inherit; background: var(--accent); animation: plmove 1.3s ease-in-out infinite; }
 @keyframes plmove { 0% { left: -35%; } 100% { left: 100%; } }
-@media (prefers-reduced-motion: reduce) { .pl-bar i { animation: none; width: 100%; opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { body:not(.force-motion) .pl-bar i { animation: none; width: 100%; opacity: .5; } }
 
 /* ---------- music on: pages open in a frame so the sound never stops ---------- */
 html.shelled, html.shelled body { overflow: hidden; }
@@ -4145,13 +4148,94 @@ html.in-shell .mini-music { display: none; }
 .gh-row .gh-line:first-child { margin-top: 0; }
 .gh-page { margin-top: 18px; }
 .nav-ghost { display: none; }
-html.gt-nav .content > :not(.nav-ghost) { display: none !important; }
+html.gt-nav .content > :not(.nav-ghost) { visibility: hidden !important; }
 html.gt-nav .content > .nav-ghost { display: block; }
 .img-wait { background: linear-gradient(100deg, var(--panel2) 30%, var(--line) 50%, var(--panel2) 70%); background-size: 300% 100%; animation: shimmer 1.4s ease infinite; }
-@media (prefers-reduced-motion: reduce) { .gh, .img-wait { animation: none; } }
+@media (prefers-reduced-motion: reduce) { body:not(.force-motion) .gh, body:not(.force-motion) .img-wait, body:not(.force-motion) .card.skeleton .poster { animation: none; } }
 .welcome-provs .wp-tick { width: 32px; } .welcome-provs .wp-tick input { width: 18px; height: 18px; }
 
 /* links to a section (#id) land below the sticky top bar, not under it */
 html { scroll-padding-top: 84px; }
 [id] { scroll-margin-top: 84px; }
 html.shelled, .tv-main { scroll-padding-top: 0; }
+
+/* text first: pictures shimmer in their own box until they arrive; late backgrounds fade in */
+img.img-wait { background: linear-gradient(100deg, var(--panel2) 30%, var(--line) 50%, var(--panel2) 70%); background-size: 300% 100%; animation: shimmer 1.4s ease infinite; color: transparent; }
+.backdrop[data-late-bg] { opacity: 0 !important; }
+@media (prefers-reduced-motion: reduce) { body:not(.force-motion) img.img-wait { animation: none; } }
+
+/* library actions pinned in the top bar once their row scrolls away */
+.top-pins { display: flex; gap: 6px; align-items: center; max-width: 0; overflow: hidden; opacity: 0; transform: translateY(-4px); transition: max-width .24s ease, opacity .18s ease, transform .18s ease; pointer-events: none; flex-shrink: 0; }
+.top-pins.on { max-width: 640px; opacity: 1; transform: none; pointer-events: auto; }
+.top-pins .btn { white-space: nowrap; }
+@media (max-width: 1100px) { .top-pins .btn { font-size: 0; gap: 0; padding-inline: 8px; } .top-pins .btn svg { font-size: 1rem; } }
+@media (prefers-reduced-motion: reduce) { body:not(.force-motion) .top-pins { transition: none; } }
+
+/* a YouTube player that didn't start: a short note with Try again */
+.yt-stuck { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; font-size: .85rem; color: var(--text2); background: var(--panel2); border-top: 1px solid var(--line); }
+
+/* library buttons at the end of the status tab bar that stays at the top */
+.stuck-tabs { display: flex; align-items: center; gap: 12px; }
+.stuck-tabs > .tabs { flex: 1; min-width: 0; }
+.stuck-tabs > .top-pins { margin-left: auto; padding: 6px 0; }
+/* the outline of an entry page while it opens (same grid as .detail-top / .detail-grid) */
+.gh-e-top { display: grid; grid-template-columns: 220px 1fr; gap: 28px; padding-top: 40px; margin-bottom: 24px; }
+.gh-e-top .gh-title { width: min(460px, 70%); height: 36px; }
+.gh-e-chips { display: flex; gap: 8px; margin: 14px 0 18px; }
+.gh-e-chips .gh { width: 72px; height: 24px; border-radius: 999px; }
+.gh-e-top .gh-bar { width: min(560px, 100%); height: 44px; border-radius: var(--radius); }
+.gh-e-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; }
+.gh-e-h { height: 18px; width: 160px; margin: 18px 0 6px; }
+.gh-e-people { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px; margin-top: 8px; }
+.gh-e-side { margin-top: 18px; }
+@media (max-width: 900px) { .gh-e-top { grid-template-columns: 120px 1fr; gap: 16px; } .gh-e-grid { grid-template-columns: 1fr; } }
+html.gt-nav .stuck-tabs { display: none; }
+/* scan results: the "Link to" box keeps room for a title */
+.table td.scan-to-cell { width: 240px; min-width: 200px; }
+
+/* the intro and the end credits on the player's seek bar: a lighter stretch */
+.vov-rail .vov-mark { z-index: 1; background: rgba(255,255,255,.42); pointer-events: none; }
+.vov-rail .vov-mark[hidden] { display: none; }
+/* "Next episode in 5": the button fills as the countdown runs */
+.vov-nextep.counting { background-image: linear-gradient(90deg, rgba(255,255,255,.22) var(--count, 0%), transparent var(--count, 0%)); }
+
+/* paused, mouse held on the picture: only the still frame */
+.vstage.clean > :not(video):not(canvas), .vstage.clean .vov-skip { opacity: 0 !important; transition: opacity .12s ease; }
+.vstage.clean { cursor: none; }
+/* volume past 100%: the slider turns amber */
+.vstage.boosted #vVol { accent-color: #e0a43a; }
+.vstage.clean video::cue { color: transparent; background: transparent; text-shadow: none; }
+/* TV player: the intro and credits on the seek bar; the volume bar past 100% */
+.tvp-rail .tvp-mark { z-index: 1; background: rgba(255,255,255,.42); pointer-events: none; }
+.tvp-rail .tvp-mark[hidden] { display: none; }
+.tvp-vol-bar i.boosted { background: #e0a43a; }
+.tvp-count-line[hidden] { display: none; }
+
+/* library with a background picture: "More actions" (…) sits in its top-right corner */
+.lib-head.has-banner { padding-top: 56px; }
+.lib-head.has-banner .page-head details.lib-more { position: absolute; top: -46px; right: -12px; z-index: 3; }
+.lib-head.has-banner .lib-more > summary { background: var(--glass-bg); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); border-color: rgba(255,255,255,.14); }
+
+/* ---------- animations (design kit §8): all off with Animations off, or with the
+   system's reduce-motion unless "Show animations even when…" is on ---------- */
+/* buttons: colour, lift and press */
+.btn { transition: background .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, transform .1s ease; }
+.btn:active { transform: scale(.97); }
+/* loading: a spinner in place of the icon while a form is sent */
+.btn.loading { position: relative; pointer-events: none; }
+.btn.loading > svg { opacity: 0; }
+.btn.loading::after { content: ""; position: absolute; left: 12px; width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .7s linear infinite; }
+.btn.loading:not(:has(> svg))::after { position: static; margin-left: 4px; }
+/* menus and pop-overs grow from where they were opened */
+.pop-body { transform-origin: top right; }
+.usermenu .menu, .net-menu { transform-origin: top right; }
+.hover-pop { transform-origin: top left; }
+/* status: a change that saved pulses once */
+@keyframes gtSaved { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
+.quickbar.saved { animation: gtSaved .6s ease-out; }
+/* elements: what opens below a summary fades in */
+details:not(.pop)[open] > :not(summary) { animation: gtFadeUp .18s ease-out both; }
+
+/* the page outline while the next page loads: over the old page, which keeps
+   its size, so the scroll position (and Back returning to it) stays as it was */
+html.gt-nav .content > .nav-ghost { position: fixed; z-index: 5; overflow: hidden; }

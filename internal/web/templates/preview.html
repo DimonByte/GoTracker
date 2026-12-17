@@ -8,7 +8,7 @@
 {{with $m}}
 <div class="preview-wrap">
   <div class="preview-side">
-    {{if .CoverURL}}<img class="preview-cover" src="{{img .CoverURL}}" alt="">{{else}}<div class="preview-cover noimg">{{icon $ti.Icon}}</div>{{end}}
+    {{if .CoverURL}}<img loading="lazy" decoding="async" class="preview-cover" src="{{img .CoverURL}}" alt="">{{else}}<div class="preview-cover noimg">{{icon $ti.Icon}}</div>{{end}}
     <form method="post" action="/add" class="add-form preview-add">{{template "csrf" $p}}
       <input type="hidden" name="provider" value="{{$d.Provider}}"><input type="hidden" name="id" value="{{$d.ID}}"><input type="hidden" name="type" value="{{$p.Type}}">
       <select name="status" aria-label="Status">{{template "statusOptions" (dict "U" $p.User.Settings "T" $p.Type "S" "planned")}}</select>
@@ -33,7 +33,7 @@
     {{with .Description}}<div class="prose">{{paragraphs .}}</div>{{end}}
     {{with $d.Trailer}}<div class="preview-trailer tr-click" data-trailer-src="{{.}}" data-trailer-title="Trailer"><button type="button" class="btn" data-trailer-load>{{icon "play"}} Play the trailer <span class="muted small">(YouTube)</span></button></div>{{end}}
     {{with .Cast}}<h2 class="preview-h">Cast</h2>
-    <div class="preview-people">{{range $i, $c := .}}{{if lt $i 12}}<div class="preview-person">{{if $c.Image}}<img loading="lazy" src="{{img $c.Image}}" alt="">{{else}}<span class="pp-noimg">{{icon "user"}}</span>{{end}}<div><b>{{$c.Name}}</b>{{with $c.Character}}<span class="muted small">{{.}}</span>{{end}}{{with $c.Role}}<span class="muted small">{{.}}</span>{{end}}</div></div>{{end}}{{end}}</div>{{end}}
+    <div class="preview-people">{{range $i, $c := .}}{{if lt $i 12}}<div class="preview-person">{{if $c.Image}}<img decoding="async" loading="lazy" src="{{img $c.Image}}" alt="">{{else}}<span class="pp-noimg">{{icon "user"}}</span>{{end}}<div><b>{{$c.Name}}</b>{{with $c.Character}}<span class="muted small">{{.}}</span>{{end}}{{with $c.Role}}<span class="muted small">{{.}}</span>{{end}}</div></div>{{end}}{{end}}</div>{{end}}
     {{with .Tags}}<p class="muted small"><b>Tags:</b> {{join . ", "}}</p>{{end}}
   </div>
 </div>

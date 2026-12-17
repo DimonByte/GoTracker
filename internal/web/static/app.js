@@ -4,6 +4,21 @@
   const csrf = document.body.dataset.csrf || "";
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+  // Text first: heavy things (videos, trailers, background pictures) start
+  // only once the page has been drawn, so its words never wait for them.
+  window.gtAfterPaint = (fn) => {
+    const idle = () => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 900 }) : setTimeout(fn, 50));
+    requestAnimationFrame(() => requestAnimationFrame(idle));
+  };
+  // background pictures marked data-late-bg fade in after the page is drawn
+  window.gtAfterPaint(() => document.querySelectorAll("[data-late-bg]").forEach((el) => {
+    const u = el.dataset.lateBg;
+    if (!u) { el.removeAttribute("data-late-bg"); return; }
+    const im = new Image();
+    im.decoding = "async";
+    im.onload = im.onerror = () => { el.style.backgroundImage = `url("${u.replace(/"/g, "%22")}")`; el.removeAttribute("data-late-bg"); };
+    im.src = u;
+  }));
   // a few of GoTracker's icons (funcs.go) for buttons drawn here, so no emoji stands in for them
   const ICONS = {
     volume: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/>',
@@ -655,6 +670,30 @@
     return yt;
   };
   window.gtYtVolume = ytVolume;
+  // ytGuard: a YouTube player that never answers (black, no controls) or
+  // keeps buffering is loaded again once; if it's still stuck, a note offers
+  // to try again (the "Watch on YouTube" link stays beside it).
+  const ytGuard = (f, remake) => {
+    const yt = ytPlayer(f);
+    let heard = false, buffering = 0;
+    yt.listen();
+    yt.on((d, st) => { heard = true; buffering = st.state === 3 ? (buffering || Date.now()) : 0; });
+    const ask = setInterval(() => { if (!f.isConnected) return clearInterval(ask); if (!heard) yt.listen(); }, 1000);
+    setTimeout(() => {
+      clearInterval(ask);
+      if (!f.isConnected) return;
+      const stuck = !heard || (buffering && Date.now() - buffering > 6000) || yt.st.state === 3;
+      if (!stuck) return;
+      if (!f.dataset.retried) { // once, quietly
+        const g = remake(); g.dataset.retried = "1"; f.replaceWith(g); return;
+      }
+      const note = document.createElement("div");
+      note.className = "yt-stuck";
+      note.innerHTML = '<span>The trailer didn\'t start.</span> <button type="button" class="btn small">Try again</button>';
+      note.querySelector("button").addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); const g = remake(); g.dataset.retried = "1"; note.remove(); f.replaceWith(g); });
+      f.insertAdjacentElement("afterend", note);
+    }, 9000);
+  };
 
   // ---------- trailers from YouTube / Niconico: only after you agree ----------
   // Nothing loads from those sites until you've agreed once (their terms and
@@ -810,7 +849,9 @@
     // and YouTube / Niconico loaded but waiting for play; or a Load button
     const startMode = evBox.dataset.evStart || "";
     const auto = evBox.dataset.evMode && startMode !== "click";
-    fetch(`/entry/${encodeURIComponent(evBox.dataset.entryVideo)}/video.json${auto ? "" : "?load=1"}`, { credentials: "same-origin" })
+    // the video waits until the page's text is on screen
+    new Promise((ok) => window.gtAfterPaint(ok))
+      .then(() => fetch(`/entry/${encodeURIComponent(evBox.dataset.entryVideo)}/video.json${auto ? "" : "?load=1"}`, { credentials: "same-origin" }))
       .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then((d) => {
         if (d && d.consent && d.kind && d.kind !== "local") return askBox(d);
@@ -1122,13 +1163,14 @@
   // The player is only loaded when you click "Load the player" (nothing is
   // fetched from the video site before that); a warning shows when the video
   // can't be played any more.
-  const trailerPlayer = (box, src, title) => {
+  const trailerPlayer = (box, src, title, again) => {
     const f = document.createElement("iframe");
     f.title = title || "Trailer"; f.allowFullscreen = true; f.referrerPolicy = "strict-origin";
     f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
     const yt = /^https:\/\/www\.youtube(-nocookie)?\.com\/embed\//.test(src);
     f.src = yt ? `${src}?autoplay=1&rel=0&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}` : src + "?autoplay=1";
     box.replaceChildren(f);
+    if (yt && !again) f.addEventListener("load", () => ytGuard(f, () => { trailerPlayer(box, src, title, true); return box.querySelector("iframe") || document.createElement("span"); }), { once: true });
     if (yt) f.addEventListener("load", () => {
       let origin = "https://www.youtube.com";
       try { origin = new URL(f.src).origin; } catch (e) {}
@@ -1160,7 +1202,7 @@
   const trBox = $("[data-trailer-lookup]");
   if (trBox) {
     const none = $("[data-trailer-none]", trBox);
-    fetch(`/entry/${encodeURIComponent(trBox.dataset.trailerLookup)}/trailer.json`, { credentials: "same-origin" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => {
+    new Promise((ok) => window.gtAfterPaint(ok)).then(() => fetch(`/entry/${encodeURIComponent(trBox.dataset.trailerLookup)}/trailer.json`, { credentials: "same-origin" })).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => {
       if (d && d.consent) {
         if (none) {
           none.lastChild.textContent = " Trailers are off, so none is looked up. ";
@@ -1717,8 +1759,11 @@
     const hint = document.createElement("div"); hint.className = "ctx-hint"; hint.textContent = "Right-click again for the browser menu"; m.appendChild(hint);
     document.body.appendChild(m);
     const r = m.getBoundingClientRect();
-    m.style.left = Math.min(e.clientX, innerWidth - r.width - 8) + "px";
-    m.style.top = Math.min(e.clientY, innerHeight - r.height - 8) + "px";
+    const x = Math.min(e.clientX, innerWidth - r.width - 8), y = Math.min(e.clientY, innerHeight - r.height - 8);
+    m.style.left = x + "px";
+    m.style.top = y + "px";
+    // it grows out of the pointer, also when it had to open to the left or above
+    m.style.transformOrigin = `${e.clientX - x}px ${e.clientY - y}px`;
     ctx = m;
     m.querySelector(".ctx-item")?.focus();
   });
@@ -2560,7 +2605,11 @@ ${k} = ${g[k]}` : "");
     };
     const send = async (data) => {
       qb.classList.add("busy");
-      try { sync(await post(`/entry/${id}/quick`, data)); }
+      try {
+        sync(await post(`/entry/${id}/quick`, data));
+        // the change lands: a short pulse on the bar (status animation)
+        qb.classList.remove("saved"); void qb.offsetWidth; qb.classList.add("saved");
+      }
       catch (err) { toast(err.message); }
       finally { qb.classList.remove("busy"); }
     };
@@ -2758,10 +2807,31 @@ ${k} = ${g[k]}` : "");
     toast("Filled in from “" + t.name + "”");
   }));
 
-  // ---------- stagger the fade-in of the first cards ----------
-  // a short stagger for the first row only: longer delays made the top covers
-  // appear last (later cards had no delay at all)
-  $$(".grid .card, .shelf .card").slice(0, 12).forEach((c, i) => c.style.setProperty("--i", i));
+  // ---------- covers rise in as they come into view ----------
+  // every cover, also those further down and those added by seamless
+  // scrolling, rises in when it scrolls into view; the ones that arrive
+  // together are staggered a little, in reading order. Off when animations are.
+  {
+    const calm = document.body.classList.contains("no-anim") || document.body.classList.contains("no-anim-page") ||
+      (matchMedia("(prefers-reduced-motion: reduce)").matches && !document.body.classList.contains("force-motion"));
+    if (!calm && "IntersectionObserver" in window) {
+      document.documentElement.classList.add("gt-rise");
+      window.gtRiseOn = true;
+      const io = new IntersectionObserver((es) => {
+        es.filter((e) => e.isIntersecting).forEach((e, i) => {
+          e.target.style.setProperty("--i", Math.min(i, 12));
+          e.target.classList.add("risen");
+          io.unobserve(e.target);
+        });
+      }, { rootMargin: "0px 0px -24px 0px" });
+      const watchCards = (root) => root.querySelectorAll?.(".grid > .card:not(.risen), .shelf > .card:not(.risen)").forEach((c) => io.observe(c));
+      watchCards(document);
+      new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => {
+        if (n.nodeType !== 1) return;
+        if (n.matches(".card") && n.parentElement?.matches(".grid, .shelf")) io.observe(n); else watchCards(n);
+      }))).observe(document.querySelector(".content") || document.body, { childList: true, subtree: true });
+    }
+  }
 
   // ---------- hover preview ----------
   if (document.body.classList.contains("hover-preview") && matchMedia("(hover: hover)").matches) {
@@ -2921,7 +2991,7 @@ ${k} = ${g[k]}` : "");
         const vid = d.trailer.split("?")[0].split("/").pop();
         // YouTube's terms: a mouseover may not start a video, so the card shows a
         // play button and the player loads when it's clicked
-        pop.append(clickToPlay(bg, `Play ${d.trailer_title || "the trailer"} (YouTube)`, () => {
+        const makeYt = () => {
           const f = document.createElement("iframe");
           f.className = "hp-video";
           f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
@@ -2932,9 +3002,12 @@ ${k} = ${g[k]}` : "");
           // clickable, as YouTube's terms require), at least 200 px tall
           f.src = `${d.trailer.split("?")[0]}?autoplay=1&playsinline=1&rel=0&iv_load_policy=3&loop=1&playlist=${encodeURIComponent(vid)}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
           const vol = parseInt(trailerVol, 10) || 0;
-          f.addEventListener("load", () => ytVolume(f, vol));
+          // the click started it (autoplay): only the volume is set, once it plays.
+          // Asking it to play over and over while it loads could leave it black.
+          f.addEventListener("load", () => { ytVolume(f, vol, false); ytGuard(f, makeYt); }, { once: true });
           return f;
-        }));
+        };
+        pop.append(clickToPlay(bg, `Play ${d.trailer_title || "the trailer"} (YouTube)`, makeYt));
         pop.classList.add("has-yt"); // the card takes the mouse so the player can be used
         pop.append(watchOn("YouTube", "https://www.youtube.com/watch?v=" + encodeURIComponent(vid)));
         pop.append(nowLine(`Trailer: ${d.trailer_title || "Trailer"} (YouTube${d.trailer_auto ? ", found automatically" : ""})`).box);
@@ -3871,6 +3944,34 @@ Switch anyway?`)) { sel.value = was; return; }
     window.gtPlayPos?.({ v, entry: page.dataset.entry, file: page.dataset.fileRel, f: (key.split("-")[2] || "0"), ep: page.dataset.episode || "0", tv: false,
       skip: new URLSearchParams(location.search).has("start") || new URLSearchParams(location.search).has("t"),
       show: (text, go, other) => showContinue(text, go, other) });
+    // volume above 100% (up to 200%): the sound goes through a Web Audio gain;
+    // the boost is made on the first use (it needs a click or key press) and
+    // isn't remembered, so a page never opens louder than 100%
+    const boost = (() => {
+      let ctx = null, gain = null;
+      const make = () => {
+        if (gain) return true;
+        try {
+          ctx = new (window.AudioContext || window.webkitAudioContext)();
+          gain = ctx.createGain();
+          ctx.createMediaElementSource(v).connect(gain).connect(ctx.destination);
+          return true;
+        } catch (e) { return false; }
+      };
+      return {
+        level: () => (v.muted ? 0 : v.volume * (gain ? gain.gain.value : 1)),
+        set(x) {
+          x = Math.max(0, Math.min(2, Math.round(x * 100) / 100));
+          if (x > 1 && !make()) x = 1;
+          if (gain) gain.gain.value = Math.max(1, x);
+          if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
+          v.muted = x === 0;
+          if (x > 0) v.volume = Math.min(1, x);
+          v.dispatchEvent(new Event("volumechange"));
+        },
+      };
+    })();
+    window.gtVideoBoost = boost;
     // volume: remembered in this browser, so it doesn't jump back to 100%
     try {
       const vol = parseFloat(localStorage.getItem("gt-vvol"));
@@ -4222,15 +4323,56 @@ Switch anyway?`)) { sel.value = was; return; }
         if (inIntro && vp.dataset.autoSkip && !autoDone) { autoDone = true; doSkip(); return; }
         if (skipBtn) skipBtn.hidden = !inIntro;
       } else if (skipBtn && !skipBtn.dataset.off) skipBtn.hidden = t > 600;
-      if (nextEp) nextEp.hidden = !(marks && marks.credits > 0 && t >= marks.credits && t < (v.duration || 1e9) - 1);
+      const atCredits = !!(marks && marks.credits > 0 && t >= marks.credits && t < (v.duration || 1e9) - 1);
+      if (nextEp) {
+        nextEp.hidden = !atCredits;
+        // "Play the next episode on its own": a countdown on the button; going back before the credits, or Esc, stops it
+        if (atCredits && $("#vAuto")?.checked && !nextEp.dataset.count && !nextEp.dataset.stay && !v.paused) {
+          let n = 8;
+          nextEp.dataset.count = "1";
+          nextEp.style.setProperty("--count", "0%");
+          const label = nextEp.innerHTML;
+          const tick = () => {
+            if (!nextEp.dataset.count) { nextEp.innerHTML = label; nextEp.classList.remove("counting"); return; } // stopped (Esc, or switched off)
+            if (nextEp.hidden || v.paused) { delete nextEp.dataset.count; nextEp.innerHTML = label; nextEp.classList.remove("counting"); return; }
+            if (n <= 0) { location.href = nextEp.href; return; }
+            nextEp.innerHTML = label.replace("Next episode", `Next episode in ${n}`);
+            nextEp.classList.add("counting");
+            nextEp.style.setProperty("--count", `${((8 - n) / 8) * 100}%`);
+            n--; setTimeout(tick, 1000);
+          };
+          tick();
+        }
+      }
     });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && nextEp?.dataset.count) { nextEp.dataset.stay = "1"; delete nextEp.dataset.count; } });
+    $("#vAutoSkip")?.addEventListener("change", async (e) => {
+      if (e.target.checked) vp.dataset.autoSkip = "1"; else delete vp.dataset.autoSkip;
+      try { await post("/settings/player-auto-skip", { on: e.target.checked ? "1" : "" }); toast(e.target.checked ? "Intros are skipped on their own" : "Intros: Skip intro button only"); }
+      catch (err) { toast(err.message); }
+    });
+    $("#vAuto")?.addEventListener("change", async (e) => {
+      if (!e.target.checked && nextEp) { nextEp.dataset.stay = "1"; delete nextEp.dataset.count; }
+      try { await post("/settings/player-auto-next", { on: e.target.checked ? "1" : "" }); toast(e.target.checked ? "Next episode on its own: on" : "Next episode on its own: off"); }
+      catch (err) { toast(err.message); }
+    });
+    // the intro and the credits, shown on the seek bar
+    const paintMarks = () => {
+      if (!marks || !(v.duration > 0)) return;
+      const d = v.duration, pct = (x) => `${Math.max(0, Math.min(100, (x / d) * 100))}%`;
+      const mi = $(".vov-mark-intro"), mc = $(".vov-mark-credits");
+      if (mi && marks.intro_start >= 0 && marks.intro_end > marks.intro_start) { mi.style.left = pct(marks.intro_start); mi.style.width = `calc(${pct(marks.intro_end)} - ${pct(marks.intro_start)})`; mi.hidden = false; }
+      if (mc && marks.credits > 0) { mc.style.left = pct(marks.credits); mc.style.width = `calc(100% - ${pct(marks.credits)})`; mc.hidden = false; }
+    };
+    v.addEventListener("loadedmetadata", paintMarks);
+    v.addEventListener("durationchange", paintMarks);
     {
       const [, entryId, fileIdx] = (vp.dataset.key || "").split("-");
       let tries = 0;
       const ask = () => fetch(`/play/${entryId}/intro?f=${fileIdx}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : null)).then((j) => {
         if (!j) return;
-        if (j.found) marks = j;
-        else if (j.pending && ++tries < 12) setTimeout(ask, 15000); // the season is being listened to
+        if (j.found) { marks = j; paintMarks(); }
+        else if (j.pending && ++tries < 120) setTimeout(ask, tries < 12 ? 5000 : 15000); // the season is being listened to (a long season takes minutes)
         else if (j.error && !sessionStorage.getItem("gt-intro-err")) { sessionStorage.setItem("gt-intro-err", "1"); window.gtToast?.(j.error); }
       }).catch(() => {});
       if (entryId) ask();
@@ -4307,15 +4449,17 @@ Switch anyway?`)) { sel.value = was; return; }
         let volT = 0, volReady = false;
         setTimeout(() => { volReady = true; }, 1200); // not for the saved volume set at the start
         const paintVol = () => {
-          vol.value = v.muted ? 0 : v.volume; stage.dataset.vol = v.muted || v.volume === 0 ? "0" : v.volume < 0.5 ? "1" : "2";
+          const lv = window.gtVideoBoost ? window.gtVideoBoost.level() : (v.muted ? 0 : v.volume);
+          vol.value = lv; stage.dataset.vol = lv === 0 ? "0" : lv < 0.5 ? "1" : "2";
+          stage.classList.toggle("boosted", lv > 1);
           if (!volPct || !volReady) return;
-          volPct.textContent = v.muted ? "Muted" : Math.round(v.volume * 100) + "%";
+          volPct.textContent = v.muted ? "Muted" : Math.round(lv * 100) + "%";
           volPct.hidden = false; stage.classList.add("vol-shown");
-          if (document.activeElement === vol || stage.matches(":hover")) wake(); else flash(0, v.muted ? "Muted" : `Volume ${Math.round(v.volume * 100)}%`);
+          if (document.activeElement === vol || stage.matches(":hover")) wake(); else flash(0, v.muted ? "Muted" : `Volume ${Math.round(lv * 100)}%`);
           clearTimeout(volT); volT = setTimeout(() => { volPct.hidden = true; stage.classList.remove("vol-shown"); }, 2500);
         };
         v.addEventListener("volumechange", paintVol);
-        vol.addEventListener("input", () => { v.volume = parseFloat(vol.value); v.muted = v.volume === 0; });
+        vol.addEventListener("input", () => { if (window.gtVideoBoost) window.gtVideoBoost.set(parseFloat(vol.value)); else { v.volume = Math.min(1, parseFloat(vol.value)); v.muted = v.volume === 0; } });
         const paintSpeed = () => { speedBtn.textContent = (v.playbackRate || 1) + "×"; };
         v.addEventListener("ratechange", paintSpeed);
         // the controls fade away while the video plays and the mouse rests
@@ -4343,6 +4487,18 @@ Switch anyway?`)) { sel.value = was; return; }
         // the keys that only step through the video show their own small badge
         document.addEventListener("keydown", (e) => { if (!/^(ArrowLeft|ArrowRight|ArrowUp|ArrowDown|j|l|J|L|\[|\])$/.test(e.key)) wake(); });
         stage.addEventListener("mouseleave", () => { if (!v.paused && panel?.hidden !== false) { clearTimeout(idle); idle = setTimeout(() => stage.classList.remove("awake"), 600); } });
+        // paused: holding the mouse button down on the picture hides everything
+        // (controls, subtitles' box, skip buttons), so the still frame can be
+        // seen or captured whole; letting go brings it back and doesn't play
+        let holdT = 0, held = false;
+        ov.addEventListener("pointerdown", (e) => {
+          if (e.button !== 0 || !v.paused || e.target.closest(".vov-bottom, .vov-list, .vov-btn, .vov-panel, .vov-skip, a")) return;
+          held = false;
+          holdT = setTimeout(() => { held = true; stage.classList.add("clean"); }, 300);
+        });
+        const letGo = () => { clearTimeout(holdT); stage.classList.remove("clean"); };
+        ["pointerup", "pointercancel", "pointerleave"].forEach((ev) => ov.addEventListener(ev, letGo));
+        ov.addEventListener("click", (e) => { if (held) { held = false; e.stopImmediatePropagation(); } }, true);
         // clicking the picture plays / pauses (the buttons and the bar do their own thing)
         ov.addEventListener("click", (e) => {
           if (e.target.closest(".vov-bottom, .vov-list, .vov-btn, .vov-panel, .vov-skip, a")) return;
@@ -4543,8 +4699,8 @@ Switch anyway?`)) { sel.value = was; return; }
       if (k === " " || k === "k") { e.preventDefault(); v.paused ? v.play() : v.pause(); }
       else if (k === "arrowright" || k === "l") { e.preventDefault(); v.currentTime = Math.min(v.duration || 1e9, v.currentTime + 10); window.gtSeekFlash?.(10); }
       else if (k === "arrowleft" || k === "j") { e.preventDefault(); v.currentTime = Math.max(0, v.currentTime - 10); window.gtSeekFlash?.(-10); }
-      else if (k === "arrowup") { e.preventDefault(); v.muted = false; v.volume = Math.min(1, Math.round((v.volume + 0.05) * 100) / 100); }
-      else if (k === "arrowdown") { e.preventDefault(); v.volume = Math.max(0, Math.round((v.volume - 0.05) * 100) / 100); }
+      else if (k === "arrowup") { e.preventDefault(); v.muted = false; window.gtVideoBoost ? window.gtVideoBoost.set(window.gtVideoBoost.level() + 0.05) : (v.volume = Math.min(1, Math.round((v.volume + 0.05) * 100) / 100)); }
+      else if (k === "arrowdown") { e.preventDefault(); window.gtVideoBoost ? window.gtVideoBoost.set(Math.max(0, window.gtVideoBoost.level() - 0.05)) : (v.volume = Math.max(0, Math.round((v.volume - 0.05) * 100) / 100)); }
       else if (k === "i") { e.preventDefault(); window.gtVideoInfo?.(); }
       else if (k === "f") { e.preventDefault(); videoFull(); }
       else if (k === "m") v.muted = !v.muted;
@@ -5913,6 +6069,59 @@ document.addEventListener("click", async (e) => {
 });
 
 // ---------- every page answers at once: ghost placeholders while things load ----------
+// ---------- library: its main buttons stay at the top while scrolling ----------
+(() => {
+  const pins = [...document.querySelectorAll(".content [data-pin]")].sort((a, b) => a.dataset.pin - b.dataset.pin);
+  const bar = document.querySelector(".topbar");
+  if (!pins.length || !bar || !window.IntersectionObserver) return;
+  const box = document.createElement("div");
+  box.className = "top-pins";
+  box.setAttribute("aria-label", "Library actions");
+  box.setAttribute("aria-hidden", "true");
+  const copies = pins.map((o) => {
+    const c = document.createElement(o.tagName === "A" ? "a" : "button");
+    if (o.tagName === "A") c.href = o.getAttribute("href"); else c.type = "button";
+    c.className = o.className.replace(/\bon\b/, "") + " small";
+    c.innerHTML = o.innerHTML;
+    c.title = o.title || o.textContent.trim();
+    c.tabIndex = -1; // hidden until pinned
+    if (o.tagName !== "A") c.addEventListener("click", (e) => {
+      e.preventDefault();
+      // a menu (Owned's Add) opens where it is
+      if (o.tagName === "SUMMARY") { o.scrollIntoView({ block: "center", behavior: "smooth" }); o.parentElement.open = true; return; }
+      o.click();
+    });
+    // Select shows its state (Done / Select) like the button it copies
+    new MutationObserver(() => { c.innerHTML = o.innerHTML; c.classList.toggle("on", o.classList.contains("on")); }).observe(o, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class"] });
+    box.append(c);
+    return c;
+  });
+  // with status tabs, the buttons sit at the end of the tab bar that stays at
+  // the top (they belong to the library, not to the whole app); without, in the top bar
+  const stuck = document.querySelector(".stuck-tabs");
+  if (stuck) {
+    stuck.append(box);
+    box.classList.add("on");
+    const sync = () => {
+      const on = stuck.classList.contains("on");
+      copies.forEach((c) => (c.tabIndex = on ? 0 : -1));
+      stuck.setAttribute("aria-hidden", on ? "false" : "true");
+    };
+    new MutationObserver(sync).observe(stuck, { attributes: true, attributeFilter: ["class"] });
+    sync();
+    return;
+  }
+  const search = bar.querySelector("form");
+  (search || bar.firstElementChild)?.after(box);
+  const row = pins[0].closest(".page-head, .page-actions, .row") || pins[0].parentElement;
+  new IntersectionObserver(([en]) => {
+    const pinned = !en.isIntersecting && en.boundingClientRect.top < 0;
+    box.classList.toggle("on", pinned);
+    copies.forEach((c) => (c.tabIndex = pinned ? 0 : -1));
+    box.setAttribute("aria-hidden", pinned ? "false" : "true");
+  }, { rootMargin: `-${bar.offsetHeight || 60}px 0px 0px 0px` }).observe(row);
+})();
+
 // gtGhost: placeholder markup — "rows" (lists), "cards" (cover grids), "page" (a whole page)
 window.gtGhost = (kind, n, label) => {
   const lab = ` role="status" aria-busy="true" aria-label="${(label || "Loading").replace(/"/g, "")}"`;
@@ -5920,25 +6129,56 @@ window.gtGhost = (kind, n, label) => {
   const cards = (k) => '<div class="gh-grid">' + Array.from({ length: k }, () => '<div><i class="gh gh-card"></i><i class="gh gh-line"></i><i class="gh gh-line short"></i></div>').join("") + "</div>";
   if (kind === "rows") return `<div class="gh-list"${lab}>${rows(n || 5)}</div>`;
   if (kind === "cards") return `<div${lab}>${cards(n || 6)}</div>`;
+  // an entry page: cover and title, the status bar, the text, then the side column
+  if (kind === "entry") return `<div class="gh-entry"${lab}><div class="gh-e-top"><i class="gh gh-card"></i><div><i class="gh gh-title"></i><i class="gh gh-line short"></i><div class="gh-e-chips"><i class="gh"></i><i class="gh"></i><i class="gh"></i></div><i class="gh gh-bar"></i><i class="gh gh-line"></i><i class="gh gh-line"></i><i class="gh gh-line short"></i></div></div>` +
+    `<div class="gh-e-grid"><div><i class="gh gh-e-h"></i>${'<i class="gh gh-line"></i>'.repeat(4)}<i class="gh gh-e-h"></i><div class="gh-e-people">${'<div><i class="gh gh-card"></i><i class="gh gh-line"></i></div>'.repeat(6)}</div></div><div class="gh-e-side">${rows(5)}</div></div></div>`;
+  if (kind === "list") return `<div class="gh-page"${lab}><i class="gh gh-title"></i>${rows(n || 8)}</div>`;
   return `<div class="gh-page"${lab}><i class="gh gh-title"></i><i class="gh gh-bar"></i>${cards(n || 12)}</div>`;
 };
 (() => {
   const html = document.documentElement, content = document.querySelector(".content");
   // pictures: a shimmering box until they've loaded
-  const wait = (img) => { if (!img.complete && img.parentElement) img.parentElement.classList.add("img-wait"); };
-  document.querySelectorAll("img[loading=lazy], .poster img, .card img").forEach(wait);
-  const done = (e) => { if (e.target.tagName === "IMG") e.target.parentElement?.classList.remove("img-wait"); };
+  // the picture itself shimmers (its box keeps its size), so text beside it stays readable
+  const wait = (img) => { if (!img.complete) img.classList.add("img-wait"); };
+  document.querySelectorAll(".content img, .side img").forEach(wait);
+  new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => {
+    if (n.nodeType !== 1) return;
+    if (n.tagName === "IMG") wait(n); else n.querySelectorAll?.("img").forEach(wait);
+  }))).observe(document.body, { childList: true, subtree: true });
+  const done = (e) => { if (e.target.tagName === "IMG") e.target.classList.remove("img-wait"); };
   document.addEventListener("load", done, true);
   document.addEventListener("error", done, true);
   if (!content) return;
   // going to another page: its outline shows straight away while it loads
   let timer = 0, undo = 0;
-  const show = () => {
+  // the outline matches the page being opened: an entry, a list, or covers
+  const kindOf = (u) => {
+    const p = u ? u.pathname : "";
+    if (/^\/(tv\/)?entry\/\d+\/?$/.test(p)) return "entry";
+    if (/^\/(library|owned|local|favourites|seasonal|seasons|upcoming|search|people|characters|person|lists\/\d)/.test(p) || p === "/") return "page";
+    if (/^\/(settings|history|plays|tags|lists|reminders|duplicates|enrich|scanner|admin|profile|notifications|calendar)/.test(p)) return "list";
+    return "page";
+  };
+  const show = (u) => {
     clearTimeout(timer);
     timer = setTimeout(() => {
-      if (!content.querySelector(":scope > .nav-ghost")) { const g = document.createElement("div"); g.className = "nav-ghost"; g.innerHTML = window.gtGhost("page", 12, "Loading the page"); content.append(g); }
+      content.querySelector(":scope > .nav-ghost")?.remove();
+      {
+        const g = document.createElement("div"); g.className = "nav-ghost"; g.innerHTML = window.gtGhost(kindOf(u), 12, "Loading the page");
+        // over the visible part of the page, not scrolled to the top: the page
+        // you leave keeps its scroll position for Back
+        const r = content.getBoundingClientRect(), cs = getComputedStyle(content);
+        const bar = document.querySelector(".topbar")?.getBoundingClientRect().bottom || 0;
+        const pl = parseFloat(cs.paddingLeft) || 0, pr = parseFloat(cs.paddingRight) || 0;
+        const want = { x: r.left + pl, y: Math.max(r.top + (parseFloat(cs.paddingTop) || 0), bar + 16) };
+        Object.assign(g.style, { left: want.x + "px", width: r.width - pl - pr + "px", top: want.y + "px", height: innerHeight - want.y + "px" });
+        content.append(g);
+        // the page's own fade-in can make "fixed" relative to the page: move it by what's off
+        html.classList.add("gt-nav");
+        const got = g.getBoundingClientRect();
+        if (Math.abs(got.top - want.y) > 1 || Math.abs(got.left - want.x) > 1) Object.assign(g.style, { top: want.y * 2 - got.top + "px", left: want.x * 2 - got.left + "px" });
+      }
       html.classList.add("gt-nav");
-      window.scrollTo(0, 0);
       clearTimeout(undo); undo = setTimeout(hide, 15000); // a download or a cancelled load: the page comes back
     }, 120);
   };
@@ -5953,14 +6193,14 @@ window.gtGhost = (kind, n, label) => {
     if (!a || a.hasAttribute("download") || a.hasAttribute("data-no-ghost") || (a.target && a.target !== "_self")) return;
     let u; try { u = new URL(a.href, location.href); } catch (err) { return; }
     if (u.origin !== location.origin || skip(u) || (u.pathname === location.pathname && u.search === location.search)) return;
-    show();
+    show(u);
   });
   window.addEventListener("submit", (e) => {
     const f = e.target;
     if (e.defaultPrevented || !(f instanceof HTMLFormElement) || f.hasAttribute("data-busy") || f.hasAttribute("data-no-ghost") || (f.target && f.target !== "_self")) return;
     let u; try { u = new URL(f.action, location.href); } catch (err) { return; }
     if (u.origin !== location.origin || skip(u)) return;
-    show();
+    show(f.method.toLowerCase() === "post" ? new URL(location.href) : u); // a saved form usually comes back to this page
   });
 })();
 
@@ -6130,13 +6370,18 @@ document.querySelectorAll("[data-xsrc]").forEach(async (sec) => {
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
   const csrf = document.body.dataset.csrf || "";
-  const send = (url, data) => fetch(url, { method: "POST", credentials: "same-origin", headers: { "X-CSRF-Token": csrf, Accept: "application/json" }, body: new URLSearchParams({ ...data, csrf }) })
+  // the CSRF token only ever goes to the watch-party addresses, built from a
+  // checked room code (never one taken as is from the page or the address bar)
+  const okCode = (c) => typeof c === "string" && /^[a-z0-9]{6,16}$/.test(c);
+  const okURL = (u) => /^\/party(\/[a-z0-9]{6,16}\/(state|end|file))?$/.test(u);
+  const send = (url, data) => !okURL(url) ? Promise.reject(new Error("Not a watch party address")) : fetch(url, { method: "POST", credentials: "same-origin", headers: { "X-CSRF-Token": csrf, Accept: "application/json" }, body: new URLSearchParams({ ...data, csrf }) })
     .then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "Failed"); return j; });
   const toast = (m) => window.gtToast?.(m);
   const clock = (t) => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = String(t % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`; };
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
   function join(v, code, host) {
+    if (!okCode(code)) return; // not a room code: nothing is sent anywhere
     const panel = $("#partyPanel");
     let file = parseInt(v.dataset.file ?? $("#partyStart")?.dataset.file ?? "0", 10);
     let applying = 0, last = null, lastAt = 0, started = false, ended = false;
@@ -6235,13 +6480,14 @@ document.querySelectorAll("[data-xsrc]").forEach(async (sec) => {
       join(v, code, true);
     };
     const code = params.get("party");
-    if (code && /^[a-z0-9]{6,16}$/.test(code)) {
+    if (okCode(code)) {
       // tell the party which file is playing (after Next episode…)
       send(`/party/${code}/file`, { f: startBtn.dataset.file }).then(() => go(code)).catch((e) => { toast(e.message); params.delete("party"); history.replaceState(null, "", location.pathname + "?" + params); });
     }
     startBtn.addEventListener("click", async () => {
       try {
         const j = await send("/party", { entry: startBtn.dataset.entry, f: startBtn.dataset.file });
+        if (!okCode(j.code)) throw new Error("The server sent an unexpected room code");
         params.set("party", j.code); history.replaceState(null, "", location.pathname + "?" + params);
         go(j.code);
         toast("Watch party started: copy the invite link and send it");
@@ -6249,4 +6495,47 @@ document.querySelectorAll("[data-xsrc]").forEach(async (sec) => {
       } catch (e) { toast(e.message); }
     });
   }
+})();
+
+// ---------- scan results: typing in a row's "Link to" box ticks the row ----------
+document.addEventListener("change", (e) => {
+  const to = e.target.closest?.(".scan-to");
+  if (!to) return;
+  const box = to.closest("tr")?.querySelector('input[type="checkbox"]');
+  if (box && to.value.trim()) box.checked = true;
+});
+
+// ---------- Settings: how far "Find intros now" has got ----------
+(() => {
+  const el = document.querySelector("[data-intro-state]");
+  if (!el) return;
+  const first = el.textContent;
+  let wasBusy = false, waits = 0;
+  const poll = () => fetch("/settings/intros.json", { credentials: "same-origin" }).then((r) => r.json()).then((j) => {
+    if (j.total > 0) {
+      wasBusy = true;
+      el.textContent = `Listening to ${j.now || "a season"}: ${j.done} of ${j.total} seasons done.`;
+      setTimeout(poll, 4000);
+    } else {
+      el.textContent = wasBusy ? "Done: every season of your linked videos has been listened to." : first;
+      if (!wasBusy && (new URLSearchParams(location.search).get("ok") || "").startsWith("Looking for intros") && ++waits < 10) setTimeout(poll, 3000); // the list is still being made
+    }
+  }).catch(() => {});
+  poll();
+})();
+
+// ---------- loading state: a button that sends a form shows a spinner until the next page ----------
+(() => {
+  window.addEventListener("submit", (e) => {
+    const f = e.target;
+    if (e.defaultPrevented || !(f instanceof HTMLFormElement) || f.hasAttribute("data-no-busy") || (f.target && f.target !== "_self")) return;
+    const b = e.submitter || f.querySelector("button:not([type=button]), [type=submit]");
+    if (!b || !b.classList.contains("btn")) return;
+    // after this tick, so the button's own name/value still goes with the form
+    setTimeout(() => { b.classList.add("loading"); b.setAttribute("aria-busy", "true"); }, 0);
+    // a form that answers with a download leaves the page as it is: ready again after a while
+    setTimeout(() => { b.classList.remove("loading"); b.removeAttribute("aria-busy"); }, 10000);
+  });
+  // back to the page (Back button, a download): the buttons are ready again
+  addEventListener("pageshow", () => document.querySelectorAll(".btn.loading").forEach((b) => { b.classList.remove("loading"); b.removeAttribute("aria-busy"); }));
 })();

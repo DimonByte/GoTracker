@@ -44,7 +44,7 @@
   <thead><tr><th><label class="cell-check"><input type="checkbox" data-check-all="#localRows" data-v="1" title="Tick all" aria-label="Tick all" onclick="this.dataset.v=this.checked?'1':'0'"></label></th><th></th><th>Title</th><th>Status</th><th>Files</th><th>Path</th><th></th></tr></thead>
   <tbody id="localRows">{{range $d.Rows}}{{$e := .E}}{{$ti := typeInfo $e.Media.Type}}<tr>
     <td><label class="cell-check"><input type="checkbox" name="ids" value="{{$e.ID}}" form="localClear" aria-label="Select {{titleOf $u $e.Media}}"></label></td>
-    <td class="thumb">{{if $e.Cover}}<img src="{{img $e.Cover}}" alt="">{{end}}</td>
+    <td class="thumb">{{if $e.Cover}}<img loading="lazy" decoding="async" src="{{img $e.Cover}}" alt="">{{end}}</td>
     <td><a class="strong" href="/entry/{{$e.ID}}?tab=files">{{titleOf $u $e.Media}}</a><div class="muted small">{{$ti.Singular}}</div></td>
     <td><span class="chip inline" style="color:{{statusColor $u $e.Status $e.CustomStatus}}">{{statusIcon $e.Status $e.CustomStatus}} {{statusText $u $e.Status $e.Media.Type $e.CustomStatus}}</span>
       {{if and $ti.Unit (or $e.Progress $e.Media.TotalUnits)}}<div class="muted small">{{$e.Progress}}{{with $e.Media.TotalUnits}}/{{.}}{{end}} {{lower $ti.UnitShort}}</div>{{end}}</td>

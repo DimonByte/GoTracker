@@ -48,7 +48,7 @@
 <div class="table-wrap"><table class="table">
   <thead><tr><th></th><th>Title</th><th>Issues</th><th></th></tr></thead>
   <tbody>{{range $d.Rows}}{{$e := .E}}<tr>
-    <td class="thumb">{{if $e.Cover}}<img src="{{img $e.Cover}}" alt="">{{end}}</td>
+    <td class="thumb">{{if $e.Cover}}<img loading="lazy" decoding="async" src="{{img $e.Cover}}" alt="">{{end}}</td>
     <td><a class="strong" href="/entry/{{$e.ID}}">{{$e.Media.Title}}</a><div class="muted small">{{(typeInfo $e.Media.Type).Singular}}{{if $e.Media.Year}} · {{$e.Media.Year}}{{end}}</div></td>
     <td>{{range .Issues}}<span class="issue">{{.Text}}</span>{{end}}</td>
     <td class="nowrap"><a class="btn small primary" href="/entry/{{$e.ID}}/enrich">{{icon "wand"}} Find</a>

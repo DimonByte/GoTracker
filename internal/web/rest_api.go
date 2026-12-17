@@ -597,6 +597,7 @@ func (s *Server) schedulerPass(ctx context.Context) {
 	s.cleanupPass()     // once a day: unused titles, images and cached pictures
 	s.compressPass(ctx) // scheduled image compression (Admin → Storage → Images)
 	s.autoScanPass(ctx) // installed games and media folders, at startup and/or every few hours
+	go s.introSweep()   // intros and credits of episodes not listened to yet (every 6 hours)
 	s.releaseNotices()  // planned titles coming out soon (each one only once)
 	s.radarPass(ctx)    // followed studios and people: anything new (every 12 hours each)
 	s.moreNotices()     // badges earned, titles that stalled

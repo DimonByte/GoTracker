@@ -302,6 +302,9 @@ func (s *Server) entryLocalSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	msg := "Local files linked"
+	if p != "" {
+		go s.queueEntryIntros(u, e, false) // intros and credits are found before the first play
+	}
 	if p != "" && s.ensureDigitalCopy(u, e) {
 		msg += " — they're the whole thing, so a Digital copy was added to Owned & Inventory"
 	}

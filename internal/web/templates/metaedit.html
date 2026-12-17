@@ -8,7 +8,7 @@
 <aside class="me-preview" aria-label="Preview">
   <div class="me-prev-switch"><button type="button" class="on" data-prev="card">Card</button><button type="button" data-prev="detail">Detail</button></div>
   <div class="me-prev-card" data-prev-pane="card">
-    <div class="me-prev-cover"><img alt="" data-prev-img{{if $m.CoverURL}} src="{{img $m.CoverURL}}"{{else}} hidden{{end}}><span class="noimg" data-prev-noimg{{if $m.CoverURL}} hidden{{end}}>{{icon "photo"}}</span></div>
+    <div class="me-prev-cover"><img loading="lazy" decoding="async" alt="" data-prev-img{{if $m.CoverURL}} src="{{img $m.CoverURL}}"{{else}} hidden{{end}}><span class="noimg" data-prev-noimg{{if $m.CoverURL}} hidden{{end}}>{{icon "photo"}}</span></div>
     <b data-prev-title>{{or $m.Title "Untitled"}}</b>
     <span class="muted small"><span data-prev-year>{{if $m.Year}}{{$m.Year}}{{end}}</span> · <span data-prev-type>{{(typeInfo $m.Type).Singular}}</span></span>
   </div>
@@ -104,7 +104,7 @@
   <fieldset class="span2 cast-edit" data-cast-edit><legend>{{icon "users"}} Cast &amp; characters</legend>
     <input type="hidden" name="cast_sent" value="1">
     <p class="muted small">Type a name: people and characters from your other titles show up with their picture, so you can pick one.</p>
-    <div class="cast-rows">{{range $i, $c := $m.Cast}}<div class="cast-row"><input type="hidden" name="cast_idx" value="{{$i}}"><span class="cast-face">{{with .Image}}<img src="{{img .}}" alt="">{{end}}</span>
+    <div class="cast-rows">{{range $i, $c := $m.Cast}}<div class="cast-row"><input type="hidden" name="cast_idx" value="{{$i}}"><span class="cast-face">{{with .Image}}<img loading="lazy" decoding="async" src="{{img .}}" alt="">{{end}}</span>
       <span class="cast-field"><input name="cast_name" value="{{.Name}}" placeholder="Person (actor, voice)" aria-label="Person" autocomplete="off" data-person-pick="person"><span class="pick-list" hidden></span></span>
       <span class="cast-field"><input name="cast_char" value="{{.Character}}" placeholder="Character" aria-label="Character" autocomplete="off" data-person-pick="character"><span class="pick-list" hidden></span></span>
       <input name="cast_role" value="{{.Role}}" placeholder="Main, Supporting…" aria-label="Role" class="cast-role">

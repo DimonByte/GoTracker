@@ -1,6 +1,6 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$s := $d.S}}{{$pr := $d.P}}
 <div class="profile-head panel">
-  {{if $pr.Avatar}}<img class="avatar-lg" src="/img/{{$pr.Avatar}}" alt="">{{else}}<span class="avatar-lg initials">{{slice $p.User.Username 0 1 | upper}}</span>{{end}}
+  {{if $pr.Avatar}}<img loading="lazy" decoding="async" class="avatar-lg" src="/img/{{$pr.Avatar}}" alt="">{{else}}<span class="avatar-lg initials">{{slice $p.User.Username 0 1 | upper}}</span>{{end}}
   <div class="grow">
     <h1>{{$p.User.DisplayName}}</h1>
     <p class="muted">@{{$p.User.Username}}{{with $pr.Location}} · {{icon "pin"}} {{.}}{{end}}{{with $pr.Website}} · <a href="{{safeURL .}}" target="_blank" rel="noopener">{{host .}}</a>{{end}} · member since {{date $p.User.CreatedAt}}</p>

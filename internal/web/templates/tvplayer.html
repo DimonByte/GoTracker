@@ -1,10 +1,10 @@
 {{define "content"}}{{end}}
 {{define "tvcontent"}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$c := $d.Cur}}{{$set := $d.Set}}{{$u := .User.Settings}}
-<div class="tvp awake" id="tvp" data-entry="{{$e.ID}}" data-file-rel="{{$d.FileRel}}"{{if $set.IntroAutoSkip}} data-auto-skip="1"{{end}} data-f="{{$c.Index}}" data-episode="{{$c.Episode}}" data-progress="{{$e.Progress}}" data-key="pos-{{$e.ID}}-{{$c.Index}}"{{if $set.PlayerResume}} data-resume="1"{{end}} data-subs="{{$set.PlayerSubs}}" data-sublang="{{$set.PlayerSubLang}}" data-fit="{{$set.PlayerFit}}" data-skip="{{$set.PlayerSkip}}" data-back="/tv/entry/{{$e.ID}}">
+<div class="tvp awake" id="tvp" data-entry="{{$e.ID}}" data-file-rel="{{$d.FileRel}}"{{if $set.IntroAutoSkip}} data-auto-skip="1"{{end}}{{if not $set.PlayerNoAutoNext}} data-auto-next="1"{{end}} data-f="{{$c.Index}}" data-episode="{{$c.Episode}}" data-progress="{{$e.Progress}}" data-key="pos-{{$e.ID}}-{{$c.Index}}"{{if $set.PlayerResume}} data-resume="1"{{end}} data-subs="{{$set.PlayerSubs}}" data-sublang="{{$set.PlayerSubLang}}" data-fit="{{$set.PlayerFit}}" data-skip="{{$set.PlayerSkip}}" data-back="/tv/entry/{{$e.ID}}">
   <video id="tvVideo" playsinline preload="auto" src="/media/{{$e.ID}}/{{$c.Index}}"{{if eq $c.Kind "audio"}} class="audio"{{end}}{{with $e.Backdrop}} poster="{{img .}}"{{end}}>
     {{range $k, $s := $c.Subs}}<track kind="subtitles" src="/media/{{$e.ID}}/{{$c.Index}}/sub/{{$k}}" label="{{subLabel $s $c.Path}}">{{end}}
   </video>
-  {{if eq $c.Kind "audio"}}<div class="tvp-art">{{with $e.Cover}}<img src="{{img .}}" alt="">{{end}}</div>{{end}}
+  {{if eq $c.Kind "audio"}}<div class="tvp-art">{{with $e.Cover}}<img loading="lazy" decoding="async" src="{{img .}}" alt="">{{end}}</div>{{end}}
   <div class="tvp-spin" aria-hidden="true"></div>
   <div class="tvp-flash" id="tvpFlash" aria-hidden="true"></div>
   <div class="tvp-sound" id="tvpSound" role="status" hidden>{{icon "music"}} Sound is off · press any button to turn it on</div>
@@ -19,7 +19,7 @@
 
   <div class="tvp-bottom">
     <div class="tvp-seek" id="tvpSeek" role="slider" tabindex="0" aria-label="Position (left and right to move)" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-      <div class="tvp-rail"><i class="tvp-buf"></i><i class="tvp-done"></i><span class="tvp-knob"></span></div>
+      <div class="tvp-rail"><i class="tvp-buf"></i><i class="tvp-mark tvp-mark-intro" hidden></i><i class="tvp-mark tvp-mark-credits" hidden></i><i class="tvp-done"></i><span class="tvp-knob"></span></div>
       <span class="tvp-times"><span id="tvpCur" class="num">0:00</span><span id="tvpLeft" class="num">−0:00</span></span>
     </div>
     <div class="tvp-row">
@@ -56,11 +56,13 @@
     <h2>Volume</h2>
     <div class="tvp-vol"><button type="button" class="tv-round" data-vol="-0.1" aria-label="Quieter">{{icon "minus"}}</button><b class="tv-num num" id="tvpVolOut">100%</b><button type="button" class="tv-round" data-vol="0.1" aria-label="Louder">{{icon "plus"}}</button></div>
     <div class="tvp-vol-bar" aria-hidden="true"><i id="tvpVolBar"></i></div>
-    <div class="tvp-opts row"><button type="button" data-vol="mute" id="tvpMuteBtn">Mute</button><button type="button" data-vol="0.5">50%</button><button type="button" data-vol="1">100%</button></div>
+    <div class="tvp-opts row"><button type="button" data-vol="mute" id="tvpMuteBtn">Mute</button><button type="button" data-vol="0.5">50%</button><button type="button" data-vol="1">100%</button><button type="button" data-vol="1.5">150%</button><button type="button" data-vol="2">200%</button></div>
   </dialog>
   <dialog class="tvp-panel" id="tvpPanel-speed" aria-label="Speed">
     <h2>Speed</h2>
     <div class="tvp-opts">{{range $v := list "0.75" "1" "1.25" "1.5" "2"}}<button type="button" data-speed="{{$v}}">{{if eq $v "1"}}Normal{{else}}{{$v}}×{{end}}</button>{{end}}</div>
+    <h3>Episodes</h3>
+    <div class="tvp-opts"><button type="button" data-toggle="auto-skip" aria-pressed="{{if $set.IntroAutoSkip}}true{{else}}false{{end}}"{{if $set.IntroAutoSkip}} class="on"{{end}}>Skip intros on their own</button><button type="button" data-toggle="auto-next" aria-pressed="{{if not $set.PlayerNoAutoNext}}true{{else}}false{{end}}"{{if not $set.PlayerNoAutoNext}} class="on"{{end}}>Next episode on its own</button></div>
   </dialog>
   <dialog class="tvp-panel" id="tvpPanel-pic" aria-label="Picture">
     <h2>Picture</h2>
@@ -74,7 +76,7 @@
   </dialog>{{end}}
 
   {{if ge $d.Next 0}}<div class="tvp-upnext" id="tvpUpNext" hidden>
-    <span>Next episode in <b id="tvpCount">10</b></span>
+    <span>Next episode<span class="tvp-count-line"> in <b id="tvpCount">10</b></span></span>
     <div class="tv-acts"><a class="tv-btn lead" href="/tv/play/{{$e.ID}}?f={{$d.Next}}">{{icon "play"}} Play now</a><button type="button" class="tv-btn" data-p="stay">Stay here</button></div>
   </div>{{end}}
 </div>
