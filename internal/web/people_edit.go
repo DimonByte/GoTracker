@@ -13,7 +13,7 @@ import (
 // ("person:<kind>|<name>"): a picture of your choice (a link, or uploaded),
 // their name in the original script and a description. They're shared by
 // everyone on this GoTracker, like a title's metadata. Hiding someone from
-// Characters & People is just for you ("people_hidden:<user id>").
+// Characters & people is just for you ("people_hidden:<user id>").
 
 type personEdit struct {
 	Image     string `json:"image,omitempty"` // a picture link
@@ -126,7 +126,7 @@ func (s *Server) personEditSave(w http.ResponseWriter, r *http.Request) {
 }
 
 // personHide: POST /people/hide — kind, name, action = hide / show. Hidden
-// people and characters leave your Characters & People list (only yours).
+// people and characters leave your Characters & people list (only yours).
 func (s *Server) personHide(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	kind := r.FormValue("kind")
@@ -139,10 +139,10 @@ func (s *Server) personHide(w http.ResponseWriter, r *http.Request) {
 	msg := ""
 	if r.FormValue("action") == "show" {
 		delete(hidden, k)
-		msg = name + " is back in Characters & People"
+		msg = name + " is back in Characters & people"
 	} else {
 		hidden[k] = true
-		msg = name + " is hidden from Characters & People (only for you)"
+		msg = name + " is hidden from Characters & people (only for you)"
 	}
 	keys := make([]string, 0, len(hidden))
 	for k := range hidden {

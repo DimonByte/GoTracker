@@ -10,7 +10,7 @@
     {{if $remindTop}}    <details class="pop remind-pop"><summary class="btn small ghost" title="Set a reminder about this title">{{icon "bell"}} {{tx $p "Remind me"}}{{with $d.Reminders}} <em>{{len .}}</em>{{end}}</summary>
       <div class="pop-body stack">{{template "reminderForm" (dict "P" $p "Entry" $e.ID "Presets" $d.ReminderPresets "Back" (printf "/entry/%d" $e.ID))}}
         {{with $d.Reminders}}<div class="reminder-list compact">{{range .}}{{template "reminderRow" (dict "P" $p "R" .)}}{{end}}</div>{{end}}
-        <a class="small" href="/reminders">All reminders →</a></div></details>{{end}}
+        <a class="small" href="/reminders">All reminders</a></div></details>{{end}}
     {{$sc := ""}}{{if $e.Score}}{{$sc = score $p.RS $e.Score}}{{end}}
     <details class="pop vis-pop"><summary class="btn small ghost" title="Hide or blur this entry">{{icon (or (and (eq $e.Visibility "hidden") "eye-off") "eye")}} {{tx $p "Visibility"}}</summary>
       <div class="pop-body stack"><form method="post" action="/entry/{{$e.ID}}/visibility" class="stack">{{template "csrf" $p}}
@@ -125,7 +125,7 @@
             {{if not $remindTop}}<details class="more-sub"><summary class="more-item" title="Set a reminder about this title">{{icon "bell"}} {{tx $p "Remind me"}}{{with $d.Reminders}} <em>{{len .}}</em>{{end}}</summary>
       <div class="more-body stack">{{template "reminderForm" (dict "P" $p "Entry" $e.ID "Presets" $d.ReminderPresets "Back" (printf "/entry/%d" $e.ID))}}
         {{with $d.Reminders}}<div class="reminder-list compact">{{range .}}{{template "reminderRow" (dict "P" $p "R" .)}}{{end}}</div>{{end}}
-        <a class="small" href="/reminders">All reminders →</a></div></details>{{end}}
+        <a class="small" href="/reminders">All reminders</a></div></details>{{end}}
             <form method="post" action="/entry/{{$e.ID}}/refresh">{{template "csrf" $p}}<button class="more-item" title="Re-fetch ratings, episode counts and anything missing from linked sources">{{icon "refresh"}} Refresh</button></form>
         <details class="more-sub"><summary class="more-item" title="Move it to another library">{{icon "move"}} Category</summary>
           <form class="more-body stack" data-move-form="{{$e.ID}}">
@@ -171,7 +171,7 @@
           </div>
         {{else if eq $p.RS.Key "point3"}}
           <div class="smileys"><input type="hidden" name="score" value="{{scoreInput $p.RS $e.Score}}">
-            <button type="button" data-v="1">☹</button><button type="button" data-v="2">😐</button><button type="button" data-v="3">🙂</button><button type="button" data-v="0" class="mini" title="Clear">{{icon "x"}}</button></div>
+            <button type="button" data-v="1" aria-label="Didn't like it" title="Didn't like it">{{icon "face-sad"}}</button><button type="button" data-v="2" aria-label="It was all right" title="It was all right">{{icon "face-neutral"}}</button><button type="button" data-v="3" aria-label="Liked it" title="Liked it">{{icon "face-happy"}}</button><button type="button" data-v="0" class="mini" title="Clear">{{icon "x"}}</button></div>
         {{else}}
           <div class="stepper"><button type="button" class="mini" data-stepfor="score" data-d="-{{$p.RS.Step}}" aria-label="Lower score">{{icon "minus"}}</button>
             <input type="number" name="score" min="0" max="{{$p.RS.Max}}" step="{{$p.RS.Step}}" value="{{scoreInput $p.RS $e.Score}}" placeholder="–" data-max="{{$p.RS.Max}}" class="score-input">
@@ -198,7 +198,7 @@
       {{else}}<input type="hidden" name="playtime_hours" value="{{if $e.PlaytimeMin}}{{hours $e.PlaytimeMin}}{{end}}">{{end}}
       <label>{{icon "play"}} Started<input type="date" name="start_date" value="{{$e.StartDate}}"></label>
       <label>{{icon "check"}} Finished<input type="date" name="end_date" value="{{$e.EndDate}}"></label>
-      {{if $u.AdvancedScoring}}<fieldset class="span-all subscores"><legend>{{icon "star"}} Category scores{{if $u.AutoOverall}} <span class="muted small">(overall = average)</span>{{end}}</legend>
+      {{if $u.AdvancedScoring}}<fieldset class="span-all subscores"><legend>{{icon "star"}} Category scores{{if $u.AutoOverall}}<span class="hint">Overall = average</span>{{end}}</legend>
         {{range $i, $c := $u.Categories}}<label>{{$c}}<input type="number" name="sub_{{$i}}" min="0" max="{{$p.RS.Max}}" step="{{$p.RS.Step}}" value="{{subScore $p.RS $e.SubScores $c}}" placeholder="–" class="score-input" data-max="{{$p.RS.Max}}"></label>{{end}}
       </fieldset>{{end}}
     </div>
@@ -374,7 +374,7 @@
           {{range $d.Inventory}}
           <details class="inv">
             <summary><b>{{with .Format}}{{.}}{{else}}Copy{{end}}</b>{{with .Edition}} · {{.}}{{end}}{{if gt .Quantity 1}} ×{{.Quantity}}{{end}}
-              <span class="muted small">{{with .Location}}{{icon "pin"}} {{if encrypted .}}🔒{{else}}{{.}}{{end}}{{end}} {{with money .Price .Currency}}· {{.}}{{end}} {{with .PurchasedAt}}· bought {{date .}}{{end}}</span></summary>
+              <span class="muted small">{{with .Location}}{{icon "pin"}} {{if encrypted .}}<span title="Encrypted" aria-label="Encrypted">{{icon "lock"}}</span>{{else}}{{.}}{{end}}{{end}} {{with money .Price .Currency}}· {{.}}{{end}} {{with .PurchasedAt}}· bought {{date .}}{{end}}</span></summary>
             {{if .Photos}}<div class="photos">{{range .Photos}}<figure><img decoding="async" src="/img/{{.File}}" alt="{{.Caption}}" data-zoom><figcaption>{{.Caption}}<form method="post" action="/attachment/{{.ID}}/delete" data-confirm="Delete this photo?">{{template "csrf" $p}}<button class="mini" title="Delete photo">{{icon "trash"}}</button></form></figcaption></figure>{{end}}</div>{{end}}
             {{template "invform" (dict "P" $p "E" $e "I" . "K" $d.InvKit)}}
             <form method="post" action="/inventory/{{.ID}}/delete" data-confirm="Remove this copy from your inventory?">{{template "csrf" $p}}<button class="btn small danger">{{icon "trash"}} Remove copy</button></form>
@@ -400,7 +400,7 @@
       </div>
       <div class="tabpane" data-pane="screenshots" hidden>
         <section class="panel" id="screenshots">
-          <div class="panel-head"><h2>{{icon "photo"}} {{tx $p "Screenshots"}}</h2><a class="btn small ghost" href="/screenshots?entry={{$e.ID}}">Open in Screenshots →</a></div>
+          <div class="panel-head"><h2>{{icon "photo"}} {{tx $p "Screenshots"}}</h2><a class="btn small ghost" href="/screenshots?entry={{$e.ID}}">Open in Screenshots</a></div>
           {{$any := false}}<div class="shots shots-grid">{{range $d.Shots}}{{if .Image}}{{$any = true}}{{template "shotCard" (dict "P" $p "S" . "Back" (printf "/entry/%d#screenshots" $e.ID))}}{{end}}{{end}}</div>
           {{if not $any}}<p class="muted">No screenshots yet.</p>{{end}}
           <form method="post" action="/shots" enctype="multipart/form-data" class="row gap wrap shot-add">{{template "csrf" $p}}<input type="hidden" name="entry" value="{{$e.ID}}"><input type="hidden" name="back" value="/entry/{{$e.ID}}#screenshots">
@@ -432,11 +432,12 @@
             </details>{{end}}
             {{if $d.Files}}
             <ul class="filelist">{{range $d.Files}}{{if not .Hidden}}<li>
-              <span class="fk fk-{{.Kind}}">{{.Kind}}</span>
+              {{if eq .Kind "video"}}<span class="f-thumb"><img loading="lazy" decoding="async" src="/media/{{$e.ID}}/{{.Index}}/thumb" alt="" width="96" height="54" onerror="this.parentNode.classList.add('none');this.remove()"></span>{{else}}<span class="fk fk-{{.Kind}}">{{.Kind}}</span>{{end}}
               <span class="fn" title="{{.Rel}}">{{if .Episode}}<b>{{if .Season}}{{.EpShort}}{{else}}Ep {{.Episode}}{{end}}</b> · {{end}}{{.Rel}}{{with .Variant}} <span class="chip inline small">{{.}}</span>{{end}}</span>
               <span class="muted small">{{fsize .Size}}</span>
               {{if ne .Kind "other"}}<a class="mini" href="/play/{{$e.ID}}?f={{.Index}}" title="Open in GoTracker">{{icon "play"}}</a>{{end}}
               {{if $d.Local}}<button class="mini" data-open="{{$e.ID}}" data-f="{{.Index}}" title="Open externally">{{icon "external"}}</button>{{end}}
+              <button type="button" class="mini" data-rename-file="{{$e.ID}}" data-f="{{.Index}}" data-name="{{base .Path}}" title="Rename the file" aria-label="Rename {{base .Path}}">{{icon "edit"}}</button>
             </li>{{end}}{{end}}</ul>
             {{end}}
           {{else}}<p class="muted small">Link the file or folder where this lives on your computer to play/read it here or open it in VLC, Calibre, etc.</p>{{end}}
@@ -488,11 +489,11 @@ Darling in the FranXX E08.mp4</pre>
 
       <div class="tabpane" data-pane="activity" hidden>
         <section class="panel" id="plays">
-          <div class="panel-head"><h2>{{icon "play"}} Plays <span class="muted small">({{$d.PlayCount}})</span></h2><a class="btn small ghost" href="/entry/{{$e.ID}}/history">All plays →</a></div>
+          <div class="panel-head"><h2>{{icon "play"}} Plays <span class="muted small">({{$d.PlayCount}})</span></h2><a class="btn small ghost" href="/entry/{{$e.ID}}/history">All plays</a></div>
           <form method="post" action="/entry/{{$e.ID}}/plays" class="row gap wrap play-log">{{template "csrf" $p}}
             <label class="small">When<input type="datetime-local" name="at" value="{{nowLocal}}"></label>
-            {{if $ti.Unit}}<label class="small">{{if eq $ti.ConsumeWord "read"}}Chapter{{else}}Episode{{end}} <span class="muted">(blank: the whole title)</span><input type="number" name="unit" min="0" max="100000" style="width:7em"></label>{{end}}
-            <label class="small">Time through<input type="number" name="cycle" min="1" max="999" value="{{add $e.Repeats 1}}" style="width:5em"></label>
+            {{if $ti.Unit}}<label class="small">{{if eq $ti.ConsumeWord "read"}}Chapter{{else}}Episode{{end}} <span class="hint">Blank: the whole title</span><input type="number" name="unit" min="0" max="100000" class="w7"></label>{{end}}
+            <label class="small">Time through<input type="number" name="cycle" min="1" max="999" value="{{add $e.Repeats 1}}" class="w5"></label>
             <button class="btn small primary">{{icon "plus"}} Log a play</button></form>
           {{if $d.Plays}}<ul class="history plays">{{range $d.Plays}}
             <li><time data-dt="{{.PlayedAt}}">{{date .Day}}{{with .Time}} · {{.}}{{end}}</time>
@@ -506,13 +507,13 @@ Darling in the FranXX E08.mp4</pre>
           <tr><td>1st</td><td>{{with $e.StartDate}}{{date .}}{{else}}—{{end}}</td><td>{{with $e.EndDate}}{{date .}}{{else}}—{{end}}</td><td colspan="3" class="muted small">The dates on the entry</td></tr>
           {{range $d.Rewatches}}<tr><form method="post" action="/entry/{{$e.ID}}/rewatches">{{template "csrf" $p}}<input type="hidden" name="id" value="{{.ID}}">
             <td>{{ordinal .Cycle}}</td><td><input type="date" name="started" value="{{.Started}}"></td><td>{{if eq .Finished "stopped"}}<span class="muted small">stopped</span><input type="hidden" name="finished" value="stopped">{{else}}<input type="date" name="finished" value="{{.Finished}}">{{end}}</td>
-            <td><input name="score" value="{{with .Score}}{{$p.RS.ToUser .}}{{end}}" style="width:5em" placeholder="—"></td><td><input name="note" value="{{.Note}}" maxlength="500"></td>
+            <td><input name="score" value="{{with .Score}}{{$p.RS.ToUser .}}{{end}}" class="w5" placeholder="—"></td><td><input name="note" value="{{.Note}}" maxlength="500"></td>
             <td class="nowrap"><button class="mini" title="Save">{{icon "check"}}</button><button class="mini" formaction="/entry/{{$e.ID}}/rewatches/{{.ID}}/delete" title="Remove">{{icon "x"}}</button></td></form></tr>{{end}}
-          <tr><form method="post" action="/entry/{{$e.ID}}/rewatches">{{template "csrf" $p}}<td class="muted small">Add</td><td><input type="date" name="started"></td><td><input type="date" name="finished"></td><td><input name="score" style="width:5em"></td><td><input name="note" maxlength="500"></td><td><button class="mini" title="Add a time through">{{icon "plus"}}</button></td></form></tr>
+          <tr><form method="post" action="/entry/{{$e.ID}}/rewatches">{{template "csrf" $p}}<td class="muted small">Add</td><td><input type="date" name="started"></td><td><input type="date" name="finished"></td><td><input name="score" class="w5"></td><td><input name="note" maxlength="500"></td><td><button class="mini" title="Add a time through">{{icon "plus"}}</button></td></form></tr>
           </tbody></table></div>
         </section>
         <section class="panel">
-          <div class="panel-head"><h2>{{icon "clock"}} {{tx $p "Activity"}}</h2><a class="btn small ghost" href="/history?q={{$m.Title}}">Full change history →</a></div>
+          <div class="panel-head"><h2>{{icon "clock"}} {{tx $p "Activity"}}</h2><a class="btn small ghost" href="/history?q={{$m.Title}}">Full change history</a></div>
           {{if $d.Acts}}
           <ul class="history">{{range $d.Acts}}
             <li><time>{{date .Day}}{{if sameDay .CreatedAt .Day}} · <time data-dt="{{.CreatedAt}}" data-only="time">{{localTime .CreatedAt}}</time>{{end}}</time>

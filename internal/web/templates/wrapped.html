@@ -6,6 +6,7 @@
 <div class="row gap wrap wr-tools">
   {{if $d.Libs}}<nav class="seg wr-libs" aria-label="{{tx $p "Library"}}"><a href="/wrapped?year={{$w.Year}}" class="{{if not $d.Type}}on{{end}}">{{icon "layers"}} {{tx $p "All libraries"}}</a>{{range $d.Libs}}<a href="/wrapped?year={{$w.Year}}&amp;type={{.Key}}" class="{{if eq (printf "%s" .Key) $d.Type}}on{{end}}">{{icon .Icon}} {{.Name}}</a>{{end}}</nav>{{end}}
   {{if $w.HasData}}<span class="grow"></span>
+  <button type="button" class="btn" data-wr-story title="One slide at a time, full screen (← → or click to move, Esc to stop)">{{icon "play"}} {{tx $p "Play as a story"}}</button>
   <button type="button" class="btn" data-wr-save>{{icon "download"}} {{tx $p "Save as picture"}}</button>
   <button type="button" class="btn primary" data-wr-share>{{icon "share"}} {{tx $p "Share"}}</button>{{end}}
 </div>
@@ -19,6 +20,7 @@
     <div class="kicker">{{$w.Year}} Wrapped</div>
     <h2 class="huge">{{days $w.Minutes}} days</h2>
     <p class="lead">spent with your favourite stories — {{minutes $w.Minutes}} in total, across {{$w.ActiveDays}} active days.</p>
+    {{if and $w.HasPrev $w.PrevMinutes}}<p class="wr-delta">{{if ge $w.DeltaPct 0}}{{$w.DeltaPct}}% more{{else}}{{sub 0 $w.DeltaPct}}% less{{end}} than {{sub $w.Year 1}} ({{minutes $w.PrevMinutes}})</p>{{end}}
   </section>
 
   <section class="slide s2">
@@ -39,6 +41,27 @@
     </div>
     {{if $w.BusiestMonth}}<p class="lead">{{$w.BusiestMonth}} was your busiest month{{if $w.BusiestDay}}, and {{date $w.BusiestDay}} your biggest day ({{$w.BusiestDayN}} updates){{end}}.</p>{{end}}
   </section>
+
+  {{if $w.HasPrev}}
+  <section class="slide s3b">
+    <div class="kicker">{{$w.Year}} against {{sub $w.Year 1}}</div>
+    <div class="wr-vs">
+      <div><span>{{tx $p "Time"}}</span><b>{{hours $w.Minutes}}h</b><small>{{hours $w.PrevMinutes}}h in {{sub $w.Year 1}}</small></div>
+      <div><span>{{tx $p "Titles"}}</span><b>{{$w.Titles}}</b><small>{{$w.PrevTitles}} in {{sub $w.Year 1}}</small></div>
+      <div><span>{{tx $p "Finished"}}</span><b>{{$w.Completed}}</b><small>{{$w.PrevCompleted}} in {{sub $w.Year 1}}</small></div>
+    </div>
+  </section>
+  {{end}}
+
+  {{if $w.BusiestWeek}}
+  <section class="slide s3c">
+    <div class="kicker">Your week</div>
+    <h2 class="huge">{{$w.BusiestWeek}}s</h2>
+    <p class="lead">were your day: more updates than any other day of the week.</p>
+    {{$wm := 0}}{{range $w.Weekdays}}{{if gt .Value $wm}}{{$wm = .Value}}{{end}}{{end}}
+    <div class="vbars light wr-week" role="img" aria-label="Updates per weekday">{{range $w.Weekdays}}<div class="vbar" data-tip="{{.Key}}: {{.Value}} updates"><span class="vbar-val">{{if .Value}}{{.Value}}{{end}}</span><i style="height:{{pct .Value $wm}}%"></i><span class="vbar-label">{{slice .Key 0 3}}</span></div>{{end}}</div>
+  </section>
+  {{end}}
 
   {{if $w.TopTitles}}
   <section class="slide s4">
@@ -84,6 +107,22 @@
     <div class="kicker">Month by month</div>
     <div class="vbars light" role="img" aria-label="Time per month">{{range $w.MonthMinutes}}<div class="vbar" data-tip="{{monthShort .Key}}: {{minutes .Value}}"><span class="vbar-val">{{if .Value}}{{hours .Value}}h{{end}}</span><i style="height:{{pct .Value $d.MaxMonth}}%"></i><span class="vbar-label">{{monthShort .Key}}</span></div>{{end}}</div>
   </section>
+
+  {{if or $w.Scored $w.NewGenres}}
+  <section class="slide s6b">
+    <div class="kicker">Taste</div>
+    {{if $w.Scored}}<h2 class="huge">{{$w.MeanScore}}</h2><p class="lead">your mean score for the {{$w.Scored}} {{if eq $w.Scored 1}}title{{else}}titles{{end}} you finished and scored.</p>{{end}}
+    {{with $w.NewGenres}}<p class="lead">New to you this year: {{range $i, $g := .}}{{if $i}}, {{end}}<a href="/tags?name={{$g}}&amp;kind=genre"><b>{{$g}}</b></a>{{end}}.</p>{{end}}
+  </section>
+  {{end}}
+
+  {{with $w.Rewatched}}
+  <section class="slide s6c">
+    <div class="kicker">You went back to</div>
+    <div class="wr-posters">{{range .}}<a href="/entry/{{.EntryID}}">{{if .Cover}}<img loading="lazy" decoding="async" src="{{img .Cover}}" alt="">{{end}}<b>{{.Title}}</b></a>{{end}}</div>
+    <p class="lead">Some stories are worth another go.</p>
+  </section>
+  {{end}}
 
   {{if $w.TopRated}}
   <section class="slide s7">

@@ -17,7 +17,7 @@
   <select name="sort" aria-label="Sort">
     {{range $k, $v := dict "titles" "Most titles" "name" "Name" "score" "My mean score" "recent" "Recently changed"}}<option value="{{$k}}" {{if eq $k $d.Sort}}selected{{end}}>{{$v}}</option>{{end}}
   </select>
-  <select name="dir" aria-label="Direction"><option value="desc" {{if $d.Desc}}selected{{end}}>↓ Desc</option><option value="asc" {{if not $d.Desc}}selected{{end}}>↑ Asc</option></select>
+  <select name="dir" aria-label="Direction"><option value="desc" {{if $d.Desc}}selected{{end}}>Descending</option><option value="asc" {{if not $d.Desc}}selected{{end}}>Ascending</option></select>
   <select name="per" aria-label="Per page">{{range (list "24" "48" "96" "all")}}<option value="{{.}}" {{if eq . $d.Per}}selected{{end}}>{{if eq . "all"}}All{{else}}{{.}}{{end}} per page</option>{{end}}</select>
   <button type="button" class="btn ghost{{if $d.Adv}} on{{end}}" data-toggle="advFilters">{{icon "filter"}} Filters{{if $d.Adv}} • {{$d.Adv}}{{end}}</button>
   <div class="adv-filters" id="advFilters" hidden role="dialog" aria-modal="true" aria-label="Filters">
@@ -35,13 +35,13 @@
 <div class="studio-grid">{{range $d.Studios}}
   <a class="studio-tile" href="{{.Link}}">
     <span class="studio-covers">{{range .Shown}}<img loading="lazy" decoding="async" width="60" height="90" src="{{img .}}" alt="">{{end}}</span>
-    <span class="studio-text"><b>{{.Name}}</b><small class="muted">{{.N}} {{if eq .N 1}}title{{else}}titles{{end}}{{if not $d.Lib}}{{range $t, $n := .Types}} · {{$n}} {{(typeInfo $t).Name}}{{end}}{{end}}{{with .Mean}} · ★ {{.}}{{end}}</small></span>
+    <span class="studio-text"><b>{{.Name}}</b><small class="muted">{{.N}} {{if eq .N 1}}title{{else}}titles{{end}}{{if not $d.Lib}}{{range $t, $n := .Types}} · {{$n}} {{(typeInfo $t).Name}}{{end}}{{end}}{{with .Mean}} · {{icon "star"}} {{.}}{{end}}</small></span>
   </a>{{end}}
 </div>
 {{if gt $d.Pages 1}}<div class="pager">
-  {{if gt $d.Page 1}}<a class="btn" href="?{{pageQuery $p.Req (sub $d.Page 1)}}">← Prev</a>{{end}}
+  {{if gt $d.Page 1}}<a class="btn" href="?{{pageQuery $p.Req (sub $d.Page 1)}}">{{icon "arrow-left"}} Previous</a>{{end}}
   <span class="muted">Page {{$d.Page}} of {{$d.Pages}}</span>
-  {{if lt $d.Page $d.Pages}}<a class="btn" href="?{{pageQuery $p.Req (add $d.Page 1)}}" data-next>Next →</a>{{end}}
+  {{if lt $d.Page $d.Pages}}<a class="btn" href="?{{pageQuery $p.Req (add $d.Page 1)}}" data-next>Next {{icon "arrow-right"}}</a>{{end}}
 </div>{{end}}
 {{else if $d.All}}<div class="empty"><p>No studio matches. <a href="/studios">Clear the filters</a></p></div>
 {{else}}<div class="empty"><p>No studios yet: they come with the metadata of your titles (TMDB, AniList, IGDB…).</p></div>{{end}}

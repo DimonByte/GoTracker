@@ -1,7 +1,7 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$ti := typeInfo $m.Type}}
 <div class="page-head">
   <div><h1>{{icon "wand"}} Find metadata</h1><p class="muted">for <a href="/entry/{{$e.ID}}">{{$m.Title}}</a> — pick a source, then choose exactly which fields to replace.{{with $d.Field}} Only <b>{{.}}</b> is pre-selected.{{end}}</p></div>
-  <a class="btn" href="/entry/{{$e.ID}}">← Back</a>
+  <a class="btn" href="/entry/{{$e.ID}}">{{icon "arrow-left"}} Back</a>
 </div>
 {{with $d.Error}}<div class="flash err">{{.}}</div>{{end}}
 

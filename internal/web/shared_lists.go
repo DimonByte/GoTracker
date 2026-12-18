@@ -30,7 +30,12 @@ func (s *Server) sharedListPage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	s.render(w, "sharedlist", s.page(r, l.Name, "lists", map[string]any{"List": l, "Items": items, "Mine": l.UserID == u.ID}))
+	p := s.page(r, l.Name, "lists", map[string]any{"List": l, "Items": items, "Mine": l.UserID == u.ID})
+	p.OG = true
+	if p.Desc = l.Description; p.Desc == "" {
+		p.Desc = fmt.Sprintf("A list of %d titles on GoTracker.", len(items))
+	}
+	s.render(w, "sharedlist", p)
 }
 
 // sharedListAdd: POST /shared/lists/{id}/add — a title (media_id) from the

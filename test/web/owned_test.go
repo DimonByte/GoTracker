@@ -9,7 +9,7 @@ import (
 	"gotracker/internal/core"
 )
 
-// Owned & Inventory lists copies in three tabs by format (Physical first);
+// Owned & inventory lists copies in three tabs by format (Physical first);
 // an entry marked owned without a copy is listed under its format with a
 // link to add details, and copies added from local files can be hidden.
 func TestOwnedCopyTabs(t *testing.T) {

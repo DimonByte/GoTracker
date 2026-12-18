@@ -26,6 +26,10 @@ func DefaultUserSettings() UserSettings {
 	if st.Language == "" {
 		st.Language = "en_gb"
 	}
+	// and with British dates ("18 Dec 2026"); the format stays a setting
+	if st.DateFormat == "" && st.Language == "en_gb" {
+		st.DateFormat = "dmy"
+	}
 	return st
 }
 

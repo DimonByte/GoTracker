@@ -28,13 +28,16 @@
   setVol();
 
   // ---------- shuffle / repeat ----------
+  // GoTracker's own icons (the page's #gtIcons set); app.js isn't loaded yet when this runs
+  let ICS = {}; try { ICS = JSON.parse(document.getElementById("gtIcons")?.textContent || "{}"); } catch (e) {}
+  const mpIcon = (n) => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICS[n] || ""}</svg>`;
   const shBtn = $("#mpShuffle"), rpBtn = $("#mpRepeat");
   const showModes = () => {
     shBtn.setAttribute("aria-pressed", shuffle ? "true" : "false");
     shBtn.classList.toggle("on", shuffle);
     rpBtn.dataset.mode = repeat;
     rpBtn.classList.toggle("on", repeat !== "off");
-    rpBtn.textContent = repeat === "one" ? "↻1" : "↻";
+    rpBtn.innerHTML = mpIcon(repeat === "one" ? "repeat-one" : "repeat");
     rpBtn.title = "Repeat: " + { off: "off", all: "the album", one: "this track" }[repeat] + " (R)";
   };
   shBtn.addEventListener("click", () => {
@@ -233,8 +236,8 @@
   $("#mpNext").addEventListener("click", () => next(false));
   $("#mpPrev").addEventListener("click", prev);
   audio.addEventListener("ended", () => next(true));
-  audio.addEventListener("play", () => { $("#mpPlay").textContent = "⏸"; root.classList.add("playing"); });
-  audio.addEventListener("pause", () => { $("#mpPlay").textContent = "▶"; root.classList.remove("playing"); });
+  audio.addEventListener("play", () => { $("#mpPlay").innerHTML = mpIcon("pause"); root.classList.add("playing"); });
+  audio.addEventListener("pause", () => { $("#mpPlay").innerHTML = mpIcon("play"); root.classList.remove("playing"); });
   audio.addEventListener("error", () => { toast("Can't play this file in the browser — skipping"); setTimeout(() => next(true), 800); });
   audio.addEventListener("loadedmetadata", () => { $("#mpDur").textContent = fmt(audio.duration); });
   audio.addEventListener("timeupdate", () => {

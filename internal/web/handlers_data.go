@@ -36,7 +36,7 @@ var syncProviders = []syncProvider{
 	{"malonline", "MyAnimeList", "Username", "", "Your list must be public.", false},
 	{"vndb", "VNDB", "Username or user id (u12345)", "API token (optional, for private lists)", "", false},
 	{"steam", "Steam", "SteamID64 / vanity name / profile URL", "Web API key (optional, overrides the global one)", "", false},
-	{"psn", "PlayStation", "", "NPSSO token", "Get it from ca.account.sony.com/api/v1/ssocookie while signed in. Tokens expire after ~2 months. ⚠ Unofficial Sony API (the same one Playnite uses) — use at your own risk.", false},
+	{"psn", "PlayStation", "", "NPSSO token", "Get it from ca.account.sony.com/api/v1/ssocookie while signed in. Tokens expire after ~2 months. Unofficial Sony API (the same one Playnite uses) — use at your own risk.", false},
 	{"xbox", "Xbox", "", "OpenXBL API key", "", false},
 	{"kitsu", "Kitsu", "Username", "", "Public library.", false},
 	{"shikimori", "Shikimori", "Username", "", "Public list.", false},

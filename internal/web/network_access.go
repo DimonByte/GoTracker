@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -253,5 +254,11 @@ func (s *Server) adminConsoleSave(w http.ResponseWriter, r *http.Request) {
 	on := r.FormValue("verbose") == "on"
 	_ = s.Store.SetSetting("verbose_console", map[bool]string{true: "1", false: "0"}[on])
 	core.SetVerbose(on)
+	dbg := r.FormValue("debug") == "on"
+	_ = s.Store.SetSetting("debug_console", map[bool]string{true: "1", false: "0"}[dbg])
+	if dbg != core.Debug() {
+		core.SetDebug(dbg)
+		log.Printf("debug mode %s", map[bool]string{true: "on: everything is logged", false: "off"}[dbg])
+	}
 	redirectMsg(w, r, "/admin#console", "Console settings saved", "")
 }

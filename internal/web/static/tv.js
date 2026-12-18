@@ -1,3 +1,6 @@
+// animations off (TV): GoTracker's switch, or the system's reduced motion unless
+// "show animations anyway" is ticked; scrolls jump instead of glide then
+window.gtSmooth = () => { const b = document.body.classList; return b.contains("no-anim") || (matchMedia("(prefers-reduced-motion: reduce)").matches && !b.contains("force-motion")) ? "auto" : "smooth"; };
 // GoTracker TV view: moved around with arrow keys, a TV remote or a game
 // controller. Only for the /tv pages (design kit §10).
 (() => {
@@ -63,20 +66,20 @@
     const shelf = el.closest(".tv-shelf");
     if (shelf) {
       const r = el.getBoundingClientRect(), s = shelf.getBoundingClientRect();
-      if (r.left < s.left + 40 || r.right > s.right - 40) shelf.scrollBy({ left: r.left - s.left - 48, behavior: "smooth" });
+      if (r.left < s.left + 40 || r.right > s.right - 40) shelf.scrollBy({ left: r.left - s.left - 48, behavior: gtSmooth() });
     }
-    if (el.closest(".tv-sidemenu, dialog")) { el.scrollIntoView({ block: "nearest", behavior: "smooth" }); return; } // the menu and panels scroll themselves
+    if (el.closest(".tv-sidemenu, dialog")) { el.scrollIntoView({ block: "nearest", behavior: gtSmooth() }); return; } // the menu and panels scroll themselves
     if (el.closest(".tv-top, #tvp")) return; // the bar doesn't scroll the page
     // the page header (title, filters, search box) and the hero: the very top of the page
     if (el.closest(".tv-page-h, .tv-search, .tv-hero, .tv-empty") || (el.closest(".tv-detail-text") && !el.closest(".tv-track"))) {
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      window.scrollTo({ top: 0, behavior: gtSmooth() });
       return;
     }
     // everything else stays clear of the glass bar at the top and of the bottom edge
     const box = (el.closest(".tv-row, .tv-track") || el).getBoundingClientRect();
     const bar = $(".tv-top"), topLimit = (bar ? bar.getBoundingClientRect().bottom : 0) + 18, bottomLimit = innerHeight - 28;
-    if (box.top < topLimit) window.scrollBy({ top: box.top - topLimit, behavior: "smooth" });
-    else if (box.bottom > bottomLimit) window.scrollBy({ top: Math.min(box.bottom - bottomLimit, box.top - topLimit), behavior: "smooth" });
+    if (box.top < topLimit) window.scrollBy({ top: box.top - topLimit, behavior: gtSmooth() });
+    else if (box.bottom > bottomLimit) window.scrollBy({ top: Math.min(box.bottom - bottomLimit, box.top - topLimit), behavior: gtSmooth() });
   }
   function move(dir) {
     const cur = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
@@ -97,7 +100,7 @@
     }
     // nothing above in the page: up goes to the glass bar at the top
     if (!best && dir === "up" && !cur.closest(".tv-top") && !$("dialog[open]")) best = $(".tv-nav a.on") || $(".tv-nav a");
-    if (best) { if (best.closest(".tv-top")) window.scrollTo({ top: 0, behavior: "smooth" }); focusEl(best); sound(best.classList.contains("tv-tile") ? "tv-hover" : "tv-move"); }
+    if (best) { if (best.closest(".tv-top")) window.scrollTo({ top: 0, behavior: gtSmooth() }); focusEl(best); sound(best.classList.contains("tv-tile") ? "tv-hover" : "tv-move"); }
     else sound("tv-error");
   }
   const typing = (el) => el && el.tagName === "INPUT" && el.type !== "checkbox";
@@ -164,15 +167,15 @@
   }
   const keyNames = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", Escape: "back", BrowserBack: "back", GoBack: "back",
     " ": "play", k: "play", MediaPlayPause: "play", MediaPlay: "play", MediaPause: "play", MediaTrackNext: "next", MediaTrackPrevious: "prev",
-    MediaFastForward: "ffwd", MediaRewind: "rew", f: "full", c: "subs", n: "next", Enter: "enter", m: "menu", M: "menu", ContextMenu: "menu", GoHome: "menu" };
+    MediaFastForward: "ffwd", MediaRewind: "rew", j: "back10", l: "fwd10", J: "back10", L: "fwd10", K: "play", f: "full", c: "subs", n: "next", Enter: "enter", m: "menu", M: "menu", ContextMenu: "menu", GoHome: "menu" };
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const t = document.activeElement;
     let k = keyNames[e.key] || (e.key === "Backspace" && !typing(t) ? "back" : "");
     if (!k) return;
-    if (typing(t) && (k === "left" || k === "right" || k === "play" || k === "full" || k === "subs" || k === "next" || k === "enter" || k === "menu")) return;
+    if (typing(t) && (k === "left" || k === "right" || k === "play" || k === "full" || k === "subs" || k === "next" || k === "enter" || k === "menu" || k === "back10" || k === "fwd10")) return;
     // keys only the player uses
-    if (!playerHook && ["play", "full", "subs", "next", "prev", "ffwd", "rew"].includes(k)) return;
+    if (!playerHook && ["play", "full", "subs", "next", "prev", "ffwd", "rew", "back10", "fwd10"].includes(k)) return;
     if (k === "enter") { if (act("enter", true)) e.preventDefault(); return; }
     if (act(k)) e.preventDefault();
   });
@@ -678,6 +681,8 @@
         case "play": toggle(); wake(); return true;
         case "ffwd": jump(30); if (isAwake()) wake(); return true;
         case "rew": jump(-30); if (isAwake()) wake(); return true;
+        case "fwd10": jump(10); if (isAwake()) wake(); return true;
+        case "back10": jump(-10); if (isAwake()) wake(); return true;
         case "full": toggleFull(); return true;
         case "subs": if (tracks.length) setSub(subIdx + 1 >= tracks.length ? -1 : subIdx + 1, true); wake(); return true;
         case "next": { const n = $("#tvpNext"); if (n) location.href = n.href; return true; }
@@ -685,12 +690,12 @@
         case "back": leave(); return true;
       }
       if (!isAwake()) {
-        if (k === "left" || k === "right") { jump(k === "left" ? -10 : 10); return true; } // only the +10 / −10 in the middle
+        if (k === "left" || k === "right") { jump(k === "left" ? -5 : 5); return true; } // only the +5 / −5 in the middle
         if (k === "enter") { toggle(); wake(); return true; }
         wake(document.activeElement && document.activeElement !== document.body ? document.activeElement : playBtn);
         return true;
       }
-      if (document.activeElement === seek && (k === "left" || k === "right")) { jump(k === "left" ? -10 : 10); wake(); return true; }
+      if (document.activeElement === seek && (k === "left" || k === "right")) { jump(k === "left" ? -5 : 5); wake(); return true; }
       wake();
       return false;
     };

@@ -1,0 +1,22 @@
+{{define "content"}}{{end}}
+{{define "tvcontent"}}{{$d := .Data}}{{$u := .User.Settings}}
+{{with $d.Hero}}{{$m := .E.Media}}
+<section class="tv-hero" id="tvHero">
+  {{if or $m.Backdrop $.Data.Hero.E.Cover}}<div class="tv-hero-bg" style="background-image:url('{{with $m.Backdrop}}{{img .}}{{else}}{{img $.Data.Hero.E.Cover}}{{end}}')"></div>{{else}}<div class="tv-hero-bg flat"></div>{{end}}
+  <div class="tv-hero-text">
+    <p class="tv-meta">{{(typeInfo $m.Type).Singular}}{{with $m.Year}} · {{.}}{{end}}{{with $m.AgeRating}} · {{.}}{{end}}</p>
+    <h1 class="tv-title">{{titleOf $u $m}}</h1>
+    <p class="tv-desc">{{truncate $m.Description 320}}</p>
+    <div class="tv-acts">{{with .Play}}<a class="tv-btn lead" href="{{.}}" autofocus>{{icon "play"}} Play</a>{{end}}<a class="tv-btn{{if not .Play}} lead{{end}}" href="{{.Href}}"{{if not .Play}} autofocus{{end}}>{{icon "info"}} Details</a></div>
+  </div>
+</section>
+{{else}}{{if $d.Rows}}<h1 class="tv-title tv-recs-title">Recommendations</h1>{{else}}
+<section class="tv-empty"><h1 class="tv-title">Nothing to recommend yet</h1><p class="tv-desc">Track a few titles in the PC view; the rows here sort them by what you watched, rewatched and like.</p></section>{{end}}
+{{end}}
+{{range $d.Rows}}
+<section class="tv-row">
+  <div class="tv-row-h"><h2>{{.Name}}</h2></div>
+  <div class="tv-shelf">{{range .Items}}{{template "tvtile" (dict "E" .E "U" $u "Href" .Href)}}{{end}}</div>
+</section>
+{{end}}
+{{end}}

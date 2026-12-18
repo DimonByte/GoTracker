@@ -17,7 +17,7 @@
 
 {{with $d.Name}}
 <section class="panel">
-  <div class="panel-head"><h2>{{icon "tag"}} {{.}} <span class="muted">· {{$d.Count}} {{if eq $d.Count 1}}entry{{else}}entries{{end}}</span></h2>
+  <div class="panel-head"><h2>{{with genreIcon .}}{{icon .}}{{else}}{{icon "tag"}}{{end}} {{.}} <span class="muted">· {{$d.Count}} {{if eq $d.Count 1}}entry{{else}}entries{{end}}</span></h2>
     <div class="row gap">
     <a class="btn small ghost" href="/library/all?genre={{.}}">{{icon "list"}} Open in library</a>
     {{if eq $d.NameKind "mine"}}<a class="btn small ghost" href="#manage">{{icon "edit"}} Rename / remove</a>
@@ -32,9 +32,16 @@
 </section>
 {{end}}
 
+{{with $d.Tiles}}<section class="genre-tiles" aria-label="Your biggest genres">{{range .}}
+  <a class="genre-tile" href="/tags?name={{.Name}}&kind=genre{{with $d.Filter}}&type={{.}}{{end}}">
+    <span class="gt-covers" aria-hidden="true">{{range .Covers}}<img loading="lazy" decoding="async" src="{{img .}}" alt="" width="80" height="120">{{end}}</span>
+    <span class="gt-label">{{if .Icon}}{{icon .Icon}}{{else}}{{icon "tag"}}{{end}}<b>{{.Name}}</b><small>{{.Count}} {{if eq .Count 1}}entry{{else}}entries{{end}}</small></span>
+  </a>{{end}}
+</section>{{end}}
+
 <section class="panel">
   <div class="panel-head"><h2>{{if $d.Query}}Matching “{{$d.Query}}”{{else}}All{{end}} <span class="muted small">({{len $d.Tags}})</span></h2></div>
-  {{if $d.Tags}}<div class="tag-cloud">{{range $d.Tags}}<a class="tag-pill lv{{tagLevel .Count $d.Most}} k-{{.Kind}}{{if eq .Name $d.Name}} on{{end}}" href="/tags?name={{.Name}}&kind={{.Kind}}{{with $d.Query}}&q={{.}}{{end}}{{with $d.Filter}}&type={{.}}{{end}}" title="{{if eq .Kind "mine"}}Your tag{{else if eq .Kind "genre"}}Genre{{else}}Tag{{end}}: {{.Count}} {{if eq .Count 1}}entry{{else}}entries{{end}}">{{.Name}} <em>{{.Count}}</em></a>{{end}}</div>
+  {{if $d.Tags}}<div class="tag-cloud">{{range $d.Tags}}<a class="tag-pill lv{{tagLevel .Count $d.Most}} k-{{.Kind}}{{if eq .Name $d.Name}} on{{end}}" href="/tags?name={{.Name}}&kind={{.Kind}}{{with $d.Query}}&q={{.}}{{end}}{{with $d.Filter}}&type={{.}}{{end}}" title="{{if eq .Kind "mine"}}Your tag{{else if eq .Kind "genre"}}Genre{{else}}Tag{{end}}: {{.Count}} {{if eq .Count 1}}entry{{else}}entries{{end}}">{{with genreIcon .Name}}{{icon .}}{{end}}{{.Name}} <em>{{.Count}}</em></a>{{end}}</div>
   {{else}}<p class="muted">Nothing matches.</p>{{end}}
 </section>
 <section class="panel" id="manage">

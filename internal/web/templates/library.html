@@ -107,13 +107,13 @@
       <a class="btn ghost small" href="/library/all?similar={{.Src.ID}}">Reset</a>
     </div>
     <datalist id="simTags">{{range $d.Genres}}<option value="{{.}}">{{end}}</datalist>
-    {{with .ExList}}<p class="small">Left out: {{range .}}<span class="chip inline">{{.Title}} <a href="#" data-sim-unexclude="{{.ID}}" title="Bring it back">✕</a></span> {{end}}</p>{{end}}
+    {{with .ExList}}<p class="small">Left out: {{range .}}<span class="chip inline">{{.Title}} <a href="#" data-sim-unexclude="{{.ID}}" title="Bring it back" aria-label="Bring it back">{{icon "x"}}</a></span> {{end}}</p>{{end}}
   </form>
   {{with .Results}}<details class="sim-why"><summary class="link-btn small">Why each one matched ({{len .}})</summary>
     <table class="table small"><thead><tr><th>Title</th><th class="num">Score</th><th>In common</th><th></th></tr></thead><tbody>
     {{range .}}<tr><td><a href="/entry/{{.E.ID}}">{{$p.User.Settings.DisplayTitle .E.Media}}</a></td><td class="num">{{printf "%.1f" .Score}}</td><td>{{join .Shared ", "}}</td>
       <td><button type="button" class="link-btn small" data-sim-exclude="{{.E.ID}}" title="Leave this one out">Exclude</button></td></tr>{{end}}</tbody></table></details>{{end}}
-</section>{{end}}  {{with $d.TypeTabs}}<nav class="tabs type-tabs" aria-label="Library">{{range .}}<a href="{{.Href}}" class="{{if .Active}}active{{end}}">{{icon .Icon}} {{.Label}} <em>{{.Count}}</em></a>{{end}}</nav>{{end}}
+</section>{{end}}  {{with $d.TypeTabs}}<nav class="tabs type-tabs" aria-label="Library">{{range .}}<a href="{{.Href}}" class="{{if .Active}}active{{end}}">{{icon .Icon}} {{.Label}} <em{{if not .Count}} class="zero"{{end}}>{{.Count}}</em></a>{{end}}</nav>{{end}}
   {{if .Type}}
   <nav class="tabs status-tabs">
     {{range $d.Tabs}}<a href="{{.Href}}" {{if .Drop}}data-drop="{{if ne .Key "all"}}{{.Key}}{{end}}"{{end}} class="{{if .Active}}active{{end}}{{if .Warn}} warn-tab{{end}}{{if .Empty}} empty-tab{{end}}"{{with .Tip}} title="{{.}}"{{end}}>{{if eq .Kind "status"}}<span class="st-tab" style="color:{{.Color}}">{{statusIcon (toStatus .Key)}}</span>{{else if eq .Kind "custom"}}<i class="dotc" style="background:{{.Color}}"></i>{{else}}{{icon .Icon}}{{end}}{{.Label}}{{if ne .Kind "unrated"}} <em>{{.Count}}</em>{{end}}</a>{{end}}
@@ -122,11 +122,11 @@
   </nav>
   {{if eq $d.Status "strayend"}}<div class="flash warn stray-end">{{icon "calendar"}} <span>{{if eq $d.StrayEnd 1}}This entry has{{else}}These {{$d.StrayEnd}} entries have{{end}} a <b>finish date</b> but {{if eq $d.StrayEnd 1}}isn't{{else}}aren't{{end}} completed. The finish date is meant for completed entries — it may be left over from an import or an earlier watch.</span>
     <form method="post" action="/library/{{.Type}}/clear-stray-ends" data-confirm="Clear the finish date of these {{$d.StrayEnd}} entries? Their start dates, status and progress stay as they are.">{{template "csrf" $p}}<button class="btn small">{{icon "x"}} Clear these finish dates</button></form></div>{{end}}
-  <p class="muted small drag-hint">{{icon "info"}} Drag a cover onto a tab to change its status, onto a category in the sidebar to move it, or press ✎ to edit.</p>
+  <p class="muted small drag-hint">{{icon "info"}} Drag a cover onto a tab to change its status, onto a category in the sidebar to move it, or press its edit button to edit.</p>
   {{end}}
 </div>
 
-{{with $d.FavTabs}}<nav class="tabs fav-tabs" aria-label="Favourites">{{range .}}<a href="{{.Href}}" class="{{if .On}}active{{end}}{{if not .N}} empty-tab{{end}}">{{icon .Icon}} {{.Label}} <em>{{.N}}</em></a>{{end}}</nav>{{end}}
+{{with $d.FavTabs}}<nav class="tabs fav-tabs" aria-label="Favourites">{{range .}}<a href="{{.Href}}" class="{{if .On}}active{{end}}{{if not .N}} empty-tab{{end}}">{{icon .Icon}} {{.Label}} <em{{if not .N}} class="zero"{{end}}>{{.N}}</em></a>{{end}}</nav>{{end}}
 {{if $d.FavCount}}<section class="panel"><div class="panel-head"><h2>{{if eq $d.FavPane "studios"}}{{icon "building"}} Studios{{else if eq $d.FavPane "genres"}}{{icon "tag"}} Genres{{else}}{{icon "tag"}} Tags{{end}} of your favourite titles</h2><span class="muted small">With how many favourites each has</span></div>
   <div class="tag-cloud">{{range $d.FavCount}}<a class="tag-pill" href="{{.Href}}">{{.Name}} <em>{{.N}}</em></a>{{end}}</div></section>
 {{else if $d.FavPane}}{{if not $d.People}}{{template "empty" "Nothing here yet."}}{{end}}{{end}}
@@ -147,7 +147,7 @@
 {{with $d.Owned}}{{$o := .}}
 <div class="owned-bar">
   <div class="seg owned-switch" role="tablist" aria-label="Copies">
-    {{range .Kinds}}<a href="{{.Href}}" role="tab" class="{{if .On}}on{{end}}" {{if .On}}aria-selected="true"{{end}}>{{icon .Icon}} {{.Label}} <em>{{.N}}</em></a>{{end}}
+    {{range .Kinds}}<a href="{{.Href}}" role="tab" class="{{if .On}}on{{end}}" {{if .On}}aria-selected="true"{{end}}>{{icon .Icon}} {{.Label}} <em{{if not .N}} class="zero"{{end}}>{{.N}}</em></a>{{end}}
   </div>
   <div class="row gap wrap owned-totals">{{range $cur, $v := $d.Totals}}<span class="chip inline" title="What the copies shown cost">{{moneyF $v $cur}}</span>{{end}}</div>
   {{if or .Auto .HideAuto}}<a class="btn ghost small{{if .HideAuto}} on{{end}}" href="{{.ToggleAuto}}" title="Digital copies GoTracker added by itself because the local files are the whole thing (Settings → Owned copies)">{{icon "folder"}} {{if .HideAuto}}Show{{else}}Hide{{end}} copies from local files{{if .Auto}} <em class="muted">{{.Auto}}</em>{{end}}</a>{{end}}
@@ -166,8 +166,8 @@
       <td class="thumb">{{if .Cover}}<img loading="lazy" decoding="async" src="{{img .Cover}}" alt="">{{end}}</td>
       <td><a class="strong" href="/entry/{{.EntryID}}?tab=owned">{{.Title}}</a><div class="muted small">{{(typeInfo .Type).Singular}}{{if gt .Quantity 1}} · ×{{.Quantity}}{{end}}</div></td>
       {{if .Bare}}<td colspan="6"><span class="muted small">{{with .Format}}{{.}} · {{end}}Marked owned, no copy details yet</span> <a class="btn small ghost" href="/entry/{{.EntryID}}?tab=owned">{{icon "plus"}} Add details</a></td>
-      {{else}}<td>{{.Format}}{{if .Auto}} <span class="chip inline auto-chip" title="Added automatically: the local files are the whole thing">{{icon "folder"}} auto</span>{{end}}</td><td>{{.Edition}}</td><td>{{if encrypted .Location}}🔒{{else}}{{.Location}}{{end}}</td><td class="small">{{date .PurchasedAt}}</td>
-      <td>{{if encrypted .Store}}🔒{{else}}{{.Store}}{{end}}</td><td class="num">{{money .Price .Currency}}</td>{{end}}</tr>{{end}}</tbody>
+      {{else}}<td>{{.Format}}{{if .Auto}} <span class="chip inline auto-chip" title="Added automatically: the local files are the whole thing">{{icon "folder"}} auto</span>{{end}}</td><td>{{.Edition}}</td><td>{{if encrypted .Location}}<span title="Encrypted" aria-label="Encrypted">{{icon "lock"}}</span>{{else}}{{.Location}}{{end}}</td><td class="small">{{date .PurchasedAt}}</td>
+      <td>{{if encrypted .Store}}<span title="Encrypted" aria-label="Encrypted">{{icon "lock"}}</span>{{else}}{{.Store}}{{end}}</td><td class="num">{{money .Price .Currency}}</td>{{end}}</tr>{{end}}</tbody>
   </table></div>
 {{else}}{{template "empty" "No copies here yet — use Add to record one (format, where it's kept, what it cost)."}}{{end}}
 {{end}}
@@ -182,12 +182,10 @@
     {{range $k, $v := dict "updated" "Last updated" "added" "Date added" "title" "Title" "score" "My score" "rating" "Average rating" "year" "Release year" "progress" "Progress" "finished" "Date finished" "started" "Date started" "playtime" "Playtime" "age" "Age rating" "priority" "Priority" "format" "Format" "status" "Status (finished first)" "popular" "Popularity (most people)"}}
     <option value="{{$k}}" {{if eq $k $d.Sort}}selected{{end}}>{{$v}}</option>{{end}}
   </select>
-  <select name="per" aria-label="Entries per page" title="{{if eq $d.View "mal"}}The classic list always shows everything, grouped by status{{else}}Entries per page{{end}}" {{if eq $d.View "mal"}}disabled{{end}}>{{range (list "25" "50" "100" "all")}}<option value="{{.}}" {{if eq . $d.Per}}selected{{end}}>{{if eq . "all"}}All{{else}}{{.}}{{end}} per page</option>{{end}}<option value="scroll" {{if eq "scroll" $d.Per}}selected{{end}}>Seamless scrolling</option></select>
-  <select name="dir" aria-label="Direction"><option value="desc" {{if $d.Desc}}selected{{end}}>↓ Desc</option><option value="asc" {{if not $d.Desc}}selected{{end}}>↑ Asc</option></select>
+  <input type="hidden" name="dir" value="{{if $d.Desc}}desc{{else}}asc{{end}}"><button type="button" class="btn ghost icon-only" data-dir-toggle aria-label="{{if $d.Desc}}Descending, press for ascending{{else}}Ascending, press for descending{{end}}" title="{{if $d.Desc}}Descending (press for ascending){{else}}Ascending (press for descending){{end}}">{{if $d.Desc}}{{icon "arrow-down"}}{{else}}{{icon "arrow-up"}}{{end}}</button>
   <input type="hidden" name="view" value="{{$d.View}}"><input type="hidden" name="playable" value="{{if $d.Playable}}1{{end}}">
   {{if ne $d.View "mal"}}<button type="button" class="btn ghost{{if $d.Playable}} on{{end}}" data-playable-toggle aria-pressed="{{if $d.Playable}}true{{else}}false{{end}}" title="Titles you can play from this computer first, then the rest under “Not playable”">{{icon "play"}} Playable first</button>{{end}}
-  <button type="button" class="btn ghost{{if $d.AdvOn}} on{{end}}" data-toggle="advFilters">{{icon "filter"}} Filters{{if $d.AdvOn}} •{{end}}</button>
-  <button type="button" class="btn ghost" data-smart-open title="Save these filters as a list that updates itself, and pin it to the home page">{{icon "plus"}} Save as smart list</button>
+  <button type="button" class="btn ghost{{if $d.AdvOn}} on{{end}}" data-toggle="advFilters" aria-pressed="{{if $d.AdvOn}}true{{else}}false{{end}}">{{icon "filter"}} Filters</button>
   <div class="seg" role="group" aria-label="View">
     <button type="button" data-view="grid" class="{{if or (eq $d.View "grid") (eq $d.View "")}}on{{end}}" title="Covers" aria-label="Covers">{{icon "grid"}}</button>
     <button type="button" data-view="large" class="{{if eq $d.View "large"}}on{{end}}" title="Large covers" aria-label="Large covers">{{icon "v-large"}}</button>
@@ -195,6 +193,7 @@
     <button type="button" data-view="detail" class="{{if eq $d.View "detail"}}on{{end}}" title="Detailed list with descriptions" aria-label="Detailed list">{{icon "v-detail"}}</button>
     <button type="button" data-view="list" class="{{if eq $d.View "list"}}on{{end}}" title="Compact list" aria-label="Compact list">{{icon "list"}}</button>
     <button type="button" data-view="mal" class="{{if eq $d.View "mal"}}on{{end}}" title="Classic list (MyAnimeList style)" aria-label="Classic list">{{icon "v-table"}}</button>
+    <button type="button" data-view="theatre" class="{{if eq $d.View "theatre"}}on{{end}}" title="Theatre: rows such as Continue, Because you watched…, and your genres" aria-label="Theatre view">{{icon "film"}}</button>
   </div>
   <div class="adv-filters" id="advFilters" hidden role="dialog" aria-modal="true" aria-label="Filters">
     <div class="adv-head span-all"><h2>{{icon "filter"}} Filters</h2><button type="button" class="icon-btn" data-adv-close aria-label="Close filters">{{icon "x"}}</button></div>
@@ -219,12 +218,14 @@
     <label>{{icon "link"}} Linked to<select name="source"><option value="">Any source</option>{{range $k, $v := dict "anilist" "AniList" "mal" "MyAnimeList" "tmdb" "TMDB" "imdb" "IMDb" "tvmaze" "TVmaze" "tvdb" "TheTVDB" "steam" "Steam" "igdb" "IGDB" "vndb" "VNDB" "openlibrary" "Open Library" "hardcover" "Hardcover" "playnite" "Playnite"}}<option value="{{$k}}" {{if eq $k $d.Adv.source}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
     <label>{{icon "x"}} Not linked to<select name="nosource"><option value="">—</option>{{range $k, $v := dict "anilist" "AniList" "mal" "MyAnimeList" "tmdb" "TMDB" "imdb" "IMDb" "tvmaze" "TVmaze" "steam" "Steam"}}<option value="{{$k}}" {{if eq $k $d.Adv.nosource}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
     <label>{{icon "wand"}} Missing<select name="missing"><option value="">—</option>{{range $k, $v := dict "cover" "Cover" "backdrop" "Background" "description" "Description" "rating" "Average rating" "age" "Age rating" "total" "Episode count"}}<option value="{{$k}}" {{if eq $k $d.Adv.missing}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+    <label>{{icon "list"}} Per page<select name="per" aria-label="Entries per page" title="{{if eq $d.View "mal"}}The classic list always shows everything, grouped by status{{else}}Entries per page{{end}}" {{if eq $d.View "mal"}}disabled{{end}}>{{range (list "25" "50" "100" "all")}}<option value="{{.}}" {{if eq . $d.Per}}selected{{end}}>{{if eq . "all"}}All{{else}}{{.}}{{end}} per page</option>{{end}}<option value="scroll" {{if eq "scroll" $d.Per}}selected{{end}}>Seamless scrolling</option></select></label>
     <div class="checks">
       <label class="check"><input type="checkbox" name="owned" value="1" {{if eq $d.Adv.owned "1"}}checked{{end}}> Owned</label>
       <label class="check"><input type="checkbox" name="fav" value="1" {{if eq $d.Adv.fav "1"}}checked{{end}}> Favourite</label>
       <label class="check"><input type="checkbox" name="local" value="1" {{if eq $d.Adv.local "1"}}checked{{end}}> Has local files</label>
     </div>
     <div class="adv-foot span-all"><a class="btn ghost small" href="{{$d.BaseURL}}{{if $d.Status}}?status={{$d.Status}}{{end}}">{{icon "x"}} Clear filters</a>
+      <button type="button" class="btn ghost small" data-smart-open title="Save these filters as a list that updates itself, and pin it to the home page">{{icon "plus"}} Save as smart list</button>
       <button class="btn primary">{{icon "check"}} Apply filters</button></div>
   </div>
 </form>
@@ -254,6 +255,8 @@
   {{else}}{{template "empty" "No favourites yet — press the heart on an entry, or the star next to a person."}}{{end}}
 {{else if not $d.Entries}}
   {{template "empty" "Nothing here yet."}}
+{{else if eq $d.View "theatre"}}
+  {{template "theatre" (dict "U" $p.User.Settings "Hero" $d.TheatreHero "Rows" $d.TheatreRows)}}
 {{else if eq $d.View "mal"}}
   {{$ti := typeInfo .Type}}
   <div class="mal-list">
@@ -308,9 +311,9 @@
 
 {{if and (gt $d.Pages 1) (not $d.Grouped)}}
 <div class="pager"{{if eq $d.Per "scroll"}} data-seamless{{end}}>
-  {{if gt $d.Page 1}}<a class="btn" href="?{{pageQuery $p.Req (sub $d.Page 1)}}">← Prev</a>{{end}}
+  {{if gt $d.Page 1}}<a class="btn" href="?{{pageQuery $p.Req (sub $d.Page 1)}}">{{icon "arrow-left"}} Previous</a>{{end}}
   <span class="muted">Page {{$d.Page}} of {{$d.Pages}}</span>
-  {{if lt $d.Page $d.Pages}}<a class="btn" href="?{{pageQuery $p.Req (add $d.Page 1)}}" data-next>Next →</a>{{end}}
+  {{if lt $d.Page $d.Pages}}<a class="btn" href="?{{pageQuery $p.Req (add $d.Page 1)}}" data-next>Next {{icon "arrow-right"}}</a>{{end}}
 </div>
 {{end}}
 {{end}}

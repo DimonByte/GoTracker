@@ -1,7 +1,7 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}
 <div class="page-head">
-  <div><h1>{{icon "wand"}} Metadata Scanner</h1>
-  <p class="muted">See which entries have problems — missing images, descriptions, ratings, or no link to their usual source — fix them one by one, or let the scanner propose fixes in bulk. Nothing changes without your approval.</p></div>
+  <div><h1>{{icon "wand"}} Metadata Quality</h1>
+  <p class="muted">See which entries have quality problems — missing images, descriptions, ratings, or no link to their usual source — fix them one by one, or let the scanner propose fixes in bulk. Nothing changes without your approval.</p></div>
 </div>
 <nav class="tabs">
   <a href="/metadata" class="{{if ne $d.Tab "scan"}}active{{end}}">{{icon "flag"}} Issues <em>{{$d.Total}}</em></a>
@@ -19,7 +19,7 @@
     </div>
   </fieldset>
   <label class="check span2"><input type="checkbox" name="age_recheck"> Re-check age ratings that came only from Kitsu (or are missing), and offer the stricter one from MyAnimeList-based sites. <span class="muted small">Kitsu rates many teen titles PG.</span></label>
-  <fieldset class="span2"><legend>Ask only these sites <span class="muted small">(fewer sites = faster scans; e.g. only MyAnimeList + Shikimori for age ratings)</span></legend>
+  <fieldset class="span2"><legend>Ask only these sites<span class="hint">Fewer sites = faster scans; e.g. only MyAnimeList + Shikimori for age ratings</span></legend>
     <input type="hidden" name="only_all" value="1">{{$n := 0}}
     <div class="row gap wrap scan-sources">
       {{range $d.Providers}}{{if and .On (not .AdminOff)}}{{$n = add $n 1}}<label class="check"><input type="checkbox" name="only" value="{{.Key}}" checked> {{.Name}}</label>{{end}}{{end}}
@@ -35,19 +35,35 @@
 </form>
 {{with $d.Jobs}}
 <section class="section"><div class="section-head"><h2>Recent scans</h2></div>
-<div class="table-wrap"><table class="table"><tbody>{{range .}}<tr><td>{{ago .Started}}</td><td>{{.Status}}</td><td>{{.Done}}/{{.Total}}</td><td><a href="/scanner/{{.ID}}">Review →</a></td></tr>{{end}}</tbody></table></div></section>
+<div class="table-wrap"><table class="table"><tbody>{{range .}}<tr><td>{{ago .Started}}</td><td>{{.Status}}</td><td>{{.Done}}/{{.Total}}</td><td><a href="/scanner/{{.ID}}">Review</a></td></tr>{{end}}</tbody></table></div></section>
 {{end}}
 {{else}}
 <form class="toolbar" method="get" data-autosubmit>
   <select name="type" aria-label="Type"><option value="">All types</option>{{range types}}<option value="{{.Key}}" {{if eq .Key $d.Filter}}selected{{end}}>{{.Name}}</option>{{end}}</select>
   <select name="issue" aria-label="Issue"><option value="">Every issue</option>{{range $d.Kinds}}<option value="{{.Kind}}" {{if eq .Kind $d.Kind}}selected{{end}}>{{.Label}} ({{.N}})</option>{{end}}</select>
   <a class="btn" href="/metadata?tab=scan">{{icon "scan"}} Fix in bulk…</a>
+  {{if $d.ShowIgnored}}<a class="btn ghost on" href="/metadata{{with $d.Filter}}?type={{.}}{{end}}">{{icon "eye"}} Showing ignored · back to issues</a>{{else if $d.Ignored}}<a class="btn ghost" href="/metadata?ignored=1{{with $d.Filter}}&type={{.}}{{end}}" title="Issues you chose to ignore">{{icon "eye-off"}} Show ignored ({{$d.Ignored}})</a>{{end}}
 </form>
 <div class="issue-kinds">{{range $d.Kinds}}<a class="chip inline{{if eq .Kind $d.Kind}} on{{end}}" href="?issue={{.Kind}}{{with $d.Filter}}&type={{.}}{{end}}">{{.Label}} <b>{{.N}}</b></a>{{end}}</div>
-{{if not $d.Rows}}{{template "empty" "No issues — your metadata looks complete. 🎉"}}{{else}}
+{{if not $d.Rows}}{{if $d.ShowIgnored}}{{template "empty" "Nothing is ignored."}}{{else}}{{template "empty" "No issues: your metadata looks complete."}}{{end}}{{else}}
+<form method="post" action="/metadata/ignore" id="ignoreForm" class="panel ignore-bar" data-confirm-ignore>{{template "csrf" $p}}
+  <input type="hidden" name="type" value="{{$d.Filter}}">
+  {{if $d.ShowIgnored}}<input type="hidden" name="undo" value="1">{{end}}
+  <span class="strong">{{if $d.ShowIgnored}}{{icon "eye"}} Show again{{else}}{{icon "eye-off"}} Ignore{{end}}</span>
+  <select name="issue" aria-label="Which issue"><option value="">every issue they have</option>{{range $d.Kinds}}<option value="{{.Kind}}" {{if eq .Kind $d.Kind}}selected{{end}}>“{{.Label}}”</option>{{end}}</select>
+  <span>for</span>
+  <select name="scope" aria-label="Which entries" data-ignore-scope>
+    <option value="selected">the entries I tick (0)</option>
+    <option value="filter" selected>every entry shown here ({{$d.NRows}})</option>
+    <option value="all">every entry in every library</option>
+  </select>
+  <button class="btn small{{if not $d.ShowIgnored}} danger{{end}}">{{if $d.ShowIgnored}}Show again{{else}}Ignore…{{end}}</button>
+  {{if not $d.ShowIgnored}}<span class="muted small">For entries that really have no such data anywhere. Only entries with the issue now are ignored; it can be undone from “Show ignored”.</span>{{end}}
+</form>
 <div class="table-wrap"><table class="table">
-  <thead><tr><th></th><th>Title</th><th>Issues</th><th></th></tr></thead>
+  <thead><tr><th><input type="checkbox" aria-label="Tick all" data-tick-all="#ignoreForm"></th><th></th><th>Title</th><th>Issues</th><th></th></tr></thead>
   <tbody>{{range $d.Rows}}{{$e := .E}}<tr>
+    <td><input type="checkbox" name="id" value="{{$e.ID}}" form="ignoreForm" aria-label="Tick {{$e.Media.Title}}"></td>
     <td class="thumb">{{if $e.Cover}}<img loading="lazy" decoding="async" src="{{img $e.Cover}}" alt="">{{end}}</td>
     <td><a class="strong" href="/entry/{{$e.ID}}">{{$e.Media.Title}}</a><div class="muted small">{{(typeInfo $e.Media.Type).Singular}}{{if $e.Media.Year}} · {{$e.Media.Year}}{{end}}</div></td>
     <td>{{range .Issues}}<span class="issue">{{.Text}}</span>{{end}}</td>

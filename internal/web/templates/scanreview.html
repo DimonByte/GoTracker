@@ -1,7 +1,7 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$j := $d.Job}}
 <div class="page-head">
   <div><h1>Review metadata changes</h1><p class="muted">Tick the titles and fields you want to update. Unticked items are left alone.</p></div>
-  <a class="btn" href="/scanner">← Scanner</a>
+  <a class="btn" href="/scanner">{{icon "arrow-left"}} Scanner</a>
 </div>
 {{if eq $j.Status "running"}}
 <div class="panel job" data-job="{{$j.ID}}" data-reload="1" data-title="Reviewing metadata">

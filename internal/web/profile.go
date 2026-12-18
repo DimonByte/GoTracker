@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"gotracker/internal/core"
 	"net/http"
 	"strings"
@@ -11,8 +12,11 @@ func (s *Server) profilePage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	st := s.Store.ComputeStats(u.ID, "")
 	favs, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Favorite: true, Limit: 12, Sort: "score", Desc: true, NoAdult: !u.Settings.ShowAdult, NoHidden: true})
-	s.render(w, "profile", s.page(r, u.DisplayName(), "profile", map[string]any{"P": u.Profile, "S": st, "Favs": favs, "X": s.moreStats(u, "", st.LongestStreak),
-		"Weeks": s.Store.HeatmapYear(u.ID, "", time.Now().Year(), u.Settings.WeekStart)}))
+	p := s.page(r, u.DisplayName(), "profile", map[string]any{"P": u.Profile, "S": st, "Favs": favs, "X": s.moreStats(u, "", st.LongestStreak),
+		"Weeks": s.Store.HeatmapYear(u.ID, "", time.Now().Year(), u.Settings.WeekStart)})
+	p.OG = true
+	p.Desc = fmt.Sprintf("%s on GoTracker: %d titles, %d completed.", u.DisplayName(), st.TotalEntries, st.TotalCompleted)
+	s.render(w, "profile", p)
 }
 
 func (s *Server) profileSave(w http.ResponseWriter, r *http.Request) {

@@ -2,7 +2,7 @@
 <div class="page-head">
   <div><h1>{{icon "eye"}} Preview{{if $m}}: {{$m.Title}}{{end}}</h1>
   <p class="muted small">This title isn't in your library yet. Nothing is saved until you add it.{{with $d.ProviderName}} Details from {{.}}.{{end}}</p></div>
-  <button type="button" class="btn ghost" onclick="history.back()">← Back to results</button>
+  <button type="button" class="btn ghost" onclick="history.back()">{{icon "arrow-left"}} Back to results</button>
 </div>
 {{if $d.Err}}<div class="flash err">{{$d.Err}}</div>{{end}}
 {{with $m}}

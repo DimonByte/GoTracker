@@ -18,7 +18,7 @@
   <select name="type" aria-label="Library"><option value="">Every library</option>{{range types}}<option value="{{.Key}}" {{if eq (printf "%s" .Key) $d.TypeF}}selected{{end}}>{{.Name}}</option>{{end}}</select>
   <select name="entry" aria-label="Title"><option value="">Every title</option>{{range $d.Entries}}<option value="{{.ID}}" {{if eq (printf "%d" .ID) $d.EntryF}}selected{{end}}>{{.Title}} ({{.N}})</option>{{end}}</select>
   <select name="sort" aria-label="Sort"><option value="">Newest first</option><option value="old" {{if eq $d.Sort "old"}}selected{{end}}>Oldest first</option><option value="title" {{if eq $d.Sort "title"}}selected{{end}}>By title</option><option value="time" {{if eq $d.Sort "time"}}selected{{end}}>By file and time</option></select>
-  <span class="seg" role="group" aria-label="View">{{range $v := list "grid" "large" "list" "film"}}<button name="view" value="{{$v}}" class="btn small{{if eq $d.View $v}} primary{{else}} ghost{{end}}" title="{{index (dict "grid" "Grid" "large" "Large pictures" "list" "List with descriptions" "film" "Film strip") $v}}">{{index (dict "grid" "▦" "large" "▣" "list" "☰" "film" "🎞") $v}}</button>{{end}}</span>
+  <span class="seg" role="group" aria-label="View">{{range $v := list "grid" "large" "list" "film"}}<button name="view" value="{{$v}}" class="btn small{{if eq $d.View $v}} primary{{else}} ghost{{end}}" title="{{index (dict "grid" "Grid" "large" "Large pictures" "list" "List with descriptions" "film" "Film strip") $v}}">{{icon (index (dict "grid" "grid" "large" "v-large" "list" "list" "film" "film") $v)}}</button>{{end}}</span>
   <input type="hidden" name="view" value="{{$d.View}}">
 </form>
 {{if $d.Shots}}

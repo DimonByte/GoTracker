@@ -73,7 +73,7 @@ func (s *Server) musicPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	start := r.URL.Query().Get("album")
-	s.render(w, "music", s.page(r, "Music player", "music", map[string]any{"Albums": albums, "Start": start, "Artists": artists}))
+	s.render(w, "music", s.page(r, "Music player", "music-player", map[string]any{"Albums": albums, "Start": start, "Artists": artists}))
 }
 
 // musicAlbumJSON lists an album's tracks with their tags (GET /music/album/{id}).

@@ -8,17 +8,17 @@
     <fieldset class="span2 form-grid"><legend>{{icon "globe"}} {{tx $p "Language & region"}}</legend>
     <label><span class="lbl">{{icon "globe"}} {{t $p "settings.language"}}</span><select name="ui_language">{{range languages}}<option value="{{.Code}}" {{if or (eq .Code $s.Language) (and (eq .Code "en") (not $s.Language))}}selected{{end}}>{{.Name}}</option>{{end}}</select>
       <span class="muted small">Want GoTracker in your language? See “Translating” in the README.</span></label>
-    <label><span class="lbl">{{icon "globe"}} Metadata language <span class="muted small">(titles and descriptions from TMDB and others, where they have it)</span></span><select name="meta_language">{{range $k, $v := dict "" "English" "de" "Deutsch" "fr" "Français" "es" "Español" "it" "Italiano" "pt" "Português" "nl" "Nederlands" "sv" "Svenska" "pl" "Polski" "ru" "Русский" "ja" "日本語" "ko" "한국어" "zh" "中文" "tr" "Türkçe"}}<option value="{{$k}}" {{if eq $k $s.MetaLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
-    <label><span class="lbl">{{icon "globe"}} Title language <span class="muted small">(anime &amp; manga)</span></span><select name="title_language">{{range $k, $v := dict "english" "English (when available)" "romaji" "Romaji" "native" "Native (日本語…)"}}<option value="{{$k}}" {{if eq $k $s.TitleLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+    <label><span class="lbl">{{icon "globe"}} Metadata language<span class="hint">Titles and descriptions from TMDB and others, where they have it</span></span><select name="meta_language">{{range $k, $v := dict "" "English" "de" "Deutsch" "fr" "Français" "es" "Español" "it" "Italiano" "pt" "Português" "nl" "Nederlands" "sv" "Svenska" "pl" "Polski" "ru" "Русский" "ja" "日本語" "ko" "한국어" "zh" "中文" "tr" "Türkçe"}}<option value="{{$k}}" {{if eq $k $s.MetaLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+    <label><span class="lbl">{{icon "globe"}} Title language<span class="hint">Anime &amp; manga</span></span><select name="title_language">{{range $k, $v := dict "english" "English (when available)" "romaji" "Romaji" "native" "Native (日本語…)"}}<option value="{{$k}}" {{if eq $k $s.TitleLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
     <label><span class="lbl">{{icon "user"}} Staff &amp; character names</span><select name="name_language">{{range $k, $v := dict "western" "Romaji, Western order (Given Family)" "romaji" "Romaji (Family Given)" "native" "Native (日本語…)"}}<option value="{{$k}}" {{if eq $k $s.NameLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
-    <label><span class="lbl">{{icon "pin"}} Region <span class="muted small">(age ratings, stores, “Where to watch”)</span></span><select name="region">{{range $k, $v := dict "" "United States" "GB" "United Kingdom" "CA" "Canada" "AU" "Australia" "NZ" "New Zealand" "IE" "Ireland" "DE" "Germany" "AT" "Austria" "CH" "Switzerland" "FR" "France" "IT" "Italy" "ES" "Spain" "PT" "Portugal" "NL" "Netherlands" "BE" "Belgium" "SE" "Sweden" "NO" "Norway" "DK" "Denmark" "FI" "Finland" "PL" "Poland" "BR" "Brazil" "MX" "Mexico" "IN" "India" "JP" "Japan" "KR" "South Korea" "SG" "Singapore" "PH" "Philippines" "ZA" "South Africa"}}<option value="{{$k}}" {{if eq $k $s.Region}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+    <label><span class="lbl">{{icon "pin"}} Region<span class="hint">Age ratings, stores, “Where to watch”</span></span><select name="region">{{range $k, $v := dict "" "United States" "GB" "United Kingdom" "CA" "Canada" "AU" "Australia" "NZ" "New Zealand" "IE" "Ireland" "DE" "Germany" "AT" "Austria" "CH" "Switzerland" "FR" "France" "IT" "Italy" "ES" "Spain" "PT" "Portugal" "NL" "Netherlands" "BE" "Belgium" "SE" "Sweden" "NO" "Norway" "DK" "Denmark" "FI" "Finland" "PL" "Poland" "BR" "Brazil" "MX" "Mexico" "IN" "India" "JP" "Japan" "KR" "South Korea" "SG" "Singapore" "PH" "Philippines" "ZA" "South Africa"}}<option value="{{$k}}" {{if eq $k $s.Region}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
     <label><span class="lbl">{{icon "calendar"}} Date format</span><select name="date_format">{{range $k, $v := dict "" "May 24, 2026" "dmy" "24 May 2026" "iso" "2026-05-24" "dmy-num" "24/05/2026" "mdy-num" "05/24/2026" "dmy-dot" "24.05.2026"}}<option value="{{$k}}" {{if eq $k $s.DateFormat}}selected{{end}}>{{$v}}</option>{{end}}</select>
       <label class="check small"><input type="checkbox" name="clock24" {{if $s.Clock24}}checked{{end}}> 24-hour clock (18:30 instead of 6:30 PM)</label></label>
     <label>Week starts on<select name="week_start"><option value="1" {{if eq $s.WeekStart 1}}selected{{end}}>Monday</option><option value="0" {{if eq $s.WeekStart 0}}selected{{end}}>Sunday</option><option value="6" {{if eq $s.WeekStart 6}}selected{{end}}>Saturday</option></select></label>
     <label><span class="lbl">{{icon "money"}} Currency for prices</span><input name="currency" value="{{$s.Currency}}" maxlength="3" placeholder="USD"></label>
     <input type="hidden" name="date_format_sent" value="1">
     </fieldset>
-    <label>Default library view<select name="default_view"><option value="grid" {{if eq $s.DefaultView "grid"}}selected{{end}}>Covers</option><option value="large" {{if eq $s.DefaultView "large"}}selected{{end}}>Large covers</option><option value="wall" {{if eq $s.DefaultView "wall"}}selected{{end}}>Cover wall</option><option value="detail" {{if eq $s.DefaultView "detail"}}selected{{end}}>Detailed list</option><option value="list" {{if eq $s.DefaultView "list"}}selected{{end}}>Compact list</option><option value="mal" {{if eq $s.DefaultView "mal"}}selected{{end}}>Classic list (MyAnimeList style)</option></select></label>
+    <label>Default library view<select name="default_view"><option value="grid" {{if eq $s.DefaultView "grid"}}selected{{end}}>Covers</option><option value="large" {{if eq $s.DefaultView "large"}}selected{{end}}>Large covers</option><option value="wall" {{if eq $s.DefaultView "wall"}}selected{{end}}>Cover wall</option><option value="detail" {{if eq $s.DefaultView "detail"}}selected{{end}}>Detailed list</option><option value="list" {{if eq $s.DefaultView "list"}}selected{{end}}>Compact list</option><option value="mal" {{if eq $s.DefaultView "mal"}}selected{{end}}>Classic list (MyAnimeList style)</option><option value="theatre" {{if eq $s.DefaultView "theatre"}}selected{{end}}>Theatre (rows)</option></select></label>
     <fieldset class="span2" id="notifications"><legend>{{icon "bell"}} {{tx $p "Notifications"}}</legend>
       <label class="check"><input type="checkbox" name="notify" {{if not $s.NotifyOff}}checked{{end}}> Show notifications (the bell at the top right, and a pop-up when something new arrives)</label>
       <div class="notify-kinds">
@@ -32,7 +32,7 @@
     </fieldset>
     <label class="span2 inline-row">{{icon "calendar"}} <a href="/upcoming">Upcoming</a> looks ahead
       <input type="number" name="upcoming_days" min="1" max="730" value="{{if $s.UpcomingDays}}{{$s.UpcomingDays}}{{else}}30{{end}}" class="num-sm" aria-label="Days ahead"> days
-      <span class="muted small">(the number on the sidebar's Upcoming button counts the titles coming out within this many days)</span></label>
+     <span class="hint">The number on the sidebar's Upcoming button counts the titles coming out within this many days</span></label>
     <fieldset class="span2"><legend>{{icon "edit"}} {{tx $p "Tracking"}}</legend>
       <label class="check" id="episode_ratings"><input type="checkbox" name="episode_ratings" {{if $s.EpisodeRatings}}checked{{end}}> Rate every episode / chapter (adds an Episodes tab with a ratings graph)</label>
       <label class="check"><input type="checkbox" name="always_tracker" {{if $s.AlwaysShowTracker}}checked{{end}}> Always show the status / score / progress editor on entry pages</label>
@@ -86,8 +86,8 @@
         <label>Opacity <span class="muted small" data-out="bop">{{$s.BannerOpacity}}%</span><input type="range" name="banner_opacity" min="5" max="100" value="{{$s.BannerOpacity}}" data-show="bop" data-suffix="%"></label>
         <label>Blur <span class="muted small" data-out="bbl">{{$s.BannerBlur}}px</span><input type="range" name="banner_blur" min="0" max="30" value="{{$s.BannerBlur}}" data-show="bbl" data-suffix="px"></label>
         {{$rm := and $s.BannerRotate (eq (mod $s.BannerRotate 60) 0)}}
-        <label>Fade to another background every <span class="muted small">(0 = never switch)</span>
-          <span class="row gap"><input type="number" name="banner_rotate" min="0" step="any" value="{{if $rm}}{{div $s.BannerRotate 60}}{{else}}{{$s.BannerRotate}}{{end}}" style="width:7em">
+        <label>Fade to another background every<span class="hint">0 = never switch</span>
+          <span class="row gap"><input type="number" name="banner_rotate" min="0" step="any" value="{{if $rm}}{{div $s.BannerRotate 60}}{{else}}{{$s.BannerRotate}}{{end}}" class="w7">
           <select name="banner_rotate_unit" aria-label="Unit"><option value="sec" {{if not $rm}}selected{{end}}>seconds</option><option value="min" {{if $rm}}selected{{end}}>minutes</option></select></span></label>
       </div>
     </fieldset>
@@ -107,13 +107,13 @@
         <label class="check"><input type="checkbox" name="anim_hover_prog" {{if not $s.NoAnimHoverProg}}checked{{end}}> Replay a cover's progress bar when you hover it</label>
         <label class="check"><input type="checkbox" name="anim_shine" {{if not $s.NoAnimShine}}checked{{end}}> Light sweep across covers on hover</label>
         <label class="check"><input type="checkbox" name="anim_nav_slide" {{if not $s.NoAnimNavSlide}}checked{{end}}> The sidebar's selection slides to the button you click (instead of jumping there)</label>
-        <label class="check"><input type="checkbox" name="nav_art" {{if $s.NavArt}}checked{{end}}> Moving art behind the open library in the sidebar <span class="muted small">(blurred pictures of your titles, drifting slowly)</span></label>
+        <label class="check"><input type="checkbox" name="nav_art" {{if $s.NavArt}}checked{{end}}> Moving art behind the open library in the sidebar<span class="hint">Blurred pictures of your titles, drifting slowly</span></label>
         <label class="check"><input type="checkbox" name="anim_tilt" {{if $s.AnimTilt}}checked{{end}}> Tilt covers toward the mouse (3D)</label>
       </div>
       <label class="check"><input type="checkbox" name="hover_preview" {{if not $s.HoverPreviewOff}}checked{{end}}> Show a preview (background, description, ratings) when you rest the mouse on a cover or row</label>
       <label class="check"><input type="checkbox" name="now_playing" {{if not $s.NowPlayingOff}}checked{{end}}> Show a “Now playing” bar when a video plays in another tab (play, pause and skip from here)</label>
       <label class="check"><input type="checkbox" name="spoiler_guard" {{if $s.SpoilerGuard}}checked{{end}}> Spoiler protection: blur the titles, descriptions, pictures, runtimes and ratings of episodes you haven't watched yet (click one to show it)</label>
-      <label class="check"><input type="checkbox" name="one_click_watched" {{if $s.OneClickWatched}}checked{{end}}> One-click watched: a ✓ on covers marks a film (or book, game…) finished, or a show's next episode watched, in one click</label>
+      <label class="check"><input type="checkbox" name="one_click_watched" {{if $s.OneClickWatched}}checked{{end}}> One-click watched: a tick button on covers marks a film (or book, game…) finished, or a show's next episode watched, in one click</label>
       <p class="muted small">Videos and sounds in that preview: <a href="#playback">Playback &amp; sound</a>.</p>
       <label class="check"><input type="checkbox" name="force_motion" {{if $s.ForceMotion}}checked{{end}}> Show animations even when my system's “reduce motion” setting is on</label>
       <p class="muted small">By default your system's “reduce motion” setting is respected; the options above still turn animations off.</p>
@@ -176,7 +176,7 @@
           <option value="click" {{if eq $vs "click"}}selected{{end}}>not at all: a Load video button loads it, then press play</option>
         </select></label>
       <p class="muted small">"Instead of the background" is used for your own files only: YouTube and Niconico videos must be shown in their own player, unhidden, so they always play on the right. A "Watch on YouTube" (or "Open in the player") button appears at the top right of the background.</p>
-      <label>Your own file starts at <span class="inline-num"><input type="number" name="entry_video_start" value="{{$s.EntryVideoStartMin}}" min="0" max="360" step="0.5" class="tiny" aria-label="Minutes into the file"> minutes in</span> <span class="muted small">(0 = the beginning; past the opening by default)</span></label>
+      <label>Your own file starts at <span class="inline-num"><input type="number" name="entry_video_start" value="{{$s.EntryVideoStartMin}}" min="0" max="360" step="0.5" class="tiny" aria-label="Minutes into the file"> minutes in</span><span class="hint">0 = the beginning; past the opening by default</span></label>
       <label class="check"><input type="checkbox" name="player_resume" {{if $s.PlayerResume}}checked{{end}}> Continue where I stopped when I play something again (otherwise it starts from the beginning)</label>
       <label class="check"><input type="checkbox" name="player_fullscreen" {{if $s.PlayerFullscreen}}checked{{end}}> Go fullscreen when I start playing</label>
       <label class="check"><input type="checkbox" name="player_best" {{if $s.PlayerBest}}checked{{end}}> When an episode has several versions (1080p and 720p…), open the largest — usually the best quality</label>
@@ -190,7 +190,7 @@
           <option value="on" {{if eq $s.PlayerSubs "on"}}selected{{end}}>always on</option>
           <option value="off" {{if eq $s.PlayerSubs "off"}}selected{{end}}>always off</option></select></label>
       <label>Preferred subtitle language <input name="player_sub_lang" value="{{$s.PlayerSubLang}}" placeholder="e.g. en or English" maxlength="40"></label>
-      <label>“Skip intro” button jumps <input type="number" name="player_skip" min="0" max="600" value="{{$s.PlayerSkip}}" class="tiny"> seconds <span class="muted small">(0 hides the button; S on the keyboard)</span></label>
+      <label>“Skip intro” button jumps <input type="number" name="player_skip" min="0" max="600" value="{{$s.PlayerSkip}}" class="tiny"> seconds<span class="hint">0 hides the button; S on the keyboard</span></label>
       <label class="check"><input type="checkbox" name="intro_detect" {{if not $s.IntroDetectOff}}checked{{end}}> Find intros and end credits by listening for what repeats across a season's episodes <span class="muted small">({{if ffmpeg}}FFmpeg found{{else}}needs <a href="https://ffmpeg.org/download.html" target="_blank" rel="noopener">FFmpeg</a> installed; until then the fixed jump above is used{{end}})</span></label>
       {{with ffmpegError}}<p class="flash err small" role="alert">Intro detection stopped: ffmpeg failed 3 times in a row, so it won't be tried again until GoTracker restarts. Last error: {{.}}</p>{{end}}
       <label class="check"><input type="checkbox" name="intro_auto" {{if $s.IntroAutoSkip}}checked{{end}}> Skip a found intro without asking</label>
@@ -216,7 +216,7 @@
   <div class="panel-head"><h2>{{icon "flag"}} {{tx $p "Statuses"}}</h2><span class="muted small">Rename, recolour, or add your own</span></div>
   <form method="post" action="/settings/statuses" class="stack">{{template "csrf" $p}}
     <div class="table-wrap"><table class="table">
-      <thead><tr><th>Status</th><th>Your label <span class="muted small">(blank = default)</span></th><th>Colour</th></tr></thead>
+      <thead><tr><th>Status</th><th>Your label<span class="hint">Blank = default</span></th><th>Colour</th></tr></thead>
       <tbody>{{range statuses}}<tr><td><span class="chip inline" style="color:{{statusColor $s . ""}}">{{statusLabel . "anime"}}</span></td>
         <td><input name="label_{{.}}" value="{{index $s.StatusLabels (printf "%s" .)}}" placeholder="{{statusLabel . "anime"}}"></td>
         <td><input type="color" name="color_{{.}}" value="{{statusColor $s . ""}}"></td></tr>{{end}}</tbody>
@@ -234,7 +234,7 @@
     <h3>Library tab order</h3>
     <p class="muted small">Drag (or use the arrows) to change the order of the status tabs above every library. Custom statuses stay next to the status they live in.</p>
     <ul class="sortable" id="tabSort">{{range $d.TabOrder}}<li draggable="true"><input type="hidden" name="tab_order" value="{{.Key}}"><span>{{.Label}}</span>
-      <span class="row gap"><button type="button" class="mini" data-move="-1" aria-label="Move up">↑</button><button type="button" class="mini" data-move="1" aria-label="Move down">↓</button><span class="grip">⋮⋮</span></span></li>{{end}}</ul>
+      <span class="row gap"><button type="button" class="mini" data-move="-1" aria-label="Move up" title="Move up">{{icon "arrow-up"}}</button><button type="button" class="mini" data-move="1" aria-label="Move down" title="Move down">{{icon "arrow-down"}}</button><span class="grip">⋮⋮</span></span></li>{{end}}</ul>
     <div class="row gap"><button type="button" class="btn small" id="addCustomStatus">{{icon "plus"}} Add a custom status</button><button class="btn primary">{{icon "check"}} Save statuses</button></div>
   </form>
 </section>
@@ -267,7 +267,7 @@
       <label class="check"><input type="checkbox" name="rating_compare" {{if not $s.NoRatingCompare}}checked{{end}}> Compare my score with everyone else's on entry pages (“Everyone loved this; you didn't”)</label>
       <label class="check"><input type="checkbox" name="mean_grade" {{if not $s.NoMeanGrade}}checked{{end}}> Describe my mean score in libraries (e.g. “Balanced scorer”)</label>
       <label class="check"><input type="checkbox" name="badges" {{if not $s.NoBadges}}checked{{end}}> Show achievement badges (100 anime completed, 1,000 episodes…) on Statistics and my profile</label>
-      <label>Categories <span class="muted small">(one per line, up to 10)</span><textarea name="score_categories" rows="5">{{range $s.Categories}}{{.}}
+      <label>Categories<span class="hint">One per line, up to 10</span><textarea name="score_categories" rows="5">{{range $s.Categories}}{{.}}
 {{end}}</textarea></label>
     </div>
     <div class="span2 form-actions"><button class="btn primary">{{icon "check"}} {{tx $p "Save"}}</button></div>
@@ -289,7 +289,7 @@
     <ul class="sortable" id="homeSort">
       {{range $s.Home}}<li draggable="true"><input type="hidden" name="order" value="{{.Key}}">
         <label class="check"><input type="checkbox" name="enabled" value="{{.Key}}" {{if .Enabled}}checked{{end}}> {{homeName .Key}}</label>
-        <span class="row gap"><button type="button" class="mini" data-move="-1" aria-label="Move up">↑</button><button type="button" class="mini" data-move="1" aria-label="Move down">↓</button><span class="grip">⋮⋮</span></span></li>{{end}}
+        <span class="row gap"><button type="button" class="mini" data-move="-1" aria-label="Move up" title="Move up">{{icon "arrow-up"}}</button><button type="button" class="mini" data-move="1" aria-label="Move down" title="Move down">{{icon "arrow-down"}}</button><span class="grip">⋮⋮</span></span></li>{{end}}
     </ul>
     <div class="row gap"><button class="btn primary">Save layout</button><button class="btn" name="reset" value="1">Reset to default</button></div>
   </form>
@@ -352,18 +352,18 @@
   <form method="post" action="/settings/apps" class="form-grid">{{template "csrf" $p}}
     <label>Video player<input name="player_app" data-pick="file" data-ext=".*" value="{{$s.PlayerApp}}" placeholder="C:\Program Files\VideoLAN\VLC\vlc.exe"></label>
     <label>Extra arguments for the video player<input name="player_args" value="{{$s.PlayerArgs}}" placeholder="e.g. --fullscreen" title="Added before the file name. Use quotes for an argument with spaces."></label>
-    <label>Music player <span class="muted small">(empty = the video player)</span><input name="music_app" data-pick="file" data-ext=".*" value="{{$s.MusicApp}}" placeholder="C:\Program Files\foobar2000\foobar2000.exe"></label>
+    <label>Music player<span class="hint">Empty = the video player</span><input name="music_app" data-pick="file" data-ext=".*" value="{{$s.MusicApp}}" placeholder="C:\Program Files\foobar2000\foobar2000.exe"></label>
     <span></span>
     <label>Book reader<input name="reader_app" data-pick="file" data-ext=".*" value="{{$s.ReaderApp}}" placeholder="C:\Program Files\Calibre2\ebook-viewer.exe"></label>
     <label>Extra arguments for the reader<input name="reader_args" value="{{$s.ReaderArgs}}" placeholder="e.g. --continue"></label>
-    <label>Comic and manga viewer <span class="muted small">(empty = the book reader)</span><input name="comic_app" data-pick="file" data-ext=".*" value="{{$s.ComicApp}}" placeholder="C:\Program Files\CDisplayEx\CDisplayEx.exe"></label>
-    <label>File manager for “Show in folder” <span class="muted small">(empty = the system's)</span><input name="file_manager_app" data-pick="file" data-ext=".*" value="{{$s.FileManagerApp}}" placeholder="C:\Program Files\Files\Files.exe"></label>
+    <label>Comic and manga viewer<span class="hint">Empty = the book reader</span><input name="comic_app" data-pick="file" data-ext=".*" value="{{$s.ComicApp}}" placeholder="C:\Program Files\CDisplayEx\CDisplayEx.exe"></label>
+    <label>File manager for “Show in folder”<span class="hint">Empty = the system's</span><input name="file_manager_app" data-pick="file" data-ext=".*" value="{{$s.FileManagerApp}}" placeholder="C:\Program Files\Files\Files.exe"></label>
     <div class="span2"><button class="btn primary">Save</button></div>
   </form>
 </section>
 
 <section class="panel" id="api">
-  <div class="panel-head"><h2>{{icon "api"}} {{tx $p "API tokens"}}</h2><a href="/api-docs" class="more">API documentation →</a></div>
+  <div class="panel-head"><h2>{{icon "api"}} {{tx $p "API tokens"}}</h2><a href="/api-docs" class="more">API documentation</a></div>
   <p class="muted">Use tokens to add or update entries from scripts, browser extensions, Plex/Jellyfin/Emby webhooks, or other apps.</p>
   {{with $d.NewToken}}<div class="flash ok">New token (copy it now — it won’t be shown again):<br><code class="token" data-copy>{{.}}</code></div>{{end}}
   {{if $d.Tokens}}<div class="table-wrap"><table class="table"><thead><tr><th>Name</th><th>Token</th><th>Created</th><th>Last used</th><th></th></tr></thead><tbody>

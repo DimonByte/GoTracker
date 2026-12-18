@@ -70,6 +70,7 @@ func New(st *core.Store) (*Server, error) {
 	st.OnUpdate = s.pushChange
 	s.loadLibraries()
 	core.SetVerbose(s.Store.GetSetting("verbose_console") != "0")
+	core.SetDebug(s.Store.GetSetting("debug_console") == "1" || os.Getenv("GOTRACKER_DEBUG") == "1")
 	// background jobs (scans, imports, refreshes) use the user's own provider choices
 	s.Jobs.Wrap = func(ctx context.Context, userID int64) context.Context {
 		if u, err := st.GetUser(userID); err == nil {
@@ -135,6 +136,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		noteClient(r) // for "Hosting as server (n devices)"
 	}
 	sw := &statusWriter{ResponseWriter: w, code: 200}
+	if core.Debug() {
+		// debug mode: every request (the path only: the query can hold a search or a token)
+		t := time.Now()
+		defer func() {
+			core.Debugf("%s %s %d %s (%s)", r.Method, r.URL.Path, sw.code, time.Since(t).Round(time.Millisecond), clientIP(r))
+		}()
+	}
 	s.mux.ServeHTTP(sw, r)
 	if sw.code >= 500 { // server-side failures show up on the Errors page
 		core.RecordError(fmt.Sprintf("%d %s %s failed", sw.code, core.LogSafe(r.Method), core.LogSafe(r.URL.Path)))
@@ -208,6 +216,7 @@ func (s *Server) routes() {
 	a("GET /tv/entry/{id}", s.tvEntry)
 	a("GET /tv/play/{id}", s.tvPlayer)
 	a("GET /tv/playnow", s.tvPlayNow)
+	a("GET /tv/recommendations", s.tvRecommendations)
 	a("GET /about/licenses.txt", s.aboutLicenses)
 	a("GET /music", s.musicPage)
 	a("GET /music/album/{id}", s.musicAlbumJSON)
@@ -292,6 +301,8 @@ func (s *Server) routes() {
 	a("GET /media/{id}/{n}", s.serveMediaFile)
 	a("GET /media/{id}/{n}/sub/{k}", s.serveSubtitle)
 	a("GET /media/{id}/{n}/info", s.serveMediaInfo)
+	a("GET /media/{id}/{n}/thumb", s.serveFileThumb)
+	a("POST /entry/{id}/files/rename", s.renameLocalFile)
 	a("GET /media/{id}/{n}/zip/{path...}", s.serveArchiveFile)
 	a("POST /entry/{id}/open", s.openExternally)
 	a("GET /lists", s.listsPage)
@@ -344,6 +355,7 @@ func (s *Server) routes() {
 	a("POST /duplicates", s.duplicatesPost)
 	a("GET /scanner", s.metadataManager)
 	a("GET /metadata", s.metadataManager)
+	a("POST /metadata/ignore", s.issueIgnore)
 	a("POST /entry/{id}/inventory", s.inventorySave)
 	a("POST /inventory/{id}/delete", s.inventoryDelete)
 	a("POST /entry/{id}/upload", s.entryUpload)
@@ -667,6 +679,8 @@ func (s *Server) setSessionFor(w http.ResponseWriter, r *http.Request, u *core.U
 // Page is the data passed to every template.
 type Page struct {
 	Title       string
+	Desc        string // the page's meta description ("" = one made from the title)
+	OG          bool   // also give Open Graph tags (pages meant to be shared: lists, profiles)
 	ErrNew      int // problems an admin hasn't seen yet (sidebar)
 	User        *core.User
 	CSRF        string
@@ -740,6 +754,19 @@ func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
 	return p
 }
 
+// fillDesc gives a page without its own meta description one made from its
+// title: every page has one (design kit §14).
+func (p *Page) fillDesc() {
+	if p.Desc != "" {
+		return
+	}
+	if p.Title != "" {
+		p.Desc = p.Title + " in GoTracker, a self-hosted tracker for what you watch, read and play."
+	} else {
+		p.Desc = "GoTracker, a self-hosted tracker for what you watch, read and play."
+	}
+}
+
 func (s *Server) render(w http.ResponseWriter, name string, p *Page) {
 	t := s.pages[name]
 	if t == nil {
@@ -754,6 +781,7 @@ func (s *Server) render(w http.ResponseWriter, name string, p *Page) {
 	} else {
 		w.Header().Set("Cache-Control", "no-cache")
 	}
+	p.fillDesc()
 	if err := t.ExecuteTemplate(w, "base", p); err != nil {
 		log.Printf("page %s failed to render: %v", name, err)
 	}

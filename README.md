@@ -106,8 +106,8 @@ All in the default **Midnight** theme, unless the caption says otherwise.
 | **History**: every change, old → new value, and where it came from | **Built-in reader & player** for your own files |
 | ![Data Providers](docs/screenshots/import.jpg) | ![Sync & accounts](docs/screenshots/data-providers.jpg) |
 | **Data Providers**: every metadata site, account and import in one place, with what each can do | **Sync & accounts**: link AniList, MyAnimeList, Steam and more, then sync by hand or on a schedule |
-| ![Metadata scanner](docs/screenshots/scanner.jpg) | ![Theme picker](docs/screenshots/theme-glass.jpg) |
-| **Metadata scanner**: fix missing details in bulk, choosing which sites to ask | **Themes**: over 20 to pick from, including Liquid Glass, Glass, Mica and Acrylic |
+| ![Metadata Quality](docs/screenshots/scanner.jpg) | ![Theme picker](docs/screenshots/theme-glass.jpg) |
+| **Metadata Quality**: fix missing details in bulk, choosing which sites to ask | **Themes**: over 20 to pick from, including Liquid Glass, Glass, Mica and Acrylic |
 | ![Light theme](docs/screenshots/library-light.jpg) | ![Aero Glass theme with the top bar](docs/screenshots/theme-aero.jpg) |
 | **Light** theme, plus follow-system, accent colour, text size and corners | **Aero Glass** theme with the sidebar as a **top bar**: hover an icon for its menu |
 | ![2000's theme](docs/screenshots/theme-2000s.jpg) | ![Classic theme](docs/screenshots/theme-classic.jpg) |

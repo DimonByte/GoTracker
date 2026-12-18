@@ -15,7 +15,7 @@
 <form class="toolbar" method="get" action="/people" id="libFilters" data-autosubmit>
   <input type="hidden" name="kind" value="{{$d.Kind}}">
   {{if $d.ShowHidden}}<input type="hidden" name="hidden" value="1">{{end}}
-  <input name="q" value="{{$d.Q}}" placeholder="Search names, characters or titles, or #tag…" class="grow" aria-label="Search people, characters or titles" autocomplete="off">
+  <input name="q" value="{{$d.Q}}" placeholder="Search people, characters or titles" title="You can also search a tag: #tag" class="grow" aria-label="Search people, characters or titles" autocomplete="off">
   <span class="title-pick" data-title-pick>
     <input type="hidden" name="title" value="{{if $d.Title}}{{$d.Title}}{{end}}">
     <input type="search" class="title-pick-q" value="{{$d.TitleName}}" placeholder="Filter by title…" aria-label="Only people and characters in this title" autocomplete="off">
@@ -24,7 +24,7 @@
   <select name="sort" aria-label="Sort">
     {{range $k, $v := dict "titles" "Most titles" "name" "Name" "recent" "Latest title"}}<option value="{{$k}}" {{if eq $k $d.Sort}}selected{{end}}>{{$v}}</option>{{end}}
   </select>
-  <select name="dir" aria-label="Direction"><option value="desc" {{if $d.Desc}}selected{{end}}>↓ Desc</option><option value="asc" {{if not $d.Desc}}selected{{end}}>↑ Asc</option></select>
+  <select name="dir" aria-label="Direction"><option value="desc" {{if $d.Desc}}selected{{end}}>Descending</option><option value="asc" {{if not $d.Desc}}selected{{end}}>Ascending</option></select>
   <select name="per" aria-label="Per page">{{range (list "24" "48" "96" "192")}}<option value="{{.}}" {{if eq . (printf "%d" $d.Per)}}selected{{end}}>{{.}} per page</option>{{end}}</select>
   <button type="button" class="btn ghost{{if $d.Adv}} on{{end}}" data-toggle="advFilters">{{icon "filter"}} Filters{{if $d.Adv}} • {{$d.Adv}}{{end}}</button>
   <div class="adv-filters" id="advFilters" hidden role="dialog" aria-modal="true" aria-label="Filters">
@@ -51,9 +51,9 @@
   </a>{{end}}
 </div>
 {{if gt $d.Pages 1}}<div class="pager">
-  {{if gt $d.Page 1}}<a class="btn" href="?{{pageQuery $p.Req (sub $d.Page 1)}}">← Prev</a>{{end}}
+  {{if gt $d.Page 1}}<a class="btn" href="?{{pageQuery $p.Req (sub $d.Page 1)}}">{{icon "arrow-left"}} Previous</a>{{end}}
   <span class="muted">Page {{$d.Page}} of {{$d.Pages}}</span>
-  {{if lt $d.Page $d.Pages}}<a class="btn" href="?{{pageQuery $p.Req (add $d.Page 1)}}" data-next>Next →</a>{{end}}
+  {{if lt $d.Page $d.Pages}}<a class="btn" href="?{{pageQuery $p.Req (add $d.Page 1)}}" data-next>Next {{icon "arrow-right"}}</a>{{end}}
 </div>{{end}}
 {{else}}<div class="empty"><p>{{if or $d.Q $d.Adv}}Nobody matches.{{else}}No cast or crew yet: they come with the metadata of your titles (TMDB, AniList, IGDB…).{{end}}</p></div>{{end}}
 {{end}}

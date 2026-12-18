@@ -33,7 +33,7 @@ type TypeInfo struct {
 	Singular    string
 	Icon        string // icon name in the UI icon set
 	Verb        string // "Watching", "Reading", ...
-	PlanLabel   string // "Plan to Watch"
+	PlanLabel   string // "Plan to watch"
 	DoneLabel   string // "Watched"
 	Unit        string // "Episodes" ("" when the type has no progress counter)
 	UnitShort   string // "ep"
@@ -48,21 +48,21 @@ type TypeInfo struct {
 // The media types (libraries) in navigation order: the built-in ones, then
 // any an admin added (Admin → Libraries). Built-in ones can be renamed there.
 var builtinTypes = []TypeInfo{
-	{Movie, "Movies", "Movie", "film", "Watching", "Plan to Watch", "Watched", "", "", false, "watch", "", false},
-	{TV, "TV Shows", "TV Show", "tv", "Watching", "Plan to Watch", "Watched", "Episodes", "ep", false, "watch", "", false},
-	{Anime, "Anime", "Anime", "anime", "Watching", "Plan to Watch", "Watched", "Episodes", "ep", false, "watch", "", false},
-	{Book, "Books", "Book", "book", "Reading", "Plan to Read", "Read", "Pages", "p", false, "read", "", false},
-	{Comic, "Comics", "Comic", "comic", "Reading", "Plan to Read", "Read", "Issues", "#", false, "read", "", false},
-	{Manga, "Manga", "Manga", "manga", "Reading", "Plan to Read", "Read", "Chapters", "ch", false, "read", "", false},
-	{Game, "Games", "Game", "game", "Playing", "Plan to Play", "Played", "", "", true, "play", "", false},
-	{VN, "Visual Novels", "Visual Novel", "vn", "Reading", "Plan to Read", "Read", "", "", true, "read", "", false},
-	{Mod, "Game Mods", "Game Mod", "mod", "Playing", "Plan to Play", "Played", "", "", true, "play", "", false},
-	{BoardGame, "Board Games", "Board Game", "dice", "Playing", "Plan to Play", "Played", "Plays", "plays", false, "play", "", false},
-	{Music, "Music", "Album", "music", "Listening", "Plan to Listen", "Listened", "Tracks", "tr", false, "listen", "", false},
-	{Podcast, "Podcasts", "Podcast", "mic", "Listening", "Plan to Listen", "Listened", "Episodes", "ep", false, "listen", "", false},
-	{Fanfic, "Fanfiction", "Fanfic", "feather", "Reading", "Plan to Read", "Read", "Chapters", "ch", false, "read", "", false},
-	{Theatre, "Theatre Plays", "Play", "mask", "Watching", "Plan to See", "Seen", "", "", false, "watch", "", false},
-	{Course, "Courses & Lectures", "Course", "school", "Studying", "Plan to Study", "Finished", "Lessons", "les", false, "watch", "", false},
+	{Movie, "Movies", "Movie", "film", "Watching", "Plan to watch", "Watched", "", "", false, "watch", "", false},
+	{TV, "TV Shows", "TV Show", "tv", "Watching", "Plan to watch", "Watched", "Episodes", "ep", false, "watch", "", false},
+	{Anime, "Anime", "Anime", "anime", "Watching", "Plan to watch", "Watched", "Episodes", "ep", false, "watch", "", false},
+	{Book, "Books", "Book", "book", "Reading", "Plan to read", "Read", "Pages", "p", false, "read", "", false},
+	{Comic, "Comics", "Comic", "comic", "Reading", "Plan to read", "Read", "Issues", "#", false, "read", "", false},
+	{Manga, "Manga", "Manga", "manga", "Reading", "Plan to read", "Read", "Chapters", "ch", false, "read", "", false},
+	{Game, "Games", "Game", "game", "Playing", "Plan to play", "Played", "", "", true, "play", "", false},
+	{VN, "Visual Novels", "Visual Novel", "vn", "Reading", "Plan to read", "Read", "", "", true, "read", "", false},
+	{Mod, "Game Mods", "Game Mod", "mod", "Playing", "Plan to play", "Played", "", "", true, "play", "", false},
+	{BoardGame, "Board Games", "Board Game", "dice", "Playing", "Plan to play", "Played", "Plays", "plays", false, "play", "", false},
+	{Music, "Music", "Album", "music", "Listening", "Plan to listen", "Listened", "Tracks", "tr", false, "listen", "", false},
+	{Podcast, "Podcasts", "Podcast", "mic", "Listening", "Plan to listen", "Listened", "Episodes", "ep", false, "listen", "", false},
+	{Fanfic, "Fanfiction", "Fanfic", "feather", "Reading", "Plan to read", "Read", "Chapters", "ch", false, "read", "", false},
+	{Theatre, "Theatre Plays", "Play", "mask", "Watching", "Plan to see", "Seen", "", "", false, "watch", "", false},
+	{Course, "Courses & Lectures", "Course", "school", "Studying", "Plan to study", "Finished", "Lessons", "les", false, "watch", "", false},
 }
 
 // CustomLibrary is an admin-defined library, or new names for a built-in one.
@@ -103,8 +103,8 @@ func SetCustomLibraries(cs []CustomLibrary) {
 	for _, c := range cs {
 		over[c.Key] = c
 	}
-	verbs := map[string][3]string{"watch": {"Watching", "Plan to Watch", "Watched"}, "read": {"Reading", "Plan to Read", "Read"},
-		"play": {"Playing", "Plan to Play", "Played"}, "listen": {"Listening", "Plan to Listen", "Listened"}}
+	verbs := map[string][3]string{"watch": {"Watching", "Plan to watch", "Watched"}, "read": {"Reading", "Plan to read", "Read"},
+		"play": {"Playing", "Plan to play", "Played"}, "listen": {"Listening", "Plan to listen", "Listened"}}
 	set := &typeSet{idx: map[MediaType]TypeInfo{}, sources: map[MediaType][]string{}}
 	add := func(t TypeInfo) {
 		set.list = append(set.list, t)
@@ -181,7 +181,7 @@ func (t MediaType) Info() TypeInfo {
 	if i, ok := types.Load().idx[t]; ok {
 		return i
 	}
-	return TypeInfo{Key: t, Name: string(t), Singular: string(t), Icon: "box", Verb: "In Progress", PlanLabel: "Planned", DoneLabel: "Completed"}
+	return TypeInfo{Key: t, Name: string(t), Singular: string(t), Icon: "box", Verb: "In progress", PlanLabel: "Planned", DoneLabel: "Completed"}
 }
 
 // Valid reports whether t is a known media type.

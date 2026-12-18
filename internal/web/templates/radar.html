@@ -26,7 +26,7 @@
       <span class="muted small">via {{.Who}}</span>
       <div class="sc-acts">{{if .InLib}}<a class="btn small ghost on" href="/entry/{{.InLib}}">{{icon "check"}} In your library</a>
         {{else if eq .Provider "anilist"}}<button type="button" class="btn small primary" data-radar-add data-provider="anilist" data-id="{{.ExtID}}" data-type="{{.Type}}" data-title="{{.Title}}">{{icon "plus"}} Plan to {{if eq .Type "anime"}}watch{{else}}read{{end}}</button>
-        {{else}}<a class="btn small ghost" href="{{.URL}}" target="_blank" rel="noopener">Open Library ↗</a>{{end}}</div>
+        {{else}}<a class="btn small ghost" href="{{.URL}}" target="_blank" rel="noopener">{{icon "external"}} Open Library</a>{{end}}</div>
     </div></article>{{end}}</div>
   {{else}}{{template "empty" "Nothing new yet. Follow a studio or a person: their upcoming and recent titles show here."}}{{end}}
 </section>

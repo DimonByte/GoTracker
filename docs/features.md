@@ -76,6 +76,7 @@ Everything GoTracker does, grouped by area.
 - A separate, simpler set of pages for a TV or a big screen, moved around with the arrow keys, a remote or a game controller. Pick it from the user menu (*View*), or press any button on a game controller; it opens full screen and leaves full screen again when you go back to the PC view.
 - It lists only what you can play: titles with files on this computer, in the libraries that have a player. Turn on *TV view: also show titles without files on this computer* in Settings to see the rest, under a *Not playable* heading.
 - **Home** with a big picture of what you're watching and *Continue* and *Up next* rows; **Library**, **Search** with an on-screen keyboard, and **Play now** to pick something and start it.
+- **Recommendations** in the TV view's top bar: the Theatre view's rows (Continue, Because you watched…, Most rewatched, your biggest genres) for the couch.
 - Rest on a cover for a second and its file starts playing in a small preview, with sound (or the trailer, without sound, when there's no file).
 - The **player** has subtitles (position and background), a volume panel, skip buttons, and hides its controls while you watch.
 - **Skip intro / Next episode**: with FFmpeg installed, GoTracker listens to a season's episodes for the part that repeats (the opening theme and the end credits), then shows **Skip intro** exactly over the intro and **Next episode** at the credits, in both players. Without FFmpeg the fixed jump from Settings stays. *Skip a found intro without asking* is in Settings → Playback. The times are found once per season and saved: when files are linked, when an episode is first played, or for everything with **Find intros now** (Settings → Playback). The intro and the credits show as lighter stretches on the seek bar.
@@ -95,7 +96,7 @@ Everything GoTracker does, grouped by area.
 - **Ratings from several sites side by side**: AniList, MyAnimeList, Kitsu, Shikimori, IMDb, TVmaze, TMDB, Steam, Metacritic, Open Library, Google Books, VNDB, MangaUpdates, BoardGameGeek…
 - **Age ratings** (All, PG, 13+, M, 17+, 18+…) as colour-coded badges on every cover and a chip on the entry page; sort and filter by them (unknown ratings sort last). Edit them from a list (or type your own), and let the Metadata Scanner or a scan fill in missing ones.
 - **Works offline**: covers and backgrounds are stored locally, and every other image (cast, characters, search results) is cached the first time you see it.
-- **Metadata Scanner**: lists every entry with a problem (no background, no description, no rating, not linked to its usual source such as TMDB) so you can fix them one by one, or scan and approve fixes in bulk.
+- **Metadata Quality**: lists every entry with a problem (no background, no description, no rating, not linked to its usual source such as TMDB) so you can fix them one by one, or scan and approve fixes in bulk. **Ignore** an issue for the entries that really have no such data (the ones you tick, every one the filter shows, or every entry), with a warning first; *Show ignored* brings them back, and the bulk scanner skips them.
 - **Per-field sources**: from an entry's *Sources* panel, replace everything from another site or only one field (just the description from AniList, say). In Edit metadata, **↻** next to a field restores it from the linked source if you deleted it by accident.
 - **Where to watch** on films and shows: the streaming services, rentals and shops in your country (Settings → Region), from TMDB with data by JustWatch (needs a TMDB key).
 - **Finish the franchise**: a film's page shows the rest of its TMDB collection, which ones you have, and how many you've watched.
@@ -112,3 +113,15 @@ Everything GoTracker does, grouped by area.
 - **YouTube trailers wait for you to agree**: until you accept Google's Privacy Policy and YouTube's terms (on the entry page, or Settings → Playback), nothing is loaded from YouTube; the entry page shows the switched-off player with an agree button, unless you hide it.
 - **No sign-up page**: accounts are made by an admin in Admin → Users.
 - Videos from YouTube and Niconico in hover cards start only when you press play, in each site's own player, with nothing placed over it.
+
+## Added in this round
+
+- **Theatre view** on Play now (Basic or Theatre, remembered) and on every library (the film button with the other views, also a default in Settings): a big picture of what to watch next, then rows such as *Continue*, *Because you watched …*, *Most rewatched*, *Rated highest by you*, *Give it another go*, *Waiting for you*, and a row for each of your biggest genres (*TV Shows: Sci-Fi & Fantasy*). Titles with files on this computer get a Play button.
+- **Intros on play**: playing a video whose intro or credits weren't found looks for them again (at most once an hour), and a later look never undoes what an earlier one found.
+- **Debug mode** (Admin → Console, or `GOTRACKER_DEBUG=1`): logs every page and request with its time, every request to a website (site and path only, never keys), and background work such as intro detection.
+- **Player keys**: ← → 5 seconds, J and L 10 seconds, K or Space to play or pause (PC and TV).
+- **Local files tab**: a small picture for each episode (its picture from the metadata, or a frame from the video with FFmpeg) and **Rename** for each file; its subtitles and intro times go with it.
+- **Scanning**: a folder inside one that is already linked (*Season 1/Dubbed/Season 1 (Dubbed)* under the show) isn't offered again.
+- **Tags & genres**: icons for genres (Romance, Action, Comedy, Horror, Sci-fi…) and picture tiles for your biggest genres.
+- **Wrapped**: compared with the year before, your busiest weekday, your mean score, genres new to you, what you went back to, and **Play as a story** (one slide at a time, full screen).
+- **Animations**: studios, people and theatre rows rise in like covers, pictures fade in when they arrive, and the browser's Back and Forward slide the page in.

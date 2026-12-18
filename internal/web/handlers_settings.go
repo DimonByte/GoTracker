@@ -152,7 +152,7 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request) {
 		}
 		st.DefaultView = r.FormValue("default_view")
 		switch st.DefaultView {
-		case "grid", "large", "wall", "detail", "list", "mal":
+		case "grid", "large", "wall", "detail", "list", "mal", "theatre":
 		default:
 			st.DefaultView = "grid"
 		}

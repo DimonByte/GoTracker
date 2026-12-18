@@ -161,7 +161,7 @@ func (s *Server) entriesBulk(w http.ResponseWriter, r *http.Request) {
 			ids = append(ids, id)
 		}
 	}
-	if r.FormValue("op") == "inventory" { // a real copy in Owned & Inventory, from a saved template
+	if r.FormValue("op") == "inventory" { // a real copy in Owned & inventory, from a saved template
 		n, err := s.bulkAddCopies(u, ids, r.FormValue("value"))
 		if err != nil {
 			writeJSON(w, 400, map[string]string{"error": err.Error()})

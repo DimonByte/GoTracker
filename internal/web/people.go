@@ -14,7 +14,7 @@ import (
 	"gotracker/internal/core"
 )
 
-// Characters & People: everyone in the cast and crew of the titles in your
+// Characters & people: everyone in the cast and crew of the titles in your
 // libraries, from the metadata GoTracker already keeps with each title (names,
 // pictures, roles, characters). Nothing is looked up online to show these
 // pages; a person's page links to the metadata site they came from, or offers
@@ -440,7 +440,7 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 			adv++
 		}
 	}
-	s.render(w, "people", s.page(r, "Characters & People", "people", map[string]any{
+	s.render(w, "people", s.page(r, "Characters & people", "people", map[string]any{
 		"List": out, "Total": total, "Q": qv.Get("q"), "Kind": kind, "Role": role, "Roles": roleList, "Lib": string(lib), "Libs": libList,
 		"Pic": pic, "Fav": favOnly, "Min": minTitles, "Sort": sortBy, "Desc": desc, "Per": per, "Page": page, "Pages": pages, "Adv": adv,
 		"Tag": strings.TrimSpace(qv.Get("tag")), "NPeople": nPeople, "NChars": nChars, "Hidden": len(hidden), "ShowHidden": showHidden,

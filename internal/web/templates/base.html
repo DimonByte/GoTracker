@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{if .Title}}{{.Title}} · {{end}}GoTracker</title>
+<meta name="description" content="{{.Desc}}">
+{{if .OG}}<meta property="og:type" content="website"><meta property="og:site_name" content="GoTracker"><meta property="og:title" content="{{.Title}}"><meta property="og:description" content="{{.Desc}}">{{end}}
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0c1224">
@@ -12,8 +14,10 @@
   <!-- open entry pages faster: the browser fetches one while the mouse rests on its link -->
   <!-- pages reached with the browser's Back / Forward show at once instead of
        fading in (the browser paints them before the fade could start) -->
-  <script>try{var n=performance.getEntriesByType("navigation")[0];if(sessionStorage.getItem("gt-backin")){document.documentElement.classList.add("gt-backin");sessionStorage.removeItem("gt-backin");sessionStorage.removeItem("gt-bf")}else if((n&&n.type==="back_forward")||sessionStorage.getItem("gt-bf")){document.documentElement.classList.add("gt-histnav");sessionStorage.removeItem("gt-bf")}}catch(e){}</script>
+  <script>try{var n=performance.getEntriesByType("navigation")[0];if(sessionStorage.getItem("gt-backin")){document.documentElement.classList.add("gt-backin");sessionStorage.removeItem("gt-backin");sessionStorage.removeItem("gt-bf")}else if((n&&n.type==="back_forward")||sessionStorage.getItem("gt-bf")){var h=document.documentElement,act=window.navigation&&navigation.activation,fwd=act&&act.from&&act.entry&&act.entry.index>act.from.index;h.classList.add("gt-histnav",fwd?"gt-fwdin":"gt-backin");sessionStorage.removeItem("gt-bf")}}catch(e){}</script>
   <script>try{ {{with .User}}{{with .Settings.StartView}}if(!sessionStorage.getItem("gt-started")){sessionStorage.setItem("gt-started","1");localStorage.setItem("gt-view",{{.}})}{{end}}{{end}}if(localStorage.getItem("gt-view")==="tv"){var p=location.pathname,t=p==="/"?"/tv":/^\/library\/[a-z0-9_-]+$/.test(p)?"/tv"+p+location.search:/^\/entry\/\d+$/.test(p)?"/tv"+p:"";if(t)location.replace(t);document.documentElement.classList.add("tv-view")}}catch(e){}</script>
+  <!-- the cover you clicked grows into the entry page's cover (a view transition, kit §11); the rest of the page keeps its own fade -->
+  <script>addEventListener("pagereveal",function(e){if(!e.viewTransition)return;var on=sessionStorage.getItem("gt-vt");sessionStorage.removeItem("gt-vt");var b=document.body,c=b?b.classList:{contains:function(){return false}};var off=c.contains("no-anim")||c.contains("no-anim-page")||(matchMedia("(prefers-reduced-motion: reduce)").matches&&!c.contains("force-motion"));var img=document.querySelector(".detail-cover img");if(!on||off||!img){e.viewTransition.skipTransition();return}document.documentElement.classList.add("gt-vt");img.style.viewTransitionName="gt-cover";e.viewTransition.finished.finally(function(){img.style.viewTransitionName="";document.documentElement.classList.remove("gt-vt")})});</script>
   <script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/entry/:id"},"eagerness":"moderate"}]}</script>
 </head>
 {{if .Bare}}
@@ -30,6 +34,7 @@
 {{else}}{{$s := .User.Settings}}
 <body{{if $s.NowPlayingOff}} data-no-now-playing="1"{{end}}{{if $s.TrailersOn}} data-trailers-ok="1"{{end}} data-hover-start="{{$s.HoverStart}}" data-date-mode="{{$s.DateOnStatus}}"{{if .Purge}} data-purge="1"{{end}} data-datefmt="{{$s.DateFormat}}"{{if $s.Clock24}} data-clock24="1"{{end}} class="cards-{{$s.CardSize}} ic-{{$s.IconSet}}{{if $s.SpoilerGuard}} spoil-guard{{end}}{{with $s.ProgressStyle}} pb-{{.}}{{end}}{{if $s.BlurAdult}} blur-adult{{end}}{{if $s.Compact}} compact{{end}}{{if $s.HideAgeBadge}} hide-age{{end}}{{if $s.HideScoreBadge}} hide-score{{end}}{{if $s.HideStatusChip}} hide-status{{end}}{{if $s.ReduceMotion}} no-anim{{end}}{{if $s.ForceMotion}} force-motion{{end}}{{if $s.NoAnimHover}} no-anim-hover{{end}}{{if $s.NoAnimProgress}} no-anim-progress{{end}}{{if $s.NoAnimPage}} no-anim-page{{end}}{{if $s.HighContrast}} high-contrast{{end}}{{if $s.LargeText}} a11y-text{{end}}{{if $s.BigTargets}} a11y-targets{{end}}{{if $s.AlwaysFocus}} a11y-focus{{end}}{{if $s.ReadableHover}} readable-hover{{end}}{{if not $s.HoverPreviewOff}} hover-preview{{end}}{{if eq $s.SidebarPos "right"}} side-right{{else if eq $s.SidebarPos "top"}} side-top{{end}}{{if $s.AnimTilt}} anim-tilt{{end}}{{if not $s.NoAnimHoverProg}} anim-hover-prog{{end}}{{if not $s.NoAnimShine}} anim-shine{{end}}{{if not $s.NoAnimNavSlide}} anim-nav-slide{{end}}" data-csrf="{{.CSRF}}"{{if $s.HoverTrailer}} data-trailer="{{$s.TrailerVolume}}"{{end}}{{if $s.NavArt}} data-nav-art="1"{{end}}{{if and $s.Sounds (not $s.SoundsTVOnly)}} data-sounds="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}"{{end}}>
 <script type="application/json" id="gtStatuses">{{statusMenu $s .Type}}</script>
+<script type="application/json" id="gtIcons">{{jsIcons}}</script>
 <script>try{if(localStorage.getItem("sideMini")==="1")document.body.classList.add("side-mini")}catch(e){}
 /* covers wait for their rise before the first paint (app.js starts it); without app.js they show after 3 s */
 try{var b=document.body.classList;if(!b.contains("no-anim")&&!b.contains("no-anim-page")&&"IntersectionObserver"in window&&(!matchMedia("(prefers-reduced-motion: reduce)").matches||b.contains("force-motion"))){document.documentElement.classList.add("gt-rise");setTimeout(function(){if(!window.gtRiseOn)document.documentElement.classList.remove("gt-rise")},3000)}}catch(e){}</script>
@@ -43,26 +48,32 @@ try{var b=document.body.classList;if(!b.contains("no-anim")&&!b.contains("no-ani
     {{range .Types}}
       <a href="/library/{{.Key}}" data-ic="{{.Key}}" data-movetype="{{.Key}}" class="{{if eq $.Nav (printf "%s" .Key)}}active{{else if and $empty (not (index $.Counts .Key))}}nav-empty{{end}}">{{icon .Icon}}<span>{{tx $ .Name}}</span>{{with index $.Counts .Key}}<em>{{.}}</em>{{end}}</a>
     {{end}}
-    {{if not .User.Settings.SeasonsLibOff}}<a href="/seasons" data-ic="seasons" class="{{if eq .Nav "seasons"}}active{{end}}">{{icon "layers"}}<span>{{tx $ "Seasons"}}</span></a>{{end}}
+    {{if not .User.Settings.SeasonsLibOff}}<a href="/seasons" data-ic="seasons" class="{{if eq .Nav "seasons"}}active{{end}}">{{icon "seasons"}}<span>{{tx $ "Seasons"}}</span></a>{{end}}
     {{if $empty}}<button type="button" class="nav-show-empty" data-show-empty aria-expanded="false" title="Libraries with no entries yet (Settings → Appearance lists them always)">{{icon "plus"}}<span data-se-label>Show {{$empty}} empty</span></button>{{end}}
     </div></div>
-    <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "box"}}<span>{{t $ "nav.collections"}}</span></div><div class="nav-items">
-    <a href="/owned" data-ic="owned" class="{{if eq .Nav "owned"}}active{{end}}">{{icon "owned"}}<span>{{t $ "nav.owned"}}</span>{{with index $.Side "owned"}}<em>{{.}}</em>{{end}}</a>
+    <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "play"}}<span>{{tx $ "On this computer"}}</span></div><div class="nav-items">
     <a href="/playnow" data-ic="playnow" class="{{if eq .Nav "playnow"}}active{{end}}">{{icon "play"}}<span>{{t $ "nav.playnow"}}</span></a>
+    <a href="/music" data-ic="music" class="{{if eq .Nav "music-player"}}active{{end}}">{{icon "music"}}<span>{{t $ "nav.music"}}</span></a>
     <a href="/local" data-ic="local" class="{{if eq .Nav "local"}}active{{end}}">{{icon "folder"}}<span>{{t $ "nav.local"}}</span>{{with index $.Side "local"}}<em>{{.}}</em>{{end}}</a>
-    <a href="/music" data-ic="music" class="{{if eq .Nav "music"}}active{{end}}">{{icon "music"}}<span>{{t $ "nav.music"}}</span></a>
+    </div></div>
+    <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "box"}}<span>{{t $ "nav.collections"}}</span></div><div class="nav-items">
     <a href="/favorites" data-ic="favorites" class="{{if eq .Nav "favorites"}}active{{end}}">{{icon "heart"}}<span>{{t $ "nav.favorites"}}</span>{{with index $.Side "favorites"}}<em>{{.}}</em>{{end}}</a>
     <a href="/lists" data-ic="lists" class="{{if eq .Nav "lists"}}active{{end}}">{{icon "list"}}<span>{{t $ "nav.lists"}}</span>{{with index $.Side "lists"}}<em>{{.}}</em>{{end}}</a>
-    <a href="/upcoming" data-ic="upcoming" class="{{if eq .Nav "upcoming"}}active{{end}}">{{icon "calendar"}}<span>{{t $ "nav.upcoming"}}</span>{{with index $.Side "upcoming"}}<em>{{.}}</em>{{end}}</a>
-    <a href="/calendar" data-ic="calendar" class="{{if eq .Nav "calendar"}}active{{end}}">{{icon "calendar"}}<span>{{t $ "nav.calendar"}}</span></a>
-    <a href="/seasonal" data-ic="seasonal" class="{{if eq .Nav "seasonal"}}active{{end}}">{{icon "leaf"}}<span>{{tx $ "Seasonal anime"}}</span></a>
-    <a href="/radar" data-ic="radar" class="{{if eq .Nav "radar"}}active{{end}}">{{icon "radar"}}<span>{{tx $ "Release radar"}}</span>{{with index $.Side "radar"}}<em>{{.}}</em>{{end}}</a>
-    <a href="/reminders" data-ic="bell" class="{{if eq .Nav "reminders"}}active{{end}}">{{icon "bell"}}<span>{{tx $ "Reminders"}}</span></a>
+    <a href="/owned" data-ic="owned" class="{{if eq .Nav "owned"}}active{{end}}">{{icon "owned"}}<span>{{t $ "nav.owned"}}</span>{{with index $.Side "owned"}}<em>{{.}}</em>{{end}}</a>
     <a href="/tags" data-ic="tags" class="{{if eq .Nav "tags"}}active{{end}}">{{icon "tag"}}<span>{{t $ "nav.tags"}}</span></a>
     <a href="/screenshots" data-ic="screenshots" class="{{if eq .Nav "screenshots"}}active{{end}}">{{icon "photo"}}<span>{{t $ "nav.screenshots"}}</span></a>
-    <a href="/people" data-ic="people" class="{{if eq .Nav "people"}}active{{end}}">{{icon "users"}}<span>{{tx $ "Characters & People"}}</span></a>
-    <a href="/studios" data-ic="studios" class="{{if eq .Nav "studios"}}active{{end}}">{{icon "building"}}<span>{{t $ "nav.studios"}}</span></a>
     {{if not $s.HideHiddenNav}}<a href="/library/all?hidden=1" data-ic="hidden" class="{{if eq .Nav "hidden"}}active{{end}}" title="Entries you've hidden, and adult titles">{{icon "eye-off"}}<span>{{t $ "nav.hidden"}}</span></a>{{end}}
+    </div></div>
+    <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "g-compass"}}<span>{{tx $ "Discover"}}</span></div><div class="nav-items">
+    <a href="/people" data-ic="people" class="{{if eq .Nav "people"}}active{{end}}">{{icon "users"}}<span>{{tx $ "Characters & people"}}</span></a>
+    <a href="/studios" data-ic="studios" class="{{if eq .Nav "studios"}}active{{end}}">{{icon "building"}}<span>{{t $ "nav.studios"}}</span></a>
+    <a href="/seasonal" data-ic="seasonal" class="{{if eq .Nav "seasonal"}}active{{end}}">{{icon "leaf"}}<span>{{tx $ "Seasonal anime"}}</span></a>
+    </div></div>
+    <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "upcoming"}}<span>{{tx $ "Coming up"}}</span></div><div class="nav-items">
+    <a href="/upcoming" data-ic="upcoming" class="{{if eq .Nav "upcoming"}}active{{end}}">{{icon "upcoming"}}<span>{{t $ "nav.upcoming"}}</span>{{with index $.Side "upcoming"}}<em>{{.}}</em>{{end}}</a>
+    <a href="/calendar" data-ic="calendar" class="{{if eq .Nav "calendar"}}active{{end}}">{{icon "calendar"}}<span>{{t $ "nav.calendar"}}</span></a>
+    <a href="/radar" data-ic="radar" class="{{if eq .Nav "radar"}}active{{end}}">{{icon "radar"}}<span>{{tx $ "Release radar"}}</span>{{with index $.Side "radar"}}<em>{{.}}</em>{{end}}</a>
+    <a href="/reminders" data-ic="bell" class="{{if eq .Nav "reminders"}}active{{end}}">{{icon "bell"}}<span>{{tx $ "Reminders"}}</span></a>
     </div></div>
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "chart"}}<span>{{t $ "nav.insights"}}</span></div><div class="nav-items">
     <a href="/stats" data-ic="stats" class="{{if eq .Nav "stats"}}active{{end}}">{{icon "chart"}}<span>{{t $ "nav.stats"}}</span></a>
@@ -178,7 +189,7 @@ gh.addEventListener("transitionend",end);setTimeout(end,700);
     </details>
   </header>
   <div class="content">
-    {{with .Update}}<div class="flash info">{{icon "rocket"}} GoTracker {{.Latest}} is available (you have {{$.Version}}). <a href="{{safeURL .URL}}" target="_blank" rel="noopener">Release notes &amp; download →</a></div>{{end}}
+    {{with .Update}}<div class="flash info">{{icon "rocket"}} GoTracker {{.Latest}} is available (you have {{$.Version}}). <a href="{{safeURL .URL}}" target="_blank" rel="noopener">Release notes &amp; download</a></div>{{end}}
     {{if .VaultLocked}}<div class="flash info">{{icon "lock"}} Your private vault is locked, so notes, inventory details and linked-account tokens are hidden. <a href="/settings#privacy">Unlock it</a></div>{{end}}
     {{if .Flash}}<div class="flash ok">{{icon "check"}} {{.Flash}}</div>{{end}}
     {{if .Error}}<div class="flash err">{{icon "x"}} {{.Error}}</div>{{end}}

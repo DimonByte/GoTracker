@@ -306,7 +306,7 @@ func (s *Server) entryLocalSave(w http.ResponseWriter, r *http.Request) {
 		go s.queueEntryIntros(u, e, false) // intros and credits are found before the first play
 	}
 	if p != "" && s.ensureDigitalCopy(u, e) {
-		msg += " — they're the whole thing, so a Digital copy was added to Owned & Inventory"
+		msg += " — they're the whole thing, so a Digital copy was added to Owned & inventory"
 	}
 	redirectMsg(w, r, fmt.Sprintf("/entry/%d#files", e.ID), msg, "")
 }
@@ -1022,6 +1022,23 @@ func (f MediaFile) EpShort() string {
 		return strconv.Itoa(f.Episode)
 	}
 	return ""
+}
+
+// ListLabel is what a file list shows next to EpShort: "Episode 1" (with its
+// type, "Episode 1 · Uncut", when the episode has more than one file), or the
+// file name when no episode is known. The file name stays in the tooltip.
+func (f MediaFile) ListLabel() string {
+	n := f.SeasonEp
+	if f.Season == 0 || n == 0 {
+		n = f.Episode
+	}
+	if n <= 0 {
+		return f.Name
+	}
+	if f.Variant != "" {
+		return fmt.Sprintf("Episode %d · %s", n, f.Variant)
+	}
+	return "Episode " + strconv.Itoa(n)
 }
 
 // EpLong is the file's episode for titles: "Season 5 · Episode 1", or "Episode 12".

@@ -10,27 +10,35 @@
 </nav>
 {{if $d.Filter}}<p class="muted small lib-storage" data-lib-storage="{{$d.Filter}}" title="Metadata in the database, downloaded covers and backgrounds, cached pictures, and the local files linked to entries">{{icon "db"}} <span>Working out storage…</span></p>{{end}}
 
-<div class="tiles">
+<h3 class="tiles-head">Your library</h3>
+<div class="tiles four">
   <div class="tile"><b>{{$s.TotalEntries}}</b><span>Entries</span></div>
   <div class="tile"><b>{{$s.TotalCompleted}}</b><span>Completed</span></div>
-  <div class="tile"><b>{{days $s.TotalMinutes}}</b><span>Days spent ({{minutes $s.TotalMinutes}})</span></div>
   <div class="tile"><b>{{if $s.MeanScore}}{{$d.MeanFmt}}{{else}}–{{end}}</b><span>Mean score</span></div>
-  <div class="tile"><b>{{$s.Streak}}</b><span>Current streak (days)</span></div>
-  <div class="tile"><b>{{$s.LongestStreak}}</b><span>Longest streak</span></div>
-  <div class="tile"><b>{{$s.ActiveDays}}</b><span>Active days</span></div>
   <div class="tile"><b>{{$s.Owned}}</b><span>Owned</span></div>
   {{if $d.Filter}}{{with (typeInfo $d.Filter).Unit}}<div class="tile"><b>{{$s.UnitsTotal}}</b><span>{{.}} {{(typeInfo $d.Filter).DoneLabel | lower}}</span></div>{{end}}{{end}}
 </div>
+<h3 class="tiles-head">Activity</h3>
+<div class="tiles four">
+  <div class="tile"><b>{{$s.Streak}}</b><span>Current streak (days)</span></div>
+  <div class="tile"><b>{{$s.LongestStreak}}</b><span>Longest streak</span></div>
+  <div class="tile"><b>{{$s.ActiveDays}}</b><span>Active days</span></div>
+  <div class="tile"><b>{{days $s.TotalMinutes}}</b><span>Days spent ({{minutes $s.TotalMinutes}})</span></div>
+</div>
 {{$x := $d.X}}{{$ti := typeInfo $d.Filter}}
-<div class="tiles">
+<h3 class="tiles-head">Progress</h3>
+<div class="tiles four">
   <div class="tile" title="Entries you watched, read or played more than once"><b>{{$x.Rewatched}}</b><span>Rewatched ({{$x.Rewatches}} times)</span></div>
   <div class="tile" title="Episodes / chapters in everything you track (where the count is known)"><b>{{$x.UnitsTotal}}</b><span>{{if $ti.Unit}}{{$ti.Unit}}{{else}}Episodes &amp; chapters{{end}} in total</span></div>
   <div class="tile" title="Episodes / chapters you've actually got through, rewatches included"><b>{{$x.UnitsDone}}</b><span>{{if $ti.Unit}}{{$ti.Unit}}{{else}}Episodes &amp; chapters{{end}} {{if $ti.DoneLabel}}{{lower $ti.DoneLabel}}{{else}}done{{end}}</span></div>
+  <div class="tile" title="Of everything you finished or dropped, how much you finished"><b>{{$x.CompletionRate}}%</b><span>Completion rate ({{$x.Dropped}} dropped)</span></div>
+</div>
+<h3 class="tiles-head">Time</h3>
+<div class="tiles four">
   <div class="tile" title="Time spent on entries you completed"><b>{{days $x.CompletedMins}}</b><span>Days on completed ({{minutes $x.CompletedMins}})</span></div>
   <div class="tile" title="Time spent so far on what you're in the middle of"><b>{{minutes $x.InProgressMins}}</b><span>On things in progress</span></div>
   <div class="tile" title="Time left to finish what you're watching / reading now (from episode counts and runtimes)"><b>{{minutes $x.LeftMins}}</b><span>Left on current titles</span></div>
   <div class="tile" title="Time it would take to get through everything you plan to watch or read"><b>{{days $x.BacklogMins}}</b><span>Days of backlog</span></div>
-  <div class="tile" title="Of everything you finished or dropped, how much you finished"><b>{{$x.CompletionRate}}%</b><span>Completion rate ({{$x.Dropped}} dropped)</span></div>
 </div>
 {{with $x.Shares}}<div class="tiles shares">{{range .}}<a class="tile" href="/library/{{if $d.Filter}}{{$d.Filter}}{{else}}all{{end}}?status={{.Status}}" title="{{.N}} entries are {{.Label}}"><b style="color:{{statusColor $p.User.Settings .Status ""}}">{{.Pct}}%</b><span>{{.Label}} ({{.N}})</span></a>{{end}}</div>{{end}}
 <div class="row gap wrap"><a class="btn small" href="/wrapped">{{icon "star"}} See your Wrapped</a><a class="btn small ghost" href="/history">{{icon "clock"}} Full history</a></div>
@@ -137,7 +145,7 @@
     <div class="panel-head"><h2>Age ratings</h2></div>
     {{$ma := maxKV $s.ByAge}}
     <div class="hbars">{{range $s.ByAge}}<div class="hbar" data-tip="{{.Value}} entries"><span class="hbar-label">{{.Key}}</span><span class="hbar-track"><i style="width:{{pct .Value $ma}}%"></i></span><span class="hbar-val">{{.Value}}</span></div>{{else}}<p class="muted">No age ratings yet.</p>{{end}}</div>
-    {{if $s.ByCountry}}<div class="panel-head" style="margin-top:16px"><h2>Countries</h2></div>
+    {{if $s.ByCountry}}<div class="panel-head mt16"><h2>Countries</h2></div>
     {{$mc2 := maxKV $s.ByCountry}}
     <div class="hbars">{{range $s.ByCountry}}<div class="hbar" data-tip="{{.Value}} entries"><span class="hbar-label">{{.Key}}</span><span class="hbar-track"><i style="width:{{pct .Value $mc2}}%"></i></span><span class="hbar-val">{{.Value}}</span></div>{{end}}</div>{{end}}
   </section>

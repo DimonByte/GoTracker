@@ -42,5 +42,5 @@
   </ul>
 </section>
 {{end}}
-{{if gt $d.Pages 1}}<div class="pager">{{if gt $d.Page 1}}<a class="btn" href="?{{pageQuery $p.Req (sub $d.Page 1)}}">← Newer</a>{{end}}<span class="muted">Page {{$d.Page}} of {{$d.Pages}}</span>{{if lt $d.Page $d.Pages}}<a class="btn" href="?{{pageQuery $p.Req (add $d.Page 1)}}">Older →</a>{{end}}</div>{{end}}
+{{if gt $d.Pages 1}}<div class="pager">{{if gt $d.Page 1}}<a class="btn" href="?{{pageQuery $p.Req (sub $d.Page 1)}}">{{icon "arrow-left"}} Newer</a>{{end}}<span class="muted">Page {{$d.Page}} of {{$d.Pages}}</span>{{if lt $d.Page $d.Pages}}<a class="btn" href="?{{pageQuery $p.Req (add $d.Page 1)}}">Older {{icon "arrow-right"}}</a>{{end}}</div>{{end}}
 {{end}}

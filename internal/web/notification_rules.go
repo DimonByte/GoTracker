@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -62,11 +63,15 @@ func (s *Server) badgeNotices(u *core.User) {
 	}
 	st := s.Store.ComputeStats(u.ID, "")
 	x := s.moreStats(u, "", st.LongestStreak)
+	seenLower := map[string]bool{}
+	for k := range seen {
+		seenLower[strings.ToLower(k)] = true
+	}
 	changed := false
 	var fresh []badge
 	for _, g := range x.AllBadges {
 		for _, b := range g.Badges {
-			if b.Earned && !seen[b.Name] {
+			if b.Earned && !seen[b.Name] && !seenLower[strings.ToLower(b.Name)] { // names once had capitals ("First Movie watched")
 				seen[b.Name] = true
 				changed = true
 				fresh = append(fresh, b)
@@ -83,12 +88,12 @@ func (s *Server) badgeNotices(u *core.User) {
 		return
 	}
 	if len(fresh) > 3 { // a big import: one notification for the lot
-		s.notify(u.ID, core.Notification{Kind: "badge", Title: fmt.Sprintf("🏆 %d new badges earned", len(fresh)),
+		s.notify(u.ID, core.Notification{Kind: "badge", Title: fmt.Sprintf("%d new badges earned", len(fresh)),
 			Body: fresh[len(fresh)-1].Name + " and more", Link: "/stats#badges"}, "")
 		return
 	}
 	for _, b := range fresh {
-		s.notify(u.ID, core.Notification{Kind: "badge", Title: "🏆 Badge earned: " + b.Name, Body: b.Desc, Link: "/stats#badges"}, "badge:"+b.Name)
+		s.notify(u.ID, core.Notification{Kind: "badge", Title: "Badge earned: " + b.Name, Body: b.Desc, Link: "/stats#badges"}, "badge:"+b.Name)
 	}
 }
 

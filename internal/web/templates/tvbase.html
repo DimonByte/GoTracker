@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{if .Title}}{{.Title}} · {{end}}GoTracker TV</title>
+<meta name="description" content="{{.Desc}}">
+{{if .OG}}<meta property="og:type" content="website"><meta property="og:site_name" content="GoTracker"><meta property="og:title" content="{{.Title}}"><meta property="og:description" content="{{.Desc}}">{{end}}
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#070a12">
 <link rel="stylesheet" href="/static/app.css?v={{.AssetV}}">
@@ -18,6 +20,7 @@
     <a href="/tv/library/all"{{if eq .Nav "tv-library"}} class="on" aria-current="page"{{end}}>{{icon "grid"}} Library</a>
     <a href="/tv/library/all?status=planned">{{icon "st-planned"}} Up next</a>
     <a href="/tv/playnow"{{if eq .Nav "tv-playnow"}} class="on" aria-current="page"{{end}}>{{icon "play"}} Play now</a>
+    <a href="/tv/recommendations"{{if eq .Nav "tv-recs"}} class="on" aria-current="page"{{end}}>{{icon "star"}} Recommendations</a>
     <a href="/tv/search"{{if eq .Nav "tv-search"}} class="on" aria-current="page"{{end}}>{{icon "search"}} Search</a>
   </nav>
   <span class="tv-side"><time class="tv-clock" id="tvClock"></time></span>
@@ -33,6 +36,7 @@
     <a href="/tv/library/all?status=current">{{icon "play"}} Continue</a>
     <a href="/tv/library/all?status=planned">{{icon "st-planned"}} Up next</a>
     <a href="/tv/playnow">{{icon "play"}} Play now</a>
+    <a href="/tv/recommendations">{{icon "star"}} Recommendations</a>
     <a href="/tv/search">{{icon "search"}} Search</a>
     <h3>Libraries</h3>
     <a href="/tv/library/all">{{icon "grid"}} Everything</a>
@@ -45,6 +49,7 @@
 </dialog>
 <main class="tv-main" id="tvMain">{{template "tvcontent" .}}</main>
 <div class="tv-toast" id="tvToast" role="status" aria-live="polite"></div>
+<script type="application/json" id="gtIcons">{{jsIcons}}</script>
 <script src="/static/tv.js?v={{.AssetV}}" defer></script>
 </body>
 </html>{{end}}

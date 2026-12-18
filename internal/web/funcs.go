@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/json"
 	"fmt"
+	"html"
 	"html/template"
 	"math"
 	"net/http"
@@ -153,6 +154,8 @@ func iconHTML(name string, class ...string) template.HTML {
 
 var funcs = template.FuncMap{
 	"icon":        iconHTML,
+	"genreIcon":   genreIcon,
+	"jsIcons":     func() template.JS { return iconSet(jsIcons...) },
 	"img":         cacheImageURL,
 	"imgStrict":   cacheImageURLStrict,
 	"localServer": apis.LocalServer,
@@ -288,13 +291,7 @@ var funcs = template.FuncMap{
 	"fontGroups": func() []fontGroup { return fontGroups },
 	"fontStack":  fontStack,
 	// playsHere: libraries whose local files are watched or listened to in GoTracker's player
-	"playsHere": func(t core.MediaType) bool {
-		switch t {
-		case core.Movie, core.TV, core.Anime, core.Music, core.Podcast, core.Course:
-			return true
-		}
-		return false
-	},
+	"playsHere": playsHere,
 	"localIcon": func(t core.MediaType) string {
 		switch t {
 		case core.Movie, core.TV, core.Anime, core.Game, core.VN, core.Music, core.Podcast, core.Course:
@@ -688,7 +685,7 @@ var funcs = template.FuncMap{
 			out = append(out, map[string]string{"v": string(s), "l": TText(st.Language, st.StatusLabelFor(s, t, ""))})
 			for _, c := range st.CustomStatuses {
 				if c.Base == s {
-					out = append(out, map[string]string{"v": string(c.Base) + ":" + c.Key, "l": "↳ " + c.Label})
+					out = append(out, map[string]string{"v": string(c.Base) + ":" + c.Key, "l": "    " + c.Label})
 				}
 			}
 		}
@@ -822,4 +819,18 @@ func safeColor(c string) template.CSS {
 		return template.CSS(c) // #nosec G203 -- validated against reColor above
 	}
 	return ""
+}
+
+// metaDesc shortens a description for a page's meta description: plain text,
+// about 160 characters, cut at a word.
+func metaDesc(s string) string {
+	s = strings.Join(strings.Fields(html.UnescapeString(reTag.ReplaceAllString(s, " "))), " ")
+	if r := []rune(s); len(r) > 160 {
+		s = string(r[:157])
+		if i := strings.LastIndex(s, " "); i > 100 {
+			s = s[:i]
+		}
+		s += "…"
+	}
+	return s
 }

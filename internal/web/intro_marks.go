@@ -88,8 +88,12 @@ func (s *Server) introWorker() {
 		introJobs.line = introJobs.line[1:]
 		key := filepath.Dir(g.files[0].Path)
 		introJobs.now = key
+		left := len(introJobs.line)
 		introJobs.Unlock()
+		debugf("intro: listening to %s (%d files, %d borrowed; %d seasons waiting)", key, g.own, len(g.files)-g.own, left)
+		t := time.Now()
 		s.listenSeason(g)
+		debugf("intro: %s done in %s", key, time.Since(t).Round(time.Second))
 		introJobs.Lock()
 		delete(introJobs.on, key)
 		introJobs.done++
@@ -124,11 +128,18 @@ func (s *Server) listenSeason(job seasonJob) {
 	for _, f := range group[:job.own] {
 		m, ok := found[f.Path]
 		if !ok {
-			if old, had := s.Store.IntroMarkFor(f.Path, f.Size); had && (old.IntroStart >= 0 || old.Credits >= 0) {
-				continue // found before: a later listen (with a new or doubled episode) doesn't undo it
-			}
 			m = intro.Marks{IntroStart: -1, IntroEnd: -1, Credits: -1}
 		}
+		// found before: a later listen (with a new or doubled episode) doesn't undo it
+		if old, had := s.Store.IntroMarkFor(f.Path, f.Size); had {
+			if m.IntroStart < 0 && old.IntroStart >= 0 {
+				m.IntroStart, m.IntroEnd = old.IntroStart, old.IntroEnd
+			}
+			if m.Credits < 0 && old.Credits >= 0 {
+				m.Credits = old.Credits
+			}
+		}
+		debugf("intro: %s intro %.1f–%.1f s, credits %.1f s (-1: not found)", filepath.Base(f.Path), m.IntroStart, m.IntroEnd, m.Credits)
 		_ = s.Store.SaveIntroMark(core.IntroMark{Path: f.Path, Size: f.Size, IntroStart: m.IntroStart, IntroEnd: m.IntroEnd, Credits: m.Credits})
 	}
 }
@@ -284,8 +295,23 @@ func (s *Server) introGet(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if m, ok := s.Store.IntroMarkFor(cur.Path, cur.Size); ok {
-		writeJSON(w, 200, map[string]any{"found": m.IntroStart >= 0 || m.Credits >= 0, "intro_start": m.IntroStart, "intro_end": m.IntroEnd, "credits": m.Credits})
+	m, had := s.Store.IntroMarkFor(cur.Path, cur.Size)
+	if had && m.IntroStart >= 0 && m.Credits >= 0 {
+		writeJSON(w, 200, map[string]any{"found": true, "intro_start": m.IntroStart, "intro_end": m.IntroEnd, "credits": m.Credits})
+		return
+	}
+	// the intro or the credits weren't found: playing it looks again (at most
+	// once an hour, so replaying doesn't keep FFmpeg busy)
+	if had {
+		res := map[string]any{"found": m.IntroStart >= 0 || m.Credits >= 0, "intro_start": m.IntroStart, "intro_end": m.IntroEnd, "credits": m.Credits}
+		t, err := time.Parse(time.RFC3339, m.Analysed)
+		if !u.Settings.IntroDetectOff && intro.FFmpeg() != "" && (err != nil || time.Since(t) > time.Hour) {
+			if stopped, _ := intro.Stopped(); !stopped && s.queueForPlay(files, cur) {
+				res["pending"] = true
+				debugf("intro: looking again at %s (nothing found %s)", cur.Rel, m.Analysed)
+			}
+		}
+		writeJSON(w, 200, res)
 		return
 	}
 	if stopped, why := intro.Stopped(); stopped && !u.Settings.IntroDetectOff {
@@ -296,18 +322,27 @@ func (s *Server) introGet(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"found": false, "ffmpeg": intro.FFmpeg() != ""})
 		return
 	}
+	if !s.queueForPlay(files, cur) {
+		writeJSON(w, 200, map[string]any{"found": false, "alone": true})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"found": false, "pending": true})
+}
+
+// queueForPlay puts the season of the file being played at the front of the
+// line. The only episode of its season is compared with another season of
+// the show; with none it returns false (nothing is remembered, so it's tried
+// again later).
+func (s *Server) queueForPlay(files []MediaFile, cur MediaFile) bool {
 	group := seasonFiles(files, cur)
 	var borrow []MediaFile
 	if len(group) < 2 {
-		// the only episode of its season: compared with another season of the
-		// show; with none, nothing is remembered, so it's tried again later
 		if borrow = borrowFor(seasons(files), group); len(borrow) == 0 {
-			writeJSON(w, 200, map[string]any{"found": false, "alone": true})
-			return
+			return false
 		}
 	}
 	s.queueSeason(group, true, borrow...)
-	writeJSON(w, 200, map[string]any{"found": false, "pending": true})
+	return true
 }
 
 // findIntrosNow: POST /settings/find-intros — line up every season of your
@@ -342,3 +377,6 @@ func (s *Server) introState(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]any{"done": done, "total": total, "now": name})
 }
+
+// debugf logs only in debug mode (Admin → Console).
+func debugf(format string, args ...any) { core.Debugf(format, args...) }

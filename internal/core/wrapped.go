@@ -35,6 +35,17 @@ type Wrapped struct {
 	PersonaBlurb  string
 	MonthMinutes  []KV
 	HasData       bool
+	// compared with the year before
+	PrevMinutes, PrevTitles, PrevCompleted int
+	HasPrev                                bool
+	DeltaPct                               int // time against the year before: +40 = 40% more
+	// the week's rhythm: updates on each weekday, Monday first
+	Weekdays    []KV
+	BusiestWeek string // the weekday with the most updates
+	MeanScore   float64
+	Scored      int            // finished this year with a score
+	NewGenres   []string       // genres you hadn't tracked before this year
+	Rewatched   []WrappedTitle // titles you went back to (rewatched / reread / replayed)
 }
 
 // WrappedTitle is one title in a Wrapped list.
@@ -222,8 +233,85 @@ func (s *Store) ComputeWrapped(userID int64, year int, typ ...MediaType) Wrapped
 	}
 	_ = s.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND e.status='completed' AND e.end_date BETWEEN ? AND ? AND (?='' OR m.type=?)`, userID, from, to, t, t).Scan(&w.Completed)
 	_ = s.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND e.start_date BETWEEN ? AND ? AND (?='' OR m.type=?)`, userID, from, to, t, t).Scan(&w.Started)
+	s.wrappedExtras(&w, userID, t, from, to, days, genres)
 	w.Persona, w.PersonaBlurb = persona(w)
 	return w
+}
+
+// wrappedExtras adds the comparisons with the year before, the week's
+// rhythm, the mean score, new genres and what you went back to.
+func (s *Store) wrappedExtras(w *Wrapped, userID int64, t MediaType, from, to string, days map[string]int, genres map[string]int) {
+	pf, pt := time.Date(w.Year-1, 1, 1, 0, 0, 0, 0, time.Local).Format("2006-01-02"), time.Date(w.Year-1, 12, 31, 0, 0, 0, 0, time.Local).Format("2006-01-02")
+	var n int
+	_ = s.DB.QueryRow(`SELECT count(*), coalesce(sum(a.minutes),0), count(DISTINCT a.entry_id) FROM activity a LEFT JOIN media m ON m.id=a.media_id
+		WHERE a.user_id=? AND a.day BETWEEN ? AND ? AND (?='' OR m.type=?)`, userID, pf, pt, t, t).Scan(&n, &w.PrevMinutes, &w.PrevTitles)
+	w.HasPrev = n > 0
+	if w.PrevMinutes > 0 {
+		w.DeltaPct = (w.Minutes - w.PrevMinutes) * 100 / w.PrevMinutes
+	}
+	if w.HasPrev {
+		_ = s.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND e.status='completed' AND e.end_date BETWEEN ? AND ? AND (?='' OR m.type=?)`, userID, pf, pt, t, t).Scan(&w.PrevCompleted)
+	}
+	// weekdays
+	wd := make([]int, 7)
+	for d, c := range days {
+		if tm, err := time.Parse("2006-01-02", d); err == nil {
+			wd[(int(tm.Weekday())+6)%7] += c
+		}
+	}
+	names := []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}
+	best := -1
+	for i, c := range wd {
+		w.Weekdays = append(w.Weekdays, KV{names[i], c})
+		if best < 0 || c > wd[best] {
+			best = i
+		}
+	}
+	if best >= 0 && wd[best] > 0 {
+		w.BusiestWeek = names[best]
+	}
+	// the mean score of what you finished
+	var mean *float64
+	_ = s.DB.QueryRow(`SELECT avg(e.score), count(e.score) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND e.status='completed' AND e.score IS NOT NULL AND e.end_date BETWEEN ? AND ? AND (?='' OR m.type=?)`, userID, from, to, t, t).Scan(&mean, &w.Scored)
+	if mean != nil {
+		w.MeanScore = float64(int(*mean*10+0.5)) / 10
+	}
+	// genres new this year: not in anything you tracked before it
+	if len(genres) > 0 {
+		before := map[string]bool{}
+		if rows, err := s.DB.Query(`SELECT DISTINCT coalesce(m.genres,'[]') FROM activity a JOIN media m ON m.id=a.media_id WHERE a.user_id=? AND a.day < ? AND (?='' OR m.type=?)`, userID, from, t, t); err == nil {
+			for rows.Next() {
+				var js string
+				if rows.Scan(&js) == nil {
+					var g []string
+					unjs(js, &g)
+					for _, x := range g {
+						before[x] = true
+					}
+				}
+			}
+			_ = rows.Close()
+		}
+		if len(before) > 0 {
+			for _, kv := range topN(genres, 50) {
+				if !before[kv.Key] && len(w.NewGenres) < 6 {
+					w.NewGenres = append(w.NewGenres, kv.Key)
+				}
+			}
+		}
+	}
+	// went back to: rewatching / rereading this year
+	if rows, err := s.DB.Query(`SELECT e.id, m.title, m.type, coalesce(CASE WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END,'')
+		FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND e.status='repeating' AND (?='' OR m.type=?)
+		AND EXISTS (SELECT 1 FROM activity a WHERE a.entry_id=e.id AND a.day BETWEEN ? AND ?) LIMIT 5`, userID, t, t, from, to); err == nil {
+		for rows.Next() {
+			var x WrappedTitle
+			if rows.Scan(&x.EntryID, &x.Title, &x.Type, &x.Cover) == nil {
+				w.Rewatched = append(w.Rewatched, x)
+			}
+		}
+		_ = rows.Close()
+	}
 }
 
 func persona(w Wrapped) (string, string) {

@@ -63,7 +63,7 @@
 
 {{define "statusOptions"}}{{$t := .T}}{{$cur := .S}}{{$cs := .C}}{{$u := .U}}
 {{range statuses}}{{$st := .}}<option value="{{.}}" {{if and (eq . $cur) (not $cs)}}selected{{end}}>{{if $u}}{{statusText $u . $t ""}}{{else}}{{statusLabel . $t}}{{end}}</option>
-{{if $u}}{{range customFor $u $st}}<option value="{{.Base}}:{{.Key}}" {{if and (eq $st $cur) (eq .Key $cs)}}selected{{end}}>   ↳ {{.Label}}</option>{{end}}{{end}}{{end}}
+{{if $u}}{{range customFor $u $st}}<option value="{{.Base}}:{{.Key}}" {{if and (eq $st $cur) (eq .Key $cs)}}selected{{end}}>    {{.Label}}</option>{{end}}{{end}}{{end}}
 {{end}}
 
 {{define "csrf"}}<input type="hidden" name="csrf" value="{{.CSRF}}">{{end}}
@@ -203,5 +203,37 @@
     </table></div>
     <p class="muted small">Services that are off until you turn them on ask you to agree to their terms first.</p>
   </details>
+</div>
+{{end}}
+
+{{/* the Theatre view: a big picture of what's next, then rows to pick from (theatre.go) */}}
+{{define "theatre"}}{{$u := .U}}
+<div class="theatre">
+  {{with .Hero}}{{$m := .E.Media}}
+  <section class="th-hero">
+    <img class="th-hero-bg" src="{{with $m.Backdrop}}{{img .}}{{else}}{{img $.Hero.E.Cover}}{{end}}" alt="" decoding="async" fetchpriority="high">
+    <div class="th-hero-text">
+      <p class="th-meta">{{(typeInfo $m.Type).Singular}}{{with $m.Year}} · {{.}}{{end}}{{with $m.AgeRating}} · {{.}}{{end}}</p>
+      <h2>{{titleOf $u $m}}</h2>
+      {{with $m.Description}}<p class="th-desc">{{truncate . 260}}</p>{{end}}
+      <div class="row gap">{{with .Play}}<a class="btn primary" href="{{.}}">{{icon "play"}} Play</a>{{end}}<a class="btn{{if not .Play}} primary{{end}}" href="{{.Href}}">{{icon "info"}} Details</a></div>
+    </div>
+  </section>
+  {{end}}
+  {{range .Rows}}
+  <section class="th-row" aria-label="{{.Name}}">
+    <h2>{{.Name}}</h2>
+    <div class="th-shelf">{{range .Items}}{{$m := .E.Media}}
+      <div class="th-tile">
+        <a class="th-link" href="{{.Href}}" title="{{titleOf $u $m}}">
+          <span class="th-art">{{with $m.Backdrop}}<img loading="lazy" decoding="async" src="{{img .}}" alt="" width="320" height="180">{{else}}{{if .E.Cover}}<img class="th-cover" loading="lazy" decoding="async" src="{{img .E.Cover}}" alt="" width="320" height="180">{{else}}<span class="th-none">{{icon (typeInfo $m.Type).Icon}}</span>{{end}}{{end}}
+            {{if and $m.TotalUnits (gt .E.Progress 0)}}<span class="th-prog"><i style="width:{{.E.ProgressPct}}%"></i></span>{{end}}</span>
+          <span class="th-name"><b>{{titleOf $u $m}}</b><small>{{(typeInfo $m.Type).Singular}}{{with $m.Year}} · {{.}}{{end}}</small></span>
+        </a>
+        {{with .Play}}<a class="th-play" href="{{.}}" aria-label="Play {{$m.Title}}" title="Play">{{icon "play"}}</a>{{end}}
+      </div>{{end}}
+    </div>
+  </section>
+  {{end}}
 </div>
 {{end}}

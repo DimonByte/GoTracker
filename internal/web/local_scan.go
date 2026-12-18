@@ -321,9 +321,28 @@ func (s *Server) localScan(w http.ResponseWriter, r *http.Request) {
 			linked[strings.ToLower(filepath.Clean(e.LocalPath))] = true
 		}
 	}
+	// a folder inside a linked folder is part of that entry's files too
+	// ("Season 1/Dubbed" under a linked show), except under a media root
+	roots := map[string]bool{}
+	for _, r := range s.mediaRoots() {
+		roots[strings.ToLower(filepath.Clean(r))] = true
+	}
+	isLinked := func(p string) bool {
+		p = strings.ToLower(filepath.Clean(p))
+		for {
+			if linked[p] && !roots[p] {
+				return true
+			}
+			up := filepath.Dir(p)
+			if up == p {
+				return false
+			}
+			p = up
+		}
+	}
 	kept := cands[:0]
 	for _, c := range cands {
-		if !linked[strings.ToLower(filepath.Clean(c.Path))] {
+		if !isLinked(c.Path) {
 			kept = append(kept, c)
 		}
 	}

@@ -148,6 +148,31 @@ func (s *Server) tagsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	data := map[string]any{"Tags": shown, "Total": len(all), "Query": q.Get("q"), "Kind": kind, "Filter": t, "Mine": s.myTags(u), "AutoPrune": u.Settings.AutoPruneTags,
 		"Sort": order, "Most": most, "Libs": s.tagLibTabs(u), "AllCount": len(s.Store.TagCounts(u.ID, ""))}
+	// your biggest genres as picture tiles (the page without a search or pick)
+	if search == "" && q.Get("name") == "" && kind != "mine" && kind != "tag" {
+		type genreTile struct {
+			Name, Icon string
+			Count      int
+			Covers     []string
+		}
+		var tiles []genreTile
+		for _, c := range shown {
+			if c.Kind != "genre" || len(tiles) >= 8 {
+				continue
+			}
+			es, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: t, Genre: c.Name, Sort: "score", Limit: 12})
+			g := genreTile{Name: c.Name, Icon: genreIcon(c.Name), Count: c.Count}
+			for _, e := range es {
+				if cv := e.Cover(); cv != "" && len(g.Covers) < 3 && (hasFold(e.Media.Genres, c.Name) || hasFold(e.Media.Tags, c.Name)) {
+					g.Covers = append(g.Covers, cv)
+				}
+			}
+			tiles = append(tiles, g)
+		}
+		if len(tiles) >= 3 {
+			data["Tiles"] = tiles
+		}
+	}
 	if name := strings.TrimSpace(q.Get("name")); name != "" {
 		f := core.EntryFilter{UserID: u.ID, Type: t, Sort: "title", Limit: 1000}
 		if q.Get("kind") == "mine" {

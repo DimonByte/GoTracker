@@ -18,7 +18,7 @@
       <select name="type_{{.Key}}" aria-label="Media type"><option value="">All types</option>{{$t := .Type}}{{range types}}<option value="{{.Key}}" {{if eq .Key $t}}selected{{end}}>{{.Name}}</option>{{end}}</select>
       <input type="number" name="limit_{{.Key}}" value="{{if .Limit}}{{.Limit}}{{end}}" min="1" max="60" placeholder="{{if eq .Key "featured"}}8{{else}}18{{end}}" class="tiny" aria-label="Items shown" title="Items shown">
       <select name="width_{{.Key}}" aria-label="Width" title="Width: narrower sections sit side by side">{{$w := .Width}}{{range $k := list "" "twothird" "half" "third"}}<option value="{{$k}}" {{if eq $k $w}}selected{{end}}>{{if eq $k ""}}Full width{{else if eq $k "half"}}Half{{else if eq $k "third"}}A third{{else}}Two thirds{{end}}</option>{{end}}</select>
-      <span class="row gap"><button type="button" class="mini" data-move="-1" aria-label="Move up">↑</button><button type="button" class="mini" data-move="1" aria-label="Move down">↓</button><span class="grip">⋮⋮</span></span>
+      <span class="row gap"><button type="button" class="mini" data-move="-1" aria-label="Move up" title="Move up">{{icon "arrow-up"}}</button><button type="button" class="mini" data-move="1" aria-label="Move down" title="Move down">{{icon "arrow-down"}}</button><span class="grip">⋮⋮</span></span>
       {{if eq .Key "featured"}}<div class="feat-opts">{{$mode := .Mode}}<label>Show<select name="mode_featured" aria-label="What the banner shows">{{range $.Data.Modes}}<option value="{{.Key}}" {{if eq .Key $mode}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
         <label class="check"><input type="checkbox" name="no18_featured" value="1" {{if .No18}}checked{{end}}> Hide 18+ titles</label></div>{{end}}</li>{{end}}
   </ul></details>
@@ -39,20 +39,20 @@
 {{range .Data.Sections}}<div class="hcell{{with .Width}} w-{{.}}{{end}}{{if .Off}} off{{end}}" data-key="{{.Key}}">
 {{if $.Data.Customize}}<div class="hcell-bar"><span class="hcell-grip" draggable="true" title="Drag to move" aria-hidden="true">⋮⋮</span><b class="hcell-name">{{homeName .Key}}</b>
   <span class="seg hcell-w" role="group" aria-label="Width">{{$w := .Width}}{{range $k := list "third" "half" "twothird" ""}}<button type="button" data-w="{{$k}}" class="{{if eq $k $w}}on{{end}}" title="{{if eq $k ""}}Full width{{else if eq $k "half"}}Half{{else if eq $k "third"}}A third{{else}}Two thirds{{end}}">{{if eq $k ""}}Full{{else if eq $k "half"}}½{{else if eq $k "third"}}⅓{{else}}⅔{{end}}</button>{{end}}</span>
-  <button type="button" class="mini" data-hmove="-1" title="Move earlier" aria-label="Move earlier">↑</button><button type="button" class="mini" data-hmove="1" title="Move later" aria-label="Move later">↓</button>
+  <button type="button" class="mini" data-hmove="-1" title="Move earlier" aria-label="Move earlier">{{icon "arrow-up"}}</button><button type="button" class="mini" data-hmove="1" title="Move later" aria-label="Move later">{{icon "arrow-down"}}</button>
   <button type="button" class="mini hcell-eye" data-hshow title="Show or hide this section" aria-label="Show or hide">{{icon "eye"}}</button></div>{{end}}
 {{if .Empty}}<section class="section hcell-empty"><div class="section-head"><h2>{{.Name}}</h2></div><p class="muted small">Nothing to show here yet.</p></section>
 {{else if eq .Key "featured"}}{{template "featured" (dict "U" $.User.Settings "Items" .Feat "Name" .Name)}}
 {{else}}
 <section class="section">
   <div class="section-head"><h2{{with index $.Data.Hints .Key}} title="{{.}}"{{end}}>{{.Name}}</h2>
-    {{if eq .Key "upcoming"}}<a href="/upcoming" class="more">Calendar →</a>{{end}}
-    {{if eq .Key "summary"}}<a href="/stats" class="more">All statistics →</a>{{end}}
-    {{if eq .Key "favorites"}}<a href="/favorites" class="more">All →</a>{{end}}
-    {{if eq .Key "owned"}}<a href="/owned" class="more">All owned →</a>{{end}}
-    {{if eq .Key "smart"}}<span class="muted small smart-tag" title="A saved search: it updates as your library changes">{{icon "filter"}} Smart list</span><a href="{{.More}}" class="more">All →</a>
+    {{if eq .Key "upcoming"}}<a href="/upcoming" class="more">Calendar</a>{{end}}
+    {{if eq .Key "summary"}}<a href="/stats" class="more">All statistics</a>{{end}}
+    {{if eq .Key "favorites"}}<a href="/favorites" class="more">See all</a>{{end}}
+    {{if eq .Key "owned"}}<a href="/owned" class="more">All owned</a>{{end}}
+    {{if eq .Key "smart"}}<span class="muted small smart-tag" title="A saved search: it updates as your library changes">{{icon "filter"}} Smart list</span><a href="{{.More}}" class="more">See all</a>
       <form method="post" action="/smart" class="inline">{{template "csrf" $p}}<input type="hidden" name="id" value="{{.SmartID}}"><input type="hidden" name="pin" value="0"><input type="hidden" name="back" value="/"><button class="mini ghost" title="Take it off the home page (it stays on the Lists page)" aria-label="Unpin {{.Name}}">{{icon "x"}}</button></form>{{end}}
-    {{if eq .Key "goals"}}<a href="/goals" class="more">Goals →</a>{{end}}
+    {{if eq .Key "goals"}}<a href="/goals" class="more">Goals</a>{{end}}
   </div>
   {{if .Entries}}
     {{if eq .Key "nextup"}}{{$u := $.User.Settings}}

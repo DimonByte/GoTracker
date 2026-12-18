@@ -576,6 +576,7 @@ func (s *Server) RunScheduler(ctx context.Context) {
 }
 
 func (s *Server) schedulerPass(ctx context.Context) {
+	debugf("scheduler: checking for updates, due scans, intros and reminders")
 	offline := meta.Offline()
 	if !offline && s.Store.GetSetting("update_check") != "0" {
 		c, cancel := context.WithTimeout(ctx, 20*time.Second)

@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// Characters & People lists the cast and crew of your titles, and their
+// Characters & people lists the cast and crew of your titles, and their
 // pages stay inside GoTracker.
 func TestPeoplePages(t *testing.T) {
 	c, st, u := newClient(t)
@@ -90,7 +90,7 @@ func TestPeopleSearchEditHide(t *testing.T) {
 	}
 }
 
-// Characters & People starts on characters, pages, and filters by library.
+// Characters & people starts on characters, pages, and filters by library.
 func TestPeoplePaging(t *testing.T) {
 	c, st, u := newClient(t)
 	var cast []core.Person
@@ -121,7 +121,7 @@ func TestPeoplePaging(t *testing.T) {
 	}
 }
 
-// Characters & People and Studios can be narrowed to titles with a tag or
+// Characters & people and Studios can be narrowed to titles with a tag or
 // genre, from Filters or by typing "#tag" in the search box.
 func TestPeopleAndStudiosTagSearch(t *testing.T) {
 	c, st, u := newClient(t)

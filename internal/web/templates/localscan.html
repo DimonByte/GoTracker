@@ -2,7 +2,7 @@
 <div class="page-head">
   <div><h1>{{icon "scan"}} Scan results</h1>
   <p class="muted">Looked through {{$d.Scanned}} folders and files in your media folders ({{$d.Took}}). Tick the matches you want to link — nothing is changed until you press <b>Link selected</b>. A wrong match? Type another entry in its <b>Link to</b> box, or clear the box to make it a new entry.</p></div>
-  <a class="btn ghost" href="/local">← Local files</a>
+  <a class="btn ghost" href="/local">{{icon "arrow-left"}} Local files</a>
 </div>
 {{if $d.Matches}}
 <form method="post" action="/local/link" class="panel" data-need-one="link">{{template "csrf" $p}}

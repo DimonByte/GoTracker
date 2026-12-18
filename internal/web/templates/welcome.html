@@ -17,12 +17,12 @@
     <div class="form-grid">
       <label>{{t $p "settings.language"}}<select name="ui_language">{{range languages}}<option value="{{.Code}}" {{if or (eq .Code $s.Language) (and (eq .Code "en") (not $s.Language))}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
       <label>Rating system<select name="rating_system">{{range $d.RatingSystems}}<option value="{{.Key}}" {{if eq .Key $s.RatingSystem}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
-      <label>Title language <span class="muted small">(anime &amp; manga)</span><select name="title_language">{{range $k, $v := dict "english" "English (when available)" "romaji" "Romaji" "native" "Native (日本語…)"}}<option value="{{$k}}" {{if eq $k $s.TitleLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
-      <label>Metadata language <span class="muted small">(titles and descriptions, where the sites have it)</span><select name="meta_language">{{range $k, $v := dict "" "English" "de" "Deutsch" "fr" "Français" "es" "Español" "it" "Italiano" "pt" "Português" "nl" "Nederlands" "ja" "日本語" "ko" "한국어" "zh" "中文"}}<option value="{{$k}}" {{if eq $k $s.MetaLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
-      <label>Region <span class="muted small">(age ratings, “Where to watch”)</span><select name="region">{{range $k, $v := dict "" "United States" "GB" "United Kingdom" "CA" "Canada" "AU" "Australia" "DE" "Germany" "FR" "France" "ES" "Spain" "IT" "Italy" "NL" "Netherlands" "JP" "Japan" "KR" "South Korea" "BR" "Brazil" "IN" "India"}}<option value="{{$k}}" {{if eq $k $s.Region}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+      <label>Title language<span class="hint">Anime &amp; manga</span><select name="title_language">{{range $k, $v := dict "english" "English (when available)" "romaji" "Romaji" "native" "Native (日本語…)"}}<option value="{{$k}}" {{if eq $k $s.TitleLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+      <label>Metadata language<span class="hint">Titles and descriptions, where the sites have it</span><select name="meta_language">{{range $k, $v := dict "" "English" "de" "Deutsch" "fr" "Français" "es" "Español" "it" "Italiano" "pt" "Português" "nl" "Nederlands" "ja" "日本語" "ko" "한국어" "zh" "中文"}}<option value="{{$k}}" {{if eq $k $s.MetaLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+      <label>Region<span class="hint">Age ratings, “Where to watch”</span><select name="region">{{range $k, $v := dict "" "United States" "GB" "United Kingdom" "CA" "Canada" "AU" "Australia" "DE" "Germany" "FR" "France" "ES" "Spain" "IT" "Italy" "NL" "Netherlands" "JP" "Japan" "KR" "South Korea" "BR" "Brazil" "IN" "India"}}<option value="{{$k}}" {{if eq $k $s.Region}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
       <label>Date format<select name="date_format">{{range $k, $v := dict "" "May 24, 2026" "dmy" "24 May 2026" "iso" "2026-05-24" "dmy-num" "24/05/2026" "mdy-num" "05/24/2026" "dmy-dot" "24.05.2026"}}<option value="{{$k}}" {{if eq $k $s.DateFormat}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
     </div>
-    <fieldset><legend>Libraries in the sidebar <span class="muted small">(untick what you'll never track; they can come back later)</span></legend>
+    <fieldset><legend>Libraries in the sidebar<span class="hint">Untick what you'll never track; they can come back later</span></legend>
       <div class="row gap wrap">{{range types}}<label class="check"><input type="checkbox" name="types" value="{{.Key}}" {{if not ($s.TypeHidden .Key)}}checked{{end}}> {{icon .Icon}} {{.Name}}</label>{{end}}</div></fieldset>
     <fieldset><legend>Look</legend>
       <div class="theme-grid">{{range themes}}<label class="theme-opt"><input type="radio" name="theme" value="{{.Key}}" {{if eq .Key $s.Theme}}checked{{end}}><span class="sw" style="background:{{.Swatch}}"></span>{{.Name}}</label>{{end}}</div></fieldset>
@@ -40,7 +40,7 @@
     <div class="table-wrap"><table class="table compact"><tbody>{{range .}}<tr>
       <td class="wp-tick"><input type="checkbox" name="provider" value="{{.Key}}" id="wp-{{.Key}}" {{if not .Disabled}}checked{{end}} {{if and (not .WarnOn) (not .Terms.SiteOnly)}}data-rec{{end}}></td>
       <td><label for="wp-{{.Key}}" class="strong">{{.Name}}</label>{{if .WarnOn}} <span class="chip inline warn" title="{{.Notice}}">unofficial</span>{{end}}{{if .Terms.SiteOnly}} <span class="chip inline" title="Its terms page couldn't be checked: read its site before turning it on">check its site</span>{{end}}<div class="muted small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}{{with .Terms}} · {{.Licence}}{{end}}</div></td>
-      <td class="small">{{with .Terms}}<a href="{{.Terms}}" target="_blank" rel="noopener">{{if .SiteOnly}}Its site{{else}}Terms{{end}} ↗</a>{{end}}</td></tr>{{end}}
+      <td class="small">{{with .Terms}}<a href="{{.Terms}}" target="_blank" rel="noopener">{{if .SiteOnly}}Its site{{else}}Terms{{end}} {{icon "external"}}</a>{{end}}</td></tr>{{end}}
     </tbody></table></div>
     <label class="check"><input type="checkbox" name="agree" value="1" data-provs-agree> <span>I agree to the terms of the <b data-provs-n>0</b> ticked sites (linked above), for how their data is used here</span></label>
     <div class="row gap wrap"><button class="btn primary" data-provs-go>{{icon "check"}} Turn on <span data-provs-n>0</span> sites</button><button class="btn ghost" name="provider" value="" formnovalidate data-provs-skip>Keep them all off</button></div>
@@ -49,14 +49,14 @@
   <form method="post" action="/welcome" class="stack" id="step-keys">{{template "csrf" $p}}<input type="hidden" name="step" value="keys">
     {{with $d.Keys}}<p class="small">A few of the best ones need a free key. Paste the ones you have (you can add the rest later under Data Providers):</p>
     <div class="table-wrap"><table class="table compact"><tbody>{{range .}}<tr>
-      <td class="strong">{{.Name}}<div class="muted small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}{{with .Terms}} · <a href="{{.Terms}}" target="_blank" rel="noopener">{{if .SiteOnly}}its site{{else}}terms{{end}} ↗</a>{{end}}</div></td>
+      <td class="strong">{{.Name}}<div class="muted small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}{{with .Terms}} · <a href="{{.Terms}}" target="_blank" rel="noopener">{{if .SiteOnly}}its site{{else}}terms{{end}} {{icon "external"}}</a>{{end}}</div></td>
       <td><input type="password" name="{{.KeySetting}}" placeholder="{{if .Value}}•••••••• (saved){{else}}{{.KeySetting}}{{end}}" autocomplete="off">
         {{range .Extra}}<input type="password" name="{{.Key}}" placeholder="{{if .Value}}•••••••• (saved){{else}}{{.Key}}{{end}}" autocomplete="off">{{end}}</td></tr>{{end}}
       <tr><td class="strong">YouTube<div class="muted small">trailers for titles without one</div></td><td><input type="password" name="youtube_api_key" placeholder="{{if $d.YouTubeKey}}•••••••• (saved){{else}}AIza… (optional){{end}}" autocomplete="off"></td></tr>
     </tbody></table></div>
     <label class="check"><input type="checkbox" name="agree_keys" value="1"> <span>I agree to the terms (linked above) of each site I paste a key for: it's turned on when its key is saved</span></label>
     <p class="muted small">Boxes left empty keep what's saved. How to get each key: Data Providers → Global metadata.</p>{{end}}
-    <label>Media folders <span class="muted small">(where your videos, books, comics and music are; one per line — GoTracker only reads them)</span>
+    <label>Media folders<span class="hint">Where your videos, books, comics and music are; one per line — GoTracker only reads them</span>
       <textarea name="media_roots" rows="3" data-pick="lines" placeholder="D:\Videos&#10;D:\Books">{{$d.MediaRoots}}</textarea></label>
     <div class="row gap wrap"><button class="btn primary">{{icon "check"}} Save &amp; continue</button><a class="btn ghost" href="#step-import">Skip</a></div>
   </form>

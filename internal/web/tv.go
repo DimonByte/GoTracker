@@ -52,6 +52,7 @@ func (s *Server) renderTV(w http.ResponseWriter, name string, p *Page) {
 	} else {
 		w.Header().Set("Cache-Control", "no-cache")
 	}
+	p.fillDesc()
 	if err := t.ExecuteTemplate(w, "tvbase", p); err != nil {
 		log.Printf("TV page %s failed to render: %v", name, err)
 	}
@@ -104,6 +105,18 @@ func (s *Server) tvPlayNow(w http.ResponseWriter, r *http.Request) {
 	}
 	p := s.page(r, "Play now", "tv-playnow", map[string]any{"Items": items})
 	s.renderTV(w, "tvplaynow", p)
+}
+
+// tvRecommendations: GET /tv/recommendations — the Theatre view's rows for
+// the couch: Continue, Because you watched …, your biggest genres.
+func (s *Server) tvRecommendations(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	f := tvFilter(u)
+	f.Sort, f.Desc, f.Limit = "updated", true, 0
+	es, _, _ := s.Store.ListEntries(f)
+	hero, rows := theatreRows(es, true)
+	p := s.page(r, "Recommendations", "tv-recs", map[string]any{"Hero": hero, "Rows": rows})
+	s.renderTV(w, "tvrecs", p)
 }
 
 // tvHome: GET /tv
@@ -287,7 +300,8 @@ func (s *Server) tvEntry(w http.ResponseWriter, r *http.Request) {
 		tags = tags[:6]
 	}
 	data["Tags"] = tags
-	p := s.page(r, u.Settings.DisplayTitle(m), "tv-entry", data)
+	p := s.page(r, u.Settings.DisplayTitle(m)+" · "+m.Type.Info().Name, "tv-entry", data)
+	p.Desc = metaDesc(m.Description)
 	data["Step"] = tvScoreStep(p.RS)
 	s.renderTV(w, "tventry", p)
 }

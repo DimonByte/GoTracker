@@ -32,9 +32,9 @@
     <div class="mp-now">
       <div class="mp-art" id="mpArt">{{icon "music"}}</div>
       <div class="mp-meta">
-        <span class="mp-kicker" id="mpAlbumName">Pick an album</span>
+        <span class="mp-kicker" id="mpAlbumName"></span>
         <h2 id="mpTitle">Nothing playing</h2>
-        <p class="muted" id="mpArtist"></p>
+        <p class="muted" id="mpArtist">Pick an album on the left</p>
       </div>
     </div>
     <canvas class="mp-viz" id="mpViz" aria-hidden="true"></canvas>
@@ -43,11 +43,11 @@
     </div>
     <div class="mp-times"><span id="mpCur">0:00</span><span id="mpDur">0:00</span></div>
     <div class="mp-controls">
-      <button type="button" class="mp-btn" id="mpShuffle" title="Shuffle (S)" aria-pressed="false">⤮</button>
-      <button type="button" class="mp-btn" id="mpPrev" title="Previous (←)">⏮</button>
-      <button type="button" class="mp-btn mp-play" id="mpPlay" title="Play / pause (space)">▶</button>
-      <button type="button" class="mp-btn" id="mpNext" title="Next (→)">⏭</button>
-      <button type="button" class="mp-btn" id="mpRepeat" title="Repeat: off (R)" data-mode="off">↻</button>
+      <button type="button" class="mp-btn" id="mpShuffle" title="Shuffle (S)" aria-pressed="false" aria-label="Shuffle">{{icon "shuffle"}}</button>
+      <button type="button" class="mp-btn" id="mpPrev" title="Previous (←)" aria-label="Previous">{{icon "skip-prev"}}</button>
+      <button type="button" class="mp-btn mp-play" id="mpPlay" title="Play / pause (space)" aria-label="Play or pause">{{icon "play"}}</button>
+      <button type="button" class="mp-btn" id="mpNext" title="Next (→)" aria-label="Next">{{icon "skip-next"}}</button>
+      <button type="button" class="mp-btn" id="mpRepeat" title="Repeat: off (R)" data-mode="off" aria-label="Repeat">{{icon "repeat"}}</button>
       <label class="mp-vol" title="Volume (↑ / ↓)">{{icon "volume"}}<input type="range" id="mpVolume" min="0" max="100" value="80" aria-label="Volume"></label>
     </div>
     <div class="mp-queue-head"><h3>{{icon "list"}} Queue</h3><span class="muted small" id="mpQueueInfo"></span></div>

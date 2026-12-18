@@ -27,8 +27,31 @@
     play: '<path d="m6 3 14 9-14 9z"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   };
+  // the rest of the set the scripts draw with comes from the page (funcs.go → jsIcons)
+  try { Object.assign(ICONS, JSON.parse(document.getElementById("gtIcons")?.textContent || "{}")); } catch (e) {}
   const svgIcon = (name) => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`;
   window.gtSvg = svgIcon;
+  // animations off: GoTracker's own switch, or the system's reduced motion unless the
+  // user ticked "show animations anyway" (design kit §8); scrolls jump instead of glide
+  window.gtMotionOff = () => { const b = document.body.classList; return b.contains("no-anim") || (matchMedia("(prefers-reduced-motion: reduce)").matches && !b.contains("force-motion")); };
+  window.gtSmooth = () => (window.gtMotionOff() ? "auto" : "smooth");
+  // leaving for an entry page from its cover: name that cover so it grows into the
+  // entry's cover (see base.html); any other page change skips the transition
+  let vtLink = null;
+  document.addEventListener("click", (e) => { vtLink = e.target.closest && e.target.closest("a.poster, a.th-link"); }, true);
+  addEventListener("pageswap", (e) => {
+    if (!e.viewTransition) return;
+    let to = "";
+    try { to = new URL(e.activation?.entry?.url || "").pathname; } catch (_) {}
+    const img = vtLink && vtLink.querySelector(".poster > img, img.th-cover"); // covers only: a wide picture would stretch into a tall one
+    if (window.gtMotionOff() || document.body.classList.contains("no-anim-page") || !img || !/^\/entry\/\d+$/.test(to) || vtLink.pathname !== to) { e.viewTransition.skipTransition(); return; }
+    img.style.viewTransitionName = "gt-cover";
+    sessionStorage.setItem("gt-vt", "1");
+  });
+  // tab rows that don't fit scroll sideways and fade at the edge with more
+  const tabFit = (t) => { t.classList.toggle("over", t.scrollWidth > t.clientWidth + 2); t.classList.toggle("at-end", t.scrollLeft + t.clientWidth >= t.scrollWidth - 2); };
+  document.addEventListener("DOMContentLoaded", () => document.querySelectorAll(".tabs").forEach((t) => { tabFit(t); t.addEventListener("scroll", () => tabFit(t), { passive: true }); }));
+  addEventListener("resize", () => document.querySelectorAll(".tabs").forEach(tabFit));
 
   // ---------- dates and times in the user's format (Settings → Preferences) ----------
   const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -510,7 +533,7 @@
   const bell = $("#bell");
   if (bell) {
     const items = $(".bell-items", bell), count = $(".bell-count", bell), stack = $("#ntoasts");
-    const icons = { error: "⚠", sync: "⇄", import: "⤓", release: "📅", job: "•" };
+    const icons = { error: svgIcon("alert"), sync: svgIcon("sync"), import: svgIcon("download"), release: svgIcon("calendar"), job: svgIcon("clock"), badge: svgIcon("trophy") };
     let last = 0, first = true;
     const toasted = () => parseInt(localStorage.getItem("gt-ntoast") || "0", 10);
     const when = (ts) => { const d = new Date(ts); return isNaN(d) ? "" : d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); };
@@ -518,7 +541,7 @@
       const a = document.createElement(n.link ? "a" : "div");
       if (n.link) a.href = n.link;
       a.className = "bell-item k-" + n.kind + (n.seen ? "" : " unseen");
-      a.innerHTML = `<span class="bi-ic">${icons[n.kind] || "•"}</span><span class="bi-txt"><b>${escapeHTML(n.title)}</b>${n.body ? `<span class="muted small">${escapeHTML(n.body)}</span>` : ""}<span class="muted small">${when(n.ts)}</span></span>`;
+      a.innerHTML = `<span class="bi-ic">${icons[n.kind] || svgIcon("info")}</span><span class="bi-txt"><b>${escapeHTML(n.title)}</b>${n.body ? `<span class="muted small">${escapeHTML(n.body)}</span>` : ""}<span class="muted small">${when(n.ts)}</span></span>`;
       return a;
     };
     const dropLast = (box, keep) => { while (box.children.length > keep) box.lastElementChild.remove(); };
@@ -826,7 +849,7 @@
         const a = document.createElement("a");
         a.className = "btn small ghost"; a.href = d.link;
         if (!local) { a.target = "_blank"; a.rel = "noopener"; }
-        a.textContent = local ? "▶ Open in the player" : `↗ Watch on ${d.kind === "youtube" ? "YouTube" : "Niconico"}`;
+        a.innerHTML = svgIcon(local ? "play" : "external"); a.append(local ? " Open in the player" : ` Watch on ${d.kind === "youtube" ? "YouTube" : "Niconico"}`);
         a.title = local ? "Play it in GoTracker's player" : `Watch it on ${d.kind === "youtube" ? "YouTube" : "Niconico"}`;
         tools.prepend(a);
       }
@@ -840,7 +863,7 @@
       box.querySelector("b").textContent = `${d.title && d.title !== "Trailer" ? d.title : "Trailer"} · ${site}`;
       box.querySelector("p").textContent = `Trailers are off. Turning them on loads ${site}'s player here, which collects data as ${site === "YouTube" ? "Google's Privacy Policy" : "Niconico's terms"} describe${site === "YouTube" ? "s" : ""}.`;
       const w = box.querySelector('[data-ask="watch"]');
-      if (/^https:\/\/(www\.youtube\.com|www\.nicovideo\.jp)\//.test(d.link || "")) { w.href = d.link; w.textContent = `↗ Watch on ${site}`; } else w.remove();
+      if (/^https:\/\/(www\.youtube\.com|www\.nicovideo\.jp)\//.test(d.link || "")) { w.href = d.link; w.innerHTML = svgIcon("external"); w.append(` Watch on ${site}`); } else w.remove();
       box.querySelector('[data-ask="on"]').addEventListener("click", async () => { if (await askTrailers(true)) location.reload(); });
       box.querySelector('[data-ask="hide"]').addEventListener("click", async () => { try { await post("/settings/trailers", { hide: "1" }); box.remove(); toast("Hidden — turn trailers on any time in Settings → Playback & sound"); } catch (e) { toast(e.message); } });
       evBox.prepend(box);
@@ -886,8 +909,8 @@
     const txt = document.createElement("a"); txt.className = "mm-text"; txt.href = "/music";
     const tt = document.createElement("b"), ar = document.createElement("small");
     txt.append(tt, ar);
-    const mk = (label, title) => { const b = document.createElement("button"); b.type = "button"; b.className = "mm-btn"; b.textContent = label; b.title = title; b.setAttribute("aria-label", title); return b; };
-    const bPrev = mk("⏮", "Previous"), bPlay = mk(ctl.audio.paused ? "▶" : "⏸", "Play / pause"), bNext = mk("⏭", "Next"), bClose = mk("✕", "Stop the music");
+    const mk = (label, title) => { const b = document.createElement("button"); b.type = "button"; b.className = "mm-btn"; b.innerHTML = svgIcon(label); b.title = title; b.setAttribute("aria-label", title); return b; };
+    const bPrev = mk("skip-prev", "Previous"), bPlay = mk(ctl.audio.paused ? "play" : "pause", "Play / pause"), bNext = mk("skip-next", "Next"), bClose = mk("x", "Stop the music");
     const prog = document.createElement("i"); prog.className = "mm-prog";
     bar.append(art, txt, bPrev, bPlay, bNext, bClose, prog);
     document.body.append(bar);
@@ -899,12 +922,12 @@
       if (i.cover !== cover) { cover = i.cover; art.textContent = ""; if (cover && cover.startsWith("/")) { const im = new Image(); im.src = cover; im.alt = ""; art.append(im); } else art.textContent = "♪"; }
     };
     const a = ctl.audio;
-    const onPlay = () => { bPlay.textContent = "⏸"; bar.classList.remove("mm-wait"); bPlay.title = "Play / pause"; show(); };
-    const onPause = () => { bPlay.textContent = "▶"; };
+    const onPlay = () => { bPlay.innerHTML = svgIcon("pause"); bar.classList.remove("mm-wait"); bPlay.title = "Play / pause"; show(); };
+    const onPause = () => { bPlay.innerHTML = svgIcon("play"); };
     const onTime = () => { prog.style.width = a.duration ? (a.currentTime / a.duration * 100) + "%" : "0"; };
     a.addEventListener("play", onPlay); a.addEventListener("pause", onPause); a.addEventListener("timeupdate", onTime); a.addEventListener("loadstart", show);
     bar.gtUnbind = () => { a.removeEventListener("play", onPlay); a.removeEventListener("pause", onPause); a.removeEventListener("timeupdate", onTime); a.removeEventListener("loadstart", show); };
-    bar.gtWait = () => { bPlay.textContent = "▶"; bar.classList.add("mm-wait"); bPlay.title = "Click to carry on playing"; };
+    bar.gtWait = () => { bPlay.innerHTML = svgIcon("play"); bar.classList.add("mm-wait"); bPlay.title = "Click to carry on playing"; };
     bPlay.addEventListener("click", () => { if (a.paused) a.play().catch(() => {}); else a.pause(); });
     bNext.addEventListener("click", () => ctl.next(false));
     bPrev.addEventListener("click", () => ctl.prev());
@@ -1083,9 +1106,9 @@
   const pickPath = (opts) => new Promise((resolve) => {
     const dlg = document.createElement("dialog");
     dlg.className = "modal fs-pick";
-    dlg.innerHTML = `<form method="dialog" class="stack"><div class="fs-head"><b>${opts.file ? "Choose a file" : opts.any ? "Choose a folder or file" : "Choose a folder"}</b><button class="icon-btn" value="cancel" aria-label="Close">✕</button></div>
+    dlg.innerHTML = `<form method="dialog" class="stack"><div class="fs-head"><b>${opts.file ? "Choose a file" : opts.any ? "Choose a folder or file" : "Choose a folder"}</b><button class="icon-btn" value="cancel" aria-label="Close">${svgIcon("x")}</button></div>
       <div class="fs-roots"></div>
-      <div class="fs-path row gap"><button type="button" class="btn small ghost fs-up" title="Up one folder">↑</button><input class="grow fs-input" spellcheck="false" aria-label="Folder"><button type="button" class="btn small fs-go">Go</button></div>
+      <div class="fs-path row gap"><button type="button" class="btn small ghost fs-up" title="Up one folder" aria-label="Up one folder">${svgIcon("folder-up")}</button><input class="grow fs-input" spellcheck="false" aria-label="Folder"><button type="button" class="btn small fs-go">Go</button></div>
       <div class="fs-list" role="listbox" aria-label="Folders"></div>
       <p class="muted small fs-err" hidden></p>
       <div class="row gap fs-foot"><span class="muted small grow fs-chosen"></span><button class="btn ghost" value="cancel">Cancel</button>${opts.file ? "" : `<button type="button" class="btn primary fs-use">Use this folder</button>`}</div></form>`;
@@ -1136,7 +1159,7 @@
       if (kind !== "any" && !b.dataset.webOnly) {
         b.disabled = true;
         const old = b.innerHTML;
-        b.innerHTML = "⏳ A window opened…";
+        b.innerHTML = svgIcon("clock") + " A window opened…";
         b.title = "Choose in the window that opened on this computer (it may be behind the browser)";
         try {
           const j = await post("/fs/native", { kind: kind === "file" ? "file" : "folder", ext: el.dataset.ext || "", start: last });
@@ -1181,7 +1204,7 @@
           const m = JSON.parse(e.data);
           if (m && m.event === "onError" && !box.parentNode.querySelector(".tr-err")) {
             const w = document.createElement("p"); w.className = "warn small tr-err";
-            w.textContent = "⚠ This video can't be played here any more (removed, private or not allowed on other sites). Use “Change video” to pick another.";
+            w.innerHTML = svgIcon("alert"); w.append(" This video can't be played here any more (removed, private or not allowed on other sites). Use “Change video” to pick another.");
             box.after(w);
           }
         } catch (_) {}
@@ -1220,7 +1243,7 @@
       const b = document.createElement("button");
       b.type = "button"; b.className = "tr-load"; b.dataset.trailerLoad = "";
       b.title = "Nothing is loaded from the video site until you click";
-      b.innerHTML = '<span>▶ Load the player</span>';
+      b.innerHTML = '<span>' + svgIcon("play") + ' Load the player</span>';
       box.replaceChildren(b);
       box.hidden = false;
       none?.remove();
@@ -1469,12 +1492,12 @@
       if (nu) { // Next up: move the card on to the next one
         const bar = $(".pbar i", nu); if (bar) bar.style.width = j.pct + "%";
         const next = $(".nu-body .muted.small", nu);
-        if (next) next.textContent = j.status === "completed" ? "Finished 🎉" : `Next: #${j.progress + 1}${j.total ? ` (${j.progress}/${j.total})` : ""}`;
+        if (next) next.textContent = j.status === "completed" ? "Finished" : `Next: #${j.progress + 1}${j.total ? ` (${j.progress}/${j.total})` : ""}`;
         b.title = `Mark #${j.progress + 1} watched`;
         if (j.status === "completed") nu.classList.add("done");
       }
       sfx(j.status === "completed" ? "complete" : "plus");
-      toast(`Progress ${j.progress}${j.total ? " / " + j.total : ""}${j.status === "completed" ? " — completed! 🎉" : ""}`);
+      toast(`Progress ${j.progress}${j.total ? " / " + j.total : ""}${j.status === "completed" ? " — completed" : ""}`);
     } catch (e) {
       toast("Error: " + e.message);
     } finally {
@@ -1497,7 +1520,7 @@
     q(".terms-lic").textContent = `${d.terms}'s data is used under: ${d.termsLicence}.`;
     const a = q(".terms-link");
     if (/^https:\/\//.test(d.termsUrl)) a.href = d.termsUrl;
-    a.textContent = ("termsSite" in d ? `Its terms are on ${d.terms}'s site` : `Read ${d.terms}'s terms`) + " ↗";
+    a.textContent = ("termsSite" in d ? `Its terms are on ${d.terms}'s site` : `Read ${d.terms}'s terms`) ; a.insertAdjacentHTML("beforeend", " " + svgIcon("external"));
     q(".terms-ok + span").textContent = `I've read and agree to ${d.terms}'s terms`;
     q(".terms-ok").addEventListener("change", (e) => { q(".terms-yes").disabled = !e.target.checked; });
     dlg.addEventListener("close", () => { const ok = dlg.returnValue === "yes"; dlg.remove(); resolve(ok); });
@@ -1739,9 +1762,9 @@
     });
     item("Quick edit…", () => { host.querySelector("[data-edit]")?.click() || (location.href = `/entry/${id}?edit=1`); });
     const sub = document.createElement("div"); sub.className = "ctx-sub";
-    sub.innerHTML = "<span class=\"ctx-sublabel\">Set status ▸</span>";
+    sub.innerHTML = "<span class=\"ctx-sublabel\">Set status " + svgIcon("arrow-right") + "</span>";
     const subList = document.createElement("div"); subList.className = "ctx-sublist";
-    statusChoices.forEach((s) => { const b = document.createElement("button"); b.type = "button"; b.className = "ctx-item"; b.textContent = s.l; b.addEventListener("click", async () => { closeCtx(); try { if (!(await quickStatus(id, s.v))) return; toast(`Status: ${s.l.replace("↳ ", "")}`); reloadKeep(); } catch (err) { toast(err.message); } }); subList.appendChild(b); });
+    statusChoices.forEach((s) => { const b = document.createElement("button"); b.type = "button"; b.className = "ctx-item"; b.textContent = s.l; b.addEventListener("click", async () => { closeCtx(); try { if (!(await quickStatus(id, s.v))) return; toast(`Status: ${s.l.trim()}`); reloadKeep(); } catch (err) { toast(err.message); } }); subList.appendChild(b); });
     sub.appendChild(subList); m.appendChild(sub);
     item("Toggle favourite", async () => { const j = await post(`/entry/${id}/quick`, { action: "favorite" }); toast(j.favorite ? "Added to favourites" : "Removed from favourites"); reloadKeep(); });
     sep();
@@ -1795,8 +1818,8 @@
       // a folder / file typed in but not saved yet is tested too
       const pathIn = b.closest("tr")?.querySelector("input[data-pick]");
       const j = await post(b.dataset.testUrl, pathIn ? { key: b.dataset.testProvider, path: pathIn.value } : { key: b.dataset.testProvider });
-      if (out) { out.classList.add(j.ok ? "ok" : "bad"); out.textContent = `${j.ok ? "✓" : "✗"} ${j.message}${j.ms ? ` · ${j.ms} ms` : ""}`; }
-    } catch (err) { if (out) { out.classList.add("bad"); out.textContent = "✗ " + err.message; } }
+      if (out) { out.classList.add(j.ok ? "ok" : "bad"); out.innerHTML = svgIcon(j.ok ? "check" : "x"); out.append(` ${j.message}${j.ms ? ` · ${j.ms} ms` : ""}`); }
+    } catch (err) { if (out) { out.classList.add("bad"); out.innerHTML = svgIcon("x"); out.append(" " + err.message); } }
     finally { b.disabled = false; }
   });
 
@@ -1832,7 +1855,7 @@
         a.querySelector(".owned-added")?.remove();
         const ok = document.createElement("small");
         ok.className = "owned-added";
-        ok.textContent = " ✓ added";
+        ok.innerHTML = " " + svgIcon("check") + " added";
         a.append(ok);
         toast(`Added a copy of ${a.dataset.title}`);
       } catch (err) { toast(err.message); } finally { a.classList.remove("busy"); }
@@ -2343,7 +2366,7 @@
     tr.classList.remove("collapsed");
     $$('[data-toggle="tracker"]').forEach((b) => b.classList.add("on"));
     const typer = inp.parentElement.querySelector(".chips-input") || inp;
-    typer.closest("label")?.scrollIntoView({ block: "center", behavior: "smooth" });
+    typer.closest("label")?.scrollIntoView({ block: "center", behavior: gtSmooth() });
     setTimeout(() => typer.focus({ preventScroll: true }), 250);
     return true;
   };
@@ -2375,6 +2398,8 @@
       if (e.target.matches("input[type=text], input:not([type])")) { clearTimeout(t); t = setTimeout(() => f.requestSubmit(), 600); }
     });
     $$("[data-view]", f).forEach((b) => b.addEventListener("click", () => { f.querySelector("input[name=view]").value = b.dataset.view; f.requestSubmit(); }));
+    // sort direction: one arrow button instead of a select, so the toolbar fits one line
+    $$("[data-dir-toggle]", f).forEach((b) => b.addEventListener("click", () => { const i = f.querySelector("input[name=dir]"); i.value = i.value === "asc" ? "desc" : "asc"; f.requestSubmit(); }));
     // a short address: leave out the filters that are empty (?q=&genre=&… made links unreadable)
     if ((f.getAttribute("method") || "get").toLowerCase() === "get") f.addEventListener("submit", (e) => {
       if (e.defaultPrevented) return;
@@ -2416,7 +2441,7 @@
     if (!document.body.classList.contains("selecting")) $$(".sel").forEach((c) => (c.checked = false));
     updateBulk();
   });
-  // one title can be on several rows (Owned & Inventory lists each copy): its boxes move together
+  // one title can be on several rows (Owned & inventory lists each copy): its boxes move together
   const pick = (value, on) => {
     $$(".sel").forEach((c) => { if (c.value === value) { c.checked = on; c.closest(".card,tr")?.classList.toggle("picked", on); } });
     updateBulk();
@@ -2824,11 +2849,12 @@ ${k} = ${g[k]}` : "");
           io.unobserve(e.target);
         });
       }, { rootMargin: "0px 0px -24px 0px" });
-      const watchCards = (root) => root.querySelectorAll?.(".grid > .card:not(.risen), .shelf > .card:not(.risen)").forEach((c) => io.observe(c));
+      const RISE = ".th-shelf > .th-tile:not(.risen), .genre-tiles > .genre-tile:not(.risen), .grid > .card:not(.risen), .shelf > .card:not(.risen), .studio-grid > .studio-tile:not(.risen), .people-grid > .people-tile:not(.risen)";
+      const watchCards = (root) => root.querySelectorAll?.(RISE).forEach((c) => io.observe(c));
       watchCards(document);
       new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => {
         if (n.nodeType !== 1) return;
-        if (n.matches(".card") && n.parentElement?.matches(".grid, .shelf")) io.observe(n); else watchCards(n);
+        if (n.matches(RISE)) io.observe(n); else watchCards(n);
       }))).observe(document.querySelector(".content") || document.body, { childList: true, subtree: true });
     }
   }
@@ -2843,7 +2869,7 @@ ${k} = ${g[k]}` : "");
     // a link under a trailer to watch it on the site itself
     const watchOn = (site, url) => {
       const a = document.createElement("div"); a.className = "hp-actions";
-      const l = document.createElement("a"); l.className = "btn small"; l.href = url; l.target = "_blank"; l.rel = "noopener"; l.textContent = `Watch on ${site} ↗`;
+      const l = document.createElement("a"); l.className = "btn small"; l.href = url; l.target = "_blank"; l.rel = "noopener"; l.textContent = `Watch on ${site} `; l.insertAdjacentHTML("beforeend", svgIcon("external"));
       a.append(l); return a;
     };
     // the "Currently playing" line: the words scroll sideways when they don't
@@ -3037,7 +3063,7 @@ ${k} = ${g[k]}` : "");
       if (d.score) { // your score stands out: bold, red (0) to green (10)
         const c = document.createElement("span"); c.className = "chip inline hp-myscore";
         c.style.setProperty("--sc", `hsl(${Math.round((d.score_pct || 0) * 1.2)}, 72%, 52%)`);
-        const bb = document.createElement("b"); bb.textContent = "★ " + d.score; c.append(bb); c.title = "Your score"; chips.append(c);
+        const bb = document.createElement("b"); bb.innerHTML = svgIcon("star"); bb.append(" " + d.score); c.append(bb); c.title = "Your score"; chips.append(c);
       }
       if (d.avg) chip("Avg " + d.avg);
       body.append(chips);
@@ -3252,7 +3278,7 @@ ${k} = ${g[k]}` : "");
       if (!a) return;
       e.preventDefault();
       const t = $(`a[data-tab="${a.dataset.openTab}"]`, tabs);
-      if (t) { t.click(); t.scrollIntoView({ block: "start", behavior: "smooth" }); }
+      if (t) { t.click(); t.scrollIntoView({ block: "start", behavior: gtSmooth() }); }
     });
   }
 
@@ -3452,7 +3478,7 @@ Switch anyway?`)) { sel.value = was; return; }
     };
     const setMode = (m, label) => {
       mode = m;
-      if (cmdChip) { cmdChip.hidden = !m; cmdChip.textContent = m ? label + " ✕" : ""; cmdChip.title = "Click (or Backspace in an empty box) to search everything again"; }
+      if (cmdChip) { cmdChip.hidden = !m; cmdChip.textContent = m ? label + " " : ""; if (m) cmdChip.insertAdjacentHTML("beforeend", svgIcon("x")); cmdChip.title = "Click (or Backspace in an empty box) to search everything again"; }
       paintIcon();
     };
     const applyCmd = () => {
@@ -3755,7 +3781,7 @@ Switch anyway?`)) { sel.value = was; return; }
       bar = document.createElement("div"); bar.className = "now-bar"; bar.setAttribute("role", "region"); bar.setAttribute("aria-label", "Now playing in another tab");
       bar.innerHTML = '<img class="nb-art" alt=""><div class="nb-text"><small>Now playing in another tab</small><b class="nb-title"></b><span class="nb-sub"></span><div class="nb-prog"><i></i></div></div>' +
         '<button type="button" class="nb-btn" data-nb="back" title="Back 10 seconds" aria-label="Back 10 seconds">−10</button><button type="button" class="nb-btn nb-play" data-nb="toggle" aria-label="Play or pause"></button>' +
-        '<button type="button" class="nb-btn" data-nb="fwd" title="Forward 10 seconds" aria-label="Forward 10 seconds">+10</button><a class="nb-btn nb-open" title="Open it here" aria-label="Open it here">↗</a><button type="button" class="nb-btn nb-x" title="Hide until something else plays" aria-label="Hide">×</button>';
+        '<button type="button" class="nb-btn" data-nb="fwd" title="Forward 10 seconds" aria-label="Forward 10 seconds">+10</button><a class="nb-btn nb-open" title="Open it here" aria-label="Open it here">' + svgIcon("external") + '</a><button type="button" class="nb-btn nb-x" title="Hide until something else plays" aria-label="Hide">' + svgIcon("x") + '</button>';
       document.body.append(bar);
       bar.addEventListener("click", (e) => {
         const b = e.target.closest("[data-nb]");
@@ -3771,7 +3797,7 @@ Switch anyway?`)) { sel.value = was; return; }
       bar.querySelector(".nb-title").textContent = cur.title || "A video";
       bar.querySelector(".nb-sub").textContent = (cur.sub ? cur.sub + " · " : "") + fmt(cur.t) + (cur.d ? " / " + fmt(cur.d) : "");
       bar.querySelector(".nb-prog i").style.width = cur.d ? (cur.t / cur.d * 100) + "%" : "0";
-      const pb = bar.querySelector(".nb-play"); pb.textContent = cur.paused ? "▶" : "❚❚"; pb.title = cur.paused ? "Play" : "Pause";
+      const pb = bar.querySelector(".nb-play"); pb.innerHTML = svgIcon(cur.paused ? "play" : "pause"); pb.title = cur.paused ? "Play" : "Pause";
       bar.querySelector(".nb-open").href = cur.url;
     };
     ch.onmessage = (e) => {
@@ -4697,8 +4723,9 @@ Switch anyway?`)) { sel.value = was; return; }
       if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
       const k = e.key.toLowerCase();
       if (k === " " || k === "k") { e.preventDefault(); v.paused ? v.play() : v.pause(); }
-      else if (k === "arrowright" || k === "l") { e.preventDefault(); v.currentTime = Math.min(v.duration || 1e9, v.currentTime + 10); window.gtSeekFlash?.(10); }
-      else if (k === "arrowleft" || k === "j") { e.preventDefault(); v.currentTime = Math.max(0, v.currentTime - 10); window.gtSeekFlash?.(-10); }
+      // arrows: 5 seconds; J and L: 10 seconds
+      else if (k === "arrowright" || k === "l") { e.preventDefault(); const d = k === "l" ? 10 : 5; v.currentTime = Math.min(v.duration || 1e9, v.currentTime + d); window.gtSeekFlash?.(d); }
+      else if (k === "arrowleft" || k === "j") { e.preventDefault(); const d = k === "j" ? 10 : 5; v.currentTime = Math.max(0, v.currentTime - d); window.gtSeekFlash?.(-d); }
       else if (k === "arrowup") { e.preventDefault(); v.muted = false; window.gtVideoBoost ? window.gtVideoBoost.set(window.gtVideoBoost.level() + 0.05) : (v.volume = Math.min(1, Math.round((v.volume + 0.05) * 100) / 100)); }
       else if (k === "arrowdown") { e.preventDefault(); window.gtVideoBoost ? window.gtVideoBoost.set(Math.max(0, window.gtVideoBoost.level() - 0.05)) : (v.volume = Math.max(0, Math.round((v.volume - 0.05) * 100) / 100)); }
       else if (k === "i") { e.preventDefault(); window.gtVideoInfo?.(); }
@@ -4895,7 +4922,7 @@ Switch anyway?`)) { sel.value = was; return; }
       }
       if (b && navigator.clipboard && window.ClipboardItem) {
         await navigator.clipboard.write([new ClipboardItem({ "image/png": b })]);
-        const old = btn.innerHTML; btn.textContent = "✓ Picture copied — paste it anywhere";
+        const old = btn.innerHTML; btn.innerHTML = svgIcon("check") + " Picture copied — paste it anywhere";
         setTimeout(() => { btn.innerHTML = old; }, 2500);
         return;
       }
@@ -5037,7 +5064,7 @@ Switch anyway?`)) { sel.value = was; return; }
       if (d < bestD) { bestD = d; best = el; }
     }
     if (best) {
-      best.focus({ preventScroll: true }); best.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+      best.focus({ preventScroll: true }); best.scrollIntoView({ block: "nearest", inline: "nearest", behavior: gtSmooth() });
       tvSound(best.closest(".card, .rec, .drow, .up-item, .ft-slide") ? "tv-hover" : "tv-move");
     } else tvSound("tv-error");
   }
@@ -5085,7 +5112,7 @@ Switch anyway?`)) { sel.value = was; return; }
       else focusFirst();
     } else if (key === "back") back();
     else if (key === "play") { const v = document.getElementById("video"); if (v) v.paused ? v.play() : v.pause(); }
-    else if (key === "pgup" || key === "pgdn") window.scrollBy({ top: (key === "pgdn" ? 1 : -1) * innerHeight * 0.8, behavior: "smooth" });
+    else if (key === "pgup" || key === "pgdn") window.scrollBy({ top: (key === "pgdn" ? 1 : -1) * innerHeight * 0.8, behavior: gtSmooth() });
     else if (key === "search") document.querySelector(".search input[name=q]")?.focus();
     else move(key);
   };
@@ -5462,7 +5489,7 @@ document.querySelectorAll("[data-featured]").forEach((box) => {
     });
     dots.forEach((d, k) => { d.classList.toggle("on", k === i); d.setAttribute("aria-selected", k === i); });
   };
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches || document.body.classList.contains("no-anim");
+  const reduce = window.gtMotionOff();
   const play = () => { clearInterval(timer); if (!reduce) timer = setInterval(() => { if (!document.hidden) go(i + 1); }, 7000); };
   dots.forEach((d, k) => d.addEventListener("click", () => { go(k); play(); }));
   box.querySelector(".ft-arrow.prev")?.addEventListener("click", () => { go(i - 1); play(); });
@@ -5867,7 +5894,7 @@ document.addEventListener("click", async (e) => {
           + '<span class="cast-field"><input name="cast_char" placeholder="Character" aria-label="Character" autocomplete="off" data-person-pick="character"><span class="pick-list" hidden></span></span>'
           + '<input name="cast_role" placeholder="Main, Supporting…" aria-label="Role" class="cast-role">'
           + '<input type="hidden" name="cast_img"><input type="hidden" name="cast_actimg">'
-          + '<button type="button" class="icon-btn" data-cast-remove aria-label="Remove" title="Remove">✕</button>';
+          + '<button type="button" class="icon-btn" data-cast-remove aria-label="Remove" title="Remove">' + svgIcon("x") + '</button>';
       }
       rows.append(row); wire(row);
       row.querySelector("[name=cast_name]").focus();
@@ -5942,7 +5969,7 @@ document.addEventListener("click", async (e) => {
       out.push({ label: "Toggle owned", sub: name, ic: "box", run: () => quick(id, { action: "owned" }, "Owned changed") });
       let sts = [];
       try { sts = JSON.parse(document.getElementById("gtStatuses")?.textContent || "[]") || []; } catch (e) { sts = []; }
-      sts.forEach((s) => out.push({ label: "Set status: " + s.l.replace(/^↳ /, ""), sub: name, ic: "flag", run: () => quick(id, { action: "status", value: s.v }, "Status: " + s.l.replace(/^↳ /, "")) }));
+      sts.forEach((s) => out.push({ label: "Set status: " + s.l.trim(), sub: name, ic: "flag", run: () => quick(id, { action: "status", value: s.v }, "Status: " + s.l.trim()) }));
       const play = document.querySelector('a[href^="/play/"]');
       if (play) out.push({ label: "Play", sub: (play.textContent || "").trim() || name, ic: "play", url: play.getAttribute("href") });
       out.push({ label: "Find similar titles", sub: name, ic: "layers", url: `/library/all?similar=${id}` });
@@ -5978,7 +6005,7 @@ document.addEventListener("click", async (e) => {
       row.className = "cp-item" + (i === sel ? " on" : ""); row.setAttribute("role", "option"); row.setAttribute("aria-selected", i === sel);
       if (it.url) row.href = it.url; else row.type = "button";
       if (it.img) { const im = document.createElement("img"); im.src = it.img; im.alt = ""; im.loading = "lazy"; row.append(im); }
-      else { const ic = document.createElement("span"); ic.className = "cp-ic"; ic.setAttribute("aria-hidden", "true"); ic.textContent = { plus: "+", minus: "−", heart: "♥", box: "▣", flag: "⚑", play: "▶", layers: "≋", edit: "✎", shuffle: "⤨", tv: "▭", sidebar: "◧", arrow: "→", settings: "⚙" }[it.ic] || "•"; row.append(ic); }
+      else { const ic = document.createElement("span"); ic.className = "cp-ic"; ic.setAttribute("aria-hidden", "true"); { const k = { arrow: "arrow-right" }[it.ic] || it.ic; ic.innerHTML = svgIcon(ICONS[k] ? k : "info"); } row.append(ic); }
       const t = document.createElement("span"); t.className = "cp-text";
       const b = document.createElement("b"); b.textContent = it.label; t.append(b);
       if (it.sub) { const sm = document.createElement("small"); sm.textContent = it.sub; t.append(sm); }
@@ -6063,7 +6090,7 @@ document.addEventListener("click", async (e) => {
       body: new URLSearchParams({ csrf, provider: b.dataset.provider || "anilist", id: b.dataset.id, type: b.dataset.type || "anime", status: "planned" }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || r.status);
-    const a = document.createElement("a"); a.className = "btn small ghost on"; a.href = j.url; a.textContent = "✓ Planned";
+    const a = document.createElement("a"); a.className = "btn small ghost on"; a.href = j.url; a.innerHTML = svgIcon("check") + " Plan to watch";
     b.replaceWith(a); window.gtToast?.(`Added “${b.dataset.title}” to Planned`);
   } catch (err) { b.disabled = false; b.innerHTML = was; window.gtToast?.("Couldn't add it: " + err.message); }
 });
@@ -6088,7 +6115,7 @@ document.addEventListener("click", async (e) => {
     if (o.tagName !== "A") c.addEventListener("click", (e) => {
       e.preventDefault();
       // a menu (Owned's Add) opens where it is
-      if (o.tagName === "SUMMARY") { o.scrollIntoView({ block: "center", behavior: "smooth" }); o.parentElement.open = true; return; }
+      if (o.tagName === "SUMMARY") { o.scrollIntoView({ block: "center", behavior: gtSmooth() }); o.parentElement.open = true; return; }
       o.click();
     });
     // Select shows its state (Done / Select) like the button it copies
@@ -6145,7 +6172,8 @@ window.gtGhost = (kind, n, label) => {
     if (n.nodeType !== 1) return;
     if (n.tagName === "IMG") wait(n); else n.querySelectorAll?.("img").forEach(wait);
   }))).observe(document.body, { childList: true, subtree: true });
-  const done = (e) => { if (e.target.tagName === "IMG") e.target.classList.remove("img-wait"); };
+  // a picture that had to wait fades in when it arrives (studios, people, covers)
+  const done = (e) => { const im = e.target; if (im.tagName === "IMG" && im.classList.contains("img-wait")) { im.classList.remove("img-wait"); if (e.type === "load") im.classList.add("img-in"); } };
   document.addEventListener("load", done, true);
   document.addEventListener("error", done, true);
   if (!content) return;
@@ -6331,7 +6359,7 @@ document.querySelectorAll("[data-xsrc]").forEach(async (sec) => {
     j.parts.forEach((p) => {
       const a = el("a", "rec"); a.href = p.entry ? `/entry/${p.entry}` : `/search?q=${encodeURIComponent(p.Title)}&type=movie`;
       const cv = el("span", "rec-cover"); if (p.Poster) { const im = el("img"); im.src = p.Poster; im.alt = ""; im.loading = "lazy"; cv.append(im); }
-      if (p.status) { const em = el("em", "rec-have", (p.done ? "✓ " : "") + p.status); cv.append(em); }
+      if (p.status) { const em = el("em", "rec-have", (p.done ? " " : "") + p.status); if (p.done) em.insertAdjacentHTML("afterbegin", svgIcon("check")); cv.append(em); }
       a.append(cv, el("b", "", p.Title)); if (p.Release) a.append(el("small", "muted", p.Release.slice(0, 4))); row.append(a);
     });
     sec.append(row); sec.hidden = false;
@@ -6491,7 +6519,7 @@ document.querySelectorAll("[data-xsrc]").forEach(async (sec) => {
         params.set("party", j.code); history.replaceState(null, "", location.pathname + "?" + params);
         go(j.code);
         toast("Watch party started: copy the invite link and send it");
-        $("#partyPanel")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        $("#partyPanel")?.scrollIntoView({ behavior: gtSmooth(), block: "nearest" });
       } catch (e) { toast(e.message); }
     });
   }
@@ -6538,4 +6566,113 @@ document.addEventListener("change", (e) => {
   });
   // back to the page (Back button, a download): the buttons are ready again
   addEventListener("pageshow", () => document.querySelectorAll(".btn.loading").forEach((b) => { b.classList.remove("loading"); b.removeAttribute("aria-busy"); }));
+})();
+
+// ---------- Metadata Quality: ignoring an issue for many entries ----------
+(() => {
+  const f = document.getElementById("ignoreForm");
+  if (!f) return;
+  const boxes = () => [...document.querySelectorAll('input[name="id"][form="ignoreForm"]')];
+  const scope = f.querySelector("[data-ignore-scope]");
+  const count = () => {
+    const n = boxes().filter((b) => b.checked).length;
+    const o = scope.querySelector('option[value="selected"]');
+    o.textContent = `the entries I tick (${n})`;
+    if (n) scope.value = "selected";
+    else if (scope.value === "selected") scope.value = "filter";
+  };
+  document.addEventListener("change", (e) => {
+    if (e.target.matches?.("[data-tick-all]")) boxes().forEach((b) => { b.checked = e.target.checked; });
+    if (e.target.matches?.('input[name="id"][form="ignoreForm"], [data-tick-all]')) count();
+  });
+  f.addEventListener("submit", (e) => {
+    if (f.querySelector('[name="undo"]')) return;
+    const issue = f.issue.selectedOptions[0].textContent, what = scope.selectedOptions[0].textContent;
+    const ok = confirm(`Ignore ${issue} for ${what}?\n\nUse this only for entries that really have no such data anywhere: those entries stop showing the issue here, and the bulk scanner stops offering fixes for it. Undo it from “Show ignored”.`);
+    if (!ok) e.preventDefault();
+  });
+})();
+
+// ---------- entry Local files: rename a file in place ----------
+(() => {
+  const csrf = document.body.dataset.csrf || "";
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-rename-file]");
+    if (!b) return;
+    const li = b.closest("li"), fn = li?.querySelector(".fn");
+    if (!fn || li.querySelector(".f-rename")) return;
+    const old = b.dataset.name, dot = old.lastIndexOf(".");
+    const form = document.createElement("form"); form.className = "f-rename row gap";
+    const inp = document.createElement("input"); inp.value = old; inp.setAttribute("aria-label", "New file name"); inp.className = "grow";
+    const ok = document.createElement("button"); ok.className = "btn small primary"; ok.textContent = "Rename";
+    const no = document.createElement("button"); no.type = "button"; no.className = "btn small ghost"; no.textContent = "Cancel";
+    const msg = document.createElement("span"); msg.className = "small warn"; msg.setAttribute("role", "status");
+    form.append(inp, ok, no, msg);
+    fn.hidden = true; fn.after(form);
+    inp.focus(); inp.setSelectionRange(0, dot > 0 ? dot : old.length); // the name, not its type
+    const close = () => { form.remove(); fn.hidden = false; b.focus(); };
+    no.addEventListener("click", close);
+    inp.addEventListener("keydown", (k) => { if (k.key === "Escape") { k.preventDefault(); k.stopPropagation(); close(); } });
+    form.addEventListener("submit", async (s) => {
+      s.preventDefault();
+      if (inp.value.trim() === old) return close();
+      ok.classList.add("loading"); msg.textContent = "";
+      try {
+        const body = new URLSearchParams({ name: inp.value, csrf });
+        const r = await fetch(`/entry/${encodeURIComponent(b.dataset.renameFile)}/files/rename?f=${encodeURIComponent(b.dataset.f)}`, { method: "POST", body, headers: { "X-CSRF-Token": csrf, Accept: "application/json" }, credentials: "same-origin" });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || r.statusText);
+        location.reload(); // the list, its numbers and episodes are read again
+      } catch (err) { msg.textContent = err.message; ok.classList.remove("loading"); }
+    });
+  });
+})();
+
+// ---------- Wrapped: play it as a story, one slide at a time ----------
+(() => {
+  const btn = document.querySelector("[data-wr-story]"), card = document.getElementById("wrCard");
+  if (!btn || !card) return;
+  let i = 0, timer = 0, bar = null, close = null, back = null;
+  const slides = () => [...card.querySelectorAll(":scope > .slide")];
+  const show = (n) => {
+    const all = slides();
+    if (n >= all.length) return stop();
+    i = Math.max(0, n);
+    all.forEach((s, k) => s.classList.toggle("on", k === i));
+    [...bar.children].forEach((b, k) => { b.className = k < i ? "done" : k === i ? "on" : ""; void b.offsetWidth; });
+    clearTimeout(timer); timer = setTimeout(() => show(i + 1), 7000);
+  };
+  const key = (e) => {
+    if (e.key === "Escape") { e.preventDefault(); stop(); }
+    else if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); show(i + 1); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); show(i - 1); }
+  };
+  const click = (e) => {
+    if (e.target.closest("a, button")) return;
+    show(e.clientX < innerWidth / 3 ? i - 1 : i + 1);
+  };
+  function stop() {
+    clearTimeout(timer);
+    card.classList.remove("story"); document.body.classList.remove("wr-story");
+    slides().forEach((s) => s.classList.remove("on"));
+    bar?.remove(); close?.remove();
+    document.removeEventListener("keydown", key, true);
+    card.removeEventListener("click", click);
+    document.documentElement.style.overflow = "";
+    back?.focus();
+  }
+  btn.addEventListener("click", () => {
+    back = btn;
+    bar = document.createElement("div"); bar.className = "wr-story-bar"; bar.setAttribute("aria-hidden", "true");
+    slides().forEach(() => bar.appendChild(document.createElement("i")));
+    close = document.createElement("button"); close.type = "button"; close.className = "icon-btn wr-story-close"; close.setAttribute("aria-label", "Stop the story"); close.innerHTML = svgIcon("x");
+    close.addEventListener("click", stop);
+    document.body.append(bar, close);
+    card.classList.add("story"); document.body.classList.add("wr-story");
+    document.documentElement.style.overflow = "hidden";
+    document.addEventListener("keydown", key, true);
+    card.addEventListener("click", click);
+    show(0);
+    close.focus();
+  });
 })();
