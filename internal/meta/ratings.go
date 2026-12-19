@@ -155,7 +155,10 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 				}
 			})
 		}
-		if (!has("AniList") || m.Extra["recs"] == "" && m.Extra["score_dist"] == "") && allowed(ctx, "anilist") {
+		// AniList is asked when its rating, its votes (score distribution) or
+		// recommendations are missing: recommendations from another site mustn't
+		// stop the votes from being fetched
+		if (!has("AniList") || m.Extra["score_dist"] == "" || m.Extra["recs"] == "") && allowed(ctx, "anilist") {
 			run(func(c context.Context) {
 				if al, err := r.getFrom(c, "anilist", "mal:"+mal, m.Type); err == nil {
 					set(func() {

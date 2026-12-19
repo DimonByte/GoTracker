@@ -1,11 +1,12 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$c := $d.Cur}}
-<div class="player-page" data-file-rel="{{$d.FileRel}}" data-entry="{{$e.ID}}" data-episode="{{$c.Episode}}" data-progress="{{$e.Progress}}" data-kind="{{$c.Kind}}">
+<div class="player-page" data-file-rel="{{$d.FileRel}}" data-entry="{{$e.ID}}" data-episode="{{$c.Episode}}" data-progress="{{$e.Progress}}" data-kind="{{$c.Kind}}" data-unit="{{(typeInfo $m.Type).Unit}}">
   <div class="player-top">
     <a class="btn ghost small" href="/entry/{{$e.ID}}#files">{{icon "arrow-left"}} {{$m.Title}}</a>
     <div class="player-title"><b title="{{$c.Name}}">{{$et := epTitle $c $m.Title}}{{if $c.Episode}}{{$c.EpLong}}{{with $et}} · {{.}}{{end}}{{else}}{{or $et $c.Name}}{{end}}</b></div>
     <div class="row gap">
       {{if ge $d.Prev 0}}<a class="btn small" href="/play/{{$e.ID}}?f={{$d.Prev}}" title="Previous">{{icon "skip-prev"}} Previous</a>{{end}}
       {{if ge $d.Next 0}}<a class="btn small" href="/play/{{$e.ID}}?f={{$d.Next}}" id="nextLink" title="Next">Next {{icon "skip-next"}}</a>{{end}}
+      {{if and $c.Episode (or (eq $c.Kind "epub") (eq $c.Kind "pdf") (eq $c.Kind "comic"))}}<button type="button" class="btn small" id="markRead" title="Reading to the end marks it by itself; this marks it now">{{icon "check"}} <span>Mark as read</span></button>{{end}}
       {{if $d.Local}}<button class="btn small" data-open="{{$e.ID}}" data-f="{{$c.Index}}">{{icon "external"}} Open externally</button>{{end}}
     </div>
   </div>
@@ -23,10 +24,11 @@
           <div class="vov-top"><span class="vov-show">{{$m.Title}}</span><b class="vov-title" title="{{$c.Name}}">{{$et := epTitle $c $m.Title}}{{if $c.Episode}}{{$c.EpLong}}{{with $et}} · {{.}}{{end}}{{else}}{{or $et $c.Name}}{{end}}</b></div>
           <div class="vov-spin" aria-hidden="true"></div>
           <div class="vov-paused" aria-hidden="true">
+            {{with $e.Cover}}<img class="vp-cover" src="{{img .}}" alt="" decoding="async">{{end}}
             <span class="vp-watching">You're watching</span>
             <b class="vp-show">{{$m.Title}}</b>
             {{if or $c.Episode $c.Name}}<span class="vp-ep">{{$et := epTitle $c $m.Title}}{{if $c.Episode}}{{$c.EpLong}}{{with $et}} · {{.}}{{end}}{{else}}{{or $et $c.Name}}{{end}}</span>{{end}}
-            {{with $m.Description}}<p>{{truncate . 260}}</p>{{end}}
+            {{with $m.Description}}<p>{{truncate . 900}}</p>{{end}}
             <span class="vp-hint">Paused</span>
           </div>
           <button type="button" class="vov-big" data-v="play" aria-label="Play">{{icon "play"}}</button>
@@ -48,6 +50,7 @@
               <span class="vov-group">
               {{if $d.Files}}{{if gt (len $d.Files) 1}}<button type="button" class="vov-btn" data-v="list" title="Episodes" aria-label="Episodes">{{icon "list"}}</button>{{end}}{{end}}
               <button type="button" class="vov-btn" data-v="cast" title="Cast to a TV or speaker (Chromecast, AirPlay…)" aria-label="Cast" hidden>{{icon "cast"}}</button>
+              <button type="button" class="vov-btn" id="vNote" title="Write a note at this moment (O): it shows on the title's page and in its history, and jumps back here" aria-label="Note">{{icon "note"}}</button>
               <button type="button" class="vov-btn" id="vMark" title="Save this moment as a marker (B)" aria-label="Marker">{{icon "marker"}}</button>
               <button type="button" class="vov-btn" id="vShot" title="Save a screenshot of this moment (P)" aria-label="Screenshot">{{icon "photo"}}</button>
               <button type="button" class="vov-btn" data-v="cc" title="Subtitles: track, file, size, colours, position (C cycles tracks)" aria-label="Subtitles">{{icon "subtitles"}}<i class="vov-cc-dot" aria-hidden="true"></i></button>
@@ -86,8 +89,9 @@
               <label>Font
                 <select id="vsFont"><option value="">Default</option><option value="system-ui, sans-serif">Sans-serif</option><option value="Georgia, serif">Serif</option><option value="ui-monospace, Consolas, monospace">Monospace</option><option value="'Comic Sans MS', 'Comic Neue', cursive">Casual</option></select></label>
               <label class="check small"><input type="checkbox" id="vsBold"> Bold</label>
+              <label class="check small" title="Some subtitle files show the same words twice at once (two identical lines, or two identical subtitles); this shows them once"><input type="checkbox" id="vsDedupe" checked> Show a repeated line once</label>
               <label class="check small" title="Subtitle files (.ass, .srt) can colour lines, e.g. one colour per speaker or for signs"><input type="checkbox" id="vsKeep" checked> Keep the file's own colours, bold &amp; italics</label>
-              <div class="row between"><span class="muted small">Saved in this browser for every video.</span><button type="button" class="btn small" id="vsReset">Reset</button></div>
+              <div class="row between"><span class="muted small">Saved with your account for every video.</span><button type="button" class="btn small" id="vsReset">Reset</button></div>
             </div>
             <div class="vp-pane" data-vp-pane="pic" hidden>
               <label>Brightness <input type="range" id="vBright" min="50" max="150" value="100"></label>
@@ -108,13 +112,28 @@
               <label class="check small" title="Saved for your account (also under Settings → Playback &amp; sound)"><input type="checkbox" id="vAuto"{{if not $d.Set.PlayerNoAutoNext}} checked{{end}}> Play the next episode on its own</label>
               <label class="check small" title="Saved for your account (also under Settings → Playback &amp; sound)"><input type="checkbox" id="vAutoSkip"{{if $d.Set.IntroAutoSkip}} checked{{end}}> Skip intros on their own (when one was found)</label>
               <label class="check small" title="Saved for your account (also under Settings → Playback &amp; sound)"><input type="checkbox" id="vAutoFs"{{if $d.Set.PlayerFullscreen}} checked{{end}}> Go full screen when I press play</label>
+              <label title="Pause on its own after a while">{{icon "moon"}} Sleep timer<select id="vSleep" aria-label="Sleep timer"><option value="">Off</option><option value="end">At the end of this episode</option><option value="15">In 15 minutes</option><option value="30">In 30 minutes</option><option value="60">In 60 minutes</option></select></label>
+              <p class="muted small vsleep-left" id="vSleepLeft" hidden></p>
+              <div class="vp-ab"><button type="button" class="btn small" id="vLoop" title="Loop a part: press once at the start (A), again at the end; a third press stops the loop">{{icon "loop"}} <span>Loop a part</span></button>
+                <span class="vov-group"><button type="button" class="btn small" id="vFrameBack" title="One frame back (,) — pauses" aria-label="One frame back">{{icon "frame-prev"}}</button><button type="button" class="btn small" id="vFrameOn" title="One frame on (.) — pauses" aria-label="One frame on">{{icon "frame-next"}}</button></span></div>
               <button type="button" class="btn small" id="vTheater" title="Theatre mode (T)">{{icon "grid"}} Theatre mode</button>
             </div>
             <div class="vp-pane" data-vp-pane="keys" hidden>
-              <div class="keys"><p class="small">Space/K play or pause · ←/→ 5 s · J/L 10 s · ↑/↓ volume · I details · F fullscreen · M mute · C subtitles · [ ] speed · T theatre · N next · Shift+N previous · S skip intro · B marker · P screenshot</p></div>
+              <div class="keys"><p class="small">Space/K play or pause · ←/→ 5 s · J/L 10 s · ↑/↓ volume · I details · F fullscreen · M mute · C subtitles · [ ] speed · T theatre · N next · Shift+N previous · S skip intro · B marker · O note · P screenshot · A loop a part · , and . one frame back / on</p></div>
             </div>
           </div>
         </div>
+        {{with $d.PrevOn}}<div class="v-prevon" id="vPrevOn" role="status" aria-labelledby="vPrevOnH">
+          <div class="vpo-head"><span class="muted small">It's been {{.Since}}</span><button type="button" class="link-btn small" id="vPrevOnOff" title="Turn it back on in Settings → Playback &amp; sound">Don't show this again</button><button type="button" class="vpo-x" id="vPrevOnGo" aria-label="Close" title="Close">{{icon "x"}}</button></div>
+          <h3 id="vPrevOnH">Previously on {{$m.Title}}</h3>
+          <dl>
+            <dt>Last {{if eq (typeInfo $m.Type).ConsumeWord "read"}}chapter you read{{else}}episode you watched{{end}}</dt><dd><b>{{.Episode}}</b>{{with .EpScore}} · you gave it <b style="color:{{scoreColor .}}">{{score $p.RS .}}</b>{{end}}{{with .EpNote}}<q>{{.}}</q>{{end}}</dd>
+            {{with .Score}}<dt>Your score so far</dt><dd><b style="color:{{scoreColor .}}">{{score $p.RS .}}</b></dd>{{end}}
+            {{with .Notes}}<dt>Your notes</dt><dd><ul>{{range .}}<li>{{if .Href}}<a href="{{.Href}}" class="num">{{.When}}</a>{{else}}<span class="num muted">{{.When}}</span>{{end}} {{.Text}}</li>{{end}}</ul></dd>{{end}}
+            {{with .Review}}<dt>Your thoughts</dt><dd><q>{{.}}</q></dd>{{end}}
+          </dl>
+          <i class="vpo-bar" aria-hidden="true"></i>
+        </div>{{end}}
         <div class="vov-flash" id="vFlash" aria-hidden="true"></div>
         <div class="vov-info" id="vInfo" hidden aria-live="off"><div class="vi-head"><b>Details</b><button type="button" class="vi-x" aria-label="Hide details">{{icon "x"}}</button></div><dl class="vi-list"></dl></div>
         </div>
@@ -133,6 +152,7 @@
           <b id="vMarkDlgTitle">New marker</b>
           <img loading="lazy" decoding="async" id="vMarkPreview" alt="" hidden class="mark-preview">
           <input id="vMarkTitle" placeholder="Title (e.g. Best fight)" maxlength="200">
+          <p class="muted small" id="vMarkNoteHint" hidden>Your note shows on this title's page and in its history; click it there to jump back to this moment.</p>
           <textarea id="vMarkDesc" rows="3" placeholder="Description (optional)" maxlength="5000"></textarea>
           <label class="check small" id="vMarkAlsoWrap"><input type="checkbox" id="vMarkAlso"> Also save it as a marker (to jump back to)</label>
           <div class="row gap"><button class="btn primary" value="ok">Save</button><button class="btn ghost" value="cancel">Cancel</button></div>
@@ -156,9 +176,12 @@
               <label>{{tx $p "Line spacing"}} <output data-out="line">1.6</output><input type="range" min="1" max="2.4" step="0.1" data-pref="line"></label>
               <label>{{tx $p "Font"}}<select data-pref="family"><option value="">{{tx $p "The book's own"}}</option><option value="serif">Serif</option><option value="sans">Sans-serif</option><option value="mono">Monospace</option></select></label>
               <label>{{tx $p "Page width"}}<select data-pref="width"><option value="narrow">{{tx $p "Narrow"}}</option><option value="medium">{{tx $p "Medium"}}</option><option value="wide">{{tx $p "Wide"}}</option><option value="full">{{tx $p "Full width"}}</option></select></label>
-              <label>{{tx $p "Colours"}}<select data-pref="theme"><option value="light">{{tx $p "Light"}}</option><option value="sepia">{{tx $p "Sepia"}}</option><option value="dark">{{tx $p "Dark"}}</option><option value="book">{{tx $p "The book's own"}}</option></select></label>
+              <label>{{tx $p "Colours"}}<select data-pref="theme"><option value="light">{{tx $p "Light"}}</option><option value="sepia">{{tx $p "Sepia"}}</option><option value="dark">{{tx $p "Dark"}}</option><option value="black">{{tx $p "Black"}}</option><option value="custom">{{tx $p "My own colours"}}</option><option value="book">{{tx $p "The book's own"}}</option></select></label>
+              <div class="row gap epub-colours" data-show-for="custom"><label>{{tx $p "Page"}}<input type="color" data-pref="bg"></label><label>{{tx $p "Text"}}<input type="color" data-pref="fg"></label><label>{{tx $p "Links"}}<input type="color" data-pref="link"></label></div>
+              <label>{{tx $p "Around the page"}}<span class="row gap"><select data-pref="aroundmode"><option value="same">{{tx $p "Same as the page"}}</option><option value="own">{{tx $p "This colour"}}</option></select><input type="color" data-pref="around" aria-label="{{tx $p "Colour around the page"}}"></span></label>
+              <label>{{tx $p "Picture size"}}<select data-pref="imgsize"><option value="width">{{tx $p "Fit the page width"}}</option><option value="height">{{tx $p "Whole picture on screen (manga, comics)"}}</option><option value="none">{{tx $p "Original size"}}</option></select></label>
+              <label>{{tx $p "Page position"}}<select data-pref="align"><option value="center">{{tx $p "Centre"}}</option><option value="left">{{tx $p "Left"}}</option><option value="right">{{tx $p "Right"}}</option></select></label>
               <label>{{tx $p "Height"}}<select data-pref="height"><option value="fit">{{tx $p "Fit the window"}}</option><option value="auto">{{tx $p "As long as the chapter (scroll the page)"}}</option></select></label>
-              <label class="check"><input type="checkbox" data-pref="fitimg"> {{tx $p "Scale pictures to fit"}}</label>
               <label class="check"><input type="checkbox" data-pref="justify"> {{tx $p "Justify text"}}</label>
               <label class="check"><input type="checkbox" data-pref="hideside"> {{tx $p "Hide the sidebar while reading (it comes back when you leave)"}}</label>
               <button type="button" class="btn small ghost" data-epub-reset>{{icon "refresh"}} {{tx $p "Reset"}}</button>
@@ -169,7 +192,20 @@
       </div>
       {{end}}
     {{else if eq $c.Kind "comic"}}
-      <div class="comic">{{range $d.Pages}}<img decoding="async" loading="lazy" src="/media/{{$e.ID}}/{{$c.Index}}/zip/{{.}}" alt="">{{end}}</div>
+      <div class="comic-wrap">
+        <div class="row gap comic-bar"><span class="muted small comic-pos" aria-live="polite"></span>
+          <details class="pop comic-set"><summary class="btn small ghost" title="{{tx $p "Reading settings"}}">{{icon "sliders"}} {{tx $p "Settings"}}</summary>
+            <div class="pop-body stack epub-form">
+              <label>{{tx $p "Picture size"}}<select data-cpref="size"><option value="height">{{tx $p "Whole page on screen"}}</option><option value="width">{{tx $p "Fit the width"}}</option><option value="none">{{tx $p "Original size"}}</option></select></label>
+              <label>{{tx $p "Zoom"}} <output data-cout="zoom">100%</output><input type="range" min="25" max="200" step="5" data-cpref="zoom"></label>
+              <label>{{tx $p "Page position"}}<select data-cpref="align"><option value="center">{{tx $p "Centre"}}</option><option value="left">{{tx $p "Left"}}</option><option value="right">{{tx $p "Right"}}</option></select></label>
+              <label>{{tx $p "Gap between pages"}} <output data-cout="gap">4px</output><input type="range" min="0" max="40" step="2" data-cpref="gap"></label>
+              <label>{{tx $p "Background"}}<span class="row gap"><select data-cpref="bgmode"><option value="theme">{{tx $p "The app's"}}</option><option value="black">{{tx $p "Black"}}</option><option value="white">{{tx $p "White"}}</option><option value="own">{{tx $p "This colour"}}</option></select><input type="color" data-cpref="bg" aria-label="{{tx $p "Background colour"}}"></span></label>
+              <button type="button" class="btn small ghost" data-comic-reset>{{icon "refresh"}} {{tx $p "Reset"}}</button>
+            </div></details>
+          <button type="button" class="btn small ghost" data-comic-full title="{{tx $p "Full screen"}}">{{icon "grid"}}</button></div>
+        <div class="comic">{{range $d.Pages}}<img decoding="async" loading="lazy" src="/media/{{$e.ID}}/{{$c.Index}}/zip/{{.}}" alt="">{{end}}</div>
+      </div>
     {{else}}
       <div class="empty">{{icon "box" "big"}}<p>GoTracker can't show this format in the browser.{{if $d.Local}} Use <b>Open externally</b>.{{else}} Open it on the computer running GoTracker.{{end}}</p>
         <code class="path" data-copy>{{$c.Path}}</code></div>
@@ -187,5 +223,31 @@
     </aside>
     {{end}}
   </div>
+  {{if or (eq $c.Kind "video") (eq $c.Kind "audio")}}
+  {{/* scroll down: the title's details without leaving the player (the full page is one click away) */}}
+  <section class="player-about" aria-label="About {{$m.Title}}">
+    <div class="pa-head">
+      {{with $e.Cover}}<img class="pa-cover" src="{{img .}}" alt="" loading="lazy" decoding="async">{{end}}
+      <div class="pa-title">
+        <span class="muted small">{{(typeInfo $m.Type).Singular}}{{with $m.Year}} · {{.}}{{end}}{{with $m.AirStatus}} · {{.}}{{end}}{{with $m.AgeRating}} · {{.}}{{end}}</span>
+        <h2>{{$m.Title}}</h2>
+        {{with $m.OriginalTitle}}{{if ne . $m.Title}}<span class="muted small">{{.}}</span>{{end}}{{end}}
+        {{if $m.Genres}}<div class="row gap wrap pa-genres">{{range $m.Genres}}<a class="chip inline" href="/library/all?genre={{.}}">{{.}}</a>{{end}}</div>{{end}}
+        {{with $m.Studios}}<span class="muted small">{{join . " · "}}</span>{{end}}
+      </div>
+      <a class="btn small" href="/entry/{{$e.ID}}">{{icon "info"}} The full page</a>
+    </div>
+    {{with $m.Description}}<div class="prose pa-desc">{{paragraphs .}}</div>{{end}}
+    {{if $m.Cast}}
+    <h3 class="pa-sub">{{if or (eq $m.Type "anime") (eq $m.Type "manga") (eq $m.Type "vn")}}Characters &amp; voice actors{{else}}Cast{{end}} <a class="small" href="/entry/{{$e.ID}}#overview">all {{len $m.Cast}}</a></h3>
+    <div class="pa-cast">{{range $i, $pc := $m.Cast}}{{if lt $i 12}}
+      {{$img := or .ActorImage .Image}}{{$face := .Image}}
+      <a class="pa-person" href="{{if .Character}}/people/view?kind=character&amp;name={{.Character}}&amp;from={{$e.ID}}{{else}}/people/view?kind=person&amp;name={{.Name}}{{end}}">
+        {{if $face}}<img src="{{img $face}}" alt="" loading="lazy" decoding="async">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}
+        <span><b>{{or .Character .Name}}</b>{{if .Character}}<small class="muted">{{.Name}}</small>{{else if .Role}}<small class="muted">{{.Role}}</small>{{end}}</span>
+      </a>{{end}}{{end}}</div>
+    {{end}}
+  </section>
+  {{end}}
 </div>
 {{end}}

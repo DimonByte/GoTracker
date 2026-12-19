@@ -1,0 +1,20 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}{{$u := $p.User.Settings}}
+<div class="page-head"><div><h1>{{icon "broom"}} Clean up your backlog</h1>
+  <p class="muted">Planned for more than a year and never started{{with $d.T}}, in {{(typeInfo .).Name}}{{end}}: {{$d.Total}} {{if eq $d.Total 1}}title{{else}}titles{{end}}. Keep it (it won't ask again for a year), drop it, or get a reminder in three months.</p></div>
+  <label class="small">Library<select onchange="location.href='/backlog'+(this.value?'?type='+this.value:'')" aria-label="Library"><option value="">Every library</option>{{range types}}<option value="{{.Key}}"{{if eq (print $d.T) .Key}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+</div>
+{{if $d.Items}}<ul class="backlog" id="backlog">{{range $d.Items}}{{$e := .E}}{{$m := $e.Media}}
+  <li data-id="{{$e.ID}}">
+    <a href="/entry/{{$e.ID}}" class="bl-cover">{{with $e.Cover}}<img decoding="async" loading="lazy" src="{{img .}}" alt="">{{else}}<span class="ph"></span>{{end}}</a>
+    <div class="bl-main"><a href="/entry/{{$e.ID}}" class="strong">{{$u.DisplayTitle $m}}</a>
+      <span class="muted small">{{(typeInfo $m.Type).Singular}}{{with $m.Year}} · {{.}}{{end}}{{if .Age}} · planned for {{.Age}}{{end}}{{if $m.AvgRating}} · rated {{avg10 $m.AvgRating}}{{end}}</span>
+      {{with $m.Description}}<p class="muted small clamp2">{{.}}</p>{{end}}</div>
+    <div class="bl-acts" role="group" aria-label="What to do with it">
+      <button type="button" class="btn small" data-bl="keep" title="Keep it planned; this page won't ask again for a year">{{icon "check"}} Keep</button>
+      <button type="button" class="btn small" data-bl="remind" title="A reminder in three months">{{icon "bell"}} Remind me</button>
+      <button type="button" class="btn small ghost danger" data-bl="drop" title="Mark it as dropped">{{icon "x"}} Drop</button>
+    </div>
+  </li>{{end}}
+</ul>{{if gt $d.Total (len $d.Items)}}<p class="muted small">Showing the {{len $d.Items}} oldest. More appear as you go through these.</p>{{end}}
+{{else}}<div class="empty"><p>{{icon "check"}} Nothing to clean up: everything you planned is under a year old, started, or kept.</p></div>{{end}}
+{{end}}

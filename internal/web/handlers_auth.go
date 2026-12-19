@@ -195,7 +195,8 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.setSession(w, r, u); err != nil {
-		http.Error(w, err.Error(), 500)
+		core.RecordError(err.Error())
+		http.Error(w, genericErr, 500)
 		return
 	}
 	_ = s.Store.UnlockVault(u.ID, r.FormValue("password"))
@@ -287,9 +288,12 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 		"Users": users,
 		"Info":  s.Store.Info(), "Backups": s.Store.ListBackups(), "Providers": provs, "Encrypted": s.Store.Encrypted(), "ImgCompress": s.Store.GetSetting("image_compress") == "1", "ImgSched": s.compressDays() > 0, "ImgSchedDays": s.compressDaysShown(), "ImgLast": s.Store.GetSetting("last_image_compress_result"), "ImgCache": s.Store.GetSetting("image_cache") != "0", "CacheKeep": s.keepLibraryCache(), "ImgQuality": imageQuality(s.Store.GetSetting("image_quality")), "EncSaved": encSaved(s.Store), "EncErr": encErr(s.Store),
 		"SteamKey": s.Store.GetSetting("steam_api_key"), "LastFMKey": s.Store.GetSetting("lastfm_api_key"), "MediaServersUsers": s.Store.GetSetting("media_servers_users") == "1",
-		"AutoBackup": s.Store.GetSetting("auto_backup_hours"),
-		"Check":      nil,
-		"CacheBytes": cacheBytes, "CacheFiles": cacheFiles,
+		"AutoBackup":      s.Store.GetSetting("auto_backup_hours"),
+		"DataCheckWeekly": s.Store.GetSetting("data_check_weekly") != "0",
+		"DataCheckLast":   s.Store.GetSetting("last_data_check"),
+		"DataCheckResult": s.Store.GetSetting("last_data_check_result"),
+		"Check":           nil,
+		"CacheBytes":      cacheBytes, "CacheFiles": cacheFiles,
 		"MediaRoots": s.Store.GetSetting("media_roots"), "DataDir": s.Store.DataDir, "FromFlag": DataDirFromFlag, "Pointer": PointerFile,
 		"Update": updCache, "Version": Version, "Repo": UpdateRepo, "UpdateAuto": s.Store.GetSetting("update_check") != "0",
 		"Enrich":      s.Store.GetSetting("enrich_ratings") != "0",

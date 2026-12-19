@@ -1,4 +1,5 @@
 {{define "content"}}{{$p := .}}
+{{with .Data.Bg}}<div class="home-bg hb-{{.Size}} hb-fade-{{.Fade}}" aria-hidden="true" style="--hb-url:url('{{.URL}}');--hb-blur:{{.Blur}}px;--hb-op:{{.Opacity}}{{if .Tint}};--hb-tint:{{.Tint}};--hb-tint-a:{{.TintAmt}}{{end}}"><i class="hb-pic"></i>{{if .Tint}}<i class="hb-tint"></i>{{end}}<i class="hb-fade"></i></div>{{end}}
 <div class="home-bar">
   <h1 class="hello">{{icon "home"}} Welcome back, {{$p.User.DisplayName}}</h1>
   {{if not .Data.Customize}}<a class="btn small ghost" href="/?customize=1">{{icon "sliders"}} Customize home</a>{{end}}
@@ -43,6 +44,10 @@
   <button type="button" class="mini hcell-eye" data-hshow title="Show or hide this section" aria-label="Show or hide">{{icon "eye"}}</button></div>{{end}}
 {{if .Empty}}<section class="section hcell-empty"><div class="section-head"><h2>{{.Name}}</h2></div><p class="muted small">Nothing to show here yet.</p></section>
 {{else if eq .Key "featured"}}{{template "featured" (dict "U" $.User.Settings "Items" .Feat "Name" .Name)}}
+{{else if eq .Key "theatre"}}<section class="section home-theatre">
+  <div class="section-head"><h2{{with index $.Data.Hints .Key}} title="{{.}}"{{end}}>{{.Name}}</h2><a href="/library/{{if .Type}}{{.Type}}{{else}}all{{end}}?view=theatre" class="more">Open in a library</a></div>
+  {{template "theatre" (dict "U" $.User.Settings "Rows" .TRows)}}
+</section>
 {{else}}
 <section class="section">
   <div class="section-head"><h2{{with index $.Data.Hints .Key}} title="{{.}}"{{end}}>{{.Name}}</h2>
@@ -95,6 +100,7 @@
   </div>
   {{end}}
   {{with .Acts}}<ul class="feed">{{range .}}{{template "actItem" (dict "A" . "Link" true)}}{{end}}</ul>{{end}}
+  {{with .Years}}<div class="otd">{{range .}}<div class="otd-year"><h3>{{.Label}} <span class="muted">· {{.Year}}</span></h3><ul class="feed">{{range .Acts}}{{template "actItem" (dict "A" . "Link" true)}}{{end}}</ul></div>{{end}}</div>{{end}}
   {{with .Counts}}<div class="typegrid">
     {{range types}}{{$n := index $.Counts .Key}}{{if $n}}<a class="typecard" href="/library/{{.Key}}">{{icon .Icon}}<b>{{$n}}</b><span>{{.Name}}</span></a>{{end}}{{end}}</div>{{end}}
 </section>

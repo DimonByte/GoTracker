@@ -27,7 +27,7 @@
   <ul class="timeline">{{range .Events}}{{$ev := .}}
     <li class="ev ev-{{.Action}}">
       <span class="ev-dot"></span>
-      {{with .Cover}}<img decoding="async" class="ev-cover" loading="lazy" src="{{img .}}" alt="">{{end}}
+      {{if .Cover}}<img decoding="async" class="ev-cover" loading="lazy" src="{{img .Cover}}" alt="">{{else if .EntryID}}<span class="ev-cover ev-nocover" aria-hidden="true"></span>{{end}}
       <div class="ev-body">
         <div>{{if .EntryID}}<a class="strong" href="/entry/{{.EntryID}}">{{.Title}}</a>{{else if .Title}}<span class="strong">{{.Title}}</span>{{end}}
           {{if eq .Action "update"}} — <span class="muted">{{fieldLabel .Field}}</span>

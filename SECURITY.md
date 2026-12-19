@@ -3,7 +3,7 @@
 ## Supported versions
 
 Only the latest release gets security fixes. GoTracker checks GitHub for new
-releases (Admin → About) so you can see when you're behind.
+releases (Admin → Updates) so you can see when you're behind.
 
 ## Reporting a vulnerability
 
@@ -30,7 +30,7 @@ Every push and pull request (and a weekly scheduled run) goes through
 [Dependabot](.github/dependabot.yml) also opens pull requests for vulnerable or
 outdated Go modules and GitHub Actions.
 
-If any security check fails, it will not be pushed to main until all github actions pass.
+A change that fails any of these checks isn't merged into `main` until every GitHub Actions check passes.
 
 ## Running the checks locally
 

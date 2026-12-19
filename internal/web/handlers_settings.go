@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -270,6 +271,19 @@ func (s *Server) settingsPlayerFullscreen(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "on": st.PlayerFullscreen})
+}
+
+// settingsPreviouslyOn: POST /settings/previously-on — "Don't show this
+// again" on the player's "Previously on" card ("on" = "1" shows it).
+func (s *Server) settingsPreviouslyOn(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := u.Settings
+	st.NoPreviouslyOn = r.FormValue("on") != "1"
+	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
+		writeJSON(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "on": !st.NoPreviouslyOn})
 }
 
 // settingsPlayerAutoSkip: POST /settings/player-auto-skip — the players'
@@ -668,7 +682,7 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	st.NoAnimNavSlide = r.FormValue("anim_nav_slide") != "on"
 	st.NavArt = r.FormValue("nav_art") == "on"
 	switch v := r.FormValue("sidebar_pos"); v {
-	case "left", "right", "top":
+	case "left", "right", "top", "pill":
 		st.SidebarPos = v
 	}
 	st.HighContrast = r.FormValue("high_contrast") == "on"
@@ -677,6 +691,8 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	st.AlwaysFocus = r.FormValue("always_focus") == "on"
 	st.ReadableHover = r.FormValue("readable_hover") == "on"
 	st.HoverPreviewOff = r.FormValue("hover_preview") != "on"
+	st.EntryTabsFlat = r.FormValue("entry_tabs_pill") != "on"
+	st.EntryTabsPill = false
 	st.NowPlayingOff = r.FormValue("now_playing") != "on"
 	st.SpoilerGuard = r.FormValue("spoiler_guard") == "on"
 	st.OneClickWatched = r.FormValue("one_click_watched") == "on"
@@ -704,6 +720,10 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 		st.BannerRotate = 0
 	}
 	_ = s.Store.SaveUserSettings(u.ID, st)
+	if r.FormValue("back") == "accessibility" {
+		redirectMsg(w, r, "/settings#accessibility", "Accessibility saved", "")
+		return
+	}
 	redirectMsg(w, r, "/settings#appearance", "Appearance saved", "")
 }
 
@@ -768,6 +788,7 @@ func (s *Server) settingsPlayback(w http.ResponseWriter, r *http.Request) {
 	st.TrailerSuffix = suf
 	// the video player
 	st.PlayerFullscreen = r.FormValue("player_fullscreen") == "on"
+	st.NoPreviouslyOn = r.FormValue("previously_on") != "on"
 	st.PlayerAmbient = r.FormValue("player_ambient") == "on"
 	st.PlayerBest = r.FormValue("player_best") == "on"
 	st.PlayerResume = r.FormValue("player_resume") == "on"
@@ -867,4 +888,37 @@ func (s *Server) settingsTrailers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]string{"ok": msg})
+}
+
+// settingsPlayerPrefs: POST /settings/player-prefs — the players' own choices
+// (subtitle style…), sent as "prefs": a JSON object of key → value, null to
+// forget one. Only the keys in core.PlayerPrefKeys are kept.
+func (s *Server) settingsPlayerPrefs(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	var in map[string]*string
+	if err := json.Unmarshal([]byte(r.FormValue("prefs")), &in); err != nil {
+		writeJSON(w, 400, map[string]any{"error": "prefs must be a JSON object"})
+		return
+	}
+	st := u.Settings
+	next := map[string]string{}
+	for k, v := range st.PlayerPrefs {
+		next[k] = v
+	}
+	for _, k := range core.PlayerPrefKeys {
+		v, ok := in[k]
+		switch {
+		case !ok:
+		case v == nil:
+			delete(next, k)
+		case len(*v) <= 4000:
+			next[k] = *v
+		}
+	}
+	st.PlayerPrefs = next
+	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
+		writeJSON(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
 }

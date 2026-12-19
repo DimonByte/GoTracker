@@ -10,44 +10,61 @@
 </nav>
 {{if $d.Filter}}<p class="muted small lib-storage" data-lib-storage="{{$d.Filter}}" title="Metadata in the database, downloaded covers and backgrounds, cached pictures, and the local files linked to entries">{{icon "db"}} <span>Working out storage…</span></p>{{end}}
 
-<h3 class="tiles-head">Your library</h3>
-<div class="tiles four">
+<div class="stat-groups">
+<section class="stat-group" aria-label="Your library"><h3>{{icon "layers"}} Your library</h3>
+<div class="tiles">
   <div class="tile"><b>{{$s.TotalEntries}}</b><span>Entries</span></div>
   <div class="tile"><b>{{$s.TotalCompleted}}</b><span>Completed</span></div>
   <div class="tile"><b>{{if $s.MeanScore}}{{$d.MeanFmt}}{{else}}–{{end}}</b><span>Mean score</span></div>
   <div class="tile"><b>{{$s.Owned}}</b><span>Owned</span></div>
   {{if $d.Filter}}{{with (typeInfo $d.Filter).Unit}}<div class="tile"><b>{{$s.UnitsTotal}}</b><span>{{.}} {{(typeInfo $d.Filter).DoneLabel | lower}}</span></div>{{end}}{{end}}
-</div>
-<h3 class="tiles-head">Activity</h3>
-<div class="tiles four">
+</div></section>
+<section class="stat-group" aria-label="Activity"><h3>{{icon "calendar"}} Activity</h3>
+<div class="tiles">
   <div class="tile"><b>{{$s.Streak}}</b><span>Current streak (days)</span></div>
   <div class="tile"><b>{{$s.LongestStreak}}</b><span>Longest streak</span></div>
   <div class="tile"><b>{{$s.ActiveDays}}</b><span>Active days</span></div>
   <div class="tile"><b>{{days $s.TotalMinutes}}</b><span>Days spent ({{minutes $s.TotalMinutes}})</span></div>
 </div>
+</section>
 {{$x := $d.X}}{{$ti := typeInfo $d.Filter}}
-<h3 class="tiles-head">Progress</h3>
-<div class="tiles four">
+<section class="stat-group" aria-label="Progress"><h3>{{icon "check"}} Progress</h3>
+<div class="tiles">
   <div class="tile" title="Entries you watched, read or played more than once"><b>{{$x.Rewatched}}</b><span>Rewatched ({{$x.Rewatches}} times)</span></div>
   <div class="tile" title="Episodes / chapters in everything you track (where the count is known)"><b>{{$x.UnitsTotal}}</b><span>{{if $ti.Unit}}{{$ti.Unit}}{{else}}Episodes &amp; chapters{{end}} in total</span></div>
   <div class="tile" title="Episodes / chapters you've actually got through, rewatches included"><b>{{$x.UnitsDone}}</b><span>{{if $ti.Unit}}{{$ti.Unit}}{{else}}Episodes &amp; chapters{{end}} {{if $ti.DoneLabel}}{{lower $ti.DoneLabel}}{{else}}done{{end}}</span></div>
   <div class="tile" title="Of everything you finished or dropped, how much you finished"><b>{{$x.CompletionRate}}%</b><span>Completion rate ({{$x.Dropped}} dropped)</span></div>
-</div>
-<h3 class="tiles-head">Time</h3>
-<div class="tiles four">
+</div></section>
+<section class="stat-group" aria-label="Time"><h3>{{icon "clock"}} Time</h3>
+<div class="tiles">
   <div class="tile" title="Time spent on entries you completed"><b>{{days $x.CompletedMins}}</b><span>Days on completed ({{minutes $x.CompletedMins}})</span></div>
   <div class="tile" title="Time spent so far on what you're in the middle of"><b>{{minutes $x.InProgressMins}}</b><span>On things in progress</span></div>
   <div class="tile" title="Time left to finish what you're watching / reading now (from episode counts and runtimes)"><b>{{minutes $x.LeftMins}}</b><span>Left on current titles</span></div>
   <div class="tile" title="Time it would take to get through everything you plan to watch or read"><b>{{days $x.BacklogMins}}</b><span>Days of backlog</span></div>
+</div></section>
 </div>
 {{with $x.Shares}}<div class="tiles shares">{{range .}}<a class="tile" href="/library/{{if $d.Filter}}{{$d.Filter}}{{else}}all{{end}}?status={{.Status}}" title="{{.N}} entries are {{.Label}}"><b style="color:{{statusColor $p.User.Settings .Status ""}}">{{.Pct}}%</b><span>{{.Label}} ({{.N}})</span></a>{{end}}</div>{{end}}
 <div class="row gap wrap"><a class="btn small" href="/wrapped">{{icon "star"}} See your Wrapped</a><a class="btn small ghost" href="/history">{{icon "clock"}} Full history</a></div>
 
+<div class="stats-top{{if not $d.Pie}} solo{{end}}">
 <section class="panel">
   <div class="panel-head"><h2>{{icon "calendar"}} Activity</h2>
     <nav class="seg years"><a href="?{{with $d.Filter}}type={{.}}{{end}}" class="{{if not $d.Year}}on{{end}}">Last 12 months</a>{{range $d.Years}}<a href="?year={{.}}{{with $d.Filter}}&type={{.}}{{end}}" class="{{if eq . $d.Year}}on{{end}}">{{.}}</a>{{end}}</nav></div>
   {{template "heatmap" $d.Weeks}}
 </section>
+{{with $d.Pie}}
+<section class="panel pie-panel">
+  <div class="panel-head"><h2>{{icon "chart"}} {{.Title}}</h2><span class="muted small">{{.Total}} entries</span></div>
+  <div class="pie-wrap">
+    <svg class="donut" viewBox="0 0 200 200" role="img" aria-label="{{.Title}}: {{range $i, $s := .Slices}}{{if $i}}, {{end}}{{.Label}} {{.N}} ({{.Pct}}%){{end}}">
+      {{range .Slices}}<path d="{{.Path}}" fill="{{.Color}}" data-tip="{{.Label}}: {{.N}} entries ({{.Pct}}%)"><title>{{.Label}}: {{.N}} ({{.Pct}}%)</title></path>{{end}}
+      <text x="100" y="98" text-anchor="middle" class="donut-total">{{.Total}}</text><text x="100" y="118" text-anchor="middle" class="donut-sub">entries</text>
+    </svg>
+    <ul class="pie-legend">{{range .Slices}}<li>{{if .Href}}<a href="{{.Href}}">{{end}}<i style="background:{{.Color}}"></i>{{icon .Icon}}<span class="pl-name">{{.Label}}</span><b>{{.N}}</b><span class="muted small">{{.Pct}}%</span>{{if .Href}}</a>{{end}}</li>{{end}}</ul>
+  </div>
+</section>
+{{end}}
+</div>
 
 <div class="two-col">
   <section class="panel">
@@ -67,18 +84,6 @@
   </section>
 </div>
 
-{{with $d.Pie}}
-<section class="panel pie-panel">
-  <div class="panel-head"><h2>{{icon "chart"}} {{.Title}}</h2><span class="muted small">{{.Total}} entries</span></div>
-  <div class="pie-wrap">
-    <svg class="donut" viewBox="0 0 200 200" role="img" aria-label="{{.Title}}: {{range $i, $s := .Slices}}{{if $i}}, {{end}}{{.Label}} {{.N}} ({{.Pct}}%){{end}}">
-      {{range .Slices}}<path d="{{.Path}}" fill="{{.Color}}" data-tip="{{.Label}}: {{.N}} entries ({{.Pct}}%)"><title>{{.Label}}: {{.N}} ({{.Pct}}%)</title></path>{{end}}
-      <text x="100" y="98" text-anchor="middle" class="donut-total">{{.Total}}</text><text x="100" y="118" text-anchor="middle" class="donut-sub">entries</text>
-    </svg>
-    <ul class="pie-legend">{{range .Slices}}<li>{{if .Href}}<a href="{{.Href}}">{{end}}<i style="background:{{.Color}}"></i>{{icon .Icon}}<span class="pl-name">{{.Label}}</span><b>{{.N}}</b><span class="muted small">{{.Pct}}%</span>{{if .Href}}</a>{{end}}</li>{{end}}</ul>
-  </div>
-</section>
-{{end}}
 
 <section class="panel">
   <div class="panel-head"><h2>By type</h2></div>
@@ -120,6 +125,20 @@
   <div class="panel-head"><h2>Completed per year</h2></div>
   {{$my := maxKV $s.ByYearFinished}}
   <div class="vbars" role="img" aria-label="Completed per year">{{range $s.ByYearFinished}}<div class="vbar" data-tip="{{.Key}}: {{.Value}} completed"><span class="vbar-val">{{.Value}}</span><i style="height:{{pct .Value $my}}%"></i><span class="vbar-label">{{.Key}}</span></div>{{end}}</div>
+</section>
+{{end}}
+
+{{with $d.Drift}}
+<section class="panel" id="drift">
+  <div class="panel-head"><h2>{{icon "trend"}} How your taste changed</h2><span class="muted small">By the year you finished things: top genres and your average score</span></div>
+  <div class="drift">{{range .}}
+    <div class="drift-row">
+      <b class="drift-y num">{{.Year}}</b>
+      <span class="drift-n muted small">{{.Finished}} finished</span>
+      <span class="drift-g">{{range .Genres}}<a class="tag{{if .New}} new{{end}}" href="/library/all?genre={{urlquery .Name}}"{{if .New}} title="New in your top three this year"{{end}}>{{.Name}} <em>{{.Pct}}%</em></a>{{end}}</span>
+      <span class="drift-s">{{if .Mean}}<span class="hbar-track"><i style="width:{{printf "%.0f" .MeanPct}}%;background:{{scoreColorF .MeanPct}}"></i></span><b class="num">{{.Mean}}</b>{{else}}<span class="muted small">not scored</span>{{end}}</span>
+    </div>{{end}}
+  </div>
 </section>
 {{end}}
 

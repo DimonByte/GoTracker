@@ -374,11 +374,19 @@ func epTitle(f MediaFile, show string) string {
 	n = reEpNoise.ReplaceAllString(n, " ")
 	n = reEpSpacing.ReplaceAllString(n, " ")
 	n = strings.Trim(n, " -–—·:")
-	if f.Episode > 0 && n == strconv.Itoa(f.Episode) {
-		return ""
+	if f.Episode > 0 {
+		// "2", "02" or "Chapter 02" only repeat the number the page shows already
+		if m := reOnlyNumber.FindStringSubmatch(n); m != nil {
+			if k, err := strconv.Atoi(m[1]); err == nil && k == f.Episode {
+				return ""
+			}
+		}
 	}
 	return n
 }
+
+// reOnlyNumber: a name that is just a number, maybe after "Chapter", "Ch." or 第.
+var reOnlyNumber = regexp.MustCompile(`(?i)^(?:(?:chapter|chap|ch)\.?\s*|第\s*)?0*(\d{1,4})(?:\s*話)?$`)
 
 // tvBackgroundFile: the video to show behind a details page — the next
 // episode, else the first video; -1 when there is none.

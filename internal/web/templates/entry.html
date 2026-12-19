@@ -68,9 +68,9 @@
         {{if and $e.StartDate $e.EndDate}}{{with took $e.StartDate $e.EndDate $ti.ConsumeWord}}<span class="chip inline big took-chip" title="From the start date to the finish date">{{icon "clock"}} {{.}}</span>{{end}}{{end}}
       </div>
       <div class="quickbar" id="quickbar" data-entry="{{$e.ID}}" data-status="{{$e.Status}}">
-        <label class="qb-item" title="Your status — changes save right away">{{icon "flag"}}<select class="qb-status" aria-label="Status">{{template "statusOptions" (dict "U" $u "T" $m.Type "S" $e.Status "C" $e.CustomStatus)}}<option disabled>──────</option><option value="__remove" class="qb-remove">Remove from library…</option></select></label>
+        <label class="qb-item" title="Your status — changes save right away">{{icon "flag"}}<span class="qb-lab">Status</span><select class="qb-status" aria-label="Status">{{template "statusOptions" (dict "U" $u "T" $m.Type "S" $e.Status "C" $e.CustomStatus)}}<option disabled>──────</option><option value="__remove" class="qb-remove">Remove from library…</option></select></label>
         {{if and $ti.Unit (ne $m.Type "movie")}}
-        <div class="qb-item qb-prog" title="Your progress — − / + save right away; reaching the last one marks it completed">
+        <div class="qb-item qb-prog" title="Your progress — − / + save right away; reaching the last one marks it completed">{{icon "play"}}<span class="qb-lab">Progress</span>
           <button type="button" class="mini" data-qb="dec" aria-label="One {{lower $ti.UnitShort}} less">{{icon "minus"}}</button>
           <input type="number" class="qb-progress" min="0" value="{{$e.Progress}}" aria-label="{{$ti.Unit}}">
           <span class="muted">/ {{if $m.TotalUnits}}{{$m.TotalUnits}}{{else}}?{{end}} {{lower $ti.UnitShort}}</span>
@@ -78,6 +78,7 @@
         </div>
         {{end}}
         <div class="qb-item qb-score" data-guide="{{jsonAttr $u.ScoreGuide}}" data-tip-base="Your score — − / + change it by a whole point, or type an exact score" title="Your score — − / + change it by a whole point, or type an exact score{{with scoreMeaning $u.ScoreGuide $p.RS $e.Score}}&#10;{{.}}{{end}}">{{icon "star"}}
+          <span class="qb-lab">Your rating</span>
           <button type="button" class="mini" data-qb="score-" data-d="{{$p.RS.Step}}" aria-label="Lower score">{{icon "minus"}}</button>
           <input type="number" class="qb-scoreval score-input" min="0" max="{{$p.RS.Max}}" step="{{$p.RS.Step}}" value="{{scoreInput $p.RS $e.Score}}" placeholder="–" aria-label="Score">
           <span class="muted">/ {{$p.RS.Max}}</span>
@@ -85,7 +86,7 @@
         </div>
         {{if and $d.SeasonTab $d.SeasonInfo}}<a class="qb-item qb-seasons" href="#seasons" data-open-tab="seasons" title="Give each season its own score, on the Seasons tab">{{icon "star"}} Season scores <em>{{$d.SeasonRated}}/{{len $d.SeasonInfo}}</em></a>{{end}}
         {{$rw := "Rewatches"}}{{if eq $ti.ConsumeWord "read"}}{{$rw = "Rereads"}}{{else if eq $ti.ConsumeWord "listen"}}{{$rw = "Relistens"}}{{else if ne $ti.ConsumeWord "watch"}}{{$rw = "Replays"}}{{end}}
-        <div class="qb-item qb-rep" title="{{$rw}}: how many times you've been through it again — − / + save right away">{{icon "refresh"}}
+        <div class="qb-item qb-rep" title="{{$rw}}: how many times you've been through it again — − / + save right away">{{icon "refresh"}}<span class="qb-lab">{{$rw}}</span>
           <button type="button" class="mini" data-qb="rep-" aria-label="One fewer">{{icon "minus"}}</button>
           <span class="qb-repval" aria-label="{{$rw}}">{{$e.Repeats}}</span>
           <button type="button" class="mini" data-qb="rep+" aria-label="One more">{{icon "plus"}}</button>
@@ -254,6 +255,29 @@
           {{with $m.Extra.background}}<details><summary class="muted small">Background</summary><div class="prose">{{paragraphs .}}</div></details>{{end}}
         </section>
         {{end}}
+        {{with $d.WatchOrder}}<section class="panel wo" id="watch-order">
+          <div class="panel-head"><h2>{{icon "order"}} {{or .Name "Watch order"}} <span class="muted small">{{.Done}} of {{len .Story}} done</span></h2>
+            <span class="seg small" role="group" aria-label="Order"><button type="button" class="on" data-wo-show="story" title="The order you set, e.g. the story's own order">Your order</button><button type="button" data-wo-show="release" title="The order they came out in">Release order</button></span>
+            <button type="button" class="btn small ghost" data-wo-edit>{{icon "edit"}} Edit</button></div>
+          {{range $k, $list := (list "story" "release")}}<ol class="wo-list" data-wo="{{$list}}"{{if $k}} hidden{{end}}>{{range (index (dict "story" $d.WatchOrder.Story "release" $d.WatchOrder.Release) $list)}}
+            <li class="{{if .Done}}done{{end}}{{if .Here}} here{{end}}{{if .Next}} next{{end}}"><a href="/entry/{{.ID}}">{{if .Cover}}<img decoding="async" loading="lazy" src="{{img .Cover}}" alt="">{{else}}<span class="ph"></span>{{end}}
+              <span class="wo-t"><b class="clamp1">{{.Title}}</b><span class="muted small">{{with .Year}}{{.}} · {{end}}{{.Status}}{{with .Progress}} · {{.}}{{end}}</span></span>
+              {{if .Done}}<span class="wo-mark" title="Done">{{icon "check"}}</span>{{else if .Next}}<span class="chip inline">Up next</span>{{else if .Here}}<span class="chip inline">This one</span>{{end}}</a></li>{{end}}
+          </ol>{{end}}
+        </section>
+        {{else}}{{with $d.WOSuggest}}<section class="panel wo wo-suggest" id="watch-order">
+          <div class="panel-head"><h2>{{icon "order"}} Watch order</h2><button type="button" class="btn small" data-wo-edit>{{icon "plus"}} Make a watch order</button></div>
+          <p class="muted small">You have {{len .}} more title{{if gt (len .) 1}}s{{end}} that look like the same series: {{range $i, $t := .}}{{if lt $i 4}}{{if $i}}, {{end}}<a href="/entry/{{$t.ID}}">{{$t.Title}}</a>{{end}}{{end}}{{if gt (len .) 4}} and more{{end}}. Put them in the order to watch them and see where you are.</p>
+        </section>{{end}}{{end}}
+        <script type="application/json" id="woData">{{json (dict "id" (or (and $d.WatchOrder $d.WatchOrder.ID) 0) "name" (or (and $d.WatchOrder $d.WatchOrder.Name) "") "entry" $e.ID "title" $m.Title "items" (or (and $d.WatchOrder $d.WatchOrder.Story) (list)) "suggest" $d.WOSuggest)}}</script>
+        <dialog class="modal wo-dlg" id="woDlg"><form method="dialog" class="stack">
+          <b>Watch order</b>
+          <label class="small">Name <span class="hint">e.g. the franchise</span><input id="woName" maxlength="120" placeholder="{{$m.Title}}"></label>
+          <p class="muted small">Your order: the story's own order, or however you want to watch them. Release order is worked out from the dates.</p>
+          <ol class="wo-edit" id="woItems"></ol>
+          <div class="wo-add"><input type="search" id="woFind" placeholder="Add a title from your library…" autocomplete="off" aria-label="Add a title"><div class="wo-hits" id="woHits"></div></div>
+          <div class="row gap between"><span class="row gap"><button class="btn primary" value="ok" id="woSave">Save</button><button class="btn ghost" value="cancel">Cancel</button></span><button type="button" class="btn ghost danger" id="woDelete" hidden>{{icon "trash"}} Remove this order</button></div>
+        </form></dialog>
         {{if $m.Cast}}
         <section class="panel">
           <div class="panel-head"><h2>{{if or (eq $m.Type "anime") (eq $m.Type "manga") (eq $m.Type "vn")}}{{tx $p "Characters & voice actors"}}{{else}}{{tx $p "Cast"}}{{end}}</h2>{{with srcOf $m "cast"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{end}}{{end}}</div>
@@ -333,6 +357,7 @@
           {{else if and $u.TrailerSearch (ne $custom "none")}}<div class="video" hidden></div><p class="muted small tr-none" data-trailer-none>{{icon "video-off"}} Looking for a video…</p>
           {{else}}<p class="muted small tr-none">{{icon "video-off"}}<span>No video is linked to this entry.{{if not $u.TrailerSearch}} <a href="/settings#playback">Look for trailers automatically</a>, or paste a link under “Change video”.{{end}}</span></p>{{end}}
         </section>
+        {{if not (or $d.WatchOrder $d.WOSuggest)}}<p class="muted small wo-quiet"><button type="button" class="link-btn" data-wo-edit>{{icon "order"}} Part of a series? Make a watch order</button></p>{{end}}
         {{if not (or $m.Description $m.Cast $m.Staff)}}<div class="empty"><p>No description or cast yet. <a href="/entry/{{$e.ID}}/enrich">Find metadata</a></p></div>{{end}}
       </div>
 
@@ -432,8 +457,8 @@
             </details>{{end}}
             {{if $d.Files}}
             <ul class="filelist">{{range $d.Files}}{{if not .Hidden}}<li>
-              {{if eq .Kind "video"}}<span class="f-thumb"><img loading="lazy" decoding="async" src="/media/{{$e.ID}}/{{.Index}}/thumb" alt="" width="96" height="54" onerror="this.parentNode.classList.add('none');this.remove()"></span>{{else}}<span class="fk fk-{{.Kind}}">{{.Kind}}</span>{{end}}
-              <span class="fn" title="{{.Rel}}">{{if .Episode}}<b>{{if .Season}}{{.EpShort}}{{else}}Ep {{.Episode}}{{end}}</b> · {{end}}{{.Rel}}{{with .Variant}} <span class="chip inline small">{{.}}</span>{{end}}</span>
+              {{$play := ne .Kind "other"}}{{if eq .Kind "video"}}<a class="f-thumb" href="/play/{{$e.ID}}?f={{.Index}}" tabindex="-1" aria-hidden="true"><img loading="lazy" decoding="async" src="/media/{{$e.ID}}/{{.Index}}/thumb" alt="" width="96" height="54" onerror="this.parentNode.classList.add('none');this.remove()"></a>{{else if $play}}<a class="fk fk-{{.Kind}}" href="/play/{{$e.ID}}?f={{.Index}}" tabindex="-1" aria-hidden="true">{{.Kind}}</a>{{else}}<span class="fk fk-{{.Kind}}">{{.Kind}}</span>{{end}}
+              {{if $play}}<a class="fn" href="/play/{{$e.ID}}?f={{.Index}}" title="{{.Rel}} · open in GoTracker">{{else}}<span class="fn" title="{{.Rel}}">{{end}}{{if .Episode}}<b>{{if .Season}}{{.EpShort}}{{else}}Ep {{.Episode}}{{end}}</b> · {{end}}{{.Rel}}{{with .Variant}} <span class="chip inline small">{{.}}</span>{{end}}{{if $play}}</a>{{else}}</span>{{end}}
               <span class="muted small">{{fsize .Size}}</span>
               {{if ne .Kind "other"}}<a class="mini" href="/play/{{$e.ID}}?f={{.Index}}" title="Open in GoTracker">{{icon "play"}}</a>{{end}}
               {{if $d.Local}}<button class="mini" data-open="{{$e.ID}}" data-f="{{.Index}}" title="Open externally">{{icon "external"}}</button>{{end}}
@@ -462,6 +487,10 @@ Darling in the FranXX E08.mp4</pre>
       <div class="tabpane" data-pane="statistics" hidden>
         <section class="panel">
           <div class="panel-head"><h2>{{icon "chart"}} {{tx $p "Statistics"}}</h2></div>
+          {{with $d.FinishBy}}<div class="finish-by" id="finishBy" data-left="{{.Left}}" data-unit="{{.Unit}}" data-min="{{.Minutes}}">
+            <p>{{if .ETA}}At your pace ({{.PaceTxt}}) you'll finish on <b><time data-day="{{.ETA}}">{{date .ETA}}</time></b> — {{.Left}} {{.Unit}} left.{{else}}{{.Left}} {{.Unit}} left. Your pace shows here once you've watched some in the last two months.{{end}}</p>
+            <label class="small">Or finish by <input type="date" id="finishDate"></label> <output class="muted small" id="finishOut" aria-live="polite"></output>
+          </div>{{end}}
           <div class="tiles">
             <div class="tile"><b>{{if $d.Watched}}{{minutes $d.Watched}}{{else}}–{{end}}</b><span>Time spent</span></div>
             {{if $ti.Unit}}<div class="tile"><b>{{$e.ProgressPct}}%</b><span>Progress ({{$e.Progress}}{{if $m.TotalUnits}}/{{$m.TotalUnits}}{{end}})</span></div>{{end}}
@@ -488,6 +517,11 @@ Darling in the FranXX E08.mp4</pre>
       </div>
 
       <div class="tabpane" data-pane="activity" hidden>
+        {{with $d.Story}}<section class="panel" id="your-history">
+          <div class="panel-head"><h2>{{icon "clock"}} Your history with this title</h2>{{if .Line}}<span class="muted small">Your score over time</span>{{end}}</div>
+          {{if .Line}}<svg class="score-line" viewBox="-4 -4 308 68" preserveAspectRatio="none" role="img" aria-label="Your score over time: {{range $i, $pt := .Points}}{{if $i}}, {{end}}{{$pt.Label}}{{end}}"><polyline points="{{.Line}}"/></svg>{{end}}
+          <ol class="story-line">{{range .Items}}<li class="k-{{.Kind}}"><time>{{date .Day}}</time><span>{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}</span></li>{{end}}</ol>
+        </section>{{end}}
         <section class="panel" id="plays">
           <div class="panel-head"><h2>{{icon "play"}} Plays <span class="muted small">({{$d.PlayCount}})</span></h2><a class="btn small ghost" href="/entry/{{$e.ID}}/history">All plays</a></div>
           <form method="post" action="/entry/{{$e.ID}}/plays" class="row gap wrap play-log">{{template "csrf" $p}}
@@ -558,7 +592,13 @@ Darling in the FranXX E08.mp4</pre>
         </div>
         <p class="muted small">{{$d.X.DistTotal}} votes in total</p>
       </section>
-      {{end}}
+      {{else}}{{if or (eq $m.Type "anime") (eq $m.Type "manga")}}
+      <section class="panel">
+        <h3>{{icon "chart"}} How people scored it</h3>
+        <p class="muted small">No votes fetched for this title yet. They come from AniList when the title is refreshed (online, with AniList turned on in Data providers).</p>
+        <form method="post" action="/entry/{{$e.ID}}/refresh">{{template "csrf" $p}}<button class="btn small">{{icon "refresh"}} Refresh now</button></form>
+      </section>
+      {{end}}{{end}}
       <section class="panel">
         <h3>Details</h3>
         <dl class="kv">

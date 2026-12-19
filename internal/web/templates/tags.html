@@ -32,18 +32,24 @@
 </section>
 {{end}}
 
-{{with $d.Tiles}}<section class="genre-tiles" aria-label="Your biggest genres">{{range .}}
-  <a class="genre-tile" href="/tags?name={{.Name}}&kind=genre{{with $d.Filter}}&type={{.}}{{end}}">
-    <span class="gt-covers" aria-hidden="true">{{range .Covers}}<img loading="lazy" decoding="async" src="{{img .}}" alt="" width="80" height="120">{{end}}</span>
-    <span class="gt-label">{{if .Icon}}{{icon .Icon}}{{else}}{{icon "tag"}}{{end}}<b>{{.Name}}</b><small>{{.Count}} {{if eq .Count 1}}entry{{else}}entries{{end}}</small></span>
-  </a>{{end}}
-</section>{{end}}
-
+{{$base := printf "/tags?q=%s&kind=%s&sort=%s&type=%s" (urlquery $d.Query) (urlquery $d.Kind) (urlquery $d.Sort) (urlquery (printf "%s" $d.Filter))}}
 <section class="panel">
-  <div class="panel-head"><h2>{{if $d.Query}}Matching “{{$d.Query}}”{{else}}All{{end}} <span class="muted small">({{len $d.Tags}})</span></h2></div>
-  {{if $d.Tags}}<div class="tag-cloud">{{range $d.Tags}}<a class="tag-pill lv{{tagLevel .Count $d.Most}} k-{{.Kind}}{{if eq .Name $d.Name}} on{{end}}" href="/tags?name={{.Name}}&kind={{.Kind}}{{with $d.Query}}&q={{.}}{{end}}{{with $d.Filter}}&type={{.}}{{end}}" title="{{if eq .Kind "mine"}}Your tag{{else if eq .Kind "genre"}}Genre{{else}}Tag{{end}}: {{.Count}} {{if eq .Count 1}}entry{{else}}entries{{end}}">{{with genreIcon .Name}}{{icon .}}{{end}}{{.Name}} <em>{{.Count}}</em></a>{{end}}</div>
-  {{else}}<p class="muted">Nothing matches.</p>{{end}}
+  <div class="panel-head"><h2>{{if $d.Query}}Matching “{{$d.Query}}”{{else}}All{{end}} <em class="count">{{len $d.Tags}}</em></h2>
+    <div class="seg" role="group" aria-label="View">
+      <a href="{{$base}}&view=tiles" class="{{if not $d.View}}on{{end}}" title="Showcase: each tag with three of its covers" aria-label="Showcase">{{icon "grid"}} Showcase</a>
+      <a href="{{$base}}&view=basic" class="{{if $d.View}}on{{end}}" title="Basic: every tag as a pill, no pictures" aria-label="Basic">{{icon "list"}} Basic</a>
+    </div></div>
+  {{if not $d.Tags}}<p class="muted">Nothing matches.</p>
+  {{else if $d.Tiles}}<div class="genre-tiles">{{range $d.Tiles}}
+    <a class="genre-tile k-{{.Kind}}" href="/tags?name={{.Name}}&kind={{.Kind}}{{with $d.Filter}}&type={{.}}{{end}}" title="{{if eq .Kind "mine"}}Your tag{{else if eq .Kind "genre"}}Genre{{else}}Tag from the metadata{{end}}">
+      <span class="gt-covers{{if not .Covers}} none{{end}}" aria-hidden="true">{{range .Covers}}<img loading="lazy" decoding="async" src="{{img .}}" alt="" width="80" height="120">{{end}}</span>
+      <span class="gt-label">{{if .Icon}}{{icon .Icon}}{{else if eq .Kind "mine"}}{{icon "user"}}{{else}}{{icon "tag"}}{{end}}<b>{{.Name}}</b><small>{{.Count}} {{if eq .Count 1}}entry{{else}}entries{{end}}</small></span>
+    </a>{{end}}</div>
+    {{if gt (len $d.Tags) (len $d.Tiles)}}<p class="muted small">Showing the first {{len $d.Tiles}}. <a href="{{$base}}&view=basic">See all {{len $d.Tags}} in Basic</a></p>{{end}}
+  {{else}}<div class="tag-cloud">{{range $d.Tags}}<a class="tag-pill lv{{tagLevel .Count $d.Most}} k-{{.Kind}}{{if eq .Name $d.Name}} on{{end}}" href="/tags?name={{.Name}}&kind={{.Kind}}{{with $d.Query}}&q={{.}}{{end}}{{with $d.Filter}}&type={{.}}{{end}}" title="{{if eq .Kind "mine"}}Your tag{{else if eq .Kind "genre"}}Genre{{else}}Tag{{end}}: {{.Count}} {{if eq .Count 1}}entry{{else}}entries{{end}}">{{with genreIcon .Name}}{{icon .}}{{end}}{{.Name}} <em>{{.Count}}</em></a>{{end}}</div>
+  {{end}}
 </section>
+
 <section class="panel" id="manage">
   <div class="panel-head"><h2>{{icon "edit"}} Manage my tags <span class="muted small">({{len $d.Mine}})</span></h2>
     <div class="row gap wrap">

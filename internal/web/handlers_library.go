@@ -38,6 +38,35 @@ type homeSection struct {
 	More    string // "All →" link (smart lists)
 	SmartID int64
 	Goals   []core.Goal
+	Years   []dayYear    // On this day: earlier years, newest first
+	TRows   []theatreRow // Theatre: rows of titles
+}
+
+// dayYear is one earlier year in the home page's On this day.
+type dayYear struct {
+	Label string // "1 year ago", "3 years ago"
+	Year  int
+	Acts  []core.Activity
+}
+
+// onThisDay groups activity from this date in earlier years by year.
+func onThisDay(acts []core.Activity, now time.Time) []dayYear {
+	var out []dayYear
+	for _, a := range acts {
+		y, _ := strconv.Atoi(a.Day[:4])
+		if len(out) == 0 || out[len(out)-1].Year != y {
+			ago := now.Year() - y
+			label := fmt.Sprintf("%d years ago", ago)
+			if ago == 1 {
+				label = "1 year ago"
+			}
+			out = append(out, dayYear{Label: label, Year: y})
+		}
+		if g := &out[len(out)-1]; len(g.Acts) < 8 {
+			g.Acts = append(g.Acts, a)
+		}
+	}
+	return out
 }
 
 func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
@@ -134,13 +163,30 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 			sec.Acts = s.Store.ListActivity(u.ID, 0, 15)
 		case "typecounts":
 			sec.Counts = s.Store.TypeCounts(u.ID)
+		case "onthisday":
+			sec.Years = onThisDay(s.Store.ActivityOnThisDay(u.ID, time.Now()), time.Now())
+		case "theatre":
+			// the library pages' Theatre rows, from every library (or the one picked);
+			// the Featured banner above is the big picture, so no hero here
+			tf := core.EntryFilter{UserID: u.ID, NoAdult: noAdult, NoHidden: true, Desc: true, Type: h.Type, Sort: "updated", Limit: 600}
+			es, _, _ := s.Store.ListEntries(tf)
+			_, sec.TRows = theatreRows(es, false)
+			rows := h.Limit
+			if rows <= 0 {
+				rows = 6
+			}
+			if len(sec.TRows) > rows {
+				sec.TRows = sec.TRows[:rows]
+			}
 		}
-		empty := sec.Entries == nil && sec.Weeks == nil && sec.Stats == nil && sec.Acts == nil && sec.Counts == nil
+		empty := sec.Entries == nil && sec.Weeks == nil && sec.Stats == nil && sec.Acts == nil && sec.Counts == nil && sec.Years == nil
 		switch h.Key {
 		case "featured", "nextup", "continue", "upcoming", "recent", "added", "planned", "favorites", "owned":
 			empty = empty || len(sec.Entries) == 0
 		case "activity":
 			empty = empty || len(sec.Acts) == 0
+		case "theatre":
+			empty = len(sec.TRows) == 0
 		}
 		if empty {
 			if !customize {
@@ -206,7 +252,8 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 		total += n
 	}
 	s.render(w, "home", s.page(r, "Home", "home", map[string]any{"Sections": secs, "Total": total, "Customize": customize,
-		"Layout": u.Settings.Home, "Names": core.HomeSectionNames, "Hints": core.HomeSectionHints, "Modes": core.FeaturedModes}))
+		"Layout": u.Settings.Home, "Names": core.HomeSectionNames, "Hints": core.HomeSectionHints, "Modes": core.FeaturedModes,
+		"Bg": s.homeBackground(u)}))
 }
 
 // ---------- library ----------
@@ -1410,13 +1457,20 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 		return ratings[i].Count > ratings[j].Count || ratings[i].Provider < ratings[j].Provider && ratings[i].Count == ratings[j].Count
 	})
 	metaHave, metaTotal := e.Media.MetaCounts()
+	allActs := s.Store.ListActivity(u.ID, e.ID, 2000)
 	data := map[string]any{"Plays": s.Store.Plays(core.PlayFilter{UserID: u.ID, EntryID: e.ID, Limit: 30}), "PlayCount": s.Store.PlayCount(u.ID, e.ID),
-		"Rewatches": s.Store.Rewatches(u.ID, e.ID), "Comments": s.Store.Comments(e.MediaID), "Reminders": s.Store.Reminders(u.ID, e.ID, false), "ReminderPresets": reminderPresets, "E": e, "M": e.Media, "Acts": acts, "FavPeople": s.Store.FavPeopleKeys(u.ID), "Calendar": buildEntryCalendar(s.Store.ListActivity(u.ID, e.ID, 2000), e.Media, u.Settings.WeekStart), "Lists": s.Store.Lists(u.ID), "InLists": inLists, "Sources": srcs, "Ratings": ratings,
+		"Rewatches": s.Store.Rewatches(u.ID, e.ID), "Comments": s.Store.Comments(e.MediaID), "Reminders": s.Store.Reminders(u.ID, e.ID, false), "ReminderPresets": reminderPresets, "E": e, "M": e.Media, "Acts": acts, "FavPeople": s.Store.FavPeopleKeys(u.ID), "Calendar": buildEntryCalendar(allActs, e.Media, u.Settings.WeekStart), "Lists": s.Store.Lists(u.ID), "InLists": inLists, "Sources": srcs, "Ratings": ratings,
 		"Missing": e.Media.MissingFields(), "Watched": e.WatchedMinutes(),
 		"MetaHave": metaHave, "MetaTotal": metaTotal,
 		"Inventory": s.Store.Inventory(u.ID, e.ID), "InvKit": map[string]any{"Suggest": s.Store.InventorySuggestions(u.ID), "Last": u.Settings.InvLast,
 			"Templates": u.Settings.InvTemplates, "Today": core.Today()}, "Prices": priceLinks(e.Media, ""), "Photos": s.Store.Attachments(u.ID, e.ID, 0), "Tab": r.URL.Query().Get("tab"),
 		"Seasons": e.Media.SeasonsProgress(e.Progress), "Providers": s.Reg.ForType(r.Context(), e.Media.Type), "EditMode": r.URL.Query().Get("edit") == "1"}
+	data["WatchOrder"] = s.watchOrderView(u, e)
+	if data["WatchOrder"] == (*watchOrderView)(nil) {
+		data["WOSuggest"] = s.watchOrderSuggest(u, e)
+	}
+	data["FinishBy"] = finishByFor(e, allActs, time.Now())
+	data["Story"] = s.entryHistory(u, e, allActs, core.GetRatingSystem(u.Settings.RatingSystem))
 	if e.Media.Type.Info().Unit != "" && u.Settings.EpisodeRatings {
 		total := e.Media.TotalUnits
 		if total == 0 || total > 2000 {

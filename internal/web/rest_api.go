@@ -596,6 +596,7 @@ func (s *Server) schedulerPass(ctx context.Context) {
 		}
 	}
 	s.cleanupPass()     // once a day: unused titles, images and cached pictures
+	s.dataCheckPass()   // once a week: damaged pictures, garbled text, database problems
 	s.compressPass(ctx) // scheduled image compression (Admin → Storage → Images)
 	s.autoScanPass(ctx) // installed games and media folders, at startup and/or every few hours
 	go s.introSweep()   // intros and credits of episodes not listened to yet (every 6 hours)

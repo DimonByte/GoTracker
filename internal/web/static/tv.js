@@ -315,10 +315,37 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
         if (t.mode !== "showing" || !t.cues) continue;
         const pos = tvp.dataset.subpos || "bottom";
         const line = pos === "top" ? 1 : pos === "higher" ? (up ? -6 : -4) : (up ? -5 : "auto");
-        for (const c of Array.from(t.cues)) { try { c.snapToLines = true; c.line = line; } catch (e) { /* read-only cue */ } }
+        for (const c of Array.from(t.cues)) { try {
+          c.snapToLines = true; c.line = line;
+          // the box a line wraps in stays inside the picture (a cue moved sideways by
+          // the file would otherwise run off the screen instead of wrapping)
+          const p = typeof c.position === "number" ? c.position : 50;
+          const room = c.align === "start" || c.align === "left" ? 100 - p : c.align === "end" || c.align === "right" ? p : 2 * Math.min(p, 100 - p);
+          c.size = Math.max(20, Math.min(96, c.size || 96, room - 2));
+        } catch (e) { /* read-only cue */ } }
       }
     };
     Array.from(v.textTracks || []).forEach((t) => t.addEventListener("cuechange", placeCues));
+    // a line said twice at once shows once, as in the PC player (its "Show a
+    // repeated line once", on unless turned off there)
+    {
+      let on = true; try { on = (JSON.parse(localStorage.getItem("gt-subs") || "{}") || {}).dedupe !== false; } catch (e) {}
+      const norm = (x) => x.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+      const seen = new Map();
+      const tidy = (t) => {
+        if (!on || !t.cues || seen.get(t) === t.cues.length) return;
+        let prev = null;
+        Array.from(t.cues).sort((a, b) => a.startTime - b.startTime).forEach((c) => {
+          if (typeof c.text !== "string") return;
+          const keys = new Set(), txt = c.text.split("\n").filter((l) => { const k = norm(l); if (!k) return true; if (keys.has(k)) return false; keys.add(k); return true; }).join("\n");
+          if (txt !== c.text) { try { c.text = txt; } catch (e) {} }
+          if (prev && c.startTime < prev.endTime + 0.05 && norm(c.text) === norm(prev.text)) { try { prev.endTime = Math.max(prev.endTime, c.endTime); t.removeCue(c); return; } catch (e) {} }
+          prev = c;
+        });
+        seen.set(t, t.cues.length);
+      };
+      Array.from(v.textTracks || []).forEach((t) => t.addEventListener("cuechange", () => tidy(t)));
+    }
     function sleep(force) {
       if (!force && (v.paused || panelOpen() || (upNext && !upNext.hidden))) return;
       clearTimeout(hideT);
@@ -409,7 +436,33 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
     // only the first start shows the controls; playing on after a jump (the stick, ← →) leaves them hidden
     v.addEventListener("playing", () => { tvp.classList.remove("loading"); if (!startedSound) { startedSound = true; sound("tv-play"); wake(); } });
     v.addEventListener("waiting", () => tvp.classList.add("loading"));
-    v.addEventListener("error", () => toast("This file can't play in the browser. Try another version, or open it on the PC."));
+    // a damaged part of the file: step over it as the PC player does (see app.js)
+    let lastT = -1, still = 0, hop = 2, skips = 0, hopAt = -1, played = false;
+    v.addEventListener("playing", () => { played = true; });
+    const fmtS = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+    const ahead = () => { try { for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime + 0.1 && v.buffered.end(i) > v.currentTime + 1) return true; } catch (e) {} return false; };
+    const skipFrom = (t, reload) => {
+      if (skips >= 12 || !isFinite(v.duration) || t + hop >= v.duration - 0.5) return false;
+      if (Math.abs(t - hopAt) > 20) hop = 2;
+      const to = Math.min(v.duration - 0.5, t + hop); hopAt = t; hop = Math.min(hop * 2, 16); skips++;
+      const go = () => { v.currentTime = to; v.play().catch(() => {}); };
+      if (reload) { const src = v.currentSrc || v.src; v.addEventListener("loadedmetadata", go, { once: true }); v.src = src; v.load(); } else go();
+      toast(`Skipped a damaged part of the file (${fmtS(t)} to ${fmtS(to)})`);
+      { const csrf = document.body.dataset.csrf || "";
+        if (tvp.dataset.entry && tvp.dataset.fileRel) fetch("/play/damaged", { method: "POST", credentials: "same-origin", headers: { "X-CSRF-Token": csrf },
+          body: new URLSearchParams({ csrf, entry: tvp.dataset.entry, file: tvp.dataset.fileRel, f: tvp.dataset.f || "0", at: String(t), to: String(to), tv: "1" }) }).catch(() => {}); }
+      return true;
+    };
+    setInterval(() => {
+      if (v.paused || v.ended || v.seeking || document.hidden) { lastT = v.currentTime; still = 0; return; }
+      if (Math.abs(v.currentTime - lastT) > 0.05) { lastT = v.currentTime; still = 0; return; }
+      if (++still >= 3 && ahead()) { still = 0; skipFrom(v.currentTime, false); }
+    }, 1000);
+    v.addEventListener("error", () => {
+      const e = v.error;
+      if (played && e && e.code === 3 && skipFrom(lastT >= 0 ? lastT : v.currentTime, true)) return;
+      toast("This file can't play in the browser. Try another version, or open it on the PC.");
+    });
     v.addEventListener("click", toggle);
     seek.addEventListener("pointerdown", (e) => {
       const r = $(".tvp-rail", tvp).getBoundingClientRect();
@@ -482,9 +535,21 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
         const done = () => { box.remove(); playBtn?.focus({ preventScroll: true }); };
         b1.addEventListener("click", () => { yes(); done(); });
         b2.addEventListener("click", done);
-        acts.append(b1, b2); box.append(t, acts); tvp.append(box);
+        // it goes by itself after 10 s: the seconds and a draining bar show when
+        const secs = document.createElement("span"); secs.className = "vc-secs"; secs.setAttribute("aria-hidden", "true"); secs.textContent = "10 s";
+        const bar = document.createElement("i"); bar.className = "vc-bar"; bar.setAttribute("aria-hidden", "true");
+        acts.append(b1, b2, secs); box.append(t, acts, bar); tvp.append(box);
         b1.focus({ preventScroll: true }); sound("tv-panel");
-        setTimeout(() => { if (box.isConnected) done(); }, 20000);
+        const total = 10000, t0 = performance.now();
+        const tick = () => {
+          if (!box.isConnected) return;
+          const left = total - (performance.now() - t0);
+          if (left <= 0) { done(); return; }
+          secs.textContent = Math.ceil(left / 1000) + " s";
+          bar.style.transform = `scaleX(${left / total})`;
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
       };
       if (file && !(startAt > 0)) v.addEventListener("loadedmetadata", () => {
         fetch(`/play/pos?entry=${encodeURIComponent(entry)}&file=${encodeURIComponent(file)}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : {})).then((j) => {

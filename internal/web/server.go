@@ -18,6 +18,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -227,6 +228,13 @@ func (s *Server) routes() {
 	a("GET /studios", s.studiosPage)
 	a("GET /people", s.peoplePage)
 	a("GET /find/titles", s.findTitles)
+	a("POST /watch-orders", s.watchOrderSave)
+	a("GET /tiers", s.tiersPage)
+	a("POST /tiers", s.tiersSave)
+	a("GET /backlog", s.backlogPage)
+	a("POST /backlog", s.backlogAct)
+	a("GET /compare", s.comparePage)
+	a("POST /compare/allow", s.compareAllow)
 	a("GET /find/people", s.findPeople)
 	a("GET /welcome", s.welcomePage)
 	a("POST /welcome", s.welcomePost)
@@ -294,6 +302,7 @@ func (s *Server) routes() {
 	a("GET /party/{code}/events", s.partyEvents)
 	a("GET /party/{code}/media", s.partyMedia)
 	a("POST /play/pos", s.playPosSave)
+	a("POST /play/damaged", s.playDamaged)
 	a("GET /play/pos", s.playPosGet)
 	a("GET /play/{id}/intro", s.introGet)
 	a("GET /playnow", s.playNowPage)
@@ -410,9 +419,12 @@ func (s *Server) routes() {
 	a("GET /settings", s.settingsPage)
 	a("POST /settings", s.settingsPost)
 	a("POST /settings/home", s.settingsHome)
+	a("POST /settings/homebg", s.settingsHomeBg)
 	a("POST /settings/player-fullscreen", s.settingsPlayerFullscreen)
+	a("POST /settings/previously-on", s.settingsPreviouslyOn)
 	a("POST /settings/player-auto-next", s.settingsPlayerAutoNext)
 	a("POST /settings/player-auto-skip", s.settingsPlayerAutoSkip)
+	a("POST /settings/player-prefs", s.settingsPlayerPrefs)
 	a("POST /settings/find-intros", s.findIntrosNow)
 	a("GET /settings/intros.json", s.introState)
 	a("POST /settings/password", s.settingsPassword)
@@ -447,6 +459,7 @@ func (s *Server) routes() {
 	ad("POST /admin/db/decrypt", s.dbDecrypt)
 	ad("POST /admin/db/passphrase", s.dbPassphrase)
 	ad("POST /admin/db/check", s.dbCheck)
+	ad("POST /admin/data-check", s.adminDataCheck)
 	ad("POST /admin/db/repair", s.dbRepair)
 	ad("POST /admin/db/cleanimages", s.dbCleanImages)
 	ad("POST /admin/db/clearcache", s.clearCache)
@@ -681,7 +694,7 @@ type Page struct {
 	Title       string
 	Desc        string // the page's meta description ("" = one made from the title)
 	OG          bool   // also give Open Graph tags (pages meant to be shared: lists, profiles)
-	ErrNew      int // problems an admin hasn't seen yet (sidebar)
+	ErrNew      int    // problems an admin hasn't seen yet (sidebar)
 	User        *core.User
 	CSRF        string
 	Nav         string
@@ -751,6 +764,11 @@ func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
 	}
 	p.Flash = TText(pageLang(p), r.URL.Query().Get("ok"))
 	p.Error = TText(pageLang(p), r.URL.Query().Get("err"))
+	if p.Error != "" && (p.User == nil || !p.User.IsAdmin) && looksInternal(p.Error) {
+		// file paths, database or network details stay with the admins (error log)
+		core.RecordError("shown to a user as a generic message: " + p.Error)
+		p.Error = genericErr
+	}
 	return p
 }
 
@@ -854,6 +872,14 @@ func redirectMsg(w http.ResponseWriter, r *http.Request, to, ok, errMsg string) 
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
+	// a server-side failure's own words (paths, SQL, addresses) go to the error
+	// log, which only admins can read; the reply says something went wrong
+	if code >= 500 {
+		if m, ok := v.(map[string]string); ok && m["error"] != "" {
+			core.RecordError(m["error"])
+			v = map[string]string{"error": genericErr}
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	enc := json.NewEncoder(w)
@@ -965,3 +991,12 @@ func (s *Server) errorsClear(w http.ResponseWriter, r *http.Request) {
 	core.ClearErrors()
 	redirectMsg(w, r, "/errors", "Cleared", "")
 }
+
+// genericErr is what people see instead of a server-side failure's details.
+const genericErr = "Something went wrong on the server. An administrator can see the details in the error log."
+
+// internalErrRe spots error text that tells more about the server than a person
+// needs: file paths, database errors, network addresses, Go runtime wording.
+var internalErrRe = regexp.MustCompile(`(?i)([a-z]:\\|[a-z]:/|/(home|usr|var|tmp|etc|users|mnt|opt)/|\\\\|sqlite|sql:|database is locked|no such (table|column|file)|constraint failed|syntax error|dial tcp|lookup [a-z0-9.-]+|connection refused|i/o timeout|permission denied|access is denied|the system cannot|nil pointer|runtime error|goroutine|panic|\.go:\d+)`)
+
+func looksInternal(msg string) bool { return internalErrRe.MatchString(msg) }

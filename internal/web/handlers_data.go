@@ -386,7 +386,8 @@ func (s *Server) dbBackup(w http.ResponseWriter, r *http.Request) {
 func (s *Server) dbDownload(w http.ResponseWriter, r *http.Request) {
 	tmp := filepath.Join(os.TempDir(), "gotracker-download-"+core.RandomToken(6)+".db")
 	if err := s.Store.BackupTo(tmp); err != nil {
-		http.Error(w, err.Error(), 500)
+		core.RecordError(err.Error())
+		http.Error(w, genericErr, 500)
 		return
 	}
 	defer os.Remove(tmp)

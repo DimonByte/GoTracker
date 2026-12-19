@@ -14,6 +14,13 @@
       {{if and .Type (ne $p.Nav "owned")}}<p class="muted small lib-storage" data-lib-storage="{{.Type}}" title="Metadata in the database, downloaded covers and backgrounds, cached pictures, and the local files linked to entries">{{icon "db"}} <span>Working out storage…</span> <a class="lib-storage-link" href="/storage/{{.Type}}" title="Open this library's storage: what each title takes" aria-label="Open this library's storage">{{icon "external"}}</a></p>{{end}}
     </div>
     <div class="row gap wrap">
+      {{if ne $p.Nav "owned"}}{{$q := ""}}{{if .Type}}{{$q = printf "?type=%s" .Type}}{{end}}
+      <details class="pop lib-tools"><summary class="btn ghost" title="Tier list, backlog cleanup, compare">{{icon "wand"}} Tools</summary>
+        <div class="pop-body stack">
+          <a class="btn small" href="/tiers{{$q}}">{{icon "tiers"}} Tier list <span class="muted small">(drag covers into S–D rows)</span></a>
+          <a class="btn small" href="/backlog{{$q}}">{{icon "broom"}} Clean up the backlog <span class="muted small">(planned over a year)</span></a>
+          <a class="btn small" href="/compare{{$q}}">{{icon "compare"}} Compare with someone <span class="muted small">(on this server)</span></a>
+        </div></details>{{end}}
       {{if and .Type (ne $p.Nav "owned")}}{{$tn := (typeInfo .Type).Name}}
       <details class="pop lib-data"><summary class="btn ghost" title="Export or import this library">{{icon "download"}} Export / Import</summary>
         <div class="pop-body stack">
@@ -173,7 +180,7 @@
 {{end}}
 
 {{if and (not $d.Owned) (not $d.FavPane)}}
-<form class="toolbar" method="get" id="libFilters" data-autosubmit>{{if eq $p.Nav "favorites"}}{{with $p.Req.URL.Query.Get "tab"}}<input type="hidden" name="tab" value="{{.}}">{{end}}{{end}}
+<form class="toolbar" method="get" id="libFilters" data-autosubmit>{{if $d.Hidden}}<input type="hidden" name="hidden" value="1">{{end}}{{with $p.Req.URL.Query.Get "similar"}}<input type="hidden" name="similar" value="{{.}}">{{end}}{{if eq $p.Nav "favorites"}}{{with $p.Req.URL.Query.Get "tab"}}<input type="hidden" name="tab" value="{{.}}">{{end}}{{end}}
   {{if $d.Status}}<input type="hidden" name="status" value="{{$d.Status}}">{{end}}
   <input name="q" value="{{$d.Query}}" placeholder="Filter by title, creator, notes…" class="grow" aria-label="Filter">
   {{if $d.Genres}}<select name="genre" aria-label="Genre" data-genre-select><option value="">All genres</option><option value="__search">Search genres…</option>{{range $d.Genres}}<option {{if eq . $d.Genre}}selected{{end}}>{{.}}</option>{{end}}</select>
@@ -185,7 +192,7 @@
   <input type="hidden" name="dir" value="{{if $d.Desc}}desc{{else}}asc{{end}}"><button type="button" class="btn ghost icon-only" data-dir-toggle aria-label="{{if $d.Desc}}Descending, press for ascending{{else}}Ascending, press for descending{{end}}" title="{{if $d.Desc}}Descending (press for ascending){{else}}Ascending (press for descending){{end}}">{{if $d.Desc}}{{icon "arrow-down"}}{{else}}{{icon "arrow-up"}}{{end}}</button>
   <input type="hidden" name="view" value="{{$d.View}}"><input type="hidden" name="playable" value="{{if $d.Playable}}1{{end}}">
   {{if ne $d.View "mal"}}<button type="button" class="btn ghost{{if $d.Playable}} on{{end}}" data-playable-toggle aria-pressed="{{if $d.Playable}}true{{else}}false{{end}}" title="Titles you can play from this computer first, then the rest under “Not playable”">{{icon "play"}} Playable first</button>{{end}}
-  <button type="button" class="btn ghost{{if $d.AdvOn}} on{{end}}" data-toggle="advFilters" aria-pressed="{{if $d.AdvOn}}true{{else}}false{{end}}">{{icon "filter"}} Filters</button>
+  <button type="button" class="btn ghost{{if $d.AdvOn}} on{{end}}" data-toggle="advFilters" data-pin="-1" aria-pressed="{{if $d.AdvOn}}true{{else}}false{{end}}">{{icon "filter"}} Filters</button>
   <div class="seg" role="group" aria-label="View">
     <button type="button" data-view="grid" class="{{if or (eq $d.View "grid") (eq $d.View "")}}on{{end}}" title="Covers" aria-label="Covers">{{icon "grid"}}</button>
     <button type="button" data-view="large" class="{{if eq $d.View "large"}}on{{end}}" title="Large covers" aria-label="Large covers">{{icon "v-large"}}</button>

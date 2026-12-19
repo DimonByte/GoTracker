@@ -82,9 +82,9 @@
     <p class="muted small" data-storage-status>Measuring… (counting files can take a few seconds)</p>
     <div class="stor-bar" data-storage-bar role="img" aria-label="Storage breakdown"></div>
     <form method="post" action="/admin/storage/clear" class="stack" data-confirm="Clear the ticked parts now? A backup first is a good idea (Database → Back up now).">{{template "csrf" $p}}
-      <div class="table-wrap"><table class="table stor-table"><thead><tr><th scope="col" class="stor-tick"><span class="sr-only">Clear</span></th><th scope="col">What</th><th scope="col" class="num">Size</th><th scope="col" class="num">Files</th><th scope="col">About</th></tr></thead>
+      <div class="table-wrap"><table class="table stor-table"><thead><tr><th scope="col" class="stor-tick"><span class="sr-only">Clear</span></th><th scope="col">What</th><th scope="col" class="num">Size</th><th scope="col" class="num">Files</th><th scope="col">About</th><th scope="col" class="stor-eye"><span class="sr-only">In the bar</span></th></tr></thead>
         <tbody data-storage-rows></tbody>
-        <tfoot><tr><th></th><th>GoTracker's own data</th><th class="num" data-storage-gt>…</th><th></th><th class="muted small">Everything above but your local files</th></tr></tfoot></table></div>
+        <tfoot><tr><th></th><th>GoTracker's own data</th><th class="num" data-storage-gt>…</th><th></th><th class="muted small">Everything above but your local files</th><th></th></tr></tfoot></table></div>
       <label class="check small"><input type="checkbox" name="vacuum"> Compact the database afterwards (gives the space freed inside it back to the disk; takes a moment on big libraries)</label>
       <div class="row gap wrap"><button class="btn danger">{{icon "trash"}} Clear</button><span class="muted small">Only what you tick is cleared. Covers, cast and episode lists come back when the metadata is refreshed or the pictures are shown again; nothing of your tracking is touched.</span></div>
     </form>
@@ -143,32 +143,39 @@
   </div>
   <div class="help-box small">{{icon "info"}} <b>Database updates:</b> new GoTracker versions may change the database layout (the “schema”). When you start a newer GoTracker it <b>backs the database up first</b> and upgrades it automatically — the tile above then shows “up to date” and the backup appears in the list below (named <code>pre-migrate-…</code>). The SQLite engine itself is built into GoTracker, so updating GoTracker (Admin → Updates) also updates SQLite.
   {{if lt $i.Schema $i.LatestSchema}}<form method="post" action="/admin/db/migrate" class="inline">{{template "csrf" $p}}<button class="btn small primary">{{icon "refresh"}} Apply database update now</button></form>{{end}}</div>
-  <h3 class="sub-head">{{icon "clock"}} Automatic backups</h3>
+  {{with $d.CheckText}}<div class="panel inset"><b>Result</b><ul class="checklist">{{range .}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+  <div class="db-groups">
+  <div class="sub-panel">
+    <h3 class="sub-head">{{icon "db"}} Back up</h3>
+    <div class="row gap wrap">
+      <form method="post" action="/admin/db/backup">{{template "csrf" $p}}<button class="btn primary">{{icon "db"}} Back up now</button></form>
+      <a class="btn" href="/admin/db/download">{{icon "export"}} Download database</a>
+    </div>
   <form method="post" action="/admin/settings" class="row gap wrap backup-form" data-no-savebar>{{template "csrf" $p}}
     <label>Back the database up every<span class="row gap"><input type="number" name="auto_backup_hours" value="{{or $d.AutoBackup "0"}}" min="0" class="num-short" aria-label="Hours between backups"> <span class="muted">hours</span></span></label>
     <span class="muted small">0 = never. A backup is always made before updates and big changes.</span>
     <button class="btn small">{{icon "check"}} Save</button>
   </form>
-  <p class="muted small">{{icon "info"}} What the space is used for (metadata, pictures, cached images…) and clearing it: <a href="#storage">Storage</a>. Encrypting the whole database: <a href="#encryption">Encryption</a>.</p>
-  <p class="muted small">File: <code>{{$i.Path}}</code> · journal: {{$i.JournalMode}} · <a href="/admin/errlog" target="_blank" rel="noopener" title="Errors and crashes are recorded in err.log in the data folder">{{icon "info"}} Error log (err.log)</a></p>
-  {{with $d.CheckText}}<div class="panel inset"><b>Result</b><ul class="checklist">{{range .}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
-  <div class="row gap wrap">
-    <form method="post" action="/admin/db/backup">{{template "csrf" $p}}<button class="btn primary">{{icon "db"}} Back up now</button></form>
-    <a class="btn" href="/admin/db/download">{{icon "export"}} Download database</a>
-    <form method="post" action="/admin/db/check">{{template "csrf" $p}}<button class="btn">{{icon "check"}} Check integrity</button></form>
-    <form method="post" action="/admin/db/repair" data-confirm="Back up, migrate, repair and compact the database now?">{{template "csrf" $p}}<button class="btn">{{icon "refresh"}} Update &amp; repair</button></form>
   </div>
-  <h3>Data folder</h3>
-  <p class="muted small">Everything lives in <code>{{$d.DataDir}}</code>: <code>gotracker.db</code> (your library), <code>images/</code> (covers &amp; backgrounds), <code>cache/</code> (offline copies of every other image), <code>backups/</code>.
-  {{if $d.FromFlag}}<br><span class="warn">GoTracker was started with <code>-data</code> / <code>GOTRACKER_DATA</code>, which overrides a folder chosen here.</span>{{end}}</p>
-  <form method="post" action="/admin/datadir" class="row gap wrap" data-confirm="Copy all data to the new folder, verify it, switch to it and restart GoTracker?">{{template "csrf" $p}}
-    <input name="path" data-pick="folder" placeholder="New folder, e.g. D:\GoTracker" class="grow" required>
-    <label class="check small"><input type="checkbox" name="delete_old"> Delete the old copy after a successful move</label>
-    <button class="btn">{{icon "export"}} Move data &amp; restart</button>
-  </form>
-  <h3>{{icon "cloud"}} Secondary backup<span class="hint">External drive or cloud folder</span></h3>
+  <div class="sub-panel">
+    <h3 class="sub-head">{{icon "check"}} Check &amp; repair</h3>
+    <div class="row gap wrap">
+      <form method="post" action="/admin/db/check">{{template "csrf" $p}}<button class="btn">{{icon "check"}} Check integrity</button></form>
+      <form method="post" action="/admin/db/repair" data-confirm="Back up, migrate, repair and compact the database now?">{{template "csrf" $p}}<button class="btn">{{icon "refresh"}} Update &amp; repair</button></form>
+    </div>
+    <p class="muted small">Check integrity only looks; Update &amp; repair backs up first, then fixes, reindexes and compacts.</p>
+    <h3 class="sub-head">{{icon "check"}} Data check</h3>
+  <p class="muted small">Looks for damage in GoTracker's own data: the database, covers and backgrounds that are empty or cut off, cached pictures, details that can't be read and garbled text (“CafÃ©”). It fixes what it can on its own (a picture is downloaded again from where it came from, garbled text is decoded again) and sends you a notification with the rest. Your media files are never read or changed.{{with $d.DataCheckResult}} Last check{{with $d.DataCheckLast}} ({{ago .}}){{end}}: <b>{{.}}</b>{{end}}</p>
+  <div class="row gap wrap">
+    <form method="post" action="/admin/data-check">{{template "csrf" $p}}<button class="btn">{{icon "check"}} Check my data now</button></form>
+    <form method="post" action="/admin/data-check" class="row gap" data-no-savebar>{{template "csrf" $p}}<input type="hidden" name="save" value="1">
+      <label class="check"><input type="checkbox" name="weekly"{{if $d.DataCheckWeekly}} checked{{end}}> Every week</label><button class="btn small">{{icon "check"}} Save</button></form>
+  </div>
+  </div>
+  <div class="sub-panel">
+    <h3 class="sub-head">{{icon "cloud"}} Secondary backup <span class="hint">External drive or cloud folder</span></h3>
   {{$b := $d.Backup2}}
-  <form method="post" action="/admin/backup2" class="stack sub-panel">{{template "csrf" $p}}
+  <form method="post" action="/admin/backup2" class="stack">{{template "csrf" $p}}
     <label class="check"><input type="checkbox" name="backup2_enabled" {{if eq (index $b "enabled") "1"}}checked{{end}}> Also copy every backup to a second location</label>
     <div class="form-grid">
       <label>Folder<span class="hint">A USB drive, NAS share, or a folder synced by OneDrive / Dropbox / Google Drive / Syncthing</span><input name="backup2_dir" value="{{index $b "dir"}}" placeholder="E:/Backups  or  C:/Users/you/OneDrive/Backups"></label>
@@ -178,7 +185,21 @@
     <p class="muted small">{{with index $b "last"}}Last copy: {{.}}{{else}}No secondary copy yet.{{end}}{{with index $b "error"}} <span class="warn">Last error: {{.}}</span>{{end}} If the drive is unplugged, the normal backup still works and the copy is retried next time.</p>
     <div class="row gap"><button class="btn">{{icon "check"}} Save</button><button class="btn primary" name="now" value="1">{{icon "cloud"}} Save &amp; back up now</button></div>
   </form>
-  <h3>Backups<span class="hint">Newest 30 kept</span></h3>
+  </div>
+  <div class="sub-panel">
+    <h3 class="sub-head">{{icon "folder"}} Data folder</h3>
+  <p class="muted small">Everything lives in <code>{{$d.DataDir}}</code>: <code>gotracker.db</code> (your library), <code>images/</code> (covers &amp; backgrounds), <code>cache/</code> (offline copies of every other image), <code>backups/</code>.
+  {{if $d.FromFlag}}<br><span class="warn">GoTracker was started with <code>-data</code> / <code>GOTRACKER_DATA</code>, which overrides a folder chosen here.</span>{{end}}</p>
+  <form method="post" action="/admin/datadir" class="row gap wrap" data-confirm="Copy all data to the new folder, verify it, switch to it and restart GoTracker?">{{template "csrf" $p}}
+    <input name="path" data-pick="folder" placeholder="New folder, e.g. D:\GoTracker" class="grow" required>
+    <label class="check small"><input type="checkbox" name="delete_old"> Delete the old copy after a successful move</label>
+    <button class="btn">{{icon "export"}} Move data &amp; restart</button>
+  </form>
+  <p class="muted small">File: <code>{{$i.Path}}</code> · journal: {{$i.JournalMode}} · <a href="/admin/errlog" target="_blank" rel="noopener" title="Errors and crashes are recorded in err.log in the data folder">{{icon "info"}} Error log (err.log)</a></p>
+    <p class="muted small">{{icon "info"}} What the space is used for and clearing it: <a href="#storage">Storage</a>. Encrypting the whole database: <a href="#encryption">Encryption</a>.</p>
+  </div>
+  <div class="sub-panel span-all">
+    <h3 class="sub-head">{{icon "clock"}} Backups <span class="hint">Newest 30 kept</span></h3>
   {{if $d.Backups}}<div class="table-wrap"><table class="table"><tbody>{{range $d.Backups}}<tr>
     <td class="mono small">{{.Name}}</td><td class="small">{{bytes .Size}}</td><td class="small">{{.Time.Format "2006-01-02 15:04"}}</td>
     <td><div class="row gap"><a class="btn small" href="/admin/db/backups/{{.Name}}">Download</a>
@@ -188,6 +209,8 @@
   <form method="post" action="/admin/db/restore" enctype="multipart/form-data" class="row gap wrap" data-confirm="Restore from this file? The current database is backed up first.">{{template "csrf" $p}}
     <label>Restore from a .db file<input type="file" name="file" accept=".db,.sqlite,.sqlite3" required></label><button class="btn">{{icon "import"}} Upload &amp; restore</button>
   </form>
+  </div>
+  </div>
 </section>
 
 <section class="panel" id="encryption">

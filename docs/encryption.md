@@ -35,7 +35,7 @@ This feature should be activated when you create your account (or later in `Sett
 
 ### 2. Whole-Database Encryption (Admin Feature)
 
-(Access via `Admin → Database` settings)
+(In **Admin → Encryption**)
 
 *   **Scope:** Encrypts *everything* in the database, covering all columns for every user—including titles, statuses, scores, dates, history, activity, and preferences.
 *   **Mechanism:** The database is stored as `gotracker.db.enc` (AES-256-GCM, scrypt key). GoTracker decrypts the data into memory upon startup, allowing search and statistics to function normally.

@@ -1,4 +1,7 @@
 // GoTracker UI behaviour (no framework, no external requests)
+// The icon set and its drawer, for the blocks after the main one too (the
+// command palette and others); the main block fills them in.
+var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
 (function () {
   "use strict";
   const csrf = document.body.dataset.csrf || "";
@@ -31,6 +34,7 @@
   try { Object.assign(ICONS, JSON.parse(document.getElementById("gtIcons")?.textContent || "{}")); } catch (e) {}
   const svgIcon = (name) => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`;
   window.gtSvg = svgIcon;
+  window.ICONS = ICONS; // the outer ICONS, for the blocks after this one
   // animations off: GoTracker's own switch, or the system's reduced motion unless the
   // user ticked "show animations anyway" (design kit §8); scrolls jump instead of glide
   window.gtMotionOff = () => { const b = document.body.classList; return b.contains("no-anim") || (matchMedia("(prefers-reduced-motion: reduce)").matches && !b.contains("force-motion")); };
@@ -41,6 +45,7 @@
   document.addEventListener("click", (e) => { vtLink = e.target.closest && e.target.closest("a.poster, a.th-link"); }, true);
   addEventListener("pageswap", (e) => {
     if (!e.viewTransition) return;
+    { const q = () => {}; e.viewTransition.ready?.catch(q); e.viewTransition.finished?.catch(q); e.viewTransition.updateCallbackDone?.catch(q); } // a skipped one rejects these
     let to = "";
     try { to = new URL(e.activation?.entry?.url || "").pathname; } catch (_) {}
     const img = vtLink && vtLink.querySelector(".poster > img, img.th-cover"); // covers only: a wide picture would stretch into a tall one
@@ -121,14 +126,61 @@
   // the next page draws the selection there and slides it to its new place.
   {
     const nav = $(".sidebar nav");
+    // the slide itself: a copy of the selection moves from fr to the link; the
+    // link gets its selection back at the end. `done` ms of it already played.
+    const NAV_MS = 260;
+    function navSlide(fr, a, look, done) {
+      const tr = a.getBoundingClientRect(), gh = document.createElement("div");
+      gh.className = "nav-slide";
+      Object.assign(gh.style, { left: fr.l + "px", top: fr.t + "px", width: fr.w + "px", height: fr.h + "px" }, look);
+      document.body.appendChild(gh);
+      a.classList.add("nav-slide-to");
+      const anim = gh.animate([{ transform: "translate(0,0)", width: fr.w + "px" }, { transform: `translate(${tr.left - fr.l}px, ${tr.top - fr.t}px)`, width: tr.width + "px" }],
+        { duration: NAV_MS, delay: -Math.min(done, NAV_MS - 1), easing: "cubic-bezier(.3,.7,.2,1)", fill: "forwards" });
+      const end = () => { if (!gh.isConnected) return; a.classList.add("active"); a.classList.remove("nav-slide-to"); gh.remove(); };
+      anim.finished.then(end, end); setTimeout(end, NAV_MS + 300);
+    }
     if (nav) {
+      // finish a slide the previous page started
+      try {
+        const st = JSON.parse(sessionStorage.getItem("gt-nav-slide") || "null");
+        sessionStorage.removeItem("gt-nav-slide");
+        const done = st ? Date.now() - st.at : 1e9;
+        const a = st && $$("a[href]", nav).find((x) => x.getAttribute("href") === st.href);
+        if (a && done < NAV_MS && !window.gtMotionOff?.() && a.offsetParent) {
+          a.classList.remove("active");
+          navSlide(st.fr, a, st.look, done);
+        }
+      } catch (_) {}
+      // the selection moves the moment you click (a slow page still shows where
+      // you're going); the next page then draws it in place, without a second slide
       nav.addEventListener("click", (e) => {
         const a = e.target.closest("a[href]");
         const from = $("a.active", nav);
-        if (!a || !from || a === from || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
-        try { sessionStorage.setItem("gt-nav-from", from.getAttribute("href")); } catch (err) {}
+        if (!a || a === from || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0 || e.defaultPrevented) return;
+        if (a.target === "_blank" || a.hasAttribute("download") || !a.getAttribute("href").startsWith("/")) return;
+        const bc = document.body.classList;
+        const slide = from && bc.contains("anim-nav-slide") && !window.gtMotionOff() && from.offsetParent && a.offsetParent;
+        if (slide) {
+          const cs = getComputedStyle(from), fr = from.getBoundingClientRect(), tr = a.getBoundingClientRect();
+          const look = { background: cs.backgroundColor, backgroundImage: cs.backgroundImage, boxShadow: cs.boxShadow, borderRadius: cs.borderRadius };
+          from.classList.remove("active");
+          navSlide({ l: fr.left, t: fr.top, w: fr.width, h: fr.height }, a, look, 0);
+          // the next page usually arrives mid-slide: it carries on from the same point
+          try { sessionStorage.setItem("gt-nav-slide", JSON.stringify({ fr: { l: fr.left, t: fr.top, w: fr.width, h: fr.height }, look, href: a.getAttribute("href"), at: Date.now() })); } catch (_) {}
+        } else {
+          from?.classList.remove("active");
+          a.classList.add("active");
+        }
+        a.setAttribute("aria-current", "page"); from?.removeAttribute("aria-current");
       });
-      // the slide itself runs in base.html, right after the sidebar, before the page is drawn
+      // Back / Forward to this page: put the selection back where the page has it
+      const keep = $("a.active", nav);
+      window.addEventListener("pageshow", (e) => {
+        if (!e.persisted || !keep) return;
+        $$("a.active", nav).forEach((x) => x !== keep && x.classList.remove("active"));
+        keep.classList.add("active");
+      });
     }
   }
 
@@ -306,28 +358,65 @@
       // one colour per part, always in the same order
       const colors = ["#5b8def", "#9b6bdf", "#3fb6a8", "#7d8597", "#e0a33b", "#d9658b", "#58a55c", "#c77d3a", "#a0a7b4", "#4aa3c9"];
       const status = $("[data-storage-status]", box), bar = $("[data-storage-bar]", box), rows = $("[data-storage-rows]", box), gt = $("[data-storage-gt]", box);
+      // parts can be left out of the bar (Local files linked to entries is often far
+      // bigger than the rest); the choice is kept in this browser
+      let lastParts = [];
+      const hiddenParts = () => { try { return JSON.parse(localStorage.getItem("gt-stor-hide") || "[]"); } catch (e) { return []; } };
+      const paintBar = () => {
+        const hide = hiddenParts();
+        const shown = lastParts.map((p, i) => ({ p, i })).filter(({ p }) => !hide.includes(p.Key) && p.Bytes > 0);
+        const total = shown.reduce((a, { p }) => a + p.Bytes, 0) || 1;
+        bar.replaceChildren(...shown.map(({ p, i }) => {
+          const seg = document.createElement("span");
+          const pct = Math.round(p.Bytes * 100 / total);
+          seg.style.flexGrow = String(p.Bytes); seg.style.background = colors[i % colors.length];
+          seg.title = `${p.Label}: ${p.Size} (${pct}%)`;
+          const t = document.createElement("em"); t.textContent = `${p.Label} · ${p.Size}`; seg.append(t);
+          return seg;
+        }));
+        const n = lastParts.filter((p) => hide.includes(p.Key)).length; // empty parts just have no segment
+        let note = box.querySelector(".stor-hidden-note");
+        if (!note) { note = document.createElement("p"); note.className = "muted small stor-hidden-note"; bar.after(note); }
+        note.textContent = n ? `${n} part${n > 1 ? "s" : ""} left out of the bar (the eye in the table shows ${n > 1 ? "them" : "it"} again).` : "";
+        note.hidden = !n;
+      };
+      const paintEyes = () => {
+        const hide = hiddenParts();
+        $$("[data-stor-hide]", rows).forEach((b) => {
+          const off = hide.includes(b.dataset.storHide);
+          b.innerHTML = svgIcon(off ? "eye-off" : "eye");
+          b.title = off ? "Left out of the bar: show it" : "Leave out of the bar";
+          b.setAttribute("aria-label", b.title); b.setAttribute("aria-pressed", off ? "true" : "false");
+          b.closest("tr").classList.toggle("stor-off", off);
+        });
+      };
+      rows.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-stor-hide]");
+        if (!b) return;
+        const k = b.dataset.storHide, hide = hiddenParts();
+        const next = hide.includes(k) ? hide.filter((x) => x !== k) : [...hide, k];
+        try { localStorage.setItem("gt-stor-hide", JSON.stringify(next)); } catch (err) {}
+        paintBar(); paintEyes();
+      });
       const load = async (fresh) => {
         status.hidden = false; status.textContent = "Measuring… (counting files can take a few seconds)";
         try {
           const j = await fetch("/admin/storage.json" + (fresh ? "?fresh=1" : ""), { credentials: "same-origin" }).then((r) => r.json());
           const parts = j.parts || [];
-          const total = parts.reduce((a, p) => a + p.Bytes, 0) || 1;
-          bar.replaceChildren(...parts.map((p, i) => {
-            const seg = document.createElement("span");
-            seg.style.flexGrow = String(p.Bytes); seg.style.background = colors[i % colors.length];
-            seg.title = `${p.Label}: ${p.Size} (${Math.round(p.Bytes * 100 / total)}%)`;
-            return seg;
-          }));
+          lastParts = parts;
+          paintBar();
           rows.replaceChildren(...parts.map((p, i) => {
             const tr = document.createElement("tr");
             const tick = p.Clear ? `<input type="checkbox" name="clear" value="${escapeHTML(p.Clear)}" aria-label="Clear ${escapeHTML(p.Label)}">` : "";
             tr.className = "stor-row";
             tr.innerHTML = `<td class="stor-tick">${tick}</td><td><button type="button" class="stor-open" data-stor-open="${escapeHTML(p.Key)}" aria-expanded="false" title="See what in it takes the most space"><span class="stor-caret">▸</span><span class="stor-key" style="background:${colors[i % colors.length]}"></span>${escapeHTML(p.Label)}</button></td>`
               + `<td class="num">${escapeHTML(p.Size)}${p.Partial ? " +" : ""}</td><td class="num">${p.Files ? p.Files.toLocaleString() : "–"}</td>`
-              + `<td class="muted small">${escapeHTML(p.Note)}${p.Partial ? " (still counting: there are more)" : ""}</td>`;
+              + `<td class="muted small">${escapeHTML(p.Note)}${p.Partial ? " (still counting: there are more)" : ""}</td>`
+              + `<td class="stor-eye"><button type="button" class="icon-btn" data-stor-hide="${escapeHTML(p.Key)}"></button></td>`;
             return tr;
           }));
           gt.textContent = j.gotracker;
+          paintEyes();
           status.hidden = true;
         } catch (e) { status.textContent = "Couldn't measure the storage just now."; }
       };
@@ -340,7 +429,7 @@
           if (next?.classList.contains("stor-detail")) { next.remove(); b.setAttribute("aria-expanded", "false"); b.classList.remove("open"); return; }
           b.setAttribute("aria-expanded", "true"); b.classList.add("open");
           const row = document.createElement("tr"); row.className = "stor-detail";
-          row.innerHTML = '<td></td><td colspan="4"><p class="muted small">Looking…</p></td>';
+          row.innerHTML = '<td></td><td colspan="5"><p class="muted small">Looking…</p></td>';
           tr.after(row);
           const cell = row.lastElementChild;
           try {
@@ -603,9 +692,21 @@
       if (!top || !side) return;
       if (merge && top.parentElement !== side) { side.append(top); document.body.classList.add("top-merged"); }
       else if (!merge && top.parentElement === side) { home.prepend(top); document.body.classList.remove("top-merged"); }
+      fit();
     };
+    // when the menus' names don't fit beside the search, the menus show only their icons
+    // (their names stay as tooltips), so nothing wraps or slides under the search box
+    const fit = () => {
+      const b = document.body, nav = side && $("nav", side);
+      b.classList.remove("top-icons");
+      if (!nav || !b.classList.contains("top-merged")) return;
+      if (nav.scrollWidth > nav.clientWidth + 1) b.classList.add("top-icons");
+    };
+    if (side) $$(".nav-group > .nav-label", side).forEach((l) => { if (!l.title) l.title = l.textContent.trim(); });
     place();
     mq.addEventListener?.("change", place);
+    let fitQueued = 0;
+    window.addEventListener("resize", () => { if (!fitQueued) fitQueued = requestAnimationFrame(() => { fitQueued = 0; fit(); }); });
   }
 
   // YouTube players follow the trailer volume (Settings → Playback & sound).
@@ -1079,7 +1180,8 @@
   window.addEventListener("submit", (e) => {
     if (inShell || e.defaultPrevented || !window.gtMusicOn()) return;
     const f = e.target;
-    if (!(f instanceof HTMLFormElement) || !shellable(f.action, f.getAttribute("target"))) return;
+    if (!(f instanceof HTMLFormElement) || f.method === "dialog" || e.submitter?.formMethod === "dialog" || f.closest("dialog") && (f.getAttribute("method") || "").toLowerCase() === "dialog") return; // a dialog's own buttons only close it
+    if (!shellable(f.action, f.getAttribute("target"))) return;
     openShell(null);
     f.target = "gtShellFrame";
     setTimeout(() => f.removeAttribute("target"), 0);
@@ -1358,11 +1460,12 @@
     const io = new IntersectionObserver(async (es) => {
       if (!es.some((e) => e.isIntersecting) || busy || !next) return;
       busy = true;
-      status.textContent = "Loading more…";
+      status.textContent = "Loading more…"; status.classList.add("loading");
       try {
         await loadMore();
         if (!next) io.disconnect();
       } catch (e) { status.textContent = "Couldn't load more — scroll to try again."; }
+      status.classList.remove("loading");
       busy = false;
     }, { rootMargin: "600px 0px" });
     let saved = null;
@@ -1372,8 +1475,9 @@
       if ("scrollRestoration" in history) history.scrollRestoration = "manual";
       busy = true;
       (async () => {
-        status.textContent = "Bringing back where you were…";
+        status.textContent = "Bringing back where you were…"; status.classList.add("loading");
         try { while (added < saved.n && next) await loadMore(); } catch (e) {}
+        status.classList.remove("loading");
         // twice: pictures above may still change the height on the first frame
         scrollTo(0, saved.y);
         requestAnimationFrame(() => scrollTo(0, saved.y));
@@ -2204,33 +2308,85 @@
     });
     vid.addEventListener("ended", () => { const n = $("#nextLink"); if (n) setTimeout(() => (location.href = n.href), 1500); });
   }
+  // books and comics: reading a file to the end marks its chapter (or volume)
+  // read, like passing 85% of an episode; the button in the bar does it at once
+  const markRead = (() => {
+    const pg = $(".player-page"), btn = $("#markRead");
+    if (!pg || !btn) return () => {};
+    const n = parseInt(pg.dataset.episode, 10) || 0;
+    const u = (pg.dataset.unit || "").toLowerCase(), unit = u.endsWith("s") ? u.slice(0, -1) : (u || "part");
+    const prog = () => parseInt(pg.dataset.progress, 10) || 0;
+    let busy = false;
+    const paint = () => {
+      const done = n > 0 && n <= prog();
+      btn.classList.toggle("on", done); btn.disabled = done;
+      btn.querySelector("span").textContent = done ? `${unit[0].toUpperCase() + unit.slice(1)} ${n} read` : `Mark ${unit} ${n} as read`;
+    };
+    paint();
+    const mark = async (auto) => {
+      if (busy || !n || n <= prog()) return;
+      busy = true;
+      try {
+        await post(`/entry/${pg.dataset.entry}/quick`, { action: "progress", value: n });
+        pg.dataset.progress = String(n); paint();
+        toast(`${auto ? "You reached the end: " : ""}${unit} ${n} marked as read`);
+      } catch (e) { toast(e.message); }
+      busy = false;
+    };
+    btn.addEventListener("click", () => mark(false));
+    return mark;
+  })();
   // EPUB reader (with reading settings kept in this browser)
   const ep = $(".epub");
   if (ep) {
     const chs = ep.dataset.chapters.split("|"), frame = $(".epub-frame", ep), pos = $(".epub-pos", ep), toc = $(".epub-toc", ep);
-    const DEF = { font: 100, zoom: 100, line: 1.6, family: "", width: "medium", theme: "light", height: "fit", fitimg: true, justify: false, hideside: true };
+    const DEF = { font: 100, zoom: 100, line: 1.6, family: "", width: "medium", theme: "light", height: "fit", imgsize: "width", align: "center", justify: false, hideside: true,
+      bg: "#fdfaf3", fg: "#1f1f1f", link: "#2554c7", aroundmode: "same", around: "#1c1e24" };
     let pr = { ...DEF };
-    try { pr = { ...DEF, ...JSON.parse(localStorage.getItem("epubPrefs") || "{}") }; } catch (e) {}
+    try {
+      const old = JSON.parse(localStorage.getItem("epubPrefs") || "{}");
+      if (old.fitimg === false && !old.imgsize) old.imgsize = "none"; // "Scale pictures to fit" off, from before
+      delete old.fitimg;
+      pr = { ...DEF, ...old };
+    } catch (e) {}
     const save = () => { try { localStorage.setItem("epubPrefs", JSON.stringify(pr)); } catch (e) {} };
     // hide the sidebar for this page only: the saved choice is untouched, so
     // it is back as soon as the reader is left
     const sideWas = document.body.classList.contains("side-mini");
     const side = () => document.body.classList.toggle("side-mini", pr.hideside ? true : sideWas);
+    const themeOf = () => ({ light: ["#fff", "#1a1a1a", "#2554c7"], sepia: ["#f4ecd8", "#3b2f22", "#7a4a12"], dark: ["#16181d", "#d9dde4", "#8fb2ff"], black: ["#000", "#cfcfcf", "#8fb2ff"], custom: [pr.bg, pr.fg, pr.link] }[pr.theme]);
+    // the height the book is shown in, in the book's own pixels
+    const viewH = () => {
+      const fh = pr.height === "auto" || !frame.clientHeight ? window.innerHeight - 170 : frame.clientHeight;
+      return fh;
+    };
     const css = () => {
       const fam = { serif: "Georgia, 'Times New Roman', serif", sans: "system-ui, -apple-system, 'Segoe UI', sans-serif", mono: "ui-monospace, Consolas, monospace" }[pr.family];
       const w = { narrow: "34em", medium: "44em", wide: "60em", full: "none" }[pr.width] || "44em";
-      const th = { light: ["#fff", "#1a1a1a", "#2554c7"], sepia: ["#f4ecd8", "#3b2f22", "#7a4a12"], dark: ["#16181d", "#d9dde4", "#8fb2ff"] }[pr.theme];
+      const th = themeOf();
+      const margin = { left: "0 auto 0 0", right: "0 0 0 auto" }[pr.align] || "0 auto";
+      const side = { left: "0 auto 0 0", right: "0 0 0 auto" }[pr.align] || "0 auto";
+      // pictures: "height" keeps a whole page on screen (manga); the number is in
+      // the book's own pixels, so the Zoom setting still makes it smaller or bigger
+      const h = Math.max(120, Math.round(viewH() - 30));
+      const img = pr.imgsize === "height"
+        ? `img,video{max-width:100% !important;max-height:${h}px !important;width:auto !important;height:auto !important;object-fit:contain}svg:has(image){height:${h}px !important;width:auto !important;max-width:100% !important}`
+        : pr.imgsize === "width" ? `img,svg,image,video{max-width:100% !important;height:auto !important;object-fit:contain}` : "";
+      const around = pr.aroundmode === "own" ? pr.around : th ? th[0] : "";
       return `html{font-size:${pr.font}% !important;zoom:${pr.zoom / 100}}` +
-        `body{max-width:${w} !important;margin:0 auto !important;padding:1.2em 1.6em !important;line-height:${pr.line} !important;box-sizing:border-box}` +
+        `body{max-width:${w} !important;margin:${margin} !important;padding:1.2em 1.6em !important;line-height:${pr.line} !important;box-sizing:border-box;min-height:100vh}` +
         (fam ? `body,body *:not(code):not(pre){font-family:${fam} !important}` : "") +
-        (th ? `html,body{background:${th[0]} !important;color:${th[1]} !important}body *{color:inherit !important;background-color:transparent !important}a{color:${th[2]} !important}` : "") +
-        (pr.fitimg ? `img,svg,image,video{max-width:100% !important;height:auto !important;object-fit:contain}` : "") +
+        (th ? `body{background:${th[0]} !important;color:${th[1]} !important}body *{color:inherit !important;background-color:transparent !important}a{color:${th[2]} !important}` : "") +
+        (around ? `html{background:${around} !important}` : "") +
+        img + (pr.imgsize !== "none" ? `img:only-child,svg:has(image){display:block !important;margin:${side} !important}` : "") +
         (pr.justify ? `p{text-align:justify !important;hyphens:auto}` : "");
     };
     const apply = () => {
       ep.dataset.height = pr.height;
       side();
-      frame.style.background = { light: "#fff", sepia: "#f4ecd8", dark: "#16181d" }[pr.theme] || "#fff";
+      { const th = themeOf(); frame.style.background = pr.aroundmode === "own" ? pr.around : th ? th[0] : "#fff"; }
+      $$("[data-show-for]", ep).forEach((x) => { x.hidden = x.dataset.showFor !== pr.theme; });
+      { const a = $("[data-pref=around]", ep); if (a) a.hidden = pr.aroundmode !== "own"; }
       try {
         const doc = frame.contentDocument;
         if (!doc || !doc.documentElement) return;
@@ -2256,8 +2412,22 @@
       try { localStorage.setItem(ep.dataset.key, String(i)); } catch (e) {}
     };
     const go = (n) => { i = Math.max(0, Math.min(chs.length - 1, n)); show(); window.scrollTo(0, 0); };
+    // the last part of the file read to its end: the chapter is read
+    let endT = 0;
+    const checkEnd = () => {
+      if (i !== chs.length - 1) return;
+      let atEnd = false;
+      try {
+        if (pr.height === "auto") atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 80;
+        else { const se = frame.contentDocument.scrollingElement; atEnd = se.scrollTop + se.clientHeight >= se.scrollHeight - 40; }
+      } catch (e) {}
+      if (atEnd) { clearTimeout(endT); endT = setTimeout(() => { if (i === chs.length - 1) markRead(true); }, 2500); }
+    };
+    window.addEventListener("scroll", checkEnd, { passive: true });
     frame.addEventListener("load", () => {
       apply();
+      try { frame.contentWindow.addEventListener("scroll", checkEnd, { passive: true }); } catch (e) {}
+      setTimeout(checkEnd, 400);
       // the arrow keys work while the book has the focus too
       try { frame.contentDocument.addEventListener("keydown", key); } catch (e) {}
     });
@@ -2275,11 +2445,52 @@
       pr[k] = el.type === "checkbox" ? el.checked : el.type === "range" ? Number(el.value) : el.value;
       save(); apply();
     }));
+    document.addEventListener("fullscreenchange", () => setTimeout(apply, 60));
     $("[data-epub-reset]", ep)?.addEventListener("click", () => { pr = { ...DEF }; save(); apply(); });
     $("[data-epub-full]", ep)?.addEventListener("click", () => { if (document.fullscreenElement) document.exitFullscreen(); else ep.requestFullscreen?.(); });
-    window.addEventListener("resize", () => { if (pr.height === "auto") apply(); });
+    let rsT = 0;
+    window.addEventListener("resize", () => { clearTimeout(rsT); rsT = setTimeout(apply, 120); });
     apply();
     show();
+  }
+  // comic (CBZ) reader: picture size, zoom, position, gap and background, kept
+  // in this browser; the page you're on shows in the bar, the last page marks it read
+  const cw = $(".comic-wrap");
+  if (cw) {
+    const box = $(".comic", cw), pages = $$("img", box), posEl = $(".comic-pos", cw);
+    const CDEF = { size: "height", zoom: 100, align: "center", gap: 4, bgmode: "theme", bg: "#101114" };
+    let cp = { ...CDEF };
+    try { cp = { ...CDEF, ...JSON.parse(localStorage.getItem("comicPrefs") || "{}") }; } catch (e) {}
+    const capply = () => {
+      cw.dataset.size = cp.size; cw.dataset.align = cp.align;
+      cw.style.setProperty("--cz", cp.zoom / 100); cw.style.setProperty("--cgap", cp.gap + "px");
+      cw.style.setProperty("--cbg", { theme: "transparent", black: "#000", white: "#fff", own: cp.bg }[cp.bgmode] || "transparent");
+      $$("[data-cpref]", cw).forEach((el) => { el.value = cp[el.dataset.cpref]; });
+      { const b = $("[data-cpref=bg]", cw); if (b) b.hidden = cp.bgmode !== "own"; }
+      $$("[data-cout]", cw).forEach((o) => { const k = o.dataset.cout; o.textContent = k === "gap" ? cp.gap + "px" : cp[k] + "%"; });
+    };
+    $$("[data-cpref]", cw).forEach((el) => el.addEventListener(el.type === "range" ? "input" : "change", () => {
+      const k = el.dataset.cpref; cp[k] = el.type === "range" ? Number(el.value) : el.value;
+      try { localStorage.setItem("comicPrefs", JSON.stringify(cp)); } catch (e) {}
+      capply();
+    }));
+    $("[data-comic-reset]", cw)?.addEventListener("click", () => { cp = { ...CDEF }; try { localStorage.removeItem("comicPrefs"); } catch (e) {} capply(); });
+    $("[data-comic-full]", cw)?.addEventListener("click", () => { if (document.fullscreenElement) document.exitFullscreen(); else cw.requestFullscreen?.(); });
+    capply();
+    if (pages.length && "IntersectionObserver" in window) {
+      const seen = new Set();
+      const io = new IntersectionObserver((es) => {
+        es.forEach((e) => { if (e.isIntersecting) seen.add(e.target); else seen.delete(e.target); });
+        const on = pages.findIndex((p) => seen.has(p));
+        if (on >= 0 && posEl) posEl.textContent = `Page ${on + 1} of ${pages.length}`;
+        // the last page in view, after you scrolled (or when everything fits): read
+        // the last page in view (once the pages have arrived), after you scrolled
+        // or when everything fits on screen: read
+        const last = pages[pages.length - 1], loaded = (p) => p.complete && p.naturalHeight > 0;
+        if (seen.has(last) && loaded(last) && (window.scrollY > 0 || cw.scrollTop > 0 || (pages.every(loaded) && document.documentElement.scrollHeight <= window.innerHeight + 4))) markRead(true);
+      }, { threshold: 0.6 });
+      pages.forEach((p) => io.observe(p));
+    }
   }
   // other readers (PDF, comics) also get the room: the sidebar hides while
   // they're open, without changing the saved choice
@@ -2309,6 +2520,10 @@
   });
   // collapsed sidebar: show the label as a tooltip
   $$(".sidebar nav a").forEach((a) => { if (!a.title) a.title = a.querySelector("span")?.textContent || ""; });
+  // the top bar and the pill can show only a menu's icon: its name is the tooltip
+  $$(".sidebar .nav-label").forEach((l) => { const t = [...l.children].find((c) => c.tagName === "SPAN")?.textContent.trim(); if (t && !l.title) { l.title = t; l.setAttribute("aria-label", t); } });
+  // a link name cut short with "…" shows in full on hover
+  $$(".sidebar nav a > span").forEach((s) => { if (s.scrollWidth > s.clientWidth + 1 && !s.parentElement.title) s.parentElement.title = s.textContent.trim(); });
 
   // ---------- keep the scroll position when a form reloads the same page ----------
   // (saving the tracker, quick actions, filters… used to jump back to the top)
@@ -2339,6 +2554,14 @@
     return bd;
   };
   const openAdv = (el, on) => {
+    // the window goes to the top of the page, so nothing around it (a page effect,
+    // a layer of the layout) can pull it under the blur or off centre; its fields
+    // stay with the filter form through their form attribute
+    if (on && el.parentElement !== document.body) {
+      const f = el.closest("form");
+      if (f?.id) el.querySelectorAll("input, select, textarea, button").forEach((c) => { if (!c.hasAttribute("form")) c.setAttribute("form", f.id); });
+      document.body.append(el);
+    }
     el.hidden = !on;
     advBackdrop().hidden = !on;
     document.body.classList.toggle("adv-open", on);
@@ -2375,11 +2598,58 @@
 
   // ---------- lightbox: click a cover / photo / background to view it full screen ----------
   const lb = $("#lightbox");
-  const openLB = (src) => { if (!lb) return; $("img", lb).src = src; lb.hidden = false; document.body.classList.add("lb-open"); };
-  const closeLB = () => { if (!lb) return; lb.hidden = true; document.body.classList.remove("lb-open"); };
+  // The picture grows out of the one you clicked (a cover, a background, a
+  // person) and shrinks back into it on closing; the dark backdrop fades.
+  // Transform and opacity only, so it stays smooth; off with animations.
+  let lbFrom = null, lbClosing = false;
+  const lbEase = "cubic-bezier(.2,.7,.2,1)";
+  // where the picture sits on the page: the image itself, or for a "View" button
+  // the image (or background) showing the same picture
+  const lbSource = (z, src) => {
+    if (z.tagName === "IMG") return z;
+    const abs = new URL(src, location.href).href;
+    const im = [...document.images].find((i) => i.offsetParent && (i.currentSrc === abs || i.src === abs) && !i.closest("#lightbox"));
+    if (im) return im;
+    return [...document.querySelectorAll("[data-late-bg], .content [style*='background-image']")].find((el) => el.getClientRects().length && (el.dataset.lateBg === src || el.style.backgroundImage.includes(src))) || z;
+  };
+  const lbFlip = (fr, to) => `translate(${fr.left - to.left}px, ${fr.top - to.top}px) scale(${fr.width / to.width}, ${fr.height / to.height})`;
+  const openLB = (src, from) => {
+    if (!lb) return;
+    const img = $("img", lb);
+    lbClosing = false; lbFrom = from || null;
+    img.getAnimations().forEach((a) => a.cancel()); lb.getAnimations().forEach((a) => a.cancel());
+    img.src = src; lb.hidden = false; document.body.classList.add("lb-open");
+    if (!from || window.gtMotionOff()) return;
+    img.style.opacity = "0";
+    const go = () => {
+      img.style.opacity = "";
+      const to = img.getBoundingClientRect(), fr = from.getBoundingClientRect();
+      if (!to.width || !fr.width) return;
+      img.style.transformOrigin = "0 0";
+      img.animate([{ transform: lbFlip(fr, to), borderRadius: "10px" }, { transform: "none" }], { duration: 320, easing: lbEase });
+      lb.animate([{ backgroundColor: "rgba(0,0,0,0)" }, {}], { duration: 260, easing: "ease-out" });
+      $(".icon-btn", lb)?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 160, fill: "backwards" });
+    };
+    (img.decode ? img.decode() : Promise.resolve()).then(go, go);
+  };
+  const closeLB = () => {
+    if (!lb || lb.hidden || lbClosing) return;
+    const img = $("img", lb), from = lbFrom;
+    const end = () => { lb.hidden = true; lbClosing = false; img.style.transformOrigin = ""; document.body.classList.remove("lb-open"); };
+    const fr = from && from.isConnected && from.getBoundingClientRect();
+    const seen = fr && fr.width && fr.bottom > 0 && fr.top < innerHeight;
+    if (window.gtMotionOff()) { end(); return; }
+    lbClosing = true;
+    const to = img.getBoundingClientRect();
+    const a = seen
+      ? img.animate([{ transform: "none" }, { transform: lbFlip(fr, to), borderRadius: "10px" }], { duration: 260, easing: lbEase, fill: "forwards" })
+      : img.animate([{ transform: "none", opacity: 1 }, { transform: "scale(.94)", opacity: 0 }], { duration: 200, easing: "ease-in", fill: "forwards" });
+    lb.animate([{}, { backgroundColor: "rgba(0,0,0,0)" }], { duration: 240, easing: "ease-in", fill: "forwards" });
+    a.finished.then(() => { end(); img.getAnimations().forEach((x) => x.cancel()); lb.getAnimations().forEach((x) => x.cancel()); }, end);
+  };
   document.addEventListener("click", (e) => {
     const z = e.target.closest("img[data-zoom], [data-zoom-src]");
-    if (z) { e.preventDefault(); openLB(z.dataset.zoomSrc || z.currentSrc || z.src); return; }
+    if (z) { e.preventDefault(); const src = z.dataset.zoomSrc || z.currentSrc || z.src; openLB(src, lbSource(z, src)); return; }
     if (lb && !lb.hidden && (e.target === lb || e.target.closest("#lightbox button") || e.target.closest("#lightbox img"))) closeLB();
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeLB(); });
@@ -2840,6 +3110,10 @@ ${k} = ${g[k]}` : "");
     const calm = document.body.classList.contains("no-anim") || document.body.classList.contains("no-anim-page") ||
       (matchMedia("(prefers-reduced-motion: reduce)").matches && !document.body.classList.contains("force-motion"));
     if (!calm && "IntersectionObserver" in window) {
+      // Back / Forward: the page slides in as a whole; the covers already on it
+      // stay (no hide-and-rise again after the slide), later ones still rise
+      const hist = /\bgt-(backin|fwdin)\b/.test(document.documentElement.className);
+      if (hist) document.querySelectorAll(".th-shelf > .th-tile, .genre-tiles > .genre-tile, .grid > .card, .shelf > .card, .studio-grid > .studio-tile, .people-grid > .people-tile").forEach((c) => c.classList.add("risen", "rise-quiet"));
       document.documentElement.classList.add("gt-rise");
       window.gtRiseOn = true;
       const io = new IntersectionObserver((es) => {
@@ -3590,7 +3864,14 @@ Switch anyway?`)) { sel.value = was; return; }
       } catch (e) { box.hidden = true; }
     };
     inp.addEventListener("input", () => { clearTimeout(t); t = setTimeout(run, 180); });
-    inp.addEventListener("focus", () => { if (box.childElementCount && inp.value.trim().length >= 2) box.hidden = false; });
+    // clicking into the box with words already in it shows the results again
+    // (searched now if this page hasn't any yet, e.g. a term kept from the last search)
+    const reshow = () => {
+      if (inp.value.trim().length < 2 || !box.hidden) return;
+      if (box.childElementCount) box.hidden = false; else run();
+    };
+    inp.addEventListener("focus", reshow);
+    inp.addEventListener("click", reshow);
     inp.addEventListener("keydown", (e) => {
       if (e.key === "Escape") { box.hidden = true; return; }
       if (e.key === "ArrowDown" && !box.hidden) { e.preventDefault(); box.querySelector("a,button")?.focus(); }
@@ -3880,13 +4161,15 @@ Switch anyway?`)) { sel.value = was; return; }
       const dlg = $("#vMarkDlg");
       const ask = (kind, preview) => new Promise((resolve) => {
         if (!dlg) { resolve({ title: "", description: "", also: kind === "marker" }); return; }
-        $("#vMarkDlgTitle").textContent = (kind === "marker" ? "New marker at " : "Screenshot at ") + fmt(v.currentTime);
+        $("#vMarkDlgTitle").textContent = ({ marker: "New marker at ", note: "Note at " }[kind] || "Screenshot at ") + fmt(v.currentTime);
         $("#vMarkTitle").value = ""; $("#vMarkDesc").value = "";
+        $("#vMarkTitle").hidden = kind === "note"; const nh = $("#vMarkNoteHint"); if (nh) nh.hidden = kind !== "note";
+        $("#vMarkDesc").placeholder = kind === "note" ? "Your note" : "Description (optional)";
         const pv = $("#vMarkPreview"); pv.hidden = !preview; if (preview) pv.src = preview;
-        $("#vMarkAlsoWrap").hidden = kind === "marker"; $("#vMarkAlso").checked = false;
+        $("#vMarkAlsoWrap").hidden = kind !== "shot"; $("#vMarkAlso").checked = false;
         dlg.returnValue = "";
-        dlg.addEventListener("close", () => resolve(dlg.returnValue === "ok" ? { title: $("#vMarkTitle").value.trim(), description: $("#vMarkDesc").value.trim(), also: kind === "marker" || $("#vMarkAlso").checked } : null), { once: true });
-        dlg.showModal(); $("#vMarkTitle").focus();
+        dlg.addEventListener("close", () => resolve(dlg.returnValue === "ok" ? { title: $("#vMarkTitle").value.trim(), description: $("#vMarkDesc").value.trim(), also: kind !== "shot" || $("#vMarkAlso").checked } : null), { once: true });
+        dlg.showModal(); (kind === "note" ? $("#vMarkDesc") : $("#vMarkTitle")).focus();
       });
       const save = async (fd) => {
         fd.append("csrf", document.body.dataset.csrf || "");
@@ -3904,6 +4187,15 @@ Switch anyway?`)) { sel.value = was; return; }
         const fd = new FormData(); fd.append("at", at); fd.append("marker", "1"); fd.append("title", a.title); fd.append("description", a.description);
         try { const j = await save(fd); marks.push(j); paint(); toast(`Marker saved at ${fmt(at)}`); } catch (e) { toast(e.message); }
       };
+      // a note at this moment: a marker whose words are the point (title "Note")
+      const addNote = async () => {
+        const at = v.currentTime; const wasPaused = v.paused; v.pause();
+        const a = await ask("note");
+        if (!wasPaused) v.play().catch(() => {});
+        if (!a || !a.description) return;
+        const fd = new FormData(); fd.append("at", at); fd.append("marker", "1"); fd.append("title", "Note"); fd.append("description", a.description);
+        try { const j = await save(fd); marks.push(j); paint(); toast(`Note saved at ${fmt(at)}`); } catch (e) { toast(e.message); }
+      };
       const addShot = async () => {
         const at = v.currentTime; const wasPaused = v.paused; v.pause();
         const cv = document.createElement("canvas"); cv.width = v.videoWidth || 1280; cv.height = v.videoHeight || 720;
@@ -3920,11 +4212,122 @@ Switch anyway?`)) { sel.value = was; return; }
         try { const j = await save(fd); marks.push(j); paint(); toast(`Screenshot saved${a.also ? " (and marked)" : ""} — see the Screenshots page`); } catch (e) { toast(e.message); }
       };
       $("#vMark")?.addEventListener("click", addMarker);
+      $("#vNote")?.addEventListener("click", addNote);
       $("#vShot")?.addEventListener("click", addShot);
       document.addEventListener("keydown", (e) => {
         if (e.target.closest("input, textarea, select, dialog") || e.ctrlKey || e.metaKey || e.altKey) return;
         if (e.key === "b" || e.key === "B") { e.preventDefault(); addMarker(); }
         if (e.key === "p" || e.key === "P") { e.preventDefault(); addShot(); }
+        if (e.key === "o" || e.key === "O") { e.preventDefault(); addNote(); }
+      });
+    })();
+    // ---- "Previously on": back after a while, a card in the top right corner;
+    // the video plays as usual, and the card goes after 15 s (held while the
+    // mouse or focus is on it) ----
+    (() => {
+      const card = $("#vPrevOn"); if (!card) return;
+      // keep clear of the controls, however tall they are
+      { const stg = $("#vStage"), ctl = stg?.querySelector(".vov-bottom");
+        if (stg && ctl) { const put = () => stg.style.setProperty("--vctl-h", Math.ceil(stg.getBoundingClientRect().bottom - ctl.getBoundingClientRect().top) + "px"); put(); new ResizeObserver(put).observe(stg); } }
+      const bar = card.querySelector(".vpo-bar"), LIFE = 15000;
+      let left = LIFE, last = performance.now(), held = false, gone = false;
+      const close = () => {
+        if (gone) return; gone = true;
+        card.classList.add("out"); setTimeout(() => card.remove(), window.gtMotionOff?.() ? 0 : 220);
+      };
+      const tick = (now) => {
+        if (gone) return;
+        if (!held) left -= now - last;
+        last = now;
+        if (bar) bar.style.transform = `scaleX(${Math.max(0, left / LIFE)})`;
+        if (left <= 0) close(); else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+      setTimeout(() => { if (!gone && !held && document.hidden) close(); }, LIFE + 500); // rAF doesn't run in a hidden tab
+      const hold = (on) => () => { held = on; };
+      card.addEventListener("pointerenter", hold(true)); card.addEventListener("pointerleave", hold(false));
+      card.addEventListener("focusin", hold(true)); card.addEventListener("focusout", hold(false));
+      $("#vPrevOnGo")?.addEventListener("click", close);
+      $("#vPrevOnOff")?.addEventListener("click", async () => {
+        close();
+        const fd = new FormData(); fd.append("csrf", document.body.dataset.csrf || ""); fd.append("on", "0");
+        const r = await fetch("/settings/previously-on", { method: "POST", body: fd, credentials: "same-origin", headers: { Accept: "application/json", "X-CSRF-Token": document.body.dataset.csrf || "" } }).catch(() => null);
+        toast(r && r.ok ? "Turned off. Settings → Playback & sound turns it back on." : "Couldn't save that");
+      });
+    })();
+    // ---- sleep timer, loop a part (A-B), one frame at a time ----
+    (() => {
+      const fmt = (t) => { t = Math.max(0, Math.round(t)); const m = Math.floor(t / 60), s = t % 60; return m + ":" + String(s).padStart(2, "0"); };
+      // sleep: pause after N minutes of playing, or when this episode ends
+      const sel = $("#vSleep"), left = $("#vSleepLeft");
+      let sleepAt = 0, sleepEnd = false, sleepTick = 0;
+      const sleepPaint = () => {
+        if (!left) return;
+        left.hidden = !sleepAt && !sleepEnd;
+        left.textContent = sleepEnd ? "Stops when this episode ends." : sleepAt ? `Pauses in ${fmt((sleepAt - Date.now()) / 1000)}.` : "";
+      };
+      const sleepOff = () => { sleepAt = 0; sleepEnd = false; clearInterval(sleepTick); if (sel) sel.value = ""; sleepPaint(); };
+      const sleepNow = () => {
+        v.pause(); sleepOff();
+        try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {}
+        toast("Sleep timer: paused");
+      };
+      sel?.addEventListener("change", () => {
+        clearInterval(sleepTick); sleepAt = 0; sleepEnd = sel.value === "end";
+        const min = parseInt(sel.value, 10);
+        if (min > 0) {
+          sleepAt = Date.now() + min * 60000;
+          sleepTick = setInterval(() => { if (Date.now() >= sleepAt) sleepNow(); else sleepPaint(); }, 1000);
+        }
+        sleepPaint();
+        if (sel.value) toast(sleepEnd ? "Stops at the end of this episode" : `Pauses in ${min} minutes`);
+      });
+      // the end of the episode: don't go on to the next one (runs before the auto-next handlers)
+      v.addEventListener("ended", (e) => { if (sleepEnd) { e.stopImmediatePropagation(); sleepNow(); } }, true);
+      // loop a part: A sets the start, A again the end, a third press stops
+      const loopBtn = $("#vLoop"), loopLabel = loopBtn?.querySelector("span");
+      let la = null, lb = null;
+      const loopPaint = () => {
+        if (loopLabel) loopLabel.textContent = la === null ? "Loop a part" : lb === null ? `From ${fmt(la)}: press again at the end` : `Looping ${fmt(la)}–${fmt(lb)} (press to stop)`;
+        loopBtn?.classList.toggle("on", la !== null);
+        vp.classList.toggle("ab-loop", lb !== null);
+        vp.gtLoop = lb !== null ? { a: la, b: lb } : null;
+        const rail = $(".vov-rail"); let r = rail?.querySelector(".vov-ab");
+        if (lb !== null && rail && v.duration) {
+          if (!r) { r = document.createElement("i"); r.className = "vov-ab"; rail.append(r); }
+          r.style.left = (la / v.duration * 100) + "%"; r.style.width = ((lb - la) / v.duration * 100) + "%";
+        } else r?.remove();
+      };
+      const loop = () => {
+        if (la === null) { la = v.currentTime; toast(`Loop starts at ${fmt(la)}`); }
+        else if (lb === null) {
+          if (v.currentTime <= la + 0.5) { toast("The end has to be after the start"); return; }
+          lb = v.currentTime; v.currentTime = la; toast(`Looping ${fmt(la)}–${fmt(lb)}`);
+        } else { la = lb = null; toast("Loop off"); }
+        loopPaint();
+      };
+      loopBtn?.addEventListener("click", loop);
+      const keepIn = () => { if (lb !== null && !v.paused && v.currentTime >= lb) v.currentTime = la; };
+      v.addEventListener("timeupdate", keepIn);
+      if (v.requestVideoFrameCallback) { const f = () => { keepIn(); v.requestVideoFrameCallback(f); }; v.requestVideoFrameCallback(f); }
+      // one frame back / on (paused); the frame rate is measured while it plays
+      let fps = 24;
+      if (v.requestVideoFrameCallback) {
+        let last = null;
+        const t = (now, m) => {
+          if (last !== null && !v.paused) { const d = m.mediaTime - last; if (d > 0.004 && d < 0.1) fps = fps * 0.9 + (1 / d) * 0.1; }
+          last = m.mediaTime; v.requestVideoFrameCallback(t);
+        };
+        v.requestVideoFrameCallback(t);
+      }
+      const step = (dir) => { v.pause(); v.currentTime = Math.min(v.duration || 1e9, Math.max(0, v.currentTime + dir / fps)); };
+      $("#vFrameBack")?.addEventListener("click", () => step(-1));
+      $("#vFrameOn")?.addEventListener("click", () => step(1));
+      document.addEventListener("keydown", (e) => {
+        if (e.target.closest("input, textarea, select, dialog") || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key === ",") { e.preventDefault(); step(-1); }
+        else if (e.key === ".") { e.preventDefault(); step(1); }
+        else if (e.key === "a" || e.key === "A") { e.preventDefault(); loop(); }
       });
     })();
     // the "Continue?" box over the picture
@@ -3935,8 +4338,32 @@ Switch anyway?`)) { sel.value = was; return; }
       const yes = document.createElement(other ? "a" : "button"); yes.className = "btn small primary"; yes.textContent = yesText || (other ? "Go there" : "Continue");
       if (other) yes.href = other; else { yes.type = "button"; yes.addEventListener("click", () => { go(); box.remove(); }); }
       const no = document.createElement("button"); no.type = "button"; no.className = "btn small ghost"; no.textContent = noText || "Stay here"; no.addEventListener("click", () => box.remove());
-      box.append(t, yes, no); $("#vStage")?.append(box);
-      setTimeout(() => box.remove(), 20000);
+      // it goes by itself after 10 s; the bar along its bottom and the seconds
+      // show when (resting the pointer on it holds the count)
+      const secs = document.createElement("span"); secs.className = "vc-secs"; secs.setAttribute("aria-hidden", "true"); secs.textContent = "10 s";
+      const bar = document.createElement("i"); bar.className = "vc-bar"; bar.setAttribute("aria-hidden", "true");
+      box.append(t, yes, no, secs, bar); $("#vStage")?.append(box);
+      // sit just above the player's controls, however tall they are
+      const stg = $("#vStage"), ctl = stg?.querySelector(".vov-bottom");
+      if (stg && ctl && !stg.dataset.ctlWatch) {
+        stg.dataset.ctlWatch = "1";
+        const put = () => stg.style.setProperty("--vctl-h", Math.ceil(stg.getBoundingClientRect().bottom - ctl.getBoundingClientRect().top) + "px");
+        put(); new ResizeObserver(put).observe(ctl); new ResizeObserver(put).observe(stg);
+      }
+      const total = 10000; let left = total, last = performance.now(), held = false;
+      box.addEventListener("pointerenter", () => { held = true; }); box.addEventListener("pointerleave", () => { held = false; last = performance.now(); });
+      box.addEventListener("focusin", () => { held = true; }); box.addEventListener("focusout", () => { held = false; last = performance.now(); });
+      const tick = () => {
+        if (!box.isConnected) return;
+        const now = performance.now();
+        if (!held) left -= now - last;
+        last = now;
+        if (left <= 0) { box.remove(); return; }
+        secs.textContent = Math.ceil(left / 1000) + " s";
+        bar.style.transform = `scaleX(${left / total})`;
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
     };
     // resume
     try {
@@ -4054,12 +4481,12 @@ Switch anyway?`)) { sel.value = was; return; }
       setTimeout(() => { Array.from(v.textTracks).forEach((t) => (t.mode = t.label === f.name ? "showing" : "disabled")); fillSubs(); }, 200);
       toast("Subtitles loaded: " + f.name);
     });
-    // how subtitles look (saved in this browser)
+    // how subtitles look (kept in this browser and saved with the account, see base.html)
     {
       const style = document.createElement("style");
       document.head.appendChild(style);
-      const ids = { size: "vsSize", color: "vsColor", bg: "vsBg", bgColor: "vsBgColor", edge: "vsEdge", pos: "vsPos", font: "vsFont", bold: "vsBold", keep: "vsKeep", x: "vsX", y: "vsY" };
-      const defaults = { size: "100", color: "#ffffff", bg: "0.8", bgColor: "#000000", edge: "outline", pos: "bottom", font: "", bold: false, keep: true, x: "50", y: "85" };
+      const ids = { size: "vsSize", color: "vsColor", bg: "vsBg", bgColor: "vsBgColor", edge: "vsEdge", pos: "vsPos", font: "vsFont", bold: "vsBold", keep: "vsKeep", x: "vsX", y: "vsY", dedupe: "vsDedupe" };
+      const defaults = { size: "100", color: "#ffffff", bg: "0.8", bgColor: "#000000", edge: "outline", pos: "bottom", font: "", bold: false, keep: true, x: "50", y: "85", dedupe: true };
       let st = {};
       try { st = JSON.parse(localStorage.getItem("gt-subs") || "{}"); } catch (_) { st = {}; }
       st = Object.assign({}, defaults, st);
@@ -4085,8 +4512,11 @@ Switch anyway?`)) { sel.value = was; return; }
       };
       const placeCues = () => Array.from(v.textTracks).forEach((t) => { if (t.cues) Array.from(t.cues).forEach((c) => {
         try {
-          if (st.pos === "custom") { c.snapToLines = false; c.line = Math.min(95, Math.max(5, +st.y || 85)); c.position = Math.min(95, Math.max(5, +st.x || 50)); c.align = "center"; return; }
+          // the box a line wraps in stays inside the picture: centred on x, it may
+          // be at most twice the distance to the nearer edge wide (else it runs off)
+          if (st.pos === "custom") { const x = Math.min(95, Math.max(5, +st.x || 50)); c.snapToLines = false; c.line = Math.min(95, Math.max(5, +st.y || 85)); c.position = x; c.align = "center"; c.size = Math.min(96, 2 * Math.min(x, 100 - x) - 2); return; }
           c.position = "auto";
+          if (c.size > 96 || c.size <= 0) c.size = 96; // a little room at the sides, and long lines wrap
           // while the controls show, low subtitles move up above them (as in the TV player)
           const up = !!$("#vStage")?.matches(".awake, .paused:not(.paused-idle)");
           if (st.pos === "middle") { c.snapToLines = false; c.line = 50; }
@@ -4094,6 +4524,40 @@ Switch anyway?`)) { sel.value = was; return; }
           else { c.snapToLines = true; c.lineAlign = "start"; c.line = lineFor[st.pos] ?? "auto"; }
         } catch (_) { /* a cue the browser won't move */ }
       }); });
+      // Repeated lines (setting "Show a repeated line once"): some subtitle files
+      // say the same words twice, in one cue ("Hey there!" over "Hey there!") or
+      // in two cues at the same time. Shown once; turning it off brings them back.
+      const subOrig = new WeakMap(), subGone = new Map(), subSeen = new Map();
+      const norm = (s) => s.replace(/<[^>]*>/g, "").replace(/\{[^}]*\}/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+      const oneOf = (text) => { const seen = new Set(); return text.split("\n").filter((l) => { const k = norm(l); if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; }).join("\n"); };
+      const dedupeTrack = (t, force) => {
+        if (!t.cues) return;
+        const n = t.cues.length, key = `${n}|${!!st.dedupe}`;
+        if (!force && subSeen.get(t) === key) return;
+        const gone = subGone.get(t) || [];
+        if (!st.dedupe) { gone.forEach((c) => { try { t.addCue(c); } catch (_) {} }); subGone.set(t, []); }
+        Array.from(t.cues).forEach((c) => {
+          if (typeof c.text !== "string") return;
+          if (!subOrig.has(c)) subOrig.set(c, c.text);
+          const want = st.dedupe ? oneOf(subOrig.get(c)) : subOrig.get(c);
+          if (c.text !== want) { try { c.text = want; } catch (_) {} }
+        });
+        if (st.dedupe) {
+          const list = Array.from(t.cues).sort((a, b) => a.startTime - b.startTime);
+          let prev = null;
+          list.forEach((c) => {
+            if (prev && typeof c.text === "string" && c.startTime < prev.endTime + 0.05 && norm(c.text) === norm(prev.text)) {
+              try { prev.endTime = Math.max(prev.endTime, c.endTime); t.removeCue(c); gone.push(c); return; } catch (_) {}
+            }
+            prev = c;
+          });
+          subGone.set(t, gone);
+        }
+        subSeen.set(t, `${t.cues.length}|${!!st.dedupe}`);
+      };
+      const dedupeAll = () => Array.from(v.textTracks).forEach((t) => dedupeTrack(t));
+      Array.from(v.textTracks).forEach((t) => t.addEventListener("cuechange", () => dedupeTrack(t)));
+      v.textTracks.addEventListener?.("addtrack", (e) => e.track.addEventListener("cuechange", () => dedupeTrack(e.track)));
       // Custom: a dotted box on the picture to drag the subtitles to a spot
       const handle = document.createElement("div");
       handle.className = "vsub-handle"; handle.hidden = true; handle.textContent = "Subtitles";
@@ -4129,7 +4593,7 @@ Switch anyway?`)) { sel.value = was; return; }
         const xo = $("#vsXOut"); if (xo) xo.textContent = st.x + "%";
         const yo = $("#vsYOut"); if (yo) yo.textContent = st.y + "%";
         const cu = $("#vsCustom"); if (cu) cu.hidden = st.pos !== "custom";
-        placeCues(); paintHandle();
+        dedupeAll(); placeCues(); paintHandle();
       };
       Object.keys(ids).forEach((k) => {
         const i = el(k); if (!i) return;
@@ -4397,7 +4861,7 @@ Switch anyway?`)) { sel.value = was; return; }
       let tries = 0;
       const ask = () => fetch(`/play/${entryId}/intro?f=${fileIdx}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : null)).then((j) => {
         if (!j) return;
-        if (j.found) { marks = j; paintMarks(); }
+        if (j.found) { marks = j; paintMarks(); vp.gtIntroMarks = j; }
         else if (j.pending && ++tries < 120) setTimeout(ask, tries < 12 ? 5000 : 15000); // the season is being listened to (a long season takes minutes)
         else if (j.error && !sessionStorage.getItem("gt-intro-err")) { sessionStorage.setItem("gt-intro-err", "1"); window.gtToast?.(j.error); }
       }).catch(() => {});
@@ -4471,6 +4935,37 @@ Switch anyway?`)) { sel.value = was; return; }
         ["play", "pause", "ended"].forEach((ev) => v.addEventListener(ev, () => { paintPlay(); wake(); }));
         v.addEventListener("waiting", () => stage.classList.add("buffering"));
         ["playing", "canplay", "seeked"].forEach((ev) => v.addEventListener(ev, () => stage.classList.remove("buffering")));
+        // A damaged part of a file (broken frames or sound) makes browsers stop
+        // there for good: the picture freezes and it "buffers" forever, even
+        // after pausing or seeking back. Step over it instead: when the time
+        // hasn't moved for 3 s although the data after it has already arrived,
+        // or the browser gives up with a decode error, jump a little further on
+        // (2 s, then 4, then 8) and say so. A slow network (nothing buffered
+        // ahead yet) is only waited for.
+        {
+          let lastT = -1, still = 0, hop = 2, skips = 0, hopAt = -1;
+          const fmtS = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+          const ahead = () => { try { for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime + 0.1 && v.buffered.end(i) > v.currentTime + 1) return true; } catch (e) {} return false; };
+          const skipFrom = (t, reload) => {
+            if (skips >= 12 || !isFinite(v.duration) || t + hop >= v.duration - 0.5) return;
+            if (Math.abs(t - hopAt) > 20) hop = 2; // a new damaged spot starts small again
+            const to = Math.min(v.duration - 0.5, t + hop); hopAt = t; hop = Math.min(hop * 2, 16); skips++;
+            const go = () => { v.currentTime = to; v.play().catch(() => {}); };
+            if (reload) { const src = v.currentSrc || v.src; v.addEventListener("loadedmetadata", go, { once: true }); v.src = src; v.load(); } else go();
+            flash(0, `Skipped a damaged part of the file (${fmtS(t)} to ${fmtS(to)})`);
+            // logged, and a notification says the file may be corrupted
+            const pg = document.querySelector(".player-page"), csrf = document.body.dataset.csrf || "";
+            if (pg?.dataset.entry && pg.dataset.fileRel) fetch("/play/damaged", { method: "POST", credentials: "same-origin", headers: { "X-CSRF-Token": csrf },
+              body: new URLSearchParams({ csrf, entry: pg.dataset.entry, file: pg.dataset.fileRel, f: new URLSearchParams(location.search).get("f") || "0", at: String(t), to: String(to) }) }).catch(() => {});
+          };
+          setInterval(() => {
+            if (v.paused || v.ended || v.seeking || document.hidden) { lastT = v.currentTime; still = 0; return; }
+            if (Math.abs(v.currentTime - lastT) > 0.05) { lastT = v.currentTime; still = 0; return; }
+            still++;
+            if (still >= 3 && ahead()) { still = 0; skipFrom(v.currentTime, false); }
+          }, 1000);
+          v.addEventListener("error", () => { const e = v.error; if (e && e.code === 3) skipFrom(lastT >= 0 ? lastT : v.currentTime, true); });
+        }
         // changing the volume shows the percentage next to the slider for a few seconds
         let volT = 0, volReady = false;
         setTimeout(() => { volReady = true; }, 1200); // not for the saved volume set at the start
@@ -4493,7 +4988,13 @@ Switch anyway?`)) { sel.value = was; return; }
         // 2 seconds without moving the mouse in fullscreen, 5 in the window.
         // A control you clicked keeps the focus, so only keyboard focus (Tab)
         // and an open panel or episode list keep them up.
-        const keyFocus = () => { const a = document.activeElement; return !!a && ov.contains(a) && a.matches(":focus-visible") && !a.matches("button"); };
+        // Only focus that came by Tab counts: a slider clicked earlier turns
+        // :focus-visible once any key is pressed (the arrows for volume or
+        // seeking), which would otherwise keep the controls up for good.
+        let tabbed = false;
+        document.addEventListener("keydown", (e) => { if (e.key === "Tab") tabbed = true; }, true);
+        document.addEventListener("pointerdown", () => { tabbed = false; }, true);
+        const keyFocus = () => { const a = document.activeElement; return tabbed && !!a && ov.contains(a) && a.matches(":focus-visible") && !a.matches("button"); };
         const wake = () => {
           stage.classList.add("awake"); clearTimeout(idle);
           idle = setTimeout(() => { if (!v.paused && !keyFocus() && list?.hidden !== false && panel?.hidden !== false) stage.classList.remove("awake"); }, document.fullscreenElement ? 2000 : 5000);
@@ -4508,6 +5009,21 @@ Switch anyway?`)) { sel.value = was; return; }
           if (v.paused && !v.ended) pausedIdle = setTimeout(() => { if (v.paused && panel?.hidden !== false && list?.hidden !== false) { stage.classList.add("paused-idle"); stage.classList.remove("awake"); } }, 10000);
         };
         ["mousemove", "touchstart", "focusin"].forEach((ev) => stage.addEventListener(ev, armPaused, { passive: true }));
+        // the paused card's description gets as many lines as the picture has room
+        // for (cut with … only then); a short picture drops the small cover first
+        {
+          const card = $(".vov-paused", stage), desc = card && $("p", card);
+          const fit = () => {
+            if (!card || !desc || !stage.classList.contains("paused-idle")) return;
+            card.classList.remove("no-cover"); desc.style.setProperty("--vp-lines", "99");
+            const lh = parseFloat(getComputedStyle(desc).lineHeight) || 20, room = stage.clientHeight - 56;
+            let lines = Math.floor((room - (card.scrollHeight - desc.offsetHeight)) / lh);
+            if (lines < 4 && $(".vp-cover", card)) { card.classList.add("no-cover"); lines = Math.floor((room - (card.scrollHeight - desc.offsetHeight)) / lh); }
+            desc.style.setProperty("--vp-lines", String(Math.max(2, Math.min(lines, 14))));
+          };
+          new MutationObserver(fit).observe(stage, { attributes: true, attributeFilter: ["class"] });
+          addEventListener("resize", fit);
+        }
         document.addEventListener("keydown", (e) => { if (!/^(ArrowLeft|ArrowRight|ArrowUp|ArrowDown|j|l|J|L)$/.test(e.key)) armPaused(); });
         ["pause", "play", "seeked"].forEach((ev) => v.addEventListener(ev, armPaused));
         // the keys that only step through the video show their own small badge
@@ -4573,24 +5089,53 @@ Switch anyway?`)) { sel.value = was; return; }
           if (!probe) {
             probe = document.createElement("video");
             probe.muted = true; probe.preload = "auto"; probe.playsInline = true;
+            // kept in the page (invisible): a video outside it isn't always given a
+            // decoded frame, and the picture drawn from it came out black
+            probe.setAttribute("aria-hidden", "true"); probe.tabIndex = -1;
+            probe.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none;z-index:-1";
+            document.body.append(probe);
             probe.src = v.currentSrc || v.src;
             probe.addEventListener("error", () => { probeDead = true; });
-            probe.addEventListener("seeked", () => {
-              busyProbe = false;
-              const at = +probe.dataset.at;
+            // a frame that's (almost) all black is tried again a little later and
+            // a hair further on; only a real picture is kept for that spot
+            const dark = (c) => {
+              try {
+                const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+                const stepPx = Math.max(4, Math.floor(d.length / 4 / 64)) * 4;
+                for (let i = 0; i < d.length; i += stepPx) if (d[i] + d[i + 1] + d[i + 2] > 36) return false;
+                return true;
+              } catch (e) { return false; }
+            };
+            const capture = () => {
+              const at = +probe.dataset.at, tries = +(probe.dataset.tries || 0);
               try {
                 const c = document.createElement("canvas");
                 c.width = thumb.width; c.height = thumb.height;
                 c.getContext("2d").drawImage(probe, 0, 0, c.width, c.height);
-                shots.set(at, c);
-                if (shots.size > 400) shots.delete(shots.keys().next().value);
+                if (dark(c) && tries < 2) {
+                  probe.dataset.tries = String(tries + 1);
+                  probe.currentTime = Math.min(at + 0.25 * (tries + 1), (probe.duration || at + 1) - 0.1);
+                  return; // seeked comes again
+                }
+                busyProbe = false; probe.dataset.tries = "0";
+                if (!dark(c)) {
+                  shots.set(at, c);
+                  if (shots.size > 400) shots.delete(shots.keys().next().value);
+                }
                 if (at === want && !tip.hidden) drawShot(c);
-              } catch (err) { probeDead = true; }
+              } catch (err) { busyProbe = false; probeDead = true; }
               nextProbe();
+            };
+            probe.addEventListener("seeked", () => {
+              // draw once the frame is really there (not just the seek reported)
+              let done = false;
+              const once = () => { if (!done) { done = true; capture(); } };
+              if (probe.requestVideoFrameCallback) probe.requestVideoFrameCallback(once);
+              setTimeout(once, 180);
             });
           }
           if (probe.readyState < 1) { probe.addEventListener("loadedmetadata", nextProbe, { once: true }); return; }
-          busyProbe = true; probe.dataset.at = String(want);
+          busyProbe = true; probe.dataset.at = String(want); probe.dataset.tries = "0";
           probe.currentTime = Math.min(want, (probe.duration || want) - 0.1);
         };
         const fitThumb = () => {
@@ -4607,7 +5152,16 @@ Switch anyway?`)) { sel.value = was; return; }
         };
         seek.addEventListener("pointermove", (e) => {
           if (v.duration) {
-            tipP = at(e); tip.hidden = false; tipT.textContent = fmtT(tipP * v.duration);
+            tipP = at(e); tip.hidden = false;
+            // over the highlighted intro, credits or looped part: say so
+            {
+              const t = tipP * v.duration, m = vp.gtIntroMarks, ab = vp.gtLoop;
+              const what = ab && ab.b > ab.a && t >= ab.a && t <= ab.b ? "Loop"
+                : m && m.intro_start >= 0 && m.intro_end > m.intro_start && t >= m.intro_start && t < m.intro_end ? "Detected intro"
+                : m && m.credits > 0 && t >= m.credits ? "Detected credits" : "";
+              tipT.textContent = fmtT(t) + (what ? ` (${what})` : "");
+              tip.classList.toggle("has-what", !!what);
+            }
             fitThumb();
             want = slot(tipP * v.duration);
             if (shots.has(want)) drawShot(shots.get(want)); else nextProbe();
@@ -4738,6 +5292,176 @@ Switch anyway?`)) { sel.value = was; return; }
       else if (k === "n") { const n = e.shiftKey ? ($("#vPrev") || $("a[title=Previous]")) : $("#nextLink"); if (n) location.href = n.href; }
     });
   }
+
+  // ---------- entry page: watch order, finish by ----------
+  (() => {
+    // your order / release order
+    document.querySelectorAll("[data-wo-show]").forEach((b) => b.addEventListener("click", () => {
+      document.querySelectorAll("[data-wo-show]").forEach((x) => x.classList.toggle("on", x === b));
+      document.querySelectorAll(".wo-list").forEach((l) => (l.hidden = l.dataset.wo !== b.dataset.woShow));
+    }));
+    // make / edit a watch order
+    const dlg = $("#woDlg"), raw = $("#woData");
+    if (dlg && raw) {
+      let d = {}; try { d = JSON.parse(raw.textContent) || {}; } catch (e) {}
+      const ol = $("#woItems"), find = $("#woFind"), hits = $("#woHits");
+      let items = [];
+      const draw = () => {
+        ol.textContent = "";
+        items.forEach((it, i) => {
+          const li = document.createElement("li");
+          const t = document.createElement("span"); t.className = "clamp1"; t.textContent = it.title; t.title = it.title;
+          const btn = (icon, label, fn, off) => { const b = document.createElement("button"); b.type = "button"; b.className = "mini"; b.innerHTML = svgIcon(icon); b.title = label; b.setAttribute("aria-label", label); b.disabled = !!off; b.addEventListener("click", fn); return b; };
+          li.append(t,
+            btn("arrow-up", "Earlier", () => { [items[i - 1], items[i]] = [items[i], items[i - 1]]; draw(); }, i === 0),
+            btn("arrow-down", "Later", () => { [items[i + 1], items[i]] = [items[i], items[i + 1]]; draw(); }, i === items.length - 1),
+            btn("x", "Take out", () => { items.splice(i, 1); draw(); }));
+          ol.append(li);
+        });
+        $("#woSave").disabled = items.length < 2;
+      };
+      const open = () => {
+        items = (d.items || []).map((x) => ({ id: x.ID, title: x.Title }));
+        if (!items.length) {
+          items = [{ id: d.entry, title: d.title }, ...(d.suggest || []).map((x) => ({ id: x.id, title: x.title }))];
+        }
+        $("#woName").value = d.name || ""; $("#woDelete").hidden = !d.id;
+        find.value = ""; hits.textContent = ""; draw(); dlg.showModal();
+      };
+      document.querySelectorAll("[data-wo-edit]").forEach((b) => b.addEventListener("click", open));
+      let tm = 0;
+      find.addEventListener("input", () => {
+        clearTimeout(tm);
+        tm = setTimeout(async () => {
+          const q = find.value.trim(); hits.textContent = "";
+          if (q.length < 2) return;
+          const r = await fetch("/find/titles?q=" + encodeURIComponent(q), { credentials: "same-origin" }).then((r) => r.json()).catch(() => []);
+          r.filter((h) => !items.some((x) => x.id === h.id)).forEach((h) => {
+            const b = document.createElement("button"); b.type = "button";
+            const s1 = document.createElement("b"); s1.textContent = h.title;
+            const s2 = document.createElement("span"); s2.className = "muted small"; s2.textContent = " " + (h.sub || "");
+            b.append(s1, s2);
+            b.addEventListener("click", () => { items.push({ id: h.id, title: h.title }); find.value = ""; hits.textContent = ""; draw(); find.focus(); });
+            hits.append(b);
+          });
+        }, 200);
+      });
+      find.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); hits.querySelector("button")?.click(); } });
+      const post = async (extra) => {
+        const fd = new FormData();
+        fd.append("csrf", document.body.dataset.csrf || ""); fd.append("id", d.id || 0); fd.append("back", location.pathname);
+        fd.append("name", $("#woName").value.trim()); fd.append("items", items.map((x) => x.id).join(","));
+        if (extra) fd.append(extra, "1");
+        const r = await fetch("/watch-orders", { method: "POST", body: fd, credentials: "same-origin", headers: { Accept: "application/json", "X-CSRF-Token": document.body.dataset.csrf || "" } });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) { toast(j.error || r.statusText); return; }
+        location.hash = "watch-order"; location.reload();
+      };
+      dlg.addEventListener("close", () => { if (dlg.returnValue === "ok" && items.length >= 2) post(); });
+      $("#woDelete").addEventListener("click", () => { dlg.close(); post("delete"); });
+    }
+    // finish by a date: how many a day
+    const fb = $("#finishBy"), fd = $("#finishDate"), out = $("#finishOut");
+    if (fb && fd && out) {
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      fd.min = iso(new Date(today.getTime() + 864e5));
+      fd.addEventListener("input", () => {
+        const end = new Date(fd.value + "T00:00:00");
+        const days = Math.round((end - today) / 864e5);
+        if (!fd.value || isNaN(days) || days < 1) { out.textContent = ""; return; }
+        const left = +fb.dataset.left, per = left / days, unit = fb.dataset.unit, mins = +fb.dataset.min;
+        let txt = per >= 1 ? `${Math.ceil(per * 10) / 10} ${unit} a day` : `${Math.ceil(per * 7 * 10) / 10} ${unit} a week`;
+        if (mins) { const m = Math.round(per * mins); txt += m >= 60 ? ` (about ${Math.floor(m / 60)} h ${m % 60} min a day)` : ` (about ${m} min a day)`; }
+        out.textContent = `That's ${txt}.`;
+      });
+    }
+  })();
+
+  // ---------- tier list and backlog cleanup ----------
+  const postForm = async (url, fields) => {
+    const fd = new FormData(); fd.append("csrf", document.body.dataset.csrf || "");
+    Object.entries(fields).forEach(([k, v]) => fd.append(k, v));
+    const r = await fetch(url, { method: "POST", body: fd, credentials: "same-origin", headers: { Accept: "application/json", "X-CSRF-Token": document.body.dataset.csrf || "" } });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || r.statusText);
+    return j;
+  };
+  (() => {
+    const list = $("#tierList"); if (!list) return;
+    const drops = () => Array.from(document.querySelectorAll(".tier-drop"));
+    const rowOf = (el) => el.closest("[data-tier]");
+    const saveRow = (drop) => {
+      const tier = rowOf(drop).dataset.tier;
+      const ids = Array.from(drop.querySelectorAll(".tier-cover")).map((c) => c.dataset.id);
+      // the pool only takes the moved cover off the list (its order is by score)
+      return postForm("/tiers", { tier, ids: tier ? ids.join(",") : "" }).catch((e) => toast(e.message));
+    };
+    const move = (cover, drop, before) => {
+      const from = cover.parentElement;
+      if (before) drop.insertBefore(cover, before); else drop.append(cover);
+      if (!rowOf(drop).dataset.tier) postForm("/tiers", { tier: "", ids: cover.dataset.id }).catch((e) => toast(e.message));
+      else saveRow(drop);
+      if (from !== drop && rowOf(from).dataset.tier) saveRow(from);
+    };
+    let dragged = null;
+    document.addEventListener("dragstart", (e) => { const c = e.target.closest?.(".tier-cover"); if (!c) return; dragged = c; c.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", c.dataset.id); });
+    document.addEventListener("dragend", () => { dragged?.classList.remove("dragging"); dragged = null; drops().forEach((d) => d.classList.remove("over")); });
+    const beforeAt = (drop, x, y) => Array.from(drop.querySelectorAll(".tier-cover:not(.dragging)")).find((c) => { const r = c.getBoundingClientRect(); return y < r.bottom && (y < r.top || x < r.left + r.width / 2); }) || null;
+    drops().forEach((d) => {
+      d.addEventListener("dragover", (e) => { if (!dragged) return; e.preventDefault(); d.classList.add("over"); });
+      d.addEventListener("dragleave", () => d.classList.remove("over"));
+      d.addEventListener("drop", (e) => { if (!dragged) return; e.preventDefault(); d.classList.remove("over"); move(dragged, d, beforeAt(d, e.clientX, e.clientY)); });
+    });
+    // keyboard: focus a cover, press S A B C D (0 or Delete: off the list)
+    document.addEventListener("keydown", (e) => {
+      const c = document.activeElement?.closest?.(".tier-cover"); if (!c || e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = e.key.toUpperCase();
+      const to = k === "0" || k === "DELETE" ? document.querySelector(".tier-pool") : document.querySelector(`.tier-row[data-tier="${k}"] .tier-drop`);
+      if (!to) return;
+      e.preventDefault(); move(c, to, to.classList.contains("tier-pool") ? to.firstElementChild : null); c.focus();
+    });
+    // save as a picture (covers come through this server, so the canvas can be saved)
+    $("#tierShot")?.addEventListener("click", async () => {
+      const rows = Array.from(list.querySelectorAll(".tier-row"));
+      const W = 1200, label = 110, cw = 84, ch = 120, gap = 6, per = Math.floor((W - label - gap) / (cw + gap));
+      const heights = rows.map((r) => Math.max(1, Math.ceil(r.querySelectorAll(".tier-cover").length / per)) * (ch + gap) + gap);
+      const cv = document.createElement("canvas"); cv.width = W; cv.height = heights.reduce((a, b) => a + b, 0) + 40;
+      const g = cv.getContext("2d"); const cs = getComputedStyle(document.body);
+      g.fillStyle = cs.getPropertyValue("--bg").trim() || "#111"; g.fillRect(0, 0, W, cv.height);
+      const load = (src) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+      let y = 0;
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i], h = heights[i];
+        g.fillStyle = getComputedStyle(r.querySelector(".tier-name")).backgroundColor; g.fillRect(0, y, label, h - 2);
+        g.fillStyle = "#111"; g.font = "700 44px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(r.dataset.tier, label / 2, y + h / 2);
+        const covers = Array.from(r.querySelectorAll(".tier-cover"));
+        for (let j = 0; j < covers.length; j++) {
+          const x = label + gap + (j % per) * (cw + gap), yy = y + gap + Math.floor(j / per) * (ch + gap);
+          const src = covers[j].querySelector("img")?.src; const im = src ? await load(src) : null;
+          if (im) { const s = Math.max(cw / im.width, ch / im.height), sw = cw / s, sh = ch / s; g.drawImage(im, (im.width - sw) / 2, (im.height - sh) / 2, sw, sh, x, yy, cw, ch); }
+          else { g.fillStyle = "#333"; g.fillRect(x, yy, cw, ch); g.fillStyle = "#ddd"; g.font = "12px system-ui"; g.textAlign = "left"; g.fillText((covers[j].title || "").slice(0, 12), x + 4, yy + ch / 2); }
+        }
+        y += h;
+      }
+      g.fillStyle = "#888"; g.font = "14px system-ui"; g.textAlign = "right"; g.textBaseline = "middle"; g.fillText("GoTracker", W - 12, cv.height - 20);
+      try {
+        cv.toBlob((b) => { if (!b) { toast("Couldn't make the picture"); return; } const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "tier-list.png"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }, "image/png");
+      } catch (e) { toast("Some covers come straight from other sites, so the picture can't be saved. Turn on the picture cache in Settings."); }
+    });
+  })();
+  (() => {
+    const ul = $("#backlog"); if (!ul) return;
+    ul.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-bl]"); if (!b) return;
+      const li = b.closest("li"); li.querySelectorAll("button").forEach((x) => (x.disabled = true));
+      try {
+        await postForm("/backlog", { id: li.dataset.id, act: b.dataset.bl });
+        toast({ keep: "Kept", remind: "A reminder in three months", drop: "Dropped" }[b.dataset.bl]);
+        li.classList.add("gone"); setTimeout(() => li.remove(), window.gtMotionOff?.() ? 0 : 240);
+      } catch (err) { toast(err.message); li.querySelectorAll("button").forEach((x) => (x.disabled = false)); }
+    });
+  })();
 
   // ---------- a status change that would keep (or replace) a date ----------
   function fmtDay(iso) {
@@ -5219,15 +5943,27 @@ Switch anyway?`)) { sel.value = was; return; }
   copy.querySelectorAll("a").forEach((a) => a.setAttribute("tabindex", "-1"));
   bar.append(copy);
   document.body.append(bar); // not inside .content: its fade-in transform would pin the bar to it
-  const top = () => (document.querySelector(".topbar")?.getBoundingClientRect().bottom || 0);
+  // in the Pill layout the bar hangs from the pill, as wide as it: the two read as one bar
+  const pill = () => document.body.classList.contains("side-pill") && innerWidth > 860;
+  const top = () => (pill()
+    ? (document.getElementById("sidebar")?.getBoundingClientRect().bottom || 0) - 1
+    : (document.querySelector(".topbar")?.getBoundingClientRect().bottom || 0));
   const place = () => {
-    const c = document.querySelector(".content").getBoundingClientRect();
+    const c = (pill() ? document.getElementById("sidebar") : document.querySelector(".content")).getBoundingClientRect();
     bar.style.top = top() + "px"; bar.style.left = c.left + "px"; bar.style.width = c.width + "px";
+    edge();
   };
+  // tabs that don't all fit fade out at the edge, until scrolled to the end
+  const edge = () => {
+    copy.classList.toggle("clipped", copy.scrollWidth > copy.clientWidth + 1);
+    copy.classList.toggle("at-end", copy.scrollLeft + copy.clientWidth >= copy.scrollWidth - 1);
+  };
+  copy.addEventListener("scroll", edge, { passive: true });
   new IntersectionObserver(([en]) => {
     const show = !en.isIntersecting && en.boundingClientRect.top < top() + 1;
     if (show) place();
     bar.classList.toggle("on", show);
+    document.body.classList.toggle("pill-ext", show && pill());
   }, { rootMargin: `-${Math.round(top())}px 0px 0px 0px` }).observe(tabs);
   addEventListener("resize", () => bar.classList.contains("on") && place());
 })();
@@ -5619,6 +6355,9 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
     } else { text = "Local PC"; tip = "Online, for this computer only (other devices can't connect). Click to change."; }
     if (label) label.textContent = text;
     b.title = tip || base;
+    // the icon says the mode: a screen for this computer, a TV for hosting, a crossed globe offline
+    const ic = b.querySelector("svg.icon"), want = d.mode === "offline" ? "globe-off" : d.mode === "hosting" ? "tv" : "monitor";
+    if (ic && ic.dataset.ic !== want && window.gtSvg) { ic.outerHTML = window.gtSvg(want).replace("<svg ", `<svg data-ic="${want}" `); }
   };
   const poll = () => { if (!document.hidden) fetch("/net/status", { credentials: "same-origin" }).then((r) => r.ok ? r.json() : null).then(show).catch(() => {}); };
   poll(); setInterval(poll, 30000);
@@ -6226,6 +6965,9 @@ window.gtGhost = (kind, n, label) => {
   window.addEventListener("submit", (e) => {
     const f = e.target;
     if (e.defaultPrevented || !(f instanceof HTMLFormElement) || f.hasAttribute("data-busy") || f.hasAttribute("data-no-ghost") || (f.target && f.target !== "_self")) return;
+    // a dialog's own buttons (method="dialog": Save, Cancel) only close it; nothing loads
+    const method = ((e.submitter && e.submitter.getAttribute("formmethod")) || f.getAttribute("method") || "").toLowerCase();
+    if (method === "dialog") return;
     let u; try { u = new URL(f.action, location.href); } catch (err) { return; }
     if (u.origin !== location.origin || skip(u)) return;
     show(f.method.toLowerCase() === "post" ? new URL(location.href) : u); // a saved form usually comes back to this page
@@ -6674,5 +7416,58 @@ document.addEventListener("change", (e) => {
     card.addEventListener("click", click);
     show(0);
     close.focus();
+  });
+})();
+
+// ---------- entry page: the quick status bar names its parts when there's room ----------
+// (Status, Progress, Your rating, Rewatches next to their icons); when the bar would
+// wrap or overflow, only the icons stay and the names are in the tooltips
+(() => {
+  const q = document.getElementById("quickbar");
+  if (!q || !window.ResizeObserver) return;
+  const fit = () => {
+    q.classList.remove("qb-tight");
+    const items = [...q.querySelectorAll(":scope > .qb-item")].filter((c) => c.offsetParent);
+    // items on one line are centred, so their tops differ by a few pixels: a new
+    // line starts below the first item's middle
+    const first = items[0];
+    const wrapped = first && items.some((c) => c.offsetTop > first.offsetTop + first.offsetHeight / 2);
+    const parent = q.parentElement;
+    if (wrapped || q.scrollWidth > q.clientWidth + 1 || (parent && q.getBoundingClientRect().right > parent.getBoundingClientRect().right + 1)) q.classList.add("qb-tight");
+  };
+  new ResizeObserver(fit).observe(q.parentElement || q);
+  fit();
+})();
+
+// ---------- page messages: an × to close them; "Saved" and the like go away after 10 seconds ----------
+(() => {
+  document.querySelectorAll(".main .flash.ok, .main .flash.err, .main .flash.info").forEach((f) => {
+    if (f.closest("form, .pop-body, dialog") || f.querySelector(".flash-x")) return;
+    const x = document.createElement("button");
+    x.type = "button"; x.className = "flash-x"; x.setAttribute("aria-label", "Close this message"); x.title = "Close";
+    x.innerHTML = window.gtSvg ? window.gtSvg("x") : "×";
+    const close = () => { f.classList.add("flash-gone"); setTimeout(() => f.remove(), 250); };
+    x.addEventListener("click", close);
+    f.append(x);
+    if (f.hasAttribute("data-flash-auto")) {
+      let t = setTimeout(close, 10000);
+      // kept while the mouse is on it, so it can be read
+      f.addEventListener("mouseenter", () => clearTimeout(t));
+      f.addEventListener("mouseleave", () => { t = setTimeout(close, 4000); });
+    }
+  });
+})();
+
+// Settings → Home background: show only the fields the chosen kind uses, and the
+// sliders' values beside them
+(() => {
+  const mode = document.querySelector("select[data-hb-mode]");
+  if (!mode) return;
+  const form = mode.form;
+  const paint = () => form.querySelectorAll("[data-hb-for]").forEach((el) => { el.hidden = el.dataset.hbFor !== mode.value; });
+  mode.addEventListener("change", paint); paint();
+  form.querySelectorAll("input[type=range][data-out]").forEach((r) => {
+    const o = document.getElementById(r.dataset.out);
+    r.addEventListener("input", () => { if (o) o.textContent = r.value + (r.dataset.unit || "%"); });
   });
 })();

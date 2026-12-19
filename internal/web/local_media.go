@@ -121,6 +121,29 @@ func episodeOf(name string) int {
 	return 0
 }
 
+var (
+	reChapter = regexp.MustCompile(`(?i)(?:chapter|chap|ch|第)[ ._#-]*(\d{1,4})`)
+	reVolume  = regexp.MustCompile(`(?i)(?:^|[^a-z])(?:volume|vol|v|tome|巻)[ ._#-]*\d`)
+)
+
+// readerKind: files read in the built-in reader (books, PDFs, comics).
+func readerKind(kind string) bool { return kind == "epub" || kind == "pdf" || kind == "comic" }
+
+// chapterOf reads the chapter number from a book or comic file name:
+// "Ch. 12", "Chapter 012", "Show - 12". A file named only by its volume
+// ("Vol 3") has none: its number isn't a chapter.
+func chapterOf(name string) int {
+	base := strings.TrimSuffix(name, filepath.Ext(name))
+	if m := reChapter.FindStringSubmatch(base); m != nil {
+		n, _ := strconv.Atoi(m[1])
+		return n
+	}
+	if reVolume.MatchString(base) {
+		return 0
+	}
+	return episodeOf(name)
+}
+
 // naturalLess sorts "Ep 2" before "Ep 10".
 func naturalLess(a, b string) bool {
 	ra, rb := []rune(strings.ToLower(a)), []rune(strings.ToLower(b))
@@ -176,6 +199,9 @@ func listMediaFiles(root string) ([]MediaFile, error) {
 			rel = filepath.Base(p)
 		}
 		mf := MediaFile{Name: filepath.Base(p), Rel: rel, Path: p, Kind: kind, Size: size}
+		if readerKind(kind) {
+			mf.Episode = chapterOf(mf.Name)
+		}
 		if kind == "video" {
 			mf.Episode = episodeOf(mf.Name)
 			if m := reSE.FindStringSubmatch(strings.TrimSuffix(mf.Name, filepath.Ext(mf.Name))); m != nil {
@@ -482,6 +508,9 @@ func (s *Server) playerData(u *core.User, e *core.Entry, files []MediaFile, r *h
 		}
 		data["Marks"] = here
 		data["FileRel"] = rel
+	}
+	if cur.Kind == "video" && !u.Settings.NoPreviouslyOn {
+		data["PrevOn"] = s.previouslyOn(u, e, time.Now())
 	}
 	// previous / next skip hidden files and other types of the same episode,
 	// staying in the group you're watching (Dubbed, Subbed…)
@@ -1036,9 +1065,17 @@ func (f MediaFile) ListLabel() string {
 		return f.Name
 	}
 	if f.Variant != "" {
-		return fmt.Sprintf("Episode %d · %s", n, f.Variant)
+		return fmt.Sprintf("%s %d · %s", f.unitWord(), n, f.Variant)
 	}
-	return "Episode " + strconv.Itoa(n)
+	return f.unitWord() + " " + strconv.Itoa(n)
+}
+
+// unitWord: "Chapter" for what the reader shows, else "Episode".
+func (f MediaFile) unitWord() string {
+	if readerKind(f.Kind) {
+		return "Chapter"
+	}
+	return "Episode"
 }
 
 // EpLong is the file's episode for titles: "Season 5 · Episode 1", or "Episode 12".
@@ -1047,7 +1084,7 @@ func (f MediaFile) EpLong() string {
 		return fmt.Sprintf("Season %d · Episode %d", f.Season, f.SeasonEp)
 	}
 	if f.Episode > 0 {
-		return "Episode " + strconv.Itoa(f.Episode)
+		return f.unitWord() + " " + strconv.Itoa(f.Episode)
 	}
 	return ""
 }

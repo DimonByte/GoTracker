@@ -448,4 +448,28 @@ CREATE TABLE intro_marks (
 	analysed TEXT NOT NULL
 );
 `,
+	// watch orders (a franchise in your own order), tier list ranks, backlog keeps
+	`
+CREATE TABLE watch_orders (
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	name TEXT NOT NULL DEFAULT '',
+	items TEXT NOT NULL DEFAULT '[]',
+	created_at TEXT NOT NULL
+);
+CREATE INDEX watch_orders_user ON watch_orders(user_id);
+CREATE TABLE tiers (
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+	tier TEXT NOT NULL,
+	pos INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (user_id, entry_id)
+);
+CREATE TABLE backlog_keep (
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+	until TEXT NOT NULL,
+	PRIMARY KEY (user_id, entry_id)
+);
+`,
 }

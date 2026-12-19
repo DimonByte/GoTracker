@@ -1,7 +1,10 @@
 package web
 
 import (
+	"fmt"
+	"log"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -119,4 +122,49 @@ func pluralN(n int, word string) string {
 		return "1 " + word
 	}
 	return strconv.Itoa(n) + " " + word + "s"
+}
+
+// playDamaged: POST /play/damaged — the player stepped over a damaged part of a
+// file (frames or sound the browser couldn't decode). It's written to the log
+// and the person gets a notification, once per spot, so a broken file doesn't
+// go unnoticed. Fields: entry, file (path under the entry's folder), f (index),
+// at and to (seconds), tv ("1" from the TV player).
+func (s *Server) playDamaged(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	id, _ := strconv.ParseInt(r.FormValue("entry"), 10, 64)
+	e, err := s.Store.GetEntry(u.ID, id)
+	if err != nil {
+		writeJSON(w, 404, map[string]string{"error": "not found"})
+		return
+	}
+	file := strings.TrimSpace(r.FormValue("file"))
+	at, _ := strconv.ParseFloat(r.FormValue("at"), 64)
+	to, _ := strconv.ParseFloat(r.FormValue("to"), 64)
+	if file == "" || len(file) > 1000 || at < 0 || at > 1e6 || to < at || to > 1e6 {
+		writeJSON(w, 400, map[string]string{"error": "bad request"})
+		return
+	}
+	fi, _ := strconv.Atoi(r.FormValue("f"))
+	name := filepath.Base(filepath.FromSlash(file))
+	log.Printf("playback: damaged data in %q (entry %d) at %s, skipped to %s", file, id, clockTime(at), clockTime(to))
+	n := core.Notification{
+		Kind:  "error",
+		Title: "Damaged part in " + name,
+		Body: fmt.Sprintf("%s: the video couldn't be played at %s (damaged frames or sound), so the player skipped to %s. The file may be corrupted; a fresh copy fixes it.",
+			e.Media.Title, clockTime(at), clockTime(to)),
+		Link: fmt.Sprintf("/play/%d?f=%d", id, fi),
+	}
+	// once per spot (10-second steps), however often it's played
+	s.notify(u.ID, n, fmt.Sprintf("damaged:%d:%s:%d", id, file, int(at)/10))
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+// clockTime: 427 → "7:07", 3725 → "1:02:05".
+func clockTime(sec float64) string {
+	t := int(sec)
+	h, m, x := t/3600, t/60%60, t%60
+	if h > 0 {
+		return fmt.Sprintf("%d:%02d:%02d", h, m, x)
+	}
+	return fmt.Sprintf("%d:%02d", m, x)
 }
