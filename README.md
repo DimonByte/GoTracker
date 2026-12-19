@@ -19,7 +19,7 @@
 
 <p align="center">
   <img src="docs/screenshots/library.jpg" alt="Anime library" width="49%">
-  <img src="docs/screenshots/entry.jpg" alt="Entry page with the trailer playing" width="49%">
+  <img src="docs/screenshots/entry.jpg" alt="Entry page" width="49%">
 </p>
 
 ---
@@ -86,7 +86,7 @@ All in the default **Midnight** theme, unless the caption says otherwise.
 | | |
 |---|---|
 | ![Home](docs/screenshots/home.jpg) | ![Owned & Inventory](docs/screenshots/owned.jpg) |
-| **Home**: a featured banner, *Next up* with one-click Watched / Read / Play, and *On this day*; you choose which sections appear, in what order and how wide | **Owned & Inventory**: everything you own, physical and digital copies, with format, where it's kept and what it cost |
+| **Home**: a featured banner, your library by type, the activity heatmap and *Continue*, with *Next up* further down and *On this day* when it has something; you choose which sections appear, in what order and how wide | **Owned & Inventory**: everything you own, physical and digital copies, with format, where it's kept and what it cost |
 | ![TV view home](docs/screenshots/tv-home.jpg) | ![TV view entry](docs/screenshots/tv-entry.jpg) |
 | **TV view**: full screen, for a remote or a game controller, listing what you can play on this computer | **TV view entry**: score, progress and status with the arrow keys; rest on a cover and it starts a preview |
 | ![Find similar](docs/screenshots/similar.jpg) | ![Search](docs/screenshots/search.jpg) |
@@ -100,7 +100,7 @@ All in the default **Midnight** theme, unless the caption says otherwise.
 | ![Badges](docs/screenshots/badges.jpg) | ![Detailed list](docs/screenshots/detail-view.jpg) |
 | **Badges** for milestones, with progress toward the next ones | **Views**: covers, large covers, cover wall, detailed list, compact list or the classic list |
 | ![Classic list](docs/screenshots/mal-list.jpg) | ![Large covers](docs/screenshots/large-covers.jpg) |
-| **Classic list view** in the MyAnimeList style, grouped by status, with your mean score | **Large covers** view, here for TV shows |
+| **Classic list view** in the MyAnimeList style, grouped by status, with your mean score | **Large covers** view, here for anime |
 | ![Characters & People](docs/screenshots/people.jpg) | ![Wrapped](docs/screenshots/wrapped.jpg) |
 | **Characters & People**: everyone in the cast and crew of what you track | **Wrapped**: your year in review |
 | ![Command palette](docs/screenshots/command-palette.jpg) | ![Reader](docs/screenshots/reader.jpg) |

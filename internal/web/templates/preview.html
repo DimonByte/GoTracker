@@ -24,7 +24,7 @@
       {{if .Runtime}}<span class="chip inline">{{.Runtime}} min</span>{{end}}
       {{with .AgeRating}}<span class="chip inline">{{.}}</span>{{end}}
       {{with avg10 .AvgRating}}<span class="chip inline">{{icon "star"}} {{.}}</span>{{end}}
-      {{with .Country}}<span class="chip inline">{{.}}</span>{{end}}
+      {{with .Country}}<span class="chip inline">{{countries .}}</span>{{end}}
     </div>
     {{with .OriginalTitle}}<p class="muted">{{.}}</p>{{end}}
     {{with .Genres}}<p><b>Genres:</b> {{join . ", "}}</p>{{end}}

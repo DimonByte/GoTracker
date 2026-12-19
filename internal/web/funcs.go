@@ -169,6 +169,16 @@ var funcs = template.FuncMap{
 	},
 	"typeInfo":    func(t core.MediaType) core.TypeInfo { return t.Info() },
 	"statusLabel": func(s core.Status, t core.MediaType) string { return s.Label(t) },
+	// countries: "JP" or "China, South Korea" shown as names
+	"countries": func(c string) string {
+		var out []string
+		for _, p := range strings.Split(c, ",") {
+			if n := core.CountryName(p); n != "" {
+				out = append(out, n)
+			}
+		}
+		return strings.Join(out, ", ")
+	},
 	"statuses":    func() []core.Status { return core.Statuses },
 	"types":       func() []core.TypeInfo { return core.AllTypes() },
 	"score": func(rs core.RatingSystem, v *float64) string {

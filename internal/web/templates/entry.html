@@ -623,7 +623,7 @@ Darling in the FranXX E08.mp4</pre>
           {{with $m.Extra.awards}}<dt>Awards</dt><dd>{{.}}</dd>{{end}}
           {{with $m.Extra.latest_episode}}<dt>Latest episode</dt><dd>{{.}}</dd>{{end}}
           {{with $m.Extra.steam_reviews}}<dt>Steam reviews</dt><dd>{{.}}</dd>{{end}}
-          {{with $m.Country}}<dt>Country</dt><dd>{{.}}</dd>{{end}}
+          {{with $m.Country}}<dt>Country</dt><dd>{{countries .}}</dd>{{end}}
           {{with $m.Language}}<dt>Language</dt><dd>{{.}}</dd>{{end}}
           {{with $m.AltTitles}}<dt>Also known as</dt><dd>{{join . " · "}}</dd>{{end}}
         </dl>

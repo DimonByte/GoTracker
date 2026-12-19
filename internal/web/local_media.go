@@ -181,7 +181,7 @@ func listMediaFiles(root string) ([]MediaFile, error) {
 	if !ok {
 		return nil, core.ErrUnsafePath
 	}
-	fi, err := os.Stat(root)
+	fi, err := os.Stat(root) // #nosec G703 -- root passed localFile (a cleaned absolute path on this computer's drives or shares)
 	if err != nil {
 		return nil, err
 	}
@@ -223,7 +223,7 @@ func listMediaFiles(root string) ([]MediaFile, error) {
 		add(root, fi.Size())
 	} else {
 		depth0 := strings.Count(filepath.Clean(root), string(filepath.Separator))
-		_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error { // #nosec G703 -- root passed localFile above
 			if err != nil {
 				return nil
 			}

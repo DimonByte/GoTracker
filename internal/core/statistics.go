@@ -245,10 +245,12 @@ func (s *Store) ComputeStats(userID int64, t MediaType) Stats {
 			decades[itoa(m.Year/10*10)+"s"]++
 		}
 		if m.Format != "" {
-			formats[m.Format]++
+			formats[FormatLabel(m.Format)]++
 		}
-		if m.Country != "" {
-			countries[m.Country]++
+		for _, c := range strings.Split(m.Country, ",") {
+			if c = CountryName(c); c != "" {
+				countries[c]++
+			}
 		}
 		if m.AgeRating != "" {
 			ages[m.AgeRating]++

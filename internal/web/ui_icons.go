@@ -59,8 +59,8 @@ func iconSet(names ...string) template.JS {
 			m[n] = v
 		}
 	}
-	b, _ := json.Marshal(m)
-	return template.JS(b)
+	b, _ := json.Marshal(m) // escapes <, > and & (\u003c…), so it can't close the script
+	return template.JS(b)   // #nosec G203 -- JSON of GoTracker's own icon markup, escaped by json.Marshal
 }
 
 // jsIcons: the icons the scripts draw with (music controls, the activity list,

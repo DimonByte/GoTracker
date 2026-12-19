@@ -663,7 +663,16 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
           const empty = $(".bell-empty", bell); if (empty) empty.remove();
           const upTo = toasted();
           // newest first from the server: add oldest first so the newest ends on top
-          [...j.items].reverse().forEach((n) => { items.prepend(row(n)); if (!n.seen && n.id > upTo) toast(n); });
+          [...j.items].reverse().forEach((n) => items.prepend(row(n)));
+          // pop up at most two; more than that at once (after being away, or
+          // a batch of reminders) is one pop-up for the newest and one that
+          // says how many more are in the bell
+          const fresh = j.items.filter((n) => !n.seen && n.id > upTo);
+          if (fresh.length <= 2) [...fresh].reverse().forEach(toast);
+          else {
+            toast({ kind: "info", title: `${fresh.length - 1} more notifications`, body: "Open the bell at the top to see them all.", ts: fresh[1].ts, seen: true });
+            toast(fresh[0]);
+          }
           dropLast(items, 30);
           last = Math.max(last, j.items[0].id);
           localStorage.setItem("gt-ntoast", String(Math.max(upTo, last)));
@@ -5940,6 +5949,9 @@ Switch anyway?`)) { sel.value = was; return; }
   bar.setAttribute("aria-hidden", "true");
   const copy = tabs.cloneNode(true);
   copy.querySelectorAll(".tab-edit").forEach((b) => b.remove());
+  // the clean-up filters (orange "fix this" tabs, Unrated) stay in the header only: with them
+  // the row is far wider than the bar and the statuses get cut off. The open one is kept.
+  copy.querySelectorAll("a.warn-tab:not(.active), a:not(.active):not(:has(em, .st-tab, .dotc))").forEach((a) => a.remove());
   copy.querySelectorAll("a").forEach((a) => a.setAttribute("tabindex", "-1"));
   bar.append(copy);
   document.body.append(bar); // not inside .content: its fade-in transform would pin the bar to it
@@ -6777,7 +6789,7 @@ document.addEventListener("click", async (e) => {
       ]);
       if (my !== seq) return;
       const more = [];
-      (found.titles || []).slice(0, 6).forEach((x) => { const m = /^\/entry\/(\d+)/.exec(x.url || ""); more.push({ label: x.label, sub: x.sub, img: x.img, url: x.url, group: "Your titles", entry: m ? m[1] : "" }); });
+      (found.titles || []).slice(0, 6).forEach((x) => { const m = /^\/entry\/(\d+)/.exec(x.url || ""); more.push({ label: x.label, sub: x.sub, img: x.img, url: x.url, group: "Your titles", entry: m && !x.done ? m[1] : "" }); });
       [["people", "People"], ["characters", "Characters"], ["studios", "Studios"], ["tags", "Genres & tags"]].forEach(([k, g]) => (found[k] || []).slice(0, 3).forEach((x) => more.push({ label: x.label, sub: x.sub, img: x.img, url: x.url, group: g })));
       (sets?.results || []).slice(0, 5).forEach((x) => more.push({ label: x.label, sub: x.where, url: x.url, group: "Settings", ic: "settings" }));
       const keepSel = items[sel];

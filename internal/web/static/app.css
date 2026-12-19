@@ -4760,15 +4760,18 @@ tr.stor-off > td:not(.stor-eye) { opacity: .5; }
 .stat-group .tile b { font-size: 20px; }
 .stat-group .tile span { font-size: 12px; }
 .tiles.shares { margin: 0 0 12px; }
-.stats-top { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); gap: 18px; align-items: start; margin-top: 18px; }
+.stats-top { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(300px, 1fr); gap: 18px; align-items: stretch; margin-top: 18px; }
 .stats-top > .panel { margin: 0; min-width: 0; }
 .stats-top.solo { grid-template-columns: 1fr; }
 .stats-top + .panel, .stats-top + .two-col { margin-top: 18px; }
-.stats-top .pie-panel .pie-wrap { flex-direction: column; align-items: center; }
+.stats-top .pie-panel .pie-wrap { flex-direction: row; align-items: center; gap: 22px; }
+.stats-top .pie-panel .donut { width: 190px; height: 190px; flex: none; }
+@container (max-width: 480px) { .stats-top .pie-panel .pie-wrap { flex-direction: column; } }
+.stats-top .pie-panel { container-type: inline-size; }
 .stats-top .heatmap, .stats-top .hm-wrap { overflow-x: auto; }
 @media (max-width: 1100px) { .stats-top { grid-template-columns: 1fr; } }
 /* Statistics: under the donut the legend runs left to right in even columns */
-.stats-top .pie-legend { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 16px; width: 100%; margin: 14px 0 0; }
+.stats-top .pie-legend { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px 16px; width: auto; flex: 1 1 0; min-width: 0; margin: 0; }
 .stats-top .pie-legend li { min-width: 0; }
 .stats-top .pie-legend .pl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -4794,3 +4797,28 @@ tr.stor-off > td:not(.stor-eye) { opacity: .5; }
 .db-groups form.row.wrap > input.grow { flex: 1 1 calc(100% - 130px); min-width: 0; }
 .db-groups form.row.wrap > label.check { flex: 1 1 100%; }
 .db-groups code { overflow-wrap: anywhere; }
+/* heatmap: the squares shrink (down to 8px) to fit a narrow section such as a
+   half-width one on Home, and the caption and legend stay in view when it still
+   has to scroll */
+.hcell .panel.heat-panel { width: auto; }
+.hcell .heatmap-wrap { container-type: inline-size; width: 100%; min-width: 0; }
+.heatmap { --hm: clamp(8px, calc((100cqw - 160px) / 53), 12px); }
+.heatmap .hm { width: var(--hm); height: var(--hm); }
+.heatmap .hm-months { grid-auto-columns: calc(var(--hm) + 3px); }
+.heatmap-wrap > .hm-legend { position: sticky; left: 0; width: 100%; box-sizing: border-box; }
+
+/* dialogs whose form sits straight in the modal (watch order, the player's new marker) get the
+   same inner padding as the others: the modal itself has none */
+dialog.modal > form.stack { padding: 20px 22px; gap: 12px; }
+dialog.modal > form.stack > b:first-child { font-size: 1.05rem; }
+
+/* light themes: .chip's dark --badge-bg (meant for badges on covers) made the "Where to watch"
+   chips dark text on navy; the buttons over the backdrop and Play kept dark-theme colours */
+:is([data-theme="light"],[data-theme="sepia"],[data-theme="y2k"],[data-theme="classic"],[data-theme="acrylic"],[data-theme="paper"],[data-theme="mint"]) .chip.brand-chip { background: color-mix(in srgb, var(--brand) 14%, var(--bg2)); color: var(--text); }
+:is([data-theme="light"],[data-theme="sepia"],[data-theme="y2k"],[data-theme="classic"],[data-theme="acrylic"],[data-theme="paper"],[data-theme="mint"],[data-theme="aero"]) :is(.bd-tools .btn, .ent-back) { background: rgba(255,255,255,.74); color: var(--text); }
+:is([data-theme="y2k"],[data-theme="acrylic"],[data-theme="paper"],[data-theme="mint"]) .btn.play-now:not(.open-ext) { background: color-mix(in srgb, var(--ok) 22%, #fff); color: #0d3b2a; }
+/* 2000's: its sidebar is dark blue with light links, but the Pill is light */
+[data-theme="y2k"] body.side-pill .sidebar nav a { color: var(--text); }
+[data-theme="y2k"] body.side-pill .sidebar nav a:hover { background: rgba(47,104,196,.12); color: var(--strong); }
+/* Classic: its blue top bar has white buttons, but the Pill is light */
+[data-theme="classic"] body.side-pill .topbar .btn, [data-theme="classic"] body.side-pill .topbar .usermenu > summary { background: var(--panel2); border-color: var(--line2); color: var(--text); }

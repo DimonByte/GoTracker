@@ -39,6 +39,7 @@ type Wrapped struct {
 	PrevMinutes, PrevTitles, PrevCompleted int
 	HasPrev                                bool
 	DeltaPct                               int // time against the year before: +40 = 40% more
+	DeltaTimes                             int // set when it's 3 times or more: "12× as much as" reads better than "1100% more"
 	// the week's rhythm: updates on each weekday, Monday first
 	Weekdays    []KV
 	BusiestWeek string // the weekday with the most updates
@@ -248,26 +249,29 @@ func (s *Store) wrappedExtras(w *Wrapped, userID int64, t MediaType, from, to st
 	w.HasPrev = n > 0
 	if w.PrevMinutes > 0 {
 		w.DeltaPct = (w.Minutes - w.PrevMinutes) * 100 / w.PrevMinutes
+		if w.Minutes >= 3*w.PrevMinutes {
+			w.DeltaTimes = (w.Minutes + w.PrevMinutes/2) / w.PrevMinutes
+		}
 	}
 	if w.HasPrev {
 		_ = s.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND e.status='completed' AND e.end_date BETWEEN ? AND ? AND (?='' OR m.type=?)`, userID, pf, pt, t, t).Scan(&w.PrevCompleted)
 	}
 	// weekdays
-	wd := make([]int, 7)
+	var wd [7]int
 	for d, c := range days {
 		if tm, err := time.Parse("2006-01-02", d); err == nil {
 			wd[(int(tm.Weekday())+6)%7] += c
 		}
 	}
-	names := []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}
-	best := -1
+	names := [7]string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}
+	best := 0
 	for i, c := range wd {
 		w.Weekdays = append(w.Weekdays, KV{names[i], c})
-		if best < 0 || c > wd[best] {
+		if c > wd[best] {
 			best = i
 		}
 	}
-	if best >= 0 && wd[best] > 0 {
+	if wd[best] > 0 {
 		w.BusiestWeek = names[best]
 	}
 	// the mean score of what you finished

@@ -135,7 +135,7 @@ func fixMojibake(s string) (string, bool) {
 	for _, r := range s {
 		switch {
 		case r < 0x100:
-			b = append(b, byte(r))
+			b = append(b, latin1[r])
 		case cp1252[r] != 0:
 			b = append(b, cp1252[r])
 		default:
@@ -177,9 +177,8 @@ func (s *Server) dataCheck(ctx context.Context, j *core.Job, fix bool) *dataChec
 		manual                                  bool
 		js                                      map[string]string
 	}
-	cols := []string{"alt_titles", "ratings", "genres", "tags", "studios", "creators", "cast_json", "staff", "platforms", "sources", "extra", "seasons"}
-	q := `SELECT id,title,description,cover_url,cover_local,backdrop_url,backdrop_local,manual,` + strings.Join(cols, ",") + ` FROM media WHERE id IN (SELECT media_id FROM entries)`
-	rows, err := s.Store.DB.QueryContext(ctx, q)
+	cols := dataCheckCols
+	rows, err := s.Store.DB.QueryContext(ctx, dataCheckQuery)
 	if err != nil {
 		res.needs("Database: the titles couldn't be read (%v). Open Admin → Database and press Update & repair.", err)
 		return res
@@ -440,3 +439,18 @@ func (s *Server) adminDataCheck(w http.ResponseWriter, r *http.Request) {
 	job := s.runDataCheck(u.ID, "run by hand")
 	redirect(w, r, "/jobs/"+job.ID)
 }
+
+// latin1 maps the runes U+0000–U+00FF to their single byte (a table, so no
+// narrowing conversion is needed).
+var latin1 = func() (t [0x100]byte) {
+	for i := range t {
+		t[i] = uint8(i) // #nosec G115 -- i < 0x100
+	}
+	return t
+}()
+
+// the JSON columns the data check reads, in the order dataCheckQuery selects them
+var dataCheckCols = []string{"alt_titles", "ratings", "genres", "tags", "studios", "creators", "cast_json", "staff", "platforms", "sources", "extra", "seasons"}
+
+const dataCheckQuery = `SELECT id,title,description,cover_url,cover_local,backdrop_url,backdrop_local,manual,` +
+	`alt_titles,ratings,genres,tags,studios,creators,cast_json,staff,platforms,sources,extra,seasons FROM media WHERE id IN (SELECT media_id FROM entries)`

@@ -20,7 +20,7 @@
     <div class="kicker">{{$w.Year}} Wrapped</div>
     <h2 class="huge">{{days $w.Minutes}} days</h2>
     <p class="lead">spent with your favourite stories — {{minutes $w.Minutes}} in total, across {{$w.ActiveDays}} active days.</p>
-    {{if and $w.HasPrev $w.PrevMinutes}}<p class="wr-delta">{{if ge $w.DeltaPct 0}}{{$w.DeltaPct}}% more{{else}}{{sub 0 $w.DeltaPct}}% less{{end}} than {{sub $w.Year 1}} ({{minutes $w.PrevMinutes}})</p>{{end}}
+    {{if and $w.HasPrev $w.PrevMinutes}}<p class="wr-delta">{{if $w.DeltaTimes}}{{$w.DeltaTimes}}× as much as{{else if ge $w.DeltaPct 0}}{{$w.DeltaPct}}% more than{{else}}{{sub 0 $w.DeltaPct}}% less than{{end}} {{sub $w.Year 1}} ({{minutes $w.PrevMinutes}})</p>{{end}}
   </section>
 
   <section class="slide s2">

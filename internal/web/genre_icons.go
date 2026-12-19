@@ -5,7 +5,7 @@ import "strings"
 // Icons for genres and tags (Tags & genres page, genre tiles): drawn for
 // GoTracker in the same thick-line style as the other icons.
 func init() {
-	for k, v := range map[string]string{
+	for k, v := range map[string]string{ // #nosec G101 -- SVG drawing instructions for icons, not credentials
 		"g-smile":   `<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1.8 2 5.2 2 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/>`,
 		"g-ghost":   `<path d="M5 20V10a7 7 0 0 1 14 0v10l-2.5-2-2.3 2-2.2-2-2.2 2-2.3-2z"/><path d="M9.5 10h.01M14.5 10h.01"/>`,
 		"g-bolt":    `<path d="M13 2 5 13.5h6L10 22l9-12h-6z"/>`,

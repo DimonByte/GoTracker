@@ -115,7 +115,12 @@ func (s *Server) watchOrderSuggest(u *core.User, e *core.Entry) []titleHit {
 		if o.Media.Year > 0 {
 			sub += fmt.Sprintf(" · %d", o.Media.Year)
 		}
-		out = append(out, titleHit{ID: o.ID, Title: u.Settings.DisplayTitle(o.Media), Sub: sub})
+		title := u.Settings.DisplayTitle(o.Media)
+		if strings.EqualFold(title, u.Settings.DisplayTitle(e.Media)) || o.Media.Type != e.Media.Type {
+			// the manga or novel of the same name would read as this very page otherwise
+			title += " (" + o.Media.Type.Info().Singular + ")"
+		}
+		out = append(out, titleHit{ID: o.ID, Title: title, Sub: sub})
 		if len(out) == 12 {
 			break
 		}

@@ -21,6 +21,7 @@ type findHit struct {
 	Sub   string `json:"sub,omitempty"`
 	URL   string `json:"url"`
 	Img   string `json:"img,omitempty"`
+	Done  bool   `json:"done,omitempty"` // a title with nothing left to mark: no "+1" for it
 }
 
 // findAll: GET /find?q= — JSON groups of matches.
@@ -40,7 +41,8 @@ func (s *Server) findAll(w http.ResponseWriter, r *http.Request) {
 			if e.Media.Year > 0 {
 				sub += fmt.Sprintf(" · %d", e.Media.Year)
 			}
-			out["titles"] = append(out["titles"], findHit{e.Media.Title, sub, fmt.Sprintf("/entry/%d", e.ID), cacheImageURL(e.Media.CoverURL)})
+			done := e.Media.TotalUnits > 0 && e.Progress >= e.Media.TotalUnits
+			out["titles"] = append(out["titles"], findHit{e.Media.Title, sub, fmt.Sprintf("/entry/%d", e.ID), cacheImageURL(e.Media.CoverURL), done})
 		}
 	}
 	// people and characters, from the titles you track
@@ -116,7 +118,7 @@ func (s *Server) findAll(w http.ResponseWriter, r *http.Request) {
 				if x.n > 1 {
 					sub = fmt.Sprintf("%s · %d titles", sub, x.n)
 				}
-				hs = append(hs, findHit{x.name, sub, "/library/all?" + param + "=" + url.QueryEscape(x.name), cacheImageURL(x.img)})
+				hs = append(hs, findHit{x.name, sub, "/library/all?" + param + "=" + url.QueryEscape(x.name), cacheImageURL(x.img), false})
 			}
 			return hs
 		}
@@ -133,7 +135,7 @@ func (s *Server) findAll(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		if strings.Contains(strings.ToLower(st.Name), lq) {
-			out["studios"] = append(out["studios"], findHit{st.Name, fmt.Sprintf("Studio · %d %s", st.Count, plural(st.Count, "title", "titles")), "/library/all?studio=" + url.QueryEscape(st.Name), ""})
+			out["studios"] = append(out["studios"], findHit{st.Name, fmt.Sprintf("Studio · %d %s", st.Count, plural(st.Count, "title", "titles")), "/library/all?studio=" + url.QueryEscape(st.Name), "", false})
 		}
 	}
 	// genres and tags
@@ -143,7 +145,7 @@ func (s *Server) findAll(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		if strings.Contains(strings.ToLower(t.Name), lq) {
-			out["tags"] = append(out["tags"], findHit{t.Name, fmt.Sprintf("%s · %d", kinds[t.Kind], t.Count), "/tags?name=" + url.QueryEscape(t.Name) + "&kind=" + t.Kind, ""})
+			out["tags"] = append(out["tags"], findHit{t.Name, fmt.Sprintf("%s · %d", kinds[t.Kind], t.Count), "/tags?name=" + url.QueryEscape(t.Name) + "&kind=" + t.Kind, "", false})
 		}
 	}
 	writeJSON(w, 200, out)
