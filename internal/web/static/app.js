@@ -4538,7 +4538,10 @@ Switch anyway?`)) { sel.value = was; return; }
       // say the same words twice, in one cue ("Hey there!" over "Hey there!") or
       // in two cues at the same time. Shown once; turning it off brings them back.
       const subOrig = new WeakMap(), subGone = new Map(), subSeen = new Map();
-      const norm = (s) => s.replace(/<[^>]*>/g, "").replace(/[<>]/g, "").replace(/\{[^}]*\}/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+      // the words of a subtitle line, for spotting repeats (never shown): markup such as
+      // <i>…</i> is skipped character by character, so nothing of a tag is left
+      const textOnly = (s) => { let out = "", tag = false; for (const ch of s) { if (ch === "<") tag = true; else if (ch === ">") tag = false; else if (!tag) out += ch; } return out; };
+      const norm = (s) => textOnly(s).replace(/\{[^}]*\}/g, "").replace(/\s+/g, " ").trim().toLowerCase();
       const oneOf = (text) => { const seen = new Set(); return text.split("\n").filter((l) => { const k = norm(l); if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; }).join("\n"); };
       const dedupeTrack = (t, force) => {
         if (!t.cues) return;
