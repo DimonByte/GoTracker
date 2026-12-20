@@ -41,7 +41,14 @@ func (s *Server) cachedFile(u string) string {
 
 // cacheImageURL returns the URL the browser should use for a remote image.
 func cacheImageURL(u string) string {
-	if u == "" || strings.HasPrefix(u, "/") || strings.HasPrefix(u, "data:") {
+	if u == "" || strings.HasPrefix(u, "data:") {
+		return u
+	}
+	if strings.HasPrefix(u, "/") {
+		// a path on this server; "//host" and "/\host" would be another site
+		if len(u) > 1 && (u[1] == '/' || u[1] == '\\') {
+			return ""
+		}
 		return u
 	}
 	if strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://") {

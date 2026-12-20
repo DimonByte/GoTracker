@@ -1,7 +1,7 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$u := $p.User.Settings}}
 <div class="page-head"><div><h1>{{icon "broom"}} Clean up your backlog</h1>
   <p class="muted">Planned for more than a year and never started{{with $d.T}}, in {{(typeInfo .).Name}}{{end}}: {{$d.Total}} {{if eq $d.Total 1}}title{{else}}titles{{end}}. Keep it (it won't ask again for a year), drop it, or get a reminder in three months.</p></div>
-  <label class="small">Library<select onchange="location.href='/backlog'+(this.value?'?type='+this.value:'')" aria-label="Library"><option value="">Every library</option>{{range types}}<option value="{{.Key}}"{{if eq (print $d.T) .Key}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+  <form method="get" action="/backlog"><label class="small">Library<select name="type" onchange="this.form.submit()" aria-label="Library"><option value="">Every library</option>{{range types}}<option value="{{.Key}}"{{if eq (print $d.T) .Key}} selected{{end}}>{{.Name}}</option>{{end}}</select></label></form>
 </div>
 {{if $d.Items}}<ul class="backlog" id="backlog">{{range $d.Items}}{{$e := .E}}{{$m := $e.Media}}
   <li data-id="{{$e.ID}}">

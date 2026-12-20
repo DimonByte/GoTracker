@@ -28,8 +28,8 @@
   setVol();
 
   // ---------- shuffle / repeat ----------
-  // GoTracker's own icons (the page's #gtIcons set); app.js isn't loaded yet when this runs
-  let ICS = {}; try { ICS = JSON.parse(document.getElementById("gtIcons")?.textContent || "{}"); } catch (e) {}
+  // GoTracker's own icons (window.gtIconSet, set by the page); app.js isn't loaded yet when this runs
+  const ICS = window.gtIconSet || {};
   const mpIcon = (n) => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICS[n] || ""}</svg>`;
   const shBtn = $("#mpShuffle"), rpBtn = $("#mpRepeat");
   const showModes = () => {

@@ -39,8 +39,8 @@ func (s *Server) serveFileThumb(w http.ResponseWriter, r *http.Request) {
 		for _, ep := range s.Store.MediaEpisodes(e.MediaID) {
 			if ep.Abs == f.Episode || (ep.Abs == 0 && ep.Number == f.Episode) {
 				for _, t := range []string{ep.Thumb, ep.ThumbAlt} {
-					if t != "" {
-						http.Redirect(w, r, cacheImageURL(t), http.StatusFound)
+					if to := cacheImageURL(t); to != "" {
+						http.Redirect(w, r, to, http.StatusFound)
 						return
 					}
 				}
@@ -112,7 +112,11 @@ func (s *Server) renameLocalFile(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "That file is outside the folders GoTracker may use."})
 		return
 	}
-	newPath = filepath.Join(filepath.Dir(old), filepath.Base(newPath))
+	newPath, ok = inFolder(filepath.Dir(old), filepath.Base(newPath))
+	if !ok {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Type a plain file name, without folders."})
+		return
+	}
 	if _, err := os.Lstat(newPath); err == nil {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "A file with that name is already there."})
 		return
@@ -131,7 +135,10 @@ func (s *Server) renameLocalFile(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(b, oldStem) {
 			continue
 		}
-		to := filepath.Join(filepath.Dir(old), newStem+strings.TrimPrefix(b, oldStem))
+		to, ok := inFolder(filepath.Dir(old), newStem+strings.TrimPrefix(b, oldStem))
+		if !ok {
+			continue
+		}
 		if _, err := os.Lstat(to); err == nil {
 			continue
 		}
@@ -143,6 +150,15 @@ func (s *Server) renameLocalFile(w http.ResponseWriter, r *http.Request) {
 		_ = s.Store.SaveIntroMark(m)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "name": filepath.Base(newPath)})
+}
+
+// inFolder joins a plain file name onto dir. Anything with a folder part or
+// ".." (or an absolute path) is refused, so the result stays in dir.
+func inFolder(dir, name string) (string, bool) {
+	if !filepath.IsLocal(name) || filepath.Base(name) != name {
+		return "", false
+	}
+	return filepath.Join(dir, name), true
 }
 
 // renameTarget checks a new file name and returns the new path, in the same

@@ -49,7 +49,7 @@
 </dialog>
 <main class="tv-main" id="tvMain">{{template "tvcontent" .}}</main>
 <div class="tv-toast" id="tvToast" role="status" aria-live="polite"></div>
-<script type="application/json" id="gtIcons">{{jsIcons}}</script>
+<script>window.gtIconSet = {{jsIcons}};</script>
 <script type="application/json" id="gtPlayerPrefs">{{json .User.Settings.PlayerPrefs}}</script>
 <script>/* the players' choices (subtitle style…) live with the account: the saved ones
    are put in this browser's storage before the players read it, and a change

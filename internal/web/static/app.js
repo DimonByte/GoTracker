@@ -31,7 +31,8 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   };
   // the rest of the set the scripts draw with comes from the page (funcs.go → jsIcons)
-  try { Object.assign(ICONS, JSON.parse(document.getElementById("gtIcons")?.textContent || "{}")); } catch (e) {}
+  // GoTracker's own icon drawings, set by the page (window.gtIconSet)
+  Object.assign(ICONS, window.gtIconSet || {});
   const svgIcon = (name) => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`;
   window.gtSvg = svgIcon;
   window.ICONS = ICONS; // the outer ICONS, for the blocks after this one
@@ -4537,7 +4538,7 @@ Switch anyway?`)) { sel.value = was; return; }
       // say the same words twice, in one cue ("Hey there!" over "Hey there!") or
       // in two cues at the same time. Shown once; turning it off brings them back.
       const subOrig = new WeakMap(), subGone = new Map(), subSeen = new Map();
-      const norm = (s) => s.replace(/<[^>]*>/g, "").replace(/\{[^}]*\}/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+      const norm = (s) => s.replace(/<[^>]*>/g, "").replace(/[<>]/g, "").replace(/\{[^}]*\}/g, "").replace(/\s+/g, " ").trim().toLowerCase();
       const oneOf = (text) => { const seen = new Set(); return text.split("\n").filter((l) => { const k = norm(l); if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; }).join("\n"); };
       const dedupeTrack = (t, force) => {
         if (!t.cues) return;
@@ -6964,7 +6965,7 @@ window.gtGhost = (kind, n, label) => {
   const hide = () => { clearTimeout(timer); html.classList.remove("gt-nav"); };
   window.addEventListener("pageshow", hide);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
-  const skip = (u) => /^\/(media|img|static|export|backup|download|api)\b|\.(zip|json|csv|xml|db)$/i.test(u.pathname);
+  const skip = (u) => /^\/(?:media|img|static|export|backup|download|api)\b/i.test(u.pathname) || /\.(?:zip|json|csv|xml|db)$/i.test(u.pathname);
   // window listeners run after the page's own: links and forms they handle are left alone
   window.addEventListener("click", (e) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;

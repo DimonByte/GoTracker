@@ -134,9 +134,11 @@ func (s *Server) watchOrderSuggest(u *core.User, e *core.Entry) []titleHit {
 func (s *Server) watchOrderSave(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
-	back := r.FormValue("back")
-	if !strings.HasPrefix(back, "/entry/") {
-		back = "/"
+	// back to the entry page it came from: rebuilt from the number, so it can't
+	// point anywhere else
+	back := "/"
+	if n, err := strconv.ParseInt(strings.TrimPrefix(r.FormValue("back"), "/entry/"), 10, 64); err == nil && n > 0 && strings.HasPrefix(r.FormValue("back"), "/entry/") {
+		back = "/entry/" + strconv.FormatInt(n, 10)
 	}
 	if r.FormValue("delete") != "" {
 		_ = s.Store.DeleteWatchOrder(u.ID, id)

@@ -330,7 +330,7 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
     // repeated line once", on unless turned off there)
     {
       let on = true; try { on = (JSON.parse(localStorage.getItem("gt-subs") || "{}") || {}).dedupe !== false; } catch (e) {}
-      const norm = (x) => x.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+      const norm = (x) => x.replace(/<[^>]*>/g, "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
       const seen = new Map();
       const tidy = (t) => {
         if (!on || !t.cues || seen.get(t) === t.cues.length) return;

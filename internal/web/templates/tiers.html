@@ -2,7 +2,7 @@
 <div class="page-head"><div><h1>{{icon "tiers"}} Tier list{{with $d.T}} · {{(typeInfo .).Name}}{{end}}</h1>
   <p class="muted">Drag covers into the rows, or pick a cover and press S, A, B, C or D (0 takes it off). Saved as you go.</p></div>
   <div class="row gap wrap">
-    <label class="small">Library<select onchange="location.href='/tiers'+(this.value?'?type='+this.value:'')" aria-label="Library"><option value="">Every library</option>{{range types}}<option value="{{.Key}}"{{if eq (print $d.T) .Key}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+    <form method="get" action="/tiers"><label class="small">Library<select name="type" onchange="this.form.submit()" aria-label="Library"><option value="">Every library</option>{{range types}}<option value="{{.Key}}"{{if eq (print $d.T) .Key}} selected{{end}}>{{.Name}}</option>{{end}}</select></label></form>
     <button type="button" class="btn" id="tierShot" title="Save the tier list as a picture to share">{{icon "photo"}} Save as a picture</button>
   </div>
 </div>

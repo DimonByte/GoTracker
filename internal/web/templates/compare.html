@@ -8,8 +8,8 @@
 {{else if not $d.People}}<div class="empty"><p>No one else on this server has turned it on yet.</p></div>
 {{else}}
 <div class="row gap wrap compare-pick">
-  <label class="small">Compare with<select onchange="location.href='/compare?with='+encodeURIComponent(this.value){{with $d.T}}+'&type={{.}}'{{end}}" aria-label="Person">{{if not $d.Them}}<option value="">Pick someone</option>{{end}}{{range $d.People}}<option value="{{.Username}}"{{if and $d.Them (eq .ID $d.Them.ID)}} selected{{end}}>{{.DisplayName}}</option>{{end}}</select></label>
-  {{with $d.Them}}<label class="small">Library<select onchange="location.href='/compare?with={{urlquery $d.Them.Username}}'+(this.value?'&type='+this.value:'')" aria-label="Library"><option value="">Every library</option>{{range types}}<option value="{{.Key}}"{{if eq (print $d.T) .Key}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{end}}
+  <form method="get" action="/compare">{{with $d.T}}<input type="hidden" name="type" value="{{.}}">{{end}}<label class="small">Compare with<select name="with" onchange="this.form.submit()" aria-label="Person">{{if not $d.Them}}<option value="">Pick someone</option>{{end}}{{range $d.People}}<option value="{{.Username}}"{{if and $d.Them (eq .ID $d.Them.ID)}} selected{{end}}>{{.DisplayName}}</option>{{end}}</select></label></form>
+  {{with $d.Them}}<form method="get" action="/compare"><input type="hidden" name="with" value="{{.Username}}"><label class="small">Library<select name="type" onchange="this.form.submit()" aria-label="Library"><option value="">Every library</option>{{range types}}<option value="{{.Key}}"{{if eq (print $d.T) .Key}} selected{{end}}>{{.Name}}</option>{{end}}</select></label></form>{{end}}
 </div>
 {{with $d.Them}}
 <div class="tiles">
