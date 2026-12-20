@@ -42,15 +42,18 @@ var dbMagic = []byte("GTDBENC1")
 var ErrWrongPassphrase = errors.New("wrong passphrase (or the encrypted database is damaged)")
 
 type dbCrypt struct {
-	mu    sync.Mutex
-	key   []byte
-	salt  []byte
-	pass  string // kept in memory to open encrypted backups made with an older salt
-	path  string
-	last  int64 // total_changes() at the last save
-	stop  chan struct{}
-	saved time.Time
-	err   error
+	mu   sync.Mutex
+	key  []byte
+	salt []byte
+	pass string // kept in memory to open encrypted backups made with an older salt
+	path string
+	last int64 // total_changes() at the last save
+	stop chan struct{}
+	// closed is set (under mu) once the database is closing: a save the timer
+	// starts after that is skipped instead of running on a closed database
+	closed bool
+	saved  time.Time
+	err    error
 }
 
 // IsEncryptedDB reports whether the data folder holds an encrypted database.
@@ -257,12 +260,29 @@ func (s *Store) autosave() {
 		case <-s.enc.stop:
 			return
 		case <-t.C:
-			if n := s.totalChanges(); n != s.enc.last {
+			s.enc.mu.Lock()
+			last, closed := s.enc.last, s.enc.closed
+			s.enc.mu.Unlock()
+			if closed {
+				return
+			}
+			if n := s.totalChanges(); n != last {
 				if err := s.Persist(); err != nil {
 					log.Printf("saving encrypted database: %v", err)
 				}
 			}
 		}
+	}
+}
+
+// stopAutosave ends the autosave loop and makes later Persist calls no-ops; it
+// waits for a save that is already running, so the database can be closed after.
+func (s *Store) stopAutosave() {
+	s.enc.mu.Lock()
+	defer s.enc.mu.Unlock()
+	if !s.enc.closed {
+		s.enc.closed = true
+		close(s.enc.stop)
 	}
 }
 
@@ -273,6 +293,9 @@ func (s *Store) Persist() error {
 	}
 	s.enc.mu.Lock()
 	defer s.enc.mu.Unlock()
+	if s.enc.closed {
+		return nil
+	}
 	n := s.totalChanges()
 	err := s.writeEncrypted(s.enc.path)
 	s.enc.err = err
@@ -393,7 +416,7 @@ func (s *Store) DecryptDatabase(pass string) error {
 	if err := syncFile(plainPath); err != nil {
 		return err
 	}
-	close(s.enc.stop)
+	s.stopAutosave()
 	_ = s.DB.Close()
 	wipeFile(s.enc.path + ".prev")
 	return os.Rename(s.enc.path, s.enc.path+".disabled-"+time.Now().Format("20060102-150405"))
@@ -484,6 +507,8 @@ func (s *Store) Passphrase() string {
 	if s.enc == nil {
 		return ""
 	}
+	s.enc.mu.Lock() // ChangeDatabasePassphrase swaps it under the lock
+	defer s.enc.mu.Unlock()
 	return s.enc.pass
 }
 

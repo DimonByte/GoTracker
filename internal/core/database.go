@@ -119,11 +119,7 @@ func (s *Store) Close() error {
 		if err := s.Persist(); err != nil {
 			log.Printf("saving encrypted database: %v", err)
 		}
-		select {
-		case <-s.enc.stop:
-		default:
-			close(s.enc.stop)
-		}
+		s.stopAutosave()
 	}
 	return s.DB.Close()
 }
@@ -377,7 +373,7 @@ func (s *Store) RestoreFrom(candidate string) error {
 		if s.enc == nil {
 			return errors.New("this backup is encrypted: turn on database encryption with the same passphrase first, or decrypt it with tools/decrypt_db.py")
 		}
-		plain, err := DecryptDBFile(candidate, s.enc.pass)
+		plain, err := DecryptDBFile(candidate, s.Passphrase())
 		if err != nil {
 			return fmt.Errorf("could not decrypt the backup with the current passphrase: %w", err)
 		}
