@@ -2,7 +2,7 @@
 {{define "tvcontent"}}{{$p := .}}{{$d := .Data}}{{$u := .User.Settings}}
 {{with $d.Hero}}{{$m := .Media}}
 <section class="tv-hero" id="tvHero" data-hero data-hero-link="/tv/entry/{{.ID}}">
-  <div class="tv-hero-bg" style="background-image:url('{{with $m.Backdrop}}{{img .}}{{else}}{{img .Cover}}{{end}}')"></div>
+  {{if or $m.Backdrop .Cover}}<div class="tv-hero-bg" style="background-image:url('{{with $m.Backdrop}}{{img .}}{{else}}{{img .Cover}}{{end}}')"></div>{{else}}<div class="tv-hero-bg flat"></div>{{end}}
   <div class="tv-hero-text">
     <p class="tv-meta" data-h="meta">{{(typeInfo $m.Type).Singular}}{{with $m.Year}} · {{.}}{{end}}{{with $m.AgeRating}} · {{.}}{{end}}</p>
     <h1 class="tv-title" data-h="title">{{titleOf $u $m}}</h1>

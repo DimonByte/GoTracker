@@ -9,7 +9,7 @@
 </div>
 <div class="recs shared-list">{{range $d.Items}}
   <div class="rec">
-    {{if .MyEntry}}<a href="/entry/{{.MyEntry}}" class="rec-cover">{{else}}<span class="rec-cover">{{end}}{{if .Cover}}<img loading="lazy" src="{{img .Cover}}" alt="">{{else}}{{icon "box"}}{{end}}{{if .MyEntry}}</a>{{else}}</span>{{end}}
+    {{if .MyEntry}}<a href="/entry/{{.MyEntry}}" class="rec-cover">{{else}}<span class="rec-cover">{{end}}{{if .Cover}}<img decoding="async" loading="lazy" src="{{img .Cover}}" alt="">{{else}}{{icon "box"}}{{end}}{{if .MyEntry}}</a>{{else}}</span>{{end}}
     <b>{{.Title}}</b><small class="muted">{{(typeInfo .Type).Singular}}{{with .Year}} · {{.}}{{end}}{{if not $d.Mine}} · {{statusLabel .Status .Type}}{{end}}</small>
     {{if .MyEntry}}<a class="btn small ghost" href="/entry/{{.MyEntry}}">{{icon "check"}} In your library</a>
     {{else}}<form method="post" action="/shared/lists/{{$l.ID}}/add">{{template "csrf" $p}}<input type="hidden" name="media_id" value="{{.MediaID}}"><button class="btn small">{{icon "plus"}} Add</button></form>{{end}}

@@ -21,7 +21,7 @@ const (
 // Statuses in display order.
 var Statuses = []Status{Current, Planned, Completed, Paused, Dropped, Repeating}
 
-// Label returns the type-aware label ("Watching", "Plan to Read", ...).
+// Label returns the type-aware label ("Watching", "Plan to read", ...).
 func (s Status) Label(t MediaType) string {
 	i := t.Info()
 	switch s {
@@ -43,8 +43,10 @@ func (s Status) Label(t MediaType) string {
 			return "Rereading"
 		case "listen":
 			return "Relistening"
+		case "play":
+			return "Replaying"
 		}
-		return "Replaying"
+		return "Repeating" // a mix of libraries (Everything)
 	}
 	return string(s)
 }
@@ -190,8 +192,8 @@ func (r RatingSystem) FormatShort(score float64) string {
 	case "point100", "point10", "stars5whole":
 		return strconv.Itoa(int(math.Round(v)))
 	}
-	s := strconv.FormatFloat(v, 'f', 1, 64)
-	return strings.TrimSuffix(s, ".0")
+	// a decimal scale always shows its decimal: "8.0", not "8" (design kit §2.4)
+	return strconv.FormatFloat(v, 'f', 1, 64)
 }
 
 // ---------- media & entries ----------

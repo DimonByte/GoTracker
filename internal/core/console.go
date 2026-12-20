@@ -59,6 +59,29 @@ var verbose atomic.Bool
 
 func init() { verbose.Store(true) }
 
+var debugOn atomic.Bool
+
+// SetDebug turns debug mode on or off: everything is logged (each page and
+// request, each outgoing request, background work), on top of the
+// step-by-step messages.
+func SetDebug(on bool) { debugOn.Store(on) }
+
+// Debug reports whether debug mode is on.
+func Debug() bool { return debugOn.Load() }
+
+// Debugf prints a message only in debug mode.
+func Debugf(format string, args ...any) {
+	if !debugOn.Load() {
+		return
+	}
+	for i, a := range args {
+		if s, ok := a.(string); ok {
+			args[i] = LogSafe(s)
+		}
+	}
+	log.Print("debug: " + LogSafe(fmt.Sprintf(format, args...))) // #nosec G706 -- control characters removed above
+}
+
 // SetVerbose turns the step-by-step console messages on or off.
 func SetVerbose(on bool) { verbose.Store(on) }
 
@@ -68,7 +91,7 @@ func Verbose() bool { return verbose.Load() }
 // Logf prints a step-by-step message ("Getting metadata for …") when verbose
 // console messages are on (Admin → Console).
 func Logf(format string, args ...any) {
-	if !verbose.Load() {
+	if !verbose.Load() && !debugOn.Load() {
 		return
 	}
 	for i, a := range args { // titles and names stay on one line

@@ -42,6 +42,9 @@ func saveImageIn(dir, sub string, f io.Reader, filename string) (string, error) 
 	if !strings.HasPrefix(ct, "image/") && ext != ".avif" {
 		return "", errors.New("not an image")
 	}
+	if meta.ImageTooBig(data) {
+		return "", errors.New("that image is too large (more than 64 megapixels): use a smaller one")
+	}
 	h := sha1.Sum(data) // #nosec G401 -- content-addressed file name, not security
 	rel := strings.TrimSuffix(sub, "/") + "/u-" + hex.EncodeToString(h[:8]) + ext
 	dst, err := core.SafeJoin(dir, rel)
@@ -288,7 +291,7 @@ func (s *Server) scannerPage(w http.ResponseWriter, r *http.Request) {
 			jobs = append(jobs, j)
 		}
 	}
-	s.render(w, "scanner", s.page(r, "Metadata scanner", "scanner", map[string]any{"Total": len(entries), "Incomplete": n, "Counts": counts, "ByType": byType, "Jobs": jobs}))
+	s.render(w, "scanner", s.page(r, "Metadata Quality", "scanner", map[string]any{"Total": len(entries), "Incomplete": n, "Counts": counts, "ByType": byType, "Jobs": jobs}))
 }
 
 func (s *Server) scannerStart(w http.ResponseWriter, r *http.Request) {
@@ -313,6 +316,7 @@ func (s *Server) scannerStart(w http.ResponseWriter, r *http.Request) {
 	ageRecheck := r.FormValue("age_recheck") == "on"
 	verbose := r.FormValue("verbose") == "on"
 	entries, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: t, Sort: "title"})
+	ign := s.ignoredIssues(u.ID)
 	var todo []*core.Entry
 	for _, e := range entries {
 		miss := e.Media.MissingFields()
@@ -323,7 +327,8 @@ func (s *Server) scannerStart(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		for _, f := range miss {
-			if len(wantFields) == 0 || wantFields[f] {
+			// an issue ignored for this entry (Metadata Quality) isn't looked for
+			if (len(wantFields) == 0 || wantFields[f]) && !ign["missing-"+f][e.ID] {
 				hit = true
 			}
 		}
@@ -527,7 +532,8 @@ func (s *Server) statsPage(w http.ResponseWriter, r *http.Request) {
 		buckets = append(buckets, map[string]any{"Label": label, "Range": lo + "–" + hi, "N": n, "Href": href})
 	}
 	p := s.page(r, "Statistics", "stats", map[string]any{"S": st, "Weeks": weeks, "Filter": t, "MaxMonth": maxMonth, "Buckets": buckets,
-		"MeanFmt": rs.FormatShort(st.MeanScore), "Year": year, "Years": s.Store.ActivityYears(u.ID), "X": s.moreStats(u, t, st.LongestStreak), "Pie": statsPie(&st, t)})
+		"MeanFmt": rs.FormatShort(st.MeanScore), "Year": year, "Years": s.Store.ActivityYears(u.ID), "X": s.moreStats(u, t, st.LongestStreak), "Pie": statsPie(&st, t),
+		"Drift": s.tasteDrift(u, t, rs)})
 	p.Type = t
 	s.render(w, "stats", p)
 }
@@ -629,8 +635,23 @@ func (s *Server) metadataManager(w http.ResponseWriter, r *http.Request) {
 	if !t.Valid() {
 		t = ""
 	}
-	issues := s.Store.FindIssues(u.ID, t)
+	all := s.Store.FindIssues(u.ID, t)
 	kind := r.URL.Query().Get("issue")
+	// ignored issues are left out (or, with "Show ignored", only they are shown)
+	ign, showIgn := s.ignoredIssues(u.ID), r.URL.Query().Get("ignored") == "1"
+	var issues []core.Issue
+	nIgnored := 0
+	for _, is := range all {
+		if ign[is.Kind][is.Entry.ID] {
+			nIgnored++
+			if !showIgn {
+				continue
+			}
+		} else if showIgn {
+			continue
+		}
+		issues = append(issues, is)
+	}
 	counts := map[string]int{}
 	var shown []core.Issue
 	for _, is := range issues {
@@ -679,7 +700,8 @@ func (s *Server) metadataManager(w http.ResponseWriter, r *http.Request) {
 			byType[e.Media.Type]++
 		}
 	}
-	p := s.page(r, "Metadata Scanner", "scanner", map[string]any{"Rows": rows, "Kinds": kinds, "Kind": kind, "Filter": t, "Total": len(issues),
+	nShown := len(idx) // entries the filter shows (the table stops at 400)
+	p := s.page(r, "Metadata Quality", "scanner", map[string]any{"Rows": rows, "Kinds": kinds, "Kind": kind, "Filter": t, "Total": len(issues), "Ignored": nIgnored, "ShowIgnored": showIgn, "NRows": nShown, "KindLabel": core.IssueLabels[kind],
 		"Entries": len(entries), "Jobs": jobs, "ByType": byType, "Tab": r.URL.Query().Get("tab"),
 		"Providers": s.userProviders(u), "Extra": meta.ExtraSources("")})
 	p.Type = t

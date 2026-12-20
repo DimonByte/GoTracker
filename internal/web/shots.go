@@ -52,7 +52,7 @@ func (s *Server) shotViews(u *core.User, shots []*core.Shot) []shotView {
 			if !ok {
 				idx = map[string]int{}
 				if e, err := s.Store.GetEntry(u.ID, sh.EntryID); err == nil && e.LocalPath != "" && s.pathAllowed(u, e.LocalPath) {
-					if fs, err := listMediaFiles(e.LocalPath); err == nil {
+					if fs, err := s.entryFileList(e); err == nil {
 						for _, f := range fs {
 							idx[filepath.ToSlash(f.Rel)] = f.Index
 						}

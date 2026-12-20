@@ -36,7 +36,7 @@ var syncProviders = []syncProvider{
 	{"malonline", "MyAnimeList", "Username", "", "Your list must be public.", false},
 	{"vndb", "VNDB", "Username or user id (u12345)", "API token (optional, for private lists)", "", false},
 	{"steam", "Steam", "SteamID64 / vanity name / profile URL", "Web API key (optional, overrides the global one)", "", false},
-	{"psn", "PlayStation", "", "NPSSO token", "Get it from ca.account.sony.com/api/v1/ssocookie while signed in. Tokens expire after ~2 months. ⚠ Unofficial Sony API (the same one Playnite uses) — use at your own risk.", false},
+	{"psn", "PlayStation", "", "NPSSO token", "Get it from ca.account.sony.com/api/v1/ssocookie while signed in. Tokens expire after ~2 months. Unofficial Sony API (the same one Playnite uses) — use at your own risk.", false},
 	{"xbox", "Xbox", "", "OpenXBL API key", "", false},
 	{"kitsu", "Kitsu", "Username", "", "Public library.", false},
 	{"shikimori", "Shikimori", "Username", "", "Public list.", false},
@@ -386,7 +386,8 @@ func (s *Server) dbBackup(w http.ResponseWriter, r *http.Request) {
 func (s *Server) dbDownload(w http.ResponseWriter, r *http.Request) {
 	tmp := filepath.Join(os.TempDir(), "gotracker-download-"+core.RandomToken(6)+".db")
 	if err := s.Store.BackupTo(tmp); err != nil {
-		http.Error(w, err.Error(), 500)
+		core.RecordError(err.Error())
+		http.Error(w, genericErr, 500)
 		return
 	}
 	defer os.Remove(tmp)
@@ -445,14 +446,21 @@ func (s *Server) dbRestoreUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	defer f.Close()
 	tmp := filepath.Join(os.TempDir(), "gotracker-restore-"+core.RandomToken(6)+".db")
-	out, err := os.Create(tmp) // #nosec G304 -- random temp name
+	// only this user may read it: it holds every account's password hash
+	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) // #nosec G304 -- random temp name
 	if err != nil {
 		redirectMsg(w, r, "/admin#database", "", err.Error())
 		return
 	}
-	_, _ = io.Copy(out, f)
-	_ = out.Close()
 	defer os.Remove(tmp)
+	_, cerr := io.Copy(out, f)
+	if err := out.Close(); cerr == nil {
+		cerr = err
+	}
+	if cerr != nil {
+		redirectMsg(w, r, "/admin#database", "", "The upload didn't arrive whole ("+cerr.Error()+"); nothing was changed.")
+		return
+	}
 	if err := s.Store.RestoreFrom(tmp); err != nil {
 		redirectMsg(w, r, "/admin#database", "", "Restore failed: "+err.Error())
 		return

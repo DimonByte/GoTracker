@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -14,7 +15,8 @@ import (
 // Barcode scanning (most useful on a phone in Server mode): scan a book's
 // ISBN to add it to Owned with its format filled in (Open Library). Other
 // barcodes (Blu-rays, games) have no free lookup that allows this kind of
-// use, so those open a search for the title instead, with the format kept.
+// use, so those open a search for the title instead, and the title picked
+// there is added as owned in that format.
 
 // isbnOf cleans a scanned code into an ISBN, "" when it isn't one.
 func isbnOf(code string) string {
@@ -81,8 +83,23 @@ func (s *Server) scanAdd(w http.ResponseWriter, r *http.Request) {
 		format = format[:60]
 	}
 	isbn := isbnOf(code)
-	if isbn == "" {
-		writeJSON(w, 200, map[string]any{"ok": false, "isbn": false, "message": "That isn't a book's ISBN. Type the title to find it (Blu-rays and games have no free barcode lookup)."})
+	// Blu-rays, DVDs, games, music: no free barcode lookup allows this use,
+	// so the title is searched for and added as owned in that format
+	if t := scanFormatType(format); t != "" || isbn == "" {
+		msg := "That isn't a book's ISBN, and Blu-rays, DVDs and games have no free barcode lookup. Search for the title instead"
+		if t != "" {
+			msg = format + " barcodes have no free lookup, so search for the title: it's added to Owned as " + format
+		} else if format != "" {
+			msg += ": it's added to Owned as " + format
+		}
+		if t == "" {
+			t = core.Movie
+		}
+		search := "/search?type=" + string(t)
+		if format != "" {
+			search += "&own=" + url.QueryEscape(format)
+		}
+		writeJSON(w, 200, map[string]any{"ok": false, "isbn": false, "message": msg + ".", "search": search})
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
@@ -109,4 +126,31 @@ func (s *Server) scanAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "title": e.Media.Title, "format": e.OwnedFormat, "url": fmt.Sprintf("/entry/%d", e.ID), "cover": e.Cover()})
+}
+
+// scanFormatType is the library a non-book format belongs to ("" for books
+// and formats it can't tell).
+func scanFormatType(format string) core.MediaType {
+	f := strings.ToLower(format)
+	has := func(w ...string) bool {
+		for _, x := range w {
+			if strings.Contains(f, x) {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case f == "":
+		return ""
+	case has("paperback", "hardcover", "hardback", "softcover", "book", "tankobon", "audiobook"):
+		return ""
+	case has("ps5", "ps4", "ps3", "playstation", "xbox", "switch", "nintendo", "wii", "cartridge", "steam", "game"):
+		return core.Game
+	case has("vinyl", "cd", "cassette", " lp", "lp ", "record"):
+		return core.Music
+	case has("blu-ray", "bluray", "blu ray", "dvd", "uhd", "4k", "vhs", "laserdisc", "hd dvd"):
+		return core.Movie
+	}
+	return ""
 }

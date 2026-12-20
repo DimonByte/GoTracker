@@ -61,7 +61,7 @@ var unlockTpl = template.Must(template.New("unlock").Funcs(template.FuncMap{"low
 <title>Unlock · GoTracker</title><link rel="stylesheet" href="/static/app.css"><link rel="icon" href="/static/icon.svg"></head>
 <body class="bare"><main class="auth-wrap"><div class="auth-card stack">
   <div class="brand big"><img src="/static/logo.svg" alt="" class="brand-logo"><span>GoTracker</span></div>
-  <h2>🔒 The database is encrypted</h2>
+  <h2>The database is encrypted</h2>
   <p class="muted">Enter the database passphrase to unlock your library. It stays in memory only while GoTracker runs.</p>
   {{with .Msg}}<div class="flash err">{{.}}</div>{{end}}
   <form method="post" class="stack">

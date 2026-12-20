@@ -67,7 +67,11 @@ func (s *Server) seasonalPage(w http.ResponseWriter, r *http.Request) {
 	seasonCache.Lock()
 	hit, ok := seasonCache.m[key]
 	seasonCache.Unlock()
-	if !ok || time.Since(hit.at) > 30*time.Minute || (hit.err != nil && time.Since(hit.at) > time.Minute) {
+	stale := !ok || time.Since(hit.at) > 30*time.Minute || (hit.err != nil && time.Since(hit.at) > time.Minute)
+	if s.slowFirst(w, r, "Seasonal anime", "seasonal", "leaf", "Loading "+season[:1]+strings.ToLower(season[1:])+" "+strconv.Itoa(year)+" anime from AniList…", !stale) {
+		return
+	}
+	if stale {
 		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 		shows, err := anilist.Season(ctx, season, year, adult)
 		cancel()

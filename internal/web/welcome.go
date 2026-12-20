@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -19,7 +20,7 @@ var welcomeKeys = []string{"tmdb", "igdb", "tvdb", "comicvine", "giantbomb"}
 
 func (s *Server) welcomePage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
-	var keys, free []adminProv
+	var keys, free, online []adminProv
 	if u.IsAdmin {
 		want := map[string]bool{}
 		for _, k := range welcomeKeys {
@@ -32,10 +33,14 @@ func (s *Server) welcomePage(w http.ResponseWriter, r *http.Request) {
 			case p.KeySetting == "" && p.Local == "" && !p.Disabled:
 				free = append(free, p)
 			}
+			// the sites that work without a key: turned on here, terms agreed
+			if p.Terms != nil && p.Local == "" && !p.Required {
+				online = append(online, p)
+			}
 		}
 	}
 	s.render(w, "welcome", s.page(r, "Set up GoTracker", "", map[string]any{
-		"S": u.Settings, "RatingSystems": core.RatingSystems, "Keys": keys, "Free": free,
+		"S": u.Settings, "RatingSystems": core.RatingSystems, "Keys": keys, "Free": free, "Online": online,
 		"MediaRoots": s.Store.GetSetting("media_roots"), "YouTubeKey": s.Store.GetSetting("youtube_api_key") != "",
 		"Done": s.Store.GetSetting("welcome_done:"+itoa(u.ID)) == "1",
 	}))
@@ -78,16 +83,57 @@ func (s *Server) welcomePost(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = s.Store.SaveUserSettings(u.ID, st)
 		redirectMsg(w, r, "/welcome#step-meta", "Saved — next: where the details come from", "")
+	case "providers":
+		if !u.IsAdmin {
+			redirect(w, r, "/welcome#step-import")
+			return
+		}
+		pick := map[string]bool{}
+		for _, k := range r.Form["provider"] {
+			if k != "" {
+				pick[k] = true
+			}
+		}
+		agreed := r.FormValue("agree") == "1"
+		if len(pick) > 0 && !agreed {
+			redirectMsg(w, r, "/welcome#step-meta", "", "Tick “I agree” to turn those sites on: each one's terms apply to how its data is used.")
+			return
+		}
+		n := 0
+		for _, p := range s.Reg.All() {
+			if !pick[p.Key()] || s.termsFor(p.Key()) == nil {
+				continue
+			}
+			if s.mayTurnOn(0, p, agreed) {
+				_ = s.Store.SetSetting("provider_disabled_"+p.Key(), "0")
+				n++
+			}
+		}
+		msg := fmt.Sprintf("%d %s turned on", n, plural(n, "site", "sites"))
+		if n == 0 {
+			msg = "No metadata site is on: entries can still be typed in yourself, and sites can be turned on any time under Data Providers"
+		}
+		redirectMsg(w, r, "/welcome#step-keys", msg, "")
 	case "keys":
 		if !u.IsAdmin {
 			redirect(w, r, "/welcome#step-import")
 			return
 		}
-		// only the boxes on this page change; every other setting stays
+		// only the boxes on this page change; every other setting stays.
+		// A site given a key is turned on when its terms are agreed to.
+		agreed := r.FormValue("agree_keys") == "1"
+		var waiting []string
 		for _, p := range s.Reg.All() {
 			if k := p.KeySetting(); k != "" && r.Form.Has(k) {
 				if v := strings.TrimSpace(r.FormValue(k)); v != "" {
 					_ = s.Store.SetSetting(k, v)
+					if s.adminOff(p) {
+						if s.mayTurnOn(0, p, agreed) {
+							_ = s.Store.SetSetting("provider_disabled_"+p.Key(), "0")
+						} else {
+							waiting = append(waiting, p.Name())
+						}
+					}
 				}
 			}
 			if x, ok := p.(interface{ ExtraKeys() []string }); ok {
@@ -111,6 +157,10 @@ func (s *Server) welcomePost(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			_ = s.Store.SetSetting("media_roots", strings.Join(roots, "\n"))
+		}
+		if len(waiting) > 0 {
+			redirectMsg(w, r, "/welcome#step-keys", "Keys saved", "Still off until you agree to their terms: "+strings.Join(waiting, ", ")+". Tick “I agree” and save again.")
+			return
 		}
 		redirectMsg(w, r, "/welcome#step-import", "Saved — next: bring in what you already track", "")
 	default:

@@ -1,6 +1,6 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$i := $d.Info}}
 <div class="page-head"><div><h1>{{icon "shield"}} {{t $p "admin.title"}}</h1></div><div class="setting-find" role="search"><input type="search" data-setting-find placeholder="Find a setting… (e.g. trailer)" aria-label="Find a setting" autocomplete="off"><div class="setting-find-results" hidden></div></div></div>
-<nav class="tabs anchors" data-section-tabs><a href="#users">{{icon "user"}} {{t $p "admin.tab.users"}}</a><a href="#libraries">{{icon "layers"}} Libraries</a><a href="#media">{{icon "sliders"}} {{tx $p "Metadata options"}}</a><a href="#storage">{{icon "layers"}} {{tx $p "Storage"}}</a><a href="#database">{{icon "db"}} {{t $p "admin.tab.database"}}</a><a href="#encryption">{{icon "lock"}} {{tx $p "Encryption"}}</a><a href="#devices">{{icon "globe"}} Server hosting</a><a href="#features">{{icon "sliders"}} Features</a><a href="#console">{{icon "list"}} Console</a><a href="#updates">{{icon "download"}} {{t $p "admin.tab.updates"}}</a><span class="tab-sep" aria-hidden="true"></span><a class="tab-out" href="/data#globalmeta">{{icon "key"}} {{t $p "admin.tab.providers"}}</a><a class="tab-out" href="/data#computer">{{icon "folder"}} {{t $p "admin.tab.media"}}</a></nav>
+<nav class="tabs anchors" data-section-tabs><a href="#users">{{icon "user"}} {{t $p "admin.tab.users"}}</a><a href="#libraries">{{icon "layers"}} Libraries</a><a href="#media">{{icon "sliders"}} {{tx $p "Metadata options"}}</a><a href="#storage">{{icon "layers"}} {{tx $p "Storage"}}</a><a href="#database">{{icon "db"}} {{t $p "admin.tab.database"}}</a><a href="#encryption">{{icon "lock"}} {{tx $p "Encryption"}}</a><a href="#devices">{{icon "globe"}} Server hosting</a><a href="#features">{{icon "sliders"}} Features</a><a href="#console">{{icon "list"}} Console</a><a href="#updates">{{icon "download"}} {{t $p "admin.tab.updates"}}</a><span class="tab-sep" aria-hidden="true"></span></nav>
 
 <section class="panel" id="users">
   <div class="panel-head"><h2>{{icon "user"}} Users</h2></div>
@@ -20,22 +20,18 @@
   <h3 class="sub-head">{{icon "plus"}} Add a user</h3>
   <form method="post" action="/admin/users" class="add-user">{{template "csrf" $p}}
     <label>Username<input name="username" required autocomplete="off"></label>
-    <label><span class="lbl">Password <span class="muted small">(8 or more characters)</span></span><input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
+    <label><span class="lbl">Password<span class="hint">8 or more characters</span></span><input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
     <label class="check"><input type="checkbox" name="admin"> Admin</label>
     <button class="btn primary">{{icon "plus"}} Add user</button>
   </form>
-  <h3 class="sub-head">{{icon "lock"}} Signing up</h3>
-  <form method="post" action="/admin/settings" class="row gap wrap" data-no-savebar>{{template "csrf" $p}}<input type="hidden" name="registration_form" value="1">
-    <label class="check"><input type="checkbox" name="allow_registration" {{if $d.AllowRegister}}checked{{end}}> Allow anyone who can open GoTracker to create an account on the sign-in page</label>
-    <button class="btn small">{{icon "check"}} Save</button>
-  </form>
+  <p class="muted small">{{icon "lock"}} Only admins make accounts: there's no sign-up on the sign-in page.</p>
 </section>
 
 
 <section class="panel" id="media">
   <div class="panel-head"><h2>{{icon "sliders"}} Metadata options</h2></div>
   <form method="post" action="/admin/media" class="stack" data-no-savebar>{{template "csrf" $p}}<input type="hidden" name="part" value="meta">
-    <p class="help-box small">{{icon "folder"}} The media folders are now set under <a href="/data#computer">Data Providers → This computer</a>, with the other sources on this computer (Calibre, Playnite, installed games…).</p>
+    <p class="muted small">{{icon "folder"}} Media folders: <a href="/data#computer">Data Providers → This computer</a>, with the other sources on this computer (Calibre, Playnite, installed games…).</p>
     <label class="check"><input type="checkbox" name="enrich_ratings" {{if $d.Enrich}}checked{{end}}> Collect ratings &amp; age ratings from several sites when adding titles (MyAnimeList, Kitsu, Shikimori, IMDb, TVmaze, Wikidata…)</label>
     <p class="muted small">{{icon "key"}} Which sites each library uses, and their keys: <a href="/data#globalmeta">Data Providers → Global metadata</a>; the order per library: <a href="#libraries">Libraries</a>.</p>
     <div class="form-actions"><button class="btn primary">{{icon "check"}} Save</button></div>
@@ -86,9 +82,9 @@
     <p class="muted small" data-storage-status>Measuring… (counting files can take a few seconds)</p>
     <div class="stor-bar" data-storage-bar role="img" aria-label="Storage breakdown"></div>
     <form method="post" action="/admin/storage/clear" class="stack" data-confirm="Clear the ticked parts now? A backup first is a good idea (Database → Back up now).">{{template "csrf" $p}}
-      <div class="table-wrap"><table class="table stor-table"><thead><tr><th scope="col" class="stor-tick"><span class="sr-only">Clear</span></th><th scope="col">What</th><th scope="col" class="num">Size</th><th scope="col" class="num">Files</th><th scope="col">About</th></tr></thead>
+      <div class="table-wrap"><table class="table stor-table"><thead><tr><th scope="col" class="stor-tick"><span class="sr-only">Clear</span></th><th scope="col">What</th><th scope="col" class="num">Size</th><th scope="col" class="num">Files</th><th scope="col">About</th><th scope="col" class="stor-eye"><span class="sr-only">In the bar</span></th></tr></thead>
         <tbody data-storage-rows></tbody>
-        <tfoot><tr><th></th><th>GoTracker's own data</th><th class="num" data-storage-gt>…</th><th></th><th class="muted small">Everything above but your local files</th></tr></tfoot></table></div>
+        <tfoot><tr><th></th><th>GoTracker's own data</th><th class="num" data-storage-gt>…</th><th></th><th class="muted small">Everything above but your local files</th><th></th></tr></tfoot></table></div>
       <label class="check small"><input type="checkbox" name="vacuum"> Compact the database afterwards (gives the space freed inside it back to the disk; takes a moment on big libraries)</label>
       <div class="row gap wrap"><button class="btn danger">{{icon "trash"}} Clear</button><span class="muted small">Only what you tick is cleared. Covers, cast and episode lists come back when the metadata is refreshed or the pictures are shown again; nothing of your tracking is touched.</span></div>
     </form>
@@ -141,28 +137,57 @@
   <div class="panel-head"><h2>{{icon "db"}} Database</h2></div>
   <div class="tiles">
     <div class="tile"><b>{{$i.SQLiteVersion}}</b><span>SQLite engine (built in)</span></div>
-    <div class="tile"><b>v{{$i.Schema}}{{if lt $i.Schema $i.LatestSchema}} → v{{$i.LatestSchema}}{{end}}</b><span>Database schema {{if eq $i.Schema $i.LatestSchema}}— up to date ✓{{else}}— update available{{end}}</span></div>
+    <div class="tile"><b>v{{$i.Schema}}{{if lt $i.Schema $i.LatestSchema}} → v{{$i.LatestSchema}}{{end}}</b><span>Database schema {{if eq $i.Schema $i.LatestSchema}}— up to date{{else}}— update available{{end}}</span></div>
     <div class="tile"><b>{{bytes $i.SizeBytes}}</b><span>Database size{{if $i.WALBytes}} + {{bytes $i.WALBytes}} WAL{{end}}</span></div>
     <div class="tile"><b>{{index $i.Counts "entries"}}</b><span>Entries ({{index $i.Counts "media"}} titles)</span></div>
   </div>
-  <div class="help-box small">{{icon "info"}} <b>Database updates:</b> new GoTracker versions may change the database layout (the “schema”). When you start a newer GoTracker it <b>backs the database up first</b> and upgrades it automatically — the tile above then shows “up to date ✓” and the backup appears in the list below (named <code>pre-migrate-…</code>). The SQLite engine itself is built into GoTracker, so updating GoTracker (Admin → Updates) also updates SQLite.
+  <div class="help-box small">{{icon "info"}} <b>Database updates:</b> new GoTracker versions may change the database layout (the “schema”). When you start a newer GoTracker it <b>backs the database up first</b> and upgrades it automatically — the tile above then shows “up to date” and the backup appears in the list below (named <code>pre-migrate-…</code>). The SQLite engine itself is built into GoTracker, so updating GoTracker (Admin → Updates) also updates SQLite.
   {{if lt $i.Schema $i.LatestSchema}}<form method="post" action="/admin/db/migrate" class="inline">{{template "csrf" $p}}<button class="btn small primary">{{icon "refresh"}} Apply database update now</button></form>{{end}}</div>
-  <h3 class="sub-head">{{icon "clock"}} Automatic backups</h3>
+  {{with $d.CheckText}}<div class="panel inset"><b>Result</b><ul class="checklist">{{range .}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+  <div class="db-groups">
+  <div class="sub-panel">
+    <h3 class="sub-head">{{icon "db"}} Back up</h3>
+    <div class="row gap wrap">
+      <form method="post" action="/admin/db/backup">{{template "csrf" $p}}<button class="btn primary">{{icon "db"}} Back up now</button></form>
+      <a class="btn" href="/admin/db/download">{{icon "export"}} Download database</a>
+    </div>
   <form method="post" action="/admin/settings" class="row gap wrap backup-form" data-no-savebar>{{template "csrf" $p}}
     <label>Back the database up every<span class="row gap"><input type="number" name="auto_backup_hours" value="{{or $d.AutoBackup "0"}}" min="0" class="num-short" aria-label="Hours between backups"> <span class="muted">hours</span></span></label>
     <span class="muted small">0 = never. A backup is always made before updates and big changes.</span>
     <button class="btn small">{{icon "check"}} Save</button>
   </form>
-  <p class="muted small">{{icon "info"}} What the space is used for (metadata, pictures, cached images…) and clearing it: <a href="#storage">Storage</a>. Encrypting the whole database: <a href="#encryption">Encryption</a>.</p>
-  <p class="muted small">File: <code>{{$i.Path}}</code> · journal: {{$i.JournalMode}} · <a href="/admin/errlog" target="_blank" rel="noopener" title="Errors and crashes are recorded in err.log in the data folder">{{icon "info"}} Error log (err.log)</a></p>
-  {{with $d.CheckText}}<div class="panel inset"><b>Result</b><ul class="checklist">{{range .}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
-  <div class="row gap wrap">
-    <form method="post" action="/admin/db/backup">{{template "csrf" $p}}<button class="btn primary">{{icon "db"}} Back up now</button></form>
-    <a class="btn" href="/admin/db/download">{{icon "export"}} Download database</a>
-    <form method="post" action="/admin/db/check">{{template "csrf" $p}}<button class="btn">{{icon "check"}} Check integrity</button></form>
-    <form method="post" action="/admin/db/repair" data-confirm="Back up, migrate, repair and compact the database now?">{{template "csrf" $p}}<button class="btn">{{icon "refresh"}} Update &amp; repair</button></form>
   </div>
-  <h3>Data folder</h3>
+  <div class="sub-panel">
+    <h3 class="sub-head">{{icon "check"}} Check &amp; repair</h3>
+    <div class="row gap wrap">
+      <form method="post" action="/admin/db/check">{{template "csrf" $p}}<button class="btn">{{icon "check"}} Check integrity</button></form>
+      <form method="post" action="/admin/db/repair" data-confirm="Back up, migrate, repair and compact the database now?">{{template "csrf" $p}}<button class="btn">{{icon "refresh"}} Update &amp; repair</button></form>
+    </div>
+    <p class="muted small">Check integrity only looks; Update &amp; repair backs up first, then fixes, reindexes and compacts.</p>
+    <h3 class="sub-head">{{icon "check"}} Data check</h3>
+  <p class="muted small">Looks for damage in GoTracker's own data: the database, covers and backgrounds that are empty or cut off, cached pictures, details that can't be read and garbled text (“CafÃ©”). It fixes what it can on its own (a picture is downloaded again from where it came from, garbled text is decoded again) and sends you a notification with the rest. Your media files are never read or changed.{{with $d.DataCheckResult}} Last check{{with $d.DataCheckLast}} ({{ago .}}){{end}}: <b>{{.}}</b>{{end}}</p>
+  <div class="row gap wrap">
+    <form method="post" action="/admin/data-check">{{template "csrf" $p}}<button class="btn">{{icon "check"}} Check my data now</button></form>
+    <form method="post" action="/admin/data-check" class="row gap" data-no-savebar>{{template "csrf" $p}}<input type="hidden" name="save" value="1">
+      <label class="check"><input type="checkbox" name="weekly"{{if $d.DataCheckWeekly}} checked{{end}}> Every week</label><button class="btn small">{{icon "check"}} Save</button></form>
+  </div>
+  </div>
+  <div class="sub-panel">
+    <h3 class="sub-head">{{icon "cloud"}} Secondary backup <span class="hint">External drive or cloud folder</span></h3>
+  {{$b := $d.Backup2}}
+  <form method="post" action="/admin/backup2" class="stack">{{template "csrf" $p}}
+    <label class="check"><input type="checkbox" name="backup2_enabled" {{if eq (index $b "enabled") "1"}}checked{{end}}> Also copy every backup to a second location</label>
+    <div class="form-grid">
+      <label>Folder<span class="hint">A USB drive, NAS share, or a folder synced by OneDrive / Dropbox / Google Drive / Syncthing</span><input name="backup2_dir" value="{{index $b "dir"}}" placeholder="E:/Backups  or  C:/Users/you/OneDrive/Backups"></label>
+      <label>Keep the newest<input type="number" name="backup2_keep" min="1" value="{{with index $b "keep"}}{{.}}{{else}}10{{end}}"></label>
+    </div>
+    <label class="check"><input type="checkbox" name="backup2_images" {{if eq (index $b "images") "1"}}checked{{end}}> Also mirror the images folder (covers, uploads)</label>
+    <p class="muted small">{{with index $b "last"}}Last copy: {{.}}{{else}}No secondary copy yet.{{end}}{{with index $b "error"}} <span class="warn">Last error: {{.}}</span>{{end}} If the drive is unplugged, the normal backup still works and the copy is retried next time.</p>
+    <div class="row gap"><button class="btn">{{icon "check"}} Save</button><button class="btn primary" name="now" value="1">{{icon "cloud"}} Save &amp; back up now</button></div>
+  </form>
+  </div>
+  <div class="sub-panel">
+    <h3 class="sub-head">{{icon "folder"}} Data folder</h3>
   <p class="muted small">Everything lives in <code>{{$d.DataDir}}</code>: <code>gotracker.db</code> (your library), <code>images/</code> (covers &amp; backgrounds), <code>cache/</code> (offline copies of every other image), <code>backups/</code>.
   {{if $d.FromFlag}}<br><span class="warn">GoTracker was started with <code>-data</code> / <code>GOTRACKER_DATA</code>, which overrides a folder chosen here.</span>{{end}}</p>
   <form method="post" action="/admin/datadir" class="row gap wrap" data-confirm="Copy all data to the new folder, verify it, switch to it and restart GoTracker?">{{template "csrf" $p}}
@@ -170,19 +195,11 @@
     <label class="check small"><input type="checkbox" name="delete_old"> Delete the old copy after a successful move</label>
     <button class="btn">{{icon "export"}} Move data &amp; restart</button>
   </form>
-  <h3>{{icon "cloud"}} Secondary backup <span class="muted small">(external drive or cloud folder)</span></h3>
-  {{$b := $d.Backup2}}
-  <form method="post" action="/admin/backup2" class="stack sub-panel">{{template "csrf" $p}}
-    <label class="check"><input type="checkbox" name="backup2_enabled" {{if eq (index $b "enabled") "1"}}checked{{end}}> Also copy every backup to a second location</label>
-    <div class="form-grid">
-      <label>Folder <span class="muted small">(a USB drive, NAS share, or a folder synced by OneDrive / Dropbox / Google Drive / Syncthing)</span><input name="backup2_dir" value="{{index $b "dir"}}" placeholder="E:/Backups  or  C:/Users/you/OneDrive/Backups"></label>
-      <label>Keep the newest<input type="number" name="backup2_keep" min="1" value="{{with index $b "keep"}}{{.}}{{else}}10{{end}}"></label>
-    </div>
-    <label class="check"><input type="checkbox" name="backup2_images" {{if eq (index $b "images") "1"}}checked{{end}}> Also mirror the images folder (covers, uploads)</label>
-    <p class="muted small">{{with index $b "last"}}Last copy: {{.}}{{else}}No secondary copy yet.{{end}}{{with index $b "error"}} <span class="warn">Last error: {{.}}</span>{{end}} If the drive is unplugged, the normal backup still works and the copy is retried next time.</p>
-    <div class="row gap"><button class="btn">{{icon "check"}} Save</button><button class="btn primary" name="now" value="1">{{icon "cloud"}} Save &amp; back up now</button></div>
-  </form>
-  <h3>Backups <span class="muted small">(newest 30 kept)</span></h3>
+  <p class="muted small">File: <code>{{$i.Path}}</code> · journal: {{$i.JournalMode}} · <a href="/admin/errlog" target="_blank" rel="noopener" title="Errors and crashes are recorded in err.log in the data folder">{{icon "info"}} Error log (err.log)</a></p>
+    <p class="muted small">{{icon "info"}} What the space is used for and clearing it: <a href="#storage">Storage</a>. Encrypting the whole database: <a href="#encryption">Encryption</a>.</p>
+  </div>
+  <div class="sub-panel span-all">
+    <h3 class="sub-head">{{icon "clock"}} Backups <span class="hint">Newest 30 kept</span></h3>
   {{if $d.Backups}}<div class="table-wrap"><table class="table"><tbody>{{range $d.Backups}}<tr>
     <td class="mono small">{{.Name}}</td><td class="small">{{bytes .Size}}</td><td class="small">{{.Time.Format "2006-01-02 15:04"}}</td>
     <td><div class="row gap"><a class="btn small" href="/admin/db/backups/{{.Name}}">Download</a>
@@ -192,6 +209,8 @@
   <form method="post" action="/admin/db/restore" enctype="multipart/form-data" class="row gap wrap" data-confirm="Restore from this file? The current database is backed up first.">{{template "csrf" $p}}
     <label>Restore from a .db file<input type="file" name="file" accept=".db,.sqlite,.sqlite3" required></label><button class="btn">{{icon "import"}} Upload &amp; restore</button>
   </form>
+  </div>
+  </div>
 </section>
 
 <section class="panel" id="encryption">
@@ -218,12 +237,12 @@
   <ul class="checklist">
     <li>GoTracker asks for the passphrase each time it starts (a page in the browser), or reads it from the <code>GOTRACKER_DB_PASSPHRASE</code> environment variable.</li>
     <li>Backups are encrypted with the same passphrase. Images and the image cache are not encrypted.</li>
-    <li>⚠ <b>If you forget the passphrase, the database cannot be recovered.</b> Write it down somewhere safe.</li>
+    <li>{{icon "alert"}} <b>If you forget the passphrase, the database cannot be recovered.</b> Write it down somewhere safe.</li>
     <li>Changes are saved within about 2 seconds; a power cut can lose the last couple of seconds.</li>
   </ul></div>
   <form method="post" action="/admin/db/encrypt" class="stack sub-panel" autocomplete="off" data-confirm="Encrypt the whole database now? GoTracker restarts afterwards.">{{template "csrf" $p}}
     <div class="form-grid">
-      <label>Passphrase <span class="muted small">(10+ characters; a few random words work well)</span><input type="password" name="passphrase" required minlength="10" autocomplete="new-password"></label>
+      <label>Passphrase<span class="hint">10+ characters; a few random words work well</span><input type="password" name="passphrase" required minlength="10" autocomplete="new-password"></label>
       <label>Passphrase again<input type="password" name="passphrase2" required minlength="10" autocomplete="new-password"></label>
     </div>
     <label class="check"><input type="checkbox" name="delete_old" checked> Also delete the existing unencrypted backups (they would still contain your data)</label>
@@ -298,7 +317,8 @@
     <a class="btn small" href="/admin/console?download=1">{{icon "download"}} Save as a text file</a>
     <form method="post" action="/admin/console">{{template "csrf" $p}}<input type="hidden" name="clear" value="1"><button class="btn small ghost">{{icon "x"}} Clear</button></form>
     <form method="post" action="/admin/console" class="row gap">{{template "csrf" $p}}
-      <label class="check small"><input type="checkbox" name="verbose" {{if $d.Verbose}}checked{{end}} onchange="this.form.requestSubmit()"> Step-by-step messages (getting metadata, saving to the database, backups, exports, syncs, scans…)</label></form>
+      <label class="check small"><input type="checkbox" name="verbose" {{if $d.Verbose}}checked{{end}} onchange="this.form.requestSubmit()"> Step-by-step messages (getting metadata, saving to the database, backups, exports, syncs, scans…)</label>
+      <label class="check small" title="Also GOTRACKER_DEBUG=1 when starting GoTracker"><input type="checkbox" name="debug" {{if $d.Debug}}checked{{end}} onchange="this.form.requestSubmit()"> Debug mode: log everything (every page and request with its time, every request to a website, background work such as intro detection and scans). Makes the console busy; turn it off when done</label></form>
   </div>
   <p class="muted small">Attach the saved file when reporting a problem — check it first: it can contain titles and usernames.</p>
 </section>
@@ -316,5 +336,16 @@
   <div class="row gap"><form method="post" action="/admin/update-check">{{template "csrf" $p}}<button class="btn">{{icon "refresh"}} Check now</button></form>
     <form method="post" action="/admin/restart" data-confirm="Restart GoTracker now?">{{template "csrf" $p}}<button class="btn ghost">Restart GoTracker</button></form>
     <form method="post" action="/admin/shutdown" data-confirm="Shut GoTracker down? Everyone using it is disconnected until it's started again on this computer.">{{template "csrf" $p}}<button class="btn ghost danger-text">{{icon "x"}} Shut down GoTracker</button></form></div>
+</section>
+
+<section class="panel danger-zone" id="reset">
+  <div class="panel-head"><h2>{{icon "trash"}} Factory reset</h2></div>
+  <p>Start again as if GoTracker had just been installed: every account, entry, list, setting, saved login to other sites and intro mark is removed, and the next visit opens first-time setup.</p>
+  <p class="muted small">Before anything is removed, the database is backed up to <code>backups/</code> (as <i>before-factory-reset</i>), and <code>images/</code> is moved to a <code>before-reset-…</code> folder in the data folder, so it can be restored from <a href="#database">Backups</a> above or deleted by hand. Your media files are never touched.</p>
+  <form method="post" action="/admin/factory-reset" class="row gap wrap" autocomplete="off" data-confirm="Reset GoTracker to how it was when installed? Every account and everything in it is removed (a backup is kept in the backups folder).">{{template "csrf" $p}}
+    <label>Your password<input type="password" name="password" required autocomplete="current-password"></label>
+    <label>Type RESET<input name="confirm" required pattern="RESET" title="Type RESET in capitals" autocomplete="off" spellcheck="false"></label>
+    <button class="btn danger">{{icon "trash"}} Reset everything</button>
+  </form>
 </section>
 {{end}}

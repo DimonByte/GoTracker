@@ -7,14 +7,14 @@
 {{if not $ls}}{{template "empty" "No lists yet. Add titles to lists from their detail page."}}{{end}}
 <div class="list-grid">
 {{range $ls}}<a class="list-card" href="/lists/{{.ID}}">
-  <div class="list-covers">{{range .Covers}}{{if .}}<img loading="lazy" src="{{img .}}" alt="">{{end}}{{end}}</div>
+  <div class="list-covers">{{range .Covers}}{{if .}}<img decoding="async" loading="lazy" src="{{img .}}" alt="">{{end}}{{end}}</div>
   <b>{{.Name}}{{if .Public}} <span class="chip inline" title="Other users on this GoTracker can see it">{{icon "users"}} shared</span>{{end}}</b><span class="muted small">{{.Count}} entries{{with .Description}} · {{truncate . 60}}{{end}}</span></a>{{end}}
 </div>
 
 <section class="panel" id="smart">
   <div class="panel-head"><h2>{{icon "filter"}} Smart lists</h2><span class="muted small">Saved searches that update themselves. Make one from any library page: set the filters, then “Save as smart list”.</span></div>
   {{with .Data.Smart}}<div class="list-grid">{{range .}}<div class="list-card smart-card">
-    <a class="list-covers" href="{{.URL}}" tabindex="-1" aria-hidden="true">{{range .Covers}}{{if .}}<img loading="lazy" src="{{img .}}" alt="">{{end}}{{end}}</a>
+    <a class="list-covers" href="{{.URL}}" tabindex="-1" aria-hidden="true">{{range .Covers}}{{if .}}<img decoding="async" loading="lazy" src="{{img .}}" alt="">{{end}}{{end}}</a>
     <a href="{{.URL}}"><b>{{.Name}}</b></a><span class="muted small">{{.Count}} titles match now</span>
     <div class="row gap smart-acts">
       <form method="post" action="/smart" class="inline">{{template "csrf" $p}}<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="back" value="/lists#smart"><input type="hidden" name="pin" value="{{if .Pinned}}0{{else}}1{{end}}"><button class="btn small ghost{{if .Pinned}} on{{end}}" aria-pressed="{{if .Pinned}}true{{else}}false{{end}}" title="Show it on the home page">{{icon "home"}} {{if .Pinned}}On home{{else}}Pin to home{{end}}</button></form>

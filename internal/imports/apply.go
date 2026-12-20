@@ -601,12 +601,25 @@ type File struct {
 	Data []byte
 }
 
-// Expand unpacks zip and gzip uploads into their contained files.
+// Expand unpacks zip and gzip uploads into their contained files. A zip
+// inside a zip is opened too, but only two levels deep and up to 1 GB in all,
+// so a crafted archive (one that contains itself, or a "zip bomb") can't
+// run the server out of memory or stack.
 func Expand(name string, data []byte) []File {
+	budget := int64(1 << 30)
+	return expand(name, data, 0, &budget)
+}
+
+func expand(name string, data []byte, depth int, budget *int64) []File {
+	if depth > 2 {
+		return nil
+	}
 	lname := strings.ToLower(name)
 	if strings.HasSuffix(lname, ".gz") {
 		if r, err := gzip.NewReader(bytes.NewReader(data)); err == nil {
-			if b, err := io.ReadAll(io.LimitReader(r, 512<<20)); err == nil {
+			lim := min(int64(512<<20), *budget)
+			if b, err := io.ReadAll(io.LimitReader(r, lim)); err == nil {
+				*budget -= int64(len(b))
 				return []File{{strings.TrimSuffix(name, ".gz"), b}}
 			}
 		}
@@ -619,13 +632,18 @@ func Expand(name string, data []byte) []File {
 				if f.FileInfo().IsDir() || f.UncompressedSize64 > 512<<20 {
 					continue
 				}
+				if *budget <= 0 || int64(f.UncompressedSize64) > *budget {
+					break
+				}
 				rc, err := f.Open()
 				if err != nil {
 					continue
 				}
-				b, _ := io.ReadAll(rc)
+				// the reader stops at the size the zip declares
+				b, _ := io.ReadAll(io.LimitReader(rc, int64(f.UncompressedSize64)))
 				_ = rc.Close()
-				out = append(out, Expand(f.Name, b)...)
+				*budget -= int64(len(b))
+				out = append(out, expand(f.Name, b, depth+1, budget)...)
 			}
 			return out
 		}

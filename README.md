@@ -6,8 +6,8 @@
 
 <p align="center">
   <b>A self-hosted customizable media and inventory tracker, for everything you watch, read, play and listen to — in one small executable.</b><br>
-  No Docker. No database server. No Python — Download, run, done.
-  <br><i>-Media tracker, physical and digital inventory tracker, video player, EPUB reader, music player, games list manager-</i>
+  No Docker. No database server. No Python. Download, run, done.
+  <br><i>Media tracker, physical and digital inventory, video player, EPUB reader, music player and games list manager</i>
 </p>
 
 <p align="center">
@@ -19,7 +19,7 @@
 
 <p align="center">
   <img src="docs/screenshots/library.jpg" alt="Anime library" width="49%">
-  <img src="docs/screenshots/entry.jpg" alt="Entry page with the trailer playing" width="49%">
+  <img src="docs/screenshots/entry.jpg" alt="Entry page" width="49%">
 </p>
 
 ---
@@ -34,14 +34,14 @@ GoTracker is one executable that holds its own web server, database engine and e
 
 Movies · TV · Anime · Books · Comics · Manga · Games · Visual Novels · Game Mods · Board Games · Music · Podcasts · Fanfiction · Theatre Plays · Courses & Lectures
 
-(You can add custom libraries in Administration > Libraries. You can also mark an entry/entries as an owned item in these libraries)
+You can add your own libraries in **Admin → Libraries**, and mark any entry as something you own.
 
 ## Quick start
 
 1. Download the file for your system from **[Releases](https://github.com/DimonByte/GoTracker/releases/latest)**. Windows users get `gotracker-…-windows-amd64.exe`.
 2. Run it. Your browser opens at `http://127.0.0.1:8085`. On Windows GoTracker sits in the **system tray** (bottom-right): its menu opens the app, shows or hides the log window, opens the data folder, or stops the server.
 3. Create your account. You can choose to encrypt your private data at this point.
-4. Search for something, or go to **Import & Sync** and bring your lists over.
+4. Pick which metadata sites to use (each shows its terms), then search for something, or go to **Data Providers** and bring your lists over.
 
 More: [install & command-line options](docs/configuration.md) · [build it yourself](docs/development.md)
 
@@ -50,8 +50,9 @@ More: [install & command-line options](docs/configuration.md) · [build it yours
 - **Tracking**: custom statuses, priorities, auto-filling start and end dates when changing an entry's status, seasons & episode count and metadata, per-episode ratings, advanced scoring, reviews, an inventory of what you own, drag & drop and bulk edits. → [All features](docs/features.md)
 - **Metadata from 25+ sites**, each field linking to its source, with ratings side by side and age ratings. Most sources need no API key. → [Sources & their terms](docs/providers.md)
 - **Import & sync** from AniList, MyAnimeList, Trakt, Steam, Letterboxd, Goodreads, Yamtrack, Calibre, Playnite and more. Imports merge and never duplicate. → [Import, export & sync](docs/importing.md)
-- **Your own files**: a built-in video player (subtitles, auto-next, marks episodes watched, finds each season's intro and credits by listening for what repeats, carries on where you stopped on another device) and an EPUB/PDF/CBZ reader. → [Watch & read](docs/local-files.md)
+- **Your own files**: a built-in video player (subtitles, auto-next, marks episodes watched, finds each season's intro and credits by listening for what repeats, carries on where you stopped on another device, notes pinned to a moment, a sleep timer, looping a part, frame by frame, and a "Previously on" reminder when you come back to a show) and an EPUB/PDF/CBZ reader. → [Watch & read](docs/local-files.md)
 - **Plan and discover**: smart lists that update themselves, goals like "52 books this year", the seasonal anime chart, a release radar for studios and people you follow, barcode scanning to add books you own, and a Ctrl+K command palette. → [All features](docs/features.md)
+- **Look back and sort it out**: a tier list you can save as a picture, a backlog cleanup for what you planned years ago, watch orders for franchises, a finish-by date at your own pace, your history with each title, *On this day*, how your taste changed year by year, and comparing scores with someone on your server. → [All features](docs/features.md#plan-and-discover)
 - **Privacy**: multiple users, a per-user encrypted vault, optional whole-database encryption, two-factor login and an offline mode. → [Encryption & security](docs/encryption.md)
 - **REST API** plus Plex / Jellyfin / Emby webhooks. → [API & automation](docs/api.md)
 - **On the sofa**: a full-screen TV view you move around with arrow keys, a remote or a game controller. It lists what you can play on this computer, previews it when you rest on a cover, and **Play now** picks something and starts it. → [All features](docs/features.md#on-the-sofa-the-tv-view)
@@ -85,7 +86,7 @@ All in the default **Midnight** theme, unless the caption says otherwise.
 | | |
 |---|---|
 | ![Home](docs/screenshots/home.jpg) | ![Owned & Inventory](docs/screenshots/owned.jpg) |
-| **Home**: you choose which sections appear, in what order and how wide; here *Featured* and *Library by type* share a row | **Owned & Inventory**: everything you own, physical and digital copies, with format, where it's kept and what it cost |
+| **Home**: a featured banner, your library by type, the activity heatmap and *Continue*, with *Next up* further down and *On this day* when it has something; you choose which sections appear, in what order and how wide | **Owned & Inventory**: everything you own, physical and digital copies, with format, where it's kept and what it cost |
 | ![TV view home](docs/screenshots/tv-home.jpg) | ![TV view entry](docs/screenshots/tv-entry.jpg) |
 | **TV view**: full screen, for a remote or a game controller, listing what you can play on this computer | **TV view entry**: score, progress and status with the arrow keys; rest on a cover and it starts a preview |
 | ![Find similar](docs/screenshots/similar.jpg) | ![Search](docs/screenshots/search.jpg) |
@@ -93,31 +94,37 @@ All in the default **Midnight** theme, unless the caption says otherwise.
 | ![Recommendations](docs/screenshots/entry-extras.jpg) | ![Right-click menu](docs/screenshots/context-menu.jpg) |
 | **Entry extras**: recommendations, where it came from (per field), how people scored it, where to watch | **Right-click** any cover for quick actions (right-click again for the browser's menu) |
 | ![Hover preview](docs/screenshots/hover-preview.jpg) | ![Quick edit](docs/screenshots/quick-edit.jpg) |
-| **Hover preview**: rest the mouse on a cover for the trailer or your file, description, ratings and progress | **Quick edit**: drag a cover onto a status tab, or press ✎ |
+| **Hover preview**: rest the mouse on a cover for the trailer or your file, description, ratings and progress | **Quick edit**: drag a cover onto a status tab, or press its edit button |
 | ![Episodes](docs/screenshots/episodes.jpg) | ![Statistics](docs/screenshots/stats.jpg) |
-| **Episodes**: thumbnails, synopses, per-episode ratings and a ▶ play button when the file is on your computer | **Statistics**: activity heatmap, time per month, scores, genres… |
+| **Episodes**: thumbnails, synopses, per-episode ratings and a play button when the file is on your computer | **Statistics**: activity heatmap, time per month, scores, genres… |
 | ![Badges](docs/screenshots/badges.jpg) | ![Detailed list](docs/screenshots/detail-view.jpg) |
 | **Badges** for milestones, with progress toward the next ones | **Views**: covers, large covers, cover wall, detailed list, compact list or the classic list |
-| ![Classic list](docs/screenshots/mal-list.jpg) | ![Games](docs/screenshots/games.jpg) |
-| **Classic list view** in the MyAnimeList style, grouped by status, with your mean score | **Large covers** view, here for games |
+| ![Classic list](docs/screenshots/mal-list.jpg) | ![Large covers](docs/screenshots/large-covers.jpg) |
+| **Classic list view** in the MyAnimeList style, grouped by status, with your mean score | **Large covers** view, here for anime |
 | ![Characters & People](docs/screenshots/people.jpg) | ![Wrapped](docs/screenshots/wrapped.jpg) |
 | **Characters & People**: everyone in the cast and crew of what you track | **Wrapped**: your year in review |
-| ![History](docs/screenshots/history.jpg) | ![Reader](docs/screenshots/reader.jpg) |
-| **History**: every change, old → new value, and where it came from | **Built-in reader & player** for your own files |
+| ![Command palette](docs/screenshots/command-palette.jpg) | ![Reader](docs/screenshots/reader.jpg) |
+| **Command palette** (Ctrl+K): jump to a title, page or setting, or run an action like "mark the next episode watched" | **Built-in reader** for your own comics and books: fit the page to the screen, centre it, pick the page and background colours; finishing a chapter marks it read |
 | ![Data Providers](docs/screenshots/import.jpg) | ![Sync & accounts](docs/screenshots/data-providers.jpg) |
 | **Data Providers**: every metadata site, account and import in one place, with what each can do | **Sync & accounts**: link AniList, MyAnimeList, Steam and more, then sync by hand or on a schedule |
-| ![Metadata scanner](docs/screenshots/scanner.jpg) | ![Theme picker](docs/screenshots/theme-glass.jpg) |
-| **Metadata scanner**: fix missing details in bulk, choosing which sites to ask | **Themes**: over 20 to pick from, including Liquid Glass, Glass, Mica and Acrylic |
+| ![Metadata Quality](docs/screenshots/scanner.jpg) | ![Theme picker](docs/screenshots/theme-glass.jpg) |
+| **Metadata Quality**: fix missing details in bulk, choosing which sites to ask | **Themes**: over 20 to pick from, including Liquid Glass, Glass, Mica and Acrylic |
 | ![Light theme](docs/screenshots/library-light.jpg) | ![Aero Glass theme with the top bar](docs/screenshots/theme-aero.jpg) |
 | **Light** theme, plus follow-system, accent colour, text size and corners | **Aero Glass** theme with the sidebar as a **top bar**: hover an icon for its menu |
+| ![Pill bar](docs/screenshots/pill.jpg) | ![Library tools](docs/screenshots/library-tools.jpg) |
+| **Pill** layout: no sidebar; every menu, the search and your profile in one floating bar | **Tools** in every library: a tier list, backlog cleanup, and comparing with someone on the same server |
 | ![2000's theme](docs/screenshots/theme-2000s.jpg) | ![Classic theme](docs/screenshots/theme-classic.jpg) |
 | **2000's** theme: glossy blue, bevelled buttons, Tahoma | **Classic** theme: the clean blue-and-white tracker look |
 | ![Video player](docs/screenshots/player.jpg) | ![TV player](docs/screenshots/tv-player.jpg) |
 | **Video player** for your own files: subtitles you can move and resize, **Skip intro** where the season's intro really is, "Continue from 12:34 (on your phone)" | **TV player**: the same, made for a remote; subtitle settings are shared with the PC player |
-| ![Command palette](docs/screenshots/command-palette.jpg) | ![Seasonal anime](docs/screenshots/seasonal.jpg) |
-| **Command palette** (Ctrl+K): jump to a title, page or setting, or run an action like "mark the next episode watched" | **Seasonal anime**: the season's shows from AniList, one click to Plan to watch |
-| ![Release radar](docs/screenshots/release-radar.jpg) | |
-| **Release radar**: follow a studio, author or director and see their new and announced titles | |
+| ![History](docs/screenshots/history.jpg) | ![Seasonal anime](docs/screenshots/seasonal.jpg) |
+| **History**: every change, old → new value, and where it came from | **Seasonal anime**: the season's shows from AniList, one click to Plan to watch |
+| ![Release radar](docs/screenshots/release-radar.jpg) | ![Tier list](docs/screenshots/tier-list.jpg) |
+| **Release radar**: follow a studio, author or director and see their new and announced titles | **Tier list**: drag covers into S to D rows, then save it as a picture |
+| ![Watch order](docs/screenshots/watch-order.jpg) | ![Previously on](docs/screenshots/previously-on.jpg) |
+| **Watch order** for a franchise, in your order or release order, with where you are; plus when you'll finish at your pace | **"Previously on"**: back after a while, a card in the top corner shows your score and notes for the last episode while it plays; it hides by itself and can be turned off |
+| ![Taste drift](docs/screenshots/taste-drift.jpg) | ![Backlog cleanup](docs/screenshots/backlog.jpg) |
+| **How your taste changed**: your top genres and average score, year by year | **Backlog cleanup**: planned for over a year and never started; keep, drop or be reminded |
 
 ## Licence
 

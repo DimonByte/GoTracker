@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -22,6 +23,8 @@ type userProvider struct {
 	Types             []core.MediaType
 	On, AdminOff      bool
 	Keys              []userProviderKey
+	Terms             *dataService // its terms, agreed to before turning it on
+	Agreed            bool         // ...which this account already did
 }
 
 type userProviderKey struct {
@@ -49,6 +52,9 @@ func (s *Server) userProviders(u *core.User) []userProvider {
 		up := userProvider{Key: p.Key(), Name: p.Name(), Notice: meta.Notice(p), Types: p.Types(), On: !u.Settings.ProviderOff[p.Key()],
 			AdminOff: s.adminOff(p)}
 		up.KeyURL = providerKeyURL[p.Key()]
+		if up.Terms = s.termsFor(p.Key()); up.Terms != nil {
+			up.Agreed = s.Store.GetSetting(termsAgreedKey(u.ID, p.Key())) != ""
+		}
 		var keys []string
 		if x, ok := p.(interface{ PathSetting() string }); ok && x.PathSetting() != "" {
 			up.Local = true // its "key" is a path an admin sets under This computer
@@ -74,9 +80,16 @@ func (s *Server) settingsProviders(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	st := u.Settings
 	off, keys := map[string]bool{}, map[string]string{}
+	var refused []string
 	for _, p := range s.userProviders(u) {
 		if r.FormValue("on_"+p.Key) != "on" {
 			off[p.Key] = true
+		} else if !p.On && !p.AdminOff {
+			// turning one on: its terms first
+			if pr := s.Reg.Get(p.Key); pr != nil && !s.mayTurnOn(u.ID, pr, r.FormValue("agree_"+p.Key) == "1") {
+				off[p.Key] = true
+				refused = append(refused, p.Name)
+			}
 		}
 		if p.Local { // no personal path box any more: keep one set before
 			if pr := s.Reg.Get(p.Key); pr != nil {
@@ -98,6 +111,10 @@ func (s *Server) settingsProviders(w http.ResponseWriter, r *http.Request) {
 	}
 	st.ProviderOff, st.ProviderKeys = off, keys
 	_ = s.Store.SaveUserSettings(u.ID, st)
+	if len(refused) > 0 {
+		redirectMsg(w, r, "/data#mymeta", "Metadata providers saved", "Left off until you agree to their terms: "+strings.Join(refused, ", "))
+		return
+	}
 	redirectMsg(w, r, "/data#mymeta", "Metadata providers saved", "")
 }
 
@@ -107,7 +124,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	vOn, vUnlocked := s.Store.VaultState(u.ID)
 	data := map[string]any{"TwoFA": s.settings2FAData(u, r), "VaultOn": vOn, "VaultUnlocked": vUnlocked, "S": u.Settings, "RatingSystems": core.RatingSystems, "Tokens": s.Store.ListAPITokens(u.ID), "NewToken": newTok,
 		"Sections": core.HomeSectionNames, "Providers": s.userProviders(u), "Extra": meta.ExtraSources(""), "TabOrder": tabOrderRows(u.Settings),
-		"TrailerRows": trailerRows(u.Settings), "YouTubeKey": s.Store.GetSetting("youtube_api_key") != ""}
+		"TrailerRows": trailerRows(u.Settings), "YouTubeKey": s.Store.GetSetting("youtube_api_key") != "", "Services": dataServices}
 	s.render(w, "settings", s.page(r, "Settings", "settings", data))
 }
 
@@ -136,7 +153,7 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request) {
 		}
 		st.DefaultView = r.FormValue("default_view")
 		switch st.DefaultView {
-		case "grid", "large", "wall", "detail", "list", "mal":
+		case "grid", "large", "wall", "detail", "list", "mal", "theatre":
 		default:
 			st.DefaultView = "grid"
 		}
@@ -254,6 +271,45 @@ func (s *Server) settingsPlayerFullscreen(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "on": st.PlayerFullscreen})
+}
+
+// settingsPreviouslyOn: POST /settings/previously-on — "Don't show this
+// again" on the player's "Previously on" card ("on" = "1" shows it).
+func (s *Server) settingsPreviouslyOn(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := u.Settings
+	st.NoPreviouslyOn = r.FormValue("on") != "1"
+	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
+		writeJSON(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "on": !st.NoPreviouslyOn})
+}
+
+// settingsPlayerAutoSkip: POST /settings/player-auto-skip — the players'
+// "Skip intros on their own" switch ("on" = "1").
+func (s *Server) settingsPlayerAutoSkip(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := u.Settings
+	st.IntroAutoSkip = r.FormValue("on") == "1"
+	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
+		writeJSON(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "on": st.IntroAutoSkip})
+}
+
+// settingsPlayerAutoNext: POST /settings/player-auto-next — the video
+// player's "Play the next episode on its own" switch ("on" = "1").
+func (s *Server) settingsPlayerAutoNext(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := u.Settings
+	st.PlayerNoAutoNext = r.FormValue("on") != "1"
+	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
+		writeJSON(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "on": !st.PlayerNoAutoNext})
 }
 
 func (s *Server) settingsHome(w http.ResponseWriter, r *http.Request) {
@@ -499,8 +555,8 @@ func (s *Server) settingsDeleteLibrary(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	t := core.MediaType(r.FormValue("type"))
 	info := t.Info()
-	back := "/settings#deletelib"
-	if r.FormValue("back") == "library" && t.Valid() {
+	back := "/" // the form is on each library's own page
+	if t.Valid() {
 		back = "/library/" + string(t)
 	}
 	if info.Key == "" || info.Key != t {
@@ -626,7 +682,7 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	st.NoAnimNavSlide = r.FormValue("anim_nav_slide") != "on"
 	st.NavArt = r.FormValue("nav_art") == "on"
 	switch v := r.FormValue("sidebar_pos"); v {
-	case "left", "right", "top":
+	case "left", "right", "top", "pill":
 		st.SidebarPos = v
 	}
 	st.HighContrast = r.FormValue("high_contrast") == "on"
@@ -635,6 +691,8 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	st.AlwaysFocus = r.FormValue("always_focus") == "on"
 	st.ReadableHover = r.FormValue("readable_hover") == "on"
 	st.HoverPreviewOff = r.FormValue("hover_preview") != "on"
+	st.EntryTabsFlat = r.FormValue("entry_tabs_pill") != "on"
+	st.EntryTabsPill = false
 	st.NowPlayingOff = r.FormValue("now_playing") != "on"
 	st.SpoilerGuard = r.FormValue("spoiler_guard") == "on"
 	st.OneClickWatched = r.FormValue("one_click_watched") == "on"
@@ -662,6 +720,10 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 		st.BannerRotate = 0
 	}
 	_ = s.Store.SaveUserSettings(u.ID, st)
+	if r.FormValue("back") == "accessibility" {
+		redirectMsg(w, r, "/settings#accessibility", "Accessibility saved", "")
+		return
+	}
 	redirectMsg(w, r, "/settings#appearance", "Appearance saved", "")
 }
 
@@ -726,12 +788,17 @@ func (s *Server) settingsPlayback(w http.ResponseWriter, r *http.Request) {
 	st.TrailerSuffix = suf
 	// the video player
 	st.PlayerFullscreen = r.FormValue("player_fullscreen") == "on"
+	st.NoPreviouslyOn = r.FormValue("previously_on") != "on"
 	st.PlayerAmbient = r.FormValue("player_ambient") == "on"
 	st.PlayerBest = r.FormValue("player_best") == "on"
 	st.PlayerResume = r.FormValue("player_resume") == "on"
 	switch v := r.FormValue("entry_video"); v {
-	case "", "side", "replace":
+	case "", "side":
 		st.EntryVideo = v
+	}
+	switch v := r.FormValue("entry_video_local"); v {
+	case "", "side", "off":
+		st.EntryVideoLocal = v
 	}
 	switch v := r.FormValue("entry_video_starts"); v {
 	case "local", "click":
@@ -763,6 +830,7 @@ func (s *Server) settingsPlayback(w http.ResponseWriter, r *http.Request) {
 		st.PlayerSkip = clamp(v, 0, 600)
 		st.IntroDetectOff = r.FormValue("intro_detect") != "on"
 		st.IntroAutoSkip = r.FormValue("intro_auto") == "on"
+		st.PlayerNoAutoNext = r.FormValue("player_auto_next") != "on"
 	}
 	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
 		redirectMsg(w, r, "/settings#playback", "", err.Error())
@@ -788,4 +856,69 @@ func (s *Server) settingsDateMode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]string{"ok": "saved"})
+}
+
+// settingsTrailers: POST /settings/trailers — agree to YouTube / Niconico
+// players loading (agree=1, which also turns the entry-page trailer on),
+// withdraw it (withdraw=1), or hide the box that asks (hide=1).
+func (s *Server) settingsTrailers(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := u.Settings
+	msg := "Saved"
+	switch {
+	case r.FormValue("agree") == "1":
+		st.TrailersAgreed = time.Now().UTC().Format(time.RFC3339)
+		st.TrailerAskHidden = false
+		if r.FormValue("on") == "1" && st.EntryVideo == "" {
+			st.EntryVideo = "side"
+		}
+		msg = "Trailers are on"
+	case r.FormValue("withdraw") == "1":
+		st.TrailersAgreed = ""
+		msg = "Trailers are off: nothing loads from YouTube or Niconico"
+	case r.FormValue("hide") == "1":
+		st.TrailerAskHidden = true
+		msg = "Hidden — turn trailers on any time in Settings → Playback & sound"
+	default:
+		writeJSON(w, 400, map[string]string{"error": "unknown choice"})
+		return
+	}
+	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
+		writeJSON(w, 500, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]string{"ok": msg})
+}
+
+// settingsPlayerPrefs: POST /settings/player-prefs — the players' own choices
+// (subtitle style…), sent as "prefs": a JSON object of key → value, null to
+// forget one. Only the keys in core.PlayerPrefKeys are kept.
+func (s *Server) settingsPlayerPrefs(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	var in map[string]*string
+	if err := json.Unmarshal([]byte(r.FormValue("prefs")), &in); err != nil {
+		writeJSON(w, 400, map[string]any{"error": "prefs must be a JSON object"})
+		return
+	}
+	st := u.Settings
+	next := map[string]string{}
+	for k, v := range st.PlayerPrefs {
+		next[k] = v
+	}
+	for _, k := range core.PlayerPrefKeys {
+		v, ok := in[k]
+		switch {
+		case !ok:
+		case v == nil:
+			delete(next, k)
+		case len(*v) <= 4000:
+			next[k] = *v
+		}
+	}
+	st.PlayerPrefs = next
+	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
+		writeJSON(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
 }

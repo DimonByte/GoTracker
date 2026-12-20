@@ -199,7 +199,7 @@ func annotateVariants(files []MediaFile, prefs map[string]core.FilePref) []varia
 
 // entryMediaFiles lists an entry's files with your episode-type choices.
 func (s *Server) entryMediaFiles(e *core.Entry) ([]MediaFile, []variantGroup, error) {
-	files, err := listMediaFiles(e.LocalPath)
+	files, err := s.entryFileList(e)
 	if err != nil {
 		return nil, nil, err
 	}

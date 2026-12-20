@@ -43,6 +43,7 @@ internal/core/                  domain model + SQLite
   history_log.go                audit log
   vault_encryption.go           per-user encryption
   statistics.go / wrapped.go    stats, heatmap, duplicates, year in review
+  watch_tiers.go                watch orders, tier list, backlog keeps, on this day
 internal/meta/                  metadata providers
   metadata_manager.go           provider registry, search, fetch by id, images, terms-of-use notices
   keyed_providers.go            IGDB, TheTVDB, Hardcover (optional keys)
@@ -50,7 +51,7 @@ internal/meta/                  metadata providers
   mal_official.go               MyAnimeList official API v2
   netguard.go imgcompress.go    SSRF-safe HTTP client + offline mode, image compression
   ratings.go                    multi-site ratings & age ratings, MangaUpdates
-  anime.go video.go books.go games.go audio.go
+  anime.go video.go books.go audio.go  search helpers by kind (sites themselves are in internal/providers)
 internal/providers/<site>/       one folder per metadata site (Audible, Giant Bomb, TMDB…), plus local/ (Calibre, Playnite, NFO…)
 internal/apis/                  online sync
   online.go                     dispatcher (which service to pull from)
@@ -76,6 +77,9 @@ internal/web/                   HTTP server, templates, static assets (embedded)
   database_admin.go             Admin → Database (backups, migration) and Admin → Encryption
   anilist_oauth.go plex_signin.go  "Sign in with AniList / Plex"
   history.go stats_badges.go    history, Wrapped, quick edit; statistics and badges
+  library_tools.go              tier list, backlog cleanup, compare with someone
+  entry_story.go taste_drift.go  watch orders, finish-by, your history with a title; taste by year
+  previously_on.go              the player's "Previously on" card
   local_scan.go subtitles.go    media-folder scan, subtitle discovery
   cache_keep.go                 keep / refresh cached pictures of library titles (Admin → Storage)
   safe_path.go                  the guard every local file path goes through before it is opened

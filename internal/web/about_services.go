@@ -11,6 +11,7 @@ package web
 type dataService struct {
 	Name, Used, Licence, Notice, Terms string
 	Links                              []serviceLink // extra links a service asks for
+	SiteOnly                           bool          // Terms is the service's home page: its terms page couldn't be checked
 }
 
 type serviceLink struct{ Name, URL string }
@@ -54,6 +55,25 @@ var dataServices = []dataService{
 		Links: []serviceLink{{"MyAnimeList", "https://myanimelist.net"}}},
 	{Name: "Tenrai", Used: "Jikan's fallback: the same MyAnimeList anime and manga details when Jikan is down", Licence: "A free, unofficial API (in beta) serving MyAnimeList's public catalogue from its own copy; used under its terms, which allow metadata plugins. MyAnimeList's terms apply to the data", Terms: "https://tenrai.org/terms",
 		Notice: "Data from MyAnimeList, provided by Tenrai.", Links: []serviceLink{{"MyAnimeList", "https://myanimelist.net"}}},
+	{Name: "Spotify", Used: "Music details (with your key)", Licence: "Used under the Spotify Developer Terms: no keeping Spotify's data for good, pictures only cached for a while", Terms: "https://developer.spotify.com/terms"},
+	{Name: "Steam", Used: "Game details and your owned games (with a Steam key)", Licence: "Used under the Steam Web API Terms of Use (keep the key private, up to 100,000 calls a day)", Terms: "https://steamcommunity.com/dev/apiterms"},
+	{Name: "MangaUpdates", Used: "Manga details", Licence: "Used under MangaUpdates' Acceptable Use Policy, with a link back on each title", Notice: "Manga data from MangaUpdates.", Terms: "https://api.mangaupdates.com/"},
+	{Name: "Listen Notes", Used: "Podcast details (with your key)", Licence: "Used under the Listen API Terms of Use", Notice: "Powered by Listen Notes.", Terms: "https://www.listennotes.com/api/terms/"},
+	{Name: "Modrinth", Used: "Game mod details", Licence: "Used under Modrinth's Terms of Use (personal, non-commercial)", Terms: "https://modrinth.com/legal/terms"},
+	{Name: "Audible", Used: "Audiobook details", Licence: "Audible's own data; its Conditions of Use apply (personal use)", Terms: "https://www.audible.com/legal/conditions-of-use"},
+	{Name: "Cinemeta (Stremio)", Used: "IMDb ids and episode lists for films and shows", Licence: "Stremio's public metadata add-on; Stremio's terms apply (personal, non-commercial use)", Terms: "https://www.stremio.com/tos"},
+	{Name: "AniDB", Used: "Anime details", Licence: "AniDB's own data; its API rules are on its site", Terms: "https://anidb.net", SiteOnly: true},
+	{Name: "Trakt", Used: "Film and TV details, list sync", Licence: "Trakt's own data; its terms are on its site", Terms: "https://trakt.tv", SiteOnly: true},
+	{Name: "BoardGameGeek", Used: "Board game details", Licence: "BoardGameGeek's own data; its XML API terms are on its site", Terms: "https://boardgamegeek.com", SiteOnly: true},
+	{Name: "Apple Music", Used: "Music details from the iTunes Search API", Licence: "Apple's own data; its terms are on its site", Terms: "https://www.apple.com/legal/", SiteOnly: true},
+	{Name: "Apple Podcasts", Used: "Podcast details from the iTunes Search API", Licence: "Apple's own data; its terms are on its site", Terms: "https://www.apple.com/legal/", SiteOnly: true},
+	{Name: "Hardcover", Used: "Book details (with your key)", Licence: "Hardcover's own data; its API terms are on its site", Terms: "https://hardcover.app", SiteOnly: true},
+	{Name: "Metron", Used: "Comics details (with your account)", Licence: "Metron's own data; its terms are on its site", Terms: "https://metron.cloud", SiteOnly: true},
+	{Name: "MangaBaka", Used: "Manga details", Licence: "MangaBaka's own data; its terms are on its site", Terms: "https://mangabaka.org", SiteOnly: true},
+	{Name: "Archive of Our Own", Used: "Fanfiction details", Licence: "The works belong to their authors; AO3's Terms of Service apply", Terms: "https://archiveofourown.org", SiteOnly: true},
+	{Name: "YouTube", Used: "Trailers played in YouTube's own player when you click play; trailer look-ups with an admin's YouTube Data API key", Licence: "YouTube's Terms of Service and the YouTube API Services Terms apply; YouTube's player collects data as described in Google's Privacy Policy", Terms: "https://www.youtube.com/t/terms",
+		Links: []serviceLink{{"YouTube API Services Terms", "https://developers.google.com/youtube/terms/api-services-terms-of-service"}, {"Google Privacy Policy", "https://policies.google.com/privacy"}}},
+	{Name: "Niconico", Used: "Videos played in Niconico's own player when you click play; video look-ups through its public search API", Licence: "Niconico's own videos; its terms are on its site", Terms: "https://www.nicovideo.jp", SiteOnly: true},
 	{Name: "AnimeThemes", Used: "Anime opening and ending videos", Licence: "Videos and data from AnimeThemes.moe, linked and credited where shown", Notice: "Theme videos from AnimeThemes.moe.", Terms: "https://animethemes.moe/about/terms-of-service",
 		Links: []serviceLink{{"AnimeThemes", "https://animethemes.moe"}}},
 	{Name: "JustWatch (via TMDB)", Used: "Where to watch a film or show in your country", Licence: "TMDB's where-to-watch data is provided by JustWatch, credited where it's shown", Notice: "Where-to-watch data by JustWatch.", Terms: "https://www.themoviedb.org/api-terms-of-use",

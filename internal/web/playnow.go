@@ -110,9 +110,27 @@ func (s *Server) playNowPage(w http.ResponseWriter, r *http.Request) {
 			return strings.ToLower(tiles[i].E.Media.Title) < strings.ToLower(tiles[j].E.Media.Title)
 		})
 	}
-	s.render(w, "playnow", s.page(r, "Play now", "playnow", map[string]any{
-		"Tiles": tiles, "Counts": counts, "Total": total, "Type": string(want), "Q": qv.Get("q"), "Sort": qv.Get("sort"),
-	}))
+	// Basic (the grid) or Theatre (rows); the last one picked is remembered
+	view := qv.Get("view")
+	vk := "playnow_view:" + itoa(u.ID)
+	if view == "basic" || view == "theatre" {
+		if view != s.Store.GetSetting(vk) {
+			_ = s.Store.SetSetting(vk, view)
+		}
+	} else {
+		view = s.Store.GetSetting(vk)
+	}
+	data := map[string]any{
+		"Tiles": tiles, "Counts": counts, "Total": total, "Type": string(want), "Q": qv.Get("q"), "Sort": qv.Get("sort"), "View": view,
+	}
+	if view == "theatre" {
+		es := make([]*core.Entry, 0, len(tiles))
+		for _, t := range tiles {
+			es = append(es, t.E)
+		}
+		data["Hero"], data["Rows"] = theatreRows(es, false)
+	}
+	s.render(w, "playnow", s.page(r, "Play now", "playnow", data))
 }
 
 // playNowFiles: GET /playnow/{id} — the episodes / tracks of one title (JSON).

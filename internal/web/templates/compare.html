@@ -1,0 +1,28 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}{{$u := $p.User.Settings}}
+<div class="page-head"><div><h1>{{icon "compare"}} Compare{{with $d.Them}} with {{.DisplayName}}{{end}}</h1>
+  <p class="muted">Your scores next to someone else's on this server: what you both love and where you disagree most. Only people who turned this on can compare, and only scores are shown.</p></div>
+  <form method="post" action="/compare/allow" class="inline">{{template "csrf" $p}}<input type="hidden" name="on" value="{{if $d.Allow}}0{{else}}1{{end}}">
+    <button class="btn{{if not $d.Allow}} primary{{end}}">{{if $d.Allow}}{{icon "eye-off"}} Stop sharing my scores{{else}}{{icon "eye"}} Let others compare with me{{end}}</button></form>
+</div>
+{{if not $d.Allow}}<div class="empty"><p>Turn it on to compare. Other people can then see your scores for the titles you both have, on this page only. You can turn it off at any time.</p></div>
+{{else if not $d.People}}<div class="empty"><p>No one else on this server has turned it on yet.</p></div>
+{{else}}
+<div class="row gap wrap compare-pick">
+  <form method="get" action="/compare">{{with $d.T}}<input type="hidden" name="type" value="{{.}}">{{end}}<label class="small">Compare with<select name="with" onchange="this.form.submit()" aria-label="Person">{{if not $d.Them}}<option value="">Pick someone</option>{{end}}{{range $d.People}}<option value="{{.Username}}"{{if and $d.Them (eq .ID $d.Them.ID)}} selected{{end}}>{{.DisplayName}}</option>{{end}}</select></label></form>
+  {{with $d.Them}}<form method="get" action="/compare"><input type="hidden" name="with" value="{{.Username}}"><label class="small">Library<select name="type" onchange="this.form.submit()" aria-label="Library"><option value="">Every library</option>{{range types}}<option value="{{.Key}}"{{if eq (print $d.T) .Key}} selected{{end}}>{{.Name}}</option>{{end}}</select></label></form>{{end}}
+</div>
+{{with $d.Them}}
+<div class="tiles">
+  <div class="tile"><b>{{$d.Both}}</b><span>Titles you both scored</span></div>
+  <div class="tile"><b>{{with $d.Agree}}{{.}}%{{else}}–{{end}}</b><span>How close your scores are</span></div>
+</div>
+{{if $d.Love}}<section class="panel"><div class="panel-head"><h2>{{icon "heart"}} You both love</h2></div>
+  <ul class="cmp">{{range $d.Love}}{{template "cmpRow" (dict "P" . "RS" $p.RS "U" $u "Them" $d.Them)}}{{end}}</ul></section>{{end}}
+{{if $d.Apart}}<section class="panel"><div class="panel-head"><h2>{{icon "compare"}} You disagree most</h2></div>
+  <ul class="cmp">{{range $d.Apart}}{{template "cmpRow" (dict "P" . "RS" $p.RS "U" $u "Them" $d.Them)}}{{end}}</ul></section>{{end}}
+{{if not $d.Both}}<div class="empty"><p>You haven't scored any of the same titles yet.</p></div>{{end}}
+{{end}}{{end}}
+{{end}}
+{{define "cmpRow"}}{{$m := .P.Mine}}<li><a href="/entry/{{$m.ID}}">{{with $m.Cover}}<img decoding="async" loading="lazy" src="{{img .}}" alt="">{{else}}<span class="ph"></span>{{end}}<b class="clamp1">{{.U.DisplayTitle $m.Media}}</b></a>
+  <span class="cmp-s"><span class="muted small">You</span> <b style="color:{{scoreColor $m.Score}}">{{score .RS $m.Score}}</b></span>
+  <span class="cmp-s"><span class="muted small">{{.Them.DisplayName}}</span> <b style="color:{{scoreColor .P.Theirs.Score}}">{{score .RS .P.Theirs.Score}}</b></span></li>{{end}}

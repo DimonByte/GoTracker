@@ -1,6 +1,6 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$s := $d.S}}{{$pr := $d.P}}
 <div class="profile-head panel">
-  {{if $pr.Avatar}}<img class="avatar-lg" src="/img/{{$pr.Avatar}}" alt="">{{else}}<span class="avatar-lg initials">{{slice $p.User.Username 0 1 | upper}}</span>{{end}}
+  {{if $pr.Avatar}}<img loading="lazy" decoding="async" class="avatar-lg" src="/img/{{$pr.Avatar}}" alt="">{{else}}<span class="avatar-lg initials">{{slice $p.User.Username 0 1 | upper}}</span>{{end}}
   <div class="grow">
     <h1>{{$p.User.DisplayName}}</h1>
     <p class="muted">@{{$p.User.Username}}{{with $pr.Location}} · {{icon "pin"}} {{.}}{{end}}{{with $pr.Website}} · <a href="{{safeURL .}}" target="_blank" rel="noopener">{{host .}}</a>{{end}} · member since {{date $p.User.CreatedAt}}</p>
@@ -25,7 +25,7 @@
   </details>{{end}}
 </section>
 {{end}}
-<section class="panel"><div class="panel-head"><h2>{{icon "calendar"}} This year</h2><a class="more" href="/wrapped">Wrapped →</a></div>{{template "heatmap" $d.Weeks}}</section>
+<section class="panel"><div class="panel-head"><h2>{{icon "calendar"}} This year</h2><a class="more" href="/wrapped">Wrapped</a></div>{{template "heatmap" $d.Weeks}}</section>
 {{with $d.Favs}}<section class="section"><div class="section-head"><h2>{{icon "heart"}} Favorites</h2></div>
 <div class="shelf">{{range .}}{{template "card" (dict "U" $p.User.Settings "E" . "RS" $p.RS "ShowType" true)}}{{end}}</div></section>{{end}}
 

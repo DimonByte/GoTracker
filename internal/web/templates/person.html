@@ -2,7 +2,7 @@
 <p class="muted small"><a href="/people">{{icon "users"}} Characters &amp; People</a></p>
 <div class="person-head panel">
   <div class="person-pic-wrap">
-    {{if $x.Image}}<img class="person-pic" src="{{img $x.Image}}" alt="{{$x.Name}}" width="150" height="210" data-zoom title="Click to view it full size">
+    {{if $x.Image}}<img decoding="async" class="person-pic" src="{{img $x.Image}}" alt="{{$x.Name}}" width="150" height="210" data-zoom title="Click to view it full size">
     <button type="button" class="btn small ghost person-zoom" data-zoom-src="{{img $x.Image}}" title="View the picture full size" aria-label="View the picture full size">{{icon "zoom"}}</button>
     {{else}}<span class="person-pic avatar">{{if eq $x.Kind "character"}}{{icon "mask"}}{{else}}{{icon "user"}}{{end}}</span>{{end}}
     <details class="pop person-img-pop"><summary class="btn small ghost wide" title="Choose another picture">{{icon "photo"}} Change picture</summary>
@@ -63,7 +63,7 @@
 </section>{{end}}
 <section class="panel"><div class="panel-head"><h2>{{icon "layers"}} In your titles</h2></div>
   {{if $d.Titles}}<div class="person-titles">{{range $d.Titles}}
-    <a class="pt-row" href="/entry/{{.EntryID}}">{{if .Cover}}<img loading="lazy" src="{{img .Cover}}" alt="" width="46" height="66">{{else}}<span class="avatar">{{icon (typeInfo .Type).Icon}}</span>{{end}}
+    <a class="pt-row" href="/entry/{{.EntryID}}">{{if .Cover}}<img decoding="async" loading="lazy" src="{{img .Cover}}" alt="" width="46" height="66">{{else}}<span class="avatar">{{icon (typeInfo .Type).Icon}}</span>{{end}}
       <span><b>{{.Title}}</b><small class="muted">{{icon (typeInfo .Type).Icon}} {{(typeInfo .Type).Name}}{{with .Year}} · {{.}}{{end}}</small>
       <small>{{.Role}}{{with .Other}} · {{if eq $x.Kind "character"}}{{.}}{{else}}as {{.}}{{end}}{{end}}</small></span></a>{{end}}</div>
   {{else}}<p class="muted">Not in any of your titles. Use the searches above to find them.</p>{{end}}

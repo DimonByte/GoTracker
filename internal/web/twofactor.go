@@ -113,7 +113,8 @@ func (s *Server) login2FAPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.setSessionFor(w, r, u, p.remember); err != nil {
-		http.Error(w, err.Error(), 500)
+		core.RecordError(err.Error())
+		http.Error(w, genericErr, 500)
 		return
 	}
 	_ = s.Store.UnlockVault(u.ID, p.password)

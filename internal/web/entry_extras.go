@@ -257,15 +257,15 @@ type brandStyle struct{ Color, Mark string }
 var brands = []struct{ match, color, mark string }{
 	{"netflix", "#e50914", "N"}, {"prime video", "#1399ff", "PV"}, {"amazon music", "#25d1da", "AM"}, {"amazon", "#ff9900", "a"}, {"kindle", "#ff9900", "K"},
 	{"comixology", "#ff9900", "K"}, {"hulu", "#1ce783", "H"}, {"disney", "#113ccf", "D+"}, {"max", "#002be7", "M"}, {"paramount", "#0064ff", "P+"},
-	{"apple tv", "#555555", "tv"}, {"apple music", "#fa243c", "♪"}, {"apple podcasts", "#9933cc", "P"}, {"crunchyroll", "#f47521", "CR"},
-	{"hidive", "#00aeef", "HI"}, {"bilibili", "#00a1d6", "B"}, {"youtube music", "#ff0000", "YM"}, {"youtube", "#ff0000", "▶"}, {"justwatch", "#f5c518", "JW"},
+	{"apple tv", "#555555", "tv"}, {"apple music", "#fa243c", "AM"}, {"apple podcasts", "#9933cc", "P"}, {"crunchyroll", "#f47521", "CR"},
+	{"hidive", "#00aeef", "HI"}, {"bilibili", "#00a1d6", "B"}, {"youtube music", "#ff0000", "YM"}, {"youtube", "#ff0000", "YT"}, {"justwatch", "#f5c518", "JW"},
 	{"spotify", "#1db954", "S"}, {"bandcamp", "#1da0c3", "bc"}, {"audible", "#f8991c", "A"}, {"goodreads", "#553b08", "g"}, {"google books", "#4285f4", "GB"},
 	{"google", "#4285f4", "G"}, {"duckduckgo", "#de5833", "D"}, {"steam", "#1b2838", "S"}, {"epic", "#2a2a2a", "E"}, {"gog", "#86328a", "G"},
 	{"playstation", "#003791", "PS"}, {"xbox", "#107c10", "X"}, {"nintendo", "#e60012", "N"}, {"howlongtobeat", "#287fc2", "H"}, {"vndb", "#264b6b", "V"},
 	{"boardgamegeek", "#ff5100", "B"}, {"bookwalker", "#e60033", "BW"}, {"mangaplus", "#e60012", "M+"}, {"mangadex", "#ff6740", "MD"},
 	{"marvel", "#ec1d24", "M"}, {"dc universe", "#0476f2", "DC"}, {"libby", "#a61f69", "L"}, {"overdrive", "#a61f69", "L"}, {"letterboxd", "#00c030", "L"},
 	{"pocket casts", "#f43e37", "PC"}, {"anilist", "#02a9ff", "AL"}, {"myanimelist", "#2e51a2", "MAL"}, {"imdb", "#f5c518", "IMDb"}, {"tmdb", "#01b4e4", "T"},
-	{"tvmaze", "#3c948b", "TV"}, {"trakt", "#ed1c24", "t"}, {"kitsu", "#f75239", "K"}, {"wikipedia", "#666666", "W"}, {"official", "#7c5cff", "★"},
+	{"tvmaze", "#3c948b", "TV"}, {"trakt", "#ed1c24", "t"}, {"kitsu", "#f75239", "K"}, {"wikipedia", "#666666", "W"}, {"official", "#7c5cff", "W"},
 	{"twitter", "#1d9bf0", "X"}, {"x.com", "#1d9bf0", "X"}, {"funimation", "#5b0bb5", "F"}, {"tubi", "#fa382f", "T"}, {"peacock", "#000000", "P"},
 }
 

@@ -120,7 +120,8 @@ func (s *Server) seasonsPage(w http.ResponseWriter, r *http.Request) {
 	typ := core.MediaType(q.Get("type"))
 	search := strings.ToLower(strings.TrimSpace(q.Get("q")))
 	state, status, year, order := q.Get("state"), core.Status(q.Get("status")), q.Get("year"), q.Get("sort")
-	multi := q.Get("multi") == "1"
+	// "More than one season only" is on unless switched off (multi=0)
+	multi := q.Get("multi") != "0"
 	all, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Sort: "updated", Limit: 100000})
 	kinds := seasonTypes()
 	rs := core.GetRatingSystem(u.Settings.RatingSystem)
@@ -136,6 +137,10 @@ func (s *Server) seasonsPage(w http.ResponseWriter, r *http.Request) {
 		if len(cards) == 0 {
 			continue
 		}
+		// the library tabs count what the filter shows
+		if multi && len(cards) < 2 {
+			continue
+		}
 		counts[e.Media.Type] += len(cards)
 		total += len(cards)
 		for _, c := range cards {
@@ -144,9 +149,6 @@ func (s *Server) seasonsPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if typ != "" && e.Media.Type != typ {
-			continue
-		}
-		if multi && len(cards) < 2 {
 			continue
 		}
 		if status != "" && e.Status != status {
@@ -241,7 +243,7 @@ func (s *Server) seasonsPage(w http.ResponseWriter, r *http.Request) {
 	for _, t := range titles {
 		shown += len(t.Seasons)
 	}
-	filtered := search != "" || state != "" || status != "" || year != "" || multi
+	filtered := search != "" || state != "" || status != "" || year != "" || !multi
 	data["Titles"], data["Tabs"], data["Total"], data["Shown"] = titles, tabs, total, shown
 	data["Type"], data["Query"], data["State"], data["Sort"] = string(typ), q.Get("q"), state, order
 	data["Status"], data["Year"], data["Years"], data["Multi"], data["Statuses"] = string(status), year, yearList, multi, statuses

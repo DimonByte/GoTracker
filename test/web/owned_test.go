@@ -9,7 +9,7 @@ import (
 	"gotracker/internal/core"
 )
 
-// Owned & Inventory lists copies in three tabs by format (Physical first);
+// Owned & inventory lists copies in three tabs by format (Physical first);
 // an entry marked owned without a copy is listed under its format with a
 // link to add details, and copies added from local files can be hidden.
 func TestOwnedCopyTabs(t *testing.T) {
@@ -38,7 +38,16 @@ func TestOwnedCopyTabs(t *testing.T) {
 	if err := st.SaveInventory(&core.InventoryItem{UserID: u.ID, EntryID: ebook.ID, Format: "eBook", Quantity: 1}); err != nil {
 		t.Fatal(err)
 	}
-	page := func(u string) string { return c.do("GET", u, nil).Body.String() }
+	page := func(u string) string {
+		b := c.do("GET", u, nil).Body.String()
+		// leave out the notice about copies whose local files are gone
+		if i := strings.Index(b, `class="panel owned-gone"`); i >= 0 {
+			if j := strings.Index(b[i:], "</form>"); j >= 0 {
+				b = b[:i] + b[i+j:]
+			}
+		}
+		return b
+	}
 
 	body := page("/owned") // Physical by default
 	if !strings.Contains(body, "Has A Paperback") || strings.Contains(body, "An Ebook") || strings.Contains(body, "Marked Owned Only") {

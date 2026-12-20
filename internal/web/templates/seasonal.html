@@ -1,9 +1,9 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}
 <div class="page-head"><div><h1>{{icon "leaf"}} {{$d.SeasonName}} {{$d.Year}} anime</h1><p class="muted">The season's shows from AniList, most popular first. “Plan to watch” adds one to your Anime library.</p></div>
   <nav class="seg season-nav" aria-label="Season">
-    <a href="?season={{$d.PrevS}}&amp;year={{$d.PrevY}}" title="The season before" aria-label="The season before">←</a>
+    <a href="?season={{$d.PrevS}}&amp;year={{$d.PrevY}}" title="The season before" aria-label="The season before">{{icon "arrow-left"}}</a>
     {{range $d.Seasons}}<a href="?season={{.}}&amp;year={{$d.Year}}" class="{{if eq . $d.Season}}on{{end}}">{{if eq . "WINTER"}}Winter{{else if eq . "SPRING"}}Spring{{else if eq . "SUMMER"}}Summer{{else}}Fall{{end}}</a>{{end}}
-    <a href="?season={{$d.NextS}}&amp;year={{$d.NextY}}" title="The season after" aria-label="The season after">→</a>
+    <a href="?season={{$d.NextS}}&amp;year={{$d.NextY}}" title="The season after" aria-label="The season after">{{icon "arrow-right"}}</a>
   </nav></div>
 <form method="get" class="toolbar season-tools">
   <input type="hidden" name="season" value="{{$d.Season}}"><input type="hidden" name="year" value="{{$d.Year}}">
@@ -17,11 +17,11 @@
 {{if and (not $d.Cards) (not $d.Err)}}{{template "empty" "No shows to list for this season (or the filters hide them all)."}}{{end}}
 <div class="season-grid">
 {{range $d.Cards}}<article class="season-card">
-  <a class="sc-cover" href="{{if .EntryID}}/entry/{{.EntryID}}{{else}}{{.URL}}{{end}}"{{if not .EntryID}} target="_blank" rel="noopener"{{end}}>{{if .Cover}}<img loading="lazy" src="{{img .Cover}}" alt="">{{end}}</a>
+  <a class="sc-cover" href="{{if .EntryID}}/entry/{{.EntryID}}{{else}}{{.URL}}{{end}}"{{if not .EntryID}} target="_blank" rel="noopener"{{end}}>{{if .Cover}}<img decoding="async" loading="lazy" src="{{img .Cover}}" alt="">{{end}}</a>
   <div class="sc-body">
     <b class="clamp2" title="{{.AltTitle}}">{{.Title}}</b>
     <span class="muted small">{{.Format}}{{if .Episodes}} · {{.Episodes}} eps{{end}}{{with .Studio}} · {{.}}{{end}}</span>
-    <span class="muted small">{{if .NextEp}}Ep {{.NextEp}} {{until .NextAtText}}{{else if .Start}}Starts {{date .Start}}{{end}}{{if .Rating}} · ★ {{printf "%.0f" .Rating}}%{{end}}</span>
+    <span class="muted small">{{if .NextEp}}Ep {{.NextEp}} {{until .NextAtText}}{{else if .Start}}Starts {{date .Start}}{{end}}{{if .Rating}} · {{icon "star"}} {{printf "%.0f" .Rating}}%{{end}}</span>
     {{with .Genres}}<div class="sc-genres">{{range $i, $g := .}}{{if lt $i 3}}<span class="chip inline">{{$g}}</span>{{end}}{{end}}</div>{{end}}
     <p class="small clamp3 sc-desc">{{.Description}}</p>
     <div class="sc-acts">{{if .EntryID}}<a class="btn small ghost on" href="/entry/{{.EntryID}}">{{icon "check"}} {{.Status}}</a>

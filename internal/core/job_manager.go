@@ -45,7 +45,7 @@ func (j *Job) SetCurrent(s string) {
 	}
 	j.mu.Lock()
 	j.Current = s
-	v := j.Verbose
+	v := j.Verbose || Debug()
 	j.mu.Unlock()
 	if v && s != "" {
 		j.Logf("· %s", s)

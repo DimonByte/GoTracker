@@ -28,13 +28,16 @@
   setVol();
 
   // ---------- shuffle / repeat ----------
+  // GoTracker's own icons (window.gtIconSet, set by the page); app.js isn't loaded yet when this runs
+  const ICS = window.gtIconSet || {};
+  const mpIcon = (n) => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICS[n] || ""}</svg>`;
   const shBtn = $("#mpShuffle"), rpBtn = $("#mpRepeat");
   const showModes = () => {
     shBtn.setAttribute("aria-pressed", shuffle ? "true" : "false");
     shBtn.classList.toggle("on", shuffle);
     rpBtn.dataset.mode = repeat;
     rpBtn.classList.toggle("on", repeat !== "off");
-    rpBtn.textContent = repeat === "one" ? "↻1" : "↻";
+    rpBtn.innerHTML = mpIcon(repeat === "one" ? "repeat-one" : "repeat");
     rpBtn.title = "Repeat: " + { off: "off", all: "the album", one: "this track" }[repeat] + " (R)";
   };
   shBtn.addEventListener("click", () => {
@@ -58,6 +61,72 @@
     });
   });
   root.querySelectorAll(".mp-album").forEach((b) => b.addEventListener("click", () => loadAlbum(b.dataset.album, true)));
+
+  // ---------- views: artists (grouped), albums (sorted), songs; remembered ----------
+  const albumsBox = $("#mpAlbums"), songsBox = $("#mpSongs"), sortSel = $("#mpSort"), layoutBtn = $("#mpLayout");
+  const original = albumsBox ? [...albumsBox.children] : [];
+  let view = store("view") || "artists", layout = store("layout") || "list", songs = null;
+  if (sortSel) sortSel.value = store("sort") || "title";
+  const cmp = {
+    title: (a, b) => a.dataset.title.localeCompare(b.dataset.title),
+    artist: (a, b) => (a.dataset.artistKey || "\uffff").localeCompare(b.dataset.artistKey || "\uffff") || a.dataset.title.localeCompare(b.dataset.title),
+    year: (a, b) => (+b.dataset.year || 0) - (+a.dataset.year || 0) || a.dataset.title.localeCompare(b.dataset.title),
+    added: (a, b) => (b.dataset.added || "").localeCompare(a.dataset.added || ""),
+  };
+  const fmtArtist = (t) => t.artist || "";
+  async function showSongs() {
+    if (!songsBox) return;
+    if (!songs) {
+      songsBox.innerHTML = Array.from({ length: 8 }, () => '<li class="gh-row"><i class="gh gh-line"></i><i class="gh gh-line short"></i></li>').join("");
+      try { const r = await fetch("/music/songs", { credentials: "same-origin" }); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); songs = j.songs || []; }
+      catch (e) { songsBox.textContent = "Couldn't list the songs: " + e.message; return; }
+      songs.sort((a, b) => a.title.localeCompare(b.title));
+    }
+    if (view !== "songs") return;
+    const q = (filter?.value || "").trim().toLowerCase();
+    songsBox.textContent = "";
+    let shown = 0;
+    for (const s of songs) {
+      if (q && !(s.title + " " + fmtArtist(s) + " " + s.album_title).toLowerCase().includes(q)) continue;
+      if (++shown > 1500) break;
+      const li = document.createElement("li");
+      const b = document.createElement("button"); b.type = "button"; b.className = "mp-song";
+      const t = document.createElement("b"); t.textContent = s.title;
+      const sm = document.createElement("small"); sm.textContent = [fmtArtist(s), s.album_title].filter(Boolean).join(" · ");
+      b.append(t, sm);
+      b.addEventListener("click", async () => {
+        await loadAlbum(s.album, false);
+        const i = queue.findIndex((x) => x.src === s.src);
+        playAt(i < 0 ? 0 : i);
+      });
+      li.append(b); songsBox.append(li);
+    }
+    if (!shown) songsBox.textContent = q ? "No songs match." : "No songs yet.";
+  }
+  function applyView() {
+    root.querySelectorAll("[data-mp-view]").forEach((b) => { const on = b.dataset.mpView === view; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); });
+    if (sortSel) sortSel.hidden = view !== "albums";
+    if (layoutBtn) layoutBtn.hidden = view === "songs";
+    if (albumsBox) {
+      albumsBox.hidden = view === "songs";
+      albumsBox.classList.toggle("mp-grid", layout === "grid");
+      if (view === "albums") {
+        const list = original.filter((n) => n.classList.contains("mp-album")).sort(cmp[sortSel?.value] || cmp.title);
+        root.querySelectorAll(".mp-artist").forEach((h) => (h.hidden = true));
+        albumsBox.replaceChildren(...list);
+      } else if (view === "artists") {
+        albumsBox.replaceChildren(...original);
+        filter?.dispatchEvent(new Event("input"));
+      }
+    }
+    if (songsBox) { songsBox.hidden = view !== "songs"; if (view === "songs") showSongs(); }
+    if (layoutBtn) layoutBtn.title = layout === "grid" ? "Show as a list" : "Show as covers";
+  }
+  root.querySelectorAll("[data-mp-view]").forEach((b) => b.addEventListener("click", () => { view = b.dataset.mpView; store("view", view); applyView(); }));
+  sortSel?.addEventListener("change", () => { store("sort", sortSel.value); applyView(); });
+  layoutBtn?.addEventListener("click", () => { layout = layout === "grid" ? "list" : "grid"; store("layout", layout); applyView(); });
+  filter?.addEventListener("input", () => { if (view === "songs") showSongs(); });
+  applyView();
 
   function buildQueue(keep) {
     queue = album.tracks.slice();
@@ -167,8 +236,8 @@
   $("#mpNext").addEventListener("click", () => next(false));
   $("#mpPrev").addEventListener("click", prev);
   audio.addEventListener("ended", () => next(true));
-  audio.addEventListener("play", () => { $("#mpPlay").textContent = "⏸"; root.classList.add("playing"); });
-  audio.addEventListener("pause", () => { $("#mpPlay").textContent = "▶"; root.classList.remove("playing"); });
+  audio.addEventListener("play", () => { $("#mpPlay").innerHTML = mpIcon("pause"); root.classList.add("playing"); });
+  audio.addEventListener("pause", () => { $("#mpPlay").innerHTML = mpIcon("play"); root.classList.remove("playing"); });
   audio.addEventListener("error", () => { toast("Can't play this file in the browser — skipping"); setTimeout(() => next(true), 800); });
   audio.addEventListener("loadedmetadata", () => { $("#mpDur").textContent = fmt(audio.duration); });
   audio.addEventListener("timeupdate", () => {
@@ -289,22 +358,31 @@
     setTimeout(() => t.classList.remove("show"), 3200);
   }
 
-  // start with ?album=ID, or carry on with what was playing (on another
-  // page a moment ago), or show where you left off
+  // for the small bar other pages show while this page's sound plays on
+  window.gtMusicCtl = {
+    audio, next: (auto) => next(auto), prev: () => prev(),
+    stop: () => { audio.pause(); },
+    info: () => { const t = queue[pos]; return t && album && { title: t.title, sub: [t.artist || album.artist, album.title].filter(Boolean).join(" · "), cover: album.cover || "" }; },
+  };
+  // carry on with what was playing (another page a moment ago, or this page
+  // brought back by Back / Forward)
+  const resume = (st) => loadAlbum(st.album.id, false).then(() => {
+    if (!album) return;
+    // the same order as before (shuffled or not)
+    const bySrc = new Map(album.tracks.map((t) => [t.src, t]));
+    const q = st.queue.map((x) => bySrc.get(x.src)).filter(Boolean);
+    if (q.length) { queue = q; pos = Math.max(0, Math.min(q.length - 1, st.pos || 0)); }
+    playAt(pos, st.t || 0);
+  });
+  window.gtMusicResume = (st) => { if (audio.paused) resume(st); };
+
+  // start with ?album=ID (&play=1 starts it), or carry on, or show where you left off
   drawWave();
-  const start = root.dataset.start;
+  const start = root.dataset.start, autoplay = new URLSearchParams(location.search).get("play") === "1";
   let st = null;
   try { st = JSON.parse(localStorage.getItem("gt-mp-state") || "null"); } catch (e) {}
   const carryOn = st && st.playing && Date.now() - (st.ts || 0) < 30000 && Array.isArray(st.queue) && st.queue.length;
-  if (start && !(carryOn && String(st.album.id) === String(start))) loadAlbum(start, false);
-  else if (carryOn) {
-    loadAlbum(st.album.id, false).then(() => {
-      if (!album) return;
-      // the same order as before (shuffled or not)
-      const bySrc = new Map(album.tracks.map((t) => [t.src, t]));
-      const q = st.queue.map((x) => bySrc.get(x.src)).filter(Boolean);
-      if (q.length) { queue = q; pos = Math.max(0, Math.min(q.length - 1, st.pos || 0)); }
-      playAt(pos, st.t || 0);
-    });
-  } else { try { const l = JSON.parse(store("last") || "null"); if (l && root.querySelector(`.mp-album[data-album="${l.album}"]`)) loadAlbum(l.album, false); } catch (e) {} }
+  if (start && !(carryOn && String(st.album.id) === String(start))) loadAlbum(start, autoplay);
+  else if (carryOn) resume(st);
+  else { try { const l = JSON.parse(store("last") || "null"); if (l && root.querySelector(`.mp-album[data-album="${l.album}"]`)) loadAlbum(l.album, false); } catch (e) {} }
 })();

@@ -8,7 +8,7 @@
 <section class="panel plays-day">
   <div class="panel-head"><h2>{{date .Day}}</h2><span class="muted small">{{len .Plays}}</span></div>
   <ul class="history plays">{{range .Plays}}
-    <li>{{if not $d.Single}}{{if .Cover}}<img loading="lazy" src="{{img .Cover}}" alt="">{{end}}{{end}}<time>{{.Time}}</time>
+    <li>{{if not $d.Single}}{{if .Cover}}<img decoding="async" loading="lazy" src="{{img .Cover}}" alt="">{{end}}{{end}}<time>{{.Time}}</time>
       <span>{{if not $d.Single}}<a href="/entry/{{.EntryID}}" class="strong">{{.Title}}</a> · {{end}}{{if .Unit}}{{(typeInfo .Type).UnitShort}} {{.Unit}}{{else}}The whole title{{end}}{{if gt .Cycle 1}} <span class="chip inline">time {{.Cycle}}</span>{{end}}{{with .Source}} <span class="muted small">· {{if eq . "manual"}}logged by hand{{else}}{{.}}{{end}}</span>{{end}}</span>
       <form method="post" action="/entry/{{.EntryID}}/plays/{{.ID}}/delete">{{template "csrf" $p}}<input type="hidden" name="back" value="{{$p.Req.URL.RequestURI}}"><button class="mini" title="Remove this play">{{icon "x"}}</button></form></li>{{end}}
   </ul>

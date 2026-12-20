@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"gotracker/internal/core"
 )
 
 // Outgoing-request safety.
@@ -43,9 +45,23 @@ type offlineRT struct{ base http.RoundTripper }
 
 func (o offlineRT) RoundTrip(r *http.Request) (*http.Response, error) {
 	if offline.Load() {
+		if core.Debug() {
+			core.Debugf("out %s %s%s: refused, offline mode", r.Method, r.URL.Host, r.URL.Path)
+		}
 		return nil, ErrOffline
 	}
-	return o.base.RoundTrip(r)
+	if !core.Debug() {
+		return o.base.RoundTrip(r)
+	}
+	// debug mode: the site and path only (the query can hold API keys)
+	t := time.Now()
+	res, err := o.base.RoundTrip(r)
+	if err != nil {
+		core.Debugf("out %s %s%s: %v (%s)", r.Method, r.URL.Host, r.URL.Path, err, time.Since(t).Round(time.Millisecond))
+	} else {
+		core.Debugf("out %s %s%s: %d (%s)", r.Method, r.URL.Host, r.URL.Path, res.StatusCode, time.Since(t).Round(time.Millisecond))
+	}
+	return res, err
 }
 
 // Offline reports whether offline mode is on.

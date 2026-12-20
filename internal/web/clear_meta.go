@@ -35,5 +35,5 @@ func (s *Server) libraryClearMeta(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	core.Logf("Cleared the metadata of %d %s titles", n, t)
-	redirectMsg(w, r, "/library/"+string(t), fmt.Sprintf("Cleared the metadata of %d of %d titles. Use Metadata scanner (or Refresh on an entry) to fetch it again.", n, len(mids)), "")
+	redirectMsg(w, r, "/library/"+string(t), fmt.Sprintf("Cleared the metadata of %d of %d titles. Use Metadata Quality (or Refresh on an entry) to fetch it again.", n, len(mids)), "")
 }

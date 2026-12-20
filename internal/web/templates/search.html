@@ -1,7 +1,7 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$ti := typeInfo .Type}}
 <div class="page-head">
   <div><h1>{{icon $ti.Icon}} Search {{$ti.Name}}</h1>
-  <p class="muted small">Sources: {{range $i, $pr := $d.Providers}}{{if $i}}, {{end}}{{$pr.Name}}{{end}}{{if not $d.Providers}}none enabled — configure providers in Admin{{end}}</p></div>
+  <p class="muted small">{{if $d.Online}}{{icon "globe"}} Your search words are sent to: {{range $i, $n := $d.Online}}{{if $i}}, {{end}}{{$n}}{{end}}. Nothing else from your library goes with them. <a href="/settings#datause">What leaves this computer</a>{{else if $d.Providers}}{{icon "folder"}} Only sources on this computer are searched: nothing is sent online.{{else}}No online source is on for this library: turn some on under <a href="/data#mymeta">Data Providers</a>{{end}}</p></div>
   <a class="btn" href="/manual?type={{.Type}}&title={{$d.Query}}">{{icon "plus"}} Can’t find it? Add manually</a>
 </div>
 {{if $p.Offline}}<div class="flash info">{{icon "globe"}} Offline mode is on, so online sources aren't searched. Your own libraries are: choose “My libraries (offline)” in the search bar.</div>{{end}}
@@ -38,7 +38,7 @@
     {{range $g.Results}}
     <div class="card result{{if .IsAdult}} adult{{end}}">
       <a class="poster" href="{{safeURL .URL}}" target="_blank" rel="noopener" title="Open on {{.ProviderName}}">
-        {{if .Cover}}<img loading="lazy" src="{{img .Cover}}" alt="">{{else}}<div class="noimg">{{icon $ti.Icon}}<span>{{.Title}}</span></div>{{end}}
+        {{if .Cover}}<img decoding="async" loading="lazy" src="{{img .Cover}}" alt="">{{else}}<div class="noimg">{{icon $ti.Icon}}<span>{{.Title}}</span></div>{{end}}
         {{with avg10 .Rating}}<span class="badge score">{{icon "star"}}{{.}}</span>{{end}}
         {{if .IsAdult}}<span class="badge age-badge">18+</span>{{end}}
         {{with .Format}}<span class="chip">{{.}}</span>{{end}}

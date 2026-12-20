@@ -52,6 +52,7 @@ func (s *Server) renderTV(w http.ResponseWriter, name string, p *Page) {
 	} else {
 		w.Header().Set("Cache-Control", "no-cache")
 	}
+	p.fillDesc()
 	if err := t.ExecuteTemplate(w, "tvbase", p); err != nil {
 		log.Printf("TV page %s failed to render: %v", name, err)
 	}
@@ -104,6 +105,18 @@ func (s *Server) tvPlayNow(w http.ResponseWriter, r *http.Request) {
 	}
 	p := s.page(r, "Play now", "tv-playnow", map[string]any{"Items": items})
 	s.renderTV(w, "tvplaynow", p)
+}
+
+// tvRecommendations: GET /tv/recommendations — the Theatre view's rows for
+// the couch: Continue, Because you watched …, your biggest genres.
+func (s *Server) tvRecommendations(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	f := tvFilter(u)
+	f.Sort, f.Desc, f.Limit = "updated", true, 0
+	es, _, _ := s.Store.ListEntries(f)
+	hero, rows := theatreRows(es, true)
+	p := s.page(r, "Recommendations", "tv-recs", map[string]any{"Hero": hero, "Rows": rows})
+	s.renderTV(w, "tvrecs", p)
 }
 
 // tvHome: GET /tv
@@ -242,7 +255,7 @@ func (s *Server) tvEntry(w http.ResponseWriter, r *http.Request) {
 	s.fillVoiceActors(e.Media)
 	m := e.Media
 	data := map[string]any{"E": e, "M": m}
-	if tr := trailerOf(m); strings.HasPrefix(tr, "https://www.youtube.com/embed/") || strings.HasPrefix(tr, "https://www.youtube-nocookie.com/embed/") {
+	if tr := trailerOf(m); u.Settings.TrailersOn() && (strings.HasPrefix(tr, "https://www.youtube.com/embed/") || strings.HasPrefix(tr, "https://www.youtube-nocookie.com/embed/")) {
 		data["Trailer"] = template.URL(tr) // #nosec G203 -- only YouTube embed links, checked above
 	}
 	if pn := s.playNow(u, e); pn != nil {
@@ -287,7 +300,8 @@ func (s *Server) tvEntry(w http.ResponseWriter, r *http.Request) {
 		tags = tags[:6]
 	}
 	data["Tags"] = tags
-	p := s.page(r, u.Settings.DisplayTitle(m), "tv-entry", data)
+	p := s.page(r, u.Settings.DisplayTitle(m)+" · "+m.Type.Info().Name, "tv-entry", data)
+	p.Desc = metaDesc(m.Description)
 	data["Step"] = tvScoreStep(p.RS)
 	s.renderTV(w, "tventry", p)
 }
@@ -360,11 +374,19 @@ func epTitle(f MediaFile, show string) string {
 	n = reEpNoise.ReplaceAllString(n, " ")
 	n = reEpSpacing.ReplaceAllString(n, " ")
 	n = strings.Trim(n, " -–—·:")
-	if f.Episode > 0 && n == strconv.Itoa(f.Episode) {
-		return ""
+	if f.Episode > 0 {
+		// "2", "02" or "Chapter 02" only repeat the number the page shows already
+		if m := reOnlyNumber.FindStringSubmatch(n); m != nil {
+			if k, err := strconv.Atoi(m[1]); err == nil && k == f.Episode {
+				return ""
+			}
+		}
 	}
 	return n
 }
+
+// reOnlyNumber: a name that is just a number, maybe after "Chapter", "Ch." or 第.
+var reOnlyNumber = regexp.MustCompile(`(?i)^(?:(?:chapter|chap|ch)\.?\s*|第\s*)?0*(\d{1,4})(?:\s*話)?$`)
 
 // tvBackgroundFile: the video to show behind a details page — the next
 // episode, else the first video; -1 when there is none.

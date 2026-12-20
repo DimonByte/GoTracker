@@ -18,6 +18,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -70,6 +71,7 @@ func New(st *core.Store) (*Server, error) {
 	st.OnUpdate = s.pushChange
 	s.loadLibraries()
 	core.SetVerbose(s.Store.GetSetting("verbose_console") != "0")
+	core.SetDebug(s.Store.GetSetting("debug_console") == "1" || os.Getenv("GOTRACKER_DEBUG") == "1")
 	// background jobs (scans, imports, refreshes) use the user's own provider choices
 	s.Jobs.Wrap = func(ctx context.Context, userID int64) context.Context {
 		if u, err := st.GetUser(userID); err == nil {
@@ -94,6 +96,10 @@ func New(st *core.Store) (*Server, error) {
 	s.secret = []byte(sec)
 	// Terms-of-service defaults (v3): providers using unofficial endpoints start switched off.
 	_ = st.SetSetting("provider_disabled_imdb", "")
+	// accounts are made by admins only: the old sign-up switch is cleared
+	if st.GetSetting("allow_registration") != "" {
+		_ = st.SetSetting("allow_registration", "")
+	}
 	if st.GetSetting("tos_defaults_v3") == "" {
 		_ = st.SetSetting("provider_disabled_imdb", "1")
 		_ = st.SetSetting("tos_defaults_v3", "1")
@@ -131,6 +137,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		noteClient(r) // for "Hosting as server (n devices)"
 	}
 	sw := &statusWriter{ResponseWriter: w, code: 200}
+	if core.Debug() {
+		// debug mode: every request (the path only: the query can hold a search or a token)
+		t := time.Now()
+		defer func() {
+			core.Debugf("%s %s %d %s (%s)", r.Method, r.URL.Path, sw.code, time.Since(t).Round(time.Millisecond), clientIP(r))
+		}()
+	}
 	s.mux.ServeHTTP(sw, r)
 	if sw.code >= 500 { // server-side failures show up on the Errors page
 		core.RecordError(fmt.Sprintf("%d %s %s failed", sw.code, core.LogSafe(r.Method), core.LogSafe(r.URL.Path)))
@@ -175,8 +188,8 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /login", s.loginPost)
 	m.HandleFunc("GET /login/2fa", s.login2FAPage)
 	m.HandleFunc("POST /login/2fa", s.login2FAPost)
-	m.HandleFunc("GET /register", s.registerPage)
-	m.HandleFunc("POST /register", s.registerPost)
+	m.HandleFunc("GET /register", s.registerPage) // gone: points to the sign-in page
+	m.HandleFunc("POST /register", s.registerPage)
 	m.HandleFunc("POST /logout", s.logout)
 
 	// app (session auth)
@@ -188,6 +201,7 @@ func (s *Server) routes() {
 	a("GET /cache", s.serveCache)
 	a("GET /library/{type}", s.libraryPage)
 	a("GET /owned", s.ownedPage)
+	a("POST /owned/gone-copies", s.ownedGoneCopies)
 	a("GET /favorites", s.favoritesPage)
 	a("GET /upcoming", s.upcomingPage)
 	a("GET /calendar", s.calendarPage)
@@ -203,15 +217,24 @@ func (s *Server) routes() {
 	a("GET /tv/entry/{id}", s.tvEntry)
 	a("GET /tv/play/{id}", s.tvPlayer)
 	a("GET /tv/playnow", s.tvPlayNow)
+	a("GET /tv/recommendations", s.tvRecommendations)
 	a("GET /about/licenses.txt", s.aboutLicenses)
 	a("GET /music", s.musicPage)
 	a("GET /music/album/{id}", s.musicAlbumJSON)
+	a("GET /music/songs", s.musicSongsJSON)
 	a("GET /settings/find", s.settingsFind)
 	a("GET /find", s.findAll)
 	a("GET /reminders", s.remindersPage)
 	a("GET /studios", s.studiosPage)
 	a("GET /people", s.peoplePage)
 	a("GET /find/titles", s.findTitles)
+	a("POST /watch-orders", s.watchOrderSave)
+	a("GET /tiers", s.tiersPage)
+	a("POST /tiers", s.tiersSave)
+	a("GET /backlog", s.backlogPage)
+	a("POST /backlog", s.backlogAct)
+	a("GET /compare", s.comparePage)
+	a("POST /compare/allow", s.compareAllow)
 	a("GET /find/people", s.findPeople)
 	a("GET /welcome", s.welcomePage)
 	a("POST /welcome", s.welcomePost)
@@ -279,12 +302,16 @@ func (s *Server) routes() {
 	a("GET /party/{code}/events", s.partyEvents)
 	a("GET /party/{code}/media", s.partyMedia)
 	a("POST /play/pos", s.playPosSave)
+	a("POST /play/damaged", s.playDamaged)
 	a("GET /play/pos", s.playPosGet)
 	a("GET /play/{id}/intro", s.introGet)
 	a("GET /playnow", s.playNowPage)
 	a("GET /playnow/{id}", s.playNowFiles)
 	a("GET /media/{id}/{n}", s.serveMediaFile)
 	a("GET /media/{id}/{n}/sub/{k}", s.serveSubtitle)
+	a("GET /media/{id}/{n}/info", s.serveMediaInfo)
+	a("GET /media/{id}/{n}/thumb", s.serveFileThumb)
+	a("POST /entry/{id}/files/rename", s.renameLocalFile)
 	a("GET /media/{id}/{n}/zip/{path...}", s.serveArchiveFile)
 	a("POST /entry/{id}/open", s.openExternally)
 	a("GET /lists", s.listsPage)
@@ -337,6 +364,7 @@ func (s *Server) routes() {
 	a("POST /duplicates", s.duplicatesPost)
 	a("GET /scanner", s.metadataManager)
 	a("GET /metadata", s.metadataManager)
+	a("POST /metadata/ignore", s.issueIgnore)
 	a("POST /entry/{id}/inventory", s.inventorySave)
 	a("POST /inventory/{id}/delete", s.inventoryDelete)
 	a("POST /entry/{id}/upload", s.entryUpload)
@@ -358,6 +386,7 @@ func (s *Server) routes() {
 	a("POST /settings/delete-library", s.settingsDeleteLibrary)
 	a("POST /settings/playback", s.settingsPlayback)
 	a("POST /settings/date-mode", s.settingsDateMode)
+	a("POST /settings/trailers", s.settingsTrailers)
 	a("GET /notifications.json", s.notificationsJSON)
 	a("POST /notifications", s.notificationsPost)
 	a("POST /settings/providers/test", s.providerTest)
@@ -390,7 +419,14 @@ func (s *Server) routes() {
 	a("GET /settings", s.settingsPage)
 	a("POST /settings", s.settingsPost)
 	a("POST /settings/home", s.settingsHome)
+	a("POST /settings/homebg", s.settingsHomeBg)
 	a("POST /settings/player-fullscreen", s.settingsPlayerFullscreen)
+	a("POST /settings/previously-on", s.settingsPreviouslyOn)
+	a("POST /settings/player-auto-next", s.settingsPlayerAutoNext)
+	a("POST /settings/player-auto-skip", s.settingsPlayerAutoSkip)
+	a("POST /settings/player-prefs", s.settingsPlayerPrefs)
+	a("POST /settings/find-intros", s.findIntrosNow)
+	a("GET /settings/intros.json", s.introState)
 	a("POST /settings/password", s.settingsPassword)
 	a("POST /settings/vault", s.settingsVault)
 	a("POST /settings/tokens", s.tokenCreate)
@@ -423,6 +459,7 @@ func (s *Server) routes() {
 	ad("POST /admin/db/decrypt", s.dbDecrypt)
 	ad("POST /admin/db/passphrase", s.dbPassphrase)
 	ad("POST /admin/db/check", s.dbCheck)
+	ad("POST /admin/data-check", s.adminDataCheck)
 	ad("POST /admin/db/repair", s.dbRepair)
 	ad("POST /admin/db/cleanimages", s.dbCleanImages)
 	ad("POST /admin/db/clearcache", s.clearCache)
@@ -437,6 +474,7 @@ func (s *Server) routes() {
 	ad("POST /admin/backup2", s.adminBackup2)
 	ad("POST /admin/db/migrate", s.dbMigrate)
 	ad("POST /admin/restart", s.restartNow)
+	ad("POST /admin/factory-reset", s.factoryReset)
 	ad("POST /admin/shutdown", s.shutdownNow)
 	ad("POST /admin/network", s.adminNetwork)
 	ad("GET /admin/console", s.adminConsole)
@@ -654,7 +692,9 @@ func (s *Server) setSessionFor(w http.ResponseWriter, r *http.Request, u *core.U
 // Page is the data passed to every template.
 type Page struct {
 	Title       string
-	ErrNew      int // problems an admin hasn't seen yet (sidebar)
+	Desc        string // the page's meta description ("" = one made from the title)
+	OG          bool   // also give Open Graph tags (pages meant to be shared: lists, profiles)
+	ErrNew      int    // problems an admin hasn't seen yet (sidebar)
 	User        *core.User
 	CSRF        string
 	Nav         string
@@ -724,7 +764,25 @@ func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
 	}
 	p.Flash = TText(pageLang(p), r.URL.Query().Get("ok"))
 	p.Error = TText(pageLang(p), r.URL.Query().Get("err"))
+	if p.Error != "" && (p.User == nil || !p.User.IsAdmin) && looksInternal(p.Error) {
+		// file paths, database or network details stay with the admins (error log)
+		core.RecordError("shown to a user as a generic message: " + p.Error)
+		p.Error = genericErr
+	}
 	return p
+}
+
+// fillDesc gives a page without its own meta description one made from its
+// title: every page has one (design kit §14).
+func (p *Page) fillDesc() {
+	if p.Desc != "" {
+		return
+	}
+	if p.Title != "" {
+		p.Desc = p.Title + " in GoTracker, a self-hosted tracker for what you watch, read and play."
+	} else {
+		p.Desc = "GoTracker, a self-hosted tracker for what you watch, read and play."
+	}
 }
 
 func (s *Server) render(w http.ResponseWriter, name string, p *Page) {
@@ -741,9 +799,22 @@ func (s *Server) render(w http.ResponseWriter, name string, p *Page) {
 	} else {
 		w.Header().Set("Cache-Control", "no-cache")
 	}
+	p.fillDesc()
 	if err := t.ExecuteTemplate(w, "base", p); err != nil {
 		log.Printf("page %s failed to render: %v", name, err)
 	}
+}
+
+// slowFirst shows a page whose content takes a while (an online lookup) at
+// once, with a progress bar: the browser then asks for the page again with
+// X-GT-Fill (which waits for the lookup and fills the cache) and reloads,
+// so the full page comes from the cache. ready: the data is at hand already.
+func (s *Server) slowFirst(w http.ResponseWriter, r *http.Request, title, nav, icon, what string, ready bool) bool {
+	if ready || r.Method != http.MethodGet || r.Header.Get("X-GT-Fill") != "" {
+		return false
+	}
+	s.render(w, "loading", s.page(r, title, nav, map[string]any{"What": what, "Icon": icon}))
+	return true
 }
 
 func redirect(w http.ResponseWriter, r *http.Request, to string) {
@@ -801,6 +872,14 @@ func redirectMsg(w http.ResponseWriter, r *http.Request, to, ok, errMsg string) 
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
+	// a server-side failure's own words (paths, SQL, addresses) go to the error
+	// log, which only admins can read; the reply says something went wrong
+	if code >= 500 {
+		if m, ok := v.(map[string]string); ok && m["error"] != "" {
+			core.RecordError(m["error"])
+			v = map[string]string{"error": genericErr}
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	enc := json.NewEncoder(w)
@@ -912,3 +991,12 @@ func (s *Server) errorsClear(w http.ResponseWriter, r *http.Request) {
 	core.ClearErrors()
 	redirectMsg(w, r, "/errors", "Cleared", "")
 }
+
+// genericErr is what people see instead of a server-side failure's details.
+const genericErr = "Something went wrong on the server. An administrator can see the details in the error log."
+
+// internalErrRe spots error text that tells more about the server than a person
+// needs: file paths, database errors, network addresses, Go runtime wording.
+var internalErrRe = regexp.MustCompile(`(?i)([a-z]:\\|[a-z]:/|/(home|usr|var|tmp|etc|users|mnt|opt)/|\\\\|sqlite|sql:|database is locked|no such (table|column|file)|constraint failed|syntax error|dial tcp|lookup [a-z0-9.-]+|connection refused|i/o timeout|permission denied|access is denied|the system cannot|nil pointer|runtime error|goroutine|panic|\.go:\d+)`)
+
+func looksInternal(msg string) bool { return internalErrRe.MatchString(msg) }

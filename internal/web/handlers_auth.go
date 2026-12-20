@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"gotracker/internal/core"
@@ -23,19 +24,29 @@ func (s *Server) sameOrigin(r *http.Request) bool {
 	return err == nil && strings.EqualFold(u.Host, r.Host)
 }
 
+// setupMu makes first-time setup run one request at a time.
+var setupMu sync.Mutex
+
 func (s *Server) setupPage(w http.ResponseWriter, r *http.Request) {
 	if s.Store.UserCount() > 0 {
 		redirect(w, r, "/login")
 		return
 	}
-	p := s.page(r, "Welcome to GoTracker", "", nil)
+	p := s.page(r, "Welcome to GoTracker", "", map[string]any{"Services": dataServices, "License": strings.TrimSpace(LicenseText)})
 	p.Bare = true
 	s.render(w, "setup", p)
 }
 
 func (s *Server) setupPost(w http.ResponseWriter, r *http.Request) {
+	// one at a time: two first-setup forms sent at once mustn't both make an admin
+	setupMu.Lock()
+	defer setupMu.Unlock()
 	if s.Store.UserCount() > 0 || !s.sameOrigin(r) {
 		redirect(w, r, "/login")
+		return
+	}
+	if r.FormValue("accept_license") != "on" {
+		redirectMsg(w, r, "/setup", "", "Accept GoTracker's licence to set it up.")
 		return
 	}
 	if r.FormValue("password") != r.FormValue("password2") {
@@ -62,11 +73,16 @@ func (s *Server) setupPost(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, "/setup", "", err.Error())
 		return
 	}
+	s.licenceAccepted()
+	// a new GoTracker sends nothing to metadata sites until the admin turns
+	// them on (and agrees to their terms): Set up → step 2
+	for _, p := range s.Reg.All() {
+		if s.termsFor(p.Key()) != nil && s.Store.GetSetting(termsAgreedKey(0, p.Key())) == "" {
+			_ = s.Store.SetSetting("provider_disabled_"+p.Key(), "1")
+		}
+	}
 	if r.FormValue("vault") == "on" {
 		_ = s.Store.EnableVault(u.ID, r.FormValue("password"))
-	}
-	if r.FormValue("allow_register") == "on" {
-		_ = s.Store.SetSetting("allow_registration", "1")
 	}
 	_ = s.setSession(w, r, u)
 	if encrypt { // whole-database encryption, as Admin → Encryption does it
@@ -95,14 +111,22 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 			remember = c.Value
 		}
 	}
-	p := s.page(r, "Sign in", "", map[string]any{"Next": r.URL.Query().Get("next"), "AllowRegister": s.Store.GetSetting("allow_registration") == "1", "Remember": remember})
+	p := s.page(r, "Sign in", "", map[string]any{"Next": r.URL.Query().Get("next"), "Remember": remember})
 	p.Bare = true
 	s.render(w, "login", p)
 }
 
+// tooManyFails: 10 failures for one key (an address + a name) in 15 minutes,
+// or 30 from one address whatever names it tries (guessing many accounts).
 func (s *Server) tooManyFails(key string) bool {
 	s.loginMu.Lock()
 	defer s.loginMu.Unlock()
+	return s.failsIn(key) >= 10 || s.failsIn(ipOf(key)) >= 30
+}
+
+// failsIn counts a key's recent failures, forgetting old ones (and the key
+// itself when none are left, so the list can't grow without end).
+func (s *Server) failsIn(key string) int {
 	cut := time.Now().Add(-15 * time.Minute)
 	var keep []time.Time
 	for _, t := range s.loginFails[key] {
@@ -110,13 +134,34 @@ func (s *Server) tooManyFails(key string) bool {
 			keep = append(keep, t)
 		}
 	}
+	if len(keep) == 0 {
+		delete(s.loginFails, key)
+		return 0
+	}
 	s.loginFails[key] = keep
-	return len(keep) >= 10
+	return len(keep)
+}
+
+// ipOf is the address part of a fail key ("2fa|addr|id", "register|addr", "addr|name").
+func ipOf(key string) string {
+	parts := strings.Split(key, "|")
+	if len(parts) > 1 && (parts[0] == "2fa" || parts[0] == "register") {
+		return "ip|" + parts[1]
+	}
+	return "ip|" + parts[0]
 }
 
 func (s *Server) recordFail(key string) {
 	s.loginMu.Lock()
-	s.loginFails[key] = append(s.loginFails[key], time.Now())
+	now := time.Now()
+	s.loginFails[key] = append(s.loginFails[key], now)
+	s.loginFails[ipOf(key)] = append(s.loginFails[ipOf(key)], now)
+	// now and then, drop every key with nothing recent
+	if len(s.loginFails) > 10000 {
+		for k := range s.loginFails {
+			s.failsIn(k)
+		}
+	}
 	s.loginMu.Unlock()
 }
 
@@ -150,47 +195,19 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.setSession(w, r, u); err != nil {
-		http.Error(w, err.Error(), 500)
+		core.RecordError(err.Error())
+		http.Error(w, genericErr, 500)
 		return
 	}
 	_ = s.Store.UnlockVault(u.ID, r.FormValue("password"))
 	redirect(w, r, next)
 }
 
+// registerPage: GET/POST /register — accounts aren't made on the sign-in
+// page any more (anyone who could open GoTracker could make one); an admin
+// adds them in Admin → Users.
 func (s *Server) registerPage(w http.ResponseWriter, r *http.Request) {
-	if s.Store.GetSetting("allow_registration") != "1" {
-		redirectMsg(w, r, "/login", "", "Registration is disabled — ask an admin to create an account for you.")
-		return
-	}
-	p := s.page(r, "Create account", "", nil)
-	p.Bare = true
-	s.render(w, "register", p)
-}
-
-func (s *Server) registerPost(w http.ResponseWriter, r *http.Request) {
-	if s.Store.GetSetting("allow_registration") != "1" || !s.sameOrigin(r) {
-		redirect(w, r, "/login")
-		return
-	}
-	if s.tooManyFails("register|" + clientIP(r)) {
-		redirectMsg(w, r, "/register", "", "Too many attempts — try later.")
-		return
-	}
-	if r.FormValue("password") != r.FormValue("password2") {
-		redirectMsg(w, r, "/register", "", "Passwords do not match")
-		return
-	}
-	u, err := s.Store.CreateUser(r.FormValue("username"), r.FormValue("password"), false)
-	if err != nil {
-		s.recordFail("register|" + clientIP(r))
-		redirectMsg(w, r, "/register", "", err.Error())
-		return
-	}
-	if r.FormValue("vault") == "on" {
-		_ = s.Store.EnableVault(u.ID, r.FormValue("password"))
-	}
-	_ = s.setSession(w, r, u)
-	redirect(w, r, "/")
+	redirectMsg(w, r, "/login", "", "Accounts are made by an admin (Admin → Users) — ask yours for one.")
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
@@ -222,6 +239,8 @@ type adminProv struct {
 	Extra                                []adminProvExtra
 	KeyURL                               string
 	WarnOn                               bool // unofficial and off by default: ask before turning it on
+	Terms                                *dataService
+	Agreed                               bool // the server's terms agreement for it is on record
 }
 
 // adminProviderRows lists every metadata provider with the server's keys.
@@ -230,6 +249,9 @@ func (s *Server) adminProviderRows() []adminProv {
 	for _, p := range s.Reg.All() {
 		pv := adminProv{Key: p.Key(), Name: p.Name(), KeySetting: p.KeySetting(), Required: p.KeyRequired(), Types: p.Types()}
 		pv.KeyURL = providerKeyURL[p.Key()]
+		if pv.Terms = s.termsFor(p.Key()); pv.Terms != nil {
+			pv.Agreed = s.Store.GetSetting(termsAgreedKey(0, p.Key())) != ""
+		}
 		if x, ok := p.(interface{ PathExample() string }); ok {
 			pv.Example = x.PathExample()
 		}
@@ -242,7 +264,7 @@ func (s *Server) adminProviderRows() []adminProv {
 		if pv.KeySetting != "" {
 			pv.Value = s.Store.GetSetting(pv.KeySetting)
 		}
-		pv.Disabled = !s.Reg.Enabled(context.Background(), p) && !(p.KeyRequired() && pv.Value == "")
+		pv.Disabled = s.adminOff(p) || (!s.Reg.Enabled(context.Background(), p) && !(p.KeyRequired() && pv.Value == ""))
 		pv.Notice = meta.Notice(p)
 		if d, ok := p.(interface{ DefaultOff() bool }); ok && d.DefaultOff() && pv.Notice != "" {
 			pv.WarnOn = true
@@ -263,17 +285,20 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 	provs := s.adminProviderRows()
 	cacheBytes, cacheFiles := s.CacheSize()
 	data := map[string]any{
-		"Users": users, "AllowRegister": s.Store.GetSetting("allow_registration") == "1",
-		"Info": s.Store.Info(), "Backups": s.Store.ListBackups(), "Providers": provs, "Encrypted": s.Store.Encrypted(), "ImgCompress": s.Store.GetSetting("image_compress") == "1", "ImgSched": s.compressDays() > 0, "ImgSchedDays": s.compressDaysShown(), "ImgLast": s.Store.GetSetting("last_image_compress_result"), "ImgCache": s.Store.GetSetting("image_cache") != "0", "CacheKeep": s.keepLibraryCache(), "ImgQuality": imageQuality(s.Store.GetSetting("image_quality")), "EncSaved": encSaved(s.Store), "EncErr": encErr(s.Store),
+		"Users": users,
+		"Info":  s.Store.Info(), "Backups": s.Store.ListBackups(), "Providers": provs, "Encrypted": s.Store.Encrypted(), "ImgCompress": s.Store.GetSetting("image_compress") == "1", "ImgSched": s.compressDays() > 0, "ImgSchedDays": s.compressDaysShown(), "ImgLast": s.Store.GetSetting("last_image_compress_result"), "ImgCache": s.Store.GetSetting("image_cache") != "0", "CacheKeep": s.keepLibraryCache(), "ImgQuality": imageQuality(s.Store.GetSetting("image_quality")), "EncSaved": encSaved(s.Store), "EncErr": encErr(s.Store),
 		"SteamKey": s.Store.GetSetting("steam_api_key"), "LastFMKey": s.Store.GetSetting("lastfm_api_key"), "MediaServersUsers": s.Store.GetSetting("media_servers_users") == "1",
-		"AutoBackup": s.Store.GetSetting("auto_backup_hours"),
-		"Check":      nil,
-		"CacheBytes": cacheBytes, "CacheFiles": cacheFiles,
+		"AutoBackup":      s.Store.GetSetting("auto_backup_hours"),
+		"DataCheckWeekly": s.Store.GetSetting("data_check_weekly") != "0",
+		"DataCheckLast":   s.Store.GetSetting("last_data_check"),
+		"DataCheckResult": s.Store.GetSetting("last_data_check_result"),
+		"Check":           nil,
+		"CacheBytes":      cacheBytes, "CacheFiles": cacheFiles,
 		"MediaRoots": s.Store.GetSetting("media_roots"), "DataDir": s.Store.DataDir, "FromFlag": DataDirFromFlag, "Pointer": PointerFile,
 		"Update": updCache, "Version": Version, "Repo": UpdateRepo, "UpdateAuto": s.Store.GetSetting("update_check") != "0",
 		"Enrich":      s.Store.GetSetting("enrich_ratings") != "0",
 		"AutoCleanup": s.Store.GetSetting("auto_cleanup") != "0", "Libraries": s.libraryRows(), "Icons": iconNames(), "ProviderChoices": s.providerChoices(), "Builtins": core.AllTypes(), "LastCleanup": s.Store.GetSetting("last_cleanup_result"),
-		"Net": s.networkInfo(), "Verbose": core.Verbose(), "AllowPurge": s.Store.GetSetting("allow_purge") != "0", "YouTubeKey": s.Store.GetSetting("youtube_api_key") != "",
+		"Net": s.networkInfo(), "Verbose": core.Verbose(), "Debug": core.Debug(), "AllowPurge": s.Store.GetSetting("allow_purge") != "0", "YouTubeKey": s.Store.GetSetting("youtube_api_key") != "",
 		"AniList": map[string]string{"id": s.Store.GetSetting("anilist_client_id"), "secret": s.Store.GetSetting("anilist_client_secret"),
 			"name": s.Store.GetSetting("anilist_client_name"), "redirect": s.Store.GetSetting("anilist_redirect_url"), "default": s.anilistRedirect(r)},
 		"MALClient": s.Store.GetSetting("mal_client_id"),
@@ -336,18 +361,9 @@ func (s *Server) adminUserUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// adminSettings saves the sign-up switch (Users) and the backup schedule
-// (Database); each form sends only its own part.
+// adminSettings saves the backup schedule (Database).
 func (s *Server) adminSettings(w http.ResponseWriter, r *http.Request) {
 	back := "/admin"
-	if r.Form.Has("registration_form") || !r.Form.Has("auto_backup_hours") {
-		v := "0"
-		if r.FormValue("allow_registration") == "on" {
-			v = "1"
-		}
-		_ = s.Store.SetSetting("allow_registration", v)
-		back = "/admin#users"
-	}
 	if r.Form.Has("auto_backup_hours") {
 		h := strings.TrimSpace(r.FormValue("auto_backup_hours"))
 		if n, err := strconv.Atoi(h); err != nil || n < 0 {
@@ -377,6 +393,7 @@ func (s *Server) adminProviders(w http.ResponseWriter, r *http.Request) {
 		x, ok := p.(interface{ PathSetting() string })
 		return ok && x.PathSetting() != ""
 	}
+	var refused []string
 	for _, p := range s.Reg.All() {
 		if (scope == "local" && !isLocal(p)) || (scope == "global" && isLocal(p)) {
 			continue
@@ -387,6 +404,11 @@ func (s *Server) adminProviders(w http.ResponseWriter, r *http.Request) {
 		v := "1"
 		if r.FormValue("enabled_"+p.Key()) == "on" {
 			v = "0"
+			// turning one on that was off: its terms first
+			if s.adminOff(p) && !s.mayTurnOn(0, p, r.FormValue("agree_"+p.Key()) == "1") {
+				v = "1"
+				refused = append(refused, p.Name())
+			}
 		}
 		_ = s.Store.SetSetting("provider_disabled_"+p.Key(), v)
 	}
@@ -407,6 +429,10 @@ func (s *Server) adminProviders(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.FormValue("youtube_api_key_clear") == "on" {
 		_ = s.Store.SetSetting("youtube_api_key", "")
+	}
+	if len(refused) > 0 {
+		redirectMsg(w, r, "/data#globalmeta", "Providers saved", "Left off until their terms are agreed to: "+strings.Join(refused, ", "))
+		return
 	}
 	redirectMsg(w, r, "/data#globalmeta", "Providers saved", "")
 }

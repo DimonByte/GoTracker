@@ -1,0 +1,19 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}{{$u := $p.User.Settings}}
+<div class="page-head"><div><h1>{{icon "tiers"}} Tier list{{with $d.T}} · {{(typeInfo .).Name}}{{end}}</h1>
+  <p class="muted">Drag covers into the rows, or pick a cover and press S, A, B, C or D (0 takes it off). Saved as you go.</p></div>
+  <div class="row gap wrap">
+    <form method="get" action="/tiers"><label class="small">Library<select name="type" onchange="this.form.submit()" aria-label="Library"><option value="">Every library</option>{{range types}}<option value="{{.Key}}"{{if eq (print $d.T) .Key}} selected{{end}}>{{.Name}}</option>{{end}}</select></label></form>
+    <button type="button" class="btn" id="tierShot" title="Save the tier list as a picture to share">{{icon "photo"}} Save as a picture</button>
+  </div>
+</div>
+<div class="tierlist" id="tierList">
+  {{range $d.Rows}}<div class="tier-row t-{{.Name}}" data-tier="{{.Name}}"><b class="tier-name">{{.Name}}</b>
+    <div class="tier-drop" aria-label="Tier {{.Name}}">{{range .Entries}}{{template "tierCover" (dict "E" . "U" $u)}}{{end}}</div></div>{{end}}
+</div>
+<section class="panel tier-pool-wrap">
+  <div class="panel-head"><h2>Not placed yet</h2><span class="muted small">What you've finished or scored, best scored first</span></div>
+  <div class="tier-drop tier-pool" data-tier="">{{range $d.Pool}}{{template "tierCover" (dict "E" . "U" $u)}}{{end}}</div>
+  {{if not $d.Pool}}<p class="muted small">Nothing left to place.</p>{{end}}
+</section>
+{{end}}
+{{define "tierCover"}}{{$e := .E}}<button type="button" class="tier-cover" draggable="true" data-id="{{$e.ID}}" title="{{.U.DisplayTitle $e.Media}}" aria-label="{{.U.DisplayTitle $e.Media}}">{{with $e.Cover}}<img decoding="async" loading="lazy" src="{{img .}}" alt="">{{else}}<span class="tc-name">{{$.U.DisplayTitle $e.Media}}</span>{{end}}</button>{{end}}

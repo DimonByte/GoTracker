@@ -148,6 +148,24 @@ func (s *Server) tagsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	data := map[string]any{"Tags": shown, "Total": len(all), "Query": q.Get("q"), "Kind": kind, "Filter": t, "Mine": s.myTags(u), "AutoPrune": u.Settings.AutoPruneTags,
 		"Sort": order, "Most": most, "Libs": s.tagLibTabs(u), "AllCount": len(s.Store.TagCounts(u.ID, ""))}
+	// the view: picture tiles for every tag (the default) or Basic (pills
+	// only); picking one remembers it with the account
+	view := u.Settings.TagsView
+	if v := q.Get("view"); v == "basic" || v == "tiles" {
+		if v == "tiles" {
+			v = ""
+		}
+		if v != view {
+			st := u.Settings
+			st.TagsView = v
+			_ = s.Store.SaveUserSettings(u.ID, st)
+		}
+		view = v
+	}
+	data["View"] = view
+	if view == "" && q.Get("name") == "" {
+		data["Tiles"] = s.tagTiles(u, t, shown)
+	}
 	if name := strings.TrimSpace(q.Get("name")); name != "" {
 		f := core.EntryFilter{UserID: u.ID, Type: t, Sort: "title", Limit: 1000}
 		if q.Get("kind") == "mine" {
@@ -202,4 +220,55 @@ func (s *Server) tagLibTabs(u *core.User) []tagLibTab {
 		}
 	}
 	return out
+}
+
+// tagTile is one tag on the Tags & genres page's picture view: its name, an
+// icon for a genre, and up to three of your best-scored covers that have it.
+type tagTile struct {
+	Name, Kind, Icon string
+	Count            int
+	Covers           []string
+}
+
+// tagTilesMax keeps the picture view quick on big libraries; Basic lists the rest.
+const tagTilesMax = 240
+
+// tagTiles makes the tiles for the tags shown, from one pass over the library
+// (best scores first) rather than a query per tag.
+func (s *Server) tagTiles(u *core.User, t core.MediaType, shown []core.TagCount) []tagTile {
+	key := func(kind, name string) string { return kind + "\x00" + strings.ToLower(name) }
+	want := map[string]int{}
+	tiles := make([]tagTile, 0, min(len(shown), tagTilesMax))
+	for _, c := range shown {
+		if len(tiles) >= tagTilesMax {
+			break
+		}
+		want[key(c.Kind, c.Name)] = len(tiles)
+		icon := ""
+		if c.Kind == "genre" {
+			icon = genreIcon(c.Name)
+		}
+		tiles = append(tiles, tagTile{Name: c.Name, Kind: c.Kind, Icon: icon, Count: c.Count})
+	}
+	if len(tiles) == 0 {
+		return nil
+	}
+	es, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: t, Sort: "score", Desc: true, NoAdult: !u.Settings.ShowAdult, NoHidden: true})
+	add := func(kind string, names []string, cv string) {
+		for _, n := range names {
+			if i, ok := want[key(kind, n)]; ok && len(tiles[i].Covers) < 3 {
+				tiles[i].Covers = append(tiles[i].Covers, cv)
+			}
+		}
+	}
+	for _, e := range es {
+		cv := e.Cover()
+		if cv == "" {
+			continue
+		}
+		add("genre", e.Media.Genres, cv)
+		add("tag", e.Media.Tags, cv)
+		add("mine", e.Tags, cv)
+	}
+	return tiles
 }

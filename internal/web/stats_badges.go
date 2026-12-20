@@ -281,8 +281,10 @@ func buildBadges(t core.MediaType, c badgeCounts) (earned, next []badge, all []b
 		if t != "" && ti.Key != t {
 			continue
 		}
-		tracks = append(tracks, track{ti.Name + " " + doneWord(ti), "%d " + ti.Name + " " + doneWord(ti), "Finish %d " + ti.Name, ti.Icon,
-			c.completedBy[ti.Key], []int{1, 10, 25, 50, 100, 250, 500, 1000}, "First " + ti.Singular + " " + doneWord(ti), ti.Key})
+		// sentence case (design kit §4): "First TV show watched", "10 movies watched"
+		name, one := midWords(ti.Name), midWords(ti.Singular)
+		tracks = append(tracks, track{upFirst(name) + " " + doneWord(ti), "%d " + name + " " + doneWord(ti), "Finish %d " + name, ti.Icon,
+			c.completedBy[ti.Key], []int{1, 10, 25, 50, 100, 250, 500, 1000}, "First " + one + " " + doneWord(ti), ti.Key})
 	}
 	unit := "episodes & chapters"
 	if t != "" && t.Info().Unit != "" {
@@ -436,4 +438,24 @@ func (s *Server) badgeDays(u *core.User, all []badgeGroup, record bool) map[stri
 		}
 	}
 	return days
+}
+
+// midWords writes a library name as it reads inside a sentence: "TV Shows" →
+// "TV shows", "Visual Novels" → "visual novels" (words in capitals stay).
+func midWords(s string) string {
+	ws := strings.Fields(s)
+	for i, w := range ws {
+		if w != strings.ToUpper(w) {
+			ws[i] = strings.ToLower(w[:1]) + w[1:]
+		}
+	}
+	return strings.Join(ws, " ")
+}
+
+// upFirst capitalises the first letter (a heading made from midWords).
+func upFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }

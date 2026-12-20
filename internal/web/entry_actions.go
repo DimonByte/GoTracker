@@ -161,7 +161,7 @@ func (s *Server) entriesBulk(w http.ResponseWriter, r *http.Request) {
 			ids = append(ids, id)
 		}
 	}
-	if r.FormValue("op") == "inventory" { // a real copy in Owned & Inventory, from a saved template
+	if r.FormValue("op") == "inventory" { // a real copy in Owned & inventory, from a saved template
 		n, err := s.bulkAddCopies(u, ids, r.FormValue("value"))
 		if err != nil {
 			writeJSON(w, 400, map[string]string{"error": err.Error()})
@@ -513,7 +513,7 @@ func (s *Server) entryPreview(w http.ResponseWriter, r *http.Request) {
 	}
 	// quality and HDR badges for videos, from the names of your files
 	if (m.Type == core.Movie || m.Type == core.TV || m.Type == core.Anime) && e.LocalPath != "" && s.pathAllowed(u, e.LocalPath) {
-		if files, err := listMediaFiles(e.LocalPath); err == nil {
+		if files, err := s.entryFileList(e); err == nil {
 			var names []string
 			for _, f := range files {
 				if f.Kind == "video" {
@@ -525,14 +525,14 @@ func (s *Server) entryPreview(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if tr := trailerOf(m); u.Settings.HoverTrailer && (strings.HasPrefix(tr, "https://www.youtube.com/embed/") || strings.HasPrefix(tr, "https://www.youtube-nocookie.com/embed/")) {
+	if tr := trailerOf(m); u.Settings.HoverTrailer && u.Settings.TrailersOn() && (strings.HasPrefix(tr, "https://www.youtube.com/embed/") || strings.HasPrefix(tr, "https://www.youtube-nocookie.com/embed/")) {
 		out["trailer"] = tr
 	}
 	// your own copy: a clip from one of your files plays in the preview instead
 	// (which one depends on Settings → Playback: the first, a random one, or
 	// the next episode you haven't watched)
 	if u.Settings.HoverTrailer && e.LocalPath != "" && s.pathAllowed(u, e.LocalPath) {
-		if files, err := listMediaFiles(e.LocalPath); err == nil {
+		if files, err := s.entryFileList(e); err == nil {
 			type lf struct {
 				I    int    `json:"i"`
 				Name string `json:"name"`
@@ -566,7 +566,7 @@ func (s *Server) entryPreview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// no trailer and no files: look one up (Settings → Playback & sound)
-	if _, has := out["trailer"]; !has && out["local"] == nil && u.Settings.HoverTrailer && u.Settings.TrailerSearch != "" {
+	if _, has := out["trailer"]; !has && out["local"] == nil && u.Settings.HoverTrailer && u.Settings.TrailersOn() && u.Settings.TrailerSearch != "" {
 		if f := s.autoTrailer(r.Context(), u.Settings, m); f.URL != "" {
 			out["trailer"], out["trailer_title"], out["trailer_auto"] = f.URL, f.Title, true
 		}

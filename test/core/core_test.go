@@ -120,7 +120,7 @@ func TestStoreFlow(t *testing.T) {
 }
 
 func TestParse(t *testing.T) {
-	if ParseStatus("Plan to Watch") != Planned || ParseStatus("On-Hold") != Paused || ParseStatus("currently-reading") != Current {
+	if ParseStatus("Plan to watch") != Planned || ParseStatus("On-Hold") != Paused || ParseStatus("currently-reading") != Current {
 		t.Error("status parsing")
 	}
 	if NormDate("2024/03/05") != "2024-03-05" || NormDate("0000-00-00") != "" {

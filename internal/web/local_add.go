@@ -141,35 +141,66 @@ func (s *Server) localAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	var paths []string
 	byType := map[core.MediaType][]string{}
+	linked := 0
+	var notes, errs []string
 	for _, p := range r.Form["add"] {
 		// a full path inside a media folder the admin allowed; no ".." anywhere
 		absP, err := filepath.Abs(filepath.Clean(p))
-		if err != nil || !filepath.IsAbs(absP) || strings.Contains(absP, "..") {
+		if err != nil || !filepath.IsAbs(absP) || strings.Contains(absP, "..") || !s.pathAllowed(u, absP) {
 			continue
 		}
-		if s.pathAllowed(u, absP) {
-			paths = append(paths, absP)
-			pt := core.MediaType(r.FormValue("type:" + p))
-			if !pt.Valid() {
-				pt = t
+		// "Link to" an entry you already have instead of adding a new one
+		if id := linkToID(r.FormValue("to:" + p)); id > 0 {
+			e, err := s.Store.GetEntry(u.ID, id)
+			if err != nil {
+				errs = append(errs, "No entry #"+strconv.FormatInt(id, 10))
+				continue
 			}
-			byType[pt] = append(byType[pt], absP)
+			note, err := s.linkFolder(u, e, absP)
+			if err != nil {
+				errs = append(errs, err.Error())
+				continue
+			}
+			if note != "" {
+				notes = append(notes, note)
+			}
+			linked++
+			continue
+		}
+		paths = append(paths, absP)
+		pt := core.MediaType(r.FormValue("type:" + p))
+		if !pt.Valid() {
+			pt = t
+		}
+		byType[pt] = append(byType[pt], absP)
+	}
+	msg := ""
+	if linked > 0 {
+		msg = fmt.Sprintf("Linked %d %s to entries you have", linked, plural(linked, "folder", "folders"))
+		if len(notes) > 0 {
+			msg += ". " + strings.Join(notes, ". ")
 		}
 	}
 	if len(paths) == 0 {
-		redirectMsg(w, r, "/local", "", "Tick at least one item to add")
+		if linked == 0 && len(errs) == 0 {
+			errs = append(errs, "Tick at least one item to add")
+		}
+		redirectMsg(w, r, "/local", msg, strings.Join(errs, "; "))
 		return
 	}
-	fetch, wantTags := r.FormValue("fetch") == "on", r.FormValue("write_tags") == "on"
-	name := "Add from media folders: " + t.Info().Name
-	if len(byType) > 1 {
-		name = "Add from media folders"
-	} else {
+	job := s.addLocalJob(u, byType, r.FormValue("fetch") == "on", r.FormValue("write_tags") == "on")
+	redirectMsg(w, r, "/jobs/"+job.ID, msg, strings.Join(errs, "; "))
+}
+
+// addLocalJob adds folders / files to the libraries given, as a job.
+func (s *Server) addLocalJob(u *core.User, byType map[core.MediaType][]string, fetch, wantTags bool) *core.Job {
+	name := "Add from media folders"
+	if len(byType) == 1 {
 		for k := range byType {
 			name = "Add from media folders: " + k.Info().Name
 		}
 	}
-	job := s.Jobs.Start(u.ID, name, func(ctx context.Context, j *core.Job) error {
+	return s.Jobs.Start(u.ID, name, func(ctx context.Context, j *core.Job) error {
 		meta.ResetDown()
 		for _, ti := range core.AllTypes() {
 			ps := byType[ti.Key]
@@ -184,7 +215,6 @@ func (s *Server) localAdd(w http.ResponseWriter, r *http.Request) {
 		}
 		return nil
 	})
-	redirect(w, r, "/jobs/"+job.ID)
 }
 
 // addLocalItems adds folders / files from the media folders to one library.
@@ -471,6 +501,7 @@ func (s *Server) autoAddMedia(ctx context.Context, u *core.User, t core.MediaTyp
 		m.E.LocalPath = m.C.Path
 		if s.Store.UpdateEntry(m.E) == nil {
 			linked++
+			s.queueEntryIntros(u, m.E, false)
 		}
 	}
 	var paths []string

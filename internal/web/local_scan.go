@@ -321,9 +321,28 @@ func (s *Server) localScan(w http.ResponseWriter, r *http.Request) {
 			linked[strings.ToLower(filepath.Clean(e.LocalPath))] = true
 		}
 	}
+	// a folder inside a linked folder is part of that entry's files too
+	// ("Season 1/Dubbed" under a linked show), except under a media root
+	roots := map[string]bool{}
+	for _, r := range s.mediaRoots() {
+		roots[strings.ToLower(filepath.Clean(r))] = true
+	}
+	isLinked := func(p string) bool {
+		p = strings.ToLower(filepath.Clean(p))
+		for {
+			if linked[p] && !roots[p] {
+				return true
+			}
+			up := filepath.Dir(p)
+			if up == p {
+				return false
+			}
+			p = up
+		}
+	}
 	kept := cands[:0]
 	for _, c := range cands {
-		if !linked[strings.ToLower(filepath.Clean(c.Path))] {
+		if !isLinked(c.Path) {
 			kept = append(kept, c)
 		}
 	}
@@ -332,24 +351,94 @@ func (s *Server) localScan(w http.ResponseWriter, r *http.Request) {
 	if len(unmatched) > 3000 {
 		unmatched = unmatched[:3000]
 	}
+	all := entries
+	if want != "" {
+		all, _, _ = s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Limit: 100000, Sort: "title"})
+	}
 	if len(unmatched) > 0 {
-		all := entries
-		if want != "" {
-			all, _, _ = s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Limit: 100000, Sort: "title"})
-		}
 		suggestLibraries(unmatched, all, want)
 	}
+	// every entry, for "Link to": a folder can go to any of them
 	data := map[string]any{"Matches": matches, "Unmatched": unmatched, "Scanned": len(cands), "Took": time.Since(started).Round(100 * time.Millisecond).String(),
-		"Want": want}
+		"Want": want, "Entries": all}
 	s.render(w, "localscan", s.page(r, "Scan local files", "local", data))
 }
 
-// localLink applies the approved matches (POST /local/link).
+// reLinkTo is the entry picked in a "Link to" box: "Title (2018) #123".
+var reLinkTo = regexp.MustCompile(`#(\d+)\s*$`)
+
+// linkToID reads a "Link to" box: the entry's id, or 0 for a new entry.
+func linkToID(v string) int64 {
+	if m := reLinkTo.FindStringSubmatch(strings.TrimSpace(v)); m != nil {
+		id, _ := strconv.ParseInt(m[1], 10, 64)
+		return id
+	}
+	return 0
+}
+
+// linkFolder links a folder (or file) to an entry. An entry has one place
+// for its files, so when it's already linked elsewhere it moves up to the
+// folder that holds both — "Season 1" and "Season 1 (Dubbed)" side by side —
+// when that folder is close by and isn't a whole media folder.
+func (s *Server) linkFolder(u *core.User, e *core.Entry, p string) (string, error) {
+	p = filepath.Clean(p)
+	old := filepath.Clean(e.LocalPath)
+	inside := func(child, parent string) bool {
+		rel, err := filepath.Rel(parent, child)
+		return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	}
+	to := p
+	switch {
+	case e.LocalPath == "" || strings.EqualFold(old, p):
+	case inside(p, old):
+		return "already part of the files linked to " + e.Media.Title, nil
+	case inside(old, p):
+		// the new folder holds the old one
+	default:
+		c := old
+		for !inside(p, c) {
+			n := filepath.Dir(c)
+			if n == c {
+				c = ""
+				break
+			}
+			c = n
+		}
+		depth := func(x string) int {
+			rel, _ := filepath.Rel(c, x)
+			return len(strings.Split(rel, string(filepath.Separator)))
+		}
+		isRoot := false
+		for _, r := range s.mediaRoots() {
+			if strings.EqualFold(filepath.Clean(r), c) {
+				isRoot = true
+			}
+		}
+		if c == "" || isRoot || filepath.Dir(c) == c || depth(p) > 3 || depth(old) > 3 || !s.pathAllowed(u, c) {
+			return "", fmt.Errorf("%s is already linked to %s, which isn't next to %s: change it on the entry's Files tab", e.Media.Title, old, p)
+		}
+		to = c
+	}
+	e.LocalPath = to
+	if err := s.Store.UpdateEntry(e); err != nil {
+		return "", err
+	}
+	s.ensureDigitalCopy(u, e)
+	go s.queueEntryIntros(u, e, false)
+	if to != p {
+		return fmt.Sprintf("%s is now linked to %s, which holds both folders", e.Media.Title, to), nil
+	}
+	return "", nil
+}
+
+// localLink applies the approved matches (POST /local/link). A row's "Link
+// to" box can send its folder to another entry, or to a new one.
 func (s *Server) localLink(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	_ = r.ParseForm() // errors surface as missing form values below
 	n := 0
-	var errs []string
+	var errs, notes []string
+	byType := map[core.MediaType][]string{}
 	for _, v := range r.Form["link"] {
 		i := strings.Index(v, "|")
 		if i < 0 {
@@ -360,24 +449,44 @@ func (s *Server) localLink(w http.ResponseWriter, r *http.Request) {
 		if err != nil || !s.pathAllowed(u, p) {
 			continue
 		}
+		if to, has := r.Form["to:"+p]; has && len(to) > 0 {
+			if pick := linkToID(to[0]); pick > 0 {
+				id = pick
+			} else if strings.TrimSpace(to[0]) == "" || strings.EqualFold(strings.TrimSpace(to[0]), "new") || strings.HasPrefix(to[0], "+") {
+				// a new entry, in the matched entry's library
+				if e, err := s.Store.GetEntry(u.ID, id); err == nil {
+					byType[e.Media.Type] = append(byType[e.Media.Type], p)
+				}
+				continue
+			}
+		}
 		e, err := s.Store.GetEntry(u.ID, id)
 		if err != nil {
 			continue
 		}
-		e.LocalPath = p
-		if err := s.Store.UpdateEntry(e); err != nil {
+		note, err := s.linkFolder(u, e, p)
+		if err != nil {
 			errs = append(errs, err.Error())
 			continue
 		}
-		s.ensureDigitalCopy(u, e)
+		if note != "" {
+			notes = append(notes, note)
+		}
 		n++
 	}
 	msg := fmt.Sprintf("Linked %d %s to their files", n, plural(n, "entry", "entries"))
-	if len(errs) > 0 {
-		redirectMsg(w, r, "/local", msg, strings.Join(errs, "; "))
+	if len(notes) > 0 {
+		msg += ". " + strings.Join(notes, ". ")
+	}
+	if len(byType) > 0 {
+		job := s.addLocalJob(u, byType, true, false)
+		if n == 0 {
+			msg = ""
+		}
+		redirectMsg(w, r, "/jobs/"+job.ID, msg, strings.Join(errs, "; "))
 		return
 	}
-	redirectMsg(w, r, "/local", msg, "")
+	redirectMsg(w, r, "/local", msg, strings.Join(errs, "; "))
 }
 
 func plural(n int, one, many string) string {

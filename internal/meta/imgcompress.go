@@ -36,6 +36,21 @@ func compressionQuality() int {
 	return q
 }
 
+// MaxImagePixels is the most pixels an image may have to be decoded (or
+// accepted as an upload): a small file can claim a huge picture (a
+// "decompression bomb") that would take gigabytes of memory to open.
+const MaxImagePixels = 64 << 20 // 64 megapixels, e.g. 8192 x 8192
+
+// ImageTooBig reports whether data's header claims more pixels than
+// MaxImagePixels (or a side over 32768). Formats it can't read say false.
+func ImageTooBig(data []byte) bool {
+	c, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return false
+	}
+	return c.Width <= 0 || c.Height <= 0 || c.Width > 32768 || c.Height > 32768 || int64(c.Width)*int64(c.Height) > MaxImagePixels
+}
+
 // CompressFile shrinks one image in place. kind is the file-name prefix
 // (c cover, b backdrop, x cache, l local, u upload). It returns bytes saved.
 func CompressFile(path, kind string) (int64, error) {
@@ -46,6 +61,9 @@ func CompressFile(path, kind string) (int64, error) {
 	orig, err := os.ReadFile(path) // #nosec G304 -- a file inside GoTracker's images or cache folder
 	if err != nil {
 		return 0, err
+	}
+	if ImageTooBig(orig) {
+		return 0, nil // too large to open safely; keep it as it is
 	}
 	img, format, err := image.Decode(bytes.NewReader(orig))
 	if err != nil {

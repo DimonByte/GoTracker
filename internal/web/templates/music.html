@@ -6,10 +6,22 @@
       <input type="search" id="mpFilter" placeholder="Filter albums or artists…" aria-label="Filter albums or artists" autocomplete="off"></div>
     {{if $d.Albums}}
     <p class="muted small mp-count">{{len $d.Albums}} albums · {{$d.Artists}} artists</p>
+    <div class="mp-views row gap wrap">
+      <div class="seg" role="tablist" aria-label="Show">
+        <button type="button" role="tab" data-mp-view="artists">{{icon "user"}} Artists</button>
+        <button type="button" role="tab" data-mp-view="albums">{{icon "layers"}} Albums</button>
+        <button type="button" role="tab" data-mp-view="songs">{{icon "music"}} Songs</button>
+      </div>
+      <select id="mpSort" aria-label="Sort albums" title="Sort the albums">
+        <option value="title">A–Z</option><option value="artist">By artist</option><option value="year">Newest first</option><option value="added">Recently added</option>
+      </select>
+      <button type="button" class="btn small ghost" id="mpLayout" title="Covers or a list">{{icon "grid"}}</button>
+    </div>
+    <ol class="mp-songs" id="mpSongs" hidden></ol>
     <div class="mp-albums" id="mpAlbums">{{range $d.Albums}}
       {{if .First}}<h3 class="mp-artist" data-artist="{{lower .Artist}}">{{if .Artist}}{{.Artist}}{{else}}Unknown artist{{end}}</h3>{{end}}
-      <button type="button" class="mp-album" data-album="{{.ID}}" data-search="{{lower .Title}} {{lower .Artist}}">
-        <span class="mp-album-cover">{{if .Cover}}<img loading="lazy" src="{{.Cover}}" alt="">{{else}}{{icon "music"}}{{end}}</span>
+      <button type="button" class="mp-album" data-album="{{.ID}}" data-search="{{lower .Title}} {{lower .Artist}}" data-title="{{lower .Title}}" data-artist-key="{{lower .Artist}}" data-year="{{.Year}}" data-added="{{.Added}}">
+        <span class="mp-album-cover">{{if .Cover}}<img decoding="async" loading="lazy" src="{{.Cover}}" alt="">{{else}}{{icon "music"}}{{end}}</span>
         <span class="mp-album-text"><b>{{.Title}}</b><small>{{.Artist}}{{if .Year}} · {{.Year}}{{end}}</small></span>
       </button>{{end}}
     </div>
@@ -20,9 +32,9 @@
     <div class="mp-now">
       <div class="mp-art" id="mpArt">{{icon "music"}}</div>
       <div class="mp-meta">
-        <span class="mp-kicker" id="mpAlbumName">Pick an album</span>
+        <span class="mp-kicker" id="mpAlbumName"></span>
         <h2 id="mpTitle">Nothing playing</h2>
-        <p class="muted" id="mpArtist"></p>
+        <p class="muted" id="mpArtist">Pick an album on the left</p>
       </div>
     </div>
     <canvas class="mp-viz" id="mpViz" aria-hidden="true"></canvas>
@@ -31,11 +43,11 @@
     </div>
     <div class="mp-times"><span id="mpCur">0:00</span><span id="mpDur">0:00</span></div>
     <div class="mp-controls">
-      <button type="button" class="mp-btn" id="mpShuffle" title="Shuffle (S)" aria-pressed="false">⤮</button>
-      <button type="button" class="mp-btn" id="mpPrev" title="Previous (←)">⏮</button>
-      <button type="button" class="mp-btn mp-play" id="mpPlay" title="Play / pause (space)">▶</button>
-      <button type="button" class="mp-btn" id="mpNext" title="Next (→)">⏭</button>
-      <button type="button" class="mp-btn" id="mpRepeat" title="Repeat: off (R)" data-mode="off">↻</button>
+      <button type="button" class="mp-btn" id="mpShuffle" title="Shuffle (S)" aria-pressed="false" aria-label="Shuffle">{{icon "shuffle"}}</button>
+      <button type="button" class="mp-btn" id="mpPrev" title="Previous (←)" aria-label="Previous">{{icon "skip-prev"}}</button>
+      <button type="button" class="mp-btn mp-play" id="mpPlay" title="Play / pause (space)" aria-label="Play or pause">{{icon "play"}}</button>
+      <button type="button" class="mp-btn" id="mpNext" title="Next (→)" aria-label="Next">{{icon "skip-next"}}</button>
+      <button type="button" class="mp-btn" id="mpRepeat" title="Repeat: off (R)" data-mode="off" aria-label="Repeat">{{icon "repeat"}}</button>
       <label class="mp-vol" title="Volume (↑ / ↓)">{{icon "volume"}}<input type="range" id="mpVolume" min="0" max="100" value="80" aria-label="Volume"></label>
     </div>
     <div class="mp-queue-head"><h3>{{icon "list"}} Queue</h3><span class="muted small" id="mpQueueInfo"></span></div>

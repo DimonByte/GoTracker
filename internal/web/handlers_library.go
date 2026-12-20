@@ -38,6 +38,35 @@ type homeSection struct {
 	More    string // "All →" link (smart lists)
 	SmartID int64
 	Goals   []core.Goal
+	Years   []dayYear    // On this day: earlier years, newest first
+	TRows   []theatreRow // Theatre: rows of titles
+}
+
+// dayYear is one earlier year in the home page's On this day.
+type dayYear struct {
+	Label string // "1 year ago", "3 years ago"
+	Year  int
+	Acts  []core.Activity
+}
+
+// onThisDay groups activity from this date in earlier years by year.
+func onThisDay(acts []core.Activity, now time.Time) []dayYear {
+	var out []dayYear
+	for _, a := range acts {
+		y, _ := strconv.Atoi(a.Day[:4])
+		if len(out) == 0 || out[len(out)-1].Year != y {
+			ago := now.Year() - y
+			label := fmt.Sprintf("%d years ago", ago)
+			if ago == 1 {
+				label = "1 year ago"
+			}
+			out = append(out, dayYear{Label: label, Year: y})
+		}
+		if g := &out[len(out)-1]; len(g.Acts) < 8 {
+			g.Acts = append(g.Acts, a)
+		}
+	}
+	return out
 }
 
 func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
@@ -134,13 +163,30 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 			sec.Acts = s.Store.ListActivity(u.ID, 0, 15)
 		case "typecounts":
 			sec.Counts = s.Store.TypeCounts(u.ID)
+		case "onthisday":
+			sec.Years = onThisDay(s.Store.ActivityOnThisDay(u.ID, time.Now()), time.Now())
+		case "theatre":
+			// the library pages' Theatre rows, from every library (or the one picked);
+			// the Featured banner above is the big picture, so no hero here
+			tf := core.EntryFilter{UserID: u.ID, NoAdult: noAdult, NoHidden: true, Desc: true, Type: h.Type, Sort: "updated", Limit: 600}
+			es, _, _ := s.Store.ListEntries(tf)
+			_, sec.TRows = theatreRows(es, false)
+			rows := h.Limit
+			if rows <= 0 {
+				rows = 6
+			}
+			if len(sec.TRows) > rows {
+				sec.TRows = sec.TRows[:rows]
+			}
 		}
-		empty := sec.Entries == nil && sec.Weeks == nil && sec.Stats == nil && sec.Acts == nil && sec.Counts == nil
+		empty := sec.Entries == nil && sec.Weeks == nil && sec.Stats == nil && sec.Acts == nil && sec.Counts == nil && sec.Years == nil
 		switch h.Key {
 		case "featured", "nextup", "continue", "upcoming", "recent", "added", "planned", "favorites", "owned":
 			empty = empty || len(sec.Entries) == 0
 		case "activity":
 			empty = empty || len(sec.Acts) == 0
+		case "theatre":
+			empty = len(sec.TRows) == 0
 		}
 		if empty {
 			if !customize {
@@ -206,7 +252,8 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 		total += n
 	}
 	s.render(w, "home", s.page(r, "Home", "home", map[string]any{"Sections": secs, "Total": total, "Customize": customize,
-		"Layout": u.Settings.Home, "Names": core.HomeSectionNames, "Hints": core.HomeSectionHints, "Modes": core.FeaturedModes}))
+		"Layout": u.Settings.Home, "Names": core.HomeSectionNames, "Hints": core.HomeSectionHints, "Modes": core.FeaturedModes,
+		"Bg": s.homeBackground(u)}))
 }
 
 // ---------- library ----------
@@ -229,8 +276,11 @@ type hiddenTab struct {
 }
 
 type libData struct {
-	HiddenTabs []hiddenTab
-	HiddenAll  int
+	// the Theatre view: rows instead of the grid (theatre.go)
+	TheatreHero *theatreItem
+	TheatreRows []theatreRow
+	HiddenTabs  []hiddenTab
+	HiddenAll   int
 	// playable first: how many titles on this page come before "Not playable"
 	// (LocalSplit), and whether the "Playable on this computer" label starts the page
 	LocalSplit   int
@@ -271,14 +321,14 @@ type libData struct {
 	Lists        []core.List
 	Inventory    []*core.InventoryItem
 	Totals       map[string]float64
-	Owned        *ownedView // Owned & Inventory: titles or copies, and the local-files filter
+	Owned        *ownedView // Owned & inventory: titles or copies, and the local-files filter
 	People       []core.FavPerson
 	Keep         template.URL // "&view=…&sort=…" carried over by the status tabs
 	Hidden       bool         // the Hidden page
 	Similar      *simPage     // "Find similar": the options and why each matched
 	Mean         float64      // mean score 0-100 (0 = nothing scored)
 	MeanN        int
-	TypeTabs     []libTab   // Owned & Inventory: one tab per library
+	TypeTabs     []libTab   // Owned & inventory: one tab per library
 	StrayEnd     int        // entries with a finish date that aren't completed
 	DefaultTab   string     // the tab this page opens on when no tab is chosen ("" = All)
 	Grouped      bool       // favourites: grouped
@@ -430,7 +480,7 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	f.HasLocal = d.Adv["local"] == "1"
 	f.Owned = f.Owned || d.Adv["owned"] == "1"
 	f.Favorite = f.Favorite || d.Adv["fav"] == "1"
-	if d.View == "mal" { // grouped by status: show everything, not one page
+	if d.View == "mal" || d.View == "theatre" { // grouped by status, or in rows: show everything, not one page
 		f.Limit, f.Offset = 0, 0
 	} else if q.Get("playable") == "1" {
 		// the "Playable first" switch: what plays from this computer first, then the rest under "Not playable"
@@ -444,6 +494,9 @@ func (s *Server) finishLib(d *libData, f core.EntryFilter) {
 	d.Entries, d.Total, err = s.Store.ListEntries(f)
 	if err != nil {
 		log.Printf("list entries: %v", err)
+	}
+	if d.View == "theatre" {
+		d.TheatreHero, d.TheatreRows = theatreRows(d.Entries, false)
 	}
 	d.Pages = 1
 	if f.Limit > 0 {
@@ -589,7 +642,7 @@ func (s *Server) allLibrariesPage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "library", p)
 }
 
-// ownedView: Owned & Inventory lists your copies in three tabs by their
+// ownedView: Owned & inventory lists your copies in three tabs by their
 // format — Physical, Digital and Other — Physical first. An entry marked
 // owned without a copy yet is listed too, under its format (Other when it
 // has none), with a link to add the details. Digital copies GoTracker added
@@ -603,6 +656,7 @@ type ownedView struct {
 	Auto       int           // copies added from local files (in this library tab)
 	PerEntry   map[int64]int // copies per entry, for the covers
 	ToggleAuto template.URL
+	Gone       []goneCopy // copies from local files whose files have gone
 }
 
 type ownedTab struct {
@@ -629,7 +683,7 @@ func (s *Server) ownedPage(w http.ResponseWriter, r *http.Request) {
 	f.NoAutoOnly = ov.HideAuto
 	s.finishLib(d, f)
 	d.Counts = map[string]int{}
-	d.BaseURL, d.Heading, d.ShowType = "/owned", "Owned & Inventory", true
+	d.BaseURL, d.Heading, d.ShowType = "/owned", "Owned & inventory", true
 	// links keep the library tab, the copy tab and the local-files choice
 	link := func(t core.MediaType, kind string, hide bool) template.URL {
 		v := url.Values{}
@@ -661,6 +715,7 @@ func (s *Server) ownedPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return strings.ToLower(rows[i].Title) < strings.ToLower(rows[j].Title) })
+	ov.Gone = s.goneAutoCopies(u, rows)
 	kindN := map[string]int{}
 	typeN := map[core.MediaType]int{}
 	var keep []*core.InventoryItem
@@ -704,13 +759,16 @@ func (s *Server) ownedPage(w http.ResponseWriter, r *http.Request) {
 			d.TypeTabs = append(d.TypeTabs, libTab{Label: ti.Name, Href: link(ti.Key, ov.Kind, ov.HideAuto), Icon: ti.Icon, Active: f.Type == ti.Key, Count: n})
 		}
 	}
+	if len(d.TypeTabs) < 3 { // "All" and one library show the same thing: no tab row (kit §12: no filler)
+		d.TypeTabs = nil
+	}
 	d.Inventory = keep
 	d.Totals = core.InventoryTotals(keep)
 	ov.N = len(keep)
 	ov.ToggleAuto = link(f.Type, ov.Kind, !ov.HideAuto)
 	d.Owned = ov
 	d.Physical = s.Store.PhysicalEntries(u.ID)
-	s.render(w, "library", s.page(r, "Owned & Inventory", "owned", d))
+	s.render(w, "library", s.page(r, "Owned & inventory", "owned", d))
 }
 
 func (s *Server) favoritesPage(w http.ResponseWriter, r *http.Request) {
@@ -899,7 +957,15 @@ func (s *Server) searchPage(w http.ResponseWriter, r *http.Request) {
 	if all {
 		provs = s.Reg.AllEnabled(r.Context())
 	}
-	data := map[string]any{"Query": q, "Adult": adult, "Provider": r.URL.Query().Get("provider"), "Providers": provs, "All": all}
+	// the sites a search here is sent to (sources on this computer aren't)
+	var online []string
+	for _, p := range provs {
+		if x, ok := p.(interface{ Local() string }); ok && x.Local() != "" {
+			continue
+		}
+		online = append(online, p.Name())
+	}
+	data := map[string]any{"Query": q, "Adult": adult, "Provider": r.URL.Query().Get("provider"), "Providers": provs, "Online": online, "All": all}
 	if q != "" {
 		local, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: t, Query: q, Limit: 12, Sort: "title"})
 		data["Local"] = local
@@ -1047,6 +1113,11 @@ func (s *Server) addPost(w http.ResponseWriter, r *http.Request) {
 	e, err := s.AddFromProvider(ctx, u, r.FormValue("provider"), r.FormValue("id"), t, st)
 	if err == nil && custom != "" && e.CustomStatus != custom {
 		e.CustomStatus = custom
+		err = s.Store.SaveEntry(e)
+	}
+	// from Scan a barcode (Blu-rays, games…): added as owned, in that format
+	if own := strings.TrimSpace(r.FormValue("owned_format")); err == nil && own != "" && len(own) <= 60 {
+		e.Owned, e.OwnedFormat = true, own
 		err = s.Store.SaveEntry(e)
 	}
 	if r.Header.Get("Accept") == "application/json" {
@@ -1386,13 +1457,20 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 		return ratings[i].Count > ratings[j].Count || ratings[i].Provider < ratings[j].Provider && ratings[i].Count == ratings[j].Count
 	})
 	metaHave, metaTotal := e.Media.MetaCounts()
+	allActs := s.Store.ListActivity(u.ID, e.ID, 2000)
 	data := map[string]any{"Plays": s.Store.Plays(core.PlayFilter{UserID: u.ID, EntryID: e.ID, Limit: 30}), "PlayCount": s.Store.PlayCount(u.ID, e.ID),
-		"Rewatches": s.Store.Rewatches(u.ID, e.ID), "Comments": s.Store.Comments(e.MediaID), "Reminders": s.Store.Reminders(u.ID, e.ID, false), "ReminderPresets": reminderPresets, "E": e, "M": e.Media, "Acts": acts, "FavPeople": s.Store.FavPeopleKeys(u.ID), "Calendar": buildEntryCalendar(s.Store.ListActivity(u.ID, e.ID, 2000), e.Media, u.Settings.WeekStart), "Lists": s.Store.Lists(u.ID), "InLists": inLists, "Sources": srcs, "Ratings": ratings,
+		"Rewatches": s.Store.Rewatches(u.ID, e.ID), "Comments": s.Store.Comments(e.MediaID), "Reminders": s.Store.Reminders(u.ID, e.ID, false), "ReminderPresets": reminderPresets, "E": e, "M": e.Media, "Acts": acts, "FavPeople": s.Store.FavPeopleKeys(u.ID), "Calendar": buildEntryCalendar(allActs, e.Media, u.Settings.WeekStart), "Lists": s.Store.Lists(u.ID), "InLists": inLists, "Sources": srcs, "Ratings": ratings,
 		"Missing": e.Media.MissingFields(), "Watched": e.WatchedMinutes(),
 		"MetaHave": metaHave, "MetaTotal": metaTotal,
 		"Inventory": s.Store.Inventory(u.ID, e.ID), "InvKit": map[string]any{"Suggest": s.Store.InventorySuggestions(u.ID), "Last": u.Settings.InvLast,
 			"Templates": u.Settings.InvTemplates, "Today": core.Today()}, "Prices": priceLinks(e.Media, ""), "Photos": s.Store.Attachments(u.ID, e.ID, 0), "Tab": r.URL.Query().Get("tab"),
 		"Seasons": e.Media.SeasonsProgress(e.Progress), "Providers": s.Reg.ForType(r.Context(), e.Media.Type), "EditMode": r.URL.Query().Get("edit") == "1"}
+	data["WatchOrder"] = s.watchOrderView(u, e)
+	if data["WatchOrder"] == (*watchOrderView)(nil) {
+		data["WOSuggest"] = s.watchOrderSuggest(u, e)
+	}
+	data["FinishBy"] = finishByFor(e, allActs, time.Now())
+	data["Story"] = s.entryHistory(u, e, allActs, core.GetRatingSystem(u.Settings.RatingSystem))
 	if e.Media.Type.Info().Unit != "" && u.Settings.EpisodeRatings {
 		total := e.Media.TotalUnits
 		if total == 0 || total > 2000 {
@@ -1469,8 +1547,9 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 	if acc, err := s.Store.GetSyncAccount(u.ID, "anilist"); err == nil && acc.Token != "" && acc.Push && e.Media.ExtID("anilist") != "" {
 		data["AniListPush"] = true
 	}
-	p := s.page(r, e.Media.Title, string(e.Media.Type), data)
+	p := s.page(r, e.Media.Title+" · "+e.Media.Type.Info().Name, string(e.Media.Type), data) // "Title · Anime · GoTracker"
 	p.Type = e.Media.Type
+	p.Desc = metaDesc(e.Media.Description)
 	s.render(w, "entry", p)
 }
 
@@ -1550,7 +1629,7 @@ func (s *Server) entryPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.afterUpdate(u, e)
-	// "Add a copy" next to Owned: a copy in Owned & Inventory, from a template
+	// "Add a copy" next to Owned: a copy in Owned & inventory, from a template
 	msg := "Saved"
 	if tpl := r.FormValue("owned_tpl"); e.Owned && tpl != "" {
 		if _, err := s.bulkAddCopies(u, []int64{e.ID}, tpl); err != nil {
@@ -1561,7 +1640,7 @@ func (s *Server) entryPost(w http.ResponseWriter, r *http.Request) {
 			redirectMsg(w, r, fmt.Sprintf("/entry/%d", e.ID), "", err.Error())
 			return
 		}
-		msg = "Saved, and a copy added to Owned & Inventory"
+		msg = "Saved, and a copy added to Owned & inventory"
 		if ne, err := s.Store.GetEntry(u.ID, e.ID); err == nil {
 			e = ne
 		}

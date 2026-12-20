@@ -33,7 +33,7 @@
 {{define "row"}}{{$e := .E}}{{$m := $e.Media}}{{$ti := typeInfo $m.Type}}{{$u := .U}}
 <tr class="{{if $m.IsAdult}}adult{{end}}" data-id="{{$e.ID}}" draggable="true">
   <td class="selcell"><input type="checkbox" class="sel" value="{{$e.ID}}" aria-label="Select"></td>
-  <td class="thumb"><a href="/entry/{{$e.ID}}">{{if $e.Cover}}<img loading="lazy" src="{{img $e.Cover}}" alt="">{{end}}</a></td>
+  <td class="thumb"><a href="/entry/{{$e.ID}}">{{if $e.Cover}}<img decoding="async" loading="lazy" src="{{img $e.Cover}}" alt="">{{end}}</a></td>
   <td><a href="/entry/{{$e.ID}}" class="strong">{{if $u}}{{titleOf $u $m}}{{else}}{{$m.Title}}{{end}}</a> <button class="mini" data-edit="{{$e.ID}}" title="Edit">{{icon "edit"}}</button>{{if .ShowType}}<div class="muted small">{{$ti.Singular}}</div>{{end}}</td>
   <td class="num"><span class="scorepill" style="--sc:{{scoreColor $e.Score}}">{{score .RS $e.Score}}</span></td>
   <td class="num prog-cell">{{if $ti.Unit}}<span data-prog="{{$e.ID}}">{{$e.Progress}}{{if $m.TotalUnits}}/{{$m.TotalUnits}}{{end}}</span>
@@ -63,7 +63,7 @@
 
 {{define "statusOptions"}}{{$t := .T}}{{$cur := .S}}{{$cs := .C}}{{$u := .U}}
 {{range statuses}}{{$st := .}}<option value="{{.}}" {{if and (eq . $cur) (not $cs)}}selected{{end}}>{{if $u}}{{statusText $u . $t ""}}{{else}}{{statusLabel . $t}}{{end}}</option>
-{{if $u}}{{range customFor $u $st}}<option value="{{.Base}}:{{.Key}}" {{if and (eq $st $cur) (eq .Key $cs)}}selected{{end}}>   ↳ {{.Label}}</option>{{end}}{{end}}{{end}}
+{{if $u}}{{range customFor $u $st}}<option value="{{.Base}}:{{.Key}}" {{if and (eq $st $cur) (eq .Key $cs)}}selected{{end}}>    {{.Label}}</option>{{end}}{{end}}{{end}}
 {{end}}
 
 {{define "csrf"}}<input type="hidden" name="csrf" value="{{.CSRF}}">{{end}}
@@ -100,7 +100,7 @@
 
 {{define "shotCard"}}{{$p := .P}}{{$s := .S}}
 <figure class="shot{{if $s.Marker}} is-marker{{end}}{{if not $s.Image}} no-pic{{end}}" data-shot="{{$s.ID}}">
-  {{if $s.Image}}<img loading="lazy" src="/shots/{{$s.ID}}/image" alt="{{or $s.Title $s.Description "Screenshot"}}" data-zoom>{{else}}<a class="shot-time-big" {{with $s.Play}}href="{{.}}"{{end}} title="Jump to this moment">{{icon "play"}} {{$s.When}}</a>{{end}}
+  {{if $s.Image}}<img decoding="async" loading="lazy" src="/shots/{{$s.ID}}/image" alt="{{or $s.Title $s.Description "Screenshot"}}" data-zoom>{{else}}<a class="shot-time-big" {{with $s.Play}}href="{{.}}"{{end}} title="Jump to this moment">{{icon "play"}} {{$s.When}}</a>{{end}}
   <figcaption>
     <div class="shot-head">{{if $s.Marker}}<span class="shot-flag" title="Marker">{{icon "marker"}}</span>{{end}}<b>{{or $s.Title (and $s.Marker "Marker") "Screenshot"}}</b>
       {{if and $s.Play (ge $s.At 0.0)}}<a class="chip inline" href="{{$s.Play}}" title="Play from here">{{icon "play"}} {{$s.When}}</a>{{else if ge $s.At 0.0}}<span class="chip inline" title="The video file isn't there any more">{{$s.When}}</span>{{end}}</div>
@@ -149,3 +149,91 @@
   <ul class="party-people" id="partyPeople"><li class="muted small">Connecting…</li></ul>
   <p class="small party-last" id="partyLast"></p>
 </aside>{{end}}
+
+{{/* What GoTracker keeps and sends; the argument is the online services list.
+     Used on the first setup page and Settings → Privacy. */}}
+{{define "dataUse"}}
+<div class="data-use">
+  <div class="two-col data-use-cols">
+    <div>
+      <h3>{{icon "folder"}} Kept on this computer</h3>
+      <p class="muted small">Everything stays in GoTracker's data folder on the computer it runs on. Nothing is kept anywhere else.</p>
+      <ul class="checklist">
+        <li><b>Accounts:</b> usernames, passwords (only as a bcrypt hash, never the password itself), two-factor secrets and sign-in sessions</li>
+        <li><b>Your library:</b> entries, statuses, progress, scores, notes, tags, lists, favourites, history and reminders</li>
+        <li><b>Owned copies:</b> format, edition, where each is kept, store, price and purchase date</li>
+        <li><b>Settings</b> and the provider keys you or an admin enter</li>
+        <li><b>Linked accounts:</b> the sign-in tokens of the services you connect for import or sync (AniList, MyAnimeList, Trakt and others)</li>
+        <li><b>Local files:</b> the folders you point it at, what it found there and where you stopped watching</li>
+        <li><b>A cache</b> of details and pictures fetched from online services, and your backups</li>
+      </ul>
+      <p class="muted small">{{icon "lock"}} The encrypted vault (per account) and whole-database encryption can lock this away with a password. GoTracker has <b>no telemetry, analytics or ads</b>.</p>
+    </div>
+    <div>
+      <h3>{{icon "globe"}} What leaves this computer</h3>
+      <ul class="checklist">
+        <li><b>Look-ups:</b> what you search for, and the titles' ids, go to the online services that are on, when you search, add, refresh or scan. They see this computer's internet address, as any website does, and a User-Agent that names GoTracker. Your library, notes and scores aren't sent.</li>
+        <li><b>Pictures</b> are downloaded by GoTracker and kept in its cache, so your browser doesn't contact the services for them (unless an admin turns the image cache off).</li>
+        <li><b>Videos</b> (trailers, anime openings) play from YouTube, Niconico or AnimeThemes only when you press play; those sites then see your browser. YouTube's player is loaded from youtube-nocookie.com and collects data as <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google's Privacy Policy</a> describes. GoTracker uses the YouTube API Services for trailer look-ups when an admin adds a key.</li>
+        <li><b>Sync and import</b> send your list changes to the accounts you connect, and only those.</li>
+        <li><b>Update check:</b> asks GitHub every few hours whether there's a newer version (Admin → Updates turns it off).</li>
+        <li><b>Offline mode</b> (the globe in the top bar) stops all of it.</li>
+      </ul>
+    </div>
+  </div>
+  <details class="data-use-services" id="cookies">
+    <summary>{{icon "lock"}} Cookies and what this browser keeps</summary>
+    <p class="small">GoTracker sets only the cookies it needs to work. None of them track you, none are shared, and no other site can set or read them. There's no consent banner because there is nothing optional to agree to.</p>
+    <div class="table-wrap"><table class="table compact">
+      <thead><tr><th>Cookie</th><th>What it's for</th><th>How long</th></tr></thead>
+      <tbody>
+        <tr><td class="strong">gotracker_session</td><td class="small">Keeps you signed in, and carries the form check (CSRF) that stops other sites acting as you</td><td class="small">As long as “Keep me signed in” says, or until the browser closes</td></tr>
+        <tr><td class="strong">gt_remember</td><td class="small">Remembers your “Keep me signed in” choice on the sign-in page</td><td class="small">About 13 months</td></tr>
+        <tr><td class="strong">gt_2fa</td><td class="small">Holds a sign-in open while you type a two-factor code</td><td class="small">A few minutes</td></tr>
+        <tr><td class="strong">gt_incognito</td><td class="small">Marks the browser as in incognito mode, when you turn that on</td><td class="small">Until you turn it off or close the browser</td></tr>
+      </tbody></table></div>
+    <p class="muted small">This browser's own storage (localStorage) also keeps small view choices: sidebar and layout states, player volume, speed and subtitles, the music queue and where you stopped. It stays in this browser and is never sent anywhere; clearing the site's data in the browser removes it.</p>
+  </details>
+  <details class="data-use-services">
+    <summary>{{icon "list"}} The online services, what each is used for, and its terms</summary>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Service</th><th>Used for</th><th>Licence / terms</th></tr></thead>
+      <tbody>{{range .}}<tr><td class="strong">{{.Name}}</td><td class="small">{{.Used}}</td>
+        <td class="small">{{.Licence}} · <a href="{{safeURL .Terms}}" target="_blank" rel="noopener">{{if .SiteOnly}}its site{{else}}terms{{end}} {{icon "external"}}</a>{{range .Links}} · <a href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Name}}</a>{{end}}</td></tr>{{end}}</tbody>
+    </table></div>
+    <p class="muted small">Services that are off until you turn them on ask you to agree to their terms first.</p>
+  </details>
+</div>
+{{end}}
+
+{{/* the Theatre view: a big picture of what's next, then rows to pick from (theatre.go) */}}
+{{define "theatre"}}{{$u := .U}}
+<div class="theatre">
+  {{with .Hero}}{{$m := .E.Media}}
+  <section class="th-hero">
+    <img class="th-hero-bg" src="{{with $m.Backdrop}}{{img .}}{{else}}{{img $.Hero.E.Cover}}{{end}}" alt="" decoding="async" fetchpriority="high">
+    <div class="th-hero-text">
+      <p class="th-meta">{{(typeInfo $m.Type).Singular}}{{with $m.Year}} · {{.}}{{end}}{{with $m.AgeRating}} · {{.}}{{end}}</p>
+      <h2>{{titleOf $u $m}}</h2>
+      {{with $m.Description}}<p class="th-desc">{{truncate . 260}}</p>{{end}}
+      <div class="row gap">{{with .Play}}<a class="btn primary" href="{{.}}">{{icon "play"}} Play</a>{{end}}<a class="btn{{if not .Play}} primary{{end}}" href="{{.Href}}">{{icon "info"}} Details</a></div>
+    </div>
+  </section>
+  {{end}}
+  {{range .Rows}}
+  <section class="th-row" aria-label="{{.Name}}">
+    <h2>{{.Name}}</h2>
+    <div class="th-shelf">{{range .Items}}{{$m := .E.Media}}
+      <div class="th-tile">
+        <a class="th-link" href="{{.Href}}" title="{{titleOf $u $m}}">
+          <span class="th-art">{{with $m.Backdrop}}<img loading="lazy" decoding="async" src="{{img .}}" alt="" width="320" height="180">{{else}}{{if .E.Cover}}<img class="th-cover" loading="lazy" decoding="async" src="{{img .E.Cover}}" alt="" width="320" height="180">{{else}}<span class="th-none">{{icon (typeInfo $m.Type).Icon}}</span>{{end}}{{end}}
+            {{if and $m.TotalUnits (gt .E.Progress 0)}}<span class="th-prog"><i style="width:{{.E.ProgressPct}}%"></i></span>{{end}}</span>
+          <span class="th-name"><b>{{titleOf $u $m}}</b><small>{{(typeInfo $m.Type).Singular}}{{with $m.Year}} · {{.}}{{end}}</small></span>
+        </a>
+        {{with .Play}}<a class="th-play" href="{{.}}" aria-label="Play {{$m.Title}}" title="Play">{{icon "play"}}</a>{{end}}
+      </div>{{end}}
+    </div>
+  </section>
+  {{end}}
+</div>
+{{end}}
