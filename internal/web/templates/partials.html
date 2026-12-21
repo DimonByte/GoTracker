@@ -7,7 +7,7 @@
     <span class="badge-stack">{{if $e.Favorite}}<span class="badge fav" title="Favourite">{{icon "heart"}}</span>{{end}}{{if or $e.Owned .Copies}}<span class="badge own{{if .Physical}} physical{{end}}" title="Owned{{if .Physical}} · physical copy{{end}}{{with $e.OwnedFormat}} · {{.}}{{end}}{{with .Copies}} · {{.}} {{if eq . 1}}copy{{else}}copies{{end}}{{end}}">{{icon "owned"}}{{with .Copies}}{{if gt . 1}}×{{.}}{{end}}{{end}}</span>{{end}}{{if $e.LocalPath}}<span class="badge local" title="Files on this computer">{{icon (localIcon $m.Type)}}</span>{{end}}{{if gt $e.Priority 0}}<span class="badge prio p{{$e.Priority}}" title="Priority: {{priority $e.Priority}}">{{icon "flag"}}</span>{{end}}</span>
     <span class="chip st-{{$e.Status}}" {{if $u}}style="color:{{statusColor $u $e.Status $e.CustomStatus}}"{{end}} title="Your status">{{statusIcon $e.Status $e.CustomStatus}}{{if $u}}{{statusText $u $e.Status $m.Type $e.CustomStatus}}{{else}}{{statusLabel $e.Status $m.Type}}{{end}}</span>
     {{with $m.AgeRating}}<span class="age-badge {{ageClass $m.AgeMin .}}{{if ge $m.AgeMin 18}} adult18{{end}}" title="Age rating: {{.}}">{{.}}</span>{{end}}
-    {{if $m.TotalUnits}}{{if ne $m.Type "movie"}}<span class="pbar" style="--pct:{{$e.ProgressPct}};{{if le $m.TotalUnits 100}}--steps:{{$m.TotalUnits}}{{end}}" title="{{$e.Progress}} of {{$m.TotalUnits}} ({{$e.ProgressPct}}%)"><i style="width:{{$e.ProgressPct}}%"></i></span>{{end}}{{end}}
+    {{if $m.TotalUnits}}{{if ne $m.Type "movie"}}<span class="pbar" style="--pct:{{$e.ProgressPct}};{{if $u}}{{if $u.QuickbarTint}}--pb-c:{{statusColor $u $e.Status $e.CustomStatus}};{{end}}{{end}}{{if le $m.TotalUnits 100}}--steps:{{$m.TotalUnits}}{{end}}" title="{{$e.Progress}} of {{$m.TotalUnits}} ({{$e.ProgressPct}}%)"><i style="width:{{$e.ProgressPct}}%"></i></span>{{end}}{{end}}
   </a>
   <button class="card-edit" data-edit="{{$e.ID}}" title="Edit entry" aria-label="Edit {{$m.Title}}">{{icon "edit"}}</button>
   <div class="card-hover-actions">
@@ -237,3 +237,43 @@
   {{end}}
 </div>
 {{end}}
+
+{{/* the quick status bar: status, progress, score, rewatches and the progress bar; saves right away (entry page and video player) */}}
+{{define "quickbar"}}{{$p := .P}}{{$e := .E}}{{$m := .M}}{{$ti := typeInfo $m.Type}}{{$u := $p.User.Settings}}
+      <div class="quickbar{{if $u.QuickbarTint}} st-tint{{end}}" id="{{.ID}}" data-entry="{{$e.ID}}" data-status="{{$e.Status}}"{{if $u.QuickbarTint}} style="--qb-st: {{statusColor $u $e.Status $e.CustomStatus}}"{{end}}>
+        <label class="qb-item" title="Your status — changes save right away">{{icon "flag"}}<span class="qb-lab">Status</span><select class="qb-status" aria-label="Status">{{template "statusOptions" (dict "U" $u "T" $m.Type "S" $e.Status "C" $e.CustomStatus)}}<option disabled>──────</option><option value="__remove" class="qb-remove">Remove from library…</option></select></label>
+        {{if and $ti.Unit (ne $m.Type "movie")}}
+        <div class="qb-item qb-prog" title="Your progress — − / + save right away; reaching the last one marks it completed">{{icon "play"}}<span class="qb-lab">Progress</span>
+          <button type="button" class="mini" data-qb="dec" aria-label="One {{lower $ti.UnitShort}} less">{{icon "minus"}}</button>
+          <input type="number" class="qb-progress" min="0" value="{{$e.Progress}}" aria-label="{{$ti.Unit}}">
+          <span class="muted">/ {{if $m.TotalUnits}}{{$m.TotalUnits}}{{else}}?{{end}} {{lower $ti.UnitShort}}</span>
+          <button type="button" class="mini" data-qb="inc" aria-label="One {{lower $ti.UnitShort}} more">{{icon "plus"}}</button>
+        </div>
+        {{end}}
+        <div class="qb-item qb-score" data-guide="{{jsonAttr $u.ScoreGuide}}" data-tip-base="Your score — − / + change it by a whole point, or type an exact score" title="Your score — − / + change it by a whole point, or type an exact score{{with scoreMeaning $u.ScoreGuide $p.RS $e.Score}}&#10;{{.}}{{end}}">{{icon "star"}}
+          <span class="qb-lab">Your rating</span>
+          <button type="button" class="mini" data-qb="score-" data-d="{{$p.RS.Step}}" aria-label="Lower score">{{icon "minus"}}</button>
+          <input type="number" class="qb-scoreval score-input" min="0" max="{{$p.RS.Max}}" step="{{$p.RS.Step}}" value="{{scoreInput $p.RS $e.Score}}" placeholder="–" aria-label="Score">
+          <span class="muted">/ {{$p.RS.Max}}</span>
+          <button type="button" class="mini" data-qb="score+" data-d="{{$p.RS.Step}}" aria-label="Raise score">{{icon "plus"}}</button>
+        </div>
+        {{if and .SeasonTab .SeasonInfo}}<a class="qb-item qb-seasons" href="#seasons" data-open-tab="seasons" title="Give each season its own score, on the Seasons tab">{{icon "star"}} Season scores <em>{{.SeasonRated}}/{{len .SeasonInfo}}</em></a>{{end}}
+        {{$rw := "Rewatches"}}{{if eq $ti.ConsumeWord "read"}}{{$rw = "Rereads"}}{{else if eq $ti.ConsumeWord "listen"}}{{$rw = "Relistens"}}{{else if ne $ti.ConsumeWord "watch"}}{{$rw = "Replays"}}{{end}}
+        <div class="qb-item qb-rep" title="{{$rw}}: how many times you've been through it again — − / + save right away">{{icon "refresh"}}<span class="qb-lab">{{$rw}}</span>
+          <button type="button" class="mini" data-qb="rep-" aria-label="One fewer">{{icon "minus"}}</button>
+          <span class="qb-repval" aria-label="{{$rw}}">{{$e.Repeats}}</span>
+          <button type="button" class="mini" data-qb="rep+" aria-label="One more">{{icon "plus"}}</button>
+        </div>
+        {{if and (eq $e.Status "completed") (not $e.Score)}}<span class="qb-warn" title="Give it a score with the + / − buttons or type one">{{icon "info"}} Finished but not scored yet</span>{{end}}
+        {{if and $ti.Unit (gt $m.TotalUnits 0) (ne $m.Type "movie")}}<div class="entry-progress qb-bar" title="{{$e.Progress}} of {{$m.TotalUnits}} ({{$e.ProgressPct}}%)">
+          <div class="ep-bar" style="--pct:{{$e.ProgressPct}};{{if and $m.TotalUnits (le $m.TotalUnits 100)}}--steps:{{$m.TotalUnits}}{{end}}"><i style="width:{{$e.ProgressPct}}%"></i></div>
+          <span class="small qb-pct">{{$e.ProgressPct}}%</span></div>{{end}}
+        {{if .Player}}<span class="qb-acts">{{if ne $e.Status "completed"}}<button type="button" class="btn small" data-qb="complete" title="Set the status to Completed">{{icon "check"}} Mark as completed</button>{{end}}<button type="button" class="btn small ghost" data-qb="rewatch" title="Count one more time through it ({{$rw}})">{{icon "refresh"}} Mark as rewatched</button></span>{{end}}
+      </div>
+{{end}}
+
+{{/* the episode / file picker behind Play now and the entry page's List button (app.js: [data-playnow]) */}}
+{{define "playDlg"}}<dialog class="modal play-dlg" id="playDlg"><div class="play-dlg-body">
+  <div class="row between"><h3 id="playDlgTitle">Play</h3><button type="button" class="icon-btn" data-close aria-label="Close">{{icon "x"}}</button></div>
+  <ol class="play-files" id="playFiles"></ol>
+</div></dialog>{{end}}

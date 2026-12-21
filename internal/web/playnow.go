@@ -14,6 +14,17 @@ import (
 // library. Picking one shows its episodes / tracks (the next one first),
 // and picking one of those opens the player.
 
+// the Music tab: artist → albums → tracks
+type playArtist struct {
+	Name   string
+	Albums []playAlbum
+}
+
+type playAlbum struct {
+	T      playTile
+	Tracks []playerTrack
+}
+
 type playTile struct {
 	E      *core.Entry
 	Videos int
@@ -77,6 +88,7 @@ func (s *Server) playNowPage(w http.ResponseWriter, r *http.Request) {
 	q := strings.ToLower(strings.TrimSpace(qv.Get("q")))
 	counts := map[string]int{}
 	var tiles []playTile
+	tracksOf := map[int64][]MediaFile{} // music: the files, for the track lists
 	total := 0
 	for _, e := range entries {
 		files := s.playable(u, e)
@@ -89,6 +101,9 @@ func (s *Server) playNowPage(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		t := playTile{E: e, Next: nextFile(e, files)}
+		if want == core.MediaType("music") {
+			tracksOf[e.ID] = files
+		}
 		for _, f := range files {
 			if f.Kind == "video" {
 				t.Videos++
@@ -128,6 +143,9 @@ func (s *Server) playNowPage(w http.ResponseWriter, r *http.Request) {
 	data := map[string]any{
 		"Tiles": tiles, "Counts": counts, "Total": total, "Type": string(want), "Q": qv.Get("q"), "Sort": qv.Get("sort"), "View": view,
 	}
+	if want == core.MediaType("music") && view != "theatre" {
+		data["Artists"] = musicByArtist(tiles, tracksOf)
+	}
 	if view == "theatre" {
 		es := make([]*core.Entry, 0, len(tiles))
 		for _, t := range tiles {
@@ -152,4 +170,32 @@ func (s *Server) playNowFiles(w http.ResponseWriter, r *http.Request) {
 			Seen: f.Episode > 0 && f.Episode <= e.Progress, Next: f.Index == next, Subs: len(f.Subs)})
 	}
 	writeJSON(w, 200, map[string]any{"title": e.Media.Title, "id": strconv.FormatInt(e.ID, 10), "files": out})
+}
+
+// musicByArtist groups albums by artist (A to Z), each artist's albums by
+// title, and lists each album's tracks in album order.
+func musicByArtist(tiles []playTile, files map[int64][]MediaFile) []playArtist {
+	idx := map[string]int{}
+	var out []playArtist
+	for _, t := range tiles {
+		name := "Unknown artist"
+		if m := t.E.Media; m != nil && len(m.Creators) > 0 && strings.TrimSpace(m.Creators[0].Name) != "" {
+			name = strings.TrimSpace(m.Creators[0].Name)
+		}
+		key := strings.ToLower(name)
+		i, ok := idx[key]
+		if !ok {
+			i = len(out)
+			idx[key] = i
+			out = append(out, playArtist{Name: name})
+		}
+		out[i].Albums = append(out[i].Albums, playAlbum{T: t, Tracks: albumTracks(t.E.ID, files[t.E.ID], name)})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
+	for _, a := range out {
+		sort.SliceStable(a.Albums, func(i, j int) bool {
+			return strings.ToLower(a.Albums[i].T.E.Media.Title) < strings.ToLower(a.Albums[j].T.E.Media.Title)
+		})
+	}
+	return out
 }

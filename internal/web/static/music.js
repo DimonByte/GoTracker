@@ -383,6 +383,16 @@
   try { st = JSON.parse(localStorage.getItem("gt-mp-state") || "null"); } catch (e) {}
   const carryOn = st && st.playing && Date.now() - (st.ts || 0) < 30000 && Array.isArray(st.queue) && st.queue.length;
   if (start && !(carryOn && String(st.album.id) === String(start))) loadAlbum(start, autoplay);
-  else if (carryOn) resume(st);
+  else if (carryOn) {
+    // music already playing in another tab: show the album here, quiet
+    const ch = window.BroadcastChannel ? new BroadcastChannel("gt-mp-own") : null;
+    if (!ch) resume(st);
+    else {
+      let taken = false;
+      ch.onmessage = (e) => { if (e.data === "me") taken = true; };
+      ch.postMessage("who");
+      setTimeout(() => { ch.close(); if (taken) loadAlbum(st.album.id, false); else resume(st); }, 250);
+    }
+  }
   else { try { const l = JSON.parse(store("last") || "null"); if (l && root.querySelector(`.mp-album[data-album="${l.album}"]`)) loadAlbum(l.album, false); } catch (e) {} }
 })();

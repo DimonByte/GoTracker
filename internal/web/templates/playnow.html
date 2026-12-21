@@ -19,7 +19,17 @@
     <a href="?view=theatre{{with $d.Type}}&amp;type={{.}}{{end}}" class="{{if eq $d.View "theatre"}}on{{end}}" title="Rows: Continue, Because you watched…, your genres" aria-label="Theatre view" {{if eq $d.View "theatre"}}aria-current="true"{{end}}>{{icon "film"}} Theatre</a>
   </div>
 </form>
-{{if eq $d.View "theatre"}}{{if $d.Tiles}}{{template "theatre" (dict "U" $p.User.Settings "Hero" $d.Hero "Rows" $d.Rows)}}{{end}}{{else}}
+{{if eq $d.View "theatre"}}{{if $d.Tiles}}{{template "theatre" (dict "U" $p.User.Settings "Hero" $d.Hero "Rows" $d.Rows)}}{{end}}{{else if $d.Artists}}
+<div class="pn-music">{{range $d.Artists}}
+  <section class="pn-artist"><h2 class="pn-artist-name">{{icon "user"}} {{.Name}} <em>{{len .Albums}} album{{if gt (len .Albums) 1}}s{{end}}</em></h2>
+  {{range .Albums}}{{$e := .T.E}}{{$m := $e.Media}}<div class="pn-album">
+    <a class="pn-cover" href="/music?album={{$e.ID}}&amp;play=1" data-play-album="{{$e.ID}}" title="Play {{$m.Title}}">{{if $e.Cover}}<img loading="lazy" decoding="async" src="{{img $e.Cover}}" alt="">{{else}}<span class="noimg">{{icon "music"}}</span>{{end}}<span class="play-go">{{icon "play"}}</span></a>
+    <div class="pn-album-body"><h3><a href="/entry/{{$e.ID}}">{{$m.Title}}</a>{{with $m.Year}} <span class="muted small">{{.}}</span>{{end}}</h3>
+      <ol class="pn-tracks">{{range .Tracks}}<li><a href="/play/{{$e.ID}}?f={{.N}}"><span class="num muted">{{if .Track}}{{.Track}}{{else}}·{{end}}</span> {{.Title}}</a></li>{{end}}</ol>
+    </div></div>{{end}}
+  </section>{{end}}
+</div>
+{{else}}
 <div class="play-grid">{{range $i, $t := $d.Tiles}}{{$e := $t.E}}{{$m := $e.Media}}
   <button type="button" class="play-tile" data-playnow="{{$e.ID}}" data-next="/play/{{$e.ID}}?f={{$t.Next}}" title="{{$m.Title}}">
     <span class="play-art">{{if $e.Cover}}<img {{if lt $i 18}}fetchpriority="high"{{else}}loading="lazy"{{end}} decoding="async" src="{{img $e.Cover}}" alt="">{{else}}<span class="noimg">{{icon (typeInfo $m.Type).Icon}}</span>{{end}}
@@ -32,8 +42,5 @@
 {{end}}
 {{if not $d.Tiles}}{{template "empty" "Nothing matches the filter."}}{{end}}
 {{end}}
-<dialog class="modal play-dlg" id="playDlg"><div class="play-dlg-body">
-  <div class="row between"><h3 id="playDlgTitle">Play</h3><button type="button" class="icon-btn" data-close aria-label="Close">{{icon "x"}}</button></div>
-  <ol class="play-files" id="playFiles"></ol>
-</div></dialog>
+{{template "playDlg"}}
 {{end}}

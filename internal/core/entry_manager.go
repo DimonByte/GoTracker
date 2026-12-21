@@ -291,7 +291,7 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 	}
 	w := strings.Join(where, " AND ")
 	var total int
-	if err := s.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE `+w, args...).Scan(&total); err != nil {
+	if err := s.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE `+w, args...).Scan(&total); err != nil { // #nosec G202 -- w joins only fixed conditions; values are ? arguments
 		return nil, 0, err
 	}
 	order := map[string]string{
@@ -379,6 +379,46 @@ func (s *Store) StatusCounts(userID int64, t MediaType) map[string]int {
 }
 
 // TypeCounts returns the number of entries per type for a user.
+// CustomStatusCounts counts the entries in each custom status, per library
+// (keyed "base:key", like the library tabs).
+func (s *Store) CustomStatusCounts(userID int64) map[MediaType]map[string]int {
+	out := map[MediaType]map[string]int{}
+	rows, err := s.DB.Query(`SELECT m.type, e.status, e.custom_status, COUNT(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND e.custom_status<>'' GROUP BY m.type, e.status, e.custom_status`, userID)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var t, st, c string
+		var n int
+		if rows.Scan(&t, &st, &c, &n) == nil {
+			if out[MediaType(t)] == nil {
+				out[MediaType(t)] = map[string]int{}
+			}
+			out[MediaType(t)][st+":"+c] += n
+		}
+	}
+	return out
+}
+
+// RepeatTotals is how many rewatches / rereads / replays each library has.
+func (s *Store) RepeatTotals(userID int64) map[MediaType]int {
+	out := map[MediaType]int{}
+	rows, err := s.DB.Query(`SELECT m.type, COALESCE(SUM(e.repeats),0) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? GROUP BY m.type`, userID)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var t string
+		var n int
+		if rows.Scan(&t, &n) == nil {
+			out[MediaType(t)] = n
+		}
+	}
+	return out
+}
+
 func (s *Store) TypeCounts(userID int64) map[MediaType]int {
 	out := map[MediaType]int{}
 	rows, err := s.DB.Query(`SELECT m.type, count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? GROUP BY m.type`, userID)

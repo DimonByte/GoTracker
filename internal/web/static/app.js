@@ -1093,9 +1093,25 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     mini.load(st.pos || 0, st.t || 0);
     return mini;
   };
+  // Only one tab plays: a page that's playing answers "who plays?", and a new
+  // tab (opened while music plays in another) stays quiet instead of starting
+  // the same song again. The next page in the same tab gets no answer (the
+  // page before it is gone), so it carries on as before.
+  const ownCh = window.BroadcastChannel ? new BroadcastChannel("gt-mp-own") : null;
+  const playingHere = () => (mini && !mini.audio.paused) || [...document.querySelectorAll("audio")].some((a) => !a.paused);
+  if (ownCh) ownCh.onmessage = (e) => { if (e.data === "who" && playingHere()) ownCh.postMessage("me"); };
   {
     const st = readMP();
-    if (mpFresh(st)) startMini(st);
+    if (mpFresh(st)) {
+      if (!ownCh || inShell) startMini(st);
+      else {
+        let taken = false;
+        const hear = (e) => { if (e.data === "me") taken = true; };
+        ownCh.addEventListener("message", hear);
+        ownCh.postMessage("who");
+        setTimeout(() => { ownCh.removeEventListener("message", hear); if (!taken) startMini(readMP() || st); }, 250);
+      }
+    }
   }
   // Back / Forward brought this page back as it was (with its sound paused):
   // carry on with what was playing a moment ago
@@ -1308,6 +1324,15 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     });
   }
 
+  // Ctrl+Enter (Cmd+Enter on a Mac) posts a comment
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.isComposing) return;
+    const ta = e.target.closest?.(".comment-form textarea");
+    if (!ta || !ta.value.trim()) return;
+    e.preventDefault();
+    ta.form.requestSubmit();
+  });
+
   // links that open a tab and then scroll to a part of it ("+ 5 more tags" → Details)
   document.addEventListener("click", (e) => {
     const a = e.target.closest?.("a[data-goto]");
@@ -1316,23 +1341,27 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     setTimeout(go, 80);
   });
 
-  // entry page: the quick bar moves beside the tabs when both fit on one
-  // line (labels hidden, the icons keep their tooltips); otherwise it stays
-  // in the header
+  // entry page: the quick bar sits on its own row right under the tabs, as
+  // wide as the page (labels hidden, the icons keep their tooltips; the
+  // progress bar takes the spare width). It shows on the Overview tab only.
   {
-    const qb = document.getElementById("quickbar"), row = document.getElementById("tabsRow"), home = document.getElementById("qbHome");
+    const qb = document.getElementById("quickbar"), row = document.getElementById("tabsRow");
     const nav = row?.querySelector(".entry-tabs");
-    if (qb && row && home && nav) {
-      const place = () => {
-        if (qb.parentElement !== row) { qb.classList.add("in-tabs"); row.append(qb); }
-        qb.style.setProperty("--tabs-h", Math.round(nav.getBoundingClientRect().height) + "px"); // the same height as the tabs
-        const q = qb.getBoundingClientRect(), n = nav.getBoundingClientRect();
-        const fits = Math.abs(q.top - n.top) < n.height && q.height <= n.height + 1 && qb.scrollWidth <= qb.clientWidth + 1;
-        if (!fits) { qb.classList.remove("in-tabs"); home.after(qb); }
+    if (qb && row && nav) {
+      qb.classList.add("in-tabs", "under-tabs");
+      row.append(qb);
+      // Owned, Screenshots, Files and Comments keep their names while the tabs
+      // fit on one line, and become icons only when they don't
+      const fitTabs = () => {
+        nav.classList.remove("tight");
+        const links = nav.querySelectorAll("a[data-tab]");
+        const top = links[0]?.getBoundingClientRect().top ?? 0;
+        if ([...links].some((a) => Math.abs(a.getBoundingClientRect().top - top) > 4) || nav.scrollWidth > nav.clientWidth + 1) nav.classList.add("tight");
       };
-      place();
+      const size = () => { fitTabs(); qb.style.setProperty("--tabs-h", Math.round(nav.getBoundingClientRect().height) + "px"); }; // the same height as the tabs
+      size();
       let t = 0;
-      addEventListener("resize", () => { clearTimeout(t); t = setTimeout(place, 120); });
+      addEventListener("resize", () => { clearTimeout(t); t = setTimeout(size, 120); });
     }
   }
 
@@ -2199,7 +2228,9 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       const over = e.target.closest("li");
       if (!over || over === dragging) return;
       const r = over.getBoundingClientRect();
-      sort.insertBefore(dragging, e.clientY > r.top + r.height / 2 ? over.nextSibling : over);
+      const ref = e.clientY > r.top + r.height / 2 ? over.nextSibling : over;
+      if (ref === dragging || ref === dragging.nextSibling) return; // already there
+      sort.insertBefore(dragging, ref);
     });
     sort.addEventListener("click", (e) => {
       const b = e.target.closest("[data-move]");
@@ -2296,6 +2327,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     const sel = selected();
     dragIds = sel.includes(dragId) && sel.length > 1 ? sel : [dragId];
     (dragIds.length > 1 ? $$(".picked") : [c]).forEach((x) => x.classList.add("dragging"));
+    document.querySelector(".lib-quick")?.classList.add("drag-on"); // the library links become drop targets (empty libraries too)
     e.dataTransfer.effectAllowed = "move";
     e.dataTransfer.setData("text/plain", dragId);
     if (dragIds.length > 1) {
@@ -2307,7 +2339,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       setTimeout(() => ghost.parentNode && ghost.parentNode.removeChild(ghost), 0);
     }
   });
-  document.addEventListener("dragend", () => { $$(".dragging").forEach((c) => c.classList.remove("dragging")); $$(".drop-ok").forEach((t) => t.classList.remove("drop-ok")); dragId = null; dragIds = []; });
+  document.addEventListener("dragend", () => { document.querySelector(".lib-quick")?.classList.remove("drag-on"); $$(".dragging").forEach((c) => c.classList.remove("dragging")); $$(".drop-ok").forEach((t) => t.classList.remove("drop-ok")); dragId = null; dragIds = []; });
   const bulkDrop = async (op, value) => {
     try { const j = await post("/entries/bulk", { ids: dragIds.join(","), op, value }); toast(j.ok); setTimeout(() => reloadKeep(), 400); }
     catch (err) { toast("Error: " + err.message); }
@@ -2912,6 +2944,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
         // status changed (maybe by finishing the last episode): update the page in place
         qb.dataset.status = j.status_value;
         if (status) status.value = j.status_value;
+        if (qb.classList.contains("st-tint") && j.status_color) qb.style.setProperty("--qb-st", j.status_color);
         const chip = $(".status-chip");
         if (chip) { chip.style.color = j.status_color || ""; const ic = chip.querySelector("svg"); chip.textContent = " " + (j.status_text || j.status_label); if (ic) chip.prepend(ic); }
         if (tracker) { const ts = tracker.querySelector("select[name=status]"); if (ts) ts.value = j.status_value; }
@@ -2954,6 +2987,9 @@ ${k} = ${g[k]}` : "");
       const k = b.dataset.qb;
       if (k === "inc" || k === "dec") { sfx("plus"); send({ action: k }); }
       else if (k === "rep+" || k === "rep-") { sfx("plus"); send({ action: "repeats_step", value: k === "rep+" ? "1" : "-1" }); }
+      // the video player's buttons
+      else if (k === "complete") { send({ action: "complete" }).then(() => { if (qb.dataset.status === "completed") b.remove(); }); }
+      else if (k === "rewatch") { sfx("plus"); send({ action: "repeats_step", value: "1" }).then(() => toast("Counted as rewatched")); }
       else {
         // whole points on 10-point scales (5 on the 100-point one); typing still allows decimals
         const max = parseFloat(score?.max) || 10;
@@ -3594,6 +3630,8 @@ ${k} = ${g[k]}` : "");
       if (!$(`[data-pane="${name}"]`)) name = "overview";
       $$("[data-pane]").forEach((p) => (p.hidden = p.dataset.pane !== name));
       $$("a[data-tab]", tabs).forEach((a) => a.classList.toggle("active", a.dataset.tab === name));
+      const qb = document.getElementById("quickbar");
+      if (qb) qb.classList.toggle("off-tab", name !== "overview"); // the quick bar belongs to Overview
     };
     tabs.addEventListener("click", (e) => { const a = e.target.closest("a[data-tab]"); if (!a) return; e.preventDefault(); show(a.dataset.tab); history.replaceState(null, "", "#" + a.dataset.tab); });
     show(new URLSearchParams(location.search).get("tab") || location.hash.slice(1) || "overview");
@@ -4873,7 +4911,28 @@ Switch anyway?`)) { sel.value = was; return; }
     // skip intro: where the season's intro really is (found by listening, see
     // intro_marks.go), else the fixed jump from Settings; "Next episode" at the credits
     const skipBtn = $("#vSkip"), nextEp = $("#vNextEp"), skipBy = parseInt(o.skip, 10) || 0;
+    const lead = Math.max(0, Math.min(30, parseInt(vp.dataset.skipLead ?? "3", 10) || 0)); // seconds early (Settings → Video player)
     let marks = null, autoDone = false;
+    // the skip buttons show even with the controls hidden, and step aside after
+    // 10 s without the mouse moving (while counting down they stay)
+    {
+      const stage = vp.querySelector(".vstage") || v.parentElement;
+      let moved = Date.now();
+      const shown = new Map();
+      [skipBtn, nextEp].forEach((b) => { if (b && stage) { stage.append(b); b.classList.add("skip-free"); } });
+      stage?.addEventListener("pointermove", () => { moved = Date.now(); });
+      onDoc("keydown", () => { moved = Date.now(); });
+      const iv = setInterval(() => {
+        if (life.aborted) { clearInterval(iv); return; }
+        [skipBtn, nextEp].forEach((b) => {
+          if (!b) return;
+          if (b.hidden) { shown.delete(b); b.classList.remove("shy"); return; }
+          if (!shown.has(b)) shown.set(b, Date.now());
+          const quiet = Date.now() - Math.max(moved, shown.get(b)) > 10000;
+          b.classList.toggle("shy", quiet && !b.dataset.count && !stage.classList.contains("awake"));
+        });
+      }, 500);
+    }
     const doSkip = () => {
       if (marks && marks.intro_end > 0 && v.currentTime < marks.intro_end) { v.currentTime = marks.intro_end; toast("Intro skipped"); }
       else if (skipBy > 0) { v.currentTime = Math.min((v.duration || 1e9) - 1, v.currentTime + skipBy); toast(`Skipped ${skipBy} s`); }
@@ -4902,18 +4961,18 @@ Switch anyway?`)) { sel.value = was; return; }
     v.addEventListener("timeupdate", () => {
       const t = v.currentTime;
       if (marks && marks.intro_start >= 0) {
-        const inIntro = t >= marks.intro_start - 1 && t < marks.intro_end - 2;
+        const inIntro = t >= marks.intro_start - Math.max(1, lead) && t < marks.intro_end - 2;
         if (skipBtn) skipBtn.hidden = !inIntro && !skipBtn.dataset.count;
         if (inIntro && vp.dataset.autoSkip && !autoDone && !v.paused) {
           autoDone = true;
-          countOn(skipBtn, "Skipping intro", () => { const x = v.currentTime; return x >= marks.intro_start - 1 && x < marks.intro_end - 2; }, doSkip);
+          countOn(skipBtn, "Skipping intro", () => { const x = v.currentTime; return x >= marks.intro_start - Math.max(1, lead) && x < marks.intro_end - 2; }, doSkip);
         }
       } else if (skipBtn && !skipBtn.dataset.off) skipBtn.hidden = t > 600;
-      const atCredits = !!(marks && marks.credits > 0 && t >= marks.credits && t < (v.duration || 1e9) - 1);
+      const atCredits = !!(marks && marks.credits > 0 && t >= marks.credits - lead && t < (v.duration || 1e9) - 1);
       // auto-skip the end credits: to the next episode, or to the end of the last one
       if (atCredits && vp.dataset.autoCredits && !creditsDone && !v.paused) {
         creditsDone = true;
-        const stillCredits = () => v.currentTime >= marks.credits - 1;
+        const stillCredits = () => v.currentTime >= marks.credits - lead - 1;
         if (nextEp) { nextEp.hidden = false; countOn(nextEp, "Skipping credits", stillCredits, () => goPlay(nextEp.href)); }
         else if (skipBtn) { skipBtn.hidden = false; delete skipBtn.dataset.off; countOn(skipBtn, "Skipping credits", stillCredits, () => { v.currentTime = Math.max(0, (v.duration || 0) - 0.3); }); }
       }
@@ -6586,6 +6645,13 @@ document.querySelectorAll("[data-featured]").forEach((box) => {
     e.dataTransfer.effectAllowed = "move";
     try { e.dataTransfer.setData("text/plain", dragging.dataset.key); e.dataTransfer.setDragImage(dragging, 20, 20); } catch (err) {}
   });
+  // while dragging only a marker moves (before / after the section under the
+  // mouse); the section itself moves once, on drop, so a long way is one jump
+  let target = null; // { over, after }
+  const mark = (t) => {
+    grid.querySelectorAll(".drop-before, .drop-after").forEach((x) => x.classList.remove("drop-before", "drop-after"));
+    if (t) t.over.classList.add(t.after ? "drop-after" : "drop-before");
+  };
   grid.addEventListener("dragover", (e) => {
     if (!dragging) return;
     e.preventDefault();
@@ -6594,11 +6660,19 @@ document.querySelectorAll("[data-featured]").forEach((box) => {
     const r = over.getBoundingClientRect(), g = grid.getBoundingClientRect();
     const sideBySide = r.width < g.width * 0.9;
     const after = sideBySide ? e.clientX > r.left + r.width / 2 : e.clientY > r.top + r.height / 2;
-    grid.insertBefore(dragging, after ? over.nextSibling : over);
+    if (target && target.over === over && target.after === after) return;
+    target = { over, after, side: sideBySide };
+    grid.classList.toggle("drop-side", sideBySide);
+    mark(target);
   });
-  const endDrag = () => { if (dragging) { dragging.classList.remove("dragging"); dragging = null; toForm(); } };
-  grid.addEventListener("drop", (e) => { e.preventDefault(); endDrag(); });
-  grid.addEventListener("dragend", endDrag);
+  const endDrag = (drop) => {
+    if (!dragging) return;
+    if (drop && target) grid.insertBefore(dragging, target.after ? target.over.nextSibling : target.over);
+    mark(null); target = null;
+    dragging.classList.remove("dragging"); dragging = null; toForm();
+  };
+  grid.addEventListener("drop", (e) => { e.preventDefault(); endDrag(true); });
+  grid.addEventListener("dragend", () => endDrag(false));
   // changes in the form show on the page straight away
   list.addEventListener("change", toPage);
   list.addEventListener("click", (e) => { if (e.target.closest("[data-move]")) setTimeout(toPage, 0); });

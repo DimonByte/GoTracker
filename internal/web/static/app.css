@@ -3454,7 +3454,7 @@ body.side-mini .nav-show-empty { justify-content: center; }
 
 /* entry tabs with nothing in them: just their icon, at the end */
 .entry-tabs a.tab-quiet { order: 10; opacity: .7; }
-.entry-tabs a.tab-quiet .tab-l { display: none; }
+.entry-tabs.tight a:not(.active) .tab-l { display: none; } /* icons only when the tabs don't fit on one line (app.js) */
 .entry-tabs a.tab-quiet.active, .entry-tabs a.tab-quiet[aria-selected="true"] { opacity: 1; }
 .entry-tabs a.tab-quiet.active .tab-l { display: inline; }
 
@@ -4928,7 +4928,9 @@ html:not(.tv-view) .vplayer :is(.vov-top, .vov-bottom, .vov-speedpop, .vov-list,
 
 /* top-bar layout: the libraries as quick links, top centre of the library's background */
 .lib-head > .lib-quick { display: none; }
-body.side-pill .lib-head.has-banner { padding-top: 64px; }
+body.side-pill .lib-head.has-banner:has(> .lib-quick) { padding-top: 64px; }
+/* the ... menu sits level with the library quick links (it is placed from the row under them) */
+body.side-pill .lib-head.has-banner:has(> .lib-quick) .lib-more { top: -48px; }
 body.side-pill .lib-head > .lib-quick { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 2; display: flex; gap: 4px; padding: 4px; max-width: calc(100% - 28px); overflow-x: auto; scrollbar-width: none;
   border-radius: 999px; background: color-mix(in srgb, var(--panel) 62%, transparent); backdrop-filter: blur(14px); border: 1px solid color-mix(in srgb, var(--line2) 70%, transparent); box-shadow: 0 6px 22px rgba(0, 0, 0, .25); }
 .lib-quick a { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; color: var(--text2); text-decoration: none; font-size: 13px; font-weight: 600; white-space: nowrap; }
@@ -4993,3 +4995,117 @@ body.side-pill .lib-head > .lib-quick { position: absolute; top: 14px; left: 50%
 .tvp-strip span { font-weight: 700; font-size: 1.1rem; text-shadow: 0 2px 8px rgba(0,0,0,.8); }
 .tvp-skip.counting { background-image: linear-gradient(90deg, rgba(255,255,255,.22) var(--count, 0%), transparent var(--count, 0%)); }
 @media (prefers-reduced-motion: reduce) { .tvp-paused { transition: none; } }
+
+/* the quick bar on its own row under the entry tabs, as wide as the page;
+   on Overview only. It wraps onto a second line rather than overlap */
+.quickbar.in-tabs.under-tabs { flex: 1 1 100%; width: 100%; height: auto; min-height: var(--tabs-h, 44px); flex-wrap: wrap; white-space: normal; row-gap: 4px; }
+.quickbar.in-tabs.under-tabs .qb-bar { flex: 1 1 160px; }
+.quickbar.off-tab { display: none !important; }
+.tabs-row { margin-bottom: 14px; }
+
+/* the quick bar in the status colour (Settings → Statuses), a soft tint and edge */
+.quickbar.st-tint { --qb-st: var(--accent); border-color: color-mix(in srgb, var(--qb-st) 55%, transparent) !important; background: linear-gradient(90deg, color-mix(in srgb, var(--qb-st) 16%, var(--panel)), color-mix(in srgb, var(--qb-st) 7%, var(--panel)) 40%, color-mix(in srgb, var(--panel) 86%, transparent)) !important; }
+.quickbar.st-tint .qb-bar .ep-bar > i, .quickbar.st-tint .qb-bar .ep-bar .fill { background: var(--qb-st) !important; }
+.quickbar.st-tint > .qb-item:first-child > .icon { color: var(--qb-st); }
+
+/* video player: the quick status bar under the player */
+.player-track { margin: 14px 0 4px; }
+.player-track .quickbar { margin: 0; }
+.quickbar .qb-acts { display: inline-flex; gap: 8px; margin-left: auto; flex-wrap: wrap; }
+/* the episode list scrolls on its own: reaching its end does not scroll the page */
+.playlist { overscroll-behavior: contain; }
+.player-page :is(.vov-panel, .vp-pane, .pl-group ol) { overscroll-behavior: contain; }
+/* Liquid Glass with the pill bar: the top bar sits inside the pill, so it draws no glass edge of its own (that drew a line above and below the search) */
+[data-theme="liquid"] body.side-pill .topbar { box-shadow: none; background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; border: 0; }
+
+/* Play now → Music: artist, then albums, then their tracks */
+.pn-music { display: flex; flex-direction: column; gap: 22px; }
+.pn-artist-name { display: flex; align-items: center; gap: 8px; font-size: 18px; margin: 0 0 10px; }
+.pn-artist-name em { font-style: normal; font-size: 12px; font-weight: 500; color: var(--muted); }
+.pn-album { display: grid; grid-template-columns: 120px 1fr; gap: 16px; padding: 12px; margin-bottom: 10px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line); }
+.pn-cover { position: relative; display: block; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--panel2); }
+.pn-cover img { width: 100%; height: 100%; object-fit: cover; }
+.pn-cover .noimg { display: grid; place-items: center; height: 100%; color: var(--muted); }
+.pn-cover .play-go { position: absolute; inset: auto 8px 8px auto; }
+.pn-album-body h3 { margin: 2px 0 8px; font-size: 15px; }
+.pn-tracks { list-style: none; margin: 0; padding: 0; columns: 2 260px; column-gap: 18px; }
+.pn-tracks li { break-inside: avoid; }
+.pn-tracks a { display: flex; gap: 10px; padding: 4px 8px; border-radius: 7px; font-size: 13px; color: var(--text2); text-decoration: none; }
+.pn-tracks a:hover { background: var(--panel2); color: var(--strong); }
+.pn-tracks .num { min-width: 1.6em; text-align: right; }
+@media (max-width: 600px) { .pn-album { grid-template-columns: 72px 1fr; } }
+
+/* home: Status bars, one card per library (days, mean score, a bar of statuses, counts) */
+.sbars { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.sbar-card { padding: 14px 16px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line); }
+.sbar-card h3 { margin: 0 0 8px; font-size: 15px; }
+.sbar-card h3 a { display: inline-flex; align-items: center; gap: 8px; color: var(--strong); text-decoration: none; }
+.sbar-top { display: flex; justify-content: space-between; font-size: 13px; color: var(--text2); margin-bottom: 6px; }
+.sbar-top b { color: var(--strong); margin-left: 4px; }
+.sbar { display: flex; gap: 2px; height: 14px; border-radius: 999px; overflow: hidden; background: var(--panel2); margin-bottom: 12px; }
+.sbar i { display: block; min-width: 3px; height: 100%; }
+.sbar-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 22px; }
+.sbar-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
+.sbar-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.sbar-list a { display: inline-flex; align-items: center; gap: 8px; color: var(--text2); text-decoration: none; }
+.sbar-list a:hover { color: var(--strong); }
+.sbar-list a i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.sbar-list b { color: var(--strong); }
+.sbar-totals span { color: var(--muted); }
+
+/* progress in the status colour (Settings → Statuses → Colour progress by status): the bar takes it as its accent, so every progress style follows */
+body.st-tint-on .card .pbar[style*="--pb-c"] { --accent: var(--pb-c); }
+.quickbar.st-tint .qb-bar { --accent: var(--qb-st); }
+/* round progress in the quick bar: a ring, never stretched */
+body.pb-circle .quickbar.in-tabs .qb-bar, body.pb-circle .quickbar.in-tabs.under-tabs .qb-bar { flex: 0 0 auto; min-width: 0; }
+body.pb-circle .quickbar.in-tabs .qb-bar .ep-bar { flex: none; width: 30px; height: 30px; border-radius: 50%; }
+/* the quick bar under the tabs: the same space above and below its controls */
+.quickbar.in-tabs.under-tabs { padding-top: 6px; padding-bottom: 6px; align-items: center; align-content: center; }
+.quickbar.in-tabs.under-tabs > * { margin-top: 0; margin-bottom: 0; }
+
+/* the player's quick bar, in the row with Watch together and Player settings, taking the spare width */
+.vcontrols .quickbar { flex: 1 1 560px; margin: 0; padding: 5px 8px 5px 14px; border-radius: 999px; gap: 4px 12px; }
+.vcontrols .quickbar .qb-lab, .vcontrols .quickbar .qb-warn { display: none; }
+.vcontrols .quickbar .qb-bar { flex: 1 1 120px; min-width: 80px; }
+.vcontrols .quickbar .qb-bar .ep-bar { flex: 1; width: auto; height: 8px; border-radius: 999px; }
+body.pb-circle .vcontrols .quickbar .qb-bar { flex: 0 0 auto; min-width: 0; }
+body.pb-circle .vcontrols .quickbar .qb-bar .ep-bar { flex: none; width: 30px; height: 30px; border-radius: 50%; }
+.vcontrols .quickbar :is(select, input, .mini) { height: 30px; min-height: 0; }
+
+/* the skip buttons sit over the picture on their own (not inside the controls), so they show with the controls hidden; after 10 s without movement they step aside */
+.vstage > .vov-skip.skip-free { z-index: 3; transition: opacity .4s ease; }
+.vstage > .vov-skip.skip-free.shy { opacity: 0; pointer-events: none; }
+.tvp-skip.shy { opacity: 0 !important; pointer-events: none; }
+
+/* entry page: Play, with List beside it when there is more than one file (the file picker) */
+.play-slot { display: inline-flex; gap: 0; }
+.play-slot:has(.play-list) > .play-now:not(.play-list) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.play-slot .play-list { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 1px solid rgba(0,0,0,.28); padding-left: 10px; }
+
+/* library quick links: drop an entry on one to move it there (empty libraries show only while dragging) */
+.lib-quick a.lq-empty { display: none; }
+.lib-quick.drag-on a.lq-empty { display: inline-flex; opacity: .75; }
+.lib-quick.drag-on a[data-movetype] { outline: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: -3px; }
+.lib-quick a.drop-ok { background: var(--accent-soft); outline: 2px dashed var(--accent) !important; color: var(--strong); opacity: 1; }
+
+/* home editor: where a dragged section will land (it moves once, on drop) */
+#homeGrid .hcell.drop-before { box-shadow: 0 -4px 0 0 var(--accent); }
+#homeGrid .hcell.drop-after { box-shadow: 0 4px 0 0 var(--accent); }
+#homeGrid.drop-side .hcell.drop-before { box-shadow: -4px 0 0 0 var(--accent); }
+#homeGrid.drop-side .hcell.drop-after { box-shadow: 4px 0 0 0 var(--accent); }
+/* home editor: the headings list is a compact panel that scrolls on its own,
+   never taller than the window (the bar stays in view while the page scrolls) */
+.home-editbar .heb-more[open] #homeSort { max-height: calc(100vh - 72px - 150px); max-height: calc(100dvh - 72px - 150px); min-height: 160px; overflow: auto; overscroll-behavior: contain; margin-top: 8px; padding-right: 4px; }
+.home-editbar #homeSort > li { padding: 4px 8px; gap: 6px; min-height: 0; }
+.home-editbar #homeSort > li :is(input:not([type=checkbox]):not([type=hidden]), select) { height: 30px; padding-top: 2px; padding-bottom: 2px; font-size: 12.5px; }
+.home-editbar #homeSort > li .mini { width: 26px; height: 26px; }
+@media (max-height: 640px) {
+  .home-editbar .heb-more[open] #homeSort { max-height: calc(100dvh - 72px - 120px); min-height: 120px; }
+}
+/* with List the slot grows instead of cutting "Play episode 6" short */
+.actions .play-slot:has(.play-list) { width: auto; min-width: 172px; }
+.actions .play-slot:has(.play-list) > .btn { width: auto; }
+.actions .play-slot > .play-list { flex: none; }
+.vcontrols:has(.quickbar) > .muted.small { display: none; }
+.vcontrols .quickbar .qb-acts { flex: none; }
+.home-editbar #homeSort > li { flex-shrink: 0; }

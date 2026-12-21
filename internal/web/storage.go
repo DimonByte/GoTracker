@@ -91,6 +91,9 @@ func (s *Server) storageParts(ctx context.Context, fresh bool) []storagePart {
 	deadline := time.Now().Add(20 * time.Second)
 	imgB, imgN, imgP := dirSize(ctx, s.Store.ImagesDir(), deadline)
 	cacheB, cacheN, cacheP := dirSize(ctx, s.cacheDir(), deadline)
+	// picture strips live in the cache folder but are their own part
+	stripB, stripN, stripP := dirSize(ctx, filepath.Join(s.cacheDir(), "strips"), deadline)
+	cacheB, cacheN = max(0, cacheB-stripB), max(0, cacheN-stripN)
 	shotB, shotN, shotP := dirSize(ctx, filepath.Join(s.Store.DataDir, "users"), deadline)
 	backB, backN, backP := dirSize(ctx, s.Store.BackupsDir(), deadline)
 	logB := fileSize(filepath.Join(s.Store.DataDir, core.ErrLogName)) + fileSize(filepath.Join(s.Store.DataDir, core.ErrLogName+".1"))
@@ -130,6 +133,7 @@ func (s *Server) storageParts(ctx context.Context, fresh bool) []storagePart {
 		{Key: "dbrest", Label: "Your tracking & the rest of the database", Bytes: rest, Note: "Entries, history, lists, settings, indexes and free pages (compacting reclaims those)"},
 		{Key: "images", Label: "Covers & backgrounds", Bytes: imgB, Files: imgN, Partial: imgP, Clear: "covers", Note: "Downloaded covers and backgrounds, and pictures you uploaded (uploads are never cleared here)"},
 		{Key: "cache", Label: "Cached pictures", Bytes: cacheB, Files: cacheN, Partial: cacheP, Clear: "cache", Note: cacheClearNote(s.keepLibraryCache())},
+		{Key: "strips", Label: "Picture strips", Bytes: stripB, Files: stripN, Partial: stripP, Clear: "strips", Note: "Small pictures along each video for the seek bar's preview (Admin → Streaming). Made again in the background when they're gone"},
 		{Key: "shots", Label: "Screenshots", Bytes: shotB, Files: shotN, Partial: shotP, Note: "Everyone's screenshots from the video player (each person manages their own on the Screenshots page)"},
 		{Key: "backups", Label: "Backups", Bytes: backB, Files: backN, Partial: backP, Clear: "backups", Note: "Database backups. Clearing keeps the newest one"},
 		{Key: "logs", Label: "Error log", Bytes: logB, Clear: "logs", Note: "err.log in the data folder"},
@@ -180,6 +184,17 @@ func (s *Server) storageClear(w http.ResponseWriter, r *http.Request) {
 		} else {
 			done = append(done, fmt.Sprintf("%d cached pictures", n))
 		}
+	}
+	if want["strips"] {
+		n := 0
+		if ds, err := os.ReadDir(filepath.Join(s.cacheDir(), "strips")); err == nil {
+			for _, d := range ds {
+				if d.IsDir() && os.RemoveAll(filepath.Join(s.cacheDir(), "strips", d.Name())) == nil {
+					n++
+				}
+			}
+		}
+		done = append(done, fmt.Sprintf("picture strips of %d videos", n))
 	}
 	if want["covers"] {
 		n := s.clearDownloadedCovers()

@@ -79,6 +79,7 @@ var HomeSectionNames = map[string]string{
 	"owned":      "Owned, not started",
 	"activity":   "Activity",
 	"typecounts": "Library by type",
+	"statusbars": "Status bars",
 	"onthisday":  "On this day",
 	"theatre":    "Theatre",
 }
@@ -98,13 +99,14 @@ var HomeSectionHints = map[string]string{
 	"owned":      "Things you own but haven't started",
 	"activity":   "What you did lately",
 	"typecounts": "How many entries each library has",
+	"statusbars": "Each library's statuses as one bar, with days spent, mean score, rewatches and episodes",
 	"onthisday":  "What you watched, read or played on this date in earlier years",
 	"theatre":    "Your titles in rows, the way the libraries' Theatre view shows them: continue, because you watched…, your biggest genres",
 }
 
 // DefaultHomeSections is the default home layout.
 func DefaultHomeSections() []HomeSection {
-	keys := []string{"featured", "nextup", "continue", "onthisday", "theatre", "upcoming", "typecounts", "summary", "heatmap", "added", "planned", "favorites", "owned", "activity", "recent"}
+	keys := []string{"featured", "nextup", "continue", "onthisday", "theatre", "upcoming", "typecounts", "statusbars", "summary", "heatmap", "added", "planned", "favorites", "owned", "activity", "recent"}
 	out := make([]HomeSection, len(keys))
 	for i, k := range keys {
 		out[i] = HomeSection{Key: k, Enabled: k != "recent"}
@@ -176,6 +178,7 @@ type UserSettings struct {
 	NoMeanGrade     bool              `json:"no_mean_grade,omitempty"`      // hide the scorer label next to the mean score
 	NoBadges        bool              `json:"no_badges,omitempty"`          // hide achievement badges
 	TabOrder        []string          `json:"tab_order,omitempty"`          // order of the library status tabs
+	StatusBarOrder  []string          `json:"sbar_order,omitempty"`         // order of the statuses in Home → Status bars ("base:key" for custom ones)
 	SidebarPos      string            `json:"sidebar_pos,omitempty"`        // left, right, top or pill ("" = pill, the default)
 	AnimTilt        bool              `json:"anim_tilt,omitempty"`          // covers tilt toward the mouse
 	NoAnimHoverProg bool              `json:"no_anim_hover_prog,omitempty"` // progress bar doesn't replay when hovering a cover
@@ -231,6 +234,8 @@ type UserSettings struct {
 	IconSet           string            `json:"icon_set"`                  // mono, colour, retro, corporate
 	StatusLabels      map[string]string `json:"status_labels,omitempty"`   // override labels per status
 	StatusColors      map[string]string `json:"status_colors,omitempty"`
+	QuickbarTint      bool              `json:"quickbar_tint,omitempty"` // the entry page's quick bar takes the status colour
+	LibQuickOff       bool              `json:"lib_quick_off,omitempty"` // hide the library quick links over the library background
 	CustomStatuses    []CustomStatus    `json:"custom_statuses,omitempty"`
 	Banner            bool              `json:"banner"`                    // faint random backdrop behind library headers
 	BannerOpacity     int               `json:"banner_opacity"`            // 0-100
@@ -275,6 +280,8 @@ type UserSettings struct {
 	IntroDetectOff    bool              `json:"intro_detect_off,omitempty"`  // don't look for intros and credits (FFmpeg)
 	IntroAutoSkip     bool              `json:"intro_auto_skip,omitempty"`   // skip a found intro without asking
 	CreditsAutoSkip   bool              `json:"credits_auto_skip,omitempty"` // skip found end credits (to the next episode) without asking
+	SkipLead          int               `json:"skip_lead,omitempty"`         // seconds before a found intro / credits that the skip starts (see SkipLeadSecs)
+	SkipLeadSet       bool              `json:"skip_lead_set,omitempty"`     // SkipLead was chosen (0 is then "right at the start")
 	// PlayerPrefs keeps the players' own choices (subtitle size, position,
 	// background…) with the account, so clearing the browser's cookies and site
 	// data doesn't lose them. Keys: PlayerPrefKeys.
@@ -350,7 +357,7 @@ func (s *UserSettings) Normalize() {
 		for _, d := range DefaultHomeSections() {
 			if !have[d.Key] {
 				// a section added in an update: off, except On this day (shown only on days it has something)
-				hs := HomeSection{Key: d.Key, Enabled: d.Key == "onthisday" || d.Key == "theatre"}
+				hs := HomeSection{Key: d.Key, Enabled: d.Key == "onthisday" || d.Key == "theatre" || d.Key == "statusbars"}
 				at := len(s.Home)
 				if d.Key == "theatre" { // Theatre goes after On this day, where the default has it
 					for i, h := range s.Home {
@@ -517,3 +524,12 @@ func (s UserSettings) LocalVideoMode() string {
 // PlayerPrefKeys are the browser-storage keys the players mirror into
 // UserSettings.PlayerPrefs (subtitle style on PC, and the TV player's steps).
 var PlayerPrefKeys = []string{"gt-subs", "gt-tv-subsize", "gt-tv-subpos", "gt-tv-subbg"}
+
+// SkipLeadSecs is how many seconds before a found intro or end credits the
+// Skip button shows (and an automatic skip starts counting): 3 unless chosen.
+func (s UserSettings) SkipLeadSecs() int {
+	if !s.SkipLeadSet {
+		return 3
+	}
+	return max(0, min(30, s.SkipLead))
+}

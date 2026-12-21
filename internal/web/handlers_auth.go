@@ -227,6 +227,8 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		s.Store.DeleteSession(tok)
 	}
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode}) // #nosec G124 -- Secure is set whenever the site is served over HTTPS; a local http:// install would never get a Secure cookie back
+	// the browser forgets the pictures and pages it kept from this account
+	w.Header().Set("Clear-Site-Data", `"cache"`)
 	redirect(w, r, "/login")
 }
 

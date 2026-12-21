@@ -15,7 +15,7 @@
   <div class="player-layout">
     <div class="stage">
     {{if eq $c.Kind "video"}}
-      {{$set := $d.Set}}<div class="vplayer{{if $set.PlayerAmbient}} ambient{{end}}" id="vplayer" data-key="pos-{{$e.ID}}-{{$c.Index}}"{{if $set.PlayerFullscreen}} data-fs="1"{{end}}{{if $set.PlayerResume}} data-resume="1"{{end}} data-resume-min="{{$d.Stream.ResumeMin}}" data-resume-max="{{$d.Stream.ResumeMax}}" data-watched-at="{{$d.Stream.WatchedAt}}" data-subs="{{$set.PlayerSubs}}" data-sublang="{{$set.PlayerSubLang}}" data-fit="{{$set.PlayerFit}}" data-skip="{{$set.PlayerSkip}}"{{if $set.IntroAutoSkip}} data-auto-skip="1"{{end}}{{if $set.CreditsAutoSkip}} data-auto-credits="1"{{end}}>
+      {{$set := $d.Set}}<div class="vplayer{{if $set.PlayerAmbient}} ambient{{end}}" id="vplayer" data-key="pos-{{$e.ID}}-{{$c.Index}}"{{if $set.PlayerFullscreen}} data-fs="1"{{end}}{{if $set.PlayerResume}} data-resume="1"{{end}} data-resume-min="{{$d.Stream.ResumeMin}}" data-resume-max="{{$d.Stream.ResumeMax}}" data-watched-at="{{$d.Stream.WatchedAt}}" data-subs="{{$set.PlayerSubs}}" data-sublang="{{$set.PlayerSubLang}}" data-fit="{{$set.PlayerFit}}" data-skip="{{$set.PlayerSkip}}"{{if $set.IntroAutoSkip}} data-auto-skip="1"{{end}}{{if $set.CreditsAutoSkip}} data-auto-credits="1"{{end}} data-skip-lead="{{$set.SkipLeadSecs}}">
         <div class="vstage" id="vStage">
         <video id="video" autoplay playsinline preload="metadata" src="/media/{{$e.ID}}/{{$c.Index}}" {{with $e.Backdrop}}poster="{{img .}}"{{end}}>
           {{range $k, $s := $c.Subs}}<track kind="subtitles" src="/media/{{$e.ID}}/{{$c.Index}}/sub/{{$k}}" label="{{subLabel $s $c.Path}}" {{if eq $k 0}}default{{end}}>{{end}}
@@ -143,7 +143,9 @@
         <div class="vcontrols">
           <button type="button" class="btn small" id="partyStart" data-entry="{{$e.ID}}" data-file="{{$c.Index}}" title="Watch this together with someone else on this server, each on your own device: play, pause and seeking move everyone">{{icon "users"}} Watch together</button>
           <span class="muted small">{{icon "sliders"}} Subtitles, picture and playback are in the player's {{icon "subtitles"}} and {{icon "settings"}} buttons.</span>
-          <a class="btn small ghost" href="/settings#player" title="Full screen when you press play, the next episode on its own, skipping intros, resume…">{{icon "settings"}} Player settings</a>
+          <a class="btn small ghost" href="/settings#player" title="Full screen when you press play, the next episode on its own, skipping intros, resume… (subtitles, picture and playback are in the player's own buttons)">{{icon "settings"}} Player settings</a>
+          {{/* status, progress and score without leaving the player (the same bar as on the entry page) */}}
+          {{template "quickbar" (dict "P" $p "E" $e "M" $m "ID" "quickbar" "Player" true)}}
         </div>
         {{template "partyPanel" (dict "Code" "" "Host" true)}}
         <p class="muted small" id="vResume" hidden></p>

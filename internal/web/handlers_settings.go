@@ -123,7 +123,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	newTok := takeOnce("token|" + sessionKey(r))
 	vOn, vUnlocked := s.Store.VaultState(u.ID)
 	data := map[string]any{"TwoFA": s.settings2FAData(u, r), "VaultOn": vOn, "VaultUnlocked": vUnlocked, "S": u.Settings, "RatingSystems": core.RatingSystems, "Tokens": s.Store.ListAPITokens(u.ID), "NewToken": newTok,
-		"Sections": core.HomeSectionNames, "Providers": s.userProviders(u), "Extra": meta.ExtraSources(""), "TabOrder": tabOrderRows(u.Settings),
+		"Sections": core.HomeSectionNames, "Providers": s.userProviders(u), "Extra": meta.ExtraSources(""), "TabOrder": tabOrderRows(u.Settings), "BarOrder": statusBarRows(u.Settings),
 		"TrailerRows": trailerRows(u.Settings), "YouTubeKey": s.Store.GetSetting("youtube_api_key") != "", "Services": dataServices,
 		"Devices": s.Store.ListSessions(u.ID), "ThisDevice": core.SessionID(s.sessionToken(r)), "SignIns": s.Store.SignIns(u.ID, 15)}
 	s.render(w, "settings", s.page(r, "Settings", "settings", data))
@@ -475,6 +475,7 @@ func (s *Server) settingsStatuses(w http.ResponseWriter, r *http.Request) {
 	st := u.Settings
 	_ = r.ParseForm()
 	st.StatusLabels, st.StatusColors = map[string]string{}, map[string]string{}
+	st.QuickbarTint = r.FormValue("quickbar_tint") == "on"
 	for _, x := range core.Statuses {
 		if v := strings.TrimSpace(r.FormValue("label_" + string(x))); v != "" {
 			st.StatusLabels[string(x)] = v
@@ -506,6 +507,9 @@ func (s *Server) settingsStatuses(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	st.CustomStatuses = custom
+	if order := r.Form["sbar_order"]; len(order) > 0 && len(order) <= 64 {
+		st.StatusBarOrder = order
+	}
 	if order := r.Form["tab_order"]; len(order) > 0 {
 		st.TabOrder = order
 	}
@@ -699,6 +703,7 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	st.ReadableHover = r.FormValue("readable_hover") == "on"
 	st.HoverPreviewOff = r.FormValue("hover_preview") != "on"
 	st.EntryTabsFlat = r.FormValue("entry_tabs_pill") != "on"
+	st.LibQuickOff = r.FormValue("lib_quick") != "on"
 	st.EntryTabsPill = false
 	st.NowPlayingOff = r.FormValue("now_playing") != "on"
 	st.SpoilerGuard = r.FormValue("spoiler_guard") == "on"
@@ -848,6 +853,11 @@ func (s *Server) settingsPlayback(w http.ResponseWriter, r *http.Request) {
 			st.IntroDetectOff = r.FormValue("intro_detect") != "on"
 			st.IntroAutoSkip = r.FormValue("intro_auto") == "on"
 			st.CreditsAutoSkip = r.FormValue("credits_auto") == "on"
+			if v := strings.TrimSpace(r.FormValue("skip_lead")); v != "" {
+				if n, err := strconv.Atoi(v); err == nil && n >= 0 && n <= 30 {
+					st.SkipLead, st.SkipLeadSet = n, true
+				}
+			}
 			st.PlayerNoAutoNext = r.FormValue("player_auto_next") != "on"
 		}
 	}

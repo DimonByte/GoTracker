@@ -235,13 +235,13 @@ func discordDial(app string) (*discordConn, error) {
 		}
 		c := &discordConn{rw: rw}
 		if err := c.send(0, map[string]any{"v": 1, "client_id": app}); err != nil {
-			rw.Close()
+			_ = rw.Close()
 			last = err
 			continue
 		}
 		op, body, err := c.read()
 		if err != nil || op != 1 || !strings.Contains(string(body), `"READY"`) {
-			rw.Close()
+			_ = rw.Close()
 			if err == nil {
 				err = errors.New("discord refused the handshake")
 			}
@@ -257,9 +257,12 @@ func discordDial(app string) (*discordConn, error) {
 }
 
 func discordOpen(i int) (io.ReadWriteCloser, error) {
+	if i < 0 || i > 9 {
+		return nil, errors.New("no such Discord pipe")
+	}
 	name := "discord-ipc-" + strconv.Itoa(i)
 	if runtime.GOOS == "windows" {
-		return os.OpenFile(`\\.\pipe\`+name, os.O_RDWR, 0)
+		return os.OpenFile(`\\.\pipe\`+name, os.O_RDWR, 0) // #nosec G304 -- Discord's fixed pipe names, discord-ipc-0 to 9
 	}
 	var dirs []string
 	for _, k := range []string{"XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"} {
@@ -272,7 +275,7 @@ func discordOpen(i int) (io.ReadWriteCloser, error) {
 	for _, d := range dirs {
 		// Discord from Flatpak or Snap puts its socket a level down
 		for _, p := range []string{filepath.Join(d, name), filepath.Join(d, "app", "com.discordapp.Discord", name), filepath.Join(d, "snap.discord", name)} {
-			conn, err := net.DialTimeout("unix", p, 2*time.Second)
+			conn, err := net.DialTimeout("unix", p, 2*time.Second) // #nosec G704 -- a local socket file named discord-ipc-N, never a network address
 			if err == nil {
 				return conn, nil
 			}
@@ -287,9 +290,13 @@ func (c *discordConn) send(op uint32, v any) error {
 	if err != nil {
 		return err
 	}
+	if len(body) > 1<<20 {
+		return errors.New("discord message too long")
+	}
+	size := uint32(len(body)) // #nosec G115 -- at most 1 MiB, checked above
 	buf := make([]byte, 8+len(body))
 	binary.LittleEndian.PutUint32(buf[0:], op)
-	binary.LittleEndian.PutUint32(buf[4:], uint32(len(body)))
+	binary.LittleEndian.PutUint32(buf[4:], size)
 	copy(buf[8:], body)
 	_, err = c.rw.Write(buf)
 	return err

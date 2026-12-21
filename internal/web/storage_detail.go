@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -118,6 +119,9 @@ func (s *Server) storageDetail(w http.ResponseWriter, r *http.Request) {
 		labels := cacheLabels(ctx, db)
 		dl := time.Now().Add(20 * time.Second)
 		_ = filepath.WalkDir(s.cacheDir(), func(p string, d os.DirEntry, err error) error {
+			if err == nil && d.IsDir() && d.Name() == "strips" && p != s.cacheDir() {
+				return filepath.SkipDir // listed under Picture strips
+			}
 			if err != nil || d.IsDir() {
 				return nil
 			}
@@ -190,6 +194,29 @@ func (s *Server) storageDetail(w http.ResponseWriter, r *http.Request) {
 		}
 		clear = "Unlink"
 		note = "Unlink only removes the link from the entries: GoTracker never deletes your own files."
+	case "strips":
+		base := filepath.Join(s.cacheDir(), "strips")
+		ds, _ := os.ReadDir(base)
+		dl := time.Now().Add(20 * time.Second)
+		for _, d := range ds {
+			if !d.IsDir() {
+				continue
+			}
+			if time.Now().After(dl) {
+				partial = true
+				break
+			}
+			dir := filepath.Join(base, d.Name())
+			b, n, _ := dirSize(ctx, dir, dl)
+			it := storageItem{ID: d.Name(), Label: "A video (made before names were kept)", Sub: strconv.Itoa(n) + " files", Bytes: b}
+			var info stripInfo
+			if raw, err := os.ReadFile(filepath.Join(dir, "strips.json")); err == nil && json.Unmarshal(raw, &info) == nil && info.Src != "" { // #nosec G304 -- inside the cache folder
+				it.Label, it.Sub = filepath.Base(info.Src), filepath.Dir(info.Src)+" · "+it.Sub
+			}
+			items = append(items, it)
+		}
+		clear = "Delete"
+		note = "Deletes the pictures along that video's seek bar; they're made again the next time it's played or scanned."
 	default:
 		writeJSON(w, 404, map[string]string{"error": "nothing to show for that part"})
 		return
@@ -300,6 +327,13 @@ func (s *Server) storageClearItem(w http.ResponseWriter, r *http.Request) {
 		}
 		n, _ := res.RowsAffected()
 		msg = "Unlinked from " + strconv.FormatInt(n, 10) + " entries (the files weren't touched)"
+	case "strips":
+		if id == "" || strings.ContainsAny(id, `/\.`) {
+			fail("Not a picture strip")
+			return
+		}
+		_ = os.RemoveAll(filepath.Join(s.cacheDir(), "strips", id)) // #nosec G703 -- one folder name inside the cache's strips folder
+		msg = "Deleted"
 	default:
 		fail("That part can't be cleared here")
 		return

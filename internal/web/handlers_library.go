@@ -40,6 +40,25 @@ type homeSection struct {
 	Goals   []core.Goal
 	Years   []dayYear    // On this day: earlier years, newest first
 	TRows   []theatreRow // Theatre: rows of titles
+	Bars    []statusBars // Status bars: one card per library
+}
+
+// statusBars is one library's card in the home page's Status bars.
+type statusBars struct {
+	Type      core.MediaType
+	Days      float64
+	Mean      float64
+	Total     int
+	Rewatched int
+	Units     int
+	Rows      []statusBar
+}
+
+type statusBar struct {
+	Key, Label string
+	Color      template.CSS
+	N          int
+	Pct        float64
 }
 
 // dayYear is one earlier year in the home page's On this day.
@@ -163,6 +182,34 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 			sec.Acts = s.Store.ListActivity(u.ID, 0, 15)
 		case "typecounts":
 			sec.Counts = s.Store.TypeCounts(u.ID)
+		case "statusbars":
+			counts, reps, customs := s.Store.TypeCounts(u.ID), s.Store.RepeatTotals(u.ID), s.Store.CustomStatusCounts(u.ID)
+			order := statusBarOrder(u.Settings)
+			for _, ti := range core.AllTypes() {
+				t := ti.Key
+				if counts[t] == 0 || (h.Type != "" && t != h.Type) {
+					continue
+				}
+				st := s.Store.ComputeStats(u.ID, t)
+				b := statusBars{Type: t, Days: float64(st.TotalMinutes) / 1440, Mean: st.MeanScore, Total: st.TotalEntries, Rewatched: reps[t], Units: st.UnitsTotal}
+				// a custom status's entries are counted there, not in the status it lives in
+				n := map[string]int{}
+				for x, c := range st.ByStatus {
+					n[string(x)] = c
+				}
+				for k, c := range customs[t] {
+					base, _, _ := strings.Cut(k, ":")
+					n[k] += c
+					n[base] -= c
+				}
+				for _, k := range order {
+					if n[k] > 0 && st.TotalEntries > 0 {
+						l, c := statusBarLabel(u.Settings, k, t)
+						b.Rows = append(b.Rows, statusBar{Key: k, Label: l, Color: safeColor(c), N: n[k], Pct: float64(n[k]) * 100 / float64(st.TotalEntries)})
+					}
+				}
+				sec.Bars = append(sec.Bars, b)
+			}
 		case "onthisday":
 			sec.Years = onThisDay(s.Store.ActivityOnThisDay(u.ID, time.Now()), time.Now())
 		case "theatre":
@@ -187,6 +234,8 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 			empty = empty || len(sec.Acts) == 0
 		case "theatre":
 			empty = len(sec.TRows) == 0
+		case "statusbars":
+			empty = len(sec.Bars) == 0
 		}
 		if empty {
 			if !customize {

@@ -177,7 +177,7 @@ func (s *Server) routes() {
 	s.mux = m
 	static, _ := fs.Sub(staticFS, "static")
 	m.Handle("GET /static/", http.StripPrefix("/static/", cacheFor(http.FileServer(http.FS(static)), 3600)))
-	m.HandleFunc("GET /sounds/{name}", s.soundFile)
+	m.Handle("GET /sounds/{name}", s.requireUser(s.soundFile)) // your own sound files too: only once signed in
 	m.HandleFunc("GET /manifest.webmanifest", s.manifest)
 	m.HandleFunc("GET /sw.js", s.serviceWorker)
 	m.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {

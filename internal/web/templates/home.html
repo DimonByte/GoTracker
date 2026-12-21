@@ -101,6 +101,18 @@
   {{end}}
   {{with .Acts}}<ul class="feed">{{range .}}{{template "actItem" (dict "A" . "Link" true)}}{{end}}</ul>{{end}}
   {{with .Years}}<div class="otd">{{range .}}<div class="otd-year"><h3>{{.Label}} <span class="muted">· {{.Year}}</span></h3><ul class="feed">{{range .Acts}}{{template "actItem" (dict "A" . "Link" true)}}{{end}}</ul></div>{{end}}</div>{{end}}
+  {{with .Bars}}{{$u := $.User.Settings}}<div class="sbars">{{range .}}{{$t := .Type}}{{$ti := typeInfo $t}}
+    <article class="sbar-card">
+      <h3><a href="/library/{{$t}}">{{icon $ti.Icon}} {{$ti.Name}}</a></h3>
+      <div class="sbar-top"><span>Days <b class="num">{{printf "%.1f" .Days}}</b></span><span>Mean score <b class="num">{{if .Mean}}{{scoreF $.RS .Mean}}{{else}}–{{end}}</b></span></div>
+      <div class="sbar" role="img" aria-label="{{range $i, $r := .Rows}}{{if $i}}, {{end}}{{$r.Label}} {{$r.N}}{{end}}">{{range .Rows}}<i style="width:{{printf "%.3f" .Pct}}%;background:{{.Color}}" title="{{.Label}}: {{.N}}"></i>{{end}}</div>
+      <div class="sbar-cols">
+        <ul class="sbar-list">{{range .Rows}}<li><a href="/library/{{$t}}?status={{.Key}}"><i style="background:{{.Color}}"></i>{{.Label}}</a><b class="num">{{.N}}</b></li>{{end}}</ul>
+        <ul class="sbar-list sbar-totals"><li><span>Total entries</span><b class="num">{{.Total}}</b></li>
+          <li><span>{{if eq $ti.ConsumeWord "read"}}Reread{{else if eq $ti.ConsumeWord "watch"}}Rewatched{{else if eq $ti.ConsumeWord "listen"}}Relistened{{else}}Replayed{{end}}</span><b class="num">{{.Rewatched}}</b></li>
+          {{if and $ti.Unit .Units}}<li><span>{{$ti.Unit}}</span><b class="num">{{.Units}}</b></li>{{end}}</ul>
+      </div>
+    </article>{{end}}</div>{{end}}
   {{with .Counts}}<div class="typegrid">
     {{range types}}{{$n := index $.Counts .Key}}{{if $n}}<a class="typecard" href="/library/{{.Key}}">{{icon .Icon}}<b>{{$n}}</b><span>{{.Name}}</span></a>{{end}}{{end}}</div>{{end}}
 </section>

@@ -68,39 +68,12 @@
         {{if and $e.StartDate $e.EndDate}}{{with took $e.StartDate $e.EndDate $ti.ConsumeWord}}<span class="chip inline big took-chip" title="From the start date to the finish date">{{icon "clock"}} {{.}}</span>{{end}}{{end}}
       </div>
       <span id="qbHome" hidden></span>
-      <div class="quickbar" id="quickbar" data-entry="{{$e.ID}}" data-status="{{$e.Status}}">
-        <label class="qb-item" title="Your status — changes save right away">{{icon "flag"}}<span class="qb-lab">Status</span><select class="qb-status" aria-label="Status">{{template "statusOptions" (dict "U" $u "T" $m.Type "S" $e.Status "C" $e.CustomStatus)}}<option disabled>──────</option><option value="__remove" class="qb-remove">Remove from library…</option></select></label>
-        {{if and $ti.Unit (ne $m.Type "movie")}}
-        <div class="qb-item qb-prog" title="Your progress — − / + save right away; reaching the last one marks it completed">{{icon "play"}}<span class="qb-lab">Progress</span>
-          <button type="button" class="mini" data-qb="dec" aria-label="One {{lower $ti.UnitShort}} less">{{icon "minus"}}</button>
-          <input type="number" class="qb-progress" min="0" value="{{$e.Progress}}" aria-label="{{$ti.Unit}}">
-          <span class="muted">/ {{if $m.TotalUnits}}{{$m.TotalUnits}}{{else}}?{{end}} {{lower $ti.UnitShort}}</span>
-          <button type="button" class="mini" data-qb="inc" aria-label="One {{lower $ti.UnitShort}} more">{{icon "plus"}}</button>
-        </div>
-        {{end}}
-        <div class="qb-item qb-score" data-guide="{{jsonAttr $u.ScoreGuide}}" data-tip-base="Your score — − / + change it by a whole point, or type an exact score" title="Your score — − / + change it by a whole point, or type an exact score{{with scoreMeaning $u.ScoreGuide $p.RS $e.Score}}&#10;{{.}}{{end}}">{{icon "star"}}
-          <span class="qb-lab">Your rating</span>
-          <button type="button" class="mini" data-qb="score-" data-d="{{$p.RS.Step}}" aria-label="Lower score">{{icon "minus"}}</button>
-          <input type="number" class="qb-scoreval score-input" min="0" max="{{$p.RS.Max}}" step="{{$p.RS.Step}}" value="{{scoreInput $p.RS $e.Score}}" placeholder="–" aria-label="Score">
-          <span class="muted">/ {{$p.RS.Max}}</span>
-          <button type="button" class="mini" data-qb="score+" data-d="{{$p.RS.Step}}" aria-label="Raise score">{{icon "plus"}}</button>
-        </div>
-        {{if and $d.SeasonTab $d.SeasonInfo}}<a class="qb-item qb-seasons" href="#seasons" data-open-tab="seasons" title="Give each season its own score, on the Seasons tab">{{icon "star"}} Season scores <em>{{$d.SeasonRated}}/{{len $d.SeasonInfo}}</em></a>{{end}}
-        {{$rw := "Rewatches"}}{{if eq $ti.ConsumeWord "read"}}{{$rw = "Rereads"}}{{else if eq $ti.ConsumeWord "listen"}}{{$rw = "Relistens"}}{{else if ne $ti.ConsumeWord "watch"}}{{$rw = "Replays"}}{{end}}
-        <div class="qb-item qb-rep" title="{{$rw}}: how many times you've been through it again — − / + save right away">{{icon "refresh"}}<span class="qb-lab">{{$rw}}</span>
-          <button type="button" class="mini" data-qb="rep-" aria-label="One fewer">{{icon "minus"}}</button>
-          <span class="qb-repval" aria-label="{{$rw}}">{{$e.Repeats}}</span>
-          <button type="button" class="mini" data-qb="rep+" aria-label="One more">{{icon "plus"}}</button>
-        </div>
-        {{if and (eq $e.Status "completed") (not $e.Score)}}<span class="qb-warn" title="Give it a score with the + / − buttons or type one">{{icon "info"}} Finished but not scored yet</span>{{end}}
-        {{if and $ti.Unit (gt $m.TotalUnits 0) (ne $m.Type "movie")}}<div class="entry-progress qb-bar" title="{{$e.Progress}} of {{$m.TotalUnits}} ({{$e.ProgressPct}}%)">
-          <div class="ep-bar" style="--pct:{{$e.ProgressPct}};{{if and $m.TotalUnits (le $m.TotalUnits 100)}}--steps:{{$m.TotalUnits}}{{end}}"><i style="width:{{$e.ProgressPct}}%"></i></div>
-          <span class="small qb-pct">{{$e.ProgressPct}}%</span></div>{{end}}
-      </div>
+      {{if gt (or $d.FileCount 0) 1}}{{template "playDlg"}}{{end}}
+      {{template "quickbar" (dict "P" $p "E" $e "M" $m "SeasonTab" $d.SeasonTab "SeasonInfo" $d.SeasonInfo "SeasonRated" $d.SeasonRated "ID" "quickbar")}}
       {{if $m.NextAirAt}}<div class="next-air">{{icon "calendar"}} Episode {{$m.NextEpisode}}{{with $m.Extra.next_episode_label}} ({{.}}){{end}} airs {{localTime $m.NextAirAt}} · <b>{{until $m.NextAirAt}}</b></div>{{end}}
       <div class="row gap wrap actions">
         {{/* the Play slot is always here and always the same width, so the buttons after it never move */}}
-        <span class="play-slot">{{if and (eq $m.Type "music") $e.LocalPath}}<a class="btn small play-now" href="/music?album={{$e.ID}}&amp;play=1" data-play-album="{{$e.ID}}" title="Play it here (the small player keeps going on every page). Ctrl+click opens the music player">{{icon "play"}} <span>Play</span></a>{{else if $d.PlayNow}}{{with $d.PlayNow}}{{if .URL}}<a class="btn small play-now" href="{{launchURL .URL}}" title="{{.Label}}">{{icon .Icon}} <span>{{.Label}}</span></a>{{else}}<button type="button" class="btn small play-now" data-open="{{$e.ID}}" title="{{.Label}}">{{icon .Icon}} <span>{{.Label}}</span></button>{{end}}{{end}}{{else}}<button type="button" class="btn small play-now is-empty" disabled title="Nothing to play yet: link your files under Edit metadata">{{icon "play"}} <span>Play</span></button>{{end}}</span>
+        <span class="play-slot">{{if and (eq $m.Type "music") $e.LocalPath}}<a class="btn small play-now" href="/music?album={{$e.ID}}&amp;play=1" data-play-album="{{$e.ID}}" title="Play it here (the small player keeps going on every page). Ctrl+click opens the music player">{{icon "play"}} <span>Play</span></a>{{else if $d.PlayNow}}{{with $d.PlayNow}}{{if .URL}}<a class="btn small play-now" href="{{launchURL .URL}}" title="{{.Label}}">{{icon .Icon}} <span>{{.Label}}</span></a>{{else}}<button type="button" class="btn small play-now" data-open="{{$e.ID}}" title="{{.Label}}">{{icon .Icon}} <span>{{.Label}}</span></button>{{end}}{{end}}{{if gt (or $d.FileCount 0) 1}}<button type="button" class="btn small play-now play-list" data-playnow="{{$e.ID}}" data-next="/entry/{{$e.ID}}#files" title="Pick which of the {{$d.FileCount}} files to play" aria-haspopup="dialog">{{icon "list"}} <span>List</span></button>{{end}}{{else}}<button type="button" class="btn small play-now is-empty" disabled title="Nothing to play yet: link your files under Edit metadata">{{icon "play"}} <span>Play</span></button>{{end}}</span>
         <button type="button" class="btn small" data-toggle="tracker">{{icon "edit"}} Notes &amp; review</button>
         <a class="btn small" href="/entry/{{$e.ID}}/edit">{{icon "sliders"}} Edit metadata</a>
         <button type="button" class="btn small ghost fav-toggle{{if $e.Favorite}} on{{end}}" data-entry-fav="{{$e.ID}}" aria-pressed="{{if $e.Favorite}}true{{else}}false{{end}}" title="{{if $e.Favorite}}Remove from favourites{{else}}Add to favourites{{end}}">{{icon "heart"}} <span>{{if $e.Favorite}}Favourited{{else}}Favourite{{end}}</span></button>
@@ -569,7 +542,7 @@ Darling in the FranXX E08.mp4</pre>
             {{if or (eq .UserID $p.User.ID) $p.User.IsAdmin}}<form method="post" action="/comments/{{.ID}}/delete" data-confirm="Delete this comment?">{{template "csrf" $p}}<input type="hidden" name="back" value="/entry/{{$e.ID}}#comments"><button class="mini" title="Delete">{{icon "x"}}</button></form>{{end}}</div>
             <p class="comment-body">{{.Body}}</p></div>{{else}}<p class="muted small">No comments yet.</p>{{end}}
           <form method="post" action="/entry/{{$e.ID}}/comments" class="stack comment-form">{{template "csrf" $p}}
-            <textarea name="body" rows="3" maxlength="4000" required placeholder="Write a comment…"></textarea>
+            <textarea name="body" rows="3" maxlength="4000" required placeholder="Write a comment… (Ctrl+Enter posts it)" aria-keyshortcuts="Control+Enter"></textarea>
             <div class="row gap wrap"><label class="small">On<select name="on"><option value="">The whole title</option>{{range $d.SeasonInfo}}<option value="s{{.Number}}">Season {{.Number}}</option>{{end}}</select></label>
               {{if $ti.Unit}}<label class="small">{{if eq $ti.ConsumeWord "read"}}Chapter{{else}}Episode{{end}}<input type="number" name="episode" min="0" style="width:6em"></label>{{end}}
               <label class="check small"><input type="checkbox" name="spoiler"> Has spoilers (hidden until clicked)</label>

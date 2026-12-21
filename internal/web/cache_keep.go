@@ -90,6 +90,9 @@ func (s *Server) emptyCache(ctx context.Context, keep bool) int {
 	defer root.Close()
 	n := 0
 	_ = filepath.WalkDir(s.cacheDir(), func(p string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() && d.Name() == "strips" && p != s.cacheDir() {
+			return filepath.SkipDir // picture strips are their own part of Storage
+		}
 		if err != nil || d.IsDir() {
 			return nil
 		}

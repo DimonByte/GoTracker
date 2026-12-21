@@ -588,9 +588,12 @@ func (s *Store) Info() DBInfo {
 	if fi, err := os.Stat(s.Path + "-wal"); err == nil {
 		d.WALBytes = fi.Size()
 	}
-	for _, t := range []string{"users", "media", "entries", "activity", "lists", "sync_accounts"} {
+	for t, q := range map[string]string{
+		"users": `SELECT count(*) FROM users`, "media": `SELECT count(*) FROM media`, "entries": `SELECT count(*) FROM entries`,
+		"activity": `SELECT count(*) FROM activity`, "lists": `SELECT count(*) FROM lists`, "sync_accounts": `SELECT count(*) FROM sync_accounts`,
+	} {
 		var n int
-		_ = s.DB.QueryRow(`SELECT count(*) FROM ` + t).Scan(&n)
+		_ = s.DB.QueryRow(q).Scan(&n)
 		d.Counts[t] = n
 	}
 	return d

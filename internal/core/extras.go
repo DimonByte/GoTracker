@@ -163,11 +163,8 @@ func (s *Store) DeleteGoal(userID, id int64) error {
 
 // GoalProgress works out how far a goal is.
 func (s *Store) GoalProgress(userID int64, g *Goal) {
-	typeSQL, args := "", []any{userID}
-	if g.Type != "" {
-		typeSQL = " AND m.type=?"
-		args = append(args, g.Type)
-	}
+	// one fixed query per goal: a blank type matches every library
+	args := []any{userID, g.Type, g.Type}
 	year := ""
 	if g.Year > 0 {
 		year = itoa(g.Year)
@@ -175,19 +172,15 @@ func (s *Store) GoalProgress(userID int64, g *Goal) {
 	var n int
 	switch g.Kind {
 	case GoalFinish:
-		_ = s.DB.QueryRow(`SELECT COUNT(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=?`+typeSQL+
-			` AND e.status='completed' AND substr(e.end_date,1,4)=?`, append(args, year)...).Scan(&n)
+		_ = s.DB.QueryRow(`SELECT COUNT(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND (?='' OR m.type=?) AND e.status='completed' AND substr(e.end_date,1,4)=?`, append(args, year)...).Scan(&n)
 	case GoalUnits:
-		_ = s.DB.QueryRow(`SELECT COUNT(*) FROM plays p JOIN entries e ON e.id=p.entry_id JOIN media m ON m.id=e.media_id WHERE e.user_id=?`+typeSQL+
-			` AND p.unit>0 AND substr(p.played_at,1,4)=?`, append(args, year)...).Scan(&n)
+		_ = s.DB.QueryRow(`SELECT COUNT(*) FROM plays p JOIN entries e ON e.id=p.entry_id JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND (?='' OR m.type=?) AND p.unit>0 AND substr(p.played_at,1,4)=?`, append(args, year)...).Scan(&n)
 	case GoalBacklog:
 		// finished since the goal was made, and already in the library before it
-		_ = s.DB.QueryRow(`SELECT COUNT(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=?`+typeSQL+
-			` AND e.status='completed' AND e.created_at<? AND e.end_date>=?`, append(args, g.Created, g.Created[:min(10, len(g.Created))])...).Scan(&n)
+		_ = s.DB.QueryRow(`SELECT COUNT(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND (?='' OR m.type=?) AND e.status='completed' AND e.created_at<? AND e.end_date>=?`, append(args, g.Created, g.Created[:min(10, len(g.Created))])...).Scan(&n)
 	case GoalPlanDown:
 		var planned int
-		_ = s.DB.QueryRow(`SELECT COUNT(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=?`+typeSQL+
-			` AND e.status='planned'`, args...).Scan(&planned)
+		_ = s.DB.QueryRow(`SELECT COUNT(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND (?='' OR m.type=?) AND e.status='planned'`, args...).Scan(&planned)
 		g.Done = planned
 		g.Note = itoa(planned) + " planned now"
 		if planned <= g.Target {

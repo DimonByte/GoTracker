@@ -203,7 +203,7 @@ func (s *Server) scheduleRun(w http.ResponseWriter, r *http.Request) {
 		go s.introSweep()
 		redirectMsg(w, r, back, "Finding intros and credits: it carries on in the background", "")
 	case "airing":
-		go s.refreshAiring(context.Background())
+		go s.refreshAiring(context.WithoutCancel(r.Context())) // outlives the request on purpose
 		redirectMsg(w, r, back, "Refreshing airing titles in the background", "")
 	case "update":
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)

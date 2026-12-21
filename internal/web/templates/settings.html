@@ -92,6 +92,7 @@
       </div>
     </fieldset>
     <fieldset><legend>{{icon "sliders"}} {{tx $p "Behaviour"}}</legend>
+      <label class="check"><input type="checkbox" name="lib_quick" {{if not $s.LibQuickOff}}checked{{end}}> Library pages: quick links to the other libraries<span class="hint">The row of libraries over the top of a library's background (pill bar layout)</span></label>
       <label class="check"><input type="checkbox" name="entry_tabs_pill" {{if $s.TabsPill}}checked{{end}}> Entry pages: show the tabs (Overview, Episodes, Seasons…) as pills<span class="hint">Rounded buttons in a floating bar, to match the Pill layout; works with any sidebar position</span></label>
       <label class="check"><input type="checkbox" name="hover_preview" {{if not $s.HoverPreviewOff}}checked{{end}}> Show a preview (background, description, ratings) when you rest the mouse on a cover or row</label>
       <label class="check"><input type="checkbox" name="now_playing" {{if not $s.NowPlayingOff}}checked{{end}}> Show a “Now playing” bar when a video plays in another tab (play, pause and skip from here)</label>
@@ -163,6 +164,7 @@
       <label class="check"><input type="checkbox" name="intro_detect" {{if not $s.IntroDetectOff}}checked{{end}}> Find intros and end credits by listening for what repeats across a season's episodes <span class="muted small">({{if ffmpeg}}FFmpeg found{{else}}needs <a href="https://ffmpeg.org/download.html" target="_blank" rel="noopener">FFmpeg</a> installed; until then the fixed jump above is used{{end}})</span></label>
       {{with ffmpegError}}<p class="flash err small" role="alert">Intro detection stopped: ffmpeg failed 3 times in a row, so it won't be tried again until GoTracker restarts. Last error: {{.}}</p>{{end}}
       <label class="check"><input type="checkbox" name="intro_auto" {{if $s.IntroAutoSkip}}checked{{end}}> Skip a found intro without asking <span class="muted small">(after a 5-second countdown on the button)</span></label>
+      <label>Skip starts <span class="inline-num"><input type="number" name="skip_lead" min="0" max="30" value="{{$s.SkipLeadSecs}}" class="tiny"> seconds early</span><span class="hint">The Skip intro / Skip credits button shows this long before a found intro or end credits, and an automatic skip counts down from then, so the intro can be skipped before it plays</span></label>
       <label class="check"><input type="checkbox" name="credits_auto" {{if $s.CreditsAutoSkip}}checked{{end}}> Skip found end credits without asking <span class="muted small">(goes to the next episode, after a 5-second countdown)</span></label>
       <label class="check"><input type="checkbox" name="player_auto_next" {{if not $s.PlayerNoAutoNext}}checked{{end}}> Play the next episode on its own: when an episode ends, and at its end credits when they were found (with a few seconds to stay)</label>
       {{if and ffmpeg (not $s.IntroDetectOff)}}<div class="row gap wrap"><button class="btn small" form="findIntrosForm">{{icon "search"}} Find intros now</button><span class="muted small" data-intro-state>Intros and credits are found once per season and saved: when files are linked, when an episode is first played, or with this button for all your linked videos (also seasons where nothing was found before, in case episodes were added).</span></div>{{end}}
@@ -251,6 +253,7 @@
         <td><input name="label_{{.}}" value="{{index $s.StatusLabels (printf "%s" .)}}" placeholder="{{statusLabel . "anime"}}"></td>
         <td><input type="color" name="color_{{.}}" value="{{statusColor $s . ""}}"></td></tr>{{end}}</tbody>
     </table></div>
+    <label class="check"><input type="checkbox" name="quickbar_tint" {{if $s.QuickbarTint}}checked{{end}}> Colour progress by status<span class="hint">The quick status bar on entry pages and the progress bars on covers take the colour above for their status (e.g. Dropped red, Completed green)</span></label>
     <h3>Custom statuses</h3>
     <p class="muted small">A custom status lives inside one of the built-in ones, so the automatic rules keep working. For example, <i>Might Continue</i> inside <i>Paused</i>. Custom statuses get their own tab in each library.</p>
     <div class="custom-statuses" id="customStatuses">
@@ -265,6 +268,10 @@
     <p class="muted small">Drag (or use the arrows) to change the order of the status tabs above every library. Custom statuses stay next to the status they live in.</p>
     <ul class="sortable" id="tabSort">{{range $d.TabOrder}}<li draggable="true"><input type="hidden" name="tab_order" value="{{.Key}}"><span>{{.Label}}</span>
       <span class="row gap"><button type="button" class="mini" data-move="-1" aria-label="Move up" title="Move up">{{icon "arrow-up"}}</button><button type="button" class="mini" data-move="1" aria-label="Move down" title="Move down">{{icon "arrow-down"}}</button><span class="grip">⋮⋮</span></span></li>{{end}}</ul>
+    <h3>Status bars order</h3>
+    <p class="muted small">The order of the statuses in Home → Status bars (as on MyAnimeList unless you change it). Drag (or use the arrows); a new custom status goes after the status it lives in.</p>
+    <ul class="sortable" id="barSort">{{range $d.BarOrder}}<li draggable="true"><input type="hidden" name="sbar_order" value="{{.Key}}"><span>{{.Label}}</span>
+      <span class="row gap"><button type="button" class="mini" data-move="-1" aria-label="Move up" title="Move up">{{icon "arrow-up"}}</button><button type="button" class="mini" data-move="1" aria-label="Move down" title="Move down">{{icon "arrow-down"}}</button></span></li>{{end}}</ul>
     <div class="row gap"><button type="button" class="btn small" id="addCustomStatus">{{icon "plus"}} Add a custom status</button><button class="btn primary">{{icon "check"}} Save statuses</button></div>
   </form>
 </section>

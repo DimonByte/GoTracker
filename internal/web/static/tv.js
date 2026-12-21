@@ -443,7 +443,8 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
     const introTick = () => {
       const t = v.currentTime, d = v.duration || 0;
       if (marks && marks.intro_start >= 0) {
-        const inIntro = t >= marks.intro_start - 1 && t < marks.intro_end - 2;
+        const lead = Math.max(1, Math.min(30, parseInt(tvp.dataset.skipLead ?? "3", 10) || 0)); // seconds early
+        const inIntro = t >= marks.intro_start - lead && t < marks.intro_end - 2;
         if (inIntro && tvp.dataset.autoSkip && !autoDone) {
           autoDone = true;
           countSkip("intro", () => { if (v.currentTime < marks.intro_end) { v.currentTime = marks.intro_end; showFlash("Intro skipped"); } if (skipBtn) skipBtn.hidden = true; });
@@ -455,7 +456,7 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
         if (inIntro && !introFocused && skipBtn && !panelOpen()) { introFocused = true; skipBtn.focus({ preventScroll: true }); }
         if (!inIntro) introFocused = false;
       } else if (skipBtn && !skipCount) skipBtn.hidden = skipBtn.dataset.off === "1" || !(t < 300 && d > 600);
-      if (marks && marks.credits > 0 && !creditsShown && t >= marks.credits && t < d - 1) {
+      if (marks && marks.credits > 0 && !creditsShown && t >= marks.credits - Math.max(0, parseInt(tvp.dataset.skipLead ?? "3", 10) || 0) && t < d - 1) {
         creditsShown = true;
         if (tvp.dataset.autoCredits) {
           // skip the credits on their own: to the next episode, or to the end
@@ -485,6 +486,17 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
         else if (j.error && !sessionStorage.getItem("gt-intro-err")) { sessionStorage.setItem("gt-intro-err", "1"); showFlash(j.error); }
       }).catch(() => {});
       ask();
+    }
+    // the skip button shows with the controls hidden too, and steps aside
+    // after 10 s without a button pressed (not while it counts down)
+    if (skipBtn) {
+      let pressed = Date.now(), since = 0;
+      ["keydown", "pointermove"].forEach((ev) => document.addEventListener(ev, () => { pressed = Date.now(); skipBtn.classList.remove("shy"); }, true));
+      setInterval(() => {
+        if (skipBtn.hidden) { since = 0; skipBtn.classList.remove("shy"); return; }
+        if (!since) since = Date.now();
+        skipBtn.classList.toggle("shy", !skipCount && !isAwake() && Date.now() - Math.max(pressed, since) > 10000);
+      }, 500);
     }
     window.gtTvSkip = () => {
       if (skipCount) { const f = skipCount.done; cancelCount(); f(); return; }

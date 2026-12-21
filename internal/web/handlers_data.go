@@ -445,13 +445,14 @@ func (s *Server) dbRestoreUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
-	tmp := filepath.Join(os.TempDir(), "gotracker-restore-"+core.RandomToken(6)+".db")
 	// only this user may read it: it holds every account's password hash
-	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) // #nosec G304 -- random temp name
+	// (os.CreateTemp makes it 0600 with a random name)
+	out, err := os.CreateTemp("", "gotracker-restore-*.db")
 	if err != nil {
 		redirectMsg(w, r, "/admin#database", "", err.Error())
 		return
 	}
+	tmp := out.Name()
 	defer os.Remove(tmp)
 	_, cerr := io.Copy(out, f)
 	if err := out.Close(); cerr == nil {

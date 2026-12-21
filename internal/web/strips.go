@@ -30,6 +30,7 @@ type stripInfo struct {
 	Cols     int     `json:"cols"`
 	Rows     int     `json:"rows"`
 	Sheets   int     `json:"sheets"`
+	Src      string  `json:"src,omitempty"` // the video, for the Storage tab
 }
 
 // stripQueue makes strips one video at a time.
@@ -138,7 +139,7 @@ func (s *Server) makeStrips(path string) error {
 		_ = os.RemoveAll(tmp)
 		return err
 	}
-	b, _ := json.Marshal(stripInfo{Interval: interval, Cols: intro.StripCols, Rows: intro.StripRows, Sheets: n})
+	b, _ := json.Marshal(stripInfo{Interval: interval, Cols: intro.StripCols, Rows: intro.StripRows, Sheets: n, Src: p})
 	if err := os.WriteFile(filepath.Join(tmp, "strips.json"), b, 0o600); err != nil {
 		_ = os.RemoveAll(tmp)
 		return err
