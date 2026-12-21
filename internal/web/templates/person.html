@@ -42,7 +42,7 @@
     <p class="row gap wrap">
       <span class="chip inline">{{if eq $x.Kind "character"}}{{icon "mask"}} Character{{else}}{{icon "user"}} Person{{end}}</span>
       {{range $x.Roles}}{{if ne . "Character"}}<span class="chip inline">{{.}}</span>{{end}}{{end}}
-      <span class="muted small">In {{len $d.Titles}} of your titles</span>
+      <span class="muted small">In {{len $d.Titles}} of your titles{{with $d.DoneN}} · {{.}} finished{{end}}</span>
       {{if $d.Hidden}}<span class="chip inline warn">{{icon "eye-off"}} Hidden from your list</span>{{end}}
     </p>
     {{with $x.Others}}<p class="small">{{if eq $x.Kind "character"}}Played / voiced by{{else}}Plays{{end}}:
@@ -65,7 +65,7 @@
   {{if $d.Titles}}<div class="person-titles">{{range $d.Titles}}
     <a class="pt-row" href="/entry/{{.EntryID}}">{{if .Cover}}<img decoding="async" loading="lazy" src="{{img .Cover}}" alt="" width="46" height="66">{{else}}<span class="avatar">{{icon (typeInfo .Type).Icon}}</span>{{end}}
       <span><b>{{.Title}}</b><small class="muted">{{icon (typeInfo .Type).Icon}} {{(typeInfo .Type).Name}}{{with .Year}} · {{.}}{{end}}</small>
-      <small>{{.Role}}{{with .Other}} · {{if eq $x.Kind "character"}}{{.}}{{else}}as {{.}}{{end}}{{end}}</small></span></a>{{end}}</div>
+      <small>{{.Role}}{{with .Other}} · {{if eq $x.Kind "character"}}{{.}}{{else}}as {{.}}{{end}}{{end}}</small></span>{{if .Done}}<span class="pt-done" title="You finished it">{{icon "check"}}</span>{{end}}</a>{{end}}</div>
   {{else}}<p class="muted">Not in any of your titles. Use the searches above to find them.</p>{{end}}
 </section>
 {{end}}

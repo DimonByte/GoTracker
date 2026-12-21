@@ -1,7 +1,13 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}
 <div class="page-head"><div><h1>{{icon "order"}} Watch order</h1>
   <p class="muted">Franchises in the order to watch, read or play them: the orders you made, and ones found in your library.</p></div>
-  <div class="row gap"><button type="button" class="btn primary" data-wo-open='{"id":0,"name":"","items":[]}'>{{icon "plus"}} New watch order</button></div>
+  <div class="row gap"><button type="button" class="btn primary" data-wo-open='{"id":0,"name":"","items":[]}'>{{icon "plus"}} New watch order</button>
+    <details class="pop"><summary class="btn ghost">{{icon "upload"}} Import</summary><div class="pop-body">
+      <form method="post" action="/watch-orders/import" enctype="multipart/form-data" class="stack wo-import">{{template "csrf" $p}}
+        <p class="muted small">A watch order someone shared (Share → Download or Copy). Its titles are matched to your library by their ids on the metadata sites, then by title.</p>
+        <label class="small">File<input type="file" name="file" accept=".json,application/json"></label>
+        <label class="small">Or paste it<textarea name="json" rows="4" placeholder='{"gotracker_watch_order": "1", …}'></textarea></label>
+        <button class="btn small primary">{{icon "check"}} Import</button></form></div></details></div>
 </div>
 
 <section class="panel" id="mine">
@@ -34,6 +40,10 @@
     <div><h3>{{$o.Name}}</h3><span class="muted small">{{$o.Word}} · {{len $o.Items}} titles{{if $o.Done}} · {{$o.Done}} done{{end}}</span></div>
     <div class="row gap">
       {{if .Mine}}<button type="button" class="btn small ghost" data-wo-open="{{$o.JSON}}">{{icon "edit"}} Edit</button>
+      <details class="pop"><summary class="btn small ghost" title="Share this order">{{icon "share"}} Share</summary><div class="pop-body stack">
+        <a class="btn small" href="/watch-orders/{{$o.ID}}/export?dl=1">{{icon "download"}} Download (.json)</a>
+        <button type="button" class="btn small" data-copy-url="/watch-orders/{{$o.ID}}/export">{{icon "copy"}} Copy as text</button>
+        <span class="muted small">Anyone with GoTracker can import it on their Watch order page.</span></div></details>
       <form method="post" action="/watch-orders" data-confirm="Remove “{{$o.Name}}”? The titles stay in your library.">{{template "csrf" $p}}<input type="hidden" name="id" value="{{$o.ID}}"><input type="hidden" name="delete" value="1"><input type="hidden" name="back" value="/watch-orders"><button class="btn small ghost danger" title="Remove this order">{{icon "trash"}}</button></form>
       {{else}}<form method="post" action="/watch-orders">{{template "csrf" $p}}<input type="hidden" name="id" value="0"><input type="hidden" name="name" value="{{$o.Name}}"><input type="hidden" name="items" value="{{range $i, $it := $o.Items}}{{if $i}},{{end}}{{$it.ID}}{{end}}"><input type="hidden" name="back" value="/watch-orders"><button class="btn small primary">{{icon "check"}} Accept</button></form>
       <button type="button" class="btn small ghost" data-wo-open="{{$o.JSON}}">{{icon "edit"}} Edit first</button>

@@ -100,6 +100,11 @@
   </div>
   {{end}}
   {{with .Acts}}<ul class="feed">{{range .}}{{template "actItem" (dict "A" . "Link" true)}}{{end}}</ul>{{end}}
+  {{with .WOs}}<div class="wo-home">{{range .}}<a class="wo-prog" href="{{if .Next}}/entry/{{.Next.ID}}{{else}}/watch-orders#mine{{end}}">
+    {{with .Next}}{{with .Cover}}<img src="{{img .}}" alt="" loading="lazy" decoding="async" width="48" height="72">{{end}}{{end}}
+    <span class="wo-prog-t"><b class="clamp1">{{.Name}}</b><small class="muted">{{.Word}} · {{.Done}} of {{.Total}}</small>
+      <span class="wo-prog-bar" role="img" aria-label="{{.Done}} of {{.Total}} done"><i style="width:{{.Pct}}%"></i></span>
+      {{with .Next}}<small>Up next: <b>{{.Title}}</b></small>{{end}}</span></a>{{end}}</div>{{end}}
   {{with .Years}}<div class="otd">{{range .}}<div class="otd-year"><h3>{{.Label}} <span class="muted">· {{.Year}}</span></h3><ul class="feed">{{range .Acts}}{{template "actItem" (dict "A" . "Link" true)}}{{end}}</ul></div>{{end}}</div>{{end}}
   {{with .Bars}}{{$u := $.User.Settings}}<div class="sbars">{{range .}}{{$t := .Type}}{{$ti := typeInfo $t}}
     <article class="sbar-card">

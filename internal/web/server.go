@@ -70,6 +70,7 @@ const userKey ctxKey = 1
 func New(st *core.Store) (*Server, error) {
 	s := &Server{Store: st, Jobs: core.NewJobs(), loginFails: map[string][]time.Time{}}
 	st.OnUpdate = s.pushChange
+	st.OnNew = s.autoTagNew
 	s.loadLibraries()
 	core.SetVerbose(s.Store.GetSetting("verbose_console") != "0")
 	core.SetDebug(s.Store.GetSetting("debug_console") == "1" || os.Getenv("GOTRACKER_DEBUG") == "1")
@@ -232,7 +233,19 @@ func (s *Server) routes() {
 	a("GET /people", s.peoplePage)
 	a("GET /find/titles", s.findTitles)
 	a("POST /watch-orders", s.watchOrderSave)
+	a("POST /entries/bulk/undo", s.entriesBulkUndo)
+	a("GET /favorites/tiers", s.favTiersPage)
+	a("GET /rank", s.rankPage)
+	a("POST /rank/suggest", s.rankSuggest)
+	a("POST /rank/apply", s.rankApply)
+	a("GET /grid", s.gridPage)
+	a("POST /favorites/tiers", s.favTiersSave)
+	a("GET /library/health", s.libraryHealthPage)
+	a("POST /library/health", s.libraryHealthAct)
+	a("POST /activity/{id}/edit", s.activityEdit)
 	a("GET /watch-orders", s.watchOrdersPage)
+	a("GET /watch-orders/{id}/export", s.watchOrderExport)
+	a("POST /watch-orders/import", s.watchOrderImport)
 	a("POST /watch-orders/settings", s.watchOrdersSettings)
 	a("POST /watch-orders/dismiss", s.watchOrdersDismiss)
 	a("GET /tiers", s.tiersPage)

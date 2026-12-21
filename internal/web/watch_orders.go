@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"regexp"
 	"sort"
@@ -388,4 +389,253 @@ func (s *Server) watchOrdersDismiss(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirectMsg(w, r, "/watch-orders#found", "Suggestion dismissed", "")
+}
+
+// woProgress is one watch order under way, for Home.
+type woProgress struct {
+	ID          int64
+	Name, Word  string
+	Done, Total int
+	Pct         int
+	Next        *woCard
+}
+
+// woProgressList: the orders you've started and not finished, the ones you
+// touched last first.
+func (s *Server) woProgressList(u *core.User) []woProgress {
+	var out []woProgress
+	type withTime struct {
+		p woProgress
+		t string
+	}
+	var list []withTime
+	for _, wo := range s.Store.WatchOrders(u.ID) {
+		p := woProgress{ID: wo.ID, Name: wo.Name}
+		var types []core.MediaType
+		last := ""
+		started := false
+		for _, id := range wo.Items {
+			e, err := s.Store.GetEntry(u.ID, id)
+			if err != nil || e.Media == nil {
+				continue
+			}
+			p.Total++
+			types = append(types, e.Media.Type)
+			if e.UpdatedAt > last {
+				last = e.UpdatedAt
+			}
+			if e.Status == core.Completed {
+				p.Done++
+				started = true
+				continue
+			}
+			if e.Progress > 0 || e.Status == core.Current || e.Status == core.Repeating {
+				started = true
+			}
+			if p.Next == nil {
+				c := s.woCardOf(u, e)
+				p.Next = &c
+			}
+		}
+		if p.Total < 2 || !started || p.Done >= p.Total {
+			continue
+		}
+		if p.Name == "" && p.Next != nil {
+			p.Name = p.Next.Title
+		}
+		p.Word = orderWord(types)
+		p.Pct = p.Done * 100 / p.Total
+		list = append(list, withTime{p, last})
+	}
+	sort.SliceStable(list, func(i, j int) bool { return list[i].t > list[j].t })
+	for i, x := range list {
+		if i == 6 {
+			break
+		}
+		out = append(out, x.p)
+	}
+	return out
+}
+
+// nextInOrder: after the last file of a title, the next title of its watch
+// order that has files to play (nil when there's none).
+func (s *Server) nextInOrder(u *core.User, e *core.Entry) *woCard {
+	w := s.Store.WatchOrderFor(u.ID, e.ID)
+	if w == nil {
+		return nil
+	}
+	after := false
+	for _, id := range w.Items {
+		if id == e.ID {
+			after = true
+			continue
+		}
+		if !after {
+			continue
+		}
+		o, err := s.Store.GetEntry(u.ID, id)
+		if err != nil || o.Media == nil || o.Status == core.Completed || o.LocalPath == "" {
+			continue
+		}
+		c := s.woCardOf(u, o)
+		return &c
+	}
+	return nil
+}
+
+// ---------- sharing a watch order ----------
+
+// woShared is a watch order as a file to share: titles with their ids on the
+// metadata sites, so it can be matched in someone else's library.
+type woShared struct {
+	Format string         `json:"gotracker_watch_order"`
+	Name   string         `json:"name"`
+	Items  []woSharedItem `json:"items"`
+}
+
+type woSharedItem struct {
+	Title string            `json:"title"`
+	Type  string            `json:"type"`
+	Year  int               `json:"year,omitempty"`
+	IDs   map[string]string `json:"ids,omitempty"`
+}
+
+// watchOrderExport: GET /watch-orders/{id}/export — the order as JSON
+// (?dl=1 downloads it).
+func (s *Server) watchOrderExport(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	id := pathID(r, "id")
+	var wo *core.WatchOrder
+	for _, x := range s.Store.WatchOrders(u.ID) {
+		if x.ID == id {
+			x := x
+			wo = &x
+		}
+	}
+	if wo == nil {
+		http.NotFound(w, r)
+		return
+	}
+	out := woShared{Format: "1", Name: wo.Name}
+	for _, eid := range wo.Items {
+		e, err := s.Store.GetEntry(u.ID, eid)
+		if err != nil || e.Media == nil {
+			continue
+		}
+		it := woSharedItem{Title: e.Media.Title, Type: string(e.Media.Type), Year: e.Media.Year, IDs: map[string]string{}}
+		for _, x := range e.Media.IDs {
+			if x.ID != "" && x.Provider != "local" {
+				it.IDs[x.Provider] = x.ID
+			}
+		}
+		out.Items = append(out.Items, it)
+	}
+	if out.Name == "" && len(out.Items) > 0 {
+		out.Name = out.Items[0].Title
+	}
+	if r.URL.Query().Get("dl") == "1" {
+		name := strings.Map(func(c rune) rune {
+			if c < 32 || strings.ContainsRune(`\/:*?"<>|`, c) {
+				return '_'
+			}
+			return c
+		}, out.Name)
+		w.Header().Set("Content-Disposition", `attachment; filename="`+name+` (watch order).json"`)
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	_ = enc.Encode(out)
+}
+
+// watchOrderImport: POST /watch-orders/import — a shared order (pasted text
+// or a file), matched to your library by the sites' ids, then by title.
+func (s *Server) watchOrderImport(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
+	raw := []byte(r.FormValue("json"))
+	if f, _, err := r.FormFile("file"); err == nil {
+		defer f.Close()
+		b := make([]byte, 0, 64<<10)
+		buf := make([]byte, 32<<10)
+		for {
+			n, err := f.Read(buf)
+			b = append(b, buf[:n]...)
+			if err != nil || len(b) > 2<<20 {
+				break
+			}
+		}
+		if len(strings.TrimSpace(string(b))) > 0 {
+			raw = b
+		}
+	}
+	var in woShared
+	if err := json.Unmarshal(raw, &in); err != nil || len(in.Items) == 0 {
+		redirectMsg(w, r, "/watch-orders#mine", "", "That isn't a shared watch order (a .json file from Share → Download, or its text)")
+		return
+	}
+	if len(in.Items) > 200 {
+		in.Items = in.Items[:200]
+	}
+	all, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Limit: 100000})
+	byID, byTitle := map[string]int64{}, map[string][]*core.Entry{}
+	for _, e := range all {
+		for _, x := range e.Media.IDs {
+			byID[x.Provider+":"+x.ID] = e.ID
+		}
+		k := string(e.Media.Type) + "|" + core.NormTitle(e.Media.Title)
+		byTitle[k] = append(byTitle[k], e)
+	}
+	var items []int64
+	var missing []string
+	seen := map[int64]bool{}
+	for _, it := range in.Items {
+		var got int64
+		for p, id := range it.IDs {
+			if n := byID[p+":"+id]; n > 0 {
+				got = n
+				break
+			}
+		}
+		if got == 0 {
+			for _, e := range byTitle[it.Type+"|"+core.NormTitle(it.Title)] {
+				if it.Year == 0 || e.Media.Year == 0 || abs(e.Media.Year-it.Year) <= 1 {
+					got = e.ID
+					break
+				}
+			}
+		}
+		if got == 0 || seen[got] {
+			if got == 0 {
+				missing = append(missing, it.Title)
+			}
+			continue
+		}
+		seen[got] = true
+		items = append(items, got)
+	}
+	if len(items) < 2 {
+		redirectMsg(w, r, "/watch-orders#mine", "", fmt.Sprintf("Only %d of its %d titles are in your library; an order needs two. Add them first: %s", len(items), len(in.Items), strings.Join(firstN(missing, 8), ", ")))
+		return
+	}
+	name := strings.TrimSpace(in.Name)
+	if rr := []rune(name); len(rr) > 120 {
+		name = string(rr[:120])
+	}
+	if _, err := s.Store.SaveWatchOrder(u.ID, core.WatchOrder{Name: name, Items: items}); err != nil {
+		redirectMsg(w, r, "/watch-orders#mine", "", err.Error())
+		return
+	}
+	msg := fmt.Sprintf("Imported “%s” with %d titles", name, len(items))
+	if len(missing) > 0 {
+		msg += fmt.Sprintf(". Not in your library (%d): %s", len(missing), strings.Join(firstN(missing, 8), ", "))
+	}
+	redirectMsg(w, r, "/watch-orders#mine", msg, "")
+}
+
+func firstN(s []string, n int) []string {
+	if len(s) > n {
+		return append(append([]string(nil), s[:n]...), "…")
+	}
+	return s
 }

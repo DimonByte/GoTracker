@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -118,4 +119,45 @@ func (s *Store) AddFavPerson(p FavPerson) (bool, error) {
 func (s *Store) RemoveFavKey(userID int64, key string) error {
 	_, err := s.DB.Exec(`DELETE FROM favorite_people WHERE user_id=? AND pkey=?`, userID, key)
 	return err
+}
+
+// FavTier is where a favourite sits in the favourites' tier list.
+type FavTier struct {
+	Tier string
+	Pos  int
+}
+
+// FavTiers maps favourite ids to their tier.
+func (s *Store) FavTiers(userID int64) map[int64]FavTier {
+	out := map[int64]FavTier{}
+	rows, err := s.DB.Query(`SELECT id, tier, tier_pos FROM favorite_people WHERE user_id=? AND tier<>''`, userID)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var t FavTier
+		if rows.Scan(&id, &t.Tier, &t.Pos) == nil {
+			out[id] = t
+		}
+	}
+	return out
+}
+
+// SetFavTierRow puts favourites (ids, in order) in a tier; "" takes them off.
+func (s *Store) SetFavTierRow(userID int64, tier string, ids []int64) error {
+	ok := tier == ""
+	for _, t := range TierNames {
+		ok = ok || t == tier
+	}
+	if !ok {
+		return fmt.Errorf("unknown tier %q", tier)
+	}
+	for i, id := range ids {
+		if _, err := s.DB.Exec(`UPDATE favorite_people SET tier=?, tier_pos=? WHERE id=? AND user_id=?`, tier, i, id, userID); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -146,7 +146,7 @@ func (s *Server) tagsPage(w http.ResponseWriter, r *http.Request) {
 	for _, c := range shown {
 		most = max(most, c.Count)
 	}
-	data := map[string]any{"Tags": shown, "Total": len(all), "Query": q.Get("q"), "Kind": kind, "Filter": t, "Mine": s.myTags(u), "AutoPrune": u.Settings.AutoPruneTags,
+	data := map[string]any{"Tags": shown, "Total": len(all), "Query": q.Get("q"), "Kind": kind, "Filter": t, "Mine": s.myTags(u), "AutoPrune": u.Settings.AutoPruneTags, "Rules": u.Settings.AutoTags, "RuleFields": core.AutoTagFields, "Colors": u.Settings.TagColors,
 		"Sort": order, "Most": most, "Libs": s.tagLibTabs(u), "AllCount": len(s.Store.TagCounts(u.ID, ""))}
 	// the view: picture tiles for every tag (the default) or Basic (pills
 	// only); picking one remembers it with the account

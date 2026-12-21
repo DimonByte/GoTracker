@@ -225,12 +225,16 @@ func (s *Server) entriesBulk(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "unknown action"})
 		return
 	}
+	undo := ""
+	if !ch.Delete {
+		undo = s.snapBulk(u, ids, ch.AddToList, r.FormValue("op"))
+	}
 	n, err := s.Store.BulkApply(u.ID, ids, ch)
 	if err != nil {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
 	}
-	writeJSON(w, 200, map[string]any{"ok": fmt.Sprintf("Updated %d entr%s", n, map[bool]string{true: "y", false: "ies"}[n == 1])})
+	writeJSON(w, 200, map[string]any{"ok": fmt.Sprintf("Updated %d entr%s", n, map[bool]string{true: "y", false: "ies"}[n == 1]), "undo": undo})
 }
 
 // ---------- episode ratings ----------

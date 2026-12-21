@@ -20,6 +20,9 @@
         <div class="pop-body stack">
           <a class="btn small" href="/tiers{{$q}}">{{icon "tiers"}} Tier list <span class="muted small">(drag covers into S–D rows)</span></a>
           <a class="btn small" href="/backlog{{$q}}">{{icon "broom"}} Clean up the backlog <span class="muted small">(planned over a year)</span></a>
+          <a class="btn small" href="/rank{{$q}}">{{icon "compare"}} Rank by picking <span class="muted small">(which is better? then suggested scores)</span></a>
+          <a class="btn small" href="/library/health">{{icon "check"}} Library health <span class="muted small">(missing files, filed twice, stuck at 0%)</span></a>
+          <a class="btn small" href="/grid">{{icon "grid"}} 3×3 grid <span class="muted small">(favourite or worst, to share)</span></a>
           <a class="btn small" href="/compare{{$q}}">{{icon "compare"}} Compare with someone <span class="muted small">(on this server)</span></a>
         </div></details>{{end}}
       {{if and .Type (ne $p.Nav "owned")}}{{$tn := (typeInfo .Type).Name}}
@@ -138,7 +141,7 @@
 {{if $d.FavCount}}<section class="panel"><div class="panel-head"><h2>{{if eq $d.FavPane "studios"}}{{icon "building"}} Studios{{else if eq $d.FavPane "genres"}}{{icon "tag"}} Genres{{else}}{{icon "tag"}} Tags{{end}} of your favourite titles</h2><span class="muted small">With how many favourites each has</span></div>
   <div class="tag-cloud">{{range $d.FavCount}}<a class="tag-pill" href="{{.Href}}">{{.Name}} <em>{{.N}}</em></a>{{end}}</div></section>
 {{else if $d.FavPane}}{{if not $d.People}}{{template "empty" "Nothing here yet."}}{{end}}{{end}}
-{{if and $d.People (not $d.Grouped)}}
+{{if and $d.People (not $d.Grouped)}}<p class="row gap fav-tier-links"><a class="btn small ghost" href="/favorites/tiers?kind=character">{{icon "tiers"}} Characters tier list</a><a class="btn small ghost" href="/favorites/tiers?kind=person">{{icon "tiers"}} People tier list</a></p>
 <section class="panel">
   <div class="panel-head"><h2>{{icon "users"}} Favourite characters &amp; people</h2><span class="muted small">Star anyone in an entry's cast or staff to add them here</span></div>
   <div class="people fav-people">{{range $d.People}}
@@ -181,6 +184,8 @@
 {{end}}
 
 {{if and (not $d.Owned) (not $d.FavPane)}}
+{{with $d.Chips}}<nav class="filter-chips" aria-label="Saved filters"><span class="muted small">{{icon "filter"}} Saved</span>{{range .}}<a class="fchip{{if .Active}} on{{end}}" href="{{if .Active}}{{$d.BaseURL}}{{else}}{{.URL}}{{end}}" title="{{if .Active}}Clear this filter{{else}}Filter: {{.Name}}{{end}}"{{if .Active}} aria-current="true"{{end}}>{{.Name}}{{if .Active}} {{icon "x"}}{{end}}</a>{{end}}
+  <button type="button" class="fchip add" data-smart-open title="Save the filters you have now">{{icon "plus"}} Save filter</button></nav>{{end}}
 <form class="toolbar" method="get" id="libFilters" data-autosubmit>{{if $d.Hidden}}<input type="hidden" name="hidden" value="1">{{end}}{{with $p.Req.URL.Query.Get "similar"}}<input type="hidden" name="similar" value="{{.}}">{{end}}{{if eq $p.Nav "favorites"}}{{with $p.Req.URL.Query.Get "tab"}}<input type="hidden" name="tab" value="{{.}}">{{end}}{{end}}
   {{if $d.Status}}<input type="hidden" name="status" value="{{$d.Status}}">{{end}}
   <input name="q" value="{{$d.Query}}" placeholder="Filter by title, creator, notes…" class="grow" aria-label="Filter">

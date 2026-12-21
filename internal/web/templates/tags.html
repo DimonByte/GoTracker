@@ -59,9 +59,13 @@
     </div></div>
   <form method="post" action="/tags/manage" class="row gap wrap">{{template "csrf" $p}}<input type="hidden" name="action" value="add">
     <input name="name" maxlength="60" placeholder="New tag… (Parent/Child to nest)" aria-label="New tag" title="Use a slash to put a tag under another: Genre/Sci-fi. Filtering by the parent shows its children too." required><button class="btn small primary">{{icon "plus"}} Add tag</button></form>
-  {{if $d.Mine}}<div class="table-wrap"><table class="table compact tag-manage"><thead><tr><th>Tag</th><th>Entries</th><th>Rename or merge into</th><th></th></tr></thead><tbody>
+  {{if $d.Mine}}<div class="table-wrap"><table class="table compact tag-manage"><thead><tr><th>Tag</th><th>Entries</th><th>Colour</th><th>Put under</th><th>Rename or merge into</th><th></th></tr></thead><tbody>
   {{range $d.Mine}}<tr class="{{if and (not .Count) (not .Virtual)}}faint{{end}}{{if .Virtual}} tag-parent{{end}}">
-    <td><a href="/tags?name={{.Name}}&kind=mine" class="tag-depth" style="--d:{{.Depth}}" title="{{.Name}}">{{if .Depth}}<span class="muted">└ </span>{{end}}{{.Leaf}}</a></td><td>{{if .Virtual}}<span class="muted small" title="Only through the tags under it">{{.Total}} in all</span>{{else}}{{.Count}}{{if gt .Total .Count}} <span class="muted small">({{.Total}} with the tags under it)</span>{{end}}{{if not .Count}} <span class="muted small">(unused)</span>{{end}}{{end}}</td>
+    <td><a href="/tags?name={{.Name}}&kind=mine" class="tag-depth" style="--d:{{.Depth}};{{tagCol $p.User.Settings .Name}}" title="{{.Name}}">{{if .Depth}}<span class="muted">└ </span>{{end}}{{.Leaf}}</a></td><td>{{if .Virtual}}<span class="muted small" title="Only through the tags under it">{{.Total}} in all</span>{{else}}{{.Count}}{{if gt .Total .Count}} <span class="muted small">({{.Total}} with the tags under it)</span>{{end}}{{if not .Count}} <span class="muted small">(unused)</span>{{end}}{{end}}</td>
+    <td><form method="post" action="/tags/manage" class="row gap tag-color-form">{{template "csrf" $p}}<input type="hidden" name="action" value="color"><input type="hidden" name="name" value="{{.Name}}">
+      {{$own := index $d.Colors (lower .Name)}}<input type="color" name="color" value="{{or $own "#7c8cff"}}" aria-label="Colour of {{.Name}}" title="{{if $own}}Its colour{{else}}No colour of its own{{if .Depth}} (it takes its parent's){{end}}: pick one{{end}}" data-autosave{{if not $own}} class="unset"{{end}}>{{if $own}}<button class="mini" name="clear" value="1" title="No colour">{{icon "x"}}</button>{{end}}</form></td>
+    <td>{{if not .Virtual}}<form method="post" action="/tags/manage" class="row gap">{{template "csrf" $p}}<input type="hidden" name="action" value="parent"><input type="hidden" name="name" value="{{.Name}}">
+      <input name="parent" maxlength="60" placeholder="Parent, e.g. Mood" aria-label="Put {{.Name}} under" list="myTagList" class="w10"><button class="btn small ghost">Move</button></form>{{end}}</td>
     <td><form method="post" action="/tags/manage" class="row gap">{{template "csrf" $p}}<input type="hidden" name="action" value="rename"><input type="hidden" name="name" value="{{.Name}}">
       <input name="to" maxlength="60" placeholder="New name (an existing tag merges)" aria-label="New name for {{.Name}}" list="myTagList"><button class="btn small">Rename</button></form></td>
     <td><form method="post" action="/tags/manage" class="inline" data-confirm="Remove the tag “{{.Name}}” from {{.Count}} entries?">{{template "csrf" $p}}<input type="hidden" name="action" value="delete"><input type="hidden" name="name" value="{{.Name}}">
@@ -69,5 +73,18 @@
   </tr>{{end}}</tbody></table></div>
   <datalist id="myTagList">{{range $d.Mine}}<option value="{{.Name}}">{{end}}</datalist>
   {{else}}<p class="muted">You haven't made any tags yet. Add one above, or give entries tags on their Edit page.</p>{{end}}
+</section>
+<section class="panel" id="autotags">
+  <div class="panel-head"><h2>{{icon "wand"}} Automatic tags</h2><span class="muted small">Given to titles that match when they're added (search, import, folder scans)</span>
+    {{if $d.Rules}}<form method="post" action="/tags/manage" class="inline">{{template "csrf" $p}}<input type="hidden" name="action" value="autotag-run"><button class="btn small" title="Tag the titles already in your library">{{icon "refresh"}} Run on my library</button></form>{{end}}</div>
+  {{if $d.Rules}}<ul class="autotag-list">{{range $i, $r := $d.Rules}}<li><span>{{$r.Describe}}</span><span class="muted">→</span><span class="tag" style="{{tagCol $p.User.Settings $r.Tag}}">{{icon "tag"}} {{$r.Tag}}</span>
+    <form method="post" action="/tags/manage" class="inline">{{template "csrf" $p}}<input type="hidden" name="action" value="autotag-del"><input type="hidden" name="i" value="{{$i}}"><button class="mini" title="Remove this rule">{{icon "x"}}</button></form></li>{{end}}</ul>{{end}}
+  <form method="post" action="/tags/manage" class="row gap wrap autotag-add">{{template "csrf" $p}}<input type="hidden" name="action" value="autotag-add">
+    <label class="small">When<select name="field">{{range $d.RuleFields}}<option value="{{index . 0}}">{{index . 1}}</option>{{end}}</select></label>
+    <label class="small">is<select name="op"><option value="lt">under</option><option value="gt">over</option><option value="eq">exactly</option><option value="has">contains (words)</option></select></label>
+    <label class="small">Value<input name="value" maxlength="100" placeholder="15, or Romance" required class="w10"></label>
+    <label class="small">Give the tag<input name="tag" maxlength="60" placeholder="Short" list="myTagList" required class="w10"></label>
+    <button class="btn small primary">{{icon "plus"}} Add rule</button></form>
+  <p class="muted small">Numbers (length, episodes, year) use under / over / exactly; words (genre, studio, format…) use exactly or contains. Titles with an unknown length or year don't match.</p>
 </section>
 {{end}}

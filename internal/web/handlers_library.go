@@ -41,6 +41,7 @@ type homeSection struct {
 	Years   []dayYear    // On this day: earlier years, newest first
 	TRows   []theatreRow // Theatre: rows of titles
 	Bars    []statusBars // Status bars: one card per library
+	WOs     []woProgress // Watch orders under way
 }
 
 // statusBars is one library's card in the home page's Status bars.
@@ -210,6 +211,8 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 				}
 				sec.Bars = append(sec.Bars, b)
 			}
+		case "watchorder":
+			sec.WOs = s.woProgressList(u)
 		case "onthisday":
 			sec.Years = onThisDay(s.Store.ActivityOnThisDay(u.ID, time.Now()), time.Now())
 		case "theatre":
@@ -236,6 +239,8 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 			empty = len(sec.TRows) == 0
 		case "statusbars":
 			empty = len(sec.Bars) == 0
+		case "watchorder":
+			empty = len(sec.WOs) == 0
 		}
 		if empty {
 			if !customize {
@@ -368,6 +373,7 @@ type libData struct {
 	Feat         []featItem // the Featured banner at the top (Settings → Appearance → Library banner)
 	Custom       string     // custom status filter
 	Lists        []core.List
+	Chips        []filterChip // smart lists of this library, as quick filters
 	Inventory    []*core.InventoryItem
 	Totals       map[string]float64
 	Owned        *ownedView // Owned & inventory: titles or copies, and the local-files filter
@@ -629,6 +635,7 @@ func (s *Server) libraryPage(w http.ResponseWriter, r *http.Request) {
 	_ = s.Store.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.type=? AND `+core.StrayEndDateSQL, u.ID, t).Scan(&strayEnd) // #nosec G202 -- a constant condition
 	d.StrayEnd = strayEnd
 	d.Tabs = buildTabs(u.Settings, t, d, noScore, strayEnd)
+	d.Chips = s.filterChips(u, d.BaseURL, r.URL.RequestURI())
 	if !u.Settings.NoMeanGrade {
 		d.Grade = meanGrade(d.Mean)
 	}
@@ -687,6 +694,7 @@ func (s *Server) allLibrariesPage(w http.ResponseWriter, r *http.Request) {
 	d.Genres = s.Store.Genres(u.ID, "")
 	d.Mean, d.MeanN = s.Store.MeanScore(u.ID, "")
 	d.BaseURL, d.Heading, d.ShowType = "/library/all", "All libraries", true
+	d.Chips = s.filterChips(u, d.BaseURL, r.URL.RequestURI())
 	if d.Query != "" {
 		d.Heading = "“" + d.Query + "” in your libraries"
 	}
@@ -1534,6 +1542,9 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 	data["WatchOrder"] = s.watchOrderView(u, e)
 	if data["WatchOrder"] == (*watchOrderView)(nil) {
 		data["WOSuggest"] = s.watchOrderSuggest(u, e)
+		data["SeenIn"] = s.seenInFor(u, e)
+		data["Fran"] = s.franchiseMapFor(u, e)
+		data["Where"] = s.whereAmIFor(u, e, time.Now())
 	}
 	data["FinishBy"] = finishByFor(e, allActs, time.Now())
 	data["Story"] = s.entryHistory(u, e, allActs, core.GetRatingSystem(u.Settings.RatingSystem))
@@ -1954,6 +1965,26 @@ func (s *Server) entryLists(w http.ResponseWriter, r *http.Request) {
 	redirectMsg(w, r, fmt.Sprintf("/entry/%d#lists", e.ID), "Lists updated", "")
 }
 
+// activityEdit: POST /activity/{id}/edit — day (YYYY-MM-DD) and amount, to
+// put a wrong date or count right.
+func (s *Server) activityEdit(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	day := strings.TrimSpace(r.FormValue("day"))
+	if _, err := time.Parse("2006-01-02", day); err != nil || day > time.Now().AddDate(0, 0, 1).Format("2006-01-02") {
+		redirectMsg(w, r, r.Referer(), "", "Pick a date that isn't in the future")
+		return
+	}
+	n := formInt(r, "amount")
+	if n < 0 || n > 100000 {
+		n = 0
+	}
+	if err := s.Store.EditActivity(u.ID, pathID(r, "id"), day, n); err != nil {
+		redirectMsg(w, r, r.Referer(), "", err.Error())
+		return
+	}
+	redirectMsg(w, r, r.Referer(), "Activity changed", "")
+}
+
 func (s *Server) activityDelete(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	s.Store.DeleteActivity(u.ID, pathID(r, "id"))
@@ -2363,4 +2394,24 @@ func sameCast(a, b []core.Person) bool {
 		}
 	}
 	return true
+}
+
+// filterChip is a smart list shown as a quick filter on its library page.
+type filterChip struct {
+	ID     int64
+	Name   string
+	URL    string
+	Active bool
+}
+
+func (s *Server) filterChips(u *core.User, base, here string) []filterChip {
+	var out []filterChip
+	for _, sl := range s.Store.SmartLists(u.ID) {
+		path, _, _ := strings.Cut(sl.URL, "?")
+		if path != base {
+			continue
+		}
+		out = append(out, filterChip{ID: sl.ID, Name: sl.Name, URL: sl.URL, Active: sl.URL == here})
+	}
+	return out
 }

@@ -1,0 +1,26 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head"><div><h1>{{icon "compare"}} Rank by picking</h1>
+  <p class="muted">Two of your finished titles at a time: pick the better one. When they're in order, you'll see suggested scores (your own scores, handed out again by rank) and choose which to keep.</p></div>
+  <form method="get" action="/rank" class="row gap wrap">
+    <label class="small">Library<select name="type" onchange="this.form.submit()"><option value="">Every library</option>{{range types}}<option value="{{.Key}}"{{if eq (print $d.T) .Key}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+    <label class="small">How many<select name="n" onchange="this.form.submit()">{{range $n := list "10" "20" "30" "50" "100"}}<option value="{{$n}}"{{if eq $n (print $d.N)}} selected{{end}}>Your top {{$n}}</option>{{end}}</select></label>
+  </form>
+</div>
+{{if lt $d.Count 2}}{{template "empty" "Finish at least two titles here to rank them."}}{{else}}
+<section class="panel rank" id="rank" data-items="{{$d.Items}}" data-key="{{$d.T}}-{{$d.N}}">
+  <div class="rank-head"><span class="muted small" id="rankLeft"></span><span class="rank-bar" aria-hidden="true"><i id="rankBar"></i></span>
+    <button type="button" class="btn small ghost" id="rankUndo" disabled>{{icon "arrow-left"}} Undo pick</button>
+    <button type="button" class="btn small ghost" id="rankRestart">{{icon "refresh"}} Start over</button></div>
+  <div class="rank-pair" id="rankPair">
+    <button type="button" class="rank-card" data-side="0"><span class="rank-cover"></span><b class="clamp2"></b><small class="muted"></small><kbd>←</kbd></button>
+    <span class="rank-or">or</span>
+    <button type="button" class="rank-card" data-side="1"><span class="rank-cover"></span><b class="clamp2"></b><small class="muted"></small><kbd>→</kbd></button>
+  </div>
+  <p class="center"><button type="button" class="link-btn small" id="rankTie">Can't decide (↓)</button></p>
+  <div id="rankDone" hidden>
+    <h2>Your order</h2>
+    <div class="table-wrap"><table class="table compact rank-table"><thead><tr><th>#</th><th>Title</th><th>Now</th><th>Suggested</th><th><label class="check"><input type="checkbox" id="rankAll" checked> Change</label></th></tr></thead><tbody id="rankRows"></tbody></table></div>
+    <div class="row gap"><button type="button" class="btn primary" id="rankApply">{{icon "check"}} Save the ticked scores</button><span class="muted small">Only ticked rows change. Each change is in the title's history.</span></div>
+  </div>
+</section>{{end}}
+{{end}}

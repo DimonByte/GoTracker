@@ -140,6 +140,20 @@ type alMedia struct {
 			} `json:"mediaRecommendation"`
 		}
 	}
+	Relations struct {
+		Edges []struct {
+			RelationType string `json:"relationType"`
+			Node         *struct {
+				ID         int
+				Type       string
+				Format     string
+				Title      struct{ Romaji, English string }
+				CoverImage struct{ Large string } `json:"coverImage"`
+				StartDate  struct{ Year int }     `json:"startDate"`
+				IsAdult    bool                   `json:"isAdult"`
+			} `json:"node"`
+		}
+	}
 }
 
 const alSearchFields = `id idMal type format status title{romaji english native} coverImage{large extraLarge} startDate{year} episodes chapters isAdult averageScore description(asHtml:false)`
@@ -183,6 +197,7 @@ nextAiringEpisode{airingAt episode}
 externalLinks{site url type}
 stats{scoreDistribution{score amount}}
 recommendations(perPage:10,sort:RATING_DESC){nodes{rating mediaRecommendation{id type title{romaji english} coverImage{large} startDate{year} isAdult}}}
+relations{edges{relationType(version:2) node{id type format title{romaji english} coverImage{large} startDate{year} isAdult}}}
 `
 
 const alFullQuery = `query($id:Int,$mal:Int,$t:MediaType){Media(id:$id,idMal:$mal,type:$t){` + alFields + `}}`
@@ -365,6 +380,24 @@ func alToMedia(m alMedia) *core.Media {
 	if len(recs) > 0 {
 		md.Extra["recs"] = string(meta.MustJSON(recs))
 		md.SetSource("recs", "AniList", url)
+	}
+	// sequels, prequels, spin-offs… for the entry page's franchise map
+	var rels []map[string]any
+	for _, ed := range m.Relations.Edges {
+		n := ed.Node
+		if n == nil || ed.RelationType == "" || ed.RelationType == "CHARACTER" || ed.RelationType == "OTHER" || len(rels) >= 24 {
+			continue
+		}
+		rt := core.Anime
+		if n.Type == "MANGA" {
+			rt = core.Manga
+		}
+		rels = append(rels, map[string]any{"t": meta.FirstNonEmpty(n.Title.English, n.Title.Romaji), "c": n.CoverImage.Large, "p": "anilist", "id": strconv.Itoa(n.ID),
+			"y": n.StartDate.Year, "type": string(rt), "adult": n.IsAdult, "rel": ed.RelationType, "f": n.Format})
+	}
+	if len(rels) > 0 {
+		md.Extra["rels"] = string(meta.MustJSON(rels))
+		md.SetSource("rels", "AniList", url)
 	}
 	for _, f := range []string{"title", "description", "cover", "backdrop", "cast", "staff", "genres", "year", "total", "runtime"} {
 		md.SetSource(f, "AniList", url)

@@ -2341,7 +2341,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
   });
   document.addEventListener("dragend", () => { document.querySelector(".lib-quick")?.classList.remove("drag-on"); $$(".dragging").forEach((c) => c.classList.remove("dragging")); $$(".drop-ok").forEach((t) => t.classList.remove("drop-ok")); dragId = null; dragIds = []; });
   const bulkDrop = async (op, value) => {
-    try { const j = await post("/entries/bulk", { ids: dragIds.join(","), op, value }); toast(j.ok); setTimeout(() => reloadKeep(), 400); }
+    try { const j = await post("/entries/bulk", { ids: dragIds.join(","), op, value }); toast(j.ok); window.gtKeepUndo?.(j); setTimeout(() => reloadKeep(), 400); }
     catch (err) { toast("Error: " + err.message); }
   };
   $$("[data-drop]").forEach((tab) => {
@@ -2839,7 +2839,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     if (op === "score") { value = prompt("Score for " + ids.length + " entries (0 clears):"); if (value === null) return; }
     if (op === "delete" && !confirm(`Remove ${ids.length} entries and their history from your library?`)) return;
     if (op === "clearmeta" && !confirm(`Clear the fetched metadata of ${ids.length} entries? Descriptions, pictures, genres, tags, cast, ratings and episode lists go; your status, scores and notes stay. Fetch it again with Refresh or the Metadata scanner.`)) return;
-    try { const j = await post("/entries/bulk", { ids: ids.join(","), op, value }); toast(j.ok); setTimeout(() => reloadKeep(), 500); }
+    try { const j = await post("/entries/bulk", { ids: ids.join(","), op, value }); toast(j.ok); window.gtKeepUndo?.(j); setTimeout(() => reloadKeep(), 500); }
     catch (e) { toast("Error: " + e.message); }
   });
 
@@ -5735,12 +5735,12 @@ Switch anyway?`)) { sel.value = was; return; }
       const tier = rowOf(drop).dataset.tier;
       const ids = Array.from(drop.querySelectorAll(".tier-cover")).map((c) => c.dataset.id);
       // the pool only takes the moved cover off the list (its order is by score)
-      return postForm("/tiers", { tier, ids: tier ? ids.join(",") : "" }).catch((e) => toast(e.message));
+      return postForm(list.dataset.save || "/tiers", { tier, ids: tier ? ids.join(",") : "" }).catch((e) => toast(e.message));
     };
     const move = (cover, drop, before) => {
       const from = cover.parentElement;
       if (before) drop.insertBefore(cover, before); else drop.append(cover);
-      if (!rowOf(drop).dataset.tier) postForm("/tiers", { tier: "", ids: cover.dataset.id }).catch((e) => toast(e.message));
+      if (!rowOf(drop).dataset.tier) postForm(list.dataset.save || "/tiers", { tier: "", ids: cover.dataset.id }).catch((e) => toast(e.message));
       else saveRow(drop);
       if (from !== drop && rowOf(from).dataset.tier) saveRow(from);
     };
@@ -7914,7 +7914,7 @@ document.addEventListener("change", (e) => {
   pop.addEventListener("click", (e) => { const b = e.target.closest("[data-k]"); if (!b) return; e.stopPropagation(); pop.hidden = true; use(+b.dataset.k); });
   document.addEventListener("click", (e) => { if (!pop.hidden && !e.target.closest(".vov-audio")) pop.hidden = true; });
   document.addEventListener("keydown", (e) => {
-    if ((e.key === "a" || e.key === "A") && !e.ctrlKey && !e.metaKey && !e.altKey && tracks.length > 1 && !e.target.closest?.("input, textarea, select, [contenteditable]")) { e.preventDefault(); use((cur + 1) % tracks.length); }
+    if ((e.key === "v" || e.key === "V") && !e.ctrlKey && !e.metaKey && !e.altKey && tracks.length > 1 && !e.target.closest?.("input, textarea, select, [contenteditable]")) { e.preventDefault(); use((cur + 1) % tracks.length); }
   });
   fetch(base, { credentials: "same-origin" }).then((r) => r.json()).then((j) => {
     tracks = j.tracks || [];
@@ -7923,4 +7923,327 @@ document.addEventListener("change", (e) => {
     if (cur !== 0) cur = 0; // the browser plays the file's first track
     box.hidden = false; paint();
   }).catch(() => {});
+})();
+
+// ---------- undo a bulk edit (survives the page reload that follows it) ----------
+(() => {
+  const KEY = "gt-undo";
+  window.gtKeepUndo = (j) => { if (j && j.undo) try { sessionStorage.setItem(KEY, JSON.stringify({ t: j.undo, text: j.ok, until: Date.now() + 60000 })); } catch (e) {} };
+  let u = null; try { u = JSON.parse(sessionStorage.getItem(KEY) || "null"); } catch (e) {}
+  if (!u || !u.t || Date.now() > u.until) return;
+  const bar = document.createElement("div"); bar.className = "undo-bar"; bar.setAttribute("role", "status");
+  const msg = document.createElement("span"); msg.textContent = u.text || "Changed";
+  const btn = document.createElement("button"); btn.type = "button"; btn.className = "btn small"; btn.textContent = "Undo";
+  const x = document.createElement("button"); x.type = "button"; x.className = "mini"; x.setAttribute("aria-label", "Close"); x.textContent = "\u00d7";
+  const close = () => { bar.remove(); try { sessionStorage.removeItem(KEY); } catch (e) {} };
+  x.addEventListener("click", close);
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    const fd = new FormData(); fd.append("csrf", document.body.dataset.csrf || ""); fd.append("token", u.t);
+    const r = await fetch("/entries/bulk/undo", { method: "POST", body: fd, credentials: "same-origin", headers: { Accept: "application/json", "X-CSRF-Token": document.body.dataset.csrf || "" } });
+    const j = await r.json().catch(() => ({}));
+    close();
+    window.gtToast?.(j.ok || j.error || "Undo failed");
+    if (r.ok) setTimeout(() => location.reload(), 600);
+  });
+  bar.append(msg, btn, x); document.body.append(bar);
+  setTimeout(close, Math.max(1000, u.until - Date.now()));
+})();
+
+// ---------- video player: speed per title, skipped parts ----------
+(() => {
+  const vp = document.getElementById("vplayer"), v = document.getElementById("video");
+  if (!vp || !v) return;
+  const rail = vp.querySelector(".vov-rail");
+  const key = () => vp.dataset.key || "";                       // pos-ENTRY-FILE
+  const entry = () => (/^pos-(\d+)-/.exec(key()) || [])[1] || "";
+  const clock = (s) => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
+  const band = (cls, a, b, title) => {
+    if (!rail || !v.duration) return null;
+    const i = document.createElement("i"); i.className = cls;
+    i.style.left = (a / v.duration * 100) + "%"; i.style.width = (Math.max(0, b - a) / v.duration * 100) + "%";
+    if (title) i.title = title;
+    rail.append(i); return i;
+  };
+
+  // the speed is remembered for each title (a talky show at 1.25×, a film at 1×)
+  const spKey = () => entry() ? "vspeed-e" + entry() : "";
+  let applying = false;
+  const applySpeed = () => {
+    const k = spKey(); if (!k) return;
+    let r = 0; try { r = parseFloat(localStorage.getItem(k)); } catch (e) {}
+    if (r > 0 && Math.abs((v.playbackRate || 1) - r) > 0.001) { applying = true; (window.gtSetSpeed || ((x) => (v.playbackRate = x)))(r); applying = false; }
+  };
+  v.addEventListener("ratechange", () => { if (applying) return; const k = spKey(); if (k) try { localStorage.setItem(k, String(v.playbackRate || 1)); } catch (e) {} });
+
+  // the parts you skipped: what you watched is kept per file; the gaps before
+  // the furthest point you reached are marked on the seek bar
+  const seenKey = () => "gt-seen-" + key();
+  let seen = [], seg = null, lastSave = 0, skipEls = [];
+  const merge = (list) => {
+    list = list.filter((r) => r[1] > r[0]).sort((a, b) => a[0] - b[0]);
+    const out = [];
+    for (const r of list) { const l = out[out.length - 1]; if (l && r[0] <= l[1] + 3) l[1] = Math.max(l[1], r[1]); else out.push([r[0], r[1]]); }
+    return out;
+  };
+  const save = () => {
+    const all = merge(seg ? [...seen, seg] : seen.slice());
+    try { localStorage.setItem(seenKey(), JSON.stringify(all.map((r) => [Math.round(r[0]), Math.round(r[1])]).slice(0, 200))); } catch (e) {}
+  };
+  const paintSkips = () => {
+    skipEls.forEach((x) => x.remove()); skipEls = [];
+    if (!v.duration) return;
+    const all = merge(seg ? [...seen, seg] : seen.slice());
+    if (!all.length) return;
+    let at = 0;
+    for (const r of all) {
+      if (r[0] - at >= 20) { const el = band("vov-skip", at, r[0], `Skipped ${clock(at)}–${clock(r[0])}`); if (el) skipEls.push(el); }
+      at = Math.max(at, r[1]);
+    }
+  };
+  const load = () => {
+    seen = []; seg = null;
+    try { seen = JSON.parse(localStorage.getItem(seenKey()) || "[]").filter((r) => Array.isArray(r) && r.length === 2); } catch (e) {}
+    paintSkips();
+  };
+  v.addEventListener("timeupdate", () => {
+    if (v.paused || v.seeking) return;
+    const t = v.currentTime;
+    if (seg && t >= seg[1] - 0.5 && t - seg[1] < 3 * (v.playbackRate || 1)) seg[1] = t;
+    else { if (seg) seen = merge([...seen, seg]); seg = [t, t]; }
+    if (Date.now() - lastSave > 5000) { lastSave = Date.now(); save(); paintSkips(); }
+  });
+  v.addEventListener("seeking", () => { if (seg) { seen = merge([...seen, seg]); seg = null; } });
+  v.addEventListener("pause", () => { save(); paintSkips(); });
+  addEventListener("pagehide", save);
+  // a new file (also when Next swaps it in place)
+  let shown = "";
+  v.addEventListener("loadedmetadata", () => {
+    shown = key(); load(); applySpeed();
+  });
+  if (v.readyState >= 1) { shown = key(); load(); applySpeed(); }
+})();
+
+// copy what an address returns (a shared watch order…) to the clipboard
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest?.("[data-copy-url]"); if (!b) return;
+  const u = b.dataset.copyUrl; if (!u.startsWith("/") || u.startsWith("//")) return;
+  try { const t = await fetch(u, { credentials: "same-origin" }).then((r) => { if (!r.ok) throw new Error(r.statusText); return r.text(); }); await navigator.clipboard.writeText(t); window.gtToast?.("Copied"); }
+  catch (err) { window.gtToast?.("Couldn't copy: " + err.message); }
+});
+
+// a colour picker that saves when a colour is chosen (tag colours)
+document.addEventListener("change", (e) => { const c = e.target.closest?.("input[type=color][data-autosave]"); if (c) c.form?.requestSubmit(); });
+
+// ---------- Rank by picking: a binary insertion sort, one question at a time ----------
+(() => {
+  const box = document.getElementById("rank"); if (!box) return;
+  let items = []; try { items = JSON.parse(box.dataset.items || "[]"); } catch (e) {}
+  if (items.length < 2) return;
+  const byId = new Map(items.map((x) => [x.id, x]));
+  const KEY = "gt-rank-" + box.dataset.key + "-" + items.map((x) => x.id).join(".").slice(0, 400);
+  // state: order (sorted so far, best first), next (index of the item being placed), lo/hi (search window), picks (for undo)
+  let st = null;
+  const fresh = () => ({ order: [items[0].id], next: 1, lo: 0, hi: 1, hist: [] });
+  try { st = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) {}
+  if (!st || !Array.isArray(st.order)) st = fresh();
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+  const $id = (x) => document.getElementById(x);
+  const cards = box.querySelectorAll(".rank-card");
+  const fill = (card, it) => {
+    const cv = card.querySelector(".rank-cover"); cv.textContent = "";
+    if (it.cover) { const im = new Image(); im.src = it.cover; im.alt = ""; im.decoding = "async"; cv.append(im); }
+    card.querySelector("b").textContent = it.title; card.querySelector("small").textContent = it.sub || "";
+    card.title = it.title;
+  };
+  const est = () => { let n = 0; for (let k = 2; k <= items.length; k++) n += Math.ceil(Math.log2(k)); return Math.max(1, n); };
+  const draw = () => {
+    if (st.next >= items.length) return finish();
+    const cand = items[st.next], mid = Math.floor((st.lo + st.hi) / 2), other = byId.get(st.order[mid]);
+    fill(cards[0], cand); fill(cards[1], other);
+    cards[0].dataset.id = cand.id; cards[1].dataset.id = other.id;
+    $id("rankLeft").textContent = `Placing ${st.next + 1} of ${items.length} · ${st.hist.length} picks so far`;
+    $id("rankBar").style.width = Math.min(100, st.hist.length / est() * 100) + "%";
+    $id("rankUndo").disabled = !st.hist.length;
+  };
+  // better = the new title beats the one in the middle of the window
+  const pick = (better) => {
+    if (st.next >= items.length) return;
+    st.hist.push(JSON.stringify({ order: st.order, next: st.next, lo: st.lo, hi: st.hi }));
+    if (st.hist.length > 400) st.hist.shift();
+    const mid = Math.floor((st.lo + st.hi) / 2);
+    if (better) st.hi = mid; else st.lo = mid + 1;
+    if (st.lo >= st.hi) {
+      st.order.splice(st.lo, 0, items[st.next].id);
+      st.next++; st.lo = 0; st.hi = st.order.length;
+    }
+    save(); draw();
+  };
+  cards[0].addEventListener("click", () => pick(true));
+  cards[1].addEventListener("click", () => pick(false));
+  $id("rankTie").addEventListener("click", () => pick(false));
+  $id("rankUndo").addEventListener("click", () => { const h = st.hist.pop(); if (!h) return; const o = JSON.parse(h); Object.assign(st, o); save(); $id("rankDone").hidden = true; $id("rankPair").hidden = false; $id("rankTie").hidden = false; draw(); });
+  $id("rankRestart").addEventListener("click", () => { if (st.hist.length && !confirm("Start the ranking over?")) return; st = fresh(); save(); $id("rankDone").hidden = true; $id("rankPair").hidden = false; $id("rankTie").hidden = false; draw(); });
+  document.addEventListener("keydown", (e) => {
+    if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || "") || $id("rankPair").hidden) return;
+    if (e.key === "ArrowLeft") { e.preventDefault(); pick(true); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); pick(false); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); pick(false); }
+  });
+  const csrf = () => document.body.dataset.csrf || "";
+  const send = async (url, fields) => {
+    const fd = new FormData(); fd.append("csrf", csrf()); Object.entries(fields).forEach(([k, v]) => fd.append(k, v));
+    const r = await fetch(url, { method: "POST", body: fd, credentials: "same-origin", headers: { Accept: "application/json", "X-CSRF-Token": csrf() } });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.statusText); return j;
+  };
+  async function finish() {
+    $id("rankPair").hidden = true; $id("rankTie").hidden = true;
+    $id("rankLeft").textContent = `All ${items.length} in order after ${st.hist.length} picks`; $id("rankBar").style.width = "100%";
+    $id("rankUndo").disabled = !st.hist.length;
+    let j; try { j = await send("/rank/suggest", { ids: st.order.join(",") }); } catch (e) { window.gtToast?.(e.message); return; }
+    const tb = $id("rankRows"); tb.textContent = "";
+    j.rows.forEach((r) => {
+      const tr = document.createElement("tr"); if (!r.changed) tr.className = "faint";
+      const td = (t) => { const c = document.createElement("td"); c.textContent = t; return c; };
+      const a = document.createElement("a"); a.href = "/entry/" + r.id; a.textContent = r.title;
+      const t2 = document.createElement("td"); t2.append(a);
+      const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = r.changed; cb.disabled = !r.changed; cb.dataset.id = r.id; cb.dataset.score = r.score; cb.setAttribute("aria-label", "Change the score of " + r.title);
+      const t5 = document.createElement("td"); t5.append(cb);
+      const nw = td(r.new); if (r.changed) nw.className = "strong";
+      tr.append(td(r.pos), t2, td(r.old), nw, t5); tb.append(tr);
+    });
+    $id("rankDone").hidden = false;
+  }
+  $id("rankAll").addEventListener("change", (e) => box.querySelectorAll("#rankRows input:not(:disabled)").forEach((c) => (c.checked = e.target.checked)));
+  $id("rankApply").addEventListener("click", async () => {
+    const pairs = [...box.querySelectorAll("#rankRows input:checked:not(:disabled)")].map((c) => c.dataset.id + ":" + c.dataset.score);
+    if (!pairs.length) return window.gtToast?.("Nothing ticked");
+    try { const j = await send("/rank/apply", { scores: pairs.join(",") }); window.gtToast?.(j.ok); try { localStorage.removeItem(KEY); } catch (e) {} setTimeout(() => location.reload(), 900); }
+    catch (e) { window.gtToast?.(e.message); }
+  });
+  draw();
+})();
+
+// ---------- 3×3 grid: nine covers, saved / copied / shared as a picture ----------
+(() => {
+  const root = document.getElementById("grid3"); if (!root) return;
+  const $id = (x) => document.getElementById(x);
+  const KEY = "gt-grid3";
+  let st = { title: "", names: true, cells: Array(9).fill(null) };
+  try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s && Array.isArray(s.cells) && s.cells.length === 9) st = s; } catch (e) {}
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { window.gtToast?.("This browser's storage is full: use smaller pictures"); } };
+  const grid = $id("g3Grid"), title = $id("g3Title"), names = $id("g3Names");
+  title.value = st.title || ""; names.checked = st.names !== false;
+  let editing = -1, dragFrom = -1;
+  const draw = () => {
+    grid.textContent = "";
+    st.cells.forEach((c, i) => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "g3-cell" + (c ? "" : " empty"); b.draggable = !!c; b.dataset.i = i;
+      b.setAttribute("aria-label", c ? `Square ${i + 1}: ${c.title}` : `Square ${i + 1}: empty, choose a title`);
+      if (c && c.img) { const im = new Image(); im.src = c.img; im.alt = ""; im.decoding = "async"; b.append(im); }
+      else if (!c) { const s = document.createElement("span"); s.className = "g3-plus"; s.textContent = "+"; b.append(s); }
+      if (c && names.checked) { const t = document.createElement("span"); t.className = "g3-name"; t.textContent = c.title; b.append(t); }
+      b.addEventListener("click", () => open(i));
+      b.addEventListener("keydown", (e) => { if ((e.key === "Delete" || e.key === "Backspace") && st.cells[i]) { e.preventDefault(); st.cells[i] = null; save(); draw(); grid.children[i]?.focus(); } });
+      b.addEventListener("dragstart", (e) => { dragFrom = i; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(i)); b.classList.add("dragging"); });
+      b.addEventListener("dragend", () => b.classList.remove("dragging"));
+      b.addEventListener("dragover", (e) => { if (dragFrom >= 0) { e.preventDefault(); b.classList.add("over"); } });
+      b.addEventListener("dragleave", () => b.classList.remove("over"));
+      b.addEventListener("drop", (e) => { e.preventDefault(); if (dragFrom < 0 || dragFrom === i) return; [st.cells[dragFrom], st.cells[i]] = [st.cells[i], st.cells[dragFrom]]; dragFrom = -1; save(); draw(); });
+      grid.append(b);
+    });
+  };
+  // choosing a square
+  const dlg = $id("g3Dlg"), find = $id("g3Find"), hits = $id("g3Hits"), file = $id("g3File"), nm = $id("g3Name");
+  const open = (i) => { editing = i; $id("g3N").textContent = i + 1; find.value = ""; hits.textContent = ""; file.value = ""; nm.value = st.cells[i]?.title || ""; dlg.showModal(); find.focus(); };
+  const set = (cell) => { st.cells[editing] = cell; save(); draw(); };
+  nm.addEventListener("input", () => { if (st.cells[editing]) { st.cells[editing].title = nm.value; save(); draw(); } });
+  let tm = 0;
+  find.addEventListener("input", () => {
+    clearTimeout(tm);
+    tm = setTimeout(async () => {
+      const q = find.value.trim(); hits.textContent = ""; if (q.length < 2) return;
+      const r = await fetch("/find/titles?q=" + encodeURIComponent(q), { credentials: "same-origin" }).then((x) => x.json()).catch(() => []);
+      r.forEach((h) => {
+        const b = document.createElement("button"); b.type = "button"; b.className = "g3-hit";
+        if (h.img) { const im = new Image(); im.src = h.img; im.alt = ""; b.append(im); }
+        const t = document.createElement("span"); const s1 = document.createElement("b"); s1.textContent = h.title; const s2 = document.createElement("small"); s2.className = "muted"; s2.textContent = h.sub || ""; t.append(s1, s2); b.append(t);
+        b.addEventListener("click", () => { set({ id: h.id, title: h.title, img: h.img || "" }); dlg.close(); });
+        hits.append(b);
+      });
+      if (!r.length) { const p = document.createElement("p"); p.className = "muted small"; p.textContent = "Nothing in your library by that name."; hits.append(p); }
+    }, 200);
+  });
+  find.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); hits.querySelector("button")?.click(); } });
+  // your own picture: made smaller and kept in this browser
+  file.addEventListener("change", () => {
+    const f = file.files?.[0]; if (!f || !f.type.startsWith("image/")) return;
+    const url = URL.createObjectURL(f), im = new Image();
+    im.onload = () => {
+      const W = 360, H = 540, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+      const g = cv.getContext("2d"), s = Math.max(W / im.width, H / im.height);
+      g.drawImage(im, (W - im.width * s) / 2, (H - im.height * s) / 2, im.width * s, im.height * s);
+      URL.revokeObjectURL(url);
+      set({ id: 0, title: nm.value.trim() || f.name.replace(/\.[^.]+$/, ""), img: cv.toDataURL("image/jpeg", 0.82) }); dlg.close();
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); window.gtToast?.("That picture couldn't be read"); };
+    im.src = url;
+  });
+  title.addEventListener("input", () => { st.title = title.value; save(); });
+  names.addEventListener("change", () => { st.names = names.checked; save(); draw(); });
+  root.querySelectorAll("[data-g3-title]").forEach((b) => b.addEventListener("click", () => { title.value = st.title = b.dataset.g3Title; save(); }));
+  $id("g3Clear").addEventListener("click", () => { if (!confirm("Empty all nine squares?")) return; st.cells = Array(9).fill(null); save(); draw(); });
+  $id("g3Fill").addEventListener("change", async (e) => {
+    if (!e.target.checked) return;
+    const top = await fetch("/grid?top=1", { credentials: "same-origin" }).then((x) => x.json()).catch(() => []);
+    const have = new Set(st.cells.filter(Boolean).map((c) => c.id));
+    for (let i = 0; i < 9; i++) {
+      if (st.cells[i]) continue;
+      const c = top.find((x) => !have.has(x.id)); if (!c) break;
+      have.add(c.id); st.cells[i] = { id: c.id, title: c.title, img: c.img };
+    }
+    e.target.checked = false; save(); draw();
+  });
+  // the picture: 3×3 covers, the heading on top
+  const render = async () => {
+    const cw = 300, ch = 450, gap = 10, pad = 28, head = st.title ? 90 : 0, nameH = names.checked ? 54 : 0;
+    const W = pad * 2 + cw * 3 + gap * 2, H = pad * 2 + head + (ch + nameH) * 3 + gap * 2 + 26;
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    const g = cv.getContext("2d"), cs = getComputedStyle(document.body);
+    const font = cs.fontFamily || "system-ui, sans-serif";
+    g.fillStyle = "#11131a"; g.fillRect(0, 0, W, H);
+    if (st.title) { g.fillStyle = "#f2f3f7"; g.font = `700 44px ${font}`; g.textBaseline = "middle"; g.fillText(st.title, pad, pad + head / 2 - 6, W - pad * 2); }
+    const load = (src) => new Promise((ok) => { if (!src) return ok(null); const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src; });
+    for (let i = 0; i < 9; i++) {
+      const x = pad + (i % 3) * (cw + gap), y = pad + head + Math.floor(i / 3) * (ch + nameH + gap), c = st.cells[i];
+      g.fillStyle = "#1c1f2a"; g.fillRect(x, y, cw, ch);
+      const im = c ? await load(c.img) : null;
+      if (im) { const s = Math.max(cw / im.width, ch / im.height); g.save(); g.beginPath(); g.rect(x, y, cw, ch); g.clip(); g.drawImage(im, x + (cw - im.width * s) / 2, y + (ch - im.height * s) / 2, im.width * s, im.height * s); g.restore(); }
+      if (c && names.checked) {
+        g.fillStyle = "#e6e8ef"; g.font = `600 22px ${font}`; g.textBaseline = "top";
+        let t = c.title || ""; while (t.length > 1 && g.measureText(t).width > cw) t = t.slice(0, -2) + "…";
+        g.fillText(t, x, y + ch + 12, cw);
+      }
+    }
+    g.fillStyle = "#6b7080"; g.font = `500 16px ${font}`; g.textBaseline = "bottom"; g.fillText("Made with GoTracker", pad, H - 10);
+    return new Promise((ok, bad) => { try { cv.toBlob((b) => (b ? ok(b) : bad(new Error("no picture"))), "image/png"); } catch (e) { bad(e); } });
+  };
+  const fileName = () => (st.title || "3x3").replace(/[\\/:*?"<>|]+/g, "_") + ".png";
+  $id("g3Save").addEventListener("click", async () => {
+    try { const b = await render(); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = fileName(); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+    catch (e) { window.gtToast?.("Couldn't make the picture: " + e.message); }
+  });
+  $id("g3Copy").addEventListener("click", async () => {
+    try { const b = await render(); await navigator.clipboard.write([new ClipboardItem({ "image/png": b })]); window.gtToast?.("Copied: paste it anywhere"); }
+    catch (e) { window.gtToast?.("This browser can't copy pictures here: use Save picture"); }
+  });
+  const sh = $id("g3Share");
+  if (navigator.canShare && navigator.canShare({ files: [new File([new Blob()], "x.png", { type: "image/png" })] })) {
+    sh.hidden = false;
+    sh.addEventListener("click", async () => {
+      try { const b = await render(); await navigator.share({ files: [new File([b], fileName(), { type: "image/png" })], title: st.title || "3×3" }); }
+      catch (e) { if (e.name !== "AbortError") window.gtToast?.("Couldn't share: " + e.message); }
+    });
+  }
+  draw();
 })();

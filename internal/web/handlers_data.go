@@ -322,6 +322,12 @@ func (s *Server) exportData(w http.ResponseWriter, r *http.Request) {
 		if _, err := imports.ExportLetterboxdCSV(s.Store, u, wl, w); err != nil {
 			log.Printf("Letterboxd export failed: %v", err)
 		}
+	case "letterboxd-diary":
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-letterboxd-diary-%s.csv"`, u.Username, stamp))
+		if _, err := imports.ExportLetterboxdDiaryCSV(s.Store, u, w); err != nil {
+			log.Printf("Letterboxd diary export failed: %v", err)
+		}
 	case "goodreads":
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-goodreads-%s.csv"`, u.Username, stamp))

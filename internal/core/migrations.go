@@ -486,4 +486,9 @@ CREATE TABLE sign_ins (
 );
 CREATE INDEX sign_ins_user ON sign_ins(user_id, at);
 `,
+	// favourite characters and people in tiers (S…D)
+	`
+ALTER TABLE favorite_people ADD COLUMN tier TEXT NOT NULL DEFAULT '';
+ALTER TABLE favorite_people ADD COLUMN tier_pos INTEGER NOT NULL DEFAULT 0;
+`,
 }

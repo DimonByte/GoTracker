@@ -60,7 +60,7 @@
       {{end}}
       </div>
       <div class="summary-chips">
-        <span class="top-tags">{{if and $e.Tags (not (encrypted (index $e.Tags 0)))}}{{range $i, $t := $e.Tags}}{{if lt $i 3}}<a class="tag" href="/library/{{$m.Type}}?tag={{$t}}" title="Your tag — see your other titles with it">{{icon "tag"}} {{$t}}</a>{{end}}{{end}}{{if gt (len $e.Tags) 3}}<a class="tag-more" href="/entry/{{$e.ID}}?edit=1#tags" data-add-tags title="Also tagged: {{range $i, $t := $e.Tags}}{{if ge $i 3}}{{if gt $i 3}}, {{end}}{{$t}}{{end}}{{end}}">+{{sub (len $e.Tags) 3}} other tag{{if ne (len $e.Tags) 4}}s{{end}}</a>{{end}}{{else}}{{range $i, $t := $m.Genres}}{{if lt $i 3}}<a class="tag subtle" href="/library/{{$m.Type}}?genre={{$t}}" title="Genre — see your other titles with it">{{$t}}</a>{{end}}{{end}}{{$more := len $m.Tags}}{{if gt (len $m.Genres) 3}}{{$more = add $more (sub (len $m.Genres) 3)}}{{end}}{{if $more}}<a class="tag-more" href="#overview" data-goto="entry-details" title="{{range $i, $t := $m.Genres}}{{if ge $i 3}}{{$t}}, {{end}}{{end}}{{join $m.Tags ", "}}">{{icon "plus"}} {{$more}} more tag{{if ne $more 1}}s{{end}}</a>{{end}}{{end}}
+        <span class="top-tags">{{if and $e.Tags (not (encrypted (index $e.Tags 0)))}}{{range $i, $t := $e.Tags}}{{if lt $i 3}}<a class="tag" style="{{tagCol $p.User.Settings $t}}" href="/library/{{$m.Type}}?tag={{$t}}" title="Your tag — see your other titles with it">{{icon "tag"}} {{$t}}</a>{{end}}{{end}}{{if gt (len $e.Tags) 3}}<a class="tag-more" href="/entry/{{$e.ID}}?edit=1#tags" data-add-tags title="Also tagged: {{range $i, $t := $e.Tags}}{{if ge $i 3}}{{if gt $i 3}}, {{end}}{{$t}}{{end}}{{end}}">+{{sub (len $e.Tags) 3}} other tag{{if ne (len $e.Tags) 4}}s{{end}}</a>{{end}}{{else}}{{range $i, $t := $m.Genres}}{{if lt $i 3}}<a class="tag subtle" href="/library/{{$m.Type}}?genre={{$t}}" title="Genre — see your other titles with it">{{$t}}</a>{{end}}{{end}}{{$more := len $m.Tags}}{{if gt (len $m.Genres) 3}}{{$more = add $more (sub (len $m.Genres) 3)}}{{end}}{{if $more}}<a class="tag-more" href="#overview" data-goto="entry-details" title="{{range $i, $t := $m.Genres}}{{if ge $i 3}}{{$t}}, {{end}}{{end}}{{join $m.Tags ", "}}">{{icon "plus"}} {{$more}} more tag{{if ne $more 1}}s{{end}}</a>{{end}}{{end}}
           {{if not (encrypted $e.Notes)}}<a class="tag-add" href="/entry/{{$e.ID}}?edit=1#tags" data-add-tags title="Add your own tags to this entry">{{icon "plus"}} {{if $e.Tags}}Edit tags{{else}}Add tags{{end}}</a>{{end}}</span>
         {{if gt $e.Priority 0}}<span class="chip inline big prio-text p{{$e.Priority}}" title="The priority you gave it (sort and filter your library by it)">{{icon "flag"}} {{priority $e.Priority}} priority</span>{{end}}
         {{if $e.HasStrayEndDate}}<span class="chip inline big warn-chip stray-end-chip" title="The finish date is meant for completed entries — this one is {{statusText $u $e.Status $m.Type $e.CustomStatus}}">{{icon "info"}} Finished {{date $e.EndDate}}, but not completed <button type="button" class="link-btn" data-clear-end="{{$e.ID}}">Clear finish date</button></span>{{end}}
@@ -231,6 +231,12 @@
           {{with $m.Extra.background}}<details><summary class="muted small">Background</summary><div class="prose">{{paragraphs .}}</div></details>{{end}}
         </section>
         {{end}}
+        {{with $d.Where}}<section class="panel where-am-i" aria-label="Where you are">
+          <div class="wai-main"><span class="wai-at">{{.Unit}} <b class="num">{{.At}}</b>{{with .Total}}<span class="muted"> of {{.}}</span>{{end}}</span>
+            <span class="muted small">{{if .Since}}Last time {{.Since}} ago{{else}}Last time today{{end}}{{with .AtTitle}} · “{{.}}”{{end}}</span></div>
+          {{with .Recap}}<p class="wai-recap"><span class="muted small">{{$.Data.Where.RecapFrom}}:</span> {{.}}</p>{{end}}
+          {{with .NextHref}}<a class="btn small primary" href="{{.}}">{{icon "play"}} Continue</a>{{end}}
+        </section>{{end}}
         {{with $d.WatchOrder}}<section class="panel wo" id="watch-order">
           <div class="panel-head"><h2>{{icon "order"}} {{or .Name .Word}} <span class="muted small">{{if .Name}}{{.Word}} · {{end}}{{.Done}} of {{len .Story}} done</span></h2>
             <span class="seg small" role="group" aria-label="Order"><button type="button" class="on" data-wo-show="story" title="The order you set, e.g. the story's own order">Your order</button><button type="button" data-wo-show="release" title="The order they came out in">Release order</button></span>
@@ -247,6 +253,15 @@
         </section>{{end}}{{end}}
         <script type="application/json" id="woData">{{json (dict "id" (or (and $d.WatchOrder $d.WatchOrder.ID) 0) "name" (or (and $d.WatchOrder $d.WatchOrder.Name) "") "entry" $e.ID "title" $m.Title "items" (or (and $d.WatchOrder $d.WatchOrder.Story) (list)) "suggest" $d.WOSuggest)}}</script>
         {{template "woDialog" $m.Title}}
+        {{with $d.Fran}}<section class="panel fran" id="franchise">
+          <div class="panel-head"><h2>{{icon "layers"}} Franchise</h2><span class="muted small">What comes before and after, and what sits beside it. Dimmed ones aren't in your library.</span></div>
+          <div class="fran-flow">
+            {{if .Before}}<div class="fran-col"><span class="fran-h">Before</span>{{range .Before}}{{template "franNode" (dict "N" . "P" $p)}}{{end}}</div><span class="fran-arrow" aria-hidden="true">{{icon "arrow-right"}}</span>{{end}}
+            <div class="fran-col fran-here"><span class="fran-h">This</span><div class="fran-node here">{{with $e.Cover}}<img src="{{img .}}" alt="" loading="lazy" decoding="async">{{end}}<span><b class="clamp2">{{$m.Title}}</b><small class="muted">{{(typeInfo $m.Type).Singular}}{{with $m.Year}} · {{.}}{{end}}</small></span></div></div>
+            {{if .After}}<span class="fran-arrow" aria-hidden="true">{{icon "arrow-right"}}</span><div class="fran-col"><span class="fran-h">After</span>{{range .After}}{{template "franNode" (dict "N" . "P" $p)}}{{end}}</div>{{end}}
+          </div>
+          {{with .Beside}}<div class="fran-beside"><span class="fran-h">Beside it</span><div class="fran-row">{{range .}}{{template "franNode" (dict "N" . "P" $p)}}{{end}}</div></div>{{end}}
+        </section>{{end}}
         {{if $m.Cast}}
         <section class="panel">
           <div class="panel-head"><h2>{{if or (eq $m.Type "anime") (eq $m.Type "manga") (eq $m.Type "vn")}}{{tx $p "Characters & voice actors"}}{{else}}{{tx $p "Cast"}}{{end}}</h2>{{with srcOf $m "cast"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{end}}{{end}}</div>
@@ -264,6 +279,7 @@
                 <span class="pc-name"><a class="pc-link strong" href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}{{if .Character}} ({{if $drawn}}voice actor{{else}}actor{{end}}){{end}}">{{personName $u .}}</a><a class="pc-find" href="/people/view?kind=person&amp;name={{.Name}}" data-find-name="{{.Name}}" title="Open {{.Name}}'s page in Characters &amp; People" aria-label="Open {{.Name}}'s page">{{icon "search"}}</a></span>
                 {{with .Character}}<span class="pc-name pc-char"><span class="muted">as</span> <a class="pc-link" href="/people/view?kind=character&amp;name={{.}}&amp;from={{$e.ID}}" title="About {{.}} (the character)">{{.}}</a><a class="pc-find" href="/people/view?kind=character&amp;name={{.}}" data-find-name="{{.}}" title="Open {{.}}'s page in Characters &amp; People" aria-label="Open {{.}}'s page">{{icon "search"}}</a></span>{{end}}
                 {{with .Role}}<small class="muted">{{.}}</small>{{end}}
+                {{with index $d.SeenIn (print "person|" (lower .Name))}}{{template "seenIn" (dict "S" . "Name" $pc.Name "Kind" "person")}}{{end}}
               </span>
             </div>
               <div class="fav-stars">
@@ -522,6 +538,8 @@ Darling in the FranXX E08.mp4</pre>
             <li><time>{{date .Day}}{{if sameDay .CreatedAt .Day}} · <time data-dt="{{.CreatedAt}}" data-only="time">{{localTime .CreatedAt}}</time>{{end}}</time>
               <span>{{if eq .Kind "progress"}}+{{.Amount}} {{$ti.UnitShort}} <span class="muted">({{.Detail}})</span>{{else if eq .Kind "status"}}Status → {{statusLabel (toStatus .Detail) $m.Type}}{{else if eq .Kind "add"}}Added as {{statusLabel (toStatus .Detail) $m.Type}}{{else if eq .Kind "score"}}Scored <b>{{scoreDetail $p.RS .Detail}}</b>{{else if eq .Kind "playtime"}}+{{minutes .Minutes}} played{{else}}{{title .Kind}}{{with .Detail}} <span class="muted">{{.}}</span>{{end}}{{end}}
               {{if .Minutes}}<span class="muted small">· {{minutes .Minutes}}</span>{{end}}</span>
+              <details class="act-edit"><summary class="mini" title="Change the date or amount">{{icon "edit"}}</summary>
+                <form method="post" action="/activity/{{.ID}}/edit" class="row gap">{{template "csrf" $p}}<label class="small">Date<input type="date" name="day" value="{{slice .Day 0 10}}" required></label>{{if or (eq .Kind "progress") (eq .Kind "play")}}<label class="small">Amount<input type="number" name="amount" min="0" value="{{.Amount}}" class="w5"></label>{{else}}<input type="hidden" name="amount" value="{{.Amount}}">{{end}}<button class="btn small primary">{{icon "check"}} Save</button></form></details>
               <form method="post" action="/activity/{{.ID}}/delete">{{template "csrf" $p}}<button class="mini" title="Remove from history">{{icon "x"}}</button></form></li>{{end}}
           </ul>
           {{else}}<p class="muted">No activity yet.</p>{{end}}
@@ -597,7 +615,7 @@ Darling in the FranXX E08.mp4</pre>
           {{with $m.AltTitles}}<dt>Also known as</dt><dd>{{join . " · "}}</dd>{{end}}
         </dl>
         {{if or $m.Genres $m.Tags}}<div class="tags">{{range $m.Genres}}<a class="tag" href="/library/{{$m.Type}}?genre={{.}}">{{.}}</a>{{end}}{{range $m.Tags}}<a class="tag subtle" href="/library/{{$m.Type}}?genre={{.}}">{{.}}</a>{{end}}<a class="tag edit-tags" href="/entry/{{$e.ID}}/edit#genres" title="Add, remove or reorder genres and tags">{{icon "edit"}} Edit</a></div>{{end}}
-        {{if $e.Tags}}{{if not (encrypted (index $e.Tags 0))}}<div class="tags mine"><span class="muted small">Your tags</span>{{range $e.Tags}}<a class="tag" href="/library/{{$m.Type}}?tag={{.}}">{{icon "tag"}} {{.}}</a>{{end}}</div>{{end}}{{end}}
+        {{if $e.Tags}}{{if not (encrypted (index $e.Tags 0))}}<div class="tags mine"><span class="muted small">Your tags</span>{{range $e.Tags}}<a class="tag" style="{{tagCol $p.User.Settings .}}" href="/library/{{$m.Type}}?tag={{.}}">{{icon "tag"}} {{.}}</a>{{end}}</div>{{end}}{{end}}
       </section>
 
       <section class="panel">
@@ -722,3 +740,11 @@ Darling in the FranXX E08.mp4</pre>
 </form>
 <button type="button" class="btn small wide" data-paste-img="{{.Kind}}" data-entry="{{$e.ID}}" title="Use the picture you copied (or press Ctrl+V while this menu is open)">{{icon "copy"}} Paste from clipboard</button>
 {{end}}
+
+{{define "seenIn"}}{{$s := .S}}<small class="seen-in" title="{{.Name}} is in {{$s.N}} more of your titles{{if $s.Done}}, {{$s.Done}} finished{{end}}">Also in {{range $i, $t := $s.Titles}}{{if $i}}, {{end}}<a href="/entry/{{$t.EntryID}}">{{$t.Title}}</a>{{if $t.Done}}<span class="seen-done" aria-label="finished">{{icon "check"}}</span>{{end}}{{end}}{{if gt $s.N (len $s.Titles)}} <a class="muted" href="/people/view?kind={{.Kind}}&amp;name={{.Name}}">+{{sub $s.N (len $s.Titles)}}</a>{{end}}</small>{{end}}
+
+{{define "franNode"}}{{$n := .N}}<div class="fran-node{{if not $n.EntryID}} off{{end}}{{if $n.Done}} done{{end}}">
+  {{if $n.EntryID}}<a href="/entry/{{$n.EntryID}}" class="fran-link">{{end}}{{with $n.Cover}}<img src="{{img .}}" alt="" loading="lazy" decoding="async">{{else}}<span class="fran-blank">{{icon "photo"}}</span>{{end}}
+  <span><small class="fran-rel">{{$n.Rel}}</small><b class="clamp2">{{$n.Title}}</b><small class="muted">{{$n.Kind}}{{with $n.Year}} · {{.}}{{end}}{{with $n.Status}} · {{.}}{{end}}</small></span>{{if $n.EntryID}}</a>{{end}}
+  {{if and (not $n.EntryID) $n.ExtID}}<form method="post" action="/add" class="fran-add">{{template "csrf" .P}}<input type="hidden" name="provider" value="{{$n.Provider}}"><input type="hidden" name="id" value="{{$n.ExtID}}"><input type="hidden" name="type" value="{{$n.Type}}"><input type="hidden" name="status" value="planned"><button class="btn small ghost" title="Add to your library as planned">{{icon "plus"}} Add</button></form>{{end}}
+</div>{{end}}

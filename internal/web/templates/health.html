@@ -1,0 +1,32 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head"><div><h1>{{icon "check"}} Library health</h1>
+  <p class="muted">Things in your library that look wrong and are quick to put right. Files on disk are only looked at, never changed.</p></div>
+  <div class="row gap"><a class="btn ghost" href="/duplicates">{{icon "copy"}} Duplicates in one library</a><a class="btn ghost" href="/backlog">{{icon "broom"}} Backlog cleanup</a></div>
+</div>
+{{if not $d.Total}}{{template "empty" "Nothing to fix: every linked folder is there, no title is in two libraries, and nothing has sat at 0% for a year."}}{{end}}
+
+{{with $d.Missing}}<section class="panel">
+  <div class="panel-head"><h2>{{icon "folder"}} Linked files that are gone</h2><span class="muted small">{{len .}} · the folder or file was moved, renamed or its drive isn't connected</span></div>
+  <ul class="health-list">{{range .}}<li>{{template "healthTitle" .}}
+    <code class="path small">{{.Path}}</code>
+    <span class="row gap"><a class="btn small ghost" href="/entry/{{.E.ID}}#files">{{icon "link"}} Link again</a>
+    <form method="post" action="/library/health">{{template "csrf" $p}}<input type="hidden" name="id" value="{{.E.ID}}"><button class="btn small ghost" name="act" value="unlink">{{icon "x"}} Unlink</button></form></span></li>{{end}}</ul>
+</section>{{end}}
+
+{{with $d.Dups}}<section class="panel">
+  <div class="panel-head"><h2>{{icon "copy"}} In two libraries</h2><span class="muted small">{{len .}} · the same title filed twice, e.g. a film under both Movies and TV</span></div>
+  <ul class="health-list">{{range .}}<li>{{template "healthTitle" .}}
+    <span class="small">Also: {{range $i, $o := .Others}}{{if $i}}, {{end}}<a href="/entry/{{$o.ID}}">{{(typeInfo $o.Media.Type).Singular}}: {{$o.Media.Title}}{{with $o.Media.Year}} ({{.}}){{end}}</a>{{end}}</span>
+    <span class="row gap"><a class="btn small ghost" href="/library/all?q={{.Title}}">{{icon "search"}} Compare</a>
+    <form method="post" action="/library/health">{{template "csrf" $p}}<input type="hidden" name="id" value="{{.E.ID}}">{{range .Others}}<input type="hidden" name="id" value="{{.ID}}">{{end}}<button class="btn small ghost" name="act" value="notdup">{{icon "check"}} Different titles</button></form></span></li>{{end}}</ul>
+</section>{{end}}
+
+{{with $d.Stuck}}<section class="panel">
+  <div class="panel-head"><h2>{{icon "clock"}} Stuck at 0%</h2><span class="muted small">{{len .}} · marked as in progress, nothing done, untouched for over a year</span></div>
+  <ul class="health-list">{{range .}}<li>{{template "healthTitle" .}}
+    <span class="muted small">Untouched for {{.Since}}</span>
+    <form method="post" action="/library/health" class="row gap">{{template "csrf" $p}}<input type="hidden" name="id" value="{{.E.ID}}">
+      <button class="btn small ghost" name="act" value="planned">{{icon "clock"}} Back to planned</button><button class="btn small ghost" name="act" value="dropped">{{icon "x"}} Dropped</button></form></li>{{end}}</ul>
+</section>{{end}}
+{{end}}
+{{define "healthTitle"}}<a class="health-t" href="/entry/{{.E.ID}}">{{with .E.Cover}}<img src="{{img .}}" alt="" loading="lazy" decoding="async" width="36" height="54">{{else}}<span class="avatar">{{icon (typeInfo .E.Media.Type).Icon}}</span>{{end}}<span><b class="clamp1">{{.Title}}</b><small class="muted">{{.Sub}}</small></span></a>{{end}}

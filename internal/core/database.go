@@ -28,6 +28,8 @@ type Store struct {
 	// OnUpdate runs after UpdateEntry saved a change (pushing it to linked
 	// services). Imports and sync pulls save directly and don't trigger it.
 	OnUpdate func(old, e *Entry)
+	// OnNew runs after SaveEntry added a new entry (automatic tags).
+	OnNew func(e *Entry)
 	// folders set by an admin for the pictures and the cache ("" = in the data folder)
 	imagesAt, cacheAt atomic.Pointer[string]
 }

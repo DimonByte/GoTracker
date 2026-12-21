@@ -74,6 +74,7 @@ try{var b=document.body.classList,hc=document.documentElement.classList;if(!hc.c
     <a href="/favorites" data-ic="favorites" class="{{if eq .Nav "favorites"}}active{{end}}">{{icon "heart"}}<span>{{t $ "nav.favorites"}}</span>{{with index $.Side "favorites"}}<em>{{.}}</em>{{end}}</a>
     <a href="/lists" data-ic="lists" class="{{if eq .Nav "lists"}}active{{end}}">{{icon "list"}}<span>{{t $ "nav.lists"}}</span>{{with index $.Side "lists"}}<em>{{.}}</em>{{end}}</a>
     <a href="/watch-orders" data-ic="watchorders" class="{{if eq .Nav "watchorders"}}active{{end}}">{{icon "order"}}<span>{{tx $ "Watch order"}}</span></a>
+    <a href="/grid" data-ic="grid" class="{{if eq .Nav "grid"}}active{{end}}">{{icon "grid"}}<span>{{tx $ "3×3 grid"}}</span></a>
     <a href="/owned" data-ic="owned" class="{{if eq .Nav "owned"}}active{{end}}">{{icon "owned"}}<span>{{t $ "nav.owned"}}</span>{{with index $.Side "owned"}}<em>{{.}}</em>{{end}}</a>
     <a href="/tags" data-ic="tags" class="{{if eq .Nav "tags"}}active{{end}}">{{icon "tag"}}<span>{{t $ "nav.tags"}}</span></a>
     <a href="/screenshots" data-ic="screenshots" class="{{if eq .Nav "screenshots"}}active{{end}}">{{icon "photo"}}<span>{{t $ "nav.screenshots"}}</span></a>
@@ -98,6 +99,7 @@ try{var b=document.body.classList,hc=document.documentElement.classList;if(!hc.c
     </div></div>
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "wrench"}}<span>{{t $ "nav.tools"}}</span></div><div class="nav-items">
     <a href="/data" data-ic="import" class="{{if eq .Nav "import"}}active{{end}}">{{icon "db"}}<span>{{t $ "nav.import"}}</span></a>
+    <a href="/library/health" data-ic="health" class="{{if eq .Nav "health"}}active{{end}}">{{icon "check"}}<span>{{tx $ "Library health"}}</span></a>
     <a href="/schedule" data-ic="schedule" class="{{if eq .Nav "schedule"}}active{{end}}">{{icon "clock"}}<span>{{tx $ "Scheduled jobs"}}</span></a>
     <a href="/metadata" data-ic="scanner" class="{{if eq .Nav "scanner"}}active{{end}}">{{icon "wand"}}<span>{{t $ "nav.metadata"}}</span></a>
     <a href="/duplicates" data-ic="duplicates" class="{{if eq .Nav "duplicates"}}active{{end}}{{if index $.Side "duplicates"}} has-dups{{end}}">{{icon "copy"}}<span>{{t $ "nav.duplicates"}}</span>{{with index $.Side "duplicates"}}<em class="dot warn" title="{{.}} possible duplicate(s) to look at">{{.}}</em>{{end}}</a>

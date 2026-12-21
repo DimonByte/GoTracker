@@ -276,3 +276,68 @@ func (s *Server) compareAllow(w http.ResponseWriter, r *http.Request) {
 	_ = s.Store.SaveUserSettings(u.ID, u.Settings)
 	http.Redirect(w, r, "/compare", http.StatusSeeOther)
 }
+
+// ---------- favourite characters (and people) in tiers ----------
+
+type favTierRow struct {
+	Name   string
+	People []core.FavPerson
+}
+
+// favTiersPage: GET /favorites/tiers?kind=character|person — your favourite
+// characters (or people) dragged into S…D rows.
+func (s *Server) favTiersPage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	kind := r.URL.Query().Get("kind")
+	if kind != "person" {
+		kind = "character"
+	}
+	ranks := s.Store.FavTiers(u.ID)
+	rows := make([]favTierRow, len(core.TierNames))
+	at := map[string]int{}
+	for i, n := range core.TierNames {
+		rows[i].Name = n
+		at[n] = i
+	}
+	var pool []core.FavPerson
+	for _, p := range mergeFavCharacters(s.Store.FavPeople(u.ID)) {
+		if p.Kind != kind {
+			continue
+		}
+		if rk, ok := ranks[p.ID]; ok {
+			if i, ok := at[rk.Tier]; ok {
+				rows[i].People = append(rows[i].People, p)
+				continue
+			}
+		}
+		pool = append(pool, p)
+	}
+	for i := range rows {
+		ps := rows[i].People
+		sort.SliceStable(ps, func(a, b int) bool { return ranks[ps[a].ID].Pos < ranks[ps[b].ID].Pos })
+	}
+	heading := "Favourite characters"
+	if kind == "person" {
+		heading = "Favourite people"
+	}
+	s.render(w, "tiers", s.page(r, heading, "favorites", map[string]any{"FavRows": rows, "FavPool": pool, "Kind": kind, "Heading": heading}))
+}
+
+// favTiersSave: POST /favorites/tiers — tier and ids, as POST /tiers.
+func (s *Server) favTiersSave(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	var ids []int64
+	for _, p := range strings.Split(r.FormValue("ids"), ",") {
+		if n, err := strconv.ParseInt(strings.TrimSpace(p), 10, 64); err == nil && n > 0 {
+			ids = append(ids, n)
+		}
+		if len(ids) >= 2000 {
+			break
+		}
+	}
+	if err := s.Store.SetFavTierRow(u.ID, r.FormValue("tier"), ids); err != nil {
+		writeJSON(w, 400, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
+}

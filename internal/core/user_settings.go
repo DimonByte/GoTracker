@@ -82,6 +82,7 @@ var HomeSectionNames = map[string]string{
 	"statusbars": "Status bars",
 	"onthisday":  "On this day",
 	"theatre":    "Theatre",
+	"watchorder": "Watch orders",
 }
 
 // HomeSectionHints explains each home section (hover text and Customize home).
@@ -101,12 +102,13 @@ var HomeSectionHints = map[string]string{
 	"typecounts": "How many entries each library has",
 	"statusbars": "Each library's statuses as one bar, with days spent, mean score, rewatches and episodes",
 	"onthisday":  "What you watched, read or played on this date in earlier years",
+	"watchorder": "Your watch orders under way: how far along you are and what's up next",
 	"theatre":    "Your titles in rows, the way the libraries' Theatre view shows them: continue, because you watched…, your biggest genres",
 }
 
 // DefaultHomeSections is the default home layout.
 func DefaultHomeSections() []HomeSection {
-	keys := []string{"featured", "nextup", "continue", "onthisday", "theatre", "upcoming", "typecounts", "statusbars", "summary", "heatmap", "added", "planned", "favorites", "owned", "activity", "recent"}
+	keys := []string{"featured", "nextup", "continue", "watchorder", "onthisday", "theatre", "upcoming", "typecounts", "statusbars", "summary", "heatmap", "added", "planned", "favorites", "owned", "activity", "recent"}
 	out := make([]HomeSection, len(keys))
 	for i, k := range keys {
 		out[i] = HomeSection{Key: k, Enabled: k != "recent"}
@@ -179,6 +181,8 @@ type UserSettings struct {
 	NoBadges        bool              `json:"no_badges,omitempty"`          // hide achievement badges
 	TabOrder        []string          `json:"tab_order,omitempty"`          // order of the library status tabs
 	StatusBarOrder  []string          `json:"sbar_order,omitempty"`         // order of the statuses in Home → Status bars ("base:key" for custom ones)
+	TagColors       map[string]string `json:"tag_colors,omitempty"`         // your tags' colours, keyed by the lower-case name
+	AutoTags        []AutoTagRule     `json:"auto_tags,omitempty"`          // tags given to titles that match, when they're added
 	WOMix           []string          `json:"wo_mix,omitempty"`             // libraries a found watch order may mix ("anime+movie"); see WOMixSet
 	WOMixSet        bool              `json:"wo_mix_set,omitempty"`         // WOMix was chosen (else anime+film and TV+film)
 	WODismissed     []string          `json:"wo_dismissed,omitempty"`       // found watch orders dismissed on the Watch order page
@@ -362,7 +366,7 @@ func (s *UserSettings) Normalize() {
 		for _, d := range DefaultHomeSections() {
 			if !have[d.Key] {
 				// a section added in an update: off, except On this day (shown only on days it has something)
-				hs := HomeSection{Key: d.Key, Enabled: d.Key == "onthisday" || d.Key == "theatre" || d.Key == "statusbars"}
+				hs := HomeSection{Key: d.Key, Enabled: d.Key == "onthisday" || d.Key == "theatre" || d.Key == "statusbars" || d.Key == "watchorder"}
 				at := len(s.Home)
 				if d.Key == "theatre" { // Theatre goes after On this day, where the default has it
 					for i, h := range s.Home {

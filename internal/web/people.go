@@ -28,6 +28,7 @@ type personTitle struct {
 	Year             int
 	AgeMin           int // the title's minimum age (-1 unknown)
 	Adult            bool
+	Done             bool // you finished it
 	Genres, TagNames []string
 }
 
@@ -85,7 +86,7 @@ func (s *Server) peopleOf(u *core.User) *peopleIndex {
 	}
 	s.peopleMu.Unlock()
 	x := &peopleIndex{at: time.Now(), by: map[string]*personAgg{}}
-	q := `SELECT e.id, m.id, m.title, CASE WHEN e.custom_cover<>'' THEN '/img/'||e.custom_cover WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END,
+	q := `SELECT e.status, e.id, m.id, m.title, CASE WHEN e.custom_cover<>'' THEN '/img/'||e.custom_cover WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END,
 		m.type, m.year, m.age_min, m.is_adult, m.cast_json, m.staff, m.genres, m.tags
 		FROM entries e JOIN media m ON m.id=e.media_id
 		WHERE e.user_id=? AND e.visibility<>'hidden' AND ((m.cast_json<>'' AND m.cast_json<>'[]') OR (m.staff<>'' AND m.staff<>'[]'))`
@@ -98,11 +99,12 @@ func (s *Server) peopleOf(u *core.User) *peopleIndex {
 		for rows.Next() {
 			var t personTitle
 			var castJ, staffJ, genresJ, tagsJ string
-			var typ string
-			if rows.Scan(&t.EntryID, &t.MediaID, &t.Title, &t.Cover, &typ, &t.Year, &t.AgeMin, &t.Adult, &castJ, &staffJ, &genresJ, &tagsJ) != nil {
+			var typ, status string
+			if rows.Scan(&status, &t.EntryID, &t.MediaID, &t.Title, &t.Cover, &typ, &t.Year, &t.AgeMin, &t.Adult, &castJ, &staffJ, &genresJ, &tagsJ) != nil {
 				continue
 			}
 			t.Type = core.MediaType(typ)
+			t.Done = status == string(core.Completed)
 			_ = json.Unmarshal([]byte(genresJ), &t.Genres)
 			_ = json.Unmarshal([]byte(tagsJ), &t.TagNames)
 			var cast, staff []core.Person
@@ -561,7 +563,7 @@ func (s *Server) personPage(w http.ResponseWriter, r *http.Request) {
 		favMedia = p.Titles[0].MediaID
 	}
 	s.render(w, "person", s.page(r, p.Name, "people", map[string]any{
-		"P": p, "Titles": titles, "Genres": top(genres, 12), "Tags": top(tags, 16), "Web": web, "Other": other,
+		"P": p, "Titles": titles, "DoneN": doneCount(titles), "Genres": top(genres, 12), "Tags": top(tags, 16), "Web": web, "Other": other,
 		"Edit": pe, "Hidden": s.peopleHidden(u)[p.Key()], "FavMedia": favMedia,
 		"Fav":       s.Store.FavPeopleKeys(u.ID)[core.FavKey(kind, p.Name, favMedia)],
 		"Following": kind != "character" && s.Store.IsFollowing(u.ID, "person", p.Name), "CanFollow": kind != "character",
@@ -586,4 +588,63 @@ func (s *Server) entryTitle(u *core.User, id int64) string {
 		return ""
 	}
 	return u.Settings.DisplayTitle(e.Media)
+}
+
+// seenIn: the other titles of yours a person (or character) of this title is
+// in, for "Also in" on the entry page.
+type seenIn struct {
+	N, Done int
+	Titles  []personTitle // the first few, finished ones first
+}
+
+func (s *Server) seenInFor(u *core.User, e *core.Entry) map[string]*seenIn {
+	x := s.peopleOf(u)
+	out := map[string]*seenIn{}
+	add := func(kind, name string) {
+		k := kind + "|" + strings.ToLower(strings.TrimSpace(name))
+		if name == "" || out[k] != nil {
+			return
+		}
+		p := x.by[k]
+		if p == nil {
+			return
+		}
+		si := &seenIn{}
+		for _, t := range p.Titles {
+			if t.EntryID == e.ID {
+				continue
+			}
+			si.N++
+			if t.Done {
+				si.Done++
+			}
+			si.Titles = append(si.Titles, t)
+		}
+		if si.N == 0 {
+			return
+		}
+		sort.SliceStable(si.Titles, func(i, j int) bool { return si.Titles[i].Done && !si.Titles[j].Done })
+		if len(si.Titles) > 3 {
+			si.Titles = si.Titles[:3]
+		}
+		out[k] = si
+	}
+	for _, c := range e.Media.Cast {
+		add("person", c.Name)
+		add("character", c.Character)
+	}
+	for _, c := range e.Media.Staff {
+		add("person", c.Name)
+	}
+	return out
+}
+
+func doneCount(ts []personTitle) int {
+	n := 0
+	for _, t := range ts {
+		if t.Done {
+			n++
+		}
+	}
+	return n
 }

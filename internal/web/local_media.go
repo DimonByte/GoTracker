@@ -581,6 +581,9 @@ func (s *Server) playerData(u *core.User, e *core.Entry, files []MediaFile, r *h
 	// staying in the group you're watching (Dubbed, Subbed…)
 	groups := fileGroups(files)
 	data["Prev"], data["Next"] = stepInGroup(files, groups, cur, -1, preferred), stepInGroup(files, groups, cur, 1, preferred)
+	if data["Next"] == -1 && cur.Kind == "video" {
+		data["NextOrder"] = s.nextInOrder(u, e) // the next title of its watch order
+	}
 	if pl := playlistGroups(files, groups, cur); len(pl) > 1 {
 		data["Groups"] = pl
 	}

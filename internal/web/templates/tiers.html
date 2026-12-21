@@ -1,4 +1,5 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$u := $p.User.Settings}}
+{{if $d.FavRows}}{{template "favTiers" .}}{{else}}
 <div class="page-head"><div><h1>{{icon "tiers"}} Tier list{{with $d.T}} · {{(typeInfo .).Name}}{{end}}</h1>
   <p class="muted">Drag covers into the rows, or pick a cover and press S, A, B, C or D (0 takes it off). Saved as you go.</p></div>
   <div class="row gap wrap">
@@ -15,5 +16,25 @@
   <div class="tier-drop tier-pool" data-tier="">{{range $d.Pool}}{{template "tierCover" (dict "E" . "U" $u)}}{{end}}</div>
   {{if not $d.Pool}}<p class="muted small">Nothing left to place.</p>{{end}}
 </section>
-{{end}}
+{{end}}{{end}}
 {{define "tierCover"}}{{$e := .E}}<button type="button" class="tier-cover" draggable="true" data-id="{{$e.ID}}" title="{{.U.DisplayTitle $e.Media}}" aria-label="{{.U.DisplayTitle $e.Media}}">{{with $e.Cover}}<img decoding="async" loading="lazy" src="{{img .}}" alt="">{{else}}<span class="tc-name">{{$.U.DisplayTitle $e.Media}}</span>{{end}}</button>{{end}}
+
+{{define "favTiers"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head"><div><h1>{{icon "tiers"}} {{$d.Heading}}</h1>
+  <p class="muted">Drag them into the rows, or pick one and press S, A, B, C or D (0 takes it off). Saved as you go. Star characters and people on a title's page to add them.</p></div>
+  <div class="row gap wrap">
+    <nav class="seg" aria-label="Who"><a href="/favorites/tiers?kind=character"{{if eq $d.Kind "character"}} class="on" aria-current="page"{{end}}>Characters</a><a href="/favorites/tiers?kind=person"{{if eq $d.Kind "person"}} class="on" aria-current="page"{{end}}>People</a></nav>
+    <button type="button" class="btn" id="tierShot" title="Save the tier list as a picture to share">{{icon "photo"}} Save as a picture</button>
+  </div>
+</div>
+<div class="tierlist" id="tierList" data-save="/favorites/tiers">
+  {{range $d.FavRows}}<div class="tier-row t-{{.Name}}" data-tier="{{.Name}}"><b class="tier-name">{{.Name}}</b>
+    <div class="tier-drop" aria-label="Tier {{.Name}}">{{range .People}}{{template "favCover" .}}{{end}}</div></div>{{end}}
+</div>
+<section class="panel tier-pool-wrap">
+  <div class="panel-head"><h2>Not placed yet</h2><span class="muted small">Your favourites, newest first</span></div>
+  <div class="tier-drop tier-pool" data-tier="">{{range $d.FavPool}}{{template "favCover" .}}{{end}}</div>
+  {{if not $d.FavPool}}<p class="muted small">{{if eq $d.Kind "character"}}No favourite characters left to place. Star them in a title's Characters panel.{{else}}No favourite people left to place.{{end}}</p>{{end}}
+</section>
+{{end}}
+{{define "favCover"}}<button type="button" class="tier-cover fav-cover" draggable="true" data-id="{{.ID}}" title="{{.Name}}{{with .MediaTitle}} · {{.}}{{end}}" aria-label="{{.Name}}">{{with .Image}}<img decoding="async" loading="lazy" src="{{img .}}" alt="">{{else}}<span class="tc-name">{{.Name}}</span>{{end}}<span class="fav-cover-name">{{.Name}}</span></button>{{end}}

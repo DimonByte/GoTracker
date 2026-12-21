@@ -1,0 +1,28 @@
+{{define "content"}}
+<div class="page-head"><div><h1>{{icon "grid"}} 3×3 grid</h1>
+  <p class="muted">Nine covers: your favourites, your worst, the ones that made you. Pick each square from your library or your own picture, drag them into order, then save, copy or share the picture. It stays in this browser until you clear it.</p></div></div>
+<div class="grid3-wrap" id="grid3">
+  <div class="grid3-side stack">
+    <label class="small">Heading<input id="g3Title" maxlength="60" placeholder="My favourite anime"></label>
+    <div class="row gap wrap" role="group" aria-label="Quick headings"><button type="button" class="chip" data-g3-title="My favourite anime">Favourite anime</button><button type="button" class="chip" data-g3-title="My favourite films">Favourite films</button><button type="button" class="chip" data-g3-title="My favourite shows">Favourite shows</button><button type="button" class="chip" data-g3-title="My worst">Worst</button><button type="button" class="chip" data-g3-title="Shows that made me">Made me</button></div>
+    <label class="check"><input type="checkbox" id="g3Names" checked> Titles under the covers</label>
+    <label class="check"><input type="checkbox" id="g3Fill"> Fill empty squares from my best scored</label>
+    <div class="row gap wrap g3-out">
+      <button type="button" class="btn primary" id="g3Save">{{icon "download"}} Save picture</button>
+      <button type="button" class="btn" id="g3Copy">{{icon "copy"}} Copy</button>
+      <button type="button" class="btn" id="g3Share" hidden>{{icon "share"}} Share</button>
+      <button type="button" class="btn ghost" id="g3Clear">{{icon "x"}} Clear</button>
+    </div>
+    <p class="muted small">Click a square to choose its title; drag squares to swap them. Delete or Backspace empties the focused square.</p>
+  </div>
+  <div class="grid3" id="g3Grid" aria-label="The nine squares"></div>
+</div>
+<dialog class="modal g3-dlg" id="g3Dlg"><form method="dialog" class="stack">
+  <b>Square <span id="g3N"></span></b>
+  <input type="search" id="g3Find" placeholder="Search your library…" autocomplete="off" aria-label="Search your library">
+  <div class="g3-hits" id="g3Hits"></div>
+  <label class="small">Or your own picture<input type="file" id="g3File" accept="image/*"></label>
+  <label class="small">Its title<input id="g3Name" maxlength="80" placeholder="Shown under the cover"></label>
+  <div class="row gap"><button class="btn ghost" value="cancel">Close</button></div>
+</form></dialog>
+{{end}}

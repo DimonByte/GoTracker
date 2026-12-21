@@ -155,10 +155,16 @@ func iconHTML(name string, class ...string) template.HTML {
 }
 
 var funcs = template.FuncMap{
-	"icon":        iconHTML,
-	"genreIcon":   genreIcon,
-	"jsIcons":     func() template.JS { return iconSet(jsIcons...) },
-	"img":         cacheImageURL,
+	"icon":      iconHTML,
+	"genreIcon": genreIcon,
+	"jsIcons":   func() template.JS { return iconSet(jsIcons...) },
+	"img":       cacheImageURL,
+	"tagCol": func(st core.UserSettings, name string) template.CSS {
+		if c := st.TagColor(name); c != "" {
+			return template.CSS("--tc:" + string(safeColor(c)))
+		}
+		return ""
+	},
 	"imgStrict":   cacheImageURLStrict,
 	"localServer": apis.LocalServer,
 	"brand":       brandOf,
@@ -180,8 +186,8 @@ var funcs = template.FuncMap{
 		}
 		return strings.Join(out, ", ")
 	},
-	"statuses":    func() []core.Status { return core.Statuses },
-	"types":       func() []core.TypeInfo { return core.AllTypes() },
+	"statuses": func() []core.Status { return core.Statuses },
+	"types":    func() []core.TypeInfo { return core.AllTypes() },
 	"score": func(rs core.RatingSystem, v *float64) string {
 		if v == nil {
 			return ""
@@ -710,7 +716,7 @@ var funcs = template.FuncMap{
 		}
 		return ""
 	},
-	"ageClass": core.AgeClass,
+	"ageClass":   core.AgeClass,
 	"deviceName": core.DeviceName,
 	"hasAges":    core.HasAgeRatings,
 	// srcOf: where a field came from, or nothing when no source was recorded

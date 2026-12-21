@@ -466,6 +466,9 @@ func (s *Store) SaveEntry(e *Entry) error {
 			return err
 		}
 		e.ID, _ = res.LastInsertId()
+		if s.OnNew != nil {
+			s.OnNew(e)
+		}
 		return nil
 	}
 	_, err := s.DB.Exec(`UPDATE entries SET status=?,score=?,progress=?,repeats=?,owned=?,owned_format=?,favorite=?,private=?,start_date=?,end_date=?,playtime_minutes=?,notes=?,tags=?,updated_at=?,local_path=?,priority=?,custom_status=?,custom_cover=?,custom_backdrop=?,review=?,subscores=?
@@ -696,6 +699,12 @@ func (s *Store) ActivityOn(userID int64, day string) []Activity {
 		}
 	}
 	return out
+}
+
+// EditActivity changes the day and amount of one activity row of the user.
+func (s *Store) EditActivity(userID, id int64, day string, amount int) error {
+	_, err := s.DB.Exec(`UPDATE activity SET day=?, amount=? WHERE id=? AND user_id=?`, day, amount, id, userID)
+	return err
 }
 
 // DeleteActivity removes one activity row of the user.

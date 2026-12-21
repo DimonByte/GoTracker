@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"net/http"
@@ -284,6 +285,9 @@ func (s *Server) entryHistory(u *core.User, e *core.Entry, acts []core.Activity,
 				t += ", scored " + rs.FormatShort(*rw.Score)
 			}
 			add(rw.Finished, t, "finish", "")
+			if rw.Score != nil && *rw.Score > 0 && len(rw.Finished) >= 10 {
+				h.Points = append(h.Points, scorePoint{rw.Finished[:10], *rw.Score, rs.FormatShort(*rw.Score)})
+			}
 		}
 	}
 	for i := len(acts) - 1; i >= 0; i-- { // oldest first
@@ -336,6 +340,7 @@ func (s *Server) entryHistory(u *core.User, e *core.Entry, acts []core.Activity,
 		return nil
 	}
 	sort.SliceStable(h.Items, func(i, j int) bool { return h.Items[i].Day < h.Items[j].Day })
+	sort.SliceStable(h.Points, func(i, j int) bool { return h.Points[i].Day < h.Points[j].Day }) // rewatch scores in their place
 	if n := len(h.Points); n >= 2 {
 		var b strings.Builder
 		for i, p := range h.Points {
@@ -356,4 +361,238 @@ func ordinalWord(n int) string {
 		return "3rd"
 	}
 	return fmt.Sprintf("%dth", n)
+}
+
+// ---------- franchise map ----------
+
+// franNode is one title on the franchise map.
+type franNode struct {
+	Title, Cover, Rel, Kind string // Rel: "Sequel", "Side story"…; Kind: "Anime"…
+	Year                    int
+	EntryID                 int64  // in your library (0 = not)
+	Status                  string // your status
+	Done                    bool
+	Provider, ExtID         string // to add it
+	Type                    string
+}
+
+// franchiseMap: the titles before and after this one and the ones beside it.
+type franchiseMap struct {
+	Before, After, Beside []franNode
+}
+
+var relWords = map[string]string{"PREQUEL": "Prequel", "SEQUEL": "Sequel", "PARENT": "Main story", "SIDE_STORY": "Side story",
+	"SPIN_OFF": "Spin-off", "ALTERNATIVE": "Alternative version", "ADAPTATION": "Adaptation", "SOURCE": "Original", "SUMMARY": "Summary",
+	"COMPILATION": "Compilation", "CONTAINS": "Contains"}
+
+func (s *Server) franchiseMapFor(u *core.User, e *core.Entry) *franchiseMap {
+	fm := &franchiseMap{}
+	seen := map[int64]bool{e.ID: true}
+	seenExt := map[string]bool{}
+	mine := func(n *franNode, o *core.Entry) {
+		n.EntryID, n.Done = o.ID, o.Status == core.Completed
+		n.Status = u.Settings.StatusLabelFor(o.Status, o.Media.Type, o.CustomStatus)
+		if c := o.Cover(); c != "" {
+			n.Cover = c
+		}
+	}
+	// what the metadata site lists (AniList)
+	var rels []map[string]any
+	if json.Unmarshal([]byte(e.Media.Extra["rels"]), &rels) == nil {
+		for _, r := range rels {
+			if adult, _ := r["adult"].(bool); adult && !u.Settings.ShowAdult {
+				continue
+			}
+			n := franNode{}
+			n.Title, _ = r["t"].(string)
+			n.Cover, _ = r["c"].(string)
+			n.Provider, _ = r["p"].(string)
+			n.ExtID, _ = r["id"].(string)
+			n.Type, _ = r["type"].(string)
+			rel, _ := r["rel"].(string)
+			if y, ok := r["y"].(float64); ok {
+				n.Year = int(y)
+			}
+			if n.Title == "" || !core.MediaType(n.Type).Valid() {
+				continue
+			}
+			n.Rel, n.Kind = relWords[rel], core.MediaType(n.Type).Info().Singular
+			if f, _ := r["f"].(string); f == "NOVEL" {
+				n.Kind = "Light novel"
+			}
+			if n.Rel == "" {
+				n.Rel = "Related"
+			}
+			seenExt[n.Provider+":"+n.ExtID] = true
+			if m, err := s.Store.FindMediaByExternal(n.Provider, n.ExtID); err == nil && m != nil {
+				if o, err := s.Store.GetEntryByMedia(u.ID, m.ID); err == nil && o != nil && o.Media != nil {
+					if seen[o.ID] {
+						continue
+					}
+					seen[o.ID] = true
+					mine(&n, o)
+				}
+			}
+			switch rel {
+			case "PREQUEL", "PARENT", "SOURCE":
+				fm.Before = append(fm.Before, n)
+			case "SEQUEL":
+				fm.After = append(fm.After, n)
+			default:
+				fm.Beside = append(fm.Beside, n)
+			}
+		}
+	}
+	// your own: the watch order, then titles of the same franchise, placed by date
+	date := func(m *core.Media) string {
+		if m.ReleaseDate != "" {
+			return m.ReleaseDate
+		}
+		if m.Year > 0 {
+			return strconv.Itoa(m.Year)
+		}
+		return ""
+	}
+	here := date(e.Media)
+	var local []*core.Entry
+	if w := s.Store.WatchOrderFor(u.ID, e.ID); w != nil {
+		before := true
+		for _, id := range w.Items {
+			if id == e.ID {
+				before = false
+				continue
+			}
+			o, err := s.Store.GetEntry(u.ID, id)
+			if err != nil || o.Media == nil || seen[o.ID] {
+				continue
+			}
+			seen[o.ID] = true
+			n := franNode{Title: u.Settings.DisplayTitle(o.Media), Year: o.Media.Year, Kind: o.Media.Type.Info().Singular, Rel: "In your watch order"}
+			mine(&n, o)
+			if before {
+				fm.Before = append(fm.Before, n)
+			} else {
+				fm.After = append(fm.After, n)
+			}
+		}
+	}
+	if k := franchiseKey(e.Media); k != "" {
+		for _, h := range s.watchOrderSuggest(u, e) {
+			o, err := s.Store.GetEntry(u.ID, h.ID)
+			if err != nil || o.Media == nil || seen[o.ID] || franchiseKey(o.Media) != k {
+				continue
+			}
+			skip := false
+			for _, x := range o.Media.IDs {
+				skip = skip || seenExt[x.Provider+":"+x.ID]
+			}
+			if skip {
+				continue
+			}
+			seen[o.ID] = true
+			local = append(local, o)
+		}
+	}
+	for _, o := range local {
+		n := franNode{Title: u.Settings.DisplayTitle(o.Media), Year: o.Media.Year, Kind: o.Media.Type.Info().Singular, Rel: "Same series"}
+		mine(&n, o)
+		d := date(o.Media)
+		switch {
+		case o.Media.Type != e.Media.Type:
+			fm.Beside = append(fm.Beside, n)
+		case d != "" && here != "" && d < here:
+			fm.Before = append(fm.Before, n)
+		case d != "" && here != "" && d > here:
+			fm.After = append(fm.After, n)
+		default:
+			fm.Beside = append(fm.Beside, n)
+		}
+	}
+	byYear := func(l []franNode) {
+		sort.SliceStable(l, func(i, j int) bool {
+			if l[i].Year == 0 || l[j].Year == 0 {
+				return l[j].Year == 0 && l[i].Year != 0
+			}
+			return l[i].Year < l[j].Year
+		})
+	}
+	byYear(fm.Before)
+	byYear(fm.After)
+	byYear(fm.Beside)
+	if len(fm.Beside) > 16 {
+		fm.Beside = fm.Beside[:16]
+	}
+	if len(fm.Before)+len(fm.After)+len(fm.Beside) == 0 {
+		return nil
+	}
+	return fm
+}
+
+// ---------- where am I ----------
+
+// whereAmI is the entry page's reminder for a title you're in the middle of.
+type whereAmI struct {
+	Unit      string // "Episode"
+	At        int    // the last one you finished
+	AtTitle   string // its title, when known
+	Total     int
+	Since     string // "3 weeks" ("" = today)
+	Recap     string // your note on it, a player note, or the start of your notes
+	RecapFrom string
+	NextHref  string // play the next one, when there are files
+}
+
+func (s *Server) whereAmIFor(u *core.User, e *core.Entry, now time.Time) *whereAmI {
+	ti := e.Media.Type.Info()
+	if e.Progress <= 0 || ti.Unit == "" || (e.Status != core.Current && e.Status != core.Repeating && e.Status != core.Paused) {
+		return nil
+	}
+	w := &whereAmI{Unit: ti.Unit, At: e.Progress, Total: e.Media.TotalUnits}
+	if eps := episodesByAbs(s.Store.MediaEpisodes(e.MediaID)); eps != nil {
+		if ep, ok := eps[e.Progress]; ok {
+			w.AtTitle = ep.Title
+		}
+	}
+	if acts := s.Store.ListActivity(u.ID, e.ID, 1); len(acts) > 0 && len(acts[0].Day) >= 10 {
+		if t, err := time.ParseInLocation("2006-01-02", acts[0].Day[:10], now.Location()); err == nil && now.Sub(t) >= 24*time.Hour {
+			w.Since = sinceWords(now.Sub(t))
+		}
+	}
+	if r, ok := s.Store.EpisodeRatings(u.ID, e.ID)[e.Progress]; ok && strings.TrimSpace(r.Note) != "" {
+		w.Recap, w.RecapFrom = r.Note, "Your note on "+strings.ToLower(ti.Unit)+" "+strconv.Itoa(e.Progress)
+	}
+	if w.Recap == "" {
+		if p := s.previouslyOnAny(u, e); p != "" {
+			w.Recap, w.RecapFrom = p, "Your note in the player"
+		}
+	}
+	if w.Recap == "" && !core.IsEncrypted(e.Notes) {
+		for _, line := range strings.Split(e.Notes, "\n") {
+			if line = strings.TrimSpace(strings.TrimLeft(line, "#-* ")); line != "" {
+				w.Recap, w.RecapFrom = line, "Your notes"
+				break
+			}
+		}
+	}
+	if r := []rune(w.Recap); len(r) > 220 {
+		w.Recap = string(r[:217]) + "…"
+	}
+	if e.LocalPath != "" {
+		w.NextHref = "/play/" + strconv.FormatInt(e.ID, 10)
+	}
+	return w
+}
+
+// previouslyOnAny: the newest note you wrote in the player for this title.
+func (s *Server) previouslyOnAny(u *core.User, e *core.Entry) string {
+	shots, err := s.Store.ListShots(core.ShotFilter{UserID: u.ID, EntryID: e.ID, Markers: true, Sort: "new", Limit: 20})
+	if err != nil {
+		return ""
+	}
+	for _, sh := range shots {
+		if sh.Title == "Note" && strings.TrimSpace(sh.Description) != "" {
+			return strings.TrimSpace(sh.Description)
+		}
+	}
+	return ""
 }
