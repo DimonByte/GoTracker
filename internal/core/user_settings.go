@@ -179,6 +179,9 @@ type UserSettings struct {
 	NoBadges        bool              `json:"no_badges,omitempty"`          // hide achievement badges
 	TabOrder        []string          `json:"tab_order,omitempty"`          // order of the library status tabs
 	StatusBarOrder  []string          `json:"sbar_order,omitempty"`         // order of the statuses in Home → Status bars ("base:key" for custom ones)
+	WOMix           []string          `json:"wo_mix,omitempty"`             // libraries a found watch order may mix ("anime+movie"); see WOMixSet
+	WOMixSet        bool              `json:"wo_mix_set,omitempty"`         // WOMix was chosen (else anime+film and TV+film)
+	WODismissed     []string          `json:"wo_dismissed,omitempty"`       // found watch orders dismissed on the Watch order page
 	SidebarPos      string            `json:"sidebar_pos,omitempty"`        // left, right, top or pill ("" = pill, the default)
 	AnimTilt        bool              `json:"anim_tilt,omitempty"`          // covers tilt toward the mouse
 	NoAnimHoverProg bool              `json:"no_anim_hover_prog,omitempty"` // progress bar doesn't replay when hovering a cover
@@ -196,9 +199,11 @@ type UserSettings struct {
 	EpicDir         string            `json:"epic_dir,omitempty"`           // Epic Games Launcher manifests folder
 	GOGDir          string            `json:"gog_dir,omitempty"`            // GOG Galaxy games folder for the installed-games scan
 	AutoScanStartup bool              `json:"auto_scan_startup,omitempty"`  // run the automatic scans when GoTracker starts
-	AutoScanHours   int               `json:"auto_scan_hours,omitempty"`    // and every N hours (0 = only at startup)
+	AutoScanHours   int               `json:"auto_scan_hours,omitempty"`    // on a schedule: every N hours (0 or less = not on a schedule; -N keeps the choice while off)
+	AutoScanCatchUp bool              `json:"auto_scan_catch_up,omitempty"` // run a scheduled scan that was missed (GoTracker wasn't running) at startup
+	AutoScanRoots   []string          `json:"auto_scan_roots,omitempty"`    // the media folders to scan for new items
 	AutoScanGames   bool              `json:"auto_scan_games,omitempty"`    // add newly installed Steam / Epic / GOG games
-	AutoScanTypes   []string          `json:"auto_scan_types,omitempty"`    // add new folders of these types from the media folders
+	AutoScanTypes   []string          `json:"auto_scan_types,omitempty"`    // (before AutoScanRoots) add new folders of these types from every media folder
 	AutoSyncStartup bool              `json:"auto_sync_startup,omitempty"`  // sync linked accounts (Calibre, Plex…) when GoTracker starts
 	LastAutoScan    string            `json:"last_auto_scan,omitempty"`
 	NoAnimHover     bool              `json:"no_anim_hover,omitempty"`     // no card hover / lift animations
@@ -532,4 +537,10 @@ func (s UserSettings) SkipLeadSecs() int {
 		return 3
 	}
 	return max(0, min(30, s.SkipLead))
+}
+
+// AutoScansSomething: the automatic scan has something to do (games, or
+// media folders: chosen ones, or libraries chosen before folders could be).
+func (s UserSettings) AutoScansSomething() bool {
+	return s.AutoScanGames || len(s.AutoScanRoots) > 0 || len(s.AutoScanTypes) > 0
 }

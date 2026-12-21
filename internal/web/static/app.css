@@ -5109,3 +5109,50 @@ body.pb-circle .vcontrols .quickbar .qb-bar .ep-bar { flex: none; width: 30px; h
 .vcontrols:has(.quickbar) > .muted.small { display: none; }
 .vcontrols .quickbar .qb-acts { flex: none; }
 .home-editbar #homeSort > li { flex-shrink: 0; }
+
+/* Play now / List: the player's episode list in the dialog */
+.play-dlg:has(.pl-dlg) { width: min(640px, calc(100vw - 24px)); }
+.play-dlg .pl-dlg { position: static; max-height: min(70vh, 720px); overflow: auto; overscroll-behavior: contain; margin-top: 12px; padding: 0 4px 0 0; background: none; border: 0; box-shadow: none; width: auto; }
+.play-dlg .pl-dlg ol { list-style: none; margin: 0; padding: 0; }
+.play-dlg .pl-dlg .pl-item.on > a::after { content: "Up next"; margin-left: auto; align-self: center; font-size: 11.5px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+
+/* pill layout: a background video runs up behind the pill like the background picture (same box) */
+@media (min-width: 861px) { body.side-pill .entry-video.replace { top: -110px; height: 466px; } }
+
+/* video player: the Audio track button and its menu */
+.vov-audio { position: relative; display: inline-flex; }
+.vov-audio[hidden] { display: none; }
+.vov-audio .vov-btn:not(.on) .vov-cc-dot { display: none; }
+.vov-audio .vov-btn.busy { opacity: .6; cursor: progress; }
+.vov-audiopop { position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%); z-index: 7; min-width: 220px; max-width: 340px; padding: 6px; border-radius: 12px; background: rgba(16,18,26,.94); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 10px 30px rgba(0,0,0,.5); display: flex; flex-direction: column; gap: 2px; }
+.vov-audiopop[hidden] { display: none; }
+.vov-audiopop button { text-align: left; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: #e8eaf2; font: 500 13px var(--font); cursor: pointer; }
+.vov-audiopop button:hover, .vov-audiopop button:focus-visible { background: rgba(255,255,255,.1); }
+.vov-audiopop button.on { color: #fff; background: color-mix(in srgb, var(--accent) 38%, transparent); }
+
+/* Collections → Watch order */
+.wo-card { padding: 14px 0; border-top: 1px solid var(--line); }
+.wo-card:first-of-type { border-top: 0; }
+.wo-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.wo-card-head h3 { margin: 0 0 2px; font-size: 15px; }
+.wo-card-head form { display: inline; }
+.wo-strip { list-style: none; margin: 0; padding: 0 0 6px; display: grid; grid-auto-flow: column; grid-auto-columns: 112px; gap: 12px; overflow-x: auto; overscroll-behavior-x: contain; }
+.wo-strip a { display: flex; flex-direction: column; gap: 4px; color: var(--text); text-decoration: none; }
+.wo-strip a:hover b { color: var(--strong); }
+.wo-strip b { font-size: 12.5px; line-height: 1.3; font-weight: 600; }
+.wo-strip small { font-size: 11.5px; }
+.wo-cover { position: relative; display: block; aspect-ratio: 2 / 3; border-radius: 10px; overflow: hidden; background: var(--panel2); border: 1px solid var(--line); }
+.wo-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wo-strip li.done .wo-cover img { opacity: .55; }
+.wo-n { position: absolute; left: 6px; top: 6px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; display: grid; place-items: center; font: 700 12px var(--font); color: #fff; background: rgba(10,12,20,.78); }
+.wo-done { position: absolute; right: 6px; top: 6px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--ok); }
+.wo-done .icon { width: 13px; height: 13px; }
+.wo-next { position: absolute; left: 6px; right: 6px; bottom: 6px; text-align: center; padding: 2px 6px; border-radius: 999px; font: 600 11px var(--font); color: #fff; background: var(--accent); }
+.wo-strip li.next .wo-cover { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.wo-rules { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.wo-rules summary { cursor: pointer; font-size: 13px; color: var(--text2); }
+.wo-rules form { margin-top: 10px; }
+.wo-mix { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 16px; }
+/* the quick bar under the tabs: the same space above it (from the tabs) as below it (to the page) */
+.tabs-row:has(> .quickbar.under-tabs) { row-gap: 14px; }
+.tabs-row:has(> .quickbar.under-tabs) > .entry-tabs { margin-bottom: 0; }

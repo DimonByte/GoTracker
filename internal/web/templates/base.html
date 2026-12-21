@@ -73,6 +73,7 @@ try{var b=document.body.classList,hc=document.documentElement.classList;if(!hc.c
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "box"}}<span>{{t $ "nav.collections"}}</span></div><div class="nav-items">
     <a href="/favorites" data-ic="favorites" class="{{if eq .Nav "favorites"}}active{{end}}">{{icon "heart"}}<span>{{t $ "nav.favorites"}}</span>{{with index $.Side "favorites"}}<em>{{.}}</em>{{end}}</a>
     <a href="/lists" data-ic="lists" class="{{if eq .Nav "lists"}}active{{end}}">{{icon "list"}}<span>{{t $ "nav.lists"}}</span>{{with index $.Side "lists"}}<em>{{.}}</em>{{end}}</a>
+    <a href="/watch-orders" data-ic="watchorders" class="{{if eq .Nav "watchorders"}}active{{end}}">{{icon "order"}}<span>{{tx $ "Watch order"}}</span></a>
     <a href="/owned" data-ic="owned" class="{{if eq .Nav "owned"}}active{{end}}">{{icon "owned"}}<span>{{t $ "nav.owned"}}</span>{{with index $.Side "owned"}}<em>{{.}}</em>{{end}}</a>
     <a href="/tags" data-ic="tags" class="{{if eq .Nav "tags"}}active{{end}}">{{icon "tag"}}<span>{{t $ "nav.tags"}}</span></a>
     <a href="/screenshots" data-ic="screenshots" class="{{if eq .Nav "screenshots"}}active{{end}}">{{icon "photo"}}<span>{{t $ "nav.screenshots"}}</span></a>

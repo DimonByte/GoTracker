@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"fmt"
 	"net/http"
 	"sort"
@@ -169,7 +170,28 @@ func (s *Server) playNowFiles(w http.ResponseWriter, r *http.Request) {
 		out = append(out, playFile{Index: f.Index, Name: f.Name, Episode: f.Episode, Kind: f.Kind,
 			Seen: f.Episode > 0 && f.Episode <= e.Progress, Next: f.Index == next, Subs: len(f.Subs)})
 	}
-	writeJSON(w, 200, map[string]any{"title": e.Media.Title, "id": strconv.FormatInt(e.ID, 10), "files": out})
+	res := map[string]any{"title": e.Media.Title, "id": strconv.FormatInt(e.ID, 10), "files": out}
+	// ?html=1: the list as the video player draws it (pictures, names,
+	// lengths, and groups when an episode has more than one file)
+	if r.URL.Query().Get("html") == "1" && len(files) > 1 {
+		var cur MediaFile
+		for _, f := range files {
+			if f.Index == next {
+				cur = f
+			}
+		}
+		d := map[string]any{"E": e, "Files": files, "Cur": next, "Eps": episodesByAbs(s.Store.MediaEpisodes(e.MediaID))}
+		if pl := playlistGroups(files, fileGroups(files), cur); len(pl) > 1 {
+			d["Groups"] = pl
+		}
+		var b bytes.Buffer
+		if err := s.pages["player"].ExecuteTemplate(&b, "playDlgList", d); err == nil {
+			res["html"] = b.String()
+		} else {
+			core.Logf("Play list: %v", err)
+		}
+	}
+	writeJSON(w, 200, res)
 }
 
 // musicByArtist groups albums by artist (A to Z), each artist's albums by

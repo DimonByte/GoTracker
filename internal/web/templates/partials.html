@@ -277,3 +277,13 @@
   <div class="row between"><h3 id="playDlgTitle">Play</h3><button type="button" class="icon-btn" data-close aria-label="Close">{{icon "x"}}</button></div>
   <ol class="play-files" id="playFiles"></ol>
 </div></dialog>{{end}}
+
+{{/* making / editing a watch order (entry pages and Collections → Watch order); app.js: #woDlg */}}
+{{define "woDialog"}}<dialog class="modal wo-dlg" id="woDlg"><form method="dialog" class="stack">
+  <b>Watch order</b>
+  <label class="small">Name <span class="hint">e.g. the franchise</span><input id="woName" maxlength="120" placeholder="{{or . "The franchise"}}"></label>
+  <p class="muted small">Your order: the story's own order, or however you want to watch, read or play them. Release order is worked out from the dates.</p>
+  <ol class="wo-edit" id="woItems"></ol>
+  <div class="wo-add"><input type="search" id="woFind" placeholder="Add a title from your library…" autocomplete="off" aria-label="Add a title"><div class="wo-hits" id="woHits"></div></div>
+  <div class="row gap between"><span class="row gap"><button class="btn primary" value="ok" id="woSave">Save</button><button class="btn ghost" value="cancel">Cancel</button></span><button type="button" class="btn ghost danger" id="woDelete" hidden>{{icon "trash"}} Remove this order</button></div>
+</form></dialog>{{end}}

@@ -292,7 +292,7 @@
     <div class="stack sub-panel">
       <h3 class="sub-head">{{icon "folder"}} Files in the media folders</h3>
       <p class="muted small">Videos, books, comics and music in the media folders become entries linked to their files; .nfo, ComicInfo.xml and EPUB details are used when the sources above are on.</p>
-      <p class="small">{{if $d.S.AutoScanTypes}}<span class="chip inline st-completed">{{icon "check"}} Automatic</span> for {{len $d.S.AutoScanTypes}} {{if eq (len $d.S.AutoScanTypes) 1}}library{{else}}libraries{{end}} (<a href="#scanning">change</a>).{{else}}<span class="chip inline muted">Manual</span> <a href="#scanning">Scan automatically…</a>{{end}}</p>
+      <p class="small">{{if $d.S.AutoScanRoots}}<span class="chip inline st-completed">{{icon "check"}} Automatic</span> for {{len $d.S.AutoScanRoots}} media {{if eq (len $d.S.AutoScanRoots) 1}}folder{{else}}folders{{end}} (<a href="/schedule#scan">change</a>).{{else if $d.S.AutoScanTypes}}<span class="chip inline st-completed">{{icon "check"}} Automatic</span> for {{len $d.S.AutoScanTypes}} {{if eq (len $d.S.AutoScanTypes) 1}}library{{else}}libraries{{end}} (<a href="/schedule#scan">change</a>).{{else}}<span class="chip inline muted">Manual</span> <a href="#scanning">Scan automatically…</a>{{end}}</p>
       <div><a class="btn primary" href="/local">{{icon "scan"}} Scan the media folders</a></div>
     </div>
   </div>

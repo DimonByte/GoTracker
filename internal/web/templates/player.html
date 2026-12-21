@@ -54,6 +54,7 @@
               <button type="button" class="vov-btn" id="vNote" title="Write a note at this moment (O): it shows on the title's page and in its history, and jumps back here" aria-label="Note">{{icon "note"}}</button>
               <button type="button" class="vov-btn" id="vMark" title="Save this moment as a marker (B)" aria-label="Marker">{{icon "marker"}}</button>
               <button type="button" class="vov-btn" id="vShot" title="Save a screenshot of this moment (P)" aria-label="Screenshot">{{icon "photo"}}</button>
+              <span class="vov-audio" hidden><button type="button" class="vov-btn" data-v="audio" title="Audio track (A cycles them)" aria-label="Audio track" aria-haspopup="menu">{{icon "volume"}}<i class="vov-cc-dot" aria-hidden="true"></i></button><span class="vov-audiopop" role="menu" hidden></span></span>
               <button type="button" class="vov-btn" data-v="cc" title="Subtitles: track, file, size, colours, position (C cycles tracks)" aria-label="Subtitles">{{icon "subtitles"}}<i class="vov-cc-dot" aria-hidden="true"></i></button>
               <button type="button" class="vov-btn vov-speed" data-v="speed" title="Speed ([ and ])" aria-label="Speed" aria-haspopup="true">1×</button>
               <button type="button" class="vov-btn" data-v="info" title="Details: resolution, bitrate, codecs, file (I) — click again to keep them on screen" aria-label="Video details">{{icon "info"}}</button>
@@ -263,3 +264,11 @@
       <small>{{with $ep.Runtime}}{{.}} min{{end}}{{if and $ep.Runtime $ep.Aired}} · {{end}}{{with $ep.Aired}}{{date .}}{{end}}{{if $f.Subs}} · {{icon "subtitles"}}{{end}}</small>
       {{if .Rich}}{{with $ep.Synopsis}}<span class="pl-syn">{{truncate . 220}}</span>{{end}}{{end}}</span>
   </a></li>{{end}}
+
+{{/* the Play now / entry List dialog: the same list as beside the player, "Up next" highlighted */}}
+{{define "playDlgList"}}{{$d := .}}{{$e := .E}}<div class="playlist pl-dlg">
+  {{if $d.Groups}}<p class="muted small pl-note">Episodes with more than one file are split into groups.</p>
+  {{range $d.Groups}}<details class="pl-group"{{if .On}} open{{end}}><summary>{{icon "layers"}} <b>{{.Label}}</b> <em>{{len .Files}}</em>{{if .On}} <span class="chip inline">Up next</span>{{end}}</summary>
+  <ol>{{range .Files}}{{template "plItem" (dict "F" . "E" $e "Ep" (index $d.Eps .Episode) "Cur" $d.Cur "Rich" false)}}{{end}}</ol></details>{{end}}
+  {{else}}<ol>{{range $d.Files}}{{if not .Hidden}}{{template "plItem" (dict "F" . "E" $e "Ep" (index $d.Eps .Episode) "Cur" $d.Cur "Rich" false)}}{{end}}{{end}}</ol>{{end}}
+</div>{{end}}

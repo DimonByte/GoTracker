@@ -86,7 +86,7 @@ func (s *Server) compressAll(ctx context.Context, progress func(string)) (files 
 			break
 		}
 		progress("Compressing " + dir)
-		n, b := meta.CompressDir(dir, func(done int, sv int64) {
+		n, b := meta.CompressDir(ctx, dir, func(done int, sv int64) {
 			progress(fmt.Sprintf("Compressed %d files, saved %s", files+done, core.FormatBytes(saved+sv)))
 		})
 		files += n

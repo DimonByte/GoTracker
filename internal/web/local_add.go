@@ -472,10 +472,13 @@ func (s *Server) entryListsJSON(w http.ResponseWriter, r *http.Request) {
 // autoAddMedia looks through the media folders for one library: folders that
 // match an entry without files are linked, new ones are added (and looked up
 // online). Used by the automatic scans.
-func (s *Server) autoAddMedia(ctx context.Context, u *core.User, t core.MediaType, j *core.Job) {
+func (s *Server) autoAddMedia(ctx context.Context, u *core.User, t core.MediaType, j *core.Job, only map[string]bool) {
 	var cands []scanCandidate
 	for _, c := range s.scanMediaFolders(u, 2*time.Minute) {
-		if fitsLibrary(c, t) {
+		if only != nil && !only[c.Path] {
+			continue // not in the chosen media folders, or meant for another library
+		}
+		if only != nil || fitsLibrary(c, t) {
 			cands = append(cands, c)
 		}
 	}

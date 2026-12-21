@@ -1,0 +1,46 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head"><div><h1>{{icon "order"}} Watch order</h1>
+  <p class="muted">Franchises in the order to watch, read or play them: the orders you made, and ones found in your library.</p></div>
+  <div class="row gap"><button type="button" class="btn primary" data-wo-open='{"id":0,"name":"","items":[]}'>{{icon "plus"}} New watch order</button></div>
+</div>
+
+<section class="panel" id="mine">
+  <div class="panel-head"><h2>{{icon "order"}} Your orders</h2><span class="muted small">{{len $d.Mine}}</span></div>
+  {{range $d.Mine}}{{template "woCard" (dict "O" . "P" $p "Mine" true)}}{{else}}
+  <p class="muted">No watch orders yet. Accept one found below, press <b>New watch order</b>, or use <b>Make a watch order</b> on a title's page.</p>{{end}}
+</section>
+
+<section class="panel" id="found">
+  <div class="panel-head"><h2>{{icon "star"}} Found in your library</h2>
+    <span class="muted small">Titles of one franchise, in the order they came out. Accept as it is, or edit it first.</span></div>
+  {{range $d.Found}}{{template "woCard" (dict "O" . "P" $p "Mine" false)}}{{else}}
+  <p class="muted">Nothing found: no two titles in your library look like one franchise{{if $d.Dismissed}} (besides the {{$d.Dismissed}} you dismissed){{end}}.</p>{{end}}
+  <details class="wo-rules">
+    <summary>{{icon "sliders"}} Which libraries a found order may mix</summary>
+    <form method="post" action="/watch-orders/settings" class="stack">{{template "csrf" $p}}
+      <p class="muted small">Titles of one franchise in two libraries that are ticked here go in one order (e.g. an anime and its films); others become separate orders (e.g. the anime and the manga). Titles of one library always go together.</p>
+      {{if gt (len $d.Libs) 1}}<div class="wo-mix">{{range $d.Grid}}{{range .}}<label class="check"><input type="checkbox" name="mix" value="{{.Pair}}" {{if .On}}checked{{end}}> {{.A}} + {{.B}}</label>{{end}}{{end}}</div>
+      {{else}}<p class="muted small">You have titles in one library only.</p>{{end}}
+      <div class="row gap"><button class="btn small primary">{{icon "check"}} Save</button></div>
+    </form>
+    {{if $d.Dismissed}}<form method="post" action="/watch-orders/settings">{{template "csrf" $p}}<input type="hidden" name="reset" value="1"><button class="link-btn small">Show the {{$d.Dismissed}} dismissed suggestion{{if gt $d.Dismissed 1}}s{{end}} again</button></form>{{end}}
+  </details>
+</section>
+{{template "woDialog" ""}}
+{{end}}
+
+{{define "woCard"}}{{$o := .O}}{{$p := .P}}<article class="wo-card">
+  <div class="wo-card-head">
+    <div><h3>{{$o.Name}}</h3><span class="muted small">{{$o.Word}} · {{len $o.Items}} titles{{if $o.Done}} · {{$o.Done}} done{{end}}</span></div>
+    <div class="row gap">
+      {{if .Mine}}<button type="button" class="btn small ghost" data-wo-open="{{$o.JSON}}">{{icon "edit"}} Edit</button>
+      <form method="post" action="/watch-orders" data-confirm="Remove “{{$o.Name}}”? The titles stay in your library.">{{template "csrf" $p}}<input type="hidden" name="id" value="{{$o.ID}}"><input type="hidden" name="delete" value="1"><input type="hidden" name="back" value="/watch-orders"><button class="btn small ghost danger" title="Remove this order">{{icon "trash"}}</button></form>
+      {{else}}<form method="post" action="/watch-orders">{{template "csrf" $p}}<input type="hidden" name="id" value="0"><input type="hidden" name="name" value="{{$o.Name}}"><input type="hidden" name="items" value="{{range $i, $it := $o.Items}}{{if $i}},{{end}}{{$it.ID}}{{end}}"><input type="hidden" name="back" value="/watch-orders"><button class="btn small primary">{{icon "check"}} Accept</button></form>
+      <button type="button" class="btn small ghost" data-wo-open="{{$o.JSON}}">{{icon "edit"}} Edit first</button>
+      <form method="post" action="/watch-orders/dismiss">{{template "csrf" $p}}<input type="hidden" name="key" value="{{$o.Key}}"><button class="btn small ghost" title="Don't suggest this again">{{icon "x"}} Dismiss</button></form>{{end}}
+    </div>
+  </div>
+  <ol class="wo-strip">{{range $i, $it := $o.Items}}<li class="{{if .Done}}done{{end}}{{if .Next}} next{{end}}"><a href="/entry/{{.ID}}" title="{{.Title}}">
+    <span class="wo-cover">{{if .Cover}}<img src="{{img .Cover}}" alt="" loading="lazy" decoding="async">{{end}}<span class="wo-n">{{add $i 1}}</span>{{if .Done}}<span class="wo-done" title="Done">{{icon "check"}}</span>{{else if .Next}}<span class="wo-next">Up next</span>{{end}}</span>
+    <b class="clamp2">{{.Title}}</b><small class="muted">{{.Sub}}</small></a></li>{{end}}</ol>
+</article>{{end}}

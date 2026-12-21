@@ -232,7 +232,7 @@
         </section>
         {{end}}
         {{with $d.WatchOrder}}<section class="panel wo" id="watch-order">
-          <div class="panel-head"><h2>{{icon "order"}} {{or .Name "Watch order"}} <span class="muted small">{{.Done}} of {{len .Story}} done</span></h2>
+          <div class="panel-head"><h2>{{icon "order"}} {{or .Name .Word}} <span class="muted small">{{if .Name}}{{.Word}} · {{end}}{{.Done}} of {{len .Story}} done</span></h2>
             <span class="seg small" role="group" aria-label="Order"><button type="button" class="on" data-wo-show="story" title="The order you set, e.g. the story's own order">Your order</button><button type="button" data-wo-show="release" title="The order they came out in">Release order</button></span>
             <button type="button" class="btn small ghost" data-wo-edit>{{icon "edit"}} Edit</button></div>
           {{range $k, $list := (list "story" "release")}}<ol class="wo-list" data-wo="{{$list}}"{{if $k}} hidden{{end}}>{{range (index (dict "story" $d.WatchOrder.Story "release" $d.WatchOrder.Release) $list)}}
@@ -246,14 +246,7 @@
           <p class="muted small">You have {{len .}} more title{{if gt (len .) 1}}s{{end}} that look like the same series: {{range $i, $t := .}}{{if lt $i 4}}{{if $i}}, {{end}}<a href="/entry/{{$t.ID}}">{{$t.Title}}</a>{{end}}{{end}}{{if gt (len .) 4}} and more{{end}}. Put them in the order to watch them and see where you are.</p>
         </section>{{end}}{{end}}
         <script type="application/json" id="woData">{{json (dict "id" (or (and $d.WatchOrder $d.WatchOrder.ID) 0) "name" (or (and $d.WatchOrder $d.WatchOrder.Name) "") "entry" $e.ID "title" $m.Title "items" (or (and $d.WatchOrder $d.WatchOrder.Story) (list)) "suggest" $d.WOSuggest)}}</script>
-        <dialog class="modal wo-dlg" id="woDlg"><form method="dialog" class="stack">
-          <b>Watch order</b>
-          <label class="small">Name <span class="hint">e.g. the franchise</span><input id="woName" maxlength="120" placeholder="{{$m.Title}}"></label>
-          <p class="muted small">Your order: the story's own order, or however you want to watch them. Release order is worked out from the dates.</p>
-          <ol class="wo-edit" id="woItems"></ol>
-          <div class="wo-add"><input type="search" id="woFind" placeholder="Add a title from your library…" autocomplete="off" aria-label="Add a title"><div class="wo-hits" id="woHits"></div></div>
-          <div class="row gap between"><span class="row gap"><button class="btn primary" value="ok" id="woSave">Save</button><button class="btn ghost" value="cancel">Cancel</button></span><button type="button" class="btn ghost danger" id="woDelete" hidden>{{icon "trash"}} Remove this order</button></div>
-        </form></dialog>
+        {{template "woDialog" $m.Title}}
         {{if $m.Cast}}
         <section class="panel">
           <div class="panel-head"><h2>{{if or (eq $m.Type "anime") (eq $m.Type "manga") (eq $m.Type "vn")}}{{tx $p "Characters & voice actors"}}{{else}}{{tx $p "Cast"}}{{end}}</h2>{{with srcOf $m "cast"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{end}}{{end}}</div>

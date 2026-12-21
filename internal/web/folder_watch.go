@@ -114,7 +114,7 @@ func (s *Server) folderChanged() {
 	users, _ := s.Store.ListUsers()
 	for _, u := range users {
 		st := u.Settings
-		if !st.AutoScanGames && len(st.AutoScanTypes) == 0 {
+		if !st.AutoScansSomething() {
 			continue
 		}
 		if on, unlocked := s.Store.VaultState(u.ID); on && !unlocked {

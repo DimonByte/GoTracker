@@ -6,21 +6,25 @@
   {{range $d.Mine}}{{template "schedRow" (dict "J" . "P" $p)}}
     {{if eq .Setting "scan"}}
     <form method="post" action="/data/autoscan" class="stack sched-set">{{template "csrf" $p}}<input type="hidden" name="part" value="scan">
-      <div class="row gap wrap">
+      {{$h := $d.ScanEvery}}
+      <fieldset><legend>When</legend>
         <label class="check"><input type="checkbox" name="auto_scan_startup" {{if $d.S.AutoScanStartup}}checked{{end}}> When GoTracker starts</label>
-        <label class="row gap">and every <select name="auto_scan_hours">
-          <option value="0" {{if eq $d.S.AutoScanHours 0}}selected{{end}}>— (only at startup)</option>
-          <option value="1" {{if eq $d.S.AutoScanHours 1}}selected{{end}}>hour</option>
-          <option value="6" {{if eq $d.S.AutoScanHours 6}}selected{{end}}>6 hours</option>
-          <option value="12" {{if eq $d.S.AutoScanHours 12}}selected{{end}}>12 hours</option>
-          <option value="24" {{if eq $d.S.AutoScanHours 24}}selected{{end}}>day</option>
-          <option value="168" {{if eq $d.S.AutoScanHours 168}}selected{{end}}>week</option></select></label>
-      </div>
+        <div class="row gap wrap"><label class="check"><input type="checkbox" name="auto_scan_timer" {{if gt $d.S.AutoScanHours 0}}checked{{end}}> On a schedule:</label>
+          <label class="row gap">every <select name="auto_scan_hours" aria-label="How often">
+            <option value="1" {{if eq $h 1}}selected{{end}}>hour</option>
+            <option value="6" {{if eq $h 6}}selected{{end}}>6 hours</option>
+            <option value="12" {{if eq $h 12}}selected{{end}}>12 hours</option>
+            <option value="24" {{if eq $h 24}}selected{{end}}>day</option>
+            <option value="168" {{if eq $h 168}}selected{{end}}>week</option></select></label></div>
+        <label class="check"><input type="checkbox" name="auto_scan_catch_up" {{if $d.S.AutoScanCatchUp}}checked{{end}}> Run if a scheduled scan was missed<span class="hint">When GoTracker wasn't running at the time, the scan runs as soon as it starts; otherwise the next one is a whole interval later</span></label>
+      </fieldset>
       <fieldset><legend>What to scan</legend>
         <label class="check"><input type="checkbox" name="auto_scan_games" {{if $d.S.AutoScanGames}}checked{{end}}> {{icon "game"}} Installed games: add new ones from Steam, the Epic Games Launcher and GOG Galaxy</label>
-        <div class="row gap wrap">{{icon "folder"}} New folders in the media folders for:
-          {{range types}}<label class="check"><input type="checkbox" name="auto_scan_types" value="{{.Key}}" {{if has $d.S.AutoScanTypes (printf "%s" .Key)}}checked{{end}}> {{.Name}}</label>{{end}}</div>
-        <p class="muted small">The media folders themselves are set under <a href="/data#computer">Data Providers → This computer</a>.</p>
+        <input type="hidden" name="roots_form" value="1">
+        {{if $d.Folders}}<div class="stack tight-stack">{{icon "folder"}} New items in these media folders:
+          {{range $d.Folders}}<label class="check"><input type="checkbox" name="auto_scan_roots" value="{{.Path}}" {{if .On}}checked{{end}}> <code class="path">{{.Path}}</code>{{with .Type}} <span class="chip inline">{{(typeInfo .).Name}}</span>{{end}}</label>{{end}}</div>
+        <p class="muted small">Each new item goes to its folder's library, else the library of an entry with the same title, else a guess from the files. Media folders are added under <a href="/data#computer">Data Providers → This computer</a>.</p>
+        {{else}}<p class="muted small">{{icon "folder"}} No media folders yet: add them under <a href="/data#computer">Data Providers → This computer</a> to scan them for new items.</p>{{end}}
       </fieldset>
       <div><button class="btn small">{{icon "check"}} Save</button></div>
     </form>

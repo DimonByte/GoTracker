@@ -3,6 +3,8 @@ package web
 import (
 	"context"
 	"net/http"
+	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -32,12 +34,21 @@ func (s *Server) autoScanPass(ctx context.Context) {
 				s.startOnlineJob(u.ID, a.Provider, a.Username, a.Token, imports.Options{UserID: u.ID, Mode: "merge", FetchMeta: true, ImagesDir: s.Store.ImagesDir()}, false)
 			}
 		}
-		if !st.AutoScanGames && len(st.AutoScanTypes) == 0 {
+		if !st.AutoScansSomething() {
 			continue
 		}
 		last, _ := time.Parse(time.RFC3339, st.LastAutoScan)
-		due := startup && st.AutoScanStartup || st.AutoScanHours > 0 && time.Since(last) >= time.Duration(st.AutoScanHours)*time.Hour
-		if !due {
+		every := time.Duration(st.AutoScanHours) * time.Hour
+		overdue := st.AutoScanHours > 0 && time.Since(last) >= every
+		// at startup an overdue scan was missed while GoTracker wasn't running:
+		// run it only with "Run if a scheduled scan was missed", else the next
+		// one is a whole interval from now
+		if startup && overdue && !st.AutoScanStartup && !st.AutoScanCatchUp && !last.IsZero() {
+			st.LastAutoScan = time.Now().UTC().Format(time.RFC3339)
+			_ = s.Store.SaveUserSettings(u.ID, st)
+			continue
+		}
+		if !(startup && st.AutoScanStartup || overdue) {
 			continue
 		}
 		s.startAutoScan(u)
@@ -56,9 +67,13 @@ func (s *Server) startAutoScan(u *core.User) *core.Job {
 				s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "import", Source: "local", Detail: "Automatic scan: added installed games"})
 			}
 		}
-		for _, t := range st.AutoScanTypes {
-			if mt := core.MediaType(t); mt.Valid() && len(s.mediaRoots()) > 0 {
-				s.autoAddMedia(ctx, u, mt, j)
+		if len(st.AutoScanRoots) > 0 {
+			s.autoScanFolders(ctx, u, st.AutoScanRoots, j)
+		} else {
+			for _, t := range st.AutoScanTypes { // chosen before media folders could be
+				if mt := core.MediaType(t); mt.Valid() && len(s.mediaRoots()) > 0 {
+					s.autoAddMedia(ctx, u, mt, j, nil)
+				}
 			}
 		}
 		if n := s.digitalCopyPass(u); n > 0 {
@@ -92,12 +107,26 @@ func (s *Server) autoScanSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if part != "sync" && part != "meta" {
 		st.AutoScanStartup = r.FormValue("auto_scan_startup") == "on"
-		st.AutoScanHours = formInt(r, "auto_scan_hours")
+		h := formInt(r, "auto_scan_hours")
+		if h <= 0 {
+			h = 24
+		}
+		if r.FormValue("auto_scan_timer") != "on" {
+			h = -h // off, the interval kept for next time
+		}
+		st.AutoScanHours = h
+		st.AutoScanCatchUp = r.FormValue("auto_scan_catch_up") == "on"
 		st.AutoScanGames = r.FormValue("auto_scan_games") == "on"
-		st.AutoScanTypes = nil
-		for _, t := range r.Form["auto_scan_types"] {
-			if core.MediaType(t).Valid() {
-				st.AutoScanTypes = append(st.AutoScanTypes, t)
+		if r.Form.Has("roots_form") {
+			known := map[string]bool{}
+			for _, p := range s.mediaRoots() {
+				known[p] = true
+			}
+			st.AutoScanRoots, st.AutoScanTypes = nil, nil
+			for _, p := range r.Form["auto_scan_roots"] {
+				if p = filepath.Clean(p); known[p] {
+					st.AutoScanRoots = append(st.AutoScanRoots, p)
+				}
 			}
 		}
 	}
@@ -121,4 +150,46 @@ func (s *Server) autoScanSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirectMsg(w, r, back, "Saved", "")
+}
+
+// autoScanFolders adds the new items in the chosen media folders, each to
+// the library its folder is set to, else the library of an entry with the
+// same title, else a guess from the files.
+func (s *Server) autoScanFolders(ctx context.Context, u *core.User, roots []string, j *core.Job) {
+	var cands []scanCandidate
+	for _, c := range s.scanMediaFolders(u, 2*time.Minute) {
+		for _, r := range roots {
+			if underFolder(c.Path, r) {
+				cands = append(cands, c)
+				break
+			}
+		}
+	}
+	if len(cands) == 0 {
+		j.Logf("Media folders: nothing found in the %d chosen", len(roots))
+		return
+	}
+	all, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Limit: 100000, Sort: "title"})
+	suggestLibraries(cands, all, "")
+	byType := map[core.MediaType]map[string]bool{}
+	for _, c := range cands {
+		if byType[c.AddType] == nil {
+			byType[c.AddType] = map[string]bool{}
+		}
+		byType[c.AddType][c.Path] = true
+	}
+	for _, ti := range core.AllTypes() {
+		if only := byType[ti.Key]; len(only) > 0 {
+			s.autoAddMedia(ctx, u, ti.Key, j, only)
+		}
+	}
+}
+
+// underFolder: p is the folder or inside it.
+func underFolder(p, root string) bool {
+	p, root = filepath.Clean(p), filepath.Clean(root)
+	if strings.EqualFold(p, root) {
+		return true
+	}
+	return strings.HasPrefix(strings.ToLower(p), strings.ToLower(strings.TrimRight(root, `\/`)+string(filepath.Separator)))
 }

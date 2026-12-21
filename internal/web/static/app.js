@@ -5638,8 +5638,9 @@ Switch anyway?`)) { sel.value = was; return; }
     }));
     // make / edit a watch order
     const dlg = $("#woDlg"), raw = $("#woData");
-    if (dlg && raw) {
-      let d = {}; try { d = JSON.parse(raw.textContent) || {}; } catch (e) {}
+    if (dlg) {
+      let d = {}; try { d = JSON.parse(raw?.textContent || "{}") || {}; } catch (e) {}
+      const pageD = d;
       const ol = $("#woItems"), find = $("#woFind"), hits = $("#woHits");
       let items = [];
       const draw = () => {
@@ -5656,15 +5657,17 @@ Switch anyway?`)) { sel.value = was; return; }
         });
         $("#woSave").disabled = items.length < 2;
       };
-      const open = () => {
+      const open = (given) => {
+        d = given && given.items ? given : pageD;
         items = (d.items || []).map((x) => ({ id: x.ID, title: x.Title }));
-        if (!items.length) {
+        if (!items.length && d.entry) {
           items = [{ id: d.entry, title: d.title }, ...(d.suggest || []).map((x) => ({ id: x.id, title: x.title }))];
         }
         $("#woName").value = d.name || ""; $("#woDelete").hidden = !d.id;
         find.value = ""; hits.textContent = ""; draw(); dlg.showModal();
       };
-      document.querySelectorAll("[data-wo-edit]").forEach((b) => b.addEventListener("click", open));
+      document.querySelectorAll("[data-wo-edit]").forEach((b) => b.addEventListener("click", () => open()));
+      document.querySelectorAll("[data-wo-open]").forEach((b) => b.addEventListener("click", () => { try { open(JSON.parse(b.dataset.woOpen)); } catch (e) {} }));
       let tm = 0;
       find.addEventListener("input", () => {
         clearTimeout(tm);
@@ -5691,6 +5694,7 @@ Switch anyway?`)) { sel.value = was; return; }
         const r = await fetch("/watch-orders", { method: "POST", body: fd, credentials: "same-origin", headers: { Accept: "application/json", "X-CSRF-Token": document.body.dataset.csrf || "" } });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) { toast(j.error || r.statusText); return; }
+        if (location.pathname === "/watch-orders") { location.hash = "mine"; location.reload(); return; }
         location.hash = "watch-order"; location.reload();
       };
       dlg.addEventListener("close", () => { if (dlg.returnValue === "ok" && items.length >= 2) post(); });
@@ -6247,12 +6251,27 @@ Switch anyway?`)) { sel.value = was; return; }
   document.querySelectorAll("[data-playnow]").forEach((b) => b.addEventListener("click", async () => {
     const id = b.dataset.playnow;
     try {
-      const r = await fetch(`/playnow/${encodeURIComponent(id)}`, { credentials: "same-origin" });
+      const r = await fetch(`/playnow/${encodeURIComponent(id)}?html=1`, { credentials: "same-origin" });
       const j = await r.json();
       const files = j.files || [];
       if (files.length === 1) { location.href = `/play/${id}?f=${files[0].index}`; return; }
       title.textContent = j.title;
       list.textContent = "";
+      // the server's list: as beside the video player (pictures, lengths, groups)
+      if (j.html) {
+        list.hidden = true;
+        dlg.querySelector(".pl-dlg")?.remove();
+        list.insertAdjacentHTML("afterend", j.html);
+        const box = dlg.querySelector(".pl-dlg");
+        box.querySelectorAll("img.ep-img[data-alt]").forEach((im) => im.addEventListener("error", () => { if (im.dataset.alt) { im.src = im.dataset.alt; delete im.dataset.alt; } }, { once: true }));
+        dlg.showModal();
+        const on = box.querySelector("li.on");
+        on?.scrollIntoView({ block: "center" });
+        (on?.querySelector("a") || box.querySelector("a"))?.focus();
+        return;
+      }
+      list.hidden = false;
+      dlg.querySelector(".pl-dlg")?.remove();
       files.forEach((f) => {
         const li = document.createElement("li");
         if (f.seen) li.className = "seen";
@@ -7830,4 +7849,78 @@ document.addEventListener("change", (e) => {
     const o = document.getElementById(r.dataset.out);
     r.addEventListener("input", () => { if (o) o.textContent = r.value + (r.dataset.unit || "%"); });
   });
+})();
+
+// ---------- video player: other audio tracks (a dub, commentary…) ----------
+// Shown when the file has more than one. Browsers (but Safari) can't switch a
+// file's own track, so the chosen one is fetched as its own file and plays
+// beside the muted video, kept in step with it.
+(() => {
+  const vp = document.getElementById("vplayer"), v = document.getElementById("video");
+  if (!vp || !v) return;
+  const m = /^pos-(\d+)-(\d+)$/.exec(vp.dataset.key || "");
+  const box = vp.querySelector(".vov-audio");
+  if (!m || !box) return;
+  const base = `/media/${m[1]}/${m[2]}/audio`;
+  const btn = box.querySelector("[data-v=audio]"), pop = box.querySelector(".vov-audiopop");
+  let tracks = [], cur = 0, au = null, userMuted = v.muted;
+  const label = (t) => {
+    const langs = { jpn: "Japanese", eng: "English", spa: "Spanish", fre: "French", fra: "French", ger: "German", deu: "German", ita: "Italian", por: "Portuguese", rus: "Russian", kor: "Korean", chi: "Chinese", zho: "Chinese" };
+    const lang = langs[t.lang] || (t.lang && t.lang !== "und" ? t.lang.toUpperCase() : "");
+    return [t.title, lang && (!t.title || !t.title.toLowerCase().includes(lang.toLowerCase())) ? lang : "", t.channels].filter(Boolean).join(" · ") || `Track ${t.index + 1}`;
+  };
+  const paint = () => {
+    pop.textContent = "";
+    tracks.forEach((t) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.setAttribute("role", "menuitemradio"); b.setAttribute("aria-checked", t.index === cur);
+      b.className = t.index === cur ? "on" : ""; b.textContent = label(t); b.dataset.k = t.index;
+      pop.append(b);
+    });
+    btn.classList.toggle("on", cur !== 0);
+    btn.title = `Audio: ${label(tracks[cur] || { index: 0 })} (A cycles the tracks)`;
+  };
+  const sync = (hard) => {
+    if (!au) return;
+    au.playbackRate = v.playbackRate;
+    if (hard || Math.abs(au.currentTime - v.currentTime) > 0.3) au.currentTime = v.currentTime;
+    if (v.paused) au.pause(); else au.play().catch(() => {});
+  };
+  ["play", "pause", "seeked", "ratechange", "waiting", "playing"].forEach((ev) => v.addEventListener(ev, () => sync(ev === "seeked")));
+  // the video stays muted while another track plays: its mute button (M) mutes that track instead
+  v.addEventListener("volumechange", () => { if (!au) return; au.volume = v.volume; if (!v.muted) { au.muted = !au.muted; v.muted = true; } });
+  setInterval(() => { if (au && !v.paused) sync(false); }, 2000);
+  const use = async (k) => {
+    if (k === cur) return;
+    if (k === 0) { au?.pause(); au?.remove(); au = null; v.muted = userMuted; cur = 0; paint(); toast("Audio: " + label(tracks[0])); return; }
+    toast("Getting the audio track… (the first time takes a moment)");
+    btn.classList.add("busy");
+    try {
+      const r = await fetch(`${base}/${k}?ready=1`, { credentials: "same-origin" });
+      if (!r.ok) throw new Error((await r.text()) || r.statusText);
+      au?.remove();
+      au = document.createElement("audio");
+      au.preload = "auto"; au.src = `${base}/${k}`; au.volume = v.volume; au.hidden = true;
+      vp.append(au);
+      userMuted = v.muted;
+      v.muted = true; // the video's own sound gives way to the chosen track
+      au.muted = userMuted;
+      cur = k; paint(); sync(true);
+      toast("Audio: " + label(tracks[k]));
+    } catch (e) { toast("Couldn't switch the audio: " + e.message); }
+    btn.classList.remove("busy");
+  };
+  btn.addEventListener("click", (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; });
+  pop.addEventListener("click", (e) => { const b = e.target.closest("[data-k]"); if (!b) return; e.stopPropagation(); pop.hidden = true; use(+b.dataset.k); });
+  document.addEventListener("click", (e) => { if (!pop.hidden && !e.target.closest(".vov-audio")) pop.hidden = true; });
+  document.addEventListener("keydown", (e) => {
+    if ((e.key === "a" || e.key === "A") && !e.ctrlKey && !e.metaKey && !e.altKey && tracks.length > 1 && !e.target.closest?.("input, textarea, select, [contenteditable]")) { e.preventDefault(); use((cur + 1) % tracks.length); }
+  });
+  fetch(base, { credentials: "same-origin" }).then((r) => r.json()).then((j) => {
+    tracks = j.tracks || [];
+    if (tracks.length < 2) return;
+    cur = Math.max(0, tracks.findIndex((t) => t.default));
+    if (cur !== 0) cur = 0; // the browser plays the file's first track
+    box.hidden = false; paint();
+  }).catch(() => {});
 })();

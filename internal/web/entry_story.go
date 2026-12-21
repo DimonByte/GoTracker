@@ -33,6 +33,7 @@ type woItem struct {
 type watchOrderView struct {
 	ID      int64
 	Name    string
+	Word    string // "Watch order", "Read order"…
 	Story   []woItem
 	Release []woItem
 	Done    int
@@ -45,6 +46,7 @@ func (s *Server) watchOrderView(u *core.User, e *core.Entry) *watchOrderView {
 	}
 	v := &watchOrderView{ID: w.ID, Name: w.Name}
 	dates := map[int64]string{}
+	var types []core.MediaType
 	next := false
 	for _, id := range w.Items {
 		o, err := s.Store.GetEntry(u.ID, id)
@@ -74,11 +76,13 @@ func (s *Server) watchOrderView(u *core.User, e *core.Entry) *watchOrderView {
 			d = "9999"
 		}
 		dates[o.ID] = d
+		types = append(types, o.Media.Type)
 		v.Story = append(v.Story, it)
 	}
 	if len(v.Story) < 2 {
 		return nil
 	}
+	v.Word = orderWord(types)
 	v.Release = append([]woItem(nil), v.Story...)
 	sort.SliceStable(v.Release, func(i, j int) bool { return dates[v.Release[i].ID] < dates[v.Release[j].ID] })
 	return v
@@ -137,6 +141,9 @@ func (s *Server) watchOrderSave(w http.ResponseWriter, r *http.Request) {
 	// back to the entry page it came from: rebuilt from the number, so it can't
 	// point anywhere else
 	back := "/"
+	if r.FormValue("back") == "/watch-orders" {
+		back = "/watch-orders"
+	}
 	if n, err := strconv.ParseInt(strings.TrimPrefix(r.FormValue("back"), "/entry/"), 10, 64); err == nil && n > 0 && strings.HasPrefix(r.FormValue("back"), "/entry/") {
 		back = "/entry/" + strconv.FormatInt(n, 10)
 	}

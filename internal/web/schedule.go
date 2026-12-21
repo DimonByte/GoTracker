@@ -67,12 +67,33 @@ func (s *Server) schedulePage(w http.ResponseWriter, r *http.Request) {
 	}
 	mine := []schedJob{
 		{Key: "scan", Icon: "scan", Name: "Automatic scan", What: "Adds new installed games and new folders in the media folders, takes episode pictures and makes scrubbing previews",
-			Often: scanOften, Last: st.LastAutoScan, Off: scanOften == "Off" || (!st.AutoScanGames && len(st.AutoScanTypes) == 0), CanRun: true, Setting: "scan"},
+			Often: scanOften, Last: st.LastAutoScan, Off: scanOften == "Off" || !st.AutoScansSomething(), CanRun: true, Setting: "scan"},
 		{Key: "sync", Icon: "sync", Name: "Sync linked accounts", What: "AniList, Plex, Steam… and the Calibre / Playnite libraries you remembered",
 			Often: syncOften, Last: lastSync, Off: syncOften == "Off", CanRun: len(accounts) > 0, Setting: "sync",
 			Note: map[bool]string{true: "", false: "No accounts linked yet: Data Providers → My sync & accounts"}[len(accounts) > 0]},
 	}
-	data := map[string]any{"Mine": mine, "S": st}
+	// the media folders the automatic scan can look in (before folders could be
+	// picked, libraries were: then every folder was scanned)
+	type schedFolder struct {
+		Path, Type string
+		On         bool
+	}
+	var folders []schedFolder
+	picked := map[string]bool{}
+	for _, p := range st.AutoScanRoots {
+		picked[p] = true
+	}
+	for _, f := range s.mediaFolderRows() {
+		folders = append(folders, schedFolder{Path: f.Path, Type: f.Type, On: picked[f.Path] || (len(st.AutoScanRoots) == 0 && len(st.AutoScanTypes) > 0)})
+	}
+	every := st.AutoScanHours
+	if every < 0 {
+		every = -every
+	}
+	if every == 0 {
+		every = 24
+	}
+	data := map[string]any{"Mine": mine, "S": st, "Folders": folders, "ScanEvery": every}
 	if u.IsAdmin {
 		bh, _ := strconv.Atoi(s.Store.GetSetting("auto_backup_hours"))
 		cd := s.compressDays()
