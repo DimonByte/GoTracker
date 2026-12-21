@@ -565,6 +565,7 @@ func (s *Server) RunScheduler(ctx context.Context) {
 	tick := time.NewTicker(20 * time.Minute)
 	defer tick.Stop()
 	time.Sleep(15 * time.Second)
+	s.startFolderWatch() // with "Watch the media folders" on
 	for {
 		s.schedulerPass(ctx)
 		select {
@@ -624,7 +625,13 @@ func (s *Server) schedulerPass(ctx context.Context) {
 			s.startOnlineJob(u.ID, a.Provider, a.Username, a.Token, imports.Options{UserID: u.ID, Mode: "merge", FetchMeta: true, ImagesDir: s.Store.ImagesDir()}, false)
 		}
 	}
-	// refresh airing titles (next episode dates, episode counts)
+	s.refreshAiring(ctx)
+}
+
+// refreshAiring refreshes titles that are airing (next episode dates,
+// episode counts), 40 at a time; the scheduler runs it every 20 minutes.
+func (s *Server) refreshAiring(ctx context.Context) {
+	_ = s.Store.SetSetting("last_airing_refresh", core.Now())
 	ids := s.Store.MediaAiringIDs()
 	if len(ids) > 0 {
 		core.Logf("Refreshing %d airing titles (next episodes, episode counts)…", len(ids))

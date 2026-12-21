@@ -4209,7 +4209,7 @@ html.gt-nav .stuck-tabs { display: none; }
 .vov-rail .vov-mark { z-index: 1; background: rgba(255,255,255,.42); pointer-events: none; }
 .vov-rail .vov-mark[hidden] { display: none; }
 /* "Next episode in 5": the button fills as the countdown runs */
-.vov-nextep.counting { background-image: linear-gradient(90deg, rgba(255,255,255,.22) var(--count, 0%), transparent var(--count, 0%)); }
+.vov-skip.counting, .vov-nextep.counting { background-image: linear-gradient(90deg, rgba(255,255,255,.22) var(--count, 0%), transparent var(--count, 0%)); }
 
 /* paused, mouse held on the picture: only the still frame */
 .vstage.clean > :not(video):not(canvas), .vstage.clean .vov-skip { opacity: 0 !important; transition: opacity .12s ease; }
@@ -4822,3 +4822,174 @@ dialog.modal > form.stack > b:first-child { font-size: 1.05rem; }
 [data-theme="y2k"] body.side-pill .sidebar nav a:hover { background: rgba(47,104,196,.12); color: var(--strong); }
 /* Classic: its blue top bar has white buttons, but the Pill is light */
 [data-theme="classic"] body.side-pill .topbar .btn, [data-theme="classic"] body.side-pill .topbar .usermenu > summary { background: var(--panel2); border-color: var(--line2); color: var(--text); }
+
+/* "has subtitles": a small subtitles icon beside Play now's counts, in its file list and in episode rows */
+.sub-ic { display: inline-flex; vertical-align: -2px; color: var(--muted); font-style: normal; }
+.sub-ic .icon { width: 15px; height: 15px; }
+.play-files a .sub-ic { margin-left: auto; }
+.play-files a .sub-ic + em { margin-left: 8px; }
+
+/* media folders (This computer): one row per folder — path, Browse, library, remove */
+.mf-rows { display: grid; gap: 8px; }
+.mf-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.mf-row input { flex: 1 1 280px; min-width: 0; }
+.mf-row select { flex: 0 1 220px; }
+
+/* player, top left: back, the cover, then the show and the episode */
+.vov-top { flex-direction: row; align-items: center; gap: 12px; }
+.vov-heads { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.vov-heads .vov-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vov-back { flex: none; }
+.vov-cover { flex: none; width: 40px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 6px; box-shadow: 0 2px 10px rgba(0, 0, 0, .5); }
+.vstage.is-full .vov-cover { width: 52px; }
+html.tv-view .vov-back { display: none; }
+
+/* the pause card: year, age rating, length */
+.vov-paused .vp-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: clamp(12px, 1.1vw, 14px); font-weight: 600; opacity: .9; }
+.vov-paused .vp-meta:empty { display: none; }
+.vov-paused .vp-meta .age-chip { font-size: 11px; }
+
+/* picture sliders: the value just left of its slider */
+.vov-panel .vp-pane label.vp-slide { display: grid; grid-template-columns: 1fr 44px minmax(110px, 170px); gap: 8px; }
+.vp-slide output { text-align: right; font-size: 12px; opacity: .8; }
+
+/* Controls size (Picture): the player's own buttons, bar and panels, on this device */
+html:not(.tv-view) .vplayer :is(.vov-top, .vov-bottom, .vov-speedpop, .vov-list, .vov-skip, .vov-big, .vov-info, .vov-markpop) { zoom: var(--vui, 1); }
+
+/* hover picture still loading: the nearest one, slightly blurred, under a loading ring */
+.vov-tip .vov-thumb { transition: filter .15s ease; }
+.vov-tip.thumb-wait .vov-thumb { filter: blur(3px) brightness(.8); }
+.vov-thumb-spin { display: none; position: absolute; left: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 2.5px solid rgba(255, 255, 255, .25); border-top-color: #fff; animation: thumbSpin .8s linear infinite; pointer-events: none; }
+.vov-tip.thumb-wait .vov-thumb-spin { display: block; }
+@keyframes thumbSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .vov-thumb-spin { animation-duration: 2.4s; } }
+
+/* right-click the bar: the intro and credits times */
+.vov-markpop { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 4; width: min(320px, calc(100% - 32px)); display: grid; gap: 8px; padding: 14px; border-radius: 12px; color: #fff;
+  background: rgba(18, 18, 24, .92); backdrop-filter: blur(14px); border: 1px solid rgba(255, 255, 255, .14); box-shadow: 0 12px 40px rgba(0, 0, 0, .55); font-size: 13px; }
+.vov-markpop label { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.vov-markpop .vmp-in { display: flex; gap: 4px; }
+.vov-markpop input { width: 84px; padding: 5px 8px; border-radius: 7px; border: 1px solid rgba(255, 255, 255, .2); background: rgba(255, 255, 255, .08); color: #fff; font: inherit; font-variant-numeric: tabular-nums; }
+.vov-markpop button { padding: 5px 10px; border-radius: 7px; border: 1px solid rgba(255, 255, 255, .2); background: rgba(255, 255, 255, .06); color: #fff; font: inherit; cursor: pointer; }
+.vov-markpop button.on { background: var(--accent); border-color: transparent; }
+.vov-markpop .vmp-note { margin: 0; font-size: 11.5px; opacity: .7; }
+.vov-markpop .vmp-acts { display: flex; justify-content: flex-end; gap: 6px; }
+
+/* entry header: the site ratings sit with the facts, beside the age rating */
+.facts .ratings.in-facts { display: contents; }
+.facts .ratings.in-facts .rating span { display: inline; }
+/* the quick bar: season scores as quiet as its neighbours (the status leads) */
+.quickbar .qb-seasons { background: none; border-color: var(--line2); }
+.quickbar .qb-seasons:hover { border-color: var(--accent-line); background: var(--accent-soft); }
+.mf-toggles label.check { display: grid; grid-template-columns: auto auto 1fr; align-items: center; column-gap: 8px; }
+.mf-toggles label.check .hint { grid-column: 3; display: block; margin: 2px 0 0; }
+.vov .vov-markpop { bottom: auto; top: 50%; transform: translate(-50%, -50%); max-height: calc(100% - 24px); overflow: auto; gap: 6px; }
+.vov .vov-markpop label { display: grid; grid-template-columns: 1fr auto; align-items: center; text-align: left; flex-direction: row; gap: 10px; margin: 0; font-size: 13px; }
+.vov .vov-markpop > b { font-size: 14px; }
+
+/* no age rating known: a small, quiet chip that leads to Edit metadata */
+.age-chip.age-unknown { font-size: 11px; padding: 1px 7px; opacity: .7; text-decoration: none; border-style: dashed; }
+.age-chip.age-unknown:hover { opacity: 1; }
+.top-tags a.tag-more { display: inline-flex; align-items: center; gap: 4px; }
+.top-tags a.tag-more .icon { width: 12px; height: 12px; }
+
+/* Controls size: − 100% + (the settings panel itself keeps its size, so the buttons stay under the pointer) */
+.vov-panel .vp-size { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: #fff; }
+.vp-step { display: inline-flex; align-items: center; gap: 4px; }
+.vp-step button { width: 30px; height: 30px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, .2); background: rgba(255, 255, 255, .06); color: #fff; font: inherit; font-size: 16px; cursor: pointer; }
+.vp-step button:hover { background: rgba(255, 255, 255, .14); }
+.vp-step output { min-width: 46px; text-align: center; font-size: 12px; }
+
+/* the player's file lists: a picture, the episode's name and its details */
+.playlist li.pl-item a { display: grid; grid-template-columns: 96px 1fr; gap: 10px; align-items: center; padding: 6px; }
+.pl-thumb { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: var(--bg2); }
+.pl-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pl-thumb .ep-num { font-size: 12px; font-weight: 700; color: var(--muted); }
+.pl-thumb .pl-seen { position: absolute; right: 4px; bottom: 4px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: rgba(0, 0, 0, .7); color: #fff; }
+.pl-thumb .pl-seen .icon { width: 11px; height: 11px; }
+.pl-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.playlist li.pl-item a b { min-width: 0; margin-right: 4px; }
+.pl-text small { color: var(--muted); font-size: 11.5px; display: inline-flex; gap: 4px; align-items: center; }
+.pl-text small .icon { width: 12px; height: 12px; }
+.playlist li.seen a { opacity: .75; }
+.vov-list.rich { width: min(460px, calc(100% - 32px)); max-height: min(70%, 520px); }
+.vov-list.rich li.pl-item a { display: grid; grid-template-columns: 132px 1fr; gap: 12px; align-items: start; padding: 8px; }
+.vov-list.rich .pl-thumb { background: rgba(255, 255, 255, .06); }
+.vov-list.rich .pl-text small { color: rgba(255, 255, 255, .65); }
+.vov-list.rich .pl-syn { font-size: 12px; line-height: 1.4; opacity: .75; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.vov-list.rich a b { display: inline; margin: 0 4px 0 0; }
+
+/* the quick bar beside the tabs, when both fit on one line (wide windows) */
+.tabs-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 14px; }
+.tabs-row > .entry-tabs { flex: none; }
+.quickbar.in-tabs { margin: 0; padding: 4px 8px; flex: 0 1 auto; width: auto; max-width: none; flex-wrap: nowrap; white-space: nowrap; }
+.quickbar.in-tabs:has(.qb-bar) { flex-grow: 1; } /* the spare width goes to the progress bar */
+
+/* top-bar layout: the libraries as quick links, top centre of the library's background */
+.lib-head > .lib-quick { display: none; }
+body.side-pill .lib-head.has-banner { padding-top: 64px; }
+body.side-pill .lib-head > .lib-quick { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 2; display: flex; gap: 4px; padding: 4px; max-width: calc(100% - 28px); overflow-x: auto; scrollbar-width: none;
+  border-radius: 999px; background: color-mix(in srgb, var(--panel) 62%, transparent); backdrop-filter: blur(14px); border: 1px solid color-mix(in srgb, var(--line2) 70%, transparent); box-shadow: 0 6px 22px rgba(0, 0, 0, .25); }
+.lib-quick a { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; color: var(--text2); text-decoration: none; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.lib-quick a .icon { width: 15px; height: 15px; }
+.lib-quick a:hover { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
+.lib-quick a.on { background: var(--accent-soft); color: var(--strong); }
+@media (max-width: 900px) { .lib-quick a span { display: none; } }
+
+/* the "Continue?" box: the sentence first, then both choices and the countdown together on one row */
+.v-continue > span:first-child { flex: 1 1 auto; min-width: 0; }
+.v-continue .vc-acts { display: inline-flex; align-items: center; gap: 8px; flex: none; white-space: nowrap; }
+
+/* beside the tabs: the same pill as the tabs (padding, border, glass, shadow) and,
+   set from app.js, exactly the same height; the progress bar stays, slim */
+.quickbar.in-tabs .qb-lab, .quickbar.in-tabs .qb-warn, .quickbar.in-tabs .qb-pct { display: none; }
+.quickbar.in-tabs { box-sizing: border-box; align-self: flex-start; margin-top: 0; margin-bottom: 0; height: var(--tabs-h, auto); min-height: 0; padding: 5px 8px 5px 14px; gap: 4px 12px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--line2) 80%, transparent); background: color-mix(in srgb, var(--panel) 86%, transparent); backdrop-filter: blur(16px) saturate(1.2); -webkit-backdrop-filter: blur(16px) saturate(1.2); box-shadow: var(--shadow); }
+.quickbar.in-tabs .qb-item { min-height: 0; }
+.quickbar.in-tabs :is(select, input, .mini, .qb-seasons) { height: 30px; min-height: 0; }
+.quickbar.in-tabs .qb-bar { display: flex; flex: 1 1 96px; min-width: 72px; margin: 0 6px 0 4px; }
+.quickbar.in-tabs .qb-bar .ep-bar { flex: 1; width: auto; height: 8px; border-radius: 999px; }
+
+/* Scheduled jobs: one row per job (icon, what, how often + last run, Run now), its settings under it */
+.sched .sched-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto; gap: 6px 14px; align-items: center; padding: 12px 4px; border-top: 1px solid var(--line); }
+.sched .panel-head + .sched-row { border-top: 0; }
+.sched-ic { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.sched-ic .icon { width: 18px; height: 18px; }
+.sched-row.off .sched-ic { background: var(--bg2); color: var(--muted); }
+.sched-what { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sched-when { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; text-align: right; white-space: nowrap; }
+.sched-row.off .sched-when .chip { opacity: .7; }
+.sched .sched-set { margin: 0 0 10px 50px; padding: 10px 12px; border-radius: var(--radius); background: var(--bg2); }
+@media (max-width: 720px) { .sched .sched-row { grid-template-columns: 36px minmax(0, 1fr); } .sched-when { align-items: flex-start; text-align: left; } .sched .sched-set { margin-left: 0; } }
+.sched .sched-set label.row { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; }
+.sched .sched-set label.row select, .sched .sched-set label.row input { width: auto; margin: 0; }
+.sched .sched-set > .row { align-items: center; }
+.sched-when .chip { max-width: none; overflow: visible; text-overflow: clip; }
+.sched-link { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 6px 0 12px; padding: 8px 12px; border-radius: var(--radius); background: var(--bg2); font-size: 13px; }
+.sched-link > .icon { width: 16px; height: 16px; color: var(--accent); }
+
+/* a jump bar over a tab made of several panels (Data Providers → This computer) */
+.sub-jump { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.sub-jump a { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line2); color: var(--text2); text-decoration: none; font-size: 13px; }
+.sub-jump a:hover { background: var(--panel2); color: var(--strong); }
+.sub-jump a .icon { width: 14px; height: 14px; }
+
+/* TV player: the card shown after a while paused (as the PC player's) */
+.tvp-paused { position: absolute; z-index: 2; left: 6%; top: 50%; transform: translateY(-50%); max-width: min(46rem, 60%); display: flex; flex-direction: column; gap: .5rem; color: #fff; opacity: 0; pointer-events: none; transition: opacity .6s ease; text-shadow: 0 2px 10px rgba(0,0,0,.75); }
+.tvp.paused-idle .tvp-paused { opacity: 1; }
+.tvp.paused-idle::before { opacity: 1; height: 100%; background: linear-gradient(90deg, rgba(0,0,0,.72), rgba(0,0,0,.42) 45%, rgba(0,0,0,.12) 75%, transparent); }
+.tvp-paused .vp-cover { width: 7.5rem; aspect-ratio: 2 / 3; object-fit: cover; border-radius: .7rem; box-shadow: 0 10px 30px rgba(0,0,0,.55); margin-bottom: .4rem; }
+.tvp-paused .vp-watching { font-size: 1.05rem; opacity: .75; }
+.tvp-paused .vp-show { font: 800 clamp(2rem, 3.6vw, 3.4rem)/1.08 var(--font-display); }
+.tvp-paused .vp-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; font-size: 1.05rem; opacity: .9; }
+.tvp-paused .vp-ep { font-size: 1.35rem; font-weight: 600; }
+.tvp-paused p { margin: .3rem 0 0; font-size: 1.1rem; line-height: 1.5; opacity: .88; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.tvp-paused .vp-hint { margin-top: .6rem; font-size: .95rem; opacity: .6; }
+/* the frame at the seek position, from the picture strips */
+.tvp-strip { position: absolute; z-index: 3; bottom: 9.5rem; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: .35rem; pointer-events: none; }
+.tvp-strip[hidden] { display: none; }
+.tvp-strip i { display: block; width: 16rem; aspect-ratio: 16 / 9; border-radius: .7rem; background-repeat: no-repeat; background-color: #111318; box-shadow: 0 10px 30px rgba(0,0,0,.6); outline: 2px solid rgba(255,255,255,.85); }
+.tvp-strip span { font-weight: 700; font-size: 1.1rem; text-shadow: 0 2px 8px rgba(0,0,0,.8); }
+.tvp-skip.counting { background-image: linear-gradient(90deg, rgba(255,255,255,.22) var(--count, 0%), transparent var(--count, 0%)); }
+@media (prefers-reduced-motion: reduce) { .tvp-paused { transition: none; } }

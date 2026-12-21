@@ -53,9 +53,13 @@ func (s *Server) toggleOffline(w http.ResponseWriter, r *http.Request) {
 func (s *Server) adminImages(w http.ResponseWriter, r *http.Request) {
 	set := func(k, v string) { _ = s.Store.SetSetting(k, v) }
 	set("image_compress", map[bool]string{true: "1", false: "0"}[r.FormValue("image_compress") == "on"])
-	set("image_compress_sched", map[bool]string{true: "1", false: "0"}[r.FormValue("image_compress_sched") == "on"])
-	if d, err := strconv.Atoi(r.FormValue("image_compress_days")); err == nil {
-		set("image_compress_days", strconv.Itoa(clamp(d, 1, 30)))
+	// the schedule itself is on Scheduled jobs now; only a form that still
+	// sends it changes it
+	if r.Form.Has("image_compress_days") {
+		set("image_compress_sched", map[bool]string{true: "1", false: "0"}[r.FormValue("image_compress_sched") == "on"])
+		if d, err := strconv.Atoi(r.FormValue("image_compress_days")); err == nil {
+			set("image_compress_days", strconv.Itoa(clamp(d, 1, 30)))
+		}
 	}
 	if q, err := strconv.Atoi(r.FormValue("image_quality")); err == nil {
 		set("image_quality", strconv.Itoa(clamp(q, 40, 95)))

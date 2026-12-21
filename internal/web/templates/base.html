@@ -97,6 +97,7 @@ try{var b=document.body.classList,hc=document.documentElement.classList;if(!hc.c
     </div></div>
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "wrench"}}<span>{{t $ "nav.tools"}}</span></div><div class="nav-items">
     <a href="/data" data-ic="import" class="{{if eq .Nav "import"}}active{{end}}">{{icon "db"}}<span>{{t $ "nav.import"}}</span></a>
+    <a href="/schedule" data-ic="schedule" class="{{if eq .Nav "schedule"}}active{{end}}">{{icon "clock"}}<span>{{tx $ "Scheduled jobs"}}</span></a>
     <a href="/metadata" data-ic="scanner" class="{{if eq .Nav "scanner"}}active{{end}}">{{icon "wand"}}<span>{{t $ "nav.metadata"}}</span></a>
     <a href="/duplicates" data-ic="duplicates" class="{{if eq .Nav "duplicates"}}active{{end}}{{if index $.Side "duplicates"}} has-dups{{end}}">{{icon "copy"}}<span>{{t $ "nav.duplicates"}}</span>{{with index $.Side "duplicates"}}<em class="dot warn" title="{{.}} possible duplicate(s) to look at">{{.}}</em>{{end}}</a>
     {{if .User.IsAdmin}}<a href="/errors" data-ic="errors" class="nav-errors{{if eq .Nav "errors"}} active{{end}}{{if .ErrNew}} has-new{{end}}" title="{{if .ErrNew}}{{.ErrNew}} new problem(s) — click to see them{{else}}Problems GoTracker ran into{{end}}">{{icon "info"}}<span>{{tx $ "Errors"}}</span>{{with .ErrNew}}<em class="dot err">{{.}}</em>{{end}}</a>{{end}}

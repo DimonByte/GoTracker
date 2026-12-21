@@ -719,7 +719,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     window.addEventListener("resize", () => { if (!fitQueued) fitQueued = requestAnimationFrame(() => { fitQueued = 0; fit(); }); });
   }
 
-  // YouTube players follow the trailer volume (Settings → Playback & sound).
+  // YouTube players follow the trailer volume (Settings → Previews & sounds).
   // They start muted (browsers block sound until you've clicked the page) and
   // are unmuted through YouTube's own player API once the player answers.
   // YouTube's player follows the preview volume. Commands go to the player's
@@ -749,7 +749,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     const listen = () => send({ event: "listening", id: 1, channel: "widget" });
     return { st, cmd, listen, on: (cb) => st.cbs.push(cb), setVolume: (v) => { listen(); cmd("setVolume", [v]); if (v > 0) cmd("unMute"); else cmd("mute"); } };
   };
-  // YouTube players follow the trailer volume (Settings → Playback & sound).
+  // YouTube players follow the trailer volume (Settings → Previews & sounds).
   // Commands go to the player's own origin (youtube.com or
   // youtube-nocookie.com: a message sent to the wrong one is dropped). Browsers
   // only allow sound once you've clicked or pressed a key on the page; until
@@ -831,7 +831,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
 
   // ---------- trailers from YouTube / Niconico: only after you agree ----------
   // Nothing loads from those sites until you've agreed once (their terms and
-  // Google's Privacy Policy); Settings → Playback & sound can withdraw it.
+  // Google's Privacy Policy); Settings → Previews & sounds can withdraw it.
   const askTrailers = (turnOn) => new Promise((resolve) => {
     if (document.body.dataset.trailersOk) return resolve(true);
     const dlg = document.createElement("dialog");
@@ -840,7 +840,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       <p class="small">Trailers play in YouTube's or Niconico's own player. Loading it sends your browser's request (its internet address, browser details and YouTube cookies if you're signed in) to that site, and YouTube's player collects data as Google's Privacy Policy describes.</p>
       <p class="small"><a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy ↗</a> · <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service ↗</a></p>
       <label class="check"><input type="checkbox" class="terms-ok"> <span>I agree to YouTube's and Niconico's terms and to their players loading in GoTracker</span></label>
-      <p class="muted small">You can withdraw this in Settings → Playback &amp; sound.</p>
+      <p class="muted small">You can withdraw this in Settings → Previews &amp; sounds.</p>
       <div class="row gap form-actions"><button class="btn ghost" value="no">Not now</button><button class="btn primary terms-yes" value="yes" disabled>Turn trailers on</button></div></form>`;
     dlg.querySelector(".terms-ok").addEventListener("change", (e) => { dlg.querySelector(".terms-yes").disabled = !e.target.checked; });
     dlg.addEventListener("close", async () => {
@@ -976,7 +976,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       const w = box.querySelector('[data-ask="watch"]');
       if (/^https:\/\/(www\.youtube\.com|www\.nicovideo\.jp)\//.test(d.link || "")) { w.href = d.link; w.innerHTML = svgIcon("external"); w.append(` Watch on ${site}`); } else w.remove();
       box.querySelector('[data-ask="on"]').addEventListener("click", async () => { if (await askTrailers(true)) location.reload(); });
-      box.querySelector('[data-ask="hide"]').addEventListener("click", async () => { try { await post("/settings/trailers", { hide: "1" }); box.remove(); toast("Hidden — turn trailers on any time in Settings → Playback & sound"); } catch (e) { toast(e.message); } });
+      box.querySelector('[data-ask="hide"]').addEventListener("click", async () => { try { await post("/settings/trailers", { hide: "1" }); box.remove(); toast("Hidden — turn trailers on any time in Settings → Previews & sounds"); } catch (e) { toast(e.message); } });
       evBox.prepend(box);
     };
     // how it starts (Settings → Playback): by itself; own files by themselves
@@ -1256,7 +1256,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     dlg.showModal();
     open(opts.start || "");
   });
-  $$("[data-pick]").forEach((el) => {
+  const addPicker = (el) => {
     const kind = el.dataset.pick;
     const b = document.createElement("button");
     b.type = "button"; b.className = "btn small ghost pick-btn";
@@ -1287,7 +1287,54 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       el.dispatchEvent(new Event("input", { bubbles: true }));
       el.dispatchEvent(new Event("change", { bubbles: true }));
     });
+  };
+  $$("[data-pick]").forEach(addPicker);
+
+  // media folders (This computer): a row per folder, with the library it's for
+  const mfRows = document.getElementById("mfRows"), mfTpl = document.getElementById("mfRowTpl");
+  if (mfRows && mfTpl) {
+    document.querySelector("[data-mf-add]")?.addEventListener("click", () => {
+      const row = mfTpl.content.firstElementChild.cloneNode(true);
+      mfRows.append(row);
+      row.querySelectorAll("[data-pick]").forEach(addPicker);
+      row.querySelector("input")?.focus();
+    });
+    mfRows.addEventListener("click", (e) => {
+      const x = e.target.closest("[data-mf-remove]");
+      if (!x) return;
+      const row = x.closest(".mf-row");
+      if (mfRows.querySelectorAll(".mf-row").length > 1) row.remove();
+      else { row.querySelector("input").value = ""; row.querySelector("select").value = ""; }
+    });
+  }
+
+  // links that open a tab and then scroll to a part of it ("+ 5 more tags" → Details)
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest?.("a[data-goto]");
+    if (!a) return;
+    const go = () => document.getElementById(a.dataset.goto)?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+    setTimeout(go, 80);
   });
+
+  // entry page: the quick bar moves beside the tabs when both fit on one
+  // line (labels hidden, the icons keep their tooltips); otherwise it stays
+  // in the header
+  {
+    const qb = document.getElementById("quickbar"), row = document.getElementById("tabsRow"), home = document.getElementById("qbHome");
+    const nav = row?.querySelector(".entry-tabs");
+    if (qb && row && home && nav) {
+      const place = () => {
+        if (qb.parentElement !== row) { qb.classList.add("in-tabs"); row.append(qb); }
+        qb.style.setProperty("--tabs-h", Math.round(nav.getBoundingClientRect().height) + "px"); // the same height as the tabs
+        const q = qb.getBoundingClientRect(), n = nav.getBoundingClientRect();
+        const fits = Math.abs(q.top - n.top) < n.height && q.height <= n.height + 1 && qb.scrollWidth <= qb.clientWidth + 1;
+        if (!fits) { qb.classList.remove("in-tabs"); home.after(qb); }
+      };
+      place();
+      let t = 0;
+      addEventListener("resize", () => { clearTimeout(t); t = setTimeout(place, 120); });
+    }
+  }
 
   // a filter box over tiles (Studios)
   $$("[data-filter-tiles]").forEach((inp) => inp.addEventListener("input", () => {
@@ -2301,23 +2348,6 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     } catch (e) { toast(e.message); } finally { b.disabled = false; }
   }));
 
-  // ---------- player: mark watched at 85% ----------
-  const pp = $(".player-page");
-  const vid = $("#video");
-  if (pp && vid) {
-    let marked = false;
-    const ep = parseInt(pp.dataset.episode, 10) || 0;
-    vid.addEventListener("timeupdate", async () => {
-      if (marked || !vid.duration || vid.currentTime / vid.duration < 0.85) return;
-      marked = true;
-      const prog = parseInt(pp.dataset.progress, 10) || 0;
-      try {
-        if (ep > prog) { await post(`/entry/${pp.dataset.entry}/quick`, { action: "progress", value: ep }); toast(`Marked episode ${ep} as watched`); }
-        else if (!ep) { await post(`/entry/${pp.dataset.entry}/quick`, { action: "inc" }); toast("Progress +1"); }
-      } catch (e) { toast(e.message); }
-    });
-    vid.addEventListener("ended", () => { const n = $("#nextLink"); if (n) setTimeout(() => (location.href = n.href), 1500); });
-  }
   // books and comics: reading a file to the end marks its chapter (or volume)
   // read, like passing 85% of an episode; the button in the bar does it at once
   const markRead = (() => {
@@ -2985,6 +3015,17 @@ ${k} = ${g[k]}` : "");
     sel.addEventListener("change", upd);
     upd();
   });
+
+  // ---------- a cover that fails while its picture is still being downloaded
+  // (a title just added or linked): tried once more a few seconds later ----------
+  document.addEventListener("error", (e) => {
+    const img = e.target;
+    if (!(img instanceof HTMLImageElement) || img.dataset.retried || !img.closest(".rec-cover, .poster, .vov-cover")) return;
+    img.dataset.retried = "1";
+    const src = img.getAttribute("src") || "";
+    if (!src.startsWith("/")) return;
+    setTimeout(() => { if (img.isConnected) img.src = src + (src.includes("?") ? "&" : "?") + "retry=1"; }, 3000);
+  }, true);
 
   // ---------- episode thumbnails that can't be loaded: show the episode number ----------
   document.addEventListener("error", (e) => {
@@ -4138,8 +4179,21 @@ Switch anyway?`)) { sel.value = was; return; }
   };
 
   // ---------- video player ----------
+  // initPlayer sets up the player on the page; it runs again when "Next" (or
+  // another episode) is loaded into the page while it is full screen, as a
+  // new page would leave full screen. Everything it listens to on the page or
+  // the window, and its timers, stop when it runs again (life).
+  let playerLife = null, playSwapped = false;
+  const initPlayer = () => {
   const vp = $("#vplayer"), v = $("#video");
-  if (vp && v) {
+  if (!(vp && v)) return;
+  playerLife?.abort();
+  const life = (playerLife = new AbortController()).signal;
+  const sig = (o) => (o && typeof o === "object" ? { ...o, signal: life } : { capture: !!o, signal: life });
+  const onDoc = (t, f, o) => document.addEventListener(t, f, sig(o));
+  const onWin = (t, f, o) => window.addEventListener(t, f, sig(o));
+  const every = (f, ms) => { const t = setInterval(f, ms); life.addEventListener("abort", () => clearInterval(t)); return t; };
+  {
     const key = vp.dataset.key, page = $(".player-page") || vp;
     // ---- markers & screenshots: save a moment / a picture, jump back to them ----
     (() => {
@@ -4224,7 +4278,7 @@ Switch anyway?`)) { sel.value = was; return; }
       $("#vMark")?.addEventListener("click", addMarker);
       $("#vNote")?.addEventListener("click", addNote);
       $("#vShot")?.addEventListener("click", addShot);
-      document.addEventListener("keydown", (e) => {
+      onDoc("keydown", (e) => {
         if (e.target.closest("input, textarea, select, dialog") || e.ctrlKey || e.metaKey || e.altKey) return;
         if (e.key === "b" || e.key === "B") { e.preventDefault(); addMarker(); }
         if (e.key === "p" || e.key === "P") { e.preventDefault(); addShot(); }
@@ -4262,7 +4316,7 @@ Switch anyway?`)) { sel.value = was; return; }
         close();
         const fd = new FormData(); fd.append("csrf", document.body.dataset.csrf || ""); fd.append("on", "0");
         const r = await fetch("/settings/previously-on", { method: "POST", body: fd, credentials: "same-origin", headers: { Accept: "application/json", "X-CSRF-Token": document.body.dataset.csrf || "" } }).catch(() => null);
-        toast(r && r.ok ? "Turned off. Settings → Playback & sound turns it back on." : "Couldn't save that");
+        toast(r && r.ok ? "Turned off. Settings → Video player turns it back on." : "Couldn't save that");
       });
     })();
     // ---- sleep timer, loop a part (A-B), one frame at a time ----
@@ -4287,7 +4341,7 @@ Switch anyway?`)) { sel.value = was; return; }
         const min = parseInt(sel.value, 10);
         if (min > 0) {
           sleepAt = Date.now() + min * 60000;
-          sleepTick = setInterval(() => { if (Date.now() >= sleepAt) sleepNow(); else sleepPaint(); }, 1000);
+          sleepTick = every(() => { if (Date.now() >= sleepAt) sleepNow(); else sleepPaint(); }, 1000);
         }
         sleepPaint();
         if (sel.value) toast(sleepEnd ? "Stops at the end of this episode" : `Pauses in ${min} minutes`);
@@ -4333,7 +4387,7 @@ Switch anyway?`)) { sel.value = was; return; }
       const step = (dir) => { v.pause(); v.currentTime = Math.min(v.duration || 1e9, Math.max(0, v.currentTime + dir / fps)); };
       $("#vFrameBack")?.addEventListener("click", () => step(-1));
       $("#vFrameOn")?.addEventListener("click", () => step(1));
-      document.addEventListener("keydown", (e) => {
+      onDoc("keydown", (e) => {
         if (e.target.closest("input, textarea, select, dialog") || e.ctrlKey || e.metaKey || e.altKey) return;
         if (e.key === ",") { e.preventDefault(); step(-1); }
         else if (e.key === ".") { e.preventDefault(); step(1); }
@@ -4352,7 +4406,8 @@ Switch anyway?`)) { sel.value = was; return; }
       // show when (resting the pointer on it holds the count)
       const secs = document.createElement("span"); secs.className = "vc-secs"; secs.setAttribute("aria-hidden", "true"); secs.textContent = "10 s";
       const bar = document.createElement("i"); bar.className = "vc-bar"; bar.setAttribute("aria-hidden", "true");
-      box.append(t, yes, no, secs, bar); $("#vStage")?.append(box);
+      const acts = document.createElement("span"); acts.className = "vc-acts"; acts.append(yes, no, secs); // the choices stay together on one row
+      box.append(t, acts, bar); $("#vStage")?.append(box);
       // sit just above the player's controls, however tall they are
       const stg = $("#vStage"), ctl = stg?.querySelector(".vov-bottom");
       if (stg && ctl && !stg.dataset.ctlWatch) {
@@ -4385,6 +4440,9 @@ Switch anyway?`)) { sel.value = was; return; }
         const whenReady = (fn) => (v.readyState >= 1 ? fn() : v.addEventListener("loadedmetadata", fn, { once: true }));
         whenReady(() => {
           if (saved >= v.duration - 30) return;
+          // Admin → Streaming: too early, or too near the end, starts over
+          const pc = v.duration > 0 ? (saved / v.duration) * 100 : 0;
+          if (pc < (+vp.dataset.resumeMin || 0) || pc > (+vp.dataset.resumeMax || 100)) return;
           // Settings → Playback & sound → "Continue where I stopped": straight there
           if (vp.dataset.resume) {
             v.currentTime = saved;
@@ -4657,9 +4715,9 @@ Switch anyway?`)) { sel.value = was; return; }
       try { localStorage.setItem(key, String(v.currentTime)); } catch (err) {}
       const sel = e.target, to = String(sel.value), label = sel.selectedOptions[0]?.dataset.label || "";
       // remember the type, so the next episodes start with it
-      post(`/entry/${sel.dataset.entry}/variants`, { prefer: label }).catch(() => {}).finally(() => { if (/^\/play\/\d+\?f=\d+$/.test(to)) location.href = to; });
+      post(`/entry/${sel.dataset.entry}/variants`, { prefer: label }).catch(() => {}).finally(() => { if (/^\/play\/\d+\?f=\d+$/.test(to)) goPlay(to); });
     });
-    $("#vVersion")?.addEventListener("change", (e) => { try { localStorage.setItem(key, String(v.currentTime)); } catch (err) {} const to = String(e.target.value); if (/^\/play\/\d+\?f=\d+$/.test(to)) location.href = to; });
+    $("#vVersion")?.addEventListener("change", (e) => { try { localStorage.setItem(key, String(v.currentTime)); } catch (err) {} const to = String(e.target.value); if (/^\/play\/\d+\?f=\d+$/.test(to)) goPlay(to); });
     $("#vPip")?.addEventListener("click", () => { if (document.pictureInPictureElement) document.exitPictureInPicture(); else v.requestPictureInPicture?.(); });
     // Quality: what the file really is (size, frame rate, bit rate), measured as it plays
     {
@@ -4715,6 +4773,8 @@ Switch anyway?`)) { sel.value = was; return; }
       v.style.filter = `brightness(${pic.b ?? 100}%) contrast(${pic.c ?? 100}%) saturate(${pic.s ?? 100}%)`;
       v.style.objectFit = pic.fit || o.fit || "contain";
       vp.classList.toggle("ambient", pic.amb ?? vp.classList.contains("ambient"));
+      for (const [id, val] of [["vBrightOut", pic.b], ["vContrastOut", pic.c], ["vSatOut", pic.s], ["vUiScaleOut", pic.ui]]) { const out = document.getElementById(id); if (out) out.textContent = (val ?? 100) + "%"; }
+      vp.style.setProperty("--vui", String((pic.ui ?? 100) / 100));
       try { localStorage.setItem("vpic", JSON.stringify(pic)); } catch (e) {}
     };
     if (vb) {
@@ -4724,6 +4784,8 @@ Switch anyway?`)) { sel.value = was; return; }
       vs.addEventListener("input", () => { pic.s = +vs.value; applyPic(); });
       vf.addEventListener("change", () => { pic.fit = vf.value; applyPic(); });
       va.addEventListener("change", () => { pic.amb = va.checked; applyPic(); });
+      // Controls size: buttons, not a slider (a slider would move under the pointer as the panel grows)
+      $$("[data-ui]").forEach((b) => b.addEventListener("click", () => { pic.ui = Math.min(130, Math.max(70, (pic.ui ?? 100) + (+b.dataset.ui))); applyPic(); }));
       $("#vPicReset").addEventListener("click", () => { pic = {}; vb.value = vc.value = vs.value = 100; vf.value = o.fit || "contain"; applyPic(); });
       if (matchMedia("(dynamic-range: high)").matches) $("#vHdr").hidden = false;
     }
@@ -4742,12 +4804,12 @@ Switch anyway?`)) { sel.value = was; return; }
       glow.style.height = a.height + "px";
     };
     v.addEventListener("loadedmetadata", sizeGlow);
-    addEventListener("resize", sizeGlow);
-    document.addEventListener("fullscreenchange", sizeGlow);
+    onWin("resize", sizeGlow);
+    onDoc("fullscreenchange", sizeGlow);
     if (window.ResizeObserver) new ResizeObserver(sizeGlow).observe(v);
     sizeGlow();
     const gctx = glow.getContext("2d");
-    setInterval(() => { if (!v.paused && vp.classList.contains("ambient") && !document.hidden) { try { gctx.drawImage(v, 0, 0, 32, 18); } catch (e) {} } }, 200);
+    every(() => { if (!v.paused && vp.classList.contains("ambient") && !document.hidden) { try { gctx.drawImage(v, 0, 0, 32, 18); } catch (e) {} } }, 200);
     // fullscreen shows just the video (the player's settings are hidden, see
     // .vplayer:fullscreen). The player box goes fullscreen rather than the
     // video itself: a fullscreen <video> hands the keyboard to the browser's
@@ -4775,7 +4837,7 @@ Switch anyway?`)) { sel.value = was; return; }
         if (!o.fs || document.fullscreenElement) return;
         videoFull().catch(() => {});
       };
-      addEventListener("keydown", go, true); v.addEventListener("click", go, true);
+      onWin("keydown", go, true); v.addEventListener("click", go, true);
     };
     v.addEventListener("play", () => {
       if (!o.fs || fsDone || document.fullscreenElement) return;
@@ -4819,14 +4881,43 @@ Switch anyway?`)) { sel.value = was; return; }
     };
     skipBtn?.addEventListener("click", doSkip);
     window.gtSkipIntro = doSkip;
+    // auto-skip: a 5-second countdown on the button first ("Skipping intro in
+    // 5 s"); clicking it skips now, Esc / pausing / leaving that part stops it
+    const countOn = (btn, text, ok, done) => {
+      if (!btn || btn.dataset.count) return;
+      const label = btn.innerHTML; let n = 5;
+      btn.dataset.count = "1"; btn.classList.add("counting");
+      const stop = () => { delete btn.dataset.count; btn.innerHTML = label; btn.classList.remove("counting"); btn.style.removeProperty("--count"); };
+      const tick = () => {
+        if (!btn.dataset.count) { stop(); return; }
+        if (!ok() || v.paused) { stop(); return; }
+        if (n <= 0) { stop(); done(); return; }
+        btn.innerHTML = `${text} in ${n} s ` + svgIcon("chevron");
+        btn.style.setProperty("--count", `${((5 - n) / 5) * 100}%`);
+        n--; setTimeout(tick, 1000);
+      };
+      tick();
+    };
+    let creditsDone = false;
     v.addEventListener("timeupdate", () => {
       const t = v.currentTime;
       if (marks && marks.intro_start >= 0) {
         const inIntro = t >= marks.intro_start - 1 && t < marks.intro_end - 2;
-        if (inIntro && vp.dataset.autoSkip && !autoDone) { autoDone = true; doSkip(); return; }
-        if (skipBtn) skipBtn.hidden = !inIntro;
+        if (skipBtn) skipBtn.hidden = !inIntro && !skipBtn.dataset.count;
+        if (inIntro && vp.dataset.autoSkip && !autoDone && !v.paused) {
+          autoDone = true;
+          countOn(skipBtn, "Skipping intro", () => { const x = v.currentTime; return x >= marks.intro_start - 1 && x < marks.intro_end - 2; }, doSkip);
+        }
       } else if (skipBtn && !skipBtn.dataset.off) skipBtn.hidden = t > 600;
       const atCredits = !!(marks && marks.credits > 0 && t >= marks.credits && t < (v.duration || 1e9) - 1);
+      // auto-skip the end credits: to the next episode, or to the end of the last one
+      if (atCredits && vp.dataset.autoCredits && !creditsDone && !v.paused) {
+        creditsDone = true;
+        const stillCredits = () => v.currentTime >= marks.credits - 1;
+        if (nextEp) { nextEp.hidden = false; countOn(nextEp, "Skipping credits", stillCredits, () => goPlay(nextEp.href)); }
+        else if (skipBtn) { skipBtn.hidden = false; delete skipBtn.dataset.off; countOn(skipBtn, "Skipping credits", stillCredits, () => { v.currentTime = Math.max(0, (v.duration || 0) - 0.3); }); }
+      }
+      if (nextEp && vp.dataset.autoCredits && nextEp.dataset.count) return; // the credits countdown owns the button
       if (nextEp) {
         nextEp.hidden = !atCredits;
         // "Play the next episode on its own": a countdown on the button; going back before the credits, or Esc, stops it
@@ -4838,7 +4929,7 @@ Switch anyway?`)) { sel.value = was; return; }
           const tick = () => {
             if (!nextEp.dataset.count) { nextEp.innerHTML = label; nextEp.classList.remove("counting"); return; } // stopped (Esc, or switched off)
             if (nextEp.hidden || v.paused) { delete nextEp.dataset.count; nextEp.innerHTML = label; nextEp.classList.remove("counting"); return; }
-            if (n <= 0) { location.href = nextEp.href; return; }
+            if (n <= 0) { goPlay(nextEp.href); return; }
             nextEp.innerHTML = label.replace("Next episode", `Next episode in ${n}`);
             nextEp.classList.add("counting");
             nextEp.style.setProperty("--count", `${((8 - n) / 8) * 100}%`);
@@ -4848,7 +4939,16 @@ Switch anyway?`)) { sel.value = was; return; }
         }
       }
     });
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && nextEp?.dataset.count) { nextEp.dataset.stay = "1"; delete nextEp.dataset.count; } });
+    onDoc("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      if (nextEp?.dataset.count) { nextEp.dataset.stay = "1"; delete nextEp.dataset.count; }
+      if (skipBtn?.dataset.count) delete skipBtn.dataset.count;
+    });
+    $("#vAutoCredits")?.addEventListener("change", async (e) => {
+      if (e.target.checked) vp.dataset.autoCredits = "1"; else { delete vp.dataset.autoCredits; if (nextEp) delete nextEp.dataset.count; }
+      try { await post("/settings/player-auto-skip", { on: e.target.checked ? "1" : "", part: "credits" }); toast(e.target.checked ? "End credits are skipped on their own" : "End credits: Next episode button only"); }
+      catch (err) { toast(err.message); }
+    });
     $("#vAutoSkip")?.addEventListener("change", async (e) => {
       if (e.target.checked) vp.dataset.autoSkip = "1"; else delete vp.dataset.autoSkip;
       try { await post("/settings/player-auto-skip", { on: e.target.checked ? "1" : "" }); toast(e.target.checked ? "Intros are skipped on their own" : "Intros: Skip intro button only"); }
@@ -4864,9 +4964,18 @@ Switch anyway?`)) { sel.value = was; return; }
       if (!marks || !(v.duration > 0)) return;
       const d = v.duration, pct = (x) => `${Math.max(0, Math.min(100, (x / d) * 100))}%`;
       const mi = $(".vov-mark-intro"), mc = $(".vov-mark-credits");
+      if (mi) mi.hidden = true;
+      if (mc) mc.hidden = true;
       if (mi && marks.intro_start >= 0 && marks.intro_end > marks.intro_start) { mi.style.left = pct(marks.intro_start); mi.style.width = `calc(${pct(marks.intro_end)} - ${pct(marks.intro_start)})`; mi.hidden = false; }
       if (mc && marks.credits > 0) { mc.style.left = pct(marks.credits); mc.style.width = `calc(100% - ${pct(marks.credits)})`; mc.hidden = false; }
     };
+    v.addEventListener("loadedmetadata", () => {
+      const out = $("[data-vlen]");
+      if (!out || !(v.duration > 0) || !isFinite(v.duration)) return;
+      const mins = Math.round(v.duration / 60), h = Math.floor(mins / 60);
+      out.textContent = h ? `${h} h ${mins % 60} min` : `${Math.max(1, mins)} min`;
+      out.hidden = false;
+    });
     v.addEventListener("loadedmetadata", paintMarks);
     v.addEventListener("durationchange", paintMarks);
     {
@@ -4971,7 +5080,7 @@ Switch anyway?`)) { sel.value = was; return; }
             if (pg?.dataset.entry && pg.dataset.fileRel) fetch("/play/damaged", { method: "POST", credentials: "same-origin", headers: { "X-CSRF-Token": csrf },
               body: new URLSearchParams({ csrf, entry: pg.dataset.entry, file: pg.dataset.fileRel, f: new URLSearchParams(location.search).get("f") || "0", at: String(t), to: String(to) }) }).catch(() => {});
           };
-          setInterval(() => {
+          every(() => {
             if (v.paused || v.ended || v.seeking || document.hidden) { lastT = v.currentTime; still = 0; return; }
             if (Math.abs(v.currentTime - lastT) > 0.05) { lastT = v.currentTime; still = 0; return; }
             still++;
@@ -5005,8 +5114,8 @@ Switch anyway?`)) { sel.value = was; return; }
         // :focus-visible once any key is pressed (the arrows for volume or
         // seeking), which would otherwise keep the controls up for good.
         let tabbed = false;
-        document.addEventListener("keydown", (e) => { if (e.key === "Tab") tabbed = true; }, true);
-        document.addEventListener("pointerdown", () => { tabbed = false; }, true);
+        onDoc("keydown", (e) => { if (e.key === "Tab") tabbed = true; }, true);
+        onDoc("pointerdown", () => { tabbed = false; }, true);
         const keyFocus = () => { const a = document.activeElement; return tabbed && !!a && ov.contains(a) && a.matches(":focus-visible") && !a.matches("button"); };
         const wake = () => {
           stage.classList.add("awake"); clearTimeout(idle);
@@ -5035,12 +5144,12 @@ Switch anyway?`)) { sel.value = was; return; }
             desc.style.setProperty("--vp-lines", String(Math.max(2, Math.min(lines, 14))));
           };
           new MutationObserver(fit).observe(stage, { attributes: true, attributeFilter: ["class"] });
-          addEventListener("resize", fit);
+          onWin("resize", fit);
         }
-        document.addEventListener("keydown", (e) => { if (!/^(ArrowLeft|ArrowRight|ArrowUp|ArrowDown|j|l|J|L)$/.test(e.key)) armPaused(); });
+        onDoc("keydown", (e) => { if (!/^(ArrowLeft|ArrowRight|ArrowUp|ArrowDown|j|l|J|L)$/.test(e.key)) armPaused(); });
         ["pause", "play", "seeked"].forEach((ev) => v.addEventListener(ev, armPaused));
         // the keys that only step through the video show their own small badge
-        document.addEventListener("keydown", (e) => { if (!/^(ArrowLeft|ArrowRight|ArrowUp|ArrowDown|j|l|J|L|\[|\])$/.test(e.key)) wake(); });
+        onDoc("keydown", (e) => { if (!/^(ArrowLeft|ArrowRight|ArrowUp|ArrowDown|j|l|J|L|\[|\])$/.test(e.key)) wake(); });
         stage.addEventListener("mouseleave", () => { if (!v.paused && panel?.hidden !== false) { clearTimeout(idle); idle = setTimeout(() => stage.classList.remove("awake"), 600); } });
         // paused: holding the mouse button down on the picture hides everything
         // (controls, subtitles' box, skip buttons), so the still frame can be
@@ -5081,7 +5190,8 @@ Switch anyway?`)) { sel.value = was; return; }
         const at = (e) => { const r = seek.getBoundingClientRect(); return Math.min(1, Math.max(0, ((e.touches ? e.touches[0].clientX : e.clientX) - r.left) / r.width)); };
         let drag = false;
         const go = (e) => { if (v.duration) { v.currentTime = at(e) * v.duration; paintTime(); } };
-        seek.addEventListener("pointerdown", (e) => { drag = true; seek.setPointerCapture(e.pointerId); stage.classList.add("seeking"); go(e); });
+        seek.addEventListener("pointerdown", (e) => { if (e.button !== 0) return; // right-click edits the intro and credits times
+          drag = true; seek.setPointerCapture(e.pointerId); stage.classList.add("seeking"); go(e); });
         // hovering the bar shows a small picture of that moment: a second,
         // silent copy of the video jumps there and its frame is drawn. Frames
         // are kept, so going back over the same part is instant.
@@ -5093,9 +5203,58 @@ Switch anyway?`)) { sel.value = was; return; }
         const drawShot = (src) => {
           if (!thumb || !src) return;
           const g = thumb.getContext("2d");
+          g.imageSmoothingEnabled = true;
           g.drawImage(src, 0, 0, thumb.width, thumb.height);
-          thumb.hidden = false; tip.classList.add("has-thumb");
+          thumb.hidden = false; tip.classList.add("has-thumb"); tip.classList.remove("thumb-wait");
         };
+        // while the picture for that moment loads: the nearest one already
+        // taken, softly blurred, under a loading ring (a dark box and the
+        // ring when there's none yet), so it never looks stuck
+        let spin = null;
+        const drawWait = (t) => {
+          if (!thumb) return;
+          let best = null, gap = Infinity;
+          for (const [k, c] of shots) { const d = Math.abs(k - t); if (d < gap) { gap = d; best = c; } }
+          const g = thumb.getContext("2d");
+          if (best) { g.imageSmoothingEnabled = true; g.drawImage(best, 0, 0, thumb.width, thumb.height); }
+          else { g.fillStyle = "#111318"; g.fillRect(0, 0, thumb.width, thumb.height); }
+          thumb.hidden = false; tip.classList.add("has-thumb", "thumb-wait");
+          if (!spin) { spin = document.createElement("span"); spin.className = "vov-thumb-spin"; spin.setAttribute("aria-hidden", "true"); tip.append(spin); }
+          spin.style.top = (thumb.offsetTop + thumb.offsetHeight / 2) + "px";
+        };
+        life.addEventListener("abort", () => { probe?.remove(); probe = null; });
+        // scrubbing previews made ahead of time (strips of small pictures, see
+        // strips.go): used once they're there; asked for again while they're made
+        let strip = null;
+        const sheets = new Map();
+        const loadStrips = (tries) => {
+          const base = (() => { try { return new URL(v.currentSrc || v.src, location.href).pathname.replace(/\/$/, ""); } catch (e) { return ""; } })();
+          if (!/^\/media\/\d+\/\d+$/.test(base)) return;
+          fetch(base + "/strips", { signal: life, credentials: "same-origin" }).then(async (r) => {
+            if (r.status === 202) { if (tries < 20) setTimeout(() => !life.aborted && loadStrips(tries + 1), 15000); return; }
+            if (!r.ok) return;
+            const j = await r.json();
+            if (j && j.sheets > 0) strip = j;
+          }).catch(() => {});
+        };
+        const sheetImg = (i) => {
+          if (!sheets.has(i)) { const im = new Image(); im.decoding = "async"; im.src = strip.base + i; sheets.set(i, im); }
+          return sheets.get(i);
+        };
+        const drawStrip = (t) => {
+          if (!strip || !thumb) return false;
+          const per = strip.cols * strip.rows, k = Math.max(0, Math.round(t / strip.interval));
+          const sheet = Math.min(strip.sheets, Math.floor(k / per) + 1), cell = Math.min(k - (sheet - 1) * per, per - 1);
+          const im = sheetImg(sheet);
+          if (!im.complete || !im.naturalWidth) { im.addEventListener("load", () => { if (!tip.hidden) drawStrip(tipP * (v.duration || 0)); }, { once: true }); return false; }
+          const tw = im.naturalWidth / strip.cols, th = im.naturalHeight / strip.rows;
+          const g = thumb.getContext("2d");
+          g.imageSmoothingEnabled = true;
+          g.drawImage(im, (cell % strip.cols) * tw, Math.floor(cell / strip.cols) * th, tw, th, 0, 0, thumb.width, thumb.height);
+          thumb.hidden = false; tip.classList.add("has-thumb"); tip.classList.remove("thumb-wait");
+          return true;
+        };
+        if (v.readyState > 0) loadStrips(0); else v.addEventListener("loadedmetadata", () => loadStrips(0), { once: true, signal: life });
         const nextProbe = () => {
           if (busyProbe || want < 0 || probeDead) return;
           if (shots.has(want)) { drawShot(shots.get(want)); return; }
@@ -5158,7 +5317,7 @@ Switch anyway?`)) { sel.value = was; return; }
           if (thumb.width !== w || thumb.height !== h) { thumb.width = w; thumb.height = h; shots.clear(); }
         };
         v.addEventListener("loadedmetadata", fitThumb);
-        document.addEventListener("fullscreenchange", fitThumb);
+        onDoc("fullscreenchange", fitThumb);
         const placeTip = () => {
           const r = seek.getBoundingClientRect(), half = tip.offsetWidth / 2;
           tip.style.left = Math.min(r.width - half, Math.max(half, tipP * r.width)) + "px";
@@ -5177,12 +5336,49 @@ Switch anyway?`)) { sel.value = was; return; }
             }
             fitThumb();
             want = slot(tipP * v.duration);
-            if (shots.has(want)) drawShot(shots.get(want)); else nextProbe();
+            if (drawStrip(tipP * v.duration)) { /* a picture from the strips made ahead */ }
+            else if (shots.has(want)) drawShot(shots.get(want)); else { drawWait(want); nextProbe(); }
             placeTip();
           }
           if (drag) go(e);
         });
         seek.addEventListener("pointerup", () => { drag = false; stage.classList.remove("seeking"); });
+        // right-click the bar (the highlighted intro or credits) to type their times
+        seek.addEventListener("contextmenu", (e) => {
+          if (!v.duration) return;
+          e.preventDefault();
+          const t = at(e) * v.duration, m = marks || {};
+          const onCredits = m.credits > 0 && t >= m.credits;
+          $("#vMarkPop")?.remove();
+          const fmtIn = (x) => (x >= 0 ? fmtT(x) : "");
+          const pop = document.createElement("form");
+          pop.id = "vMarkPop"; pop.className = "vov-markpop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Intro and credits times");
+          pop.innerHTML = `<b>Intro and credits</b>
+            <label>Intro starts <span class="vmp-in"><input name="intro_start" inputmode="decimal" placeholder="0:00" autocomplete="off"><button type="button" data-now="intro_start" title="Use the current time">Now</button></span></label>
+            <label>Intro ends <span class="vmp-in"><input name="intro_end" inputmode="decimal" placeholder="1:30" autocomplete="off"><button type="button" data-now="intro_end" title="Use the current time">Now</button></span></label>
+            <label>Credits start <span class="vmp-in"><input name="credits" inputmode="decimal" placeholder="22:40" autocomplete="off"><button type="button" data-now="credits" title="Use the current time">Now</button></span></label>
+            <p class="vmp-note">Like 1:30 or 90. Empty a box to clear it. Times you type are kept and not looked for again.</p>
+            <div class="vmp-acts"><button type="button" data-x>Cancel</button><button type="submit" class="on">Save</button></div>`;
+          pop.intro_start.value = fmtIn(m.intro_start); pop.intro_end.value = fmtIn(m.intro_end); pop.credits.value = fmtIn(m.credits);
+          ov.append(pop);
+          (onCredits ? pop.credits : pop.intro_start).focus();
+          const close = () => pop.remove();
+          pop.addEventListener("click", (ev) => {
+            const b = ev.target.closest("[data-now]");
+            if (b) pop[b.dataset.now].value = fmtT(v.currentTime);
+            if (ev.target.closest("[data-x]")) close();
+          });
+          pop.addEventListener("keydown", (ev) => { ev.stopPropagation(); if (ev.key === "Escape") close(); });
+          pop.addEventListener("submit", async (ev) => {
+            ev.preventDefault();
+            const [, entryId, fileIdx] = (vp.dataset.key || "").split("-");
+            const val = (x) => x.value.trim() || "-";
+            try {
+              const j = await post(`/play/${entryId}/intro`, { f: fileIdx, intro_start: val(pop.intro_start), intro_end: val(pop.intro_end), credits: val(pop.credits) });
+              marks = j; vp.gtIntroMarks = j; paintMarks(); close(); toast("Intro and credits saved");
+            } catch (err) { toast(err.message); }
+          });
+        });
         seek.addEventListener("pointerleave", () => { tip.hidden = true; want = -1; });
         seek.addEventListener("keydown", (e) => {
           if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); e.stopPropagation(); const d = e.key === "ArrowLeft" ? -5 : 5; v.currentTime = Math.max(0, v.currentTime + d); flash(d); }
@@ -5206,7 +5402,7 @@ Switch anyway?`)) { sel.value = was; return; }
         spPop?.addEventListener("click", (e) => { e.stopPropagation(); const b = e.target.closest("[data-speed]"); if (b) window.gtSetSpeed(parseFloat(b.dataset.speed)); });
         spPop?.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); toggleSpeedPop(false); } else e.stopPropagation(); });
         v.addEventListener("ratechange", paintDial);
-        document.addEventListener("click", (e) => { if (spPop && !spPop.hidden && !e.target.closest("#vSpeedPop, [data-v=speed]")) { spPop.hidden = true; stage.classList.remove("speed-open"); } });
+        onDoc("click", (e) => { if (spPop && !spPop.hidden && !e.target.closest("#vSpeedPop, [data-v=speed]")) { spPop.hidden = true; stage.classList.remove("speed-open"); } });
         // ---- details: off → shown with the controls → kept on screen → off ----
         const info = $("#vInfo"), infoList = $(".vi-list", info);
         let infoMode = "off", fi = null, infoT = 0;
@@ -5253,7 +5449,7 @@ Switch anyway?`)) { sel.value = was; return; }
           clearInterval(infoT);
           if (mode !== "off") {
             if (!fi) { fi = {}; fetch(`/media/${page.dataset.entry}/${key.split("-")[2] || 0}/info`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : {})).then((j) => { fi = j; paintInfo(); }).catch(() => {}); }
-            paintInfo(); infoT = setInterval(paintInfo, 1000);
+            paintInfo(); infoT = every(paintInfo, 1000);
             if (mode === "pinned") toast("Details stay on screen until you hide them");
           }
         };
@@ -5281,12 +5477,13 @@ Switch anyway?`)) { sel.value = was; return; }
           flT = setTimeout(() => { fl.classList.remove("on"); flSum = 0; }, 700);
         };
         window.gtSeekFlash = flash;
-        document.addEventListener("fullscreenchange", () => stage.classList.toggle("is-full", !!document.fullscreenElement));
+        onDoc("fullscreenchange", () => stage.classList.toggle("is-full", !!document.fullscreenElement));
+        stage.classList.toggle("is-full", !!document.fullscreenElement);
         paintTime(); paintPlay(); paintVol(); paintSpeed(); wake();
       }
     }
-    document.addEventListener("keydown", (e) => { if (e.key.toLowerCase() === "s" && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) doSkip(); });
-    document.addEventListener("keydown", (e) => {
+    onDoc("keydown", (e) => { if (e.key.toLowerCase() === "s" && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) doSkip(); });
+    onDoc("keydown", (e) => {
       if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
       const k = e.key.toLowerCase();
       if (k === " " || k === "k") { e.preventDefault(); v.paused ? v.play() : v.pause(); }
@@ -5302,9 +5499,76 @@ Switch anyway?`)) { sel.value = was; return; }
       else if (k === "t") theater();
       else if (k === "c") { const tt = Array.from(v.textTracks); const on = tt.findIndex((t) => t.mode === "showing"); tt.forEach((t, i) => (t.mode = i === (on + 1) % (tt.length + 1) ? "showing" : "disabled")); fillSubs(); }
       else if (k === "]" || k === "[") { const steps = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3], r = v.playbackRate || 1; const nx = k === "]" ? steps.find((x) => x > r + 0.001) : steps.slice().reverse().find((x) => x < r - 0.001); if (nx) setSpeed(nx); window.gtSeekFlash?.(0, `${v.playbackRate}×`); }
-      else if (k === "n") { const n = e.shiftKey ? ($("#vPrev") || $("a[title=Previous]")) : $("#nextLink"); if (n) location.href = n.href; }
+      else if (k === "n") { const n = e.shiftKey ? ($("#vPrev") || $("a[title=Previous]")) : $("#nextLink"); if (n) goPlay(n.href); }
     });
   }
+  // mark watched (Admin → Streaming → Counts as watched at, 85% unless changed)
+  {
+  const pp = $(".player-page");
+  const vid = $("#video");
+  if (pp && vid) {
+    let marked = false;
+    const ep = parseInt(pp.dataset.episode, 10) || 0;
+    vid.addEventListener("timeupdate", async () => {
+      if (marked || !vid.duration || vid.currentTime / vid.duration < (+($("#vplayer")?.dataset.watchedAt) || 85) / 100) return;
+      marked = true;
+      const prog = parseInt(pp.dataset.progress, 10) || 0;
+      try {
+        if (ep > prog) { await post(`/entry/${pp.dataset.entry}/quick`, { action: "progress", value: ep }); toast(`Marked episode ${ep} as watched`); }
+        else if (!ep) { await post(`/entry/${pp.dataset.entry}/quick`, { action: "inc" }); toast("Progress +1"); }
+      } catch (e) { toast(e.message); }
+    });
+    vid.addEventListener("ended", () => { const n = $("#nextLink"); if (n) setTimeout(() => goPlay(n.href), 1500); });
+  }
+  }
+  };
+  // another file of this title: in place when the player is full screen
+  // (a new page can't stay full screen), otherwise as a new page
+  const swapPlay = async (url) => {
+    const r = await fetch(url, { credentials: "same-origin" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const doc = new DOMParser().parseFromString(await r.text(), "text/html");
+    const oldVp = $("#vplayer"), newVp = doc.getElementById("vplayer"), oldPage = $(".player-page"), newPage = doc.querySelector(".player-page");
+    if (!oldVp || !newVp || !oldPage || !newPage || !oldPage.contains(oldVp) || !newPage.contains(newVp)) throw new Error("not a video");
+    const ov = $("#video");
+    try { ov.pause(); ov.removeAttribute("src"); ov.load(); } catch (e) {}
+    const attrs = (to, from) => { for (const a of [...to.attributes]) to.removeAttribute(a.name); for (const a of from.attributes) to.setAttribute(a.name, a.value); };
+    // everything around the player box is replaced; the box itself stays (it is what is full screen)
+    let o = oldVp, n = newVp;
+    while (o !== oldPage) {
+      const op = o.parentElement, np = n.parentElement;
+      if (!op || !np) throw new Error("layout");
+      [...op.childNodes].forEach((c) => { if (c !== o) c.remove(); });
+      let before = true;
+      for (const c of [...np.childNodes]) {
+        if (c === n) { before = false; continue; }
+        const k = document.importNode(c, true);
+        if (before) op.insertBefore(k, o); else op.append(k);
+      }
+      attrs(op, np);
+      o = op; n = np;
+    }
+    attrs(oldVp, newVp);
+    oldVp.replaceChildren(...[...newVp.childNodes].map((c) => document.importNode(c, true)));
+    document.title = doc.title;
+    history.pushState({ gtPlay: 1 }, "", url);
+    playSwapped = true;
+    initPlayer();
+  };
+  const goPlay = (url) => {
+    const full = document.fullscreenElement || document.webkitFullscreenElement;
+    if (full && /^\/play\/\d+\?f=\d+$/.test(new URL(url, location.href).pathname + new URL(url, location.href).search)) swapPlay(url).catch(() => { location.href = url; });
+    else location.href = url;
+  };
+  // the player's own Next/Previous links and its episode list, while full screen
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest?.("#vplayer a[href^='/play/']");
+    if (!a || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    if (!(document.fullscreenElement || document.webkitFullscreenElement)) return;
+    e.preventDefault(); goPlay(a.href);
+  }, true);
+  addEventListener("popstate", () => { if (playSwapped) location.reload(); });
+  initPlayer();
 
   // ---------- entry page: watch order, finish by ----------
   (() => {
@@ -5733,6 +5997,7 @@ Switch anyway?`)) { sel.value = was; return; }
   // (a page of its own would leave full screen at every page change), and the
   // TV view's sounds play from here, so a page change can't cut them off.
   // Choosing PC view, or leaving full screen, closes the frame.
+  let leavingTV = false;
   function goTV(full) {
     const p = location.pathname;
     const url = /^\/library\/[a-z0-9_-]+$/.test(p) ? "/tv" + p + location.search : /^\/entry\/\d+$/.test(p) ? "/tv" + p : "/tv";
@@ -5755,13 +6020,17 @@ Switch anyway?`)) { sel.value = was; return; }
     } else if (e.data.gt === "leave-tv") {
       const to = typeof e.data.url === "string" && e.data.url.startsWith("/") && !e.data.url.startsWith("//") ? e.data.url : "/";
       try { localStorage.setItem("gt-view", "pc"); } catch (er) {}
-      (document.fullscreenElement ? document.exitFullscreen() : Promise.resolve()).catch(() => {}).finally(() => { location.href = to; });
+      // leaving on purpose: the "left full screen yourself" handler below must
+      // not send this page back to the TV view
+      leavingTV = true;
+      root.classList.remove("tv-view");
+      (document.fullscreenElement ? document.exitFullscreen() : Promise.resolve()).catch(() => {}).finally(() => { shell.remove(); location.href = to; });
     }
   });
   // leaving full screen yourself (Esc, F11): carry on in the TV view without the frame
   document.addEventListener("fullscreenchange", () => {
     const shell = document.querySelector(".tv-shell");
-    if (!shell || document.fullscreenElement) return;
+    if (!shell || document.fullscreenElement || leavingTV) return;
     let at = "/tv";
     try { at = shell.contentWindow.location.pathname + shell.contentWindow.location.search; } catch (e) {}
     location.href = at;
@@ -5933,6 +6202,7 @@ Switch anyway?`)) { sel.value = was; return; }
         a.href = `/play/${id}?f=${f.index}`;
         if (f.episode) { const n = document.createElement("b"); n.textContent = f.episode; a.append(n); }
         const s = document.createElement("span"); s.textContent = f.name; a.append(s);
+        if (f.subs) { const c = document.createElement("i"); c.className = "sub-ic"; c.title = f.subs > 1 ? `${f.subs} subtitle files` : "Subtitle file"; c.setAttribute("aria-label", "Has subtitles"); c.innerHTML = svgIcon("subtitles"); a.append(c); }
         if (f.next) { const t = document.createElement("em"); t.textContent = "Up next"; a.append(t); }
         else if (f.seen) { const t = document.createElement("em"); t.className = "muted"; t.textContent = "Watched"; a.append(t); }
         li.append(a); list.append(li);

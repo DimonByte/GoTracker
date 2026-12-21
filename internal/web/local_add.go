@@ -475,7 +475,7 @@ func (s *Server) entryListsJSON(w http.ResponseWriter, r *http.Request) {
 func (s *Server) autoAddMedia(ctx context.Context, u *core.User, t core.MediaType, j *core.Job) {
 	var cands []scanCandidate
 	for _, c := range s.scanMediaFolders(u, 2*time.Minute) {
-		if kindFits(c.Kind, t) {
+		if fitsLibrary(c, t) {
 			cands = append(cands, c)
 		}
 	}

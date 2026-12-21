@@ -176,7 +176,61 @@ func naturalLess(a, b string) bool {
 }
 
 // listMediaFiles lists playable files under an entry's local path.
+// The files of a folder are kept for a few seconds: playing a video asks for
+// it many times (every part of the file, the pictures of the seek bar, the
+// intro times) and reading a big folder, on a network share above all, takes
+// a while each time. Renaming a file or a scan forgets them.
+var mediaLists struct {
+	mu sync.Mutex
+	m  map[string]mediaList
+}
+
+type mediaList struct {
+	files []MediaFile
+	at    time.Time
+}
+
+const mediaListTTL = 15 * time.Second
+
 func listMediaFiles(root string) ([]MediaFile, error) {
+	now := time.Now()
+	mediaLists.mu.Lock()
+	if c, ok := mediaLists.m[root]; ok && now.Sub(c.at) < mediaListTTL {
+		mediaLists.mu.Unlock()
+		return copyFiles(c.files), nil
+	}
+	mediaLists.mu.Unlock()
+	files, err := readMediaFiles(root)
+	if err != nil {
+		return nil, err
+	}
+	mediaLists.mu.Lock()
+	if mediaLists.m == nil || len(mediaLists.m) > 300 {
+		mediaLists.m = map[string]mediaList{}
+	}
+	mediaLists.m[root] = mediaList{files: copyFiles(files), at: now}
+	mediaLists.mu.Unlock()
+	return files, nil
+}
+
+// copyFiles is a copy callers may change (their own Subs lists included).
+func copyFiles(in []MediaFile) []MediaFile {
+	out := make([]MediaFile, len(in))
+	for i, f := range in {
+		f.Subs = append([]string(nil), f.Subs...)
+		out[i] = f
+	}
+	return out
+}
+
+// forgetMediaLists drops the kept folder listings (a file was renamed, a scan ran).
+func forgetMediaLists() {
+	mediaLists.mu.Lock()
+	mediaLists.m = nil
+	mediaLists.mu.Unlock()
+}
+
+func readMediaFiles(root string) ([]MediaFile, error) {
 	root, ok := localFile(root)
 	if !ok {
 		return nil, core.ErrUnsafePath
@@ -379,7 +433,7 @@ func (s *Server) entryLocalFind(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) serveMediaFile(w http.ResponseWriter, r *http.Request) {
-	_, _, files, ok := s.entryFiles(w, r)
+	u, e, files, ok := s.entryFiles(w, r)
 	if !ok {
 		return
 	}
@@ -415,7 +469,18 @@ func (s *Server) serveMediaFile(w http.ResponseWriter, r *http.Request) {
 	// (name, size, time) before using what it kept
 	w.Header().Set("Cache-Control", "private, no-cache")
 	w.Header().Set("ETag", fmt.Sprintf(`"%x-%x-%x"`, fnvString(f.Path), st.Size(), st.ModTime().UnixNano()))
-	http.ServeContent(w, r, f.Name, st.ModTime(), fh)
+	var out http.ResponseWriter = w
+	if f.Kind == "video" {
+		ip := clientIP(r)
+		if err := s.startStream(u, core.SessionID(s.sessionToken(r)), e, f.Name, f.EpLong(), ip); err != nil {
+			http.Error(w, err.Error(), http.StatusTooManyRequests)
+			return
+		}
+		if set := s.streaming(); set.Mbps > 0 && (!set.RemoteOnly || !localIP(ip)) {
+			out = &capped{ResponseWriter: w, rate: float64(set.Mbps) * 1e6 / 8, start: time.Now()}
+		}
+	}
+	http.ServeContent(out, r, f.Name, st.ModTime(), fh)
 }
 
 // serveSubtitle serves a sidecar subtitle as WebVTT (SRT is converted).
@@ -496,7 +561,7 @@ func (s *Server) playerData(u *core.User, e *core.Entry, files []MediaFile, r *h
 			}
 		}
 	}
-	data := map[string]any{"E": e, "M": e.Media, "Files": files, "Cur": cur, "Local": isLocalRequest(r), "Prev": -1, "Next": -1, "Set": u.Settings}
+	data := map[string]any{"E": e, "M": e.Media, "Files": files, "Cur": cur, "Local": isLocalRequest(r), "Prev": -1, "Next": -1, "Set": u.Settings, "Stream": s.streaming(), "Eps": episodesByAbs(s.Store.MediaEpisodes(e.MediaID))}
 	// markers and screenshots of this file (jump to them; add more)
 	if shots, err := s.Store.ListShots(core.ShotFilter{UserID: u.ID, EntryID: e.ID, Sort: "time", Limit: 500}); err == nil {
 		rel := filepath.ToSlash(cur.Rel)
@@ -862,6 +927,8 @@ func (s *Server) localPage(w http.ResponseWriter, r *http.Request) {
 	q := strings.ToLower(strings.TrimSpace(qv.Get("q")))
 	show := qv.Get("show")
 	var rows []row
+	unreachable := 0 // of every linked entry, before the filter
+	warmMediaLists(entries, func(e *core.Entry) bool { return s.pathAllowed(u, e.LocalPath) })
 	for _, e := range entries {
 		if q != "" && !strings.Contains(strings.ToLower(e.Media.Title+" "+e.LocalPath), q) {
 			continue
@@ -908,6 +975,9 @@ func (s *Server) localPage(w http.ResponseWriter, r *http.Request) {
 			rw.Launch = "steam://rungameid/" + id
 		}
 		empty := rw.OK && rw.Files == 0 && e.Media.Type != core.Game
+		if !rw.OK {
+			unreachable++
+		}
 		switch show {
 		case "unreachable":
 			if rw.OK {
@@ -951,7 +1021,15 @@ func (s *Server) localPage(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = rs.Close()
 	}
+	// media folders that aren't there (a drive that isn't plugged in, a network share that's off)
+	var gone []string
+	for _, root := range roots {
+		if _, err := os.Stat(root); err != nil {
+			gone = append(gone, root)
+		}
+	}
 	s.render(w, "local", s.page(r, "Local files", "local", map[string]any{"Rows": rows, "Roots": roots, "Admin": u.IsAdmin, "Counts": counts, "Total": total, "Moved": moved,
+		"Unreachable": unreachable, "GoneRoots": gone,
 		"Q": qv.Get("q"), "Sort": sortBy, "Show": show, "Type": string(f.Type)}))
 }
 
@@ -1094,4 +1172,33 @@ func fnvString(s string) uint32 {
 	h := fnv.New32a()
 	_, _ = h.Write([]byte(s))
 	return h.Sum32()
+}
+
+// warmMediaLists reads the folders of many entries, eight at a time, so a
+// page listing them (Local files) waits for the slowest drive, not for all of
+// them one after another.
+func warmMediaLists(entries []*core.Entry, ok func(*core.Entry) bool) {
+	slots := make(chan struct{}, 8)
+	var wg sync.WaitGroup
+	for _, e := range entries {
+		if e.LocalPath == "" || !ok(e) {
+			continue
+		}
+		wg.Add(1)
+		slots <- struct{}{}
+		go func(root string) {
+			defer func() { <-slots; wg.Done() }()
+			_, _ = listMediaFiles(root)
+		}(e.LocalPath)
+	}
+	wg.Wait()
+}
+
+// episodesByAbs is an episode list by absolute number (the player's lists).
+func episodesByAbs(eps []core.Episode) map[int]core.Episode {
+	out := make(map[int]core.Episode, len(eps))
+	for _, ep := range eps {
+		out[ep.Abs] = ep
+	}
+	return out
 }

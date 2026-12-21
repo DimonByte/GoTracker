@@ -378,6 +378,23 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	if d.View == "" {
 		d.View = u.Settings.DefaultView
 	}
+	// the sort sticks the same way
+	dir := q.Get("dir")
+	if d.Sort != "" {
+		if saved := d.Sort + "|" + dir; u.Settings.SortByType[viewKey] != saved {
+			st := u.Settings
+			m := map[string]string{}
+			for k, v := range st.SortByType {
+				m[k] = v
+			}
+			m[viewKey] = saved
+			st.SortByType = m
+			_ = s.Store.SaveUserSettings(u.ID, st)
+			u.Settings = st
+		}
+	} else if v := u.Settings.SortByType[viewKey]; v != "" {
+		d.Sort, dir, _ = strings.Cut(v, "|")
+	}
 	keep := url.Values{}
 	for k, vs := range q {
 		if k != "status" && k != "page" && len(vs) > 0 && vs[0] != "" {
@@ -391,8 +408,8 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 		d.Sort = "updated"
 		d.Desc = true
 	} else {
-		d.Desc = q.Get("dir") != "asc"
-		if (d.Sort == "title" || d.Sort == "status") && q.Get("dir") == "" {
+		d.Desc = dir != "asc"
+		if (d.Sort == "title" || d.Sort == "status") && dir == "" {
 			d.Desc = false
 		}
 	}

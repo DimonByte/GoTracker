@@ -1,6 +1,6 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$s := $d.S}}
 <div class="page-head"><div><h1>{{icon "settings"}} {{t $p "settings.title"}}</h1></div><div class="setting-find" role="search"><input type="search" data-setting-find placeholder="Find a setting… (e.g. trailer)" aria-label="Find a setting" autocomplete="off"><div class="setting-find-results" hidden></div></div></div>
-<nav class="tabs anchors" data-section-tabs><a href="#prefs">{{icon "sliders"}} {{t $p "settings.tab.prefs"}}</a><a href="#scoring">{{icon "star"}} {{tx $p "Scoring"}}</a><a href="#appearance">{{icon "palette"}} {{t $p "settings.tab.appearance"}}</a><a href="#accessibility">{{icon "eye"}} {{tx $p "Accessibility"}}</a><a href="#playback">{{icon "play"}} {{tx $p "Playback & sound"}}</a><a href="#statuses">{{icon "flag"}} {{t $p "settings.tab.statuses"}}</a><a href="#home">{{icon "home"}} {{t $p "settings.tab.home"}}</a><a href="#invtemplates">{{icon "owned"}} {{t $p "settings.tab.inventory"}}</a><a href="#privacy">{{icon "lock"}} {{t $p "settings.tab.privacy"}}</a><a href="#apps">{{icon "external"}} {{t $p "settings.tab.apps"}}</a><a href="#api">{{icon "api"}} {{t $p "settings.tab.api"}}</a><a href="#account">{{icon "user"}} {{t $p "settings.tab.account"}}</a><span class="tab-sep" aria-hidden="true"></span><a class="tab-out" href="/welcome">{{icon "wand"}} {{tx $p "First-time setup"}}</a>{{if $p.User.IsAdmin}}<a class="tab-out" href="/admin#storage">{{icon "layers"}} {{tx $p "Storage"}}</a>{{end}}</nav>
+<nav class="tabs anchors" data-section-tabs><a href="#prefs">{{icon "sliders"}} {{t $p "settings.tab.prefs"}}</a><a href="#scoring">{{icon "star"}} {{tx $p "Scoring"}}</a><a href="#appearance">{{icon "palette"}} {{t $p "settings.tab.appearance"}}</a><a href="#accessibility">{{icon "eye"}} {{tx $p "Accessibility"}}</a><a href="#player">{{icon "play"}} {{tx $p "Video player"}}</a><a href="#playback">{{icon "film"}} {{tx $p "Previews & sounds"}}</a><a href="#statuses">{{icon "flag"}} {{t $p "settings.tab.statuses"}}</a><a href="#home">{{icon "home"}} {{t $p "settings.tab.home"}}</a><a href="#invtemplates">{{icon "owned"}} {{t $p "settings.tab.inventory"}}</a><a href="#privacy">{{icon "lock"}} {{t $p "settings.tab.privacy"}}</a><a href="#apps">{{icon "external"}} {{t $p "settings.tab.apps"}}</a><a href="#api">{{icon "api"}} {{t $p "settings.tab.api"}}</a><a href="#account">{{icon "user"}} {{t $p "settings.tab.account"}}</a><span class="tab-sep" aria-hidden="true"></span><a class="tab-out" href="/welcome">{{icon "wand"}} {{tx $p "First-time setup"}}</a>{{if $p.User.IsAdmin}}<a class="tab-out" href="/admin#storage">{{icon "layers"}} {{tx $p "Storage"}}</a>{{end}}</nav>
 
 <section class="panel" id="prefs">
   <div class="panel-head"><h2>{{tx $p "Preferences"}}</h2></div>
@@ -97,7 +97,7 @@
       <label class="check"><input type="checkbox" name="now_playing" {{if not $s.NowPlayingOff}}checked{{end}}> Show a “Now playing” bar when a video plays in another tab (play, pause and skip from here)</label>
       <label class="check"><input type="checkbox" name="spoiler_guard" {{if $s.SpoilerGuard}}checked{{end}}> Spoiler protection: blur the titles, descriptions, pictures, runtimes and ratings of episodes you haven't watched yet (click one to show it)</label>
       <label class="check"><input type="checkbox" name="one_click_watched" {{if $s.OneClickWatched}}checked{{end}}> One-click watched: a tick button on covers marks a film (or book, game…) finished, or a show's next episode watched, in one click</label>
-      <p class="muted small">Videos and sounds in that preview: <a href="#playback">Playback &amp; sound</a>.</p>
+      <p class="muted small">Videos and sounds in that preview: <a href="#playback">Previews &amp; sounds</a>.</p>
     </fieldset>
     <p class="muted small">{{icon "eye"}} Animations, contrast, text size and focus outlines: <a href="#accessibility">Accessibility</a>.</p>
     <div><button class="btn primary">{{icon "check"}} Save appearance</button></div>
@@ -135,9 +135,46 @@
   </div>
 </section>
 
+<section class="panel" id="player">
+  <div class="panel-head"><h2>{{icon "play"}} {{tx $p "Video player"}}</h2><span class="muted small">Playing your own video files, here and in the TV view</span></div>
+  <form method="post" action="/settings/playback" class="stack">{{template "csrf" $p}}<input type="hidden" name="part" value="player">
+    <fieldset><legend>{{icon "play"}} {{tx $p "Starting and watching"}}</legend>
+      <label class="check"><input type="checkbox" name="player_resume" {{if $s.PlayerResume}}checked{{end}}> Continue where I stopped when I play something again (otherwise it starts from the beginning)</label>
+      <label class="check"><input type="checkbox" name="player_fullscreen" {{if $s.PlayerFullscreen}}checked{{end}}> Go fullscreen when I start playing</label>
+      <label class="check" title="Back to a show after two weeks or more: your score and notes for the last episode, in the corner for a few seconds"><input type="checkbox" name="previously_on" {{if not $s.NoPreviouslyOn}}checked{{end}}> Show "Previously on" when I come back to a show</label>
+      <label class="check"><input type="checkbox" name="player_best" {{if $s.PlayerBest}}checked{{end}}> When an episode has several versions (1080p and 720p…), open the largest — usually the best quality</label>
+    </fieldset>
+    <fieldset><legend>{{icon "photo"}} {{tx $p "Picture"}}</legend>
+      <label class="check"><input type="checkbox" name="player_ambient" {{if $s.PlayerAmbient}}checked{{end}}> Ambient light: a soft glow of the picture around the video</label>
+      <label>Picture fit<select name="player_fit">
+          <option value="" {{if eq $s.PlayerFit ""}}selected{{end}}>whole picture (black bars where needed)</option>
+          <option value="cover" {{if eq $s.PlayerFit "cover"}}selected{{end}}>fill the player (crops the edges)</option>
+          <option value="fill" {{if eq $s.PlayerFit "fill"}}selected{{end}}>stretch</option></select></label>
+    </fieldset>
+    <fieldset><legend>{{icon "subtitles"}} {{tx $p "Subtitles"}}</legend>
+      <label>Subtitles<select name="player_subs">
+          <option value="" {{if eq $s.PlayerSubs ""}}selected{{end}}>as the file says</option>
+          <option value="on" {{if eq $s.PlayerSubs "on"}}selected{{end}}>always on</option>
+          <option value="off" {{if eq $s.PlayerSubs "off"}}selected{{end}}>always off</option></select></label>
+      <label>Preferred subtitle language <input name="player_sub_lang" value="{{$s.PlayerSubLang}}" placeholder="e.g. en or English" maxlength="40"></label>
+    </fieldset>
+    <fieldset><legend>{{icon "skip-next"}} {{tx $p "Intros, credits and the next episode"}}</legend>
+      <label>“Skip intro” button jumps <input type="number" name="player_skip" min="0" max="600" value="{{$s.PlayerSkip}}" class="tiny"> seconds<span class="hint">0 hides the button; S on the keyboard</span></label>
+      <label class="check"><input type="checkbox" name="intro_detect" {{if not $s.IntroDetectOff}}checked{{end}}> Find intros and end credits by listening for what repeats across a season's episodes <span class="muted small">({{if ffmpeg}}FFmpeg found{{else}}needs <a href="https://ffmpeg.org/download.html" target="_blank" rel="noopener">FFmpeg</a> installed; until then the fixed jump above is used{{end}})</span></label>
+      {{with ffmpegError}}<p class="flash err small" role="alert">Intro detection stopped: ffmpeg failed 3 times in a row, so it won't be tried again until GoTracker restarts. Last error: {{.}}</p>{{end}}
+      <label class="check"><input type="checkbox" name="intro_auto" {{if $s.IntroAutoSkip}}checked{{end}}> Skip a found intro without asking <span class="muted small">(after a 5-second countdown on the button)</span></label>
+      <label class="check"><input type="checkbox" name="credits_auto" {{if $s.CreditsAutoSkip}}checked{{end}}> Skip found end credits without asking <span class="muted small">(goes to the next episode, after a 5-second countdown)</span></label>
+      <label class="check"><input type="checkbox" name="player_auto_next" {{if not $s.PlayerNoAutoNext}}checked{{end}}> Play the next episode on its own: when an episode ends, and at its end credits when they were found (with a few seconds to stay)</label>
+      {{if and ffmpeg (not $s.IntroDetectOff)}}<div class="row gap wrap"><button class="btn small" form="findIntrosForm">{{icon "search"}} Find intros now</button><span class="muted small" data-intro-state>Intros and credits are found once per season and saved: when files are linked, when an episode is first played, or with this button for all your linked videos (also seasons where nothing was found before, in case episodes were added).</span></div>{{end}}
+      <p class="muted small">Brightness, contrast, colour and fit can also be changed while watching (<b>Picture</b> under the video) and are remembered on that device. HDR videos play in HDR when your screen, browser and the video's format support it — there's nothing to turn on. Quality is whatever the file is: GoTracker plays your files as they are, without re-encoding.</p>
+    </fieldset>
+    <div class="row gap wrap"><button class="btn primary">{{icon "check"}} Save</button><span class="muted small">Streaming limits, hardware decoding and scrubbing previews for everyone: Admin → Streaming (admins).</span></div>
+  </form>
+</section>
+
 <section class="panel" id="playback">
-  <div class="panel-head"><h2>{{icon "play"}} {{tx $p "Playback & sound"}}</h2><span class="muted small">Videos in hover previews, and sound effects</span></div>
-  <form method="post" action="/settings/playback" class="stack">{{template "csrf" $p}}
+  <div class="panel-head"><h2>{{icon "film"}} {{tx $p "Previews & sounds"}}</h2><span class="muted small">Videos on hover and on entry pages, trailers, and sound effects</span></div>
+  <form method="post" action="/settings/playback" class="stack">{{template "csrf" $p}}<input type="hidden" name="part" value="previews">
     <fieldset><legend>{{icon "film"}} {{tx $p "Hover previews"}}</legend>
       <label class="check"><input type="checkbox" name="hover_trailer" {{if $s.HoverTrailer}}checked{{end}}> Play a video when hovering a cover: your own video file if you have one, otherwise the trailer</label>
       <label>With your own files, play
@@ -149,20 +186,7 @@
       <label>Preview sound <span class="muted small" data-out="tvol">{{if $s.TrailerVolume}}{{$s.TrailerVolume}}%{{else}}muted{{end}}</span><input type="range" name="trailer_volume" min="0" max="100" value="{{$s.TrailerVolume}}" data-show="tvol" data-suffix="%"></label>
       <p class="muted small">Browsers only allow sound after you've clicked somewhere on the page; until then previews play muted. Trailers use YouTube's own player, shown as YouTube requires.</p>
     </fieldset>
-    <fieldset><legend>{{icon "search"}} {{tx $p "No trailer? Look one up"}}</legend>
-      <label>When a title has no trailer and no files of yours, look up a video on
-        <select name="trailer_search">
-          <option value="" {{if eq $s.TrailerSearch ""}}selected{{end}}>nowhere (off)</option>
-          <option value="youtube" {{if eq $s.TrailerSearch "youtube"}}selected{{end}}{{if not $d.YouTubeKey}} disabled{{end}}>YouTube{{if not $d.YouTubeKey}} (an admin needs to add a YouTube API key first){{end}}</option>
-          <option value="sites" {{if eq $s.TrailerSearch "sites"}}selected{{end}}>the official trailer from AniList, Kitsu or TMDB only (no YouTube key needed)</option>
-          <option value="niconico" {{if eq $s.TrailerSearch "niconico"}}selected{{end}}>Niconico</option>
-        </select></label>
-      <p class="muted small">It searches for the title plus the words below, once a month per title, and plays the top result in the site's own player. YouTube is searched only through its official API with a key an admin adds in Admin → Features (YouTube doesn't allow other ways); by using it you agree to the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a> and the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a>. Niconico is searched through its <a href="https://site.nicovideo.jp/search-api-docs/snapshot" target="_blank" rel="noopener">Snapshot Search API</a>, which is for non-commercial use: one search at a time, with a pause between them, naming GoTracker, and none for 5 minutes when niconico is busy. Videos play in niconico's own embedded player, and by using it you agree to the <a href="https://account.nicovideo.jp/rules/account" target="_blank" rel="noopener">niconico Terms of Use</a>. The search results GoTracker shows are GoTracker's responsibility, not niconico's. Most videos there have Japanese titles, so words like <b>PV</b> find more than “Trailer”.</p>
-      <details><summary class="muted small">Words added to the title, per library</summary>
-        <div class="table-wrap"><table class="table compact"><tbody>{{range $d.TrailerRows}}<tr><td>{{icon .Icon}} {{.Name}}</td><td><input name="suffix_{{.Key}}" value="{{.Value}}" placeholder="{{.Default}}" maxlength="60" aria-label="Words for {{.Name}}"></td></tr>{{end}}</tbody></table></div>
-        <p class="muted small">Leave blank for the suggestion shown; type <b>-</b> to search for the title alone.</p></details>
-    </fieldset>
-    <fieldset><legend>{{icon "film"}} {{tx $p "Video player (your own files)"}}</legend>
+    <fieldset><legend>{{icon "film"}} {{tx $p "Videos on entry pages"}}</legend>
       <label>On entry pages, play your own video file
         <select name="entry_video_local">
           <option value="" {{if eq $s.EntryVideoLocal ""}}selected{{end}}>instead of the background picture</option>
@@ -190,27 +214,19 @@
         </select></label>
       <p class="muted small">"Instead of the background" is used for your own files only: YouTube and Niconico videos must be shown in their own player, unhidden, so they always play on the right. A "Watch on YouTube" (or "Open in the player") button appears at the top right of the background.</p>
       <label>Your own file starts at <span class="inline-num"><input type="number" name="entry_video_start" value="{{$s.EntryVideoStartMin}}" min="0" max="360" step="0.5" class="tiny" aria-label="Minutes into the file"> minutes in</span><span class="hint">0 = the beginning; past the opening by default</span></label>
-      <label class="check"><input type="checkbox" name="player_resume" {{if $s.PlayerResume}}checked{{end}}> Continue where I stopped when I play something again (otherwise it starts from the beginning)</label>
-      <label class="check"><input type="checkbox" name="player_fullscreen" {{if $s.PlayerFullscreen}}checked{{end}}> Go fullscreen when I start playing</label>
-      <label class="check" title="Back to a show after two weeks or more: your score and notes for the last episode, in the corner for a few seconds"><input type="checkbox" name="previously_on" {{if not $s.NoPreviouslyOn}}checked{{end}}> Show "Previously on" when I come back to a show</label>
-      <label class="check"><input type="checkbox" name="player_best" {{if $s.PlayerBest}}checked{{end}}> When an episode has several versions (1080p and 720p…), open the largest — usually the best quality</label>
-      <label class="check"><input type="checkbox" name="player_ambient" {{if $s.PlayerAmbient}}checked{{end}}> Ambient light: a soft glow of the picture around the video</label>
-      <label>Picture fit<select name="player_fit">
-          <option value="" {{if eq $s.PlayerFit ""}}selected{{end}}>whole picture (black bars where needed)</option>
-          <option value="cover" {{if eq $s.PlayerFit "cover"}}selected{{end}}>fill the player (crops the edges)</option>
-          <option value="fill" {{if eq $s.PlayerFit "fill"}}selected{{end}}>stretch</option></select></label>
-      <label>Subtitles<select name="player_subs">
-          <option value="" {{if eq $s.PlayerSubs ""}}selected{{end}}>as the file says</option>
-          <option value="on" {{if eq $s.PlayerSubs "on"}}selected{{end}}>always on</option>
-          <option value="off" {{if eq $s.PlayerSubs "off"}}selected{{end}}>always off</option></select></label>
-      <label>Preferred subtitle language <input name="player_sub_lang" value="{{$s.PlayerSubLang}}" placeholder="e.g. en or English" maxlength="40"></label>
-      <label>“Skip intro” button jumps <input type="number" name="player_skip" min="0" max="600" value="{{$s.PlayerSkip}}" class="tiny"> seconds<span class="hint">0 hides the button; S on the keyboard</span></label>
-      <label class="check"><input type="checkbox" name="intro_detect" {{if not $s.IntroDetectOff}}checked{{end}}> Find intros and end credits by listening for what repeats across a season's episodes <span class="muted small">({{if ffmpeg}}FFmpeg found{{else}}needs <a href="https://ffmpeg.org/download.html" target="_blank" rel="noopener">FFmpeg</a> installed; until then the fixed jump above is used{{end}})</span></label>
-      {{with ffmpegError}}<p class="flash err small" role="alert">Intro detection stopped: ffmpeg failed 3 times in a row, so it won't be tried again until GoTracker restarts. Last error: {{.}}</p>{{end}}
-      <label class="check"><input type="checkbox" name="intro_auto" {{if $s.IntroAutoSkip}}checked{{end}}> Skip a found intro without asking</label>
-      <label class="check"><input type="checkbox" name="player_auto_next" {{if not $s.PlayerNoAutoNext}}checked{{end}}> Play the next episode on its own: when an episode ends, and at its end credits when they were found (with a few seconds to stay)</label>
-      {{if and ffmpeg (not $s.IntroDetectOff)}}<div class="row gap wrap"><button class="btn small" form="findIntrosForm">{{icon "search"}} Find intros now</button><span class="muted small" data-intro-state>Intros and credits are found once per season and saved: when files are linked, when an episode is first played, or with this button for all your linked videos (also seasons where nothing was found before, in case episodes were added).</span></div>{{end}}
-      <p class="muted small">Brightness, contrast, colour and fit can also be changed while watching (<b>Picture</b> under the video) and are remembered on that device. HDR videos play in HDR when your screen, browser and the video's format support it — there's nothing to turn on. Quality is whatever the file is: GoTracker plays your files as they are, without re-encoding.</p>
+    </fieldset>
+    <fieldset><legend>{{icon "search"}} {{tx $p "No trailer? Look one up"}}</legend>
+      <label>When a title has no trailer and no files of yours, look up a video on
+        <select name="trailer_search">
+          <option value="" {{if eq $s.TrailerSearch ""}}selected{{end}}>nowhere (off)</option>
+          <option value="youtube" {{if eq $s.TrailerSearch "youtube"}}selected{{end}}{{if not $d.YouTubeKey}} disabled{{end}}>YouTube{{if not $d.YouTubeKey}} (an admin needs to add a YouTube API key first){{end}}</option>
+          <option value="sites" {{if eq $s.TrailerSearch "sites"}}selected{{end}}>the official trailer from AniList, Kitsu or TMDB only (no YouTube key needed)</option>
+          <option value="niconico" {{if eq $s.TrailerSearch "niconico"}}selected{{end}}>Niconico</option>
+        </select></label>
+      <p class="muted small">It searches for the title plus the words below, once a month per title, and plays the top result in the site's own player. YouTube is searched only through its official API with a key an admin adds in Admin → Features (YouTube doesn't allow other ways); by using it you agree to the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a> and the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a>. Niconico is searched through its <a href="https://site.nicovideo.jp/search-api-docs/snapshot" target="_blank" rel="noopener">Snapshot Search API</a>, which is for non-commercial use: one search at a time, with a pause between them, naming GoTracker, and none for 5 minutes when niconico is busy. Videos play in niconico's own embedded player, and by using it you agree to the <a href="https://account.nicovideo.jp/rules/account" target="_blank" rel="noopener">niconico Terms of Use</a>. The search results GoTracker shows are GoTracker's responsibility, not niconico's. Most videos there have Japanese titles, so words like <b>PV</b> find more than “Trailer”.</p>
+      <details><summary class="muted small">Words added to the title, per library</summary>
+        <div class="table-wrap"><table class="table compact"><tbody>{{range $d.TrailerRows}}<tr><td>{{icon .Icon}} {{.Name}}</td><td><input name="suffix_{{.Key}}" value="{{.Value}}" placeholder="{{.Default}}" maxlength="60" aria-label="Words for {{.Name}}"></td></tr>{{end}}</tbody></table></div>
+        <p class="muted small">Leave blank for the suggestion shown; type <b>-</b> to search for the title alone.</p></details>
     </fieldset>
     <fieldset><legend>{{icon "music"}} {{tx $p "Sound effects"}}</legend>
       <label class="check"><input type="checkbox" name="sounds" {{if $s.Sounds}}checked{{end}}> Sound effects (finishing something, scoring, opening a title, the sidebar)</label>
@@ -426,6 +442,22 @@
     <label>Repeat new password<input type="password" name="password2" required minlength="8" autocomplete="new-password"></label>
     <div class="span2"><button class="btn primary">Change password</button></div>
   </form>
+  <h3 id="devices">{{icon "monitor"}} Signed-in devices</h3>
+  <p class="muted small">Every browser and app signed in to your account. Sign out the ones you don't use or don't know; changing your password signs out all of them.</p>
+  <div class="table-wrap"><table class="table compact devices">
+    <thead><tr><th>Device</th><th>Last used</th><th>From</th><th>Signed in</th><th></th></tr></thead>
+    <tbody>{{range $d.Devices}}<tr>
+      <td><b>{{deviceName .UserAgent}}</b>{{if eq .ID $d.ThisDevice}} <span class="chip inline st-completed">This device</span>{{end}}<div class="muted small mono dev-ua" title="{{.UserAgent}}">{{truncate .UserAgent 70}}</div></td>
+      <td class="nowrap">{{ago .LastSeen}}</td>
+      <td class="mono small">{{or .IP "—"}}</td>
+      <td class="nowrap muted small">{{ago .Created}}</td>
+      <td>{{if ne .ID $d.ThisDevice}}<form method="post" action="/settings/sessions/end">{{template "csrf" $p}}<input type="hidden" name="id" value="{{.ID}}"><button class="btn small ghost" title="Sign this device out">{{icon "logout"}} Sign out</button></form>{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{if gt (len $d.Devices) 1}}<form method="post" action="/settings/sessions/end" data-confirm="Sign out every other device? You stay signed in here.">{{template "csrf" $p}}<input type="hidden" name="all" value="1"><button class="btn small">{{icon "logout"}} Sign out everywhere else</button></form>{{end}}
+  {{with $d.SignIns}}<details class="sign-ins"><summary>Recent sign-ins</summary>
+    <ul class="plain small">{{range .}}<li>{{if .OK}}<span class="ok-text">{{icon "check"}} Signed in</span>{{else}}<span class="warn">{{icon "alert"}} Wrong password</span>{{end}} · {{deviceName .UserAgent}} · <span class="mono">{{or .IP "—"}}</span> · <span class="muted">{{ago .At}}</span></li>{{end}}</ul>
+  </details>{{end}}
   {{$t := $d.TwoFA}}
   <h3 id="twofactor">{{icon "shield"}} Two-factor login</h3>
   {{if $t.On}}

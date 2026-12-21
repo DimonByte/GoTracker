@@ -33,6 +33,8 @@ type scanCandidate struct {
 	// year in any of your libraries, else a guess from the files
 	AddType core.MediaType
 	SameAs  *core.Entry
+	// RootType is the library its media folder is set to ("" = any)
+	RootType core.MediaType
 }
 
 type scanMatch struct {
@@ -88,11 +90,13 @@ func (s *Server) scanMediaFolders(u *core.User, limit time.Duration) []scanCandi
 	deadline := time.Now().Add(limit)
 	byPath := map[string]*scanCandidate{}
 	var order []string
+	rootTypes, excludes := s.mediaRootTypes(), s.mediaExcludes()
 	for _, root := range s.mediaRoots() {
 		if !s.pathAllowed(u, root) {
 			continue
 		}
 		root = filepath.Clean(root)
+		rootType := rootTypes[root]
 		depth0 := strings.Count(root, string(filepath.Separator))
 		_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 			if time.Now().After(deadline) {
@@ -105,6 +109,12 @@ func (s *Server) scanMediaFolders(u *core.User, limit time.Duration) []scanCandi
 				return nil // a file that can't be read: the others in its folder still count
 			}
 			name := d.Name()
+			if p != root && len(excludes) > 0 && excludedPath(p, excludes) {
+				if d.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
 			if d.IsDir() {
 				if p != root && (strings.HasPrefix(name, ".") || strings.HasPrefix(name, "$") || subDirNames[strings.ToLower(name)]) {
 					return filepath.SkipDir
@@ -132,7 +142,7 @@ func (s *Server) scanMediaFolders(u *core.User, limit time.Duration) []scanCandi
 			c := byPath[key]
 			if c == nil {
 				t, y := guessTitle(filepath.Base(key), isFile)
-				c = &scanCandidate{Path: key, Name: filepath.Base(key), Title: t, Year: y, Kind: kind}
+				c = &scanCandidate{Path: key, Name: filepath.Base(key), Title: t, Year: y, Kind: kind, RootType: rootType}
 				byPath[key] = c
 				order = append(order, key)
 			}
@@ -162,7 +172,7 @@ func (s *Server) scanMediaFolders(u *core.User, limit time.Duration) []scanCandi
 			if hasChild[k] {
 				for _, f := range c.files {
 					t, y := guessTitle(filepath.Base(f), true)
-					out = append(out, scanCandidate{Path: f, Name: filepath.Base(f), Title: t, Year: y, Kind: "audio", Files: 1, Artist: filepath.Base(k)})
+					out = append(out, scanCandidate{Path: f, Name: filepath.Base(f), Title: t, Year: y, Kind: "audio", Files: 1, Artist: filepath.Base(k), RootType: c.RootType})
 				}
 				continue
 			}
@@ -275,6 +285,7 @@ func abs(v int) int {
 
 // localScan runs the scan and shows the proposals (POST /local/scan).
 func (s *Server) localScan(w http.ResponseWriter, r *http.Request) {
+	forgetMediaLists()
 	core.Logf("Scanning the media folders (%s)…", firstNonEmptyStr(r.FormValue("type"), "every library"))
 	u := s.currentUser(r)
 	if len(s.mediaRoots()) == 0 {
@@ -290,7 +301,7 @@ func (s *Server) localScan(w http.ResponseWriter, r *http.Request) {
 	if want != "" { // only what fits the chosen library
 		kept := cands[:0]
 		for _, c := range cands {
-			if kindFits(c.Kind, want) {
+			if fitsLibrary(c, want) {
 				kept = append(kept, c)
 			}
 		}
@@ -537,6 +548,9 @@ func suggestLibraries(cands []scanCandidate, entries []*core.Entry, want core.Me
 	for i := range cands {
 		c := &cands[i]
 		for _, e := range idx[core.NormTitle(c.Title)] {
+			if c.RootType != "" && e.Media.Type != c.RootType {
+				continue // its folder is set to another library
+			}
 			if c.Year > 0 && e.Media.Year > 0 && abs(c.Year-e.Media.Year) > 1 {
 				continue // same name, another year: a different work
 			}
@@ -549,6 +563,8 @@ func suggestLibraries(cands []scanCandidate, entries []*core.Entry, want core.Me
 			continue
 		}
 		switch {
+		case c.RootType != "":
+			c.AddType = c.RootType
 		case want != "":
 			c.AddType = want
 		case c.Kind == "video" && c.Files > 1:

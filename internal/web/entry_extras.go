@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"gotracker/internal/core"
@@ -22,6 +23,7 @@ type entryExtras struct {
 	Links     []extLink
 	Searches  []extLink
 	Recs      []recCard
+	RecsLocal bool // Recs came from your own library ("Find similar"), not a metadata site
 	Op, Ed    []string
 	Compare   *ratingCompare
 }
@@ -120,6 +122,8 @@ func (s *Server) buildExtras(u *core.User, e *core.Entry) entryExtras {
 			typ, _ := r["type"].(string)
 			if !core.MediaType(typ).Valid() {
 				typ = string(m.Type)
+			} else if core.MediaType(typ) != m.Type {
+				continue // the manga of an anime, the book of a film: not the same kind of thing
 			}
 			prov, _ := r["p"].(string)
 			id, _ := r["id"].(string)
@@ -134,6 +138,12 @@ func (s *Server) buildExtras(u *core.User, e *core.Entry) entryExtras {
 			}
 			x.Recs = append(x.Recs, c)
 		}
+	}
+
+	// nothing from the metadata sites: the titles in this library with the most in
+	// common (genres, tags, studios, people…), as "Find similar" ranks them
+	if len(x.Recs) == 0 {
+		x.Recs, x.RecsLocal = s.localRecsKept(u, e), true
 	}
 
 	// theme songs (MyAnimeList)
@@ -282,4 +292,41 @@ func brandOf(site string) brandStyle {
 		break
 	}
 	return brandStyle{"", mark}
+}
+
+// localRecs: up to 12 titles of the same type from the user's library, ranked
+// the way "Find similar" ranks them.
+func (s *Server) localRecs(u *core.User, e *core.Entry) []recCard {
+	list, _, err := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: e.Media.Type, NoAdult: !u.Settings.ShowAdult, NoHidden: true, Limit: 100000})
+	if err != nil {
+		return nil
+	}
+	o := simOptions{Off: map[string]bool{}, ExcludeTags: map[string]bool{}, ExcludeIDs: map[int64]bool{}, MinScore: 2, SameType: true}
+	var out []recCard
+	for _, r := range similarEntries(e, list, 12, o) {
+		m := r.E.Media
+		c := recCard{Title: u.Settings.DisplayTitle(m), Cover: r.E.Cover(), URL: fmt.Sprintf("/entry/%d", r.E.ID), InLibrary: true, Year: m.Year}
+		c.Status = u.Settings.StatusLabelFor(r.E.Status, m.Type, r.E.CustomStatus)
+		out = append(out, c)
+	}
+	return out
+}
+
+// localRecsKept keeps each entry's "from your library" picks for ten
+// minutes: finding them reads every title of that library.
+var keptRecs sync.Map // "user:entry" → keptRec
+
+type keptRec struct {
+	cards []recCard
+	at    time.Time
+}
+
+func (s *Server) localRecsKept(u *core.User, e *core.Entry) []recCard {
+	key := fmt.Sprintf("%d:%d", u.ID, e.ID)
+	if v, ok := keptRecs.Load(key); ok && time.Since(v.(keptRec).at) < 10*time.Minute {
+		return v.(keptRec).cards
+	}
+	cards := s.localRecs(u, e)
+	keptRecs.Store(key, keptRec{cards: cards, at: time.Now()})
+	return cards
 }

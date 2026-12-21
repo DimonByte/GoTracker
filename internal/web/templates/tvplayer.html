@@ -1,12 +1,22 @@
 {{define "content"}}{{end}}
 {{define "tvcontent"}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$c := $d.Cur}}{{$set := $d.Set}}{{$u := .User.Settings}}
-<div class="tvp awake" id="tvp" data-entry="{{$e.ID}}" data-file-rel="{{$d.FileRel}}"{{if $set.IntroAutoSkip}} data-auto-skip="1"{{end}}{{if not $set.PlayerNoAutoNext}} data-auto-next="1"{{end}} data-f="{{$c.Index}}" data-episode="{{$c.Episode}}" data-progress="{{$e.Progress}}" data-key="pos-{{$e.ID}}-{{$c.Index}}"{{if $set.PlayerResume}} data-resume="1"{{end}} data-subs="{{$set.PlayerSubs}}" data-sublang="{{$set.PlayerSubLang}}" data-fit="{{$set.PlayerFit}}" data-skip="{{$set.PlayerSkip}}" data-back="/tv/entry/{{$e.ID}}">
+<div class="tvp awake" id="tvp" data-entry="{{$e.ID}}" data-resume-min="{{$d.Stream.ResumeMin}}" data-resume-max="{{$d.Stream.ResumeMax}}" data-watched-at="{{$d.Stream.WatchedAt}}" data-file-rel="{{$d.FileRel}}"{{if $set.IntroAutoSkip}} data-auto-skip="1"{{end}}{{if $set.CreditsAutoSkip}} data-auto-credits="1"{{end}}{{if not $set.PlayerNoAutoNext}} data-auto-next="1"{{end}} data-f="{{$c.Index}}" data-episode="{{$c.Episode}}" data-progress="{{$e.Progress}}" data-key="pos-{{$e.ID}}-{{$c.Index}}"{{if $set.PlayerResume}} data-resume="1"{{end}} data-subs="{{$set.PlayerSubs}}" data-sublang="{{$set.PlayerSubLang}}" data-fit="{{$set.PlayerFit}}" data-skip="{{$set.PlayerSkip}}" data-back="/tv/entry/{{$e.ID}}">
   <video id="tvVideo" playsinline preload="auto" src="/media/{{$e.ID}}/{{$c.Index}}"{{if eq $c.Kind "audio"}} class="audio"{{end}}{{with $e.Backdrop}} poster="{{img .}}"{{end}}>
     {{range $k, $s := $c.Subs}}<track kind="subtitles" src="/media/{{$e.ID}}/{{$c.Index}}/sub/{{$k}}" label="{{subLabel $s $c.Path}}">{{end}}
   </video>
   {{if eq $c.Kind "audio"}}<div class="tvp-art">{{with $e.Cover}}<img loading="lazy" decoding="async" src="{{img .}}" alt="">{{end}}</div>{{end}}
   <div class="tvp-spin" aria-hidden="true"></div>
   <div class="tvp-flash" id="tvpFlash" aria-hidden="true"></div>
+  <div class="tvp-paused" aria-hidden="true">
+    {{with $e.Cover}}<img class="vp-cover" src="{{img .}}" alt="" decoding="async">{{end}}
+    <span class="vp-watching">You're watching</span>
+    <b class="vp-show">{{titleOf $u $m}}</b>
+    <span class="vp-meta">{{with $m.Year}}<span>{{.}}</span>{{end}}{{with $m.AgeRating}}<span class="age-chip {{ageClass $m.AgeMin .}}">{{.}}</span>{{end}}<span class="vp-len" data-vlen hidden></span></span>
+    {{if or $c.Episode $c.Name}}<span class="vp-ep">{{$et := epTitle $c $m.Title}}{{if $c.Episode}}{{$c.EpLong}}{{with $et}} · {{.}}{{end}}{{else}}{{or $et $c.Name}}{{end}}</span>{{end}}
+    {{with $m.Description}}<p>{{truncate . 900}}</p>{{end}}
+    <span class="vp-hint">Paused · any button shows the controls</span>
+  </div>
+  <div class="tvp-strip" aria-hidden="true" hidden><i></i><span class="num"></span></div>
   <div class="tvp-sound" id="tvpSound" role="status" hidden>{{icon "music"}} Sound is off · press any button to turn it on</div>
 
   <div class="tvp-top">
@@ -15,7 +25,7 @@
     <time class="tv-clock" id="tvClock"></time>
   </div>
 
-  <button type="button" class="tv-btn tvp-skip" id="tvpSkip" data-p="skip" hidden{{if not (gt $set.PlayerSkip 0)}} data-off="1"{{end}}>Skip intro {{icon "chevron"}}</button>
+  <button type="button" class="tv-btn tvp-skip" id="tvpSkip" data-p="skip" hidden{{if not (gt $set.PlayerSkip 0)}} data-off="1"{{end}}><span data-l>Skip intro</span> {{icon "chevron"}}</button>
 
   <div class="tvp-bottom">
     <div class="tvp-seek" id="tvpSeek" role="slider" tabindex="0" aria-label="Position (left and right to move)" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">

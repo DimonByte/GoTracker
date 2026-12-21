@@ -52,6 +52,7 @@ func buildSettingsIndex() []settingHit {
 	}{
 		{"settings.html", "User › Settings", "/settings", false},
 		{"import.html", "Tools › Data Providers", "/data", false},
+		{"schedule.html", "Tools › Scheduled jobs", "/schedule", false},
 		{"admin.html", "Tools › Admin", "/admin", true},
 	}
 	var out []settingHit

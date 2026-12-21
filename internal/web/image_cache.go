@@ -23,7 +23,7 @@ import (
 // (cast photos, character art, search results...). Covers and backgrounds of
 // tracked titles are stored separately in images/ and never expire.
 
-func (s *Server) cacheDir() string { return filepath.Join(s.Store.DataDir, "cache") }
+func (s *Server) cacheDir() string { return s.Store.CacheDir() }
 
 func cacheKey(u string) string {
 	h := sha1.Sum([]byte(u)) // #nosec G401 -- cache key, not security (changing it would orphan existing offline copies)

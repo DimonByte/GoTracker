@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	_ "modernc.org/sqlite" // pure-Go SQLite driver (no CGO, cross-platform)
@@ -27,10 +28,52 @@ type Store struct {
 	// OnUpdate runs after UpdateEntry saved a change (pushing it to linked
 	// services). Imports and sync pulls save directly and don't trigger it.
 	OnUpdate func(old, e *Entry)
+	// folders set by an admin for the pictures and the cache ("" = in the data folder)
+	imagesAt, cacheAt atomic.Pointer[string]
 }
 
-// ImagesDir is where downloaded covers/backdrops are kept.
-func (s *Store) ImagesDir() string { return filepath.Join(s.DataDir, "images") }
+// ImagesDir is where downloaded covers/backdrops (the metadata pictures) are kept:
+// "images" in the data folder unless an admin chose another folder.
+func (s *Store) ImagesDir() string {
+	if p := s.imagesAt.Load(); p != nil && *p != "" {
+		return *p
+	}
+	return filepath.Join(s.DataDir, "images")
+}
+
+// CacheDir is where cached pictures, video frames and other things that can be
+// made again are kept: "cache" in the data folder unless an admin chose another.
+func (s *Store) CacheDir() string {
+	if p := s.cacheAt.Load(); p != nil && *p != "" {
+		return *p
+	}
+	return filepath.Join(s.DataDir, "cache")
+}
+
+// SetFolders records the pictures and cache folders ("" = the default) and
+// uses them from now on. The files must already be there (see MoveFolder).
+func (s *Store) SetFolders(images, cache string) error {
+	if err := s.SetSetting("images_dir", images); err != nil {
+		return err
+	}
+	if err := s.SetSetting("cache_dir", cache); err != nil {
+		return err
+	}
+	s.loadFolders()
+	return nil
+}
+
+// loadFolders reads the pictures and cache folders from the settings.
+func (s *Store) loadFolders() {
+	img, cache := strings.TrimSpace(s.GetSetting("images_dir")), strings.TrimSpace(s.GetSetting("cache_dir"))
+	s.imagesAt.Store(&img)
+	s.cacheAt.Store(&cache)
+	for _, d := range []string{img, cache} {
+		if d != "" {
+			_ = os.MkdirAll(d, 0o750)
+		}
+	}
+}
 
 // BackupsDir is where database backups are kept.
 func (s *Store) BackupsDir() string { return filepath.Join(s.DataDir, "backups") }
@@ -65,6 +108,7 @@ func Open(dataDir string) (*Store, error) {
 	if err := s.Migrate(); err != nil {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
+	s.loadFolders()
 	s.loadAllVaults()
 	s.OrganizeImages()
 	s.NormalizeAges()

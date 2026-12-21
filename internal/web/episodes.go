@@ -24,7 +24,7 @@ func (s *Server) episodeListData(u *core.User, e *core.Entry, eps []core.Episode
 		}
 	}
 	d := map[string]any{"E": e, "Eps": eps, "RS": core.GetRatingSystem(u.Settings.RatingSystem), "Rate": u.Settings.EpisodeRatings,
-		"Ratings": map[int]core.EpisodeRating{}, "Files": map[int]string{}, "Source": strings.Join(srcs, ", "), "Err": errMsg}
+		"Ratings": map[int]core.EpisodeRating{}, "Files": map[int]string{}, "Subbed": map[int]bool{}, "Frames": map[int]string{}, "Source": strings.Join(srcs, ", "), "Err": errMsg}
 	if u.Settings.EpisodeRatings {
 		d["Ratings"] = s.Store.EpisodeRatings(u.ID, e.ID)
 	}
@@ -36,7 +36,7 @@ func (s *Server) episodeListData(u *core.User, e *core.Entry, eps []core.Episode
 					visible = append(visible, f)
 				}
 			}
-			d["Files"] = episodeFileLinks(e.ID, eps, visible)
+			d["Files"], d["Subbed"], d["Frames"] = episodeFileLinks(e.ID, eps, visible)
 		}
 	}
 	return d
@@ -44,14 +44,28 @@ func (s *Server) episodeListData(u *core.User, e *core.Entry, eps []core.Episode
 
 // episodeFileLinks maps absolute episode numbers to player links. Files named
 // SxxEyy are matched by season and number; plain "Episode 12" by absolute number.
-func episodeFileLinks(entryID int64, eps []core.Episode, files []MediaFile) map[int]string {
+// subbed marks the episodes whose file has a subtitle file next to it; frames
+// are pictures taken from each episode's video (for episodes without one).
+func episodeFileLinks(entryID int64, eps []core.Episode, files []MediaFile) (links map[int]string, subbed map[int]bool, frames map[int]string) {
+	links, subbed, frames = map[int]string{}, map[int]bool{}, map[int]string{}
+	for abs, f := range episodeFiles(eps, files) {
+		links[abs] = fmt.Sprintf("/play/%d?f=%d", entryID, f.Index)
+		subbed[abs] = len(f.Subs) > 0
+		frames[abs] = fmt.Sprintf("/media/%d/%d/thumb?frame=1", entryID, f.Index)
+	}
+	return links, subbed, frames
+}
+
+// episodeFiles maps absolute episode numbers to their video file (the first
+// one, when there are several).
+func episodeFiles(eps []core.Episode, files []MediaFile) map[int]MediaFile {
 	bySE := map[[2]int]int{}
 	for _, ep := range eps {
 		bySE[[2]int{ep.Season, ep.Number}] = ep.Abs
 	}
-	out := map[int]string{}
+	out := map[int]MediaFile{}
 	for _, f := range files {
-		if f.Kind != "video" || f.Episode == 0 {
+		if f.Kind != "video" || f.Episode == 0 || f.Hidden {
 			continue
 		}
 		abs := f.Episode
@@ -61,7 +75,7 @@ func episodeFileLinks(entryID int64, eps []core.Episode, files []MediaFile) map[
 			}
 		}
 		if _, taken := out[abs]; !taken {
-			out[abs] = fmt.Sprintf("/play/%d?f=%d", entryID, f.Index)
+			out[abs] = f
 		}
 	}
 	return out
@@ -133,4 +147,49 @@ func (s *Server) loadEpisodes(r *http.Request, e *core.Entry) ([]core.Episode, s
 		}
 	}
 	return eps, errMsg
+}
+
+// episodeThumbPass (automatic scans): for episodes with a video on this
+// computer but no picture from the metadata sites, a picture is taken from the
+// video now, so the Episodes tab shows it at once. At most 300 per scan.
+func (s *Server) episodeThumbPass(ctx context.Context, u *core.User, j *core.Job) {
+	entries, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, HasLocal: true, Limit: 100000})
+	made := 0
+	for _, e := range entries {
+		if ctx.Err() != nil || made >= 300 {
+			break
+		}
+		if e.Media == nil || !s.pathAllowed(u, e.LocalPath) {
+			continue
+		}
+		eps := s.Store.MediaEpisodes(e.MediaID)
+		if len(eps) == 0 {
+			continue
+		}
+		files, _, err := s.entryMediaFiles(e)
+		if err != nil {
+			continue
+		}
+		byAbs := episodeFiles(eps, files)
+		for _, ep := range eps {
+			if ep.Thumb != "" {
+				continue
+			}
+			f, ok := byAbs[ep.Abs]
+			if !ok {
+				continue
+			}
+			if _, err := s.videoFrame(ctx, f.Path); err == nil {
+				made++
+			} else if strings.Contains(err.Error(), "ffmpeg") {
+				return // nothing can be made without it
+			}
+			if made >= 300 || ctx.Err() != nil {
+				break
+			}
+		}
+	}
+	if made > 0 && j != nil {
+		j.Logf("Took %d episode pictures from the videos", made)
+	}
 }

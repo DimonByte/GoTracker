@@ -92,6 +92,7 @@
 <section class="panel" id="sync">
   <div class="panel-head"><h2>{{icon "sync"}} My sync &amp; connected accounts <span class="chip inline" title="Saved for your account only">{{icon "user"}} Just for you</span></h2><span class="muted small">Sign in or paste a key once, then sync on demand or automatically</span></div>
   <p class="muted small">Each person links their own accounts: nobody else sees your usernames or keys, and a sync only changes your own library. Calibre and Playnite are under <a href="#computer">This computer</a>.{{with $d.LastImport}} Last import or sync {{ago .TS}}: {{.Detail}}{{end}}</p>
+  <p class="sched-link">{{icon "clock"}} Once your accounts are linked, choose when they sync on their own: <a class="btn small" href="/schedule#sync">{{icon "clock"}} Set up scheduled syncs</a></p>
   {{if $p.User.IsAdmin}}<details class="panel-sub admin-accounts"><summary>{{icon "shield"}} <b>Account sync for everyone</b><span class="hint">Admins · AniList API client, Steam and Last.fm keys, media servers</span></summary>
   <form method="post" action="/admin/providers" class="stack" data-no-savebar>{{template "csrf" $p}}<input type="hidden" name="scope" value="accounts">
     <h3 class="sub-head">{{icon "link"}} AniList API client<span class="hint">For “Sign in with AniList” / two-way sync</span></h3>
@@ -123,7 +124,7 @@
     <label class="check"><input type="checkbox" name="media_servers_users" {{if $d.MediaServersUsers}}checked{{end}}> Let every user connect media servers on the local network (Plex, Jellyfin, Emby, Kodi, Audiobookshelf). When off, only admins can, because those addresses reach inside your network.</label>
     <div class="form-actions"><button class="btn primary">{{icon "check"}} Save</button></div>
   </form></details>{{end}}
-  <nav class="sub-nav" aria-label="On this tab"><a href="#sync" class="on">{{icon "user"}} Accounts</a><a href="#autoscan">{{icon "clock"}} Automatic scans &amp; sync</a></nav>
+  <nav class="sub-nav" aria-label="On this tab"><a href="#sync" class="on">{{icon "user"}} Accounts</a><a href="#autoscan">{{icon "clock"}} Automatic sync</a></nav>
   <p class="muted small">{{icon "info"}} Fill in a card and press <b>Save &amp; sync now</b> to bring that account's list into your library; afterwards it stays linked and can sync by itself (<a href="#autoscan">Automatic scans &amp; sync</a>).</p>
   <div class="sync-grid">
   {{range $d.SyncProviders}}{{$a := index $d.Accounts .Key}}
@@ -162,41 +163,14 @@
 </section>
 
 <section class="panel" id="autoscan" data-tab-group="sync">
-  <div class="panel-head"><h2>{{icon "clock"}} Automatic scans &amp; sync <span class="chip inline" title="Saved for your account only">{{icon "user"}} Just for you</span></h2><span class="muted small">Keep your library up to date by itself</span></div>
-  <p class="muted small">These choices are yours alone and add only to your library. The media folders they look in are shared, set by an admin.</p>
-  <form method="post" action="/data/autoscan" class="stack">{{template "csrf" $p}}
-    <div class="row gap wrap">
-      <label class="check"><input type="checkbox" name="auto_scan_startup" {{if $d.S.AutoScanStartup}}checked{{end}}> Run when GoTracker starts</label>
-      <label class="row gap">and every <select name="auto_scan_hours">
-        <option value="0" {{if eq $d.S.AutoScanHours 0}}selected{{end}}>— (only at startup)</option>
-        <option value="6" {{if eq $d.S.AutoScanHours 6}}selected{{end}}>6 hours</option>
-        <option value="12" {{if eq $d.S.AutoScanHours 12}}selected{{end}}>12 hours</option>
-        <option value="24" {{if eq $d.S.AutoScanHours 24}}selected{{end}}>day</option>
-        <option value="168" {{if eq $d.S.AutoScanHours 168}}selected{{end}}>week</option></select></label>
-    </div>
-    <fieldset><legend>What to scan</legend>
-      <label class="check"><input type="checkbox" name="auto_scan_games" {{if $d.S.AutoScanGames}}checked{{end}}> {{icon "game"}} Installed games: add new ones from Steam, the Epic Games Launcher and GOG Galaxy (set up under <a href="#computer">This computer</a>)</label>
-      <div class="row gap wrap">{{icon "folder"}} New folders in the media folders for:
-        {{range types}}<label class="check"><input type="checkbox" name="auto_scan_types" value="{{.Key}}" {{if has $d.S.AutoScanTypes (printf "%s" .Key)}}checked{{end}}> {{.Name}}</label>{{end}}</div>
-      <p class="muted small">Folders that match an entry without files are linked to it; new ones are added and looked up online (music by its tags). Ebooks and comics go under Books, Comics or Manga.</p>
-    </fieldset>
-    <fieldset><legend>Linked accounts &amp; this computer's libraries</legend>
-      <div class="row gap wrap">
-        <label class="check"><input type="checkbox" name="auto_sync_startup" {{if $d.S.AutoSyncStartup}}checked{{end}}> {{icon "sync"}} Sync them when GoTracker starts</label>
-        <label class="row gap">and every <select name="auto_sync_hours">
-          <option value="0" {{if eq $d.S.AutoSyncHours 0}}selected{{end}}>— (never on a timer)</option>
-          <option value="6" {{if eq $d.S.AutoSyncHours 6}}selected{{end}}>6 hours</option>
-          <option value="12" {{if eq $d.S.AutoSyncHours 12}}selected{{end}}>12 hours</option>
-          <option value="24" {{if eq $d.S.AutoSyncHours 24}}selected{{end}}>day</option>
-          <option value="168" {{if eq $d.S.AutoSyncHours 168}}selected{{end}}>week</option></select></label></div>
-      <p class="muted small">Every account linked under <a href="#sync">My sync &amp; accounts</a> (AniList, Plex, Steam…) and the Calibre / Playnite libraries you remembered under <a href="#computer">This computer</a>.</p>
-    </fieldset>
+  <div class="panel-head"><h2>{{icon "sync"}} New entries from syncs and scans <span class="chip inline" title="Saved for your account only">{{icon "user"}} Just for you</span></h2><span class="muted small">Where their details come from</span></div>
+  <p class="muted small">{{icon "clock"}} When linked accounts sync, and scanning the media folders on a timer: <a href="/schedule">Scheduled jobs</a>.</p>
+  <form method="post" action="/data/autoscan" class="stack">{{template "csrf" $p}}<input type="hidden" name="part" value="meta">
     <fieldset><legend>Metadata for new entries</legend>
       <label class="check"><input type="checkbox" name="sync_local_meta" {{if $d.S.SyncLocalMeta}}checked{{end}}> {{icon "folder"}} Use only this computer's metadata (Calibre, Playnite, installed games, .nfo / ComicInfo / EPUB files) for new entries from scans, syncs and imports — much faster, nothing is looked up online</label>
       <p class="muted small">{{icon "info"}} Tip: for a one-off fast scan you can also turn on <b>Offline</b> in the top bar{{if not $p.User.IsAdmin}} (admins){{end}}: then only this computer's sources are used for everything until you go online again. “Find metadata” fills in the rest later.</p>
     </fieldset>
-    <div class="row gap wrap"><button class="btn primary">{{icon "check"}} Save</button><button class="btn" name="run" value="1">{{icon "scan"}} Save &amp; run now</button>
-      {{with $d.S.LastAutoScan}}<span class="muted small">Last automatic scan {{ago .}}</span>{{end}}</div>
+    <div class="row gap wrap"><button class="btn primary">{{icon "check"}} Save</button></div>
   </form>
 </section>
 
@@ -233,23 +207,40 @@
 </section>
 
 <section class="panel" id="computer">
-  <div class="panel-head"><h2>{{icon "folder"}} This computer</h2><span class="muted small">Media folders, and the libraries and metadata files on the computer GoTracker runs on</span></div>
+  <nav class="sub-jump" aria-label="This computer"><a href="#computer">{{icon "folder"}} Media folders</a>{{if $p.User.IsAdmin}}<a href="#computer-sources">{{icon "db"}} Sources on this computer</a>{{end}}<a href="#computer-import">{{icon "import"}} Bring into my library</a><a href="/schedule#scan">{{icon "clock"}} Scanning schedule</a></nav>
+  <div class="panel-head"><h2>{{icon "folder"}} Media folders</h2><span class="muted small">Admins · the folders GoTracker reads your films, shows, books and music from, for everyone</span></div>
   <p class="muted small">Everything that reads this computer instead of the internet, in one place. Nothing here is sent anywhere.</p>
 
-  <h3 class="sub-head">{{icon "folder"}} Media folders<span class="hint">Admins · for everyone</span></h3>
   {{if $p.User.IsAdmin}}
-  <form method="post" action="/admin/media-roots" class="stack">{{template "csrf" $p}}
-    <label>Folders with your videos, books, comics, music and games, one per line. Admins can link any path; other users only paths inside these. GoTracker only reads them.
-      <textarea name="media_roots" data-pick="lines" rows="4" class="mono" placeholder="D:\Anime&#10;D:\Movies&#10;C:\Users\you\Calibre Library">{{range $i, $r := $d.MediaRoots}}{{if $i}}&#10;{{end}}{{$r}}{{end}}</textarea></label>
+  <form method="post" action="/admin/media-roots" class="stack" id="mediaFoldersForm">{{template "csrf" $p}}<input type="hidden" name="watch_folders_set" value="1">
+    <p class="muted small">Folders with your videos, books, comics, music and games. Pick the library each one is for: <b>Everything</b> guesses from the files (videos become films or shows, ebooks books…); a library takes only that, custom libraries included. Admins can link any path; other users only paths inside these.</p>
+    <div class="mf-rows" id="mfRows">
+      {{range $d.MediaFolders}}{{template "mfRow" .}}{{end}}
+      {{template "mfRow" (dict "Path" "" "Type" "")}}
+    </div>
+    <template id="mfRowTpl">{{template "mfRow" (dict "Path" "" "Type" "")}}</template>
+    <div><button type="button" class="btn small ghost" data-mf-add>{{icon "plus"}} Add a folder</button></div>
+    <label>Leave out<span class="hint">One per line: a full path skips that folder; a name or pattern skips any folder or file called that</span>
+      <textarea name="media_excludes" rows="3" class="mono" placeholder="D:\Movies\Extras&#10;Trailers&#10;*sample*">{{$d.MediaExcludes}}</textarea></label>
+    <div class="stack tight mf-toggles">
+      <label class="check"><input type="checkbox" name="watch_folders" {{if $d.WatchFolders}}checked{{end}}> {{icon "eye"}} Watch the folders for changes<span class="hint">New, moved or removed files are noticed within about a minute, then each person's automatic scan (below) adds or links them</span></label>
+      <label class="check"><input type="checkbox" name="art_to_folders" {{if $d.ArtToFolders}}checked{{end}}> {{icon "photo"}} Save artwork into the media folders<span class="hint">Each linked title's cover and background go next to its files as poster.jpg and fanart.jpg, so you can change them there. Files already there are never replaced. Off: GoTracker only reads these folders.</span></label>
+    </div>
     <div class="form-actions"><button class="btn primary">{{icon "check"}} Save media folders</button></div>
   </form>
-  {{else}}{{with $d.MediaRoots}}<ul class="small mono">{{range .}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="muted small">No media folders yet — an admin sets them here.</p>{{end}}{{end}}
+  {{else}}{{with $d.MediaFolders}}<ul class="small mono">{{range .}}<li>{{.Path}}{{with .Type}} <span class="muted">({{(typeInfo (mediaType .)).Name}})</span>{{end}}</li>{{end}}</ul>{{else}}<p class="muted small">No media folders yet — an admin sets them here.</p>{{end}}{{end}}
   {{if $d.MediaRoots}}<form method="post" action="/local/scan" class="row gap wrap scan-here" data-busy="Scanning your media folders…">{{template "csrf" $p}}
     <label class="muted small" for="dpScanType">Scan for</label><select name="type" id="dpScanType" title="Only look for this kind of media"><option value="">Everything</option>{{range types}}<option value="{{.Key}}">{{.Name}}</option>{{end}}</select>
     <button class="btn primary">{{icon "scan"}} Scan media folders</button><span class="muted small">Finds titles in the folders above and offers to add or link them (the same as on Local files).</span></form>{{end}}
 
-  {{if $p.User.IsAdmin}}
-  <h3 class="sub-head">{{icon "db"}} Sources on this computer<span class="hint">Admins · used for everyone's metadata</span></h3>
+  <h3 class="sub-head" id="scanning">{{icon "clock"}} Scanning</h3>
+  <p class="muted small">How often your library is filled from the folders above, and what's scanned: <a href="/schedule#scan">Scheduled jobs → Automatic scan</a>.</p>
+
+</section>
+
+{{if $p.User.IsAdmin}}
+<section class="panel" id="computer-sources" data-tab-group="computer">
+  <div class="panel-head"><h2>{{icon "db"}} Sources on this computer</h2><span class="muted small">Admins · libraries and metadata files used for everyone's details</span></div>
   <form method="post" action="/admin/providers" class="stack">{{template "csrf" $p}}<input type="hidden" name="scope" value="local">
     <div class="table-wrap"><table class="table">
       <thead><tr><th>On</th><th>Source</th><th>Types</th><th>Folder or file</th></tr></thead>
@@ -261,9 +252,11 @@
       </tbody></table></div>
     <div class="form-actions"><button class="btn primary">{{icon "check"}} Save these sources</button></div>
   </form>
-  {{end}}
+</section>
+{{end}}
 
-  <h3 class="sub-head">{{icon "import"}} Bring them into my library <span class="chip inline" title="Adds to your library only">{{icon "user"}} Just for you</span></h3>
+<section class="panel" id="computer-import" data-tab-group="computer">
+  <div class="panel-head"><h2>{{icon "import"}} Bring them into my library <span class="chip inline" title="Adds to your library only">{{icon "user"}} Just for you</span></h2><span class="muted small">Calibre, Playnite, installed games and the files in the media folders</span></div>
   <p class="muted small">{{icon "info"}} To fill new entries only from this computer's metadata (much faster), tick “Use only this computer's metadata” under <a href="#autoscan">Automatic scans &amp; sync</a>, or turn on <b>Offline</b> in the top bar while it runs.</p>
   <div class="two-col">
     {{$ca := index $d.Accounts "calibre"}}
@@ -293,13 +286,13 @@
     <div class="stack sub-panel">
       <h3 class="sub-head">{{icon "game"}} Installed games<span class="hint">Steam, Epic, GOG</span></h3>
       <p class="muted small">Add the games installed on this computer, as owned, linked to their install folder.{{if $p.User.IsAdmin}} Their folders are set in the table above.{{end}}</p>
-      <p class="small">{{if $d.S.AutoScanGames}}<span class="chip inline st-completed">{{icon "check"}} Automatic</span> new games are added during <a href="#autoscan">automatic scans</a>.{{else}}<span class="chip inline muted">Manual</span> <a href="#autoscan">Add new ones automatically…</a>{{end}}</p>
+      <p class="small">{{if $d.S.AutoScanGames}}<span class="chip inline st-completed">{{icon "check"}} Automatic</span> new games are added during <a href="#scanning">automatic scans</a>.{{else}}<span class="chip inline muted">Manual</span> <a href="#scanning">Add new ones automatically…</a>{{end}}</p>
       <div><a class="btn primary" href="/import/games">{{icon "scan"}} Scan installed games now</a></div>
     </div>
     <div class="stack sub-panel">
       <h3 class="sub-head">{{icon "folder"}} Files in the media folders</h3>
       <p class="muted small">Videos, books, comics and music in the media folders become entries linked to their files; .nfo, ComicInfo.xml and EPUB details are used when the sources above are on.</p>
-      <p class="small">{{if $d.S.AutoScanTypes}}<span class="chip inline st-completed">{{icon "check"}} Automatic</span> for {{len $d.S.AutoScanTypes}} {{if eq (len $d.S.AutoScanTypes) 1}}library{{else}}libraries{{end}} (<a href="#autoscan">change</a>).{{else}}<span class="chip inline muted">Manual</span> <a href="#autoscan">Scan automatically…</a>{{end}}</p>
+      <p class="small">{{if $d.S.AutoScanTypes}}<span class="chip inline st-completed">{{icon "check"}} Automatic</span> for {{len $d.S.AutoScanTypes}} {{if eq (len $d.S.AutoScanTypes) 1}}library{{else}}libraries{{end}} (<a href="#scanning">change</a>).{{else}}<span class="chip inline muted">Manual</span> <a href="#scanning">Scan automatically…</a>{{end}}</p>
       <div><a class="btn primary" href="/local">{{icon "scan"}} Scan the media folders</a></div>
     </div>
   </div>
@@ -347,3 +340,5 @@
   {{else}}<p class="muted">Nothing imported yet.</p>{{end}}
 </section>
 {{end}}
+
+{{define "mfRow"}}<div class="mf-row"><input name="root_path" value="{{.Path}}" data-pick="folder" class="grow mono" placeholder="D:\Media" aria-label="Folder"><select name="root_type" aria-label="Library for this folder" title="The library this folder is scanned for"><option value="">Everything</option>{{$t := .Type}}{{range types}}<option value="{{.Key}}"{{if eq (print .Key) (print $t)}} selected{{end}}>{{.Name}}</option>{{end}}</select><button type="button" class="icon-btn" data-mf-remove title="Remove this folder" aria-label="Remove this folder">{{icon "x"}}</button></div>{{end}}

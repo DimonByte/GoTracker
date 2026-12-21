@@ -189,8 +189,22 @@ func (s *Server) enrichPage(w http.ResponseWriter, r *http.Request) {
 			data["Prov"], data["CandID"] = prov, id
 			diff := diffFields(e.Media, cand)
 			if only := q.Get("field"); only != "" {
+				found := false
 				for i := range diff {
 					diff[i].Checked = diff[i].Key == only
+					found = found || (diff[i].Key == only && !diff[i].Same)
+				}
+				// the field you came for isn't there (or is what you have):
+				// say so, and that the other fields may still be newer
+				if !found {
+					label := only
+					for _, f := range core.MetaFields {
+						if f.Key == only {
+							label = f.Label
+						}
+					}
+					data["FieldMissing"] = label
+					data["FieldSame"] = fieldIsSame(diff, only)
 				}
 			}
 			data["Diff"] = diff
@@ -706,4 +720,14 @@ func (s *Server) metadataManager(w http.ResponseWriter, r *http.Request) {
 		"Providers": s.userProviders(u), "Extra": meta.ExtraSources("")})
 	p.Type = t
 	s.render(w, "scanner", p)
+}
+
+// fieldIsSame says whether a source has a field and it's what the entry already has.
+func fieldIsSame(diff []fieldDiff, key string) bool {
+	for _, d := range diff {
+		if d.Key == key {
+			return d.Same
+		}
+	}
+	return false
 }

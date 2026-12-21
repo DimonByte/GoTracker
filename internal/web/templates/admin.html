@@ -1,6 +1,6 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$i := $d.Info}}
 <div class="page-head"><div><h1>{{icon "shield"}} {{t $p "admin.title"}}</h1></div><div class="setting-find" role="search"><input type="search" data-setting-find placeholder="Find a setting… (e.g. trailer)" aria-label="Find a setting" autocomplete="off"><div class="setting-find-results" hidden></div></div></div>
-<nav class="tabs anchors" data-section-tabs><a href="#users">{{icon "user"}} {{t $p "admin.tab.users"}}</a><a href="#libraries">{{icon "layers"}} Libraries</a><a href="#media">{{icon "sliders"}} {{tx $p "Metadata options"}}</a><a href="#storage">{{icon "layers"}} {{tx $p "Storage"}}</a><a href="#database">{{icon "db"}} {{t $p "admin.tab.database"}}</a><a href="#encryption">{{icon "lock"}} {{tx $p "Encryption"}}</a><a href="#devices">{{icon "globe"}} Server hosting</a><a href="#features">{{icon "sliders"}} Features</a><a href="#console">{{icon "list"}} Console</a><a href="#updates">{{icon "download"}} {{t $p "admin.tab.updates"}}</a><span class="tab-sep" aria-hidden="true"></span></nav>
+<nav class="tabs anchors" data-section-tabs><a href="#users">{{icon "user"}} {{t $p "admin.tab.users"}}</a><a href="#libraries">{{icon "layers"}} Libraries</a><a href="#media">{{icon "sliders"}} {{tx $p "Metadata options"}}</a><a href="#streaming">{{icon "play"}} Streaming</a><a href="#discord">{{icon "share"}} Discord</a><a href="#storage">{{icon "layers"}} {{tx $p "Storage"}}</a><a href="#database">{{icon "db"}} {{t $p "admin.tab.database"}}</a><a href="#encryption">{{icon "lock"}} {{tx $p "Encryption"}}</a><a href="#devices">{{icon "globe"}} Server hosting</a><a href="#features">{{icon "sliders"}} Features</a><a href="#console">{{icon "list"}} Console</a><a href="#updates">{{icon "download"}} {{t $p "admin.tab.updates"}}</a><span class="tab-sep" aria-hidden="true"></span></nav>
 
 <section class="panel" id="users">
   <div class="panel-head"><h2>{{icon "user"}} Users</h2></div>
@@ -35,6 +35,38 @@
     <label class="check"><input type="checkbox" name="enrich_ratings" {{if $d.Enrich}}checked{{end}}> Collect ratings &amp; age ratings from several sites when adding titles (MyAnimeList, Kitsu, Shikimori, IMDb, TVmaze, Wikidata…)</label>
     <p class="muted small">{{icon "key"}} Which sites each library uses, and their keys: <a href="/data#globalmeta">Data Providers → Global metadata</a>; the order per library: <a href="#libraries">Libraries</a>.</p>
     <div class="form-actions"><button class="btn primary">{{icon "check"}} Save</button></div>
+  </form>
+</section>
+
+<section class="panel" id="streaming">{{$st := $d.Stream}}
+  <div class="panel-head"><h2>{{icon "play"}} Streaming</h2><span class="muted small">Playing videos from this server, for everyone</span></div>
+  {{with $d.Playing}}<p class="small"><b>Playing now:</b> {{range $i, $x := .}}{{if $i}}; {{end}}{{$x.User}} — {{$x.Title}} <span class="muted mono">({{$x.IP}})</span>{{end}}</p>{{else}}<p class="muted small">Nothing is playing right now.</p>{{end}}
+  <form method="post" action="/admin/streaming" class="form-grid">{{template "csrf" $p}}
+    <label>Videos at once<span class="hint">On this server, for everyone together. Empty or 0: no limit</span><input type="number" name="stream_limit" min="0" max="100" value="{{if $st.Limit}}{{$st.Limit}}{{end}}" placeholder="No limit"></label>
+    <label>Videos at once per person<span class="hint">Each browser or TV counts once, so the next episode never counts twice</span><input type="number" name="stream_user_limit" min="0" max="100" value="{{if $st.UserLimit}}{{$st.UserLimit}}{{end}}" placeholder="No limit"></label>
+    <label>Speed cap per video (Mbit/s)<span class="hint">Keeps one video from using all of your upload. A video needing more than this will pause to load; pick a smaller version of it in the player</span><input type="number" name="stream_mbps" min="0" max="10000" value="{{if $st.Mbps}}{{$st.Mbps}}{{end}}" placeholder="No cap"></label>
+    <label class="check"><input type="checkbox" name="stream_mbps_remote" {{if $st.RemoteOnly}}checked{{end}}> Only for devices outside this network<span class="hint">Devices at home play at full speed</span></label>
+    <label>Continue from where you stopped after (%)<span class="hint">Stopping earlier than this starts the video from the beginning next time</span><input type="number" name="resume_min" min="0" max="50" value="{{$st.ResumeMin}}"></label>
+    <label>Start over after (%)<span class="hint">Stopping later than this (the credits, say) starts it from the beginning next time</span><input type="number" name="resume_max" min="50" max="100" value="{{$st.ResumeMax}}"></label>
+    <label>Counts as watched at (%)<span class="hint">Playing this far marks the episode or film as watched</span><input type="number" name="watched_at" min="50" max="100" value="{{$st.WatchedAt}}"></label>
+    <label>Hardware decoding<span class="hint">For the pictures FFmpeg takes (episode pictures, scrubbing previews). Videos themselves play as they are, without being converted, so they don't need it. If a method fails, the processor is used instead</span><select name="hwaccel">{{range $d.HWMethods}}<option value="{{.Key}}"{{if eq .Key $st.HWAccel}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <label class="check"><input type="checkbox" name="scrub_strips" {{if $st.Strips}}checked{{end}}> Scrubbing previews made ahead of time<span class="hint">Strips of small pictures for each video, made in the background (and the first time it's played), so hovering or dragging along the bar shows a picture straight away. Needs FFmpeg; kept in the cache folder</span></label>
+    <div class="span2"><button class="btn primary">{{icon "check"}} Save</button></div>
+  </form>
+</section>
+
+<section class="panel" id="discord">
+  <div class="panel-head"><h2>{{icon "share"}} Discord activity</h2><span class="muted small">"Watching" with the title and episode on a Discord profile while a video plays</span></div>
+  <p class="flash small">{{icon "info"}}<span>It works only when the Discord app runs on the same computer as GoTracker, and it shows <b>one person</b>: a Discord app has one activity, so one GoTracker server can't show what several people watch. Pick whose playback it shows below.</span></p>
+  <p class="muted small">Rich Presence: no sign-in here and no keys. GoTracker talks to the Discord app you're already signed in to on this computer, and Discord shares the card under its own terms. Turn off <i>Share my activity</i> in Discord to hide it there.</p>
+  <form method="post" action="/admin/discord" class="form-grid">{{template "csrf" $p}}
+    <label class="check span2"><input type="checkbox" name="discord_rpc" {{if $d.DiscordOn}}checked{{end}}> Show what's playing as a Discord activity<span class="hint">Off unless you turn it on. Paused while GoTracker is offline</span></label>
+    <label>Whose playback it shows<select name="discord_user"><option value="0">Whoever starts playing first</option>{{range $d.Users}}<option value="{{.ID}}" {{if eq .ID $d.Discord.User}}selected{{end}}>{{.Username}}</option>{{end}}</select></label>
+    <details class="span2 panel-sub"{{if or $d.DiscordAppSet (not $d.DiscordBuiltIn)}} open{{end}}><summary class="small">Advanced: your own Discord application{{if not $d.DiscordBuiltIn}} (needed: this copy has none built in){{end}}</summary>
+      <label>Discord application ID<span class="hint">{{if $d.DiscordBuiltIn}}Leave blank to use GoTracker's. {{end}}Your own changes the name the card shows: make an application in the Discord Developer Portal and copy its Application ID</span><input name="discord_app" value="{{$d.DiscordAppSet}}" inputmode="numeric" pattern="[0-9]{15,22}" placeholder="{{if $d.DiscordBuiltIn}}GoTracker's own{{else}}e.g. 1234567890123456789{{end}}" autocomplete="off"></label>
+    </details>
+    {{with $d.DiscordStatus}}<p class="muted small span2">{{icon "info"}} {{.}}</p>{{end}}
+    <div class="span2"><button class="btn primary">{{icon "check"}} Save</button></div>
   </form>
 </section>
 
@@ -95,8 +127,7 @@
     <h3 class="sub-head" id="images">{{icon "photo"}} Images</h3>
     <form method="post" action="/admin/images" class="stack">{{template "csrf" $p}}
       <label class="check"><input type="checkbox" name="image_compress" {{if $d.ImgCompress}}checked{{end}}> <span><b>Compress new images automatically</b> <span class="muted small">Each picture is compressed as it is downloaded: covers and backgrounds, and cast, character and episode pictures the moment an entry shows them. Covers up to 700 px wide, backgrounds 1920 px, cached pictures 500 px, saved as JPEG/PNG at the quality below. Only kept when smaller; WebP/GIF/AVIF are left as they are.</span></span></label>
-      <div class="row gap wrap"><label class="check"><input type="checkbox" name="image_compress_sched" {{if $d.ImgSched}}checked{{end}}> <span><b>Compress existing images on a schedule</b> <span class="muted small">Goes over every image already on disk, in the background. Nothing is downloaded, so it also runs in offline mode.</span></span></label>
-        <label>Every <select name="image_compress_days">{{range $v := list "1" "3" "7" "14" "30"}}<option value="{{$v}}" {{if eq $v (printf "%d" $d.ImgSchedDays)}}selected{{end}}>{{if eq $v "1"}}day{{else if eq $v "7"}}week{{else if eq $v "14"}}2 weeks{{else if eq $v "30"}}30 days{{else}}{{$v}} days{{end}}</option>{{end}}</select></label></div>
+      <p class="muted small">{{icon "clock"}} Compressing existing images on a schedule: <a href="/schedule">Scheduled jobs</a>.</p>
       {{with $d.ImgLast}}<p class="muted small">Last compression: {{.}}</p>{{end}}
       <label>JPEG quality <span class="muted small">(<span data-out="iq">{{$d.ImgQuality}}</span>; 82 is visually lossless for covers)</span><input type="range" name="image_quality" min="40" max="95" value="{{$d.ImgQuality}}" data-show="iq"></label>
       <div><button class="btn primary">{{icon "check"}} Save</button></div>
@@ -127,10 +158,20 @@
   <div class="row gap wrap">
     <form method="post" action="/admin/cleanup">{{template "csrf" $p}}<input type="hidden" name="dry" value="1"><button class="btn">{{icon "search"}} See what would be removed</button></form>
     <form method="post" action="/admin/cleanup" data-confirm="Remove unused titles, images and cached pictures now? A backup is a good idea first (Admin → Database).">{{template "csrf" $p}}<button class="btn">{{icon "trash"}} Clean up now</button></form>
-    <form method="post" action="/admin/cleanup">{{template "csrf" $p}}<input type="hidden" name="dry" value="1"><input type="hidden" name="auto" value="{{if $d.AutoCleanup}}off{{else}}on{{end}}"><button class="btn ghost">{{if $d.AutoCleanup}}Turn off daily cleanup{{else}}Turn on daily cleanup{{end}}</button></form>
+  </div>
+  <p class="muted small">{{icon "clock"}} Cleaning up every day: <a href="/schedule">Scheduled jobs</a>.</p>
   </div>
   </div>
-  </div>
+  <h3 class="sub-head" id="folders">{{icon "folder"}} Where files are kept</h3>
+  <p class="muted small">Everything is in the data folder (<span class="mono">{{$d.DataDir}}</span>) unless you pick another place here, such as a bigger drive. Changing a folder moves its files there; the new folder must be empty or not exist yet.</p>
+  <form method="post" action="/admin/folders" class="stack">{{template "csrf" $p}}
+    <label>Metadata pictures<span class="hint">Covers, backgrounds and photos GoTracker downloaded · now in <span class="mono">{{$d.ImagesDir}}</span></span>
+      <input name="images_dir" value="{{$d.ImagesAt}}" data-pick="folder" class="mono" placeholder="In the data folder (images)"></label>
+    <label>Cache<span class="hint">Cached pictures, video frames and previews, which are made again when missing · now in <span class="mono">{{$d.CacheDir}}</span></span>
+      <input name="cache_dir" value="{{$d.CacheAt}}" data-pick="folder" class="mono" placeholder="In the data folder (cache)"></label>
+    <p class="muted small">Leave a box empty to keep (or bring back) that folder in the data folder.</p>
+    <div class="form-actions"><button class="btn primary">{{icon "check"}} Save and move</button></div>
+  </form>
 </section>
 
 <section class="panel" id="database">
@@ -151,11 +192,7 @@
       <form method="post" action="/admin/db/backup">{{template "csrf" $p}}<button class="btn primary">{{icon "db"}} Back up now</button></form>
       <a class="btn" href="/admin/db/download">{{icon "export"}} Download database</a>
     </div>
-  <form method="post" action="/admin/settings" class="row gap wrap backup-form" data-no-savebar>{{template "csrf" $p}}
-    <label>Back the database up every<span class="row gap"><input type="number" name="auto_backup_hours" value="{{or $d.AutoBackup "0"}}" min="0" class="num-short" aria-label="Hours between backups"> <span class="muted">hours</span></span></label>
-    <span class="muted small">0 = never. A backup is always made before updates and big changes.</span>
-    <button class="btn small">{{icon "check"}} Save</button>
-  </form>
+  <p class="muted small">{{icon "clock"}} Backing up on a timer: <a href="/schedule">Scheduled jobs</a>.</p>
   </div>
   <div class="sub-panel">
     <h3 class="sub-head">{{icon "check"}} Check &amp; repair</h3>
@@ -168,9 +205,8 @@
   <p class="muted small">Looks for damage in GoTracker's own data: the database, covers and backgrounds that are empty or cut off, cached pictures, details that can't be read and garbled text (“CafÃ©”). It fixes what it can on its own (a picture is downloaded again from where it came from, garbled text is decoded again) and sends you a notification with the rest. Your media files are never read or changed.{{with $d.DataCheckResult}} Last check{{with $d.DataCheckLast}} ({{ago .}}){{end}}: <b>{{.}}</b>{{end}}</p>
   <div class="row gap wrap">
     <form method="post" action="/admin/data-check">{{template "csrf" $p}}<button class="btn">{{icon "check"}} Check my data now</button></form>
-    <form method="post" action="/admin/data-check" class="row gap" data-no-savebar>{{template "csrf" $p}}<input type="hidden" name="save" value="1">
-      <label class="check"><input type="checkbox" name="weekly"{{if $d.DataCheckWeekly}} checked{{end}}> Every week</label><button class="btn small">{{icon "check"}} Save</button></form>
   </div>
+  <p class="muted small">{{icon "clock"}} Checking every week: <a href="/schedule">Scheduled jobs</a>.</p>
   </div>
   <div class="sub-panel">
     <h3 class="sub-head">{{icon "cloud"}} Secondary backup <span class="hint">External drive or cloud folder</span></h3>
@@ -330,9 +366,7 @@
     {{if .Newer}}<div class="row gap wrap">{{range .Assets}}<a class="btn small" href="{{safeURL .URL}}" rel="noopener">{{icon "import"}} {{.Name}}</a>{{end}}</div>
     <p class="muted small">Download the file for your system, close GoTracker, replace the old executable and start it again. Your data folder is untouched and the database upgrades itself (with a backup first).</p>{{end}}
   {{else if .Err}}<p class="muted">{{.Err}}</p>{{end}}{{end}}
-  <form method="post" action="/admin/media" class="row gap wrap" data-no-savebar>{{template "csrf" $p}}<input type="hidden" name="part" value="updates">
-    <label class="check"><input type="checkbox" name="update_check" {{if $d.UpdateAuto}}checked{{end}}> Check GitHub for new GoTracker versions automatically</label>
-    <button class="btn small">{{icon "check"}} Save</button></form>
+  <p class="muted small">{{icon "clock"}} Checking for new versions automatically: <a href="/schedule">Scheduled jobs</a>.</p>
   <div class="row gap"><form method="post" action="/admin/update-check">{{template "csrf" $p}}<button class="btn">{{icon "refresh"}} Check now</button></form>
     <form method="post" action="/admin/restart" data-confirm="Restart GoTracker now?">{{template "csrf" $p}}<button class="btn ghost">Restart GoTracker</button></form>
     <form method="post" action="/admin/shutdown" data-confirm="Shut GoTracker down? Everyone using it is disconnected until it's started again on this computer.">{{template "csrf" $p}}<button class="btn ghost danger-text">{{icon "x"}} Shut down GoTracker</button></form></div>

@@ -73,7 +73,7 @@ func (s *Store) OrganizeImages() {
 			moved++
 		}
 	}
-	cache := filepath.Join(s.DataDir, "cache")
+	cache := s.CacheDir()
 	ents, _ = os.ReadDir(cache)
 	for _, e := range ents {
 		if !e.IsDir() && strings.HasPrefix(e.Name(), "x-") {

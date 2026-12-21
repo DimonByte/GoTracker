@@ -358,11 +358,22 @@ func (s *Store) IntroMarkFor(path string, size int64) (IntroMark, bool) {
 	return m, true
 }
 
+// ManualIntro starts the Analysed value of times someone typed in: they are
+// kept, and not looked for again.
+const ManualIntro = "manual "
+
+// Manual says whether these times were typed in rather than found.
+func (m IntroMark) Manual() bool { return strings.HasPrefix(m.Analysed, ManualIntro) }
+
 // SaveIntroMark keeps a file's intro / credits times.
 func (s *Store) SaveIntroMark(m IntroMark) error {
+	at := Now()
+	if m.Manual() {
+		at = ManualIntro + at
+	}
 	_, err := s.DB.Exec(`INSERT INTO intro_marks(path, size, intro_start, intro_end, credits, analysed) VALUES(?,?,?,?,?,?)
 		ON CONFLICT(path) DO UPDATE SET size=excluded.size, intro_start=excluded.intro_start, intro_end=excluded.intro_end,
-		credits=excluded.credits, analysed=excluded.analysed`, m.Path, m.Size, m.IntroStart, m.IntroEnd, m.Credits, Now())
+		credits=excluded.credits, analysed=excluded.analysed`, m.Path, m.Size, m.IntroStart, m.IntroEnd, m.Credits, at)
 	return err
 }
 

@@ -18,6 +18,7 @@ type playTile struct {
 	E      *core.Entry
 	Videos int
 	Audio  int
+	Subbed int    // videos with a subtitle file next to them
 	Next   int    // the file to play next (the episode after your progress)
 	Label  string // "Play ep 4", "Play", "Listen"
 }
@@ -29,6 +30,7 @@ type playFile struct {
 	Kind    string `json:"kind"`
 	Seen    bool   `json:"seen"`
 	Next    bool   `json:"next"`
+	Subs    int    `json:"subs,omitempty"` // subtitle files found for it
 }
 
 // playable lists the video and audio files of e that are not hidden.
@@ -90,6 +92,9 @@ func (s *Server) playNowPage(w http.ResponseWriter, r *http.Request) {
 		for _, f := range files {
 			if f.Kind == "video" {
 				t.Videos++
+				if len(f.Subs) > 0 {
+					t.Subbed++
+				}
 			} else {
 				t.Audio++
 			}
@@ -144,7 +149,7 @@ func (s *Server) playNowFiles(w http.ResponseWriter, r *http.Request) {
 	out := make([]playFile, 0, len(files))
 	for _, f := range files {
 		out = append(out, playFile{Index: f.Index, Name: f.Name, Episode: f.Episode, Kind: f.Kind,
-			Seen: f.Episode > 0 && f.Episode <= e.Progress, Next: f.Index == next})
+			Seen: f.Episode > 0 && f.Episode <= e.Progress, Next: f.Index == next, Subs: len(f.Subs)})
 	}
 	writeJSON(w, 200, map[string]any{"title": e.Media.Title, "id": strconv.FormatInt(e.ID, 10), "files": out})
 }

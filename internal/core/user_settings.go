@@ -144,6 +144,7 @@ type UserSettings struct {
 	TitleLanguage   string            `json:"title_language"`           // english | romaji | native
 	DefaultView     string            `json:"default_view"`             // grid | list
 	ViewByType      map[string]string `json:"view_by_type,omitempty"`   // last view chosen per library
+	SortByType      map[string]string `json:"sort_by_type,omitempty"`   // last sort chosen per library: "sort|dir"
 	ScoreGuide      map[string]string `json:"score_guide,omitempty"`    // what each score means to you, keyed by the score in your rating system
 	CardSize        string            `json:"card_size"`                // s | m | l
 	ProgressStyle   string            `json:"progress_style,omitempty"` // "" (gradient bar) | stepped | circle
@@ -273,6 +274,7 @@ type UserSettings struct {
 	PlayerSkip        int               `json:"player_skip,omitempty"`       // seconds the "Skip intro" button jumps (0 = no button)
 	IntroDetectOff    bool              `json:"intro_detect_off,omitempty"`  // don't look for intros and credits (FFmpeg)
 	IntroAutoSkip     bool              `json:"intro_auto_skip,omitempty"`   // skip a found intro without asking
+	CreditsAutoSkip   bool              `json:"credits_auto_skip,omitempty"` // skip found end credits (to the next episode) without asking
 	// PlayerPrefs keeps the players' own choices (subtitle size, position,
 	// background…) with the account, so clearing the browser's cookies and site
 	// data doesn't lose them. Keys: PlayerPrefKeys.

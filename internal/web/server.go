@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"gotracker/internal/core"
+	"gotracker/internal/intro"
 	"gotracker/internal/meta"
 	_ "gotracker/internal/providers" // data providers in their own folders
 )
@@ -87,6 +88,8 @@ func New(st *core.Store) (*Server, error) {
 	core.OnError = s.errNotify
 	s.Reg = meta.NewRegistry(st.GetSetting)
 	s.applyNetSettings()
+	intro.SetHWAccel(st.GetSetting("ffmpeg_hwaccel"))
+	s.startDiscord() // idle unless Admin → Discord activity is on
 	LoadLocales(st.DataDir)
 	sec := st.GetSetting("secret")
 	if sec == "" {
@@ -305,12 +308,15 @@ func (s *Server) routes() {
 	a("POST /play/damaged", s.playDamaged)
 	a("GET /play/pos", s.playPosGet)
 	a("GET /play/{id}/intro", s.introGet)
+	a("POST /play/{id}/intro", s.introSet)
 	a("GET /playnow", s.playNowPage)
 	a("GET /playnow/{id}", s.playNowFiles)
 	a("GET /media/{id}/{n}", s.serveMediaFile)
 	a("GET /media/{id}/{n}/sub/{k}", s.serveSubtitle)
 	a("GET /media/{id}/{n}/info", s.serveMediaInfo)
 	a("GET /media/{id}/{n}/thumb", s.serveFileThumb)
+	a("GET /media/{id}/{n}/strips", s.serveStrips)
+	a("GET /media/{id}/{n}/strips/{i}", s.serveStripSheet)
 	a("POST /entry/{id}/files/rename", s.renameLocalFile)
 	a("GET /media/{id}/{n}/zip/{path...}", s.serveArchiveFile)
 	a("POST /entry/{id}/open", s.openExternally)
@@ -402,6 +408,9 @@ func (s *Server) routes() {
 	a("GET /data", s.dataPage)
 	a("POST /data/autosync", s.dataAutoSync)
 	a("POST /data/autoscan", s.autoScanSave)
+	a("GET /schedule", s.schedulePage)
+	a("POST /schedule/run", s.scheduleRun)
+	a("POST /schedule/save", s.scheduleSave)
 	a("POST /data/plex/pin", s.plexPinStart)
 	a("GET /data/plex/pin/{id}", s.plexPinCheck)
 	a("GET /import", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/data#import", http.StatusSeeOther) })
@@ -428,6 +437,7 @@ func (s *Server) routes() {
 	a("POST /settings/find-intros", s.findIntrosNow)
 	a("GET /settings/intros.json", s.introState)
 	a("POST /settings/password", s.settingsPassword)
+	a("POST /settings/sessions/end", s.endSession)
 	a("POST /settings/vault", s.settingsVault)
 	a("POST /settings/tokens", s.tokenCreate)
 	a("POST /settings/tokens/{id}/delete", s.tokenDelete)
@@ -483,6 +493,9 @@ func (s *Server) routes() {
 	ad("POST /admin/update-check", s.updateCheck)
 	ad("POST /admin/media", s.adminMedia)
 	ad("POST /admin/media-roots", s.adminMediaRoots)
+	ad("POST /admin/folders", s.adminFolders)
+	ad("POST /admin/streaming", s.adminStreaming)
+	ad("POST /admin/discord", s.adminDiscord)
 	m.HandleFunc("GET /ping", s.ping)
 
 	// JSON API (bearer token)
@@ -579,6 +592,7 @@ func (s *Server) requireUser(next http.HandlerFunc) http.Handler {
 		if imgReq {
 			s.sessions.remember(tok)
 		}
+		s.sessionUsed(tok, r)
 		next(w, r.WithContext(userCtx(r.Context(), u)))
 	})
 }
@@ -604,6 +618,13 @@ func (c *sessionCache) remember(tok string) {
 		c.m = map[string]time.Time{}
 	}
 	c.m[tok] = time.Now().Add(time.Minute)
+}
+
+// clear forgets every session (another device was signed out by its ID).
+func (c *sessionCache) clear() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.m = nil
 }
 
 func (c *sessionCache) forget(tok string) {
@@ -674,6 +695,8 @@ func (s *Server) setSessionFor(w http.ResponseWriter, r *http.Request, u *core.U
 	if err != nil {
 		return err
 	}
+	s.Store.RecordSignIn(u.ID, true, clientIP(r), r.UserAgent())
+	s.Store.SessionSeen(tok, clientIP(r))
 	c := &http.Cookie{Name: cookieName, Value: tok, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r)} // #nosec G124 -- Secure is set whenever the site is served over HTTPS; a local http:// install would never get a Secure cookie back
 	if persist {
 		c.Expires = time.Now().Add(ttl)

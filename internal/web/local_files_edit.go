@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -35,7 +36,9 @@ func (s *Server) serveFileThumb(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if f.Episode > 0 {
+	// ?frame=1 is the fallback for when the metadata site's picture fails:
+	// always a frame from the file itself
+	if f.Episode > 0 && r.URL.Query().Get("frame") == "" {
 		for _, ep := range s.Store.MediaEpisodes(e.MediaID) {
 			if ep.Abs == f.Episode || (ep.Abs == 0 && ep.Number == f.Episode) {
 				for _, t := range []string{ep.Thumb, ep.ThumbAlt} {
@@ -47,48 +50,60 @@ func (s *Server) serveFileThumb(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	p, ok := localFile(f.Path)
-	if !ok || intro.FFmpeg() == "" {
-		http.NotFound(w, r)
-		return
-	}
-	st, err := os.Stat(p)
+	out, err := s.videoFrame(r.Context(), f.Path)
 	if err != nil {
+		debugf("thumb: %s: %v", f.Rel, err)
 		http.NotFound(w, r)
 		return
-	}
-	sum := sha256.Sum256([]byte(p + "|" + strconv.FormatInt(st.Size(), 10) + "|" + st.ModTime().UTC().String()))
-	dir := filepath.Join(s.Store.DataDir, "cache", "frames")
-	out := filepath.Join(dir, hex.EncodeToString(sum[:12])+".jpg")
-	if _, err := os.Stat(out); err != nil {
-		_ = os.MkdirAll(dir, 0o750)
-		select {
-		case frameSlots <- struct{}{}:
-		case <-r.Context().Done():
-			return
-		}
-		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-		// a minute and a half in (past most cold opens); a short clip: near its start
-		err := intro.Frame(ctx, p, 90, out)
-		if err != nil {
-			err = intro.Frame(ctx, p, 3, out)
-		}
-		cancel()
-		<-frameSlots
-		if err != nil {
-			debugf("thumb: %s: %v", f.Rel, err)
-			http.NotFound(w, r)
-			return
-		}
 	}
 	w.Header().Set("Cache-Control", "private, max-age=604800")
 	http.ServeFile(w, r, out)
+}
+
+// videoFrame returns a picture from a video file (kept in the cache's frames
+// folder, made with ffmpeg the first time), from about ten minutes in and
+// never inside the intro or the end credits (see frameAt).
+func (s *Server) videoFrame(ctx context.Context, path string) (string, error) {
+	p, ok := localFile(path)
+	if !ok {
+		return "", errors.New("outside the folders GoTracker may use")
+	}
+	if intro.FFmpeg() == "" {
+		return "", errors.New("ffmpeg isn't installed")
+	}
+	st, err := os.Stat(p)
+	if err != nil {
+		return "", err
+	}
+	at := s.frameAt(ctx, p, st)
+	sum := sha256.Sum256([]byte(p + "|" + strconv.FormatInt(st.Size(), 10) + "|" + st.ModTime().UTC().String() + "|" + strconv.FormatFloat(at, 'f', 0, 64)))
+	dir := filepath.Join(s.Store.CacheDir(), "frames")
+	out := filepath.Join(dir, hex.EncodeToString(sum[:12])+".jpg")
+	if _, err := os.Stat(out); err == nil {
+		return out, nil
+	}
+	_ = os.MkdirAll(dir, 0o750)
+	select {
+	case frameSlots <- struct{}{}:
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+	defer func() { <-frameSlots }()
+	c, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	if err := intro.Frame(c, p, at, out); err != nil {
+		if err := intro.Frame(c, p, 3, out); err != nil {
+			return "", err
+		}
+	}
+	return out, nil
 }
 
 // renameLocalFile: POST /entry/{id}/files/rename — rename one of the entry's
 // files on disk, in its own folder. Its subtitle files ("Name.en.srt") and
 // its intro and credits times go with it.
 func (s *Server) renameLocalFile(w http.ResponseWriter, r *http.Request) {
+	defer forgetMediaLists() // the new name shows at once
 	_, _, files, ok := s.entryFiles(w, r)
 	if !ok {
 		return
@@ -180,4 +195,38 @@ func renameTarget(oldPath, name string) (string, error) {
 		name += ext // the type stays: "Episode 1" becomes "Episode 1.mkv"
 	}
 	return filepath.Join(filepath.Dir(oldPath), name), nil
+}
+
+// frameAt is the moment an episode's picture is taken: ten minutes in (the
+// middle of a shorter video), moved past the intro and before the end
+// credits when they are known.
+func (s *Server) frameAt(ctx context.Context, p string, st os.FileInfo) float64 {
+	dur := 0.0
+	ck := p + "|" + strconv.FormatInt(st.Size(), 10) + "|" + st.ModTime().String()
+	if v, ok := probeCache.Load(ck); ok {
+		dur = v.(intro.Info).Duration
+	} else if intro.FFmpeg() != "" {
+		c, cancel := context.WithTimeout(ctx, 15*time.Second)
+		if in, err := intro.Probe(c, p); err == nil {
+			probeCache.Store(ck, in)
+			dur = in.Duration
+		}
+		cancel()
+	}
+	at := 600.0
+	if dur > 0 && at > dur*0.6 {
+		at = dur * 0.45
+	}
+	if m, ok := s.Store.IntroMarkFor(p, st.Size()); ok {
+		if m.IntroStart >= 0 && m.IntroEnd > m.IntroStart && at >= m.IntroStart-5 && at <= m.IntroEnd+5 {
+			at = m.IntroEnd + 60
+		}
+		if m.Credits > 0 && at >= m.Credits-10 {
+			at = math.Max(m.Credits*0.5, math.Max(m.IntroEnd, 0)+30)
+		}
+	}
+	if dur > 0 && at > dur-5 {
+		at = dur / 2
+	}
+	return math.Round(math.Max(at, 3))
 }

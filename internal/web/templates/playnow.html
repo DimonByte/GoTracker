@@ -25,7 +25,7 @@
     <span class="play-art">{{if $e.Cover}}<img {{if lt $i 18}}fetchpriority="high"{{else}}loading="lazy"{{end}} decoding="async" src="{{img $e.Cover}}" alt="">{{else}}<span class="noimg">{{icon (typeInfo $m.Type).Icon}}</span>{{end}}
       <span class="play-go">{{icon "play"}}</span>
       {{if and $m.TotalUnits (gt $e.Progress 0)}}<span class="play-prog"><i style="width:{{$e.ProgressPct}}%"></i></span>{{end}}</span>
-    <span class="play-meta"><b>{{$m.Title}}</b><span class="muted small">{{(typeInfo $m.Type).Singular}} · {{if $t.Videos}}{{$t.Videos}} video{{if gt $t.Videos 1}}s{{end}}{{end}}{{if and $t.Videos $t.Audio}} · {{end}}{{if $t.Audio}}{{$t.Audio}} track{{if gt $t.Audio 1}}s{{end}}{{end}}</span>
+    <span class="play-meta"><b>{{$m.Title}}</b><span class="muted small">{{(typeInfo $m.Type).Singular}} · {{if $t.Videos}}{{$t.Videos}} video{{if gt $t.Videos 1}}s{{end}}{{end}}{{if and $t.Videos $t.Audio}} · {{end}}{{if $t.Audio}}{{$t.Audio}} track{{if gt $t.Audio 1}}s{{end}}{{end}}{{if $t.Subbed}} <span class="sub-ic" title="{{if eq $t.Subbed $t.Videos}}Subtitles for every video{{else}}Subtitles for {{$t.Subbed}} of {{$t.Videos}} videos{{end}}" aria-label="Has subtitles">{{icon "subtitles"}}</span>{{end}}</span>
       <span class="play-label">{{icon "play"}} {{$t.Label}}</span></span>
   </button>{{end}}
 </div>

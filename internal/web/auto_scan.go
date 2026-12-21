@@ -46,6 +46,7 @@ func (s *Server) autoScanPass(ctx context.Context) {
 
 // startAutoScan runs one user's automatic scans as a job.
 func (s *Server) startAutoScan(u *core.User) *core.Job {
+	forgetMediaLists()
 	st := u.Settings
 	st.LastAutoScan = time.Now().UTC().Format(time.RFC3339)
 	_ = s.Store.SaveUserSettings(u.ID, st)
@@ -63,6 +64,9 @@ func (s *Server) startAutoScan(u *core.User) *core.Job {
 		if n := s.digitalCopyPass(u); n > 0 {
 			j.Logf("Added a Digital copy to %d entries whose local files are complete", n)
 		}
+		s.artToFolders(ctx, u, j)
+		s.episodeThumbPass(ctx, u, j)
+		s.stripPass(ctx, u)
 		return nil
 	})
 }
@@ -73,22 +77,41 @@ func (s *Server) autoScanSave(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	_ = r.ParseForm()
 	st := u.Settings
-	st.AutoScanStartup = r.FormValue("auto_scan_startup") == "on"
-	st.AutoScanHours = formInt(r, "auto_scan_hours")
-	st.AutoScanGames = r.FormValue("auto_scan_games") == "on"
-	st.AutoSyncStartup = r.FormValue("auto_sync_startup") == "on"
-	if r.Form.Has("auto_sync_hours") {
-		st.AutoSyncHours = formInt(r, "auto_sync_hours")
+	// part=scan (This computer → Scanning) and part=sync (My sync & accounts)
+	// each save only their own half; no part saves both
+	part := r.FormValue("part")
+	back := "/data#autoscan"
+	switch part {
+	case "scan":
+		back = "/schedule#scan"
+	case "sync":
+		back = "/schedule#sync"
 	}
-	st.SyncLocalMeta = r.FormValue("sync_local_meta") == "on"
-	st.AutoScanTypes = nil
-	for _, t := range r.Form["auto_scan_types"] {
-		if core.MediaType(t).Valid() {
-			st.AutoScanTypes = append(st.AutoScanTypes, t)
+	if part == "meta" {
+		st.SyncLocalMeta = r.FormValue("sync_local_meta") == "on"
+	}
+	if part != "sync" && part != "meta" {
+		st.AutoScanStartup = r.FormValue("auto_scan_startup") == "on"
+		st.AutoScanHours = formInt(r, "auto_scan_hours")
+		st.AutoScanGames = r.FormValue("auto_scan_games") == "on"
+		st.AutoScanTypes = nil
+		for _, t := range r.Form["auto_scan_types"] {
+			if core.MediaType(t).Valid() {
+				st.AutoScanTypes = append(st.AutoScanTypes, t)
+			}
+		}
+	}
+	if part != "scan" && part != "meta" {
+		st.AutoSyncStartup = r.FormValue("auto_sync_startup") == "on"
+		if r.Form.Has("auto_sync_hours") {
+			st.AutoSyncHours = formInt(r, "auto_sync_hours")
+		}
+		if part == "" {
+			st.SyncLocalMeta = r.FormValue("sync_local_meta") == "on"
 		}
 	}
 	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
-		redirectMsg(w, r, "/data#autoscan", "", err.Error())
+		redirectMsg(w, r, back, "", err.Error())
 		return
 	}
 	if r.FormValue("run") == "1" {
@@ -97,5 +120,5 @@ func (s *Server) autoScanSave(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, "/jobs/"+job.ID)
 		return
 	}
-	redirectMsg(w, r, "/data#autoscan", "Automatic scans & sync saved", "")
+	redirectMsg(w, r, back, "Saved", "")
 }

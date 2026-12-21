@@ -68,4 +68,4 @@ func iconSet(names ...string) template.JS {
 var jsIcons = []string{"monitor", "globe-off", "eye", "eye-off", "play", "pause", "skip-prev", "skip-next", "shuffle", "repeat", "repeat-one", "x", "check",
 	"alert", "sync", "download", "calendar", "heart", "flag", "settings", "edit", "star", "clock", "external",
 	"party", "lock", "arrow-left", "arrow-right", "arrow-up", "arrow-down", "folder-up", "music", "info", "trophy",
-	"volume", "volume-x", "plus", "minus", "box", "layers", "tv", "sidebar", "moon", "loop", "frame-next", "frame-prev", "note", "marker", "photo"}
+	"volume", "volume-x", "plus", "minus", "box", "layers", "tv", "sidebar", "moon", "loop", "frame-next", "frame-prev", "note", "marker", "photo", "subtitles"}

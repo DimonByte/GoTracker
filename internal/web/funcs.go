@@ -168,6 +168,7 @@ var funcs = template.FuncMap{
 		return err == nil && t.Local().Format("2006-01-02") == day
 	},
 	"typeInfo":    func(t core.MediaType) core.TypeInfo { return t.Info() },
+	"mediaType":   func(t string) core.MediaType { return core.MediaType(t) },
 	"statusLabel": func(s core.Status, t core.MediaType) string { return s.Label(t) },
 	// countries: "JP" or "China, South Korea" shown as names
 	"countries": func(c string) string {
@@ -710,6 +711,8 @@ var funcs = template.FuncMap{
 		return ""
 	},
 	"ageClass": core.AgeClass,
+	"deviceName": core.DeviceName,
+	"hasAges":    core.HasAgeRatings,
 	// srcOf: where a field came from, or nothing when no source was recorded
 	// (so "Image:" and "()" never show with nothing after them)
 	"srcOf": func(m *core.Media, field string) *core.SourceRef {

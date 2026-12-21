@@ -1,6 +1,7 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$u := $p.User.Settings}}
 {{with $d.Feat}}{{template "featured" (dict "U" $u "Items" . "Name" "Featured" "Class" "lib-featured" "Slide" true)}}{{end}}
 <div class="lib-head{{if $d.Banner}} has-banner{{end}}">
+  {{if $d.Banner}}<nav class="lib-quick" aria-label="Your libraries">{{range $p.Types}}{{$n := index $p.Counts .Key}}{{$on := eq $p.Type .Key}}{{if or $n $on}}<a href="/library/{{.Key}}" class="{{if $on}}on{{end}}"{{if $on}} aria-current="page"{{end}} title="{{.Name}}: {{$n}}">{{icon .Icon}}<span>{{.Name}}</span></a>{{end}}{{end}}</nav>{{end}}
   {{with $d.Banner}}<div class="lib-banner" style="background-image:url('{{img .}}');opacity:{{div $u.BannerOpacity 1}}%;--blur:{{$u.BannerBlur}}px"{{if and $u.BannerRotate (gt (len $d.Banners) 1)}} data-banners="{{range $i, $b := $d.Banners}}{{if $i}}|{{end}}{{img $b}}{{end}}" data-rotate="{{$u.BannerRotate}}"{{end}}></div>{{end}}
   <div class="page-head">
     <div>

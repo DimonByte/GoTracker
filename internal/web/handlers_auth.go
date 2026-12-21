@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -187,6 +188,9 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 	u, err := s.Store.Authenticate(r.FormValue("username"), r.FormValue("password"))
 	if err != nil {
 		s.recordFail(key)
+		if who, e := s.Store.GetUserByName(r.FormValue("username")); e == nil {
+			s.Store.RecordSignIn(who.ID, false, clientIP(r), r.UserAgent())
+		}
 		redirectMsg(w, r, "/login?next="+url.QueryEscape(next), "", err.Error())
 		return
 	}
@@ -294,7 +298,7 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 		"DataCheckResult": s.Store.GetSetting("last_data_check_result"),
 		"Check":           nil,
 		"CacheBytes":      cacheBytes, "CacheFiles": cacheFiles,
-		"MediaRoots": s.Store.GetSetting("media_roots"), "DataDir": s.Store.DataDir, "FromFlag": DataDirFromFlag, "Pointer": PointerFile,
+		"MediaRoots": s.Store.GetSetting("media_roots"), "DataDir": s.Store.DataDir, "Stream": s.streaming(), "HWMethods": hwMethods, "Discord": s.discord(), "DiscordAppSet": s.Store.GetSetting("discord_app"), "DiscordOn": s.Store.GetSetting("discord_rpc") == "1", "DiscordStatus": discordStatus(), "DiscordBuiltIn": discordBuiltIn(), "Playing": s.playingRows(), "ImagesAt": s.Store.GetSetting("images_dir"), "CacheAt": s.Store.GetSetting("cache_dir"), "ImagesDir": s.Store.ImagesDir(), "CacheDir": s.Store.CacheDir(), "FromFlag": DataDirFromFlag, "Pointer": PointerFile,
 		"Update": updCache, "Version": Version, "Repo": UpdateRepo, "UpdateAuto": s.Store.GetSetting("update_check") != "0",
 		"Enrich":      s.Store.GetSetting("enrich_ratings") != "0",
 		"AutoCleanup": s.Store.GetSetting("auto_cleanup") != "0", "Libraries": s.libraryRows(), "Icons": iconNames(), "ProviderChoices": s.providerChoices(), "Builtins": core.AllTypes(), "LastCleanup": s.Store.GetSetting("last_cleanup_result"),
@@ -440,15 +444,57 @@ func (s *Server) adminProviders(w http.ResponseWriter, r *http.Request) {
 // adminMediaRoots: POST /admin/media-roots — the media folders (Data
 // Providers → This computer).
 func (s *Server) adminMediaRoots(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
 	var roots []string
-	for _, l := range strings.Split(r.FormValue("media_roots"), "\n") {
-		if l = strings.TrimSpace(l); l != "" {
-			if abs, err := core.CleanAbs(l); err == nil {
-				roots = append(roots, abs)
+	types := map[string]string{}
+	seen := map[string]bool{}
+	add := func(l, t string) {
+		if l = strings.TrimSpace(l); l == "" {
+			return
+		}
+		abs, err := core.CleanAbs(l)
+		if err != nil || seen[strings.ToLower(abs)] {
+			return
+		}
+		seen[strings.ToLower(abs)] = true
+		roots = append(roots, abs)
+		if core.MediaType(t).Valid() {
+			types[abs] = t
+		}
+	}
+	if r.Form.Has("root_path") {
+		// one row per folder: its path and the library it is scanned for
+		paths, kinds := r.Form["root_path"], r.Form["root_type"]
+		for i, l := range paths {
+			t := ""
+			if i < len(kinds) {
+				t = kinds[i]
 			}
+			add(l, t)
+		}
+	} else {
+		for _, l := range strings.Split(r.FormValue("media_roots"), "\n") {
+			add(l, "")
 		}
 	}
 	_ = s.Store.SetSetting("media_roots", strings.Join(roots, "\n"))
+	if b, err := json.Marshal(types); err == nil {
+		_ = s.Store.SetSetting("media_root_types", string(b))
+	}
+	if r.Form.Has("media_excludes") {
+		var ex []string
+		for _, l := range strings.Split(r.FormValue("media_excludes"), "\n") {
+			if l = strings.TrimSpace(l); l != "" && len(ex) < 500 {
+				ex = append(ex, l)
+			}
+		}
+		_ = s.Store.SetSetting("media_excludes", strings.Join(ex, "\n"))
+	}
+	if r.Form.Has("watch_folders_set") {
+		_ = s.Store.SetSetting("watch_folders", boolSetting(r.FormValue("watch_folders") == "on"))
+		_ = s.Store.SetSetting("art_to_folders", boolSetting(r.FormValue("art_to_folders") == "on"))
+		s.startFolderWatch()
+	}
 	msg := "Media folders saved"
 	if n := s.relocateMoved(0); n > 0 {
 		msg += fmt.Sprintf(". Found %d titles in the new media folders and relinked them", n)
@@ -461,7 +507,7 @@ func (s *Server) adminMedia(w http.ResponseWriter, r *http.Request) {
 	if !r.Form.Has("media_roots") { // the folders moved to Data Providers → This computer
 		// Metadata options and Updates each send only their own switch
 		part := r.FormValue("part")
-		if part != "meta" {
+		if part == "updates" { // the switch itself is on Scheduled jobs now
 			_ = s.Store.SetSetting("update_check", boolSetting(r.FormValue("update_check") == "on"))
 		}
 		if part != "updates" {
@@ -484,11 +530,9 @@ func (s *Server) adminMedia(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = s.Store.SetSetting("media_roots", strings.Join(roots, "\n"))
 	v := "1"
-	if r.FormValue("update_check") != "on" {
-		v = "0"
+	if r.Form.Has("update_check") { // (unticked, this old form no longer turns it off: Scheduled jobs does)
+		_ = s.Store.SetSetting("update_check", v)
 	}
-	_ = s.Store.SetSetting("update_check", v)
-	v = "1"
 	if r.FormValue("enrich_ratings") != "on" {
 		v = "0"
 	}

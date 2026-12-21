@@ -472,4 +472,18 @@ CREATE TABLE backlog_keep (
 	PRIMARY KEY (user_id, entry_id)
 );
 `,
+	// signed-in devices: when each session was last used and from where; the sign-in history
+	`
+ALTER TABLE sessions ADD COLUMN last_seen TEXT NOT NULL DEFAULT '';
+ALTER TABLE sessions ADD COLUMN ip TEXT NOT NULL DEFAULT '';
+CREATE TABLE sign_ins (
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	at TEXT NOT NULL,
+	ok INTEGER NOT NULL DEFAULT 1,
+	ip TEXT NOT NULL DEFAULT '',
+	user_agent TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX sign_ins_user ON sign_ins(user_id, at);
+`,
 }
