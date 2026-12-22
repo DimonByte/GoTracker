@@ -162,6 +162,7 @@ func (s *Server) serveCache(w http.ResponseWriter, r *http.Request) {
 	// the browser asks again each time (a quick "not modified" when nothing
 	// changed), so a picture a cache refresh replaced shows on the next visit
 	w.Header().Set("Cache-Control", "private, no-cache")
+	useFile(p)
 	http.ServeFile(w, r, p) // #nosec G703 -- p comes from cachedFile: a glob inside the cache folder for a hex key
 }
 

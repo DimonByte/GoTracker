@@ -374,11 +374,17 @@ type franNode struct {
 	Done                    bool
 	Provider, ExtID         string // to add it
 	Type                    string
+	Key                     string // how an edit names it: "e:12" or "x:anilist:34"
+	Place, Auto             string // before, after, beside or hide; Auto is where it goes without an edit ("" = added by hand)
+	Why                     string // how it got its place
 }
 
 // franchiseMap: the titles before and after this one and the ones beside it.
 type franchiseMap struct {
 	Before, After, Beside []franNode
+	All                   []franNode // everything, with what was taken out, for the edit window
+	How                   string     // one sentence on where it all came from
+	Edited                bool
 }
 
 var relWords = map[string]string{"PREQUEL": "Prequel", "SEQUEL": "Sequel", "PARENT": "Main story", "SIDE_STORY": "Side story",
@@ -387,6 +393,19 @@ var relWords = map[string]string{"PREQUEL": "Prequel", "SEQUEL": "Sequel", "PARE
 
 func (s *Server) franchiseMapFor(u *core.User, e *core.Entry) *franchiseMap {
 	fm := &franchiseMap{}
+	edits := s.Store.FranchiseEdits(e.ID)
+	site, sameName := "", false // what it was worked out from, for the note
+	put := func(n franNode, place string) {
+		n.Key = "x:" + n.Provider + ":" + n.ExtID
+		if n.EntryID > 0 {
+			n.Key = "e:" + strconv.FormatInt(n.EntryID, 10)
+		}
+		n.Auto, n.Place = place, place
+		if p := edits[n.Key]; p != "" && p != place {
+			n.Place, n.Why, fm.Edited = p, "you put it here", true
+		}
+		fm.All = append(fm.All, n)
+	}
 	seen := map[int64]bool{e.ID: true}
 	seenExt := map[string]bool{}
 	mine := func(n *franNode, o *core.Entry) {
@@ -433,13 +452,18 @@ func (s *Server) franchiseMapFor(u *core.User, e *core.Entry) *franchiseMap {
 					mine(&n, o)
 				}
 			}
+			site = "AniList"
+			if pr := s.Reg.Get(n.Provider); pr != nil {
+				site = pr.Name()
+			}
+			n.Why = site + " lists it as: " + strings.ToLower(n.Rel)
 			switch rel {
 			case "PREQUEL", "PARENT", "SOURCE":
-				fm.Before = append(fm.Before, n)
+				put(n, "before")
 			case "SEQUEL":
-				fm.After = append(fm.After, n)
+				put(n, "after")
 			default:
-				fm.Beside = append(fm.Beside, n)
+				put(n, "beside")
 			}
 		}
 	}
@@ -469,10 +493,11 @@ func (s *Server) franchiseMapFor(u *core.User, e *core.Entry) *franchiseMap {
 			seen[o.ID] = true
 			n := franNode{Title: u.Settings.DisplayTitle(o.Media), Year: o.Media.Year, Kind: o.Media.Type.Info().Singular, Rel: "In your watch order"}
 			mine(&n, o)
+			n.Why = "from your watch order"
 			if before {
-				fm.Before = append(fm.Before, n)
+				put(n, "before")
 			} else {
-				fm.After = append(fm.After, n)
+				put(n, "after")
 			}
 		}
 	}
@@ -497,16 +522,66 @@ func (s *Server) franchiseMapFor(u *core.User, e *core.Entry) *franchiseMap {
 		n := franNode{Title: u.Settings.DisplayTitle(o.Media), Year: o.Media.Year, Kind: o.Media.Type.Info().Singular, Rel: "Same series"}
 		mine(&n, o)
 		d := date(o.Media)
+		sameName = true
+		n.Why = "its name starts the same way"
 		switch {
 		case o.Media.Type != e.Media.Type:
-			fm.Beside = append(fm.Beside, n)
+			n.Why += ", but it's another kind of title"
+			put(n, "beside")
 		case d != "" && here != "" && d < here:
-			fm.Before = append(fm.Before, n)
+			n.Why += ", and it came out earlier"
+			put(n, "before")
 		case d != "" && here != "" && d > here:
-			fm.After = append(fm.After, n)
+			n.Why += ", and it came out later"
+			put(n, "after")
 		default:
+			n.Why += "; there's no date to go by"
+			put(n, "beside")
+		}
+	}
+	// titles you added yourself
+	have := map[string]bool{}
+	for _, n := range fm.All {
+		have[n.Key] = true
+	}
+	for k, place := range edits {
+		id, err := strconv.ParseInt(strings.TrimPrefix(k, "e:"), 10, 64)
+		if have[k] || !strings.HasPrefix(k, "e:") || err != nil || place == "hide" {
+			continue
+		}
+		o, err := s.Store.GetEntry(u.ID, id)
+		if err != nil || o.Media == nil || o.ID == e.ID {
+			continue
+		}
+		n := franNode{Title: u.Settings.DisplayTitle(o.Media), Year: o.Media.Year, Kind: o.Media.Type.Info().Singular, Rel: "Added by you", Why: "you added it", Key: k, Place: place}
+		mine(&n, o)
+		fm.All, fm.Edited = append(fm.All, n), true
+	}
+	for _, n := range fm.All {
+		switch n.Place {
+		case "before":
+			fm.Before = append(fm.Before, n)
+		case "after":
+			fm.After = append(fm.After, n)
+		case "beside":
 			fm.Beside = append(fm.Beside, n)
 		}
+	}
+	var how []string
+	if site != "" {
+		how = append(how, site+"'s list of related titles")
+	}
+	if sameName {
+		how = append(how, "titles in your library whose names start the same way, placed by release date")
+	}
+	if fm.Edited {
+		how = append(how, "your own changes")
+	}
+	if len(how) > 1 {
+		how = []string{strings.Join(how[:len(how)-1], ", ") + " and " + how[len(how)-1]}
+	}
+	if len(how) == 1 {
+		fm.How = "Worked out from " + how[0] + "."
 	}
 	byYear := func(l []franNode) {
 		sort.SliceStable(l, func(i, j int) bool {
@@ -519,13 +594,55 @@ func (s *Server) franchiseMapFor(u *core.User, e *core.Entry) *franchiseMap {
 	byYear(fm.Before)
 	byYear(fm.After)
 	byYear(fm.Beside)
+	byYear(fm.All)
 	if len(fm.Beside) > 16 {
 		fm.Beside = fm.Beside[:16]
 	}
-	if len(fm.Before)+len(fm.After)+len(fm.Beside) == 0 {
+	if len(fm.All) == 0 { // with everything taken out it stays, so that can be undone
 		return nil
 	}
 	return fm
+}
+
+// entryFranchise: POST /entry/{id}/franchise — the edit window: key and place
+// come in pairs ("auto" goes back to the automatic place). A change is made
+// on the other title's page as well, the other way round.
+func (s *Server) entryFranchise(w http.ResponseWriter, r *http.Request) {
+	u, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	back := fmt.Sprintf("/entry/%d#franchise", e.ID)
+	_ = r.ParseForm()
+	keys, places := r.Form["key"], r.Form["place"]
+	if len(keys) != len(places) || len(keys) > 300 {
+		redirectMsg(w, r, back, "", "That change couldn't be read; try again")
+		return
+	}
+	other := map[string]string{"before": "after", "after": "before", "beside": "beside", "hide": "hide"}
+	for i, k := range keys {
+		p := places[i]
+		if p != "auto" && !core.FranchisePlaces[p] || len(k) > 200 {
+			continue
+		}
+		id, isEntry := int64(0), strings.HasPrefix(k, "e:")
+		if isEntry {
+			id, _ = strconv.ParseInt(k[2:], 10, 64)
+			if o, err := s.Store.GetEntry(u.ID, id); err != nil || o.ID == e.ID {
+				continue // not one of yours
+			}
+		} else if !strings.HasPrefix(k, "x:") {
+			continue
+		}
+		if err := s.Store.SetFranchiseEdit(e.ID, k, p); err != nil {
+			redirectMsg(w, r, back, "", err.Error())
+			return
+		}
+		if isEntry {
+			_ = s.Store.SetFranchiseEdit(id, "e:"+strconv.FormatInt(e.ID, 10), other[p])
+		}
+	}
+	redirectMsg(w, r, back, "Franchise saved", "")
 }
 
 // ---------- where am I ----------

@@ -117,6 +117,7 @@ func (s *Server) serveAudioTrack(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 		return
 	}
+	useFile(out)
 	fh, err := os.Open(out) // #nosec G304 -- a name made here, inside the cache folder
 	if err != nil {
 		http.NotFound(w, r)

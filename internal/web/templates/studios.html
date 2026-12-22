@@ -35,7 +35,7 @@
 <div class="studio-grid">{{range $d.Studios}}
   <a class="studio-tile" href="{{.Link}}">
     <span class="studio-covers">{{range .Shown}}<img loading="lazy" decoding="async" width="60" height="90" src="{{img .}}" alt="">{{end}}</span>
-    <span class="studio-text"><b>{{.Name}}</b><small class="muted">{{.N}} {{if eq .N 1}}title{{else}}titles{{end}}{{if not $d.Lib}}{{range $t, $n := .Types}} · {{$n}} {{(typeInfo $t).Name}}{{end}}{{end}}{{with .Mean}} · {{icon "star"}} {{.}}{{end}}</small></span>
+    <span class="studio-text"><span class="st-logo">{{if .Logo}}<img src="{{img .Logo}}" alt="" loading="lazy" decoding="async">{{else}}<span class="st-init" data-studio-logo="{{.Name}}" aria-hidden="true">{{.Init}}</span>{{end}}</span><span class="st-t"><b title="{{.Name}}">{{.Name}}</b><small class="muted">{{.N}} {{if eq .N 1}}title{{else}}titles{{end}}{{if not $d.Lib}}{{range $t, $n := .Types}} · {{$n}} {{(typeInfo $t).Name}}{{end}}{{end}}{{with .Mean}} · {{icon "star"}} {{.}}{{end}}</small></span></span>
   </a>{{end}}
 </div>
 {{if gt $d.Pages 1}}<div class="pager">

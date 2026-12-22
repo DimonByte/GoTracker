@@ -160,7 +160,8 @@ func (s *Server) serveStrips(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if in, _, ok := s.stripsReady(f.Path); ok {
+	if in, dir, ok := s.stripsReady(f.Path); ok {
+		useFile(filepath.Join(dir, "strips.json"))
 		w.Header().Set("Cache-Control", "private, no-cache")
 		writeJSON(w, 200, map[string]any{"interval": in.Interval, "cols": in.Cols, "rows": in.Rows, "sheets": in.Sheets,
 			"base": fmt.Sprintf("/media/%d/%d/strips/", e.ID, f.Index)})
@@ -217,7 +218,7 @@ func (s *Server) stripPass(ctx context.Context, u *core.User) {
 			if f.Kind != "video" || f.Hidden {
 				continue
 			}
-			if _, _, ok := s.stripsReady(f.Path); ok {
+			if _, dir, ok := s.stripsReady(f.Path); ok || dir != "" && s.stripsExpired(dir) {
 				continue
 			}
 			if !s.queueStrips(f.Path) {

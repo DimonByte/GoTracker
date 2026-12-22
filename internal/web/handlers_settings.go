@@ -294,9 +294,12 @@ func (s *Server) settingsPlayerAutoSkip(w http.ResponseWriter, r *http.Request) 
 	u := s.currentUser(r)
 	st := u.Settings
 	on := r.FormValue("on") == "1"
-	if r.FormValue("part") == "credits" {
+	switch r.FormValue("part") {
+	case "credits":
 		st.CreditsAutoSkip = on
-	} else {
+	case "ask": // the "Continue from…?" box
+		st.NoResumeAsk = !on
+	default:
 		st.IntroAutoSkip = on
 	}
 	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
@@ -837,6 +840,8 @@ func (s *Server) settingsPlayback(w http.ResponseWriter, r *http.Request) {
 		st.PlayerAmbient = r.FormValue("player_ambient") == "on"
 		st.PlayerBest = r.FormValue("player_best") == "on"
 		st.PlayerResume = r.FormValue("player_resume") == "on"
+		st.NoResumeAsk = r.FormValue("resume_ask") != "on"
+		st.MarkSkips = r.FormValue("mark_skips") == "on"
 		switch v := r.FormValue("player_subs"); v {
 		case "", "on", "off":
 			st.PlayerSubs = v

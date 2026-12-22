@@ -1588,6 +1588,14 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 	sn, ep := e.Media.SeasonOf(e.Progress)
 	data["CurSeason"], data["CurEp"] = sn, ep
 	data["X"] = s.buildExtras(u, e)
+	data["Link"] = s.watchLinkFor(e)
+	data["LinkVerb"] = linkVerb(e.Media.Type)
+	logos := map[string]string{}
+	for _, n := range e.Media.Studios {
+		s.wantLogo(r, n, e.Media.Type)
+		logos[n] = s.studioLogo(n)
+	}
+	data["Logos"] = logos
 	s.fillVoiceActors(e.Media)
 	data["Local"] = isLocalRequest(r)
 	if shots, err := s.Store.ListShots(core.ShotFilter{UserID: u.ID, EntryID: e.ID, Sort: "time", Limit: 1000}); err == nil {
@@ -1916,11 +1924,19 @@ func (s *Server) entryRefresh(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
+	back := fmt.Sprintf("/entry/%d", e.ID)
+	if r.FormValue("to") == "recs" { // the Refresh button beside the recommendations
+		back += "#recs"
+	}
 	if err := s.refreshMedia(ctx, e.Media); err != nil {
-		redirectMsg(w, r, fmt.Sprintf("/entry/%d", e.ID), "", "Refresh failed: "+err.Error()+" — try “Find metadata” to pick a source.")
+		redirectMsg(w, r, back, "", "Refresh failed: "+err.Error()+" — try “Find metadata” to pick a source.")
 		return
 	}
-	redirectMsg(w, r, fmt.Sprintf("/entry/%d", e.ID), "Metadata refreshed", "")
+	if r.FormValue("to") == "recs" && e.Media.Extra["recs"] == "" {
+		redirectMsg(w, r, back, "Asked again, but there are no recommendations for this title yet", "")
+		return
+	}
+	redirectMsg(w, r, back, "Metadata refreshed", "")
 }
 
 // refreshMedia re-fetches metadata by external ids and applies non-destructive updates.

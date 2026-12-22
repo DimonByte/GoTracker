@@ -596,6 +596,7 @@ func (s *Server) schedulerPass(ctx context.Context) {
 			}
 		}
 	}
+	s.expirePass()      // once a day: cached pictures past the time the admin keeps them
 	s.cleanupPass()     // once a day: unused titles, images and cached pictures
 	s.dataCheckPass()   // once a week: damaged pictures, garbled text, database problems
 	s.compressPass(ctx) // scheduled image compression (Admin → Storage → Images)

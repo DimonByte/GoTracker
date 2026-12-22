@@ -292,7 +292,7 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 	cacheBytes, cacheFiles := s.CacheSize()
 	data := map[string]any{
 		"Users": users,
-		"Info":  s.Store.Info(), "Backups": s.Store.ListBackups(), "Providers": provs, "Encrypted": s.Store.Encrypted(), "ImgCompress": s.Store.GetSetting("image_compress") == "1", "ImgSched": s.compressDays() > 0, "ImgSchedDays": s.compressDaysShown(), "ImgLast": s.Store.GetSetting("last_image_compress_result"), "ImgCache": s.Store.GetSetting("image_cache") != "0", "CacheKeep": s.keepLibraryCache(), "ImgQuality": imageQuality(s.Store.GetSetting("image_quality")), "EncSaved": encSaved(s.Store), "EncErr": encErr(s.Store),
+		"Info":  s.Store.Info(), "Backups": s.Store.ListBackups(), "Providers": provs, "Encrypted": s.Store.Encrypted(), "ImgCompress": s.Store.GetSetting("image_compress") == "1", "ImgSched": s.compressDays() > 0, "ImgSchedDays": s.compressDaysShown(), "ImgLast": s.Store.GetSetting("last_image_compress_result"), "ImgCache": s.Store.GetSetting("image_cache") != "0", "CacheKeep": s.keepLibraryCache(), "CacheLives": s.cacheLifeView(), "LifeDays": lifeDays, "ImgQuality": imageQuality(s.Store.GetSetting("image_quality")), "EncSaved": encSaved(s.Store), "EncErr": encErr(s.Store),
 		"SteamKey": s.Store.GetSetting("steam_api_key"), "LastFMKey": s.Store.GetSetting("lastfm_api_key"), "MediaServersUsers": s.Store.GetSetting("media_servers_users") == "1",
 		"AutoBackup":      s.Store.GetSetting("auto_backup_hours"),
 		"DataCheckWeekly": s.Store.GetSetting("data_check_weekly") != "0",

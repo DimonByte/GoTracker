@@ -44,6 +44,7 @@ var Version = "1.0.0"
 type Server struct {
 	peopleMu    sync.Mutex
 	upMu        sync.Mutex
+	logos       logoBook               // studio logos (see studio_logos.go)
 	tinyPics    sync.Map               // cached file → its averaged colours (samePicture)
 	upCache     map[int64]upCount      // the sidebar's Upcoming number (see upcomingCount)
 	peopleCache map[int64]*peopleIndex // each user's people list, kept for a minute
@@ -231,6 +232,7 @@ func (s *Server) routes() {
 	a("GET /find", s.findAll)
 	a("GET /reminders", s.remindersPage)
 	a("GET /studios", s.studiosPage)
+	a("GET /studios/logos", s.studioLogosJSON)
 	a("GET /people", s.peoplePage)
 	a("GET /find/titles", s.findTitles)
 	a("POST /watch-orders", s.watchOrderSave)
@@ -301,6 +303,8 @@ func (s *Server) routes() {
 	a("POST /entry/{id}/delete", s.entryDelete)
 	a("POST /entry/{id}/duplicate", s.entryDuplicate)
 	a("POST /entry/{id}/refresh", s.entryRefresh)
+	a("POST /entry/{id}/watch-link", s.entryWatchLink)
+	a("POST /entry/{id}/franchise", s.entryFranchise)
 	a("GET /entry/{id}/edit", s.metaEditPage)
 	a("POST /entry/{id}/edit", s.metaEditPost)
 	a("GET /entry/{id}/enrich", s.enrichPage)
@@ -482,6 +486,7 @@ func (s *Server) routes() {
 	ad("POST /admin/images/compress", s.adminCompressImages)
 	ad("POST /admin/cache", s.adminCacheSettings)
 	ad("POST /admin/cache/refresh", s.adminCacheRefresh)
+	ad("POST /admin/cache/life", s.adminCacheLife)
 	ad("POST /admin/images/cache-all", s.adminCacheAll)
 	ad("POST /offline/toggle", s.toggleOffline)
 	ad("POST /net/mode", s.netMode)

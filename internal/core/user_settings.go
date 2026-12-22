@@ -298,6 +298,8 @@ type UserSettings struct {
 	PlayerNoAutoNext bool              `json:"player_no_auto_next,omitempty"` // don't go on to the next episode by itself
 	PlayerBest       bool              `json:"player_best,omitempty"`         // open the largest (highest-quality) version of a file
 	PlayerResume     bool              `json:"player_resume,omitempty"`       // pick up where you stopped (otherwise start at the beginning)
+	NoResumeAsk      bool              `json:"no_resume_ask,omitempty"`       // no "Continue from…?" box when a title was left on another device
+	MarkSkips        bool              `json:"mark_skips,omitempty"`          // mark the parts you skipped on the seek bar
 	SavedTags        []string          `json:"saved_tags,omitempty"`          // tags made in the tag manager (kept even before any entry has them)
 	AutoPruneTags    bool              `json:"auto_prune_tags,omitempty"`     // drop saved tags no entry uses
 	TagsView         string            `json:"tags_view,omitempty"`           // Tags & genres page: "" (picture tiles) or "basic" (pills only)

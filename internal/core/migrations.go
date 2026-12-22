@@ -491,4 +491,24 @@ CREATE INDEX sign_ins_user ON sign_ins(user_id, at);
 ALTER TABLE favorite_people ADD COLUMN tier TEXT NOT NULL DEFAULT '';
 ALTER TABLE favorite_people ADD COLUMN tier_pos INTEGER NOT NULL DEFAULT 0;
 `,
+	// a link behind the Play button, corrections to the Franchise section, studio logos
+	`
+CREATE TABLE watch_links (
+	entry_id INTEGER PRIMARY KEY REFERENCES entries(id) ON DELETE CASCADE,
+	url TEXT NOT NULL,
+	site TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE franchise_edits (
+	entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+	key TEXT NOT NULL,
+	place TEXT NOT NULL,
+	PRIMARY KEY (entry_id, key)
+);
+CREATE TABLE studio_logos (
+	name TEXT PRIMARY KEY,
+	url TEXT NOT NULL DEFAULT '',
+	source TEXT NOT NULL DEFAULT '',
+	checked_at TEXT NOT NULL DEFAULT ''
+);
+`,
 }

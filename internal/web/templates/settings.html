@@ -141,6 +141,8 @@
   <form method="post" action="/settings/playback" class="stack">{{template "csrf" $p}}<input type="hidden" name="part" value="player">
     <fieldset><legend>{{icon "play"}} {{tx $p "Starting and watching"}}</legend>
       <label class="check"><input type="checkbox" name="player_resume" {{if $s.PlayerResume}}checked{{end}}> Continue where I stopped when I play something again (otherwise it starts from the beginning)</label>
+      <label class="check" title="The box over the video that offers to go on from where another device stopped"><input type="checkbox" name="resume_ask" {{if not $s.NoResumeAsk}}checked{{end}}> Ask "Continue from…?" when I stopped somewhere else on another device</label>
+      <label class="check" title="Thin amber marks over the parts you jumped past"><input type="checkbox" name="mark_skips" {{if $s.MarkSkips}}checked{{end}}> Mark the parts I skipped on the seek bar</label>
       <label class="check"><input type="checkbox" name="player_fullscreen" {{if $s.PlayerFullscreen}}checked{{end}}> Go fullscreen when I start playing</label>
       <label class="check" title="Back to a show after two weeks or more: your score and notes for the last episode, in the corner for a few seconds"><input type="checkbox" name="previously_on" {{if not $s.NoPreviouslyOn}}checked{{end}}> Show "Previously on" when I come back to a show</label>
       <label class="check"><input type="checkbox" name="player_best" {{if $s.PlayerBest}}checked{{end}}> When an episode has several versions (1080p and 720p…), open the largest — usually the best quality</label>

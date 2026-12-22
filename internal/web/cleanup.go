@@ -95,6 +95,15 @@ func (s *Server) Cleanup(dry bool) (cleanupResult, error) {
 		return res, nil // an empty database: nothing to compare with, keep everything
 	}
 	cutoff := time.Now().Add(-fileGrace)
+	// old covers and other cached pictures: as long as the admin wants them kept
+	coverCut, dropCovers := lifeCutoff(s.lifeOf("life_covers"))
+	otherCut, dropOther := lifeCutoff(s.lifeOf("life_other"))
+	if coverCut.After(cutoff) {
+		coverCut = cutoff
+	}
+	if otherCut.After(cutoff) {
+		otherCut = cutoff
+	}
 	// downloaded covers, backgrounds, uploads
 	images := s.Store.ImagesDir()
 	imgRoot, rerr := os.OpenRoot(images) // deletes stay inside the folder, even through links
@@ -103,7 +112,7 @@ func (s *Server) Cleanup(dry bool) (cleanupResult, error) {
 	}
 	defer imgRoot.Close()
 	_ = filepath.WalkDir(images, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if err != nil || d.IsDir() || !dropCovers {
 			return nil
 		}
 		rel, rerr := filepath.Rel(images, p)
@@ -118,7 +127,7 @@ func (s *Server) Cleanup(dry bool) (cleanupResult, error) {
 			return nil
 		}
 		fi, ierr := d.Info()
-		if ierr != nil || fi.ModTime().After(cutoff) {
+		if ierr != nil || fi.ModTime().After(coverCut) {
 			return nil
 		}
 		if dry || imgRoot.Remove(filepath.FromSlash(rel)) == nil {
@@ -135,7 +144,7 @@ func (s *Server) Cleanup(dry bool) (cleanupResult, error) {
 	}
 	defer cacheRoot.Close()
 	_ = filepath.WalkDir(s.cacheDir(), func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if err != nil || d.IsDir() || !dropOther {
 			return nil
 		}
 		n := d.Name()
@@ -147,7 +156,7 @@ func (s *Server) Cleanup(dry bool) (cleanupResult, error) {
 			return nil
 		}
 		fi, ierr := d.Info()
-		if ierr != nil || fi.ModTime().After(cutoff) {
+		if ierr != nil || fi.ModTime().After(otherCut) {
 			return nil
 		}
 		rel, rerr := filepath.Rel(s.cacheDir(), p)

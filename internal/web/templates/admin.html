@@ -144,6 +144,13 @@
       <label class="check"><input type="checkbox" name="cache_keep_library" {{if $d.CacheKeep}}checked{{end}}> <span><b>Keep the pictures of titles in a library</b> <span class="muted small">Clearing the cache then only removes pictures of things nobody added (searches, browsing); those of titles in anyone's library (any status) stay.</span></span></label>
       <div><button class="btn primary">{{icon "check"}} Save</button></div>
     </form>
+    <form method="post" action="/admin/cache/life" class="stack life-form">{{template "csrf" $p}}
+      <b>How long to keep them</b>
+      <p class="muted small" style="margin:0">Counted from the last time a picture was shown. Checked once a day, and when you save.</p>
+      {{range $l := $d.CacheLives}}<label class="life-row"><span><b>{{$l.Label}}</b><span class="muted small">{{$l.Hint}}</span></span>
+        <select name="{{$l.Key}}">{{$known := false}}{{range $d.LifeDays}}{{if eq . $l.Days}}{{$known = true}}{{end}}<option value="{{.}}" {{if eq . $l.Days}}selected{{end}}>{{lifeLabel .}}{{if eq . $l.Def}} (default){{end}}</option>{{end}}{{if not $known}}<option value="{{$l.Days}}" selected>{{lifeLabel $l.Days}}</option>{{end}}</select></label>{{end}}
+      <div><button class="btn primary">{{icon "check"}} Save</button></div>
+    </form>
     <form method="post" action="/admin/cache/refresh" class="stor-action">{{template "csrf" $p}}
       <button class="btn">{{icon "refresh"}} Refresh cached pictures</button><span class="muted small">Checks the library pictures for newer versions in the background. The old ones keep showing until then; a changed picture is swapped in the next time its entry is opened or reloaded.</span>
     </form>
@@ -154,7 +161,7 @@
 
   <div class="sub-panel stor-group span-all">
   <h3 class="sub-head" id="cleanup">{{icon "trash"}} Clean up unused data</h3>
-  <p class="muted small" style="margin:0">Removes what deleted entries leave behind: titles no one tracks any more, their episode lists, downloaded covers and backgrounds, photos of removed copies and cached pictures nothing uses. Files saved in the last two days are kept. {{if $d.AutoCleanup}}Runs automatically once a day.{{else}}Automatic cleanup is off.{{end}}{{with $d.LastCleanup}} Last run: {{.}}.{{end}}</p>
+  <p class="muted small" style="margin:0">Removes what deleted entries leave behind: titles no one tracks any more, their episode lists, downloaded covers and backgrounds, photos of removed copies and cached pictures nothing uses. Files saved in the last two days are kept, longer when <a href="#cache">How long to keep them</a> says so. {{if $d.AutoCleanup}}Runs automatically once a day.{{else}}Automatic cleanup is off.{{end}}{{with $d.LastCleanup}} Last run: {{.}}.{{end}}</p>
   <div class="row gap wrap">
     <form method="post" action="/admin/cleanup">{{template "csrf" $p}}<input type="hidden" name="dry" value="1"><button class="btn">{{icon "search"}} See what would be removed</button></form>
     <form method="post" action="/admin/cleanup" data-confirm="Remove unused titles, images and cached pictures now? A backup is a good idea first (Admin → Database).">{{template "csrf" $p}}<button class="btn">{{icon "trash"}} Clean up now</button></form>

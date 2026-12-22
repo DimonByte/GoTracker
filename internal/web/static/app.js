@@ -4201,7 +4201,7 @@ Switch anyway?`)) { sel.value = was; return; }
     v.addEventListener("timeupdate", () => { if (!v.paused) save(false); });
     ["pause", "ended", "seeked"].forEach((ev) => v.addEventListener(ev, () => save(true)));
     window.addEventListener("pagehide", () => save(true));
-    if (o.skip) return;
+    if (o.skip || !o.ask) return;
     v.addEventListener("loadedmetadata", () => {
       fetch(`/play/pos?entry=${encodeURIComponent(o.entry)}&file=${encodeURIComponent(o.file)}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : {})).then((j) => {
         const h = j.here, l = j.latest;
@@ -4433,7 +4433,7 @@ Switch anyway?`)) { sel.value = was; return; }
       });
     })();
     // the "Continue?" box over the picture
-    const showContinue = (text, go, other, yesText, noText) => {
+    const showContinue = (text, go, other, yesText, noText, never) => {
       $(".v-continue")?.remove();
       const box = document.createElement("div"); box.className = "v-continue"; box.setAttribute("role", "status");
       const t = document.createElement("span"); t.textContent = text;
@@ -4444,7 +4444,9 @@ Switch anyway?`)) { sel.value = was; return; }
       // show when (resting the pointer on it holds the count)
       const secs = document.createElement("span"); secs.className = "vc-secs"; secs.setAttribute("aria-hidden", "true"); secs.textContent = "10 s";
       const bar = document.createElement("i"); bar.className = "vc-bar"; bar.setAttribute("aria-hidden", "true");
-      const acts = document.createElement("span"); acts.className = "vc-acts"; acts.append(yes, no, secs); // the choices stay together on one row
+      const acts = document.createElement("span"); acts.className = "vc-acts"; acts.append(yes, no);
+      if (never) { const nv = document.createElement("button"); nv.type = "button"; nv.className = "btn small ghost"; nv.textContent = "Don't ask again"; nv.addEventListener("click", () => { box.remove(); never(); }); acts.append(nv); }
+      acts.append(secs); // the choices stay together on one row
       box.append(t, acts, bar); $("#vStage")?.append(box);
       // sit just above the player's controls, however tall they are
       const stg = $("#vStage"), ctl = stg?.querySelector(".vov-bottom");
@@ -4500,9 +4502,11 @@ Switch anyway?`)) { sel.value = was; return; }
     v.addEventListener("ended", () => { try { localStorage.removeItem(key); } catch (e) {} });
     window.gtNowPlaying?.(v, { title: $(".vov-show")?.textContent || document.title, sub: $(".vov-title")?.textContent || "", url: location.pathname + location.search });
     // ---- continue on another device: where you stopped is saved for every device ----
-    window.gtPlayPos?.({ v, entry: page.dataset.entry, file: page.dataset.fileRel, f: (key.split("-")[2] || "0"), ep: page.dataset.episode || "0", tv: false,
+    window.gtPlayPos?.({ v, entry: page.dataset.entry, file: page.dataset.fileRel, f: (key.split("-")[2] || "0"), ep: page.dataset.episode || "0", tv: false, ask: vp.dataset.ask === "1",
       skip: new URLSearchParams(location.search).has("start") || new URLSearchParams(location.search).has("t"),
-      show: (text, go, other) => showContinue(text, go, other) });
+      show: (text, go, other) => showContinue(text, go, other, null, null, async () => {
+        try { await post("/settings/player-auto-skip", { on: "", part: "ask" }); vp.dataset.ask = ""; toast("Won't ask again. Settings, Video player turns it back on"); } catch (e) { toast(e.message); }
+      }) });
     // volume above 100% (up to 200%): the sound goes through a Web Audio gain;
     // the boost is made on the first use (it needs a click or key press) and
     // isn't remembered, so a page never opens louder than 100%
@@ -8047,8 +8051,10 @@ document.addEventListener("change", (e) => {
   };
   const paintSkips = () => {
     skipEls.forEach((x) => x.remove()); skipEls = [];
-    if (!v.duration) return;
-    const all = merge(seg ? [...seen, seg] : seen.slice());
+    if (!v.duration || vp.dataset.markSkips !== "1") return;
+    // only stretches that were really watched count: hopping around the video
+    // to find something leaves seconds here and there, and isn't skipping
+    const all = merge(seg ? [...seen, seg] : seen.slice()).filter((r) => r[1] - r[0] >= 30);
     if (!all.length) return;
     let at = 0;
     for (const r of all) {
@@ -8301,4 +8307,95 @@ document.addEventListener("change", (e) => { const c = e.target.closest?.("input
     });
   }
   draw();
+})();
+
+// ---------- entry page: the Play button's link, the franchise editor; studio logos ----------
+(() => {
+  const by = (id) => document.getElementById(id);
+  document.addEventListener("click", (e) => {
+    if (e.target.closest?.("[data-dlg-x]")) e.target.closest("dialog")?.close();
+    if (e.target.closest?.("[data-link-edit]")) by("linkDlg")?.showModal();
+    if (e.target.closest?.("[data-fran-edit]")) by("franDlg")?.showModal();
+  });
+
+  const url = by("linkURL"), site = by("linkSite"), tryIt = by("linkTry");
+  if (url && site && tryIt) {
+    const asWeb = () => {
+      let t = url.value.trim(); if (!t) return "";
+      if (!t.includes("://")) t = "https://" + t;
+      try { const u = new URL(t); return u.protocol === "https:" || u.protocol === "http:" ? u.href : ""; } catch (e) { return ""; }
+    };
+    const paint = () => {
+      const u = asWeb(); tryIt.hidden = !u;
+      if (u) tryIt.href = u; else tryIt.removeAttribute("href");
+      document.querySelectorAll("[data-link-url]").forEach((b) => b.classList.toggle("on", b.dataset.linkUrl === url.value));
+    };
+    let filled = ""; // a name a preset put there: another address may replace it
+    document.querySelectorAll("[data-link-url]").forEach((b) => b.addEventListener("click", () => {
+      url.value = b.dataset.linkUrl; site.value = filled = b.dataset.linkSite; paint();
+    }));
+    url.addEventListener("input", () => {
+      const u = asWeb(), on = [...document.querySelectorAll("[data-link-url]")].find((b) => { try { return u && new URL(b.dataset.linkUrl).hostname === new URL(u).hostname; } catch (e) { return false; } });
+      if (filled && site.value === filled && !on) { site.value = filled = ""; }
+      paint();
+    });
+    paint();
+  }
+
+  const rows = by("franRows"), find = by("franFind"), hits = by("franHits");
+  if (rows && find && hits) {
+    let tm = 0;
+    find.addEventListener("input", () => {
+      clearTimeout(tm);
+      tm = setTimeout(async () => {
+        const q = find.value.trim(); hits.textContent = "";
+        if (q.length < 2) return;
+        const list = await fetch("/find/titles?q=" + encodeURIComponent(q), { credentials: "same-origin" }).then((r) => r.json()).catch(() => []);
+        if (q !== find.value.trim()) return;
+        hits.textContent = "";
+        const self = Number((/^\/entry\/(\d+)/.exec(location.pathname) || [])[1]);
+        const have = new Set([...rows.querySelectorAll("input[name=key]")].map((i) => i.value));
+        list.filter((h) => h.id !== self && !have.has("e:" + h.id)).forEach((h) => {
+          const b = document.createElement("button"); b.type = "button";
+          const t = document.createElement("b"); t.textContent = h.title;
+          const m = document.createElement("span"); m.className = "muted small"; m.textContent = " " + (h.sub || "");
+          b.append(t, m);
+          b.addEventListener("click", () => {
+            const li = document.createElement("li");
+            const k = document.createElement("input"); k.type = "hidden"; k.name = "key"; k.value = "e:" + h.id;
+            let pic;
+            if (h.img) { pic = new Image(); pic.src = h.img; pic.alt = ""; } else { pic = document.createElement("span"); pic.className = "fran-blank"; }
+            const tx = document.createElement("span"); tx.className = "fe-t";
+            const tt = document.createElement("b"); tt.className = "clamp1"; tt.textContent = h.title;
+            const ts = document.createElement("small"); ts.className = "muted"; ts.textContent = (h.sub ? h.sub + " · " : "") + "you're adding it";
+            tx.append(tt, ts);
+            const sel = document.createElement("select"); sel.name = "place"; sel.setAttribute("aria-label", "Where " + h.title + " goes");
+            [["after", "After"], ["before", "Before"], ["beside", "Beside it"], ["auto", "Don't add it"]].forEach(([v, l]) => sel.add(new Option(l, v)));
+            li.append(k, pic, tx, sel); rows.append(li); li.scrollIntoView({ block: "nearest" });
+            find.value = ""; hits.textContent = ""; sel.focus();
+          });
+          hits.append(b);
+        });
+        if (!hits.childElementCount) { const p = document.createElement("span"); p.className = "muted small"; p.textContent = "Nothing else in your library matches"; hits.append(p); }
+      }, 200);
+    });
+    find.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); hits.querySelector("button")?.click(); } });
+  }
+
+  // logos are looked up in the background the first time: show them as they come
+  let tries = 0;
+  const logos = async () => {
+    const want = [...document.querySelectorAll("[data-studio-logo]")];
+    if (!want.length || tries++ > 5) return;
+    const q = new URLSearchParams(); [...new Set(want.map((x) => x.dataset.studioLogo))].slice(0, 100).forEach((n) => q.append("n", n));
+    const got = await fetch("/studios/logos?" + q, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+    want.forEach((x) => {
+      const u = got[x.dataset.studioLogo]; if (!u) return;
+      const im = new Image(); im.alt = ""; im.decoding = "async";
+      if (x.classList.contains("kv-logo")) im.className = "kv-logo";
+      im.onload = () => x.replaceWith(im); im.src = u;
+    });
+    setTimeout(logos, 2500 * tries);
+  };
+  if (document.querySelector("[data-studio-logo]")) setTimeout(logos, 1500);
 })();

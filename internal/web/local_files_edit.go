@@ -80,6 +80,7 @@ func (s *Server) videoFrame(ctx context.Context, path string) (string, error) {
 	dir := filepath.Join(s.Store.CacheDir(), "frames")
 	out := filepath.Join(dir, hex.EncodeToString(sum[:12])+".jpg")
 	if _, err := os.Stat(out); err == nil {
+		useFile(out)
 		return out, nil
 	}
 	_ = os.MkdirAll(dir, 0o750)

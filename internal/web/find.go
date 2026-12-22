@@ -215,6 +215,8 @@ func (s *Server) studiosPage(w http.ResponseWriter, r *http.Request) {
 		Shown []string
 		Link  string
 		Mean  string
+		Logo  string // "" = none known (yet)
+		Init  string // its initials, shown without a logo
 	}
 	rs := core.GetRatingSystem(u.Settings.RatingSystem)
 	var list []studioView
@@ -278,6 +280,18 @@ func (s *Server) studiosPage(w http.ResponseWriter, r *http.Request) {
 		list = list[(page-1)*pp : min(page*pp, total)]
 	} else {
 		page = 1
+	}
+	for i := range list {
+		t := lib
+		if t == "" { // the library it made the most of your titles in
+			for k, n := range list[i].Types {
+				if n > list[i].Types[t] || n == list[i].Types[t] && k < t {
+					t = k
+				}
+			}
+		}
+		s.wantLogo(r, list[i].Name, t)
+		list[i].Logo, list[i].Init = s.studioLogo(list[i].Name), initials(list[i].Name)
 	}
 	adv := 0
 	if minN > 1 {

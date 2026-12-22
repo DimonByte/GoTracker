@@ -1956,7 +1956,13 @@ body.no-anim .hover-pop .hp-now.long .hp-now-text{animation:hpMarquee var(--hp-d
 .detail-head h1 .copy-pop > summary::-webkit-details-marker{display:none}
 .detail-head h1 .copy-pop:hover > summary,.detail-head h1 .copy-pop[open] > summary{opacity:1}
 .copy-list{display:flex;flex-direction:column;gap:2px;min-width:240px;max-width:380px}
-.copy-list button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;border:0;background:none;color:inherit;padding:6px 8px;border-radius:8px;cursor:pointer;font:inherit}
+.copy-list .copy-row{display:flex;align-items:center;gap:2px}
+.copy-list .cr-t{display:flex;flex-direction:column;align-items:flex-start;flex:1;min-width:0}
+.copy-list .icon{width:15px;height:15px;flex:none;color:var(--text2)}
+.copy-list a{display:grid;place-items:center;width:34px;height:34px;border-radius:8px;flex:none}
+.copy-list a:hover{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.copy-list :is(a,button):hover .icon{color:var(--strong)}
+.copy-list button{display:flex;align-items:center;gap:10px;flex:1;min-width:0;text-align:left;border:0;background:none;color:inherit;padding:6px 8px;border-radius:8px;cursor:pointer;font:inherit}
 .copy-list button:hover{background:color-mix(in srgb,var(--accent) 16%,transparent)}
 .copy-list b{font-size:12px}.copy-list span{font-size:12px;color:var(--text2);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* blurred entries (hover to see) */
@@ -5182,7 +5188,7 @@ html:not(.tv-view) .vplayer .vov-skips .vov-skip { zoom: 1; }
 .act-edit > summary { list-style: none; cursor: pointer; }
 .act-edit > summary::-webkit-details-marker { display: none; }
 .act-edit[open] { display: block; flex-basis: 100%; order: 9; padding: 6px 0; }
-.vov-rail .vov-gap { z-index: 1; border-radius: 0; background: repeating-linear-gradient(135deg, rgba(255,190,90,.7) 0 3px, transparent 3px 6px); }
+.vov-rail .vov-gap { z-index: 1; border-radius: 0; background: rgba(255,190,90,.45); }
 .wo-home { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
 .wo-prog { display: flex; gap: 12px; align-items: center; padding: 10px; border-radius: var(--radius); background: var(--panel2); border: 1px solid var(--line); color: var(--text); text-decoration: none; }
 .wo-prog:hover { border-color: var(--accent); }
@@ -5275,3 +5281,37 @@ div.dist-col { cursor: default; }
 .vstage.speed-open .vov-skips { visibility: hidden; }
 /* the players' button rows keep their size and are scaled down as a whole when the picture is too narrow for them (fitRow) */
 .vov-group, .tvp-group { flex: none; }
+
+/* ---------- 22 Dec 2026: play links, franchise editor, studio logos, detail pictures, cache times ---------- */
+.btn.play-now.is-empty[data-link-edit] { cursor: pointer; border-style: dashed; opacity: 1; color: var(--text2); }
+.btn.play-now.is-empty[data-link-edit]:hover { border-color: var(--accent); color: var(--text); background: var(--hover); }
+.link-dlg { width: min(560px, 94vw); }
+.link-presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.link-presets .brand-mark { --brand: var(--muted); }
+.link-dlg p, .fran-dlg p { margin: 0; }
+.fran-how { margin: -4px 0 12px; }
+.fran-dlg { width: min(640px, 94vw); }
+.fran-edit { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 44vh; overflow-y: auto; }
+.fran-edit li { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 10px; background: var(--panel2); }
+.fran-edit :is(img, .fran-blank) { width: 30px; height: 45px; border-radius: 5px; object-fit: cover; flex: none; display: grid; place-items: center; background: var(--line); }
+.fe-t { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.fran-edit select { width: auto; flex: none; max-width: 180px; }
+.studio-text { flex-direction: row; align-items: center; gap: 10px; }
+.st-t { display: flex; flex-direction: column; min-width: 0; }
+.st-logo { flex: none; width: 58px; height: 38px; display: grid; place-items: center; }
+.st-logo img { width: 58px; height: 38px; object-fit: contain; background: #fff; border-radius: 7px; padding: 4px; }
+.st-init { width: 38px; height: 38px; border-radius: 9px; display: grid; place-items: center; background: var(--panel2); border: 1px solid var(--line); color: var(--text2); font-weight: 700; font-size: 13px; }
+.kv-pic { display: inline-flex; align-items: center; gap: 8px; margin-right: 12px; max-width: 100%; }
+.kv-pic .icon { width: 14px; height: 14px; }
+.kv:has(.kv-pic) { align-items: center; }
+.kv-face { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; object-position: center 20%; flex: none; }
+.kv-logo { width: 40px; height: 26px; object-fit: contain; background: #fff; border-radius: 5px; padding: 3px; flex: none; }
+.kv-face.none, .kv-logo.none { display: grid; place-items: center; background: var(--panel2); color: var(--muted); }
+.kv-logo.none { width: 28px; }
+.flag { width: 21px; height: 14px; border-radius: 2px; flex: none; box-shadow: 0 0 0 1px var(--line2); overflow: hidden; }
+.life-form .life-row { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 14px; }
+.life-row > span { display: flex; flex-direction: column; min-width: 0; }
+.life-form .life-row select { width: auto; flex: none; margin: 0; }
+.play-slot .play-list:not(:last-child) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.copy-list .cr-t > * { line-height: 1.4; }
+@media (max-width: 560px) { .life-form .life-row, .fran-edit li { flex-wrap: wrap; } }

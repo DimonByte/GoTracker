@@ -656,6 +656,7 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
       ["pause", "ended", "seeked"].forEach((ev) => v.addEventListener(ev, () => save(true)));
       window.addEventListener("pagehide", () => save(true));
       const ask = (text, yesLabel, yes) => {
+        if (tvp.dataset.ask !== "1") return;
         const box = document.createElement("div"); box.className = "tvp-continue"; box.setAttribute("role", "dialog");
         const t = document.createElement("p"); t.textContent = text;
         const acts = document.createElement("div"); acts.className = "tv-acts";
@@ -667,7 +668,9 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
         // it goes by itself after 10 s: the seconds and a draining bar show when
         const secs = document.createElement("span"); secs.className = "vc-secs"; secs.setAttribute("aria-hidden", "true"); secs.textContent = "10 s";
         const bar = document.createElement("i"); bar.className = "vc-bar"; bar.setAttribute("aria-hidden", "true");
-        acts.append(b1, b2, secs); box.append(t, acts, bar); tvp.append(box);
+        const b3 = document.createElement("button"); b3.type = "button"; b3.className = "tv-btn"; b3.textContent = "Don't ask again";
+        b3.addEventListener("click", async () => { done(); try { await post("/settings/player-auto-skip", { on: "", part: "ask" }); tvp.dataset.ask = ""; showFlash("Won't ask again"); } catch (e) { showFlash(e.message); } });
+        acts.append(b1, b2, b3, secs); box.append(t, acts, bar); tvp.append(box);
         b1.focus({ preventScroll: true }); sound("tv-panel");
         const total = 10000, t0 = performance.now();
         const tick = () => {
