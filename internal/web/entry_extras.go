@@ -26,6 +26,7 @@ type entryExtras struct {
 	RecsLocal bool // Recs came from your own library ("Find similar"), not a metadata site
 	Op, Ed    []string
 	Compare   *ratingCompare
+	Similar   *similarScores // no votes for this title: how you scored similar ones
 }
 
 type distBar struct {
@@ -34,6 +35,7 @@ type distBar struct {
 	N     int
 	Pct   int // bar height, relative to the tallest bar
 	Share float64
+	Tip   string
 }
 
 type extLink struct{ Site, URL, Kind string }
@@ -81,6 +83,9 @@ func (s *Server) buildExtras(u *core.User, e *core.Entry) entryExtras {
 			x.Dist = append(x.Dist, b)
 		}
 		x.DistSrc = "AniList"
+	}
+	if len(x.Dist) == 0 {
+		x.Similar = s.similarScores(u, e, rs)
 	}
 
 	// links from the source (streaming services, official site, social)
@@ -329,4 +334,99 @@ func (s *Server) localRecsKept(u *core.User, e *core.Entry) []recCard {
 	cards := s.localRecs(u, e)
 	keptRecs.Store(key, keptRec{cards: cards, at: time.Now()})
 	return cards
+}
+
+// similarScores is how the user scored finished titles of the same library
+// that share this title's genres, shown when no site has votes for it.
+type similarScores struct {
+	Text string
+	Dist []distBar // Href empty
+	Tags string    // the genres and tags they were matched on
+}
+
+func (s *Server) similarScores(u *core.User, e *core.Entry, rs core.RatingSystem) *similarScores {
+	m := e.Media
+	// genres say what a title is like; the first tags help when there are few
+	var names []string
+	want := map[string]bool{}
+	add := func(list []string, most int) {
+		for _, n := range list {
+			k := strings.ToLower(strings.TrimSpace(n))
+			if k != "" && !want[k] && len(names) < most {
+				want[k] = true
+				names = append(names, n)
+			}
+		}
+	}
+	add(m.Genres, 6)
+	if len(names) < 2 {
+		add(m.Tags, 5)
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	es, _, err := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: m.Type, NoAdult: !u.Settings.ShowAdult, NoHidden: true, Limit: 100000})
+	if err != nil {
+		return nil
+	}
+	need := (len(names) + 1) / 2 // half of them, and two when there are two or more
+	if len(names) > 1 {
+		need = max(need, 2)
+	}
+	var count [11]int
+	var titles [11][]string
+	sum, n := 0.0, 0
+	for _, o := range es {
+		if o.ID == e.ID || o.Media == nil || o.Score == nil || *o.Score <= 0 || (o.Status != core.Completed && o.Status != core.Repeating) {
+			continue
+		}
+		shared := map[string]bool{}
+		for _, list := range [][]string{o.Media.Genres, o.Media.Tags} {
+			for _, g := range list {
+				if k := strings.ToLower(strings.TrimSpace(g)); want[k] {
+					shared[k] = true
+				}
+			}
+		}
+		if len(shared) < need {
+			continue
+		}
+		b := min(10, max(1, int(math.Round(*o.Score/10))))
+		count[b]++
+		if len(titles[b]) < 6 {
+			titles[b] = append(titles[b], u.Settings.DisplayTitle(o.Media))
+		}
+		sum += *o.Score
+		n++
+	}
+	if n < 3 { // too few to say anything
+		return nil
+	}
+	top := 0
+	for _, c := range count {
+		top = max(top, c)
+	}
+	x := &similarScores{Tags: strings.Join(names, ", ")}
+	for b := 1; b <= 10; b++ {
+		tip := fmt.Sprintf("%d scored about %s", count[b], rs.FormatShort(float64(b*10)))
+		if len(titles[b]) > 0 {
+			tip += ": " + strings.Join(titles[b], ", ")
+			if count[b] > len(titles[b]) {
+				tip += "…"
+			}
+		}
+		x.Dist = append(x.Dist, distBar{Label: rs.FormatShort(float64(b * 10)), N: count[b], Pct: int(math.Round(float64(count[b]) * 100 / float64(top))), Tip: tip})
+	}
+	avg := sum / float64(n)
+	how := "You tend to rate these low"
+	switch {
+	case avg >= 75:
+		how = "You tend to rate these highly"
+	case avg >= 60:
+		how = "You tend to like these"
+	case avg >= 45:
+		how = "You tend to be split on these"
+	}
+	x.Text = fmt.Sprintf("%s, at %s on average across %d finished entries that have similar tags.", how, rs.FormatShort(avg), n)
+	return x
 }

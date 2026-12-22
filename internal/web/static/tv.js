@@ -410,7 +410,43 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
       if (!isFinite(v.duration)) return;
       v.currentTime = Math.min(Math.max(0, v.currentTime + s), v.duration - 0.5);
       showFlash(`${s > 0 ? "+" : "−"}${Math.abs(s)} s`);
+      // the controls are hidden: only the +5 / −5, no picture of the place
+      if (!isAwake()) { const el = $(".tvp-strip", tvp); if (el) el.hidden = true; }
     };
+    // the row of buttons is scaled down when the picture is too narrow for it
+    const fitRow = (row) => {
+      if (!row || !window.ResizeObserver) return;
+      let last = "";
+      const fit = () => {
+        const z = parseFloat(row.style.zoom) || 1, gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+        const kids = [...row.children].filter((x) => !x.classList.contains("vov-grow"));
+        const need = kids.reduce((n, x) => n + x.offsetWidth, 0) + gap * (row.children.length - 1), have = row.parentElement.clientWidth - parseFloat(getComputedStyle(row.parentElement).paddingLeft) * 2;
+        const k = `${Math.round(need / (row.currentCSSZoom ? 1 : z))}|${Math.round(have)}`;
+        if (!need || have <= 0 || k === last) return;
+        last = k; row.style.zoom = need > have ? Math.max(0.45, Math.floor((have / need) * 1000) / 1000) : "";
+      };
+      const ro = new ResizeObserver(fit); [row.parentElement, ...row.children].forEach((x) => ro.observe(x)); fit();
+    };
+    fitRow($(".tvp-row", tvp));
+    // ---- rate this episode ----
+    const rateDlg = $("#tvpPanel-rate");
+    if (rateDlg) {
+      const max = +rateDlg.dataset.max || 10, step = +rateDlg.dataset.step || 1;
+      let score = +rateDlg.dataset.score || 0, saveT = 0;
+      const tidyN = (x) => Math.round(x * 100) / 100;
+      const paintRate = () => {
+        $("#tvpRateOut").textContent = score ? tidyN(score) : "–"; $("#tvpRateLabel").textContent = score ? tidyN(score) : "Rate";
+        $$("[data-rate]", rateDlg).forEach((b) => b.classList.toggle("on", score > 0 && +b.dataset.rate === tidyN(score)));
+      };
+      const saveRate = () => { clearTimeout(saveT); saveT = setTimeout(() => post(`/entry/${tvp.dataset.entry}/episode`, { episode: rateDlg.dataset.episode, score: score || "" }).catch((err) => toast(err.message)), 400); };
+      rateDlg.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-rate], [data-rate-by]"); if (!b) return;
+        if (b.dataset.rate !== undefined) score = +b.dataset.rate;
+        else score = Math.max(0, Math.min(max, score ? tidyN(score + step * +b.dataset.rateBy) : Math.round((max * 0.7) / step) * step));
+        paintRate(); saveRate();
+      });
+      paintRate();
+    }
     const toggleFull = () => {
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
       else document.documentElement.requestFullscreen?.().catch(() => {});
@@ -423,18 +459,23 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
     // "Skipping intro in 5 s" on the skip button: OK skips now, Back cancels
     let skipCount = null;
     const skipLabel = (txt) => { const l = skipBtn && $("[data-l]", skipBtn); if (l) l.textContent = txt; };
+    const noSkip = $("#tvpNoSkip");
+    // the Cancel button beside a counting Skip: this part plays on
+    const dontSkip = () => { if (!skipCount) return; const credits = skipCount.what === "credits"; cancelCount(); if (skipBtn) { skipBtn.hidden = credits; if (!credits) skipBtn.focus({ preventScroll: true }); } showFlash("Not skipping"); };
     const cancelCount = () => {
       if (!skipCount) return;
       clearInterval(skipCount.t); skipCount = null;
+      if (noSkip) noSkip.hidden = true;
       if (skipBtn) { skipBtn.classList.remove("counting"); skipBtn.style.removeProperty("--count"); skipLabel("Skip intro"); }
     };
     const countSkip = (what, done) => {
       if (!skipBtn || skipCount) return;
       let n = 5;
       skipBtn.hidden = false; skipBtn.classList.add("counting");
+      if (noSkip) noSkip.hidden = false;
       const paintN = () => { skipLabel(`Skipping ${what} in ${n} s`); skipBtn.style.setProperty("--count", `${((5 - n) / 5) * 100}%`); };
       paintN(); wake(skipBtn);
-      skipCount = { done, t: setInterval(() => {
+      skipCount = { what, done, t: setInterval(() => {
         if (v.paused) return; // paused: the count waits
         n -= 1; paintN();
         if (n <= 0) { const f = skipCount.done; cancelCount(); f(); }
@@ -818,6 +859,7 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
         else if (p === "full") toggleFull();
         else if (p === "stay") stay();
         else if (p === "hide") { sleep(true); showFlash("Any button brings the controls back"); return; }
+        else if (p === "noskip") { dontSkip(); return; }
         else if (p === "skip") window.gtTvSkip();
         wake();
         return;
@@ -830,7 +872,14 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
       if (wantSound) { soundOn(); if (k === "enter" || k === "play") return true; }
       if (tvp.classList.contains("paused-idle")) { tvp.classList.remove("paused-idle"); wake(playBtn); return true; }
       // a counting skip button: Back stops the count
-      if (skipCount && k === "back") { cancelCount(); skipBtn.hidden = false; showFlash("Not skipping"); return true; }
+      if (skipCount && k === "back") { dontSkip(); return true; }
+      // left / right go between Cancel and Skip while it counts
+      if (skipCount && noSkip && !panelOpen()) {
+        const at = document.activeElement;
+        if (k === "enter" && at === noSkip) { dontSkip(); return true; }
+        if (k === "left" && at === skipBtn) { noSkip.focus({ preventScroll: true }); return true; }
+        if (k === "right" && at === noSkip) { skipBtn.focus({ preventScroll: true }); return true; }
+      }
       // Skip intro on screen: OK / A skips, even with the controls hidden
       if (skipBtn && !skipBtn.hidden && k === "enter" && !panelOpen() && (!isAwake() || document.activeElement === skipBtn)) { window.gtTvSkip(); return true; }
       if (upNext && !upNext.hidden) { if (k === "back") { stay(); return true; } return false; }
@@ -848,7 +897,7 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
         case "back": leave(); return true;
       }
       if (!isAwake()) {
-        if (k === "left" || k === "right") { jump(k === "left" ? -5 : 5); stripAt(v.currentTime); return true; } // only the +5 / −5 in the middle
+        if (k === "left" || k === "right") { jump(k === "left" ? -5 : 5); return true; } // only the +5 / −5 in the middle
         if (k === "enter") { toggle(); wake(); return true; }
         wake(document.activeElement && document.activeElement !== document.body ? document.activeElement : playBtn);
         return true;

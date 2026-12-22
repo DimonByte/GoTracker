@@ -23,7 +23,8 @@ type FavPerson struct {
 	MediaTitle string // joined
 	EntryID    int64  // joined: the user's entry for that media, if any
 	// shown once for a whole series: the other titles of the same character
-	Also       []int64
+	Also       []int64 // their media ids
+	AlsoIDs    []int64 // the ids of the favourites merged into this one
 	AlsoTitles []string
 }
 

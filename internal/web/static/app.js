@@ -4913,13 +4913,26 @@ Switch anyway?`)) { sel.value = was; return; }
     const skipBtn = $("#vSkip"), nextEp = $("#vNextEp"), skipBy = parseInt(o.skip, 10) || 0;
     const lead = Math.max(0, Math.min(30, parseInt(vp.dataset.skipLead ?? "3", 10) || 0)); // seconds early (Settings → Video player)
     let marks = null, autoDone = false;
+    // Cancel, beside a skip button that is counting down
+    const noSkip = document.createElement("button");
+    let countOwner = null, endCount = null;
+    const offerCancel = (btn, end) => { countOwner = btn; endCount = end; noSkip.hidden = false; };
+    const dropCancel = (btn) => { if (countOwner !== btn) return; countOwner = endCount = null; noSkip.hidden = true; };
+    const cancelCount = () => { const end = endCount; if (!end) return false; if (countOwner === nextEp) nextEp.dataset.stay = "1"; end(); return true; };
+    noSkip.addEventListener("click", (e) => { e.stopPropagation(); if (cancelCount()) toast("Not skipping"); });
     // the skip buttons show even with the controls hidden, and step aside after
     // 10 s without the mouse moving (while counting down they stay)
     {
       const stage = vp.querySelector(".vstage") || v.parentElement;
       let moved = Date.now();
       const shown = new Map();
-      [skipBtn, nextEp].forEach((b) => { if (b && stage) { stage.append(b); b.classList.add("skip-free"); } });
+      if (stage) {
+        const row = document.createElement("div"); row.className = "vov-skips";
+        noSkip.type = "button"; noSkip.className = "vov-skip vov-noskip"; noSkip.hidden = true;
+        noSkip.title = "Don't skip: keep playing this part (Esc)"; noSkip.innerHTML = svgIcon("x") + " Cancel";
+        row.append(noSkip); [skipBtn, nextEp].forEach((b) => { if (b) { row.append(b); b.classList.add("skip-free"); } });
+        stage.append(row);
+      }
       stage?.addEventListener("pointermove", () => { moved = Date.now(); });
       onDoc("keydown", () => { moved = Date.now(); });
       const iv = setInterval(() => {
@@ -4946,7 +4959,8 @@ Switch anyway?`)) { sel.value = was; return; }
       if (!btn || btn.dataset.count) return;
       const label = btn.innerHTML; let n = 5;
       btn.dataset.count = "1"; btn.classList.add("counting");
-      const stop = () => { delete btn.dataset.count; btn.innerHTML = label; btn.classList.remove("counting"); btn.style.removeProperty("--count"); };
+      const stop = () => { delete btn.dataset.count; btn.innerHTML = label; btn.classList.remove("counting"); btn.style.removeProperty("--count"); dropCancel(btn); };
+      offerCancel(btn, stop);
       const tick = () => {
         if (!btn.dataset.count) { stop(); return; }
         if (!ok() || v.paused) { stop(); return; }
@@ -4985,9 +4999,10 @@ Switch anyway?`)) { sel.value = was; return; }
           nextEp.dataset.count = "1";
           nextEp.style.setProperty("--count", "0%");
           const label = nextEp.innerHTML;
+          const stop = () => { delete nextEp.dataset.count; nextEp.innerHTML = label; nextEp.classList.remove("counting"); dropCancel(nextEp); };
+          offerCancel(nextEp, stop);
           const tick = () => {
-            if (!nextEp.dataset.count) { nextEp.innerHTML = label; nextEp.classList.remove("counting"); return; } // stopped (Esc, or switched off)
-            if (nextEp.hidden || v.paused) { delete nextEp.dataset.count; nextEp.innerHTML = label; nextEp.classList.remove("counting"); return; }
+            if (!nextEp.dataset.count || nextEp.hidden || v.paused) { stop(); return; } // stopped (Cancel, Esc, or switched off)
             if (n <= 0) { goPlay(nextEp.href); return; }
             nextEp.innerHTML = label.replace("Next episode", `Next episode in ${n}`);
             nextEp.classList.add("counting");
@@ -5000,8 +5015,7 @@ Switch anyway?`)) { sel.value = was; return; }
     });
     onDoc("keydown", (e) => {
       if (e.key !== "Escape") return;
-      if (nextEp?.dataset.count) { nextEp.dataset.stay = "1"; delete nextEp.dataset.count; }
-      if (skipBtn?.dataset.count) delete skipBtn.dataset.count;
+      cancelCount();
     });
     $("#vAutoCredits")?.addEventListener("change", async (e) => {
       if (e.target.checked) vp.dataset.autoCredits = "1"; else { delete vp.dataset.autoCredits; if (nextEp) delete nextEp.dataset.count; }
@@ -5230,6 +5244,21 @@ Switch anyway?`)) { sel.value = was; return; }
           v.paused ? v.play() : v.pause();
         });
         ov.addEventListener("dblclick", (e) => { if (!e.target.closest(".vov-bottom, .vov-list, .vov-panel, .vov-skip")) { e.preventDefault(); videoFull().catch(() => {}); } });
+        // the row of buttons is scaled down when the picture is too narrow for it
+        const fitRow = (row) => {
+          if (!row || !window.ResizeObserver) return;
+          let last = "";
+          const fit = () => {
+            const z = parseFloat(row.style.zoom) || 1, gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+            const kids = [...row.children].filter((x) => !x.classList.contains("vov-grow"));
+            const need = kids.reduce((n, x) => n + x.offsetWidth, 0) + gap * (row.children.length - 1), have = row.parentElement.clientWidth - parseFloat(getComputedStyle(row.parentElement).paddingLeft) * 2;
+            const k = `${Math.round(need / (row.currentCSSZoom ? 1 : z))}|${Math.round(have)}`;
+            if (!need || have <= 0 || k === last) return;
+            last = k; row.style.zoom = need > have ? Math.max(0.45, Math.floor((have / need) * 1000) / 1000) : "";
+          };
+          const ro = new ResizeObserver(fit); [row.parentElement, ...row.children].forEach((x) => ro.observe(x)); fit();
+        };
+        fitRow(ov.querySelector(".vov-row"));
         const act = {
           play: () => (v.paused ? v.play() : v.pause()),
           back: () => { v.currentTime = Math.max(0, v.currentTime - 10); },
@@ -5239,6 +5268,7 @@ Switch anyway?`)) { sel.value = was; return; }
           settings: () => { if (panel?.dataset.hover && panel.dataset.tab !== "subs") { pin(); return; } pin(); openPanel(panel?.dataset.tab && panel.dataset.tab !== "subs" ? panel.dataset.tab : "pic"); },
           cycleSubs: () => { const tt = Array.from(v.textTracks); if (!tt.length) { toast("No subtitles for this file — load one under the video"); return; } const on = tt.findIndex((t) => t.mode === "showing"); const nx = (on + 1) % (tt.length + 1); tt.forEach((t, i) => (t.mode = i === nx ? "showing" : "disabled")); fillSubs(); savePick(); toast(nx < tt.length ? "Subtitles: " + (tt[nx].label || tt[nx].language || "on") : "Subtitles off"); },
           speed: () => toggleSpeedPop(),
+          rate: () => toggleRatePop(),
           info: () => cycleInfo(),
           pip: () => { if (document.pictureInPictureElement) document.exitPictureInPicture(); else v.requestPictureInPicture?.(); },
           full: () => videoFull().catch(() => toast("Fullscreen isn't available here")),
@@ -5455,12 +5485,37 @@ Switch anyway?`)) { sel.value = was; return; }
           if (!spPop) return;
           spPop.hidden = show === undefined ? !spPop.hidden : !show;
           stage.classList.toggle("speed-open", !spPop.hidden);
-          if (!spPop.hidden) { if (panel) panel.hidden = true; if (list) list.hidden = true; paintDial(); dial.focus(); }
+          if (!spPop.hidden) { if (panel) panel.hidden = true; if (list) list.hidden = true; if ($("#vRatePop")) $("#vRatePop").hidden = true; paintDial(); dial.focus(); }
         };
         dial?.addEventListener("input", () => { window.gtSetSpeed(parseFloat(dial.value)); });
         spPop?.addEventListener("click", (e) => { e.stopPropagation(); const b = e.target.closest("[data-speed]"); if (b) window.gtSetSpeed(parseFloat(b.dataset.speed)); });
         spPop?.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); toggleSpeedPop(false); } else e.stopPropagation(); });
         v.addEventListener("ratechange", paintDial);
+        // ---- rate this episode ----
+        const rtPop = $("#vRatePop"), rtDial = $("#vRateDial"), rtBtn = ov.querySelector("[data-v=rate]");
+        const toggleRatePop = (show) => {
+          if (!rtPop) return;
+          rtPop.hidden = show === undefined ? !rtPop.hidden : !show;
+          stage.classList.toggle("speed-open", !rtPop.hidden);
+          if (!rtPop.hidden) { if (panel) panel.hidden = true; if (list) list.hidden = true; if (spPop) spPop.hidden = true; rtDial.focus(); }
+        };
+        if (rtPop) {
+          const max = parseFloat(rtDial.max) || 10;
+          const paintRate = () => {
+            const n = parseFloat(rtDial.value) || 0;
+            $("#vRateOut").textContent = n || "–"; $("#vRateOn").textContent = n || ""; rtBtn?.classList.toggle("has", n > 0);
+            rtDial.style.setProperty("--p", (n / max) * 100 + "%");
+            $$("[data-rate]", rtPop).forEach((b) => b.classList.toggle("on", n > 0 && parseFloat(b.dataset.rate) === n));
+          };
+          let saveT = 0;
+          const saveRate = () => { clearTimeout(saveT); const d = { episode: rtPop.dataset.episode, score: parseFloat(rtDial.value) || "" }, id = rtPop.dataset.entry;
+            saveT = setTimeout(async () => { try { await post(`/entry/${id}/episode`, d); toast(d.score ? `Episode ${d.episode} rated ${d.score}` : `Episode ${d.episode}: score cleared`); } catch (err) { toast(err.message); } }, 500); };
+          rtDial.addEventListener("input", () => { paintRate(); saveRate(); });
+          rtPop.addEventListener("click", (e) => { e.stopPropagation(); const b = e.target.closest("[data-rate]"); if (b) { rtDial.value = b.dataset.rate; paintRate(); saveRate(); } });
+          rtPop.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") { toggleRatePop(false); rtBtn?.focus(); } });
+          onDoc("click", (e) => { if (!rtPop.hidden && !e.target.closest("#vRatePop, [data-v=rate]")) toggleRatePop(false); });
+          paintRate();
+        }
         onDoc("click", (e) => { if (spPop && !spPop.hidden && !e.target.closest("#vSpeedPop, [data-v=speed]")) { spPop.hidden = true; stage.classList.remove("speed-open"); } });
         // ---- details: off → shown with the controls → kept on screen → off ----
         const info = $("#vInfo"), infoList = $(".vi-list", info);
@@ -7997,7 +8052,7 @@ document.addEventListener("change", (e) => {
     if (!all.length) return;
     let at = 0;
     for (const r of all) {
-      if (r[0] - at >= 20) { const el = band("vov-skip", at, r[0], `Skipped ${clock(at)}–${clock(r[0])}`); if (el) skipEls.push(el); }
+      if (r[0] - at >= 20) { const el = band("vov-gap", at, r[0], `Skipped ${clock(at)}–${clock(r[0])}`); if (el) skipEls.push(el); }
       at = Math.max(at, r[1]);
     }
   };

@@ -250,7 +250,11 @@ func (s *Server) episodeRate(w http.ResponseWriter, r *http.Request) {
 		f := rs.FromUser(parseFloat(v))
 		sc = &f
 	}
-	if err := s.Store.SetEpisodeRating(u.ID, e.ID, formInt(r, "episode"), sc, r.FormValue("note")); err != nil {
+	ep, note := formInt(r, "episode"), r.FormValue("note")
+	if _, sent := r.Form["note"]; !sent { // only the score was sent: the note stays
+		note = s.Store.EpisodeRatings(u.ID, e.ID)[ep].Note
+	}
+	if err := s.Store.SetEpisodeRating(u.ID, e.ID, ep, sc, note); err != nil {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
 		return
 	}

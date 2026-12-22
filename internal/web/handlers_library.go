@@ -868,7 +868,7 @@ func (s *Server) favoritesPage(w http.ResponseWriter, r *http.Request) {
 	s.finishLib(d, f)
 	d.BaseURL, d.Heading, d.ShowType = "/favorites", "Favorites", true
 	s.syncFavDuplicates(u) // the same character in a sequel or film of the series
-	d.People = mergeFavCharacters(s.Store.FavPeople(u.ID))
+	d.People = s.mergeFavCharacters(s.Store.FavPeople(u.ID))
 	s.favTabs(u, d, tab)
 	d.Grouped = u.Settings.FavGroup && d.FavPane == ""
 	if d.Grouped {

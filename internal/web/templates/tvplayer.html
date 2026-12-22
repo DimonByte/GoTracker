@@ -25,7 +25,7 @@
     <time class="tv-clock" id="tvClock"></time>
   </div>
 
-  <button type="button" class="tv-btn tvp-skip" id="tvpSkip" data-p="skip" hidden{{if not (gt $set.PlayerSkip 0)}} data-off="1"{{end}}><span data-l>Skip intro</span> {{icon "chevron"}}</button>
+  <div class="tvp-skips"><button type="button" class="tv-btn tvp-noskip" id="tvpNoSkip" data-p="noskip" hidden>{{icon "x"}} Cancel</button><button type="button" class="tv-btn tvp-skip" id="tvpSkip" data-p="skip" hidden{{if not (gt $set.PlayerSkip 0)}} data-off="1"{{end}}><span data-l>Skip intro</span> {{icon "chevron"}}</button></div>
 
   <div class="tvp-bottom">
     <div class="tvp-seek" id="tvpSeek" role="slider" tabindex="0" aria-label="Position (left and right to move)" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
@@ -46,6 +46,7 @@
         <button type="button" class="tv-btn" data-panel="sound" aria-label="Volume"><span class="i-vol">{{icon "volume"}}</span><span class="i-mute">{{icon "volume-x"}}</span> <span id="tvpVolLabel" class="num">100%</span></button>
         <button type="button" class="tv-btn" data-panel="speed">{{icon "clock"}} <span id="tvpSpeedLabel">1×</span></button>
         <button type="button" class="tv-btn" data-panel="pic">{{icon "sliders"}} Picture</button>
+        {{with $d.EpRate}}<button type="button" class="tv-btn" data-panel="rate" aria-label="Rate this episode">{{icon "star"}} <span class="num" id="tvpRateLabel">{{if .Score}}{{.Score}}{{else}}Rate{{end}}</span></button>{{end}}
         <button type="button" class="tv-btn" data-p="hide" aria-label="Hide the controls" title="Hide the controls now (any button brings them back)">{{icon "eye-hide"}}</button>
         <button type="button" class="tv-btn" data-p="full" aria-label="Full screen"><svg class="icon" viewBox="0 0 24 24"><path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6"/></svg></button>
       </span>
@@ -68,6 +69,11 @@
     <div class="tvp-vol-bar" aria-hidden="true"><i id="tvpVolBar"></i></div>
     <div class="tvp-opts row"><button type="button" data-vol="mute" id="tvpMuteBtn">Mute</button><button type="button" data-vol="0.5">50%</button><button type="button" data-vol="1">100%</button><button type="button" data-vol="1.5">150%</button><button type="button" data-vol="2">200%</button></div>
   </dialog>
+  {{with $d.EpRate}}<dialog class="tvp-panel" id="tvpPanel-rate" aria-label="Rate this episode" data-episode="{{.Ep}}" data-max="{{.Max}}" data-step="{{.Step}}" data-score="{{.Score}}">
+    <h2>Rate episode {{.Ep}}</h2>
+    <div class="tvp-vol"><button type="button" class="tv-round" data-rate-by="-1" aria-label="Lower">{{icon "minus"}}</button><b class="tv-num num" id="tvpRateOut">{{if .Score}}{{.Score}}{{else}}–{{end}}</b><button type="button" class="tv-round" data-rate-by="1" aria-label="Higher">{{icon "plus"}}</button></div>
+    <div class="tvp-opts row">{{range .Quick}}<button type="button" data-rate="{{.}}">{{.}}</button>{{end}}<button type="button" data-rate="0">Clear</button></div>
+  </dialog>{{end}}
   <dialog class="tvp-panel" id="tvpPanel-speed" aria-label="Speed">
     <h2>Speed</h2>
     <div class="tvp-opts">{{range $v := list "0.75" "1" "1.25" "1.5" "2"}}<button type="button" data-speed="{{$v}}">{{if eq $v "1"}}Normal{{else}}{{$v}}×{{end}}</button>{{end}}</div>

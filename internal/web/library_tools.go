@@ -300,9 +300,18 @@ func (s *Server) favTiersPage(w http.ResponseWriter, r *http.Request) {
 		at[n] = i
 	}
 	var pool []core.FavPerson
-	for _, p := range mergeFavCharacters(s.Store.FavPeople(u.ID)) {
+	for _, p := range s.mergeFavCharacters(s.Store.FavPeople(u.ID)) {
 		if p.Kind != kind {
 			continue
+		}
+		// a merged character keeps the place any of its copies was given
+		for _, id := range p.AlsoIDs {
+			if ranks[p.ID].Tier != "" {
+				break
+			}
+			if rk, ok := ranks[id]; ok {
+				ranks[p.ID] = rk
+			}
 		}
 		if rk, ok := ranks[p.ID]; ok {
 			if i, ok := at[rk.Tier]; ok {

@@ -51,6 +51,7 @@
               <span class="vov-group">
               {{if $d.Files}}{{if gt (len $d.Files) 1}}<button type="button" class="vov-btn" data-v="list" title="Episodes" aria-label="Episodes">{{icon "list"}}</button>{{end}}{{end}}
               <button type="button" class="vov-btn" data-v="cast" title="Cast to a TV or speaker (Chromecast, AirPlay…)" aria-label="Cast" hidden>{{icon "cast"}}</button>
+              {{with $d.EpRate}}<button type="button" class="vov-btn vov-rate{{if .Score}} has{{end}}" data-v="rate" title="Rate this episode" aria-label="Rate this episode" aria-haspopup="true">{{icon "star"}}<b class="num" id="vRateOn">{{if .Score}}{{.Score}}{{end}}</b></button>{{end}}
               <button type="button" class="vov-btn" id="vNote" title="Write a note at this moment (O): it shows on the title's page and in its history, and jumps back here" aria-label="Note">{{icon "note"}}</button>
               <button type="button" class="vov-btn" id="vMark" title="Save this moment as a marker (B)" aria-label="Marker">{{icon "marker"}}</button>
               <button type="button" class="vov-btn" id="vShot" title="Save a screenshot of this moment (P)" aria-label="Screenshot">{{icon "photo"}}</button>
@@ -67,6 +68,11 @@
           {{if gt (len $d.Files) 1}}<div class="vov-list rich" id="vOvList" hidden><b>Episodes</b><ol>{{range $d.Files}}{{template "plItem" (dict "F" . "E" $e "Ep" (index $d.Eps .Episode) "Cur" $c.Index "Rich" true)}}{{end}}</ol></div>{{end}}
           <button type="button" class="vov-skip" id="vSkip" title="Skip the intro (S)"{{if not (gt $set.PlayerSkip 0)}} hidden data-off="1"{{end}}>Skip intro {{icon "chevron"}}</button>
           {{if ge $d.Next 0}}<a class="vov-skip vov-nextep" id="vNextEp" href="/play/{{$e.ID}}?f={{$d.Next}}" hidden>Next episode {{icon "skip-next"}}</a>{{end}}
+          {{with $d.EpRate}}<div class="vov-speedpop vov-ratepop" id="vRatePop" hidden role="dialog" aria-label="Rate this episode" data-entry="{{$e.ID}}" data-episode="{{.Ep}}">
+            <div class="vsp-head"><b>Rate episode {{.Ep}}</b><span><output id="vRateOut" class="num">{{if .Score}}{{.Score}}{{else}}–{{end}}</output> <small>/ {{.Max}}</small></span></div>
+            <input type="range" id="vRateDial" min="0" max="{{.Max}}" step="{{.Step}}" value="{{.Score}}" aria-label="Score for episode {{.Ep}}">
+            <div class="vsp-presets">{{range .Quick}}<button type="button" data-rate="{{.}}">{{.}}</button>{{end}}<button type="button" data-rate="0">Clear</button></div>
+          </div>{{end}}
           <div class="vov-speedpop" id="vSpeedPop" hidden role="dialog" aria-label="Playback speed">
             <div class="vsp-head"><b>Playback speed</b><output id="vSpeedOut" class="num">1×</output></div>
             <input type="range" id="vSpeedDial" min="0.25" max="3" step="0.05" value="1" aria-label="Playback speed">

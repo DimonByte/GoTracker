@@ -161,7 +161,7 @@ var funcs = template.FuncMap{
 	"img":       cacheImageURL,
 	"tagCol": func(st core.UserSettings, name string) template.CSS {
 		if c := st.TagColor(name); c != "" {
-			return template.CSS("--tc:" + string(safeColor(c)))
+			return template.CSS("--tc:" + string(safeColor(c))) // #nosec G203 -- safeColor only lets a validated colour through
 		}
 		return ""
 	},

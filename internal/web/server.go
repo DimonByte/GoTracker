@@ -44,6 +44,7 @@ var Version = "1.0.0"
 type Server struct {
 	peopleMu    sync.Mutex
 	upMu        sync.Mutex
+	tinyPics    sync.Map               // cached file → its averaged colours (samePicture)
 	upCache     map[int64]upCount      // the sidebar's Upcoming number (see upcomingCount)
 	peopleCache map[int64]*peopleIndex // each user's people list, kept for a minute
 	sessions    sessionCache           // recently checked sessions, for image requests

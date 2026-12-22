@@ -3279,7 +3279,8 @@ html.tv-app body.tv-body { background: #070a12; color: var(--tv-ink); font: 1rem
 .tvp-row .tv-round:not(.huge):focus, .tvp-row .tv-btn:focus { background: #fff; color: #0b0f1a; }
 .tvp .i-pause, .tvp.paused .i-play { display: inline; }
 .tvp .i-play, .tvp.paused .i-pause { display: none; }
-.tvp-skip { position: absolute; z-index: 3; right: 3rem; bottom: 13rem; }
+.tvp-skips { position: absolute; z-index: 3; right: 3rem; bottom: 13rem; display: flex; gap: .8rem; align-items: center; }
+.tvp-noskip[hidden] { display: none; }
 .tvp:not(.awake) .tvp-skip { opacity: .85; }
 .tvp-spin { position: absolute; z-index: 2; left: 50%; top: 50%; width: 4rem; height: 4rem; margin: -2rem; border-radius: 50%; border: .3rem solid rgba(255,255,255,.2); border-top-color: #fff; opacity: 0; animation: tvSpin .9s linear infinite; transition: opacity .2s; pointer-events: none; }
 .tvp.loading .tvp-spin { opacity: 1; }
@@ -4088,7 +4089,7 @@ dialog.terms-dlg h2 { margin: 0; font-size: 1.15rem; }
   background: rgba(14,16,24,.92); box-shadow: 0 10px 34px rgba(0,0,0,.5); color: #fff; }
 .vsp-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
 .vsp-head output { font-weight: 700; font-size: 18px; }
-#vSpeedDial { width: 100%; accent-color: var(--vov-accent); margin: 0 0 12px; }
+#vSpeedDial, #vRateDial { width: 100%; accent-color: var(--vov-accent); margin: 0 0 12px; }
 .vsp-presets { display: flex; gap: 6px; justify-content: space-between; }
 .vsp-presets button { flex: 1; min-width: 0; padding: 7px 0; border: 1px solid rgba(255,255,255,.18); border-radius: 8px; background: rgba(255,255,255,.06); color: #fff; font: 600 12px/1.1 var(--font); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .vsp-presets button small { font-size: 9px; font-weight: 500; opacity: .7; }
@@ -4274,7 +4275,7 @@ html.gt-backin body.no-anim .content, html.gt-fwdin body.no-anim .content, html.
 
 /* Tags & genres: your biggest genres as picture tiles; icons in the pills */
 .genre-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; margin-bottom: 18px; }
-.genre-tile { position: relative; display: block; height: 128px; border-radius: var(--r-lg, 14px); overflow: hidden; background: var(--panel2); border: 1px solid var(--line); color: #fff; text-decoration: none; isolation: isolate; transition: border-color .15s, transform .15s; }
+.genre-tile { position: relative; display: block; min-height: 128px; border-radius: var(--r-lg, 14px); overflow: hidden; background: var(--panel2); border: 1px solid var(--line); color: #fff; text-decoration: none; isolation: isolate; transition: border-color .15s, transform .15s; }
 .genre-tile:hover { border-color: var(--accent); transform: translateY(-2px); }
 .gt-covers { position: absolute; inset: 0; display: flex; justify-content: flex-end; gap: 0; z-index: -1; }
 .gt-covers img { width: 34%; height: 100%; object-fit: cover; transform: skewX(-8deg) scale(1.15); margin-right: -2%; }
@@ -4282,7 +4283,7 @@ html.gt-backin body.no-anim .content, html.gt-fwdin body.no-anim .content, html.
   background: linear-gradient(90deg, color-mix(in srgb, var(--panel) 100%, transparent) 0%, color-mix(in srgb, var(--panel) 92%, transparent) 30%, color-mix(in srgb, var(--panel) 55%, transparent) 62%, color-mix(in srgb, var(--panel) 20%, transparent) 100%); }
 .gt-label { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; color: var(--text); max-width: 62%; }
 .gt-label .icon { width: 26px; height: 26px; color: var(--accent); margin-bottom: 6px; }
-.gt-label b { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gt-label b { font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; }
 .gt-label small { color: var(--muted); font-size: 12px; }
 .tag-pill .icon { width: 1em; height: 1em; margin-right: 4px; vertical-align: -0.12em; opacity: .85; }
 html.gt-rise .genre-tiles > .genre-tile:not(.risen) { opacity: 0; }
@@ -4876,7 +4877,8 @@ html:not(.tv-view) .vplayer :is(.vov-top, .vov-bottom, .vov-speedpop, .vov-list,
 .vov-markpop .vmp-acts { display: flex; justify-content: flex-end; gap: 6px; }
 
 /* entry header: the site ratings sit with the facts, beside the age rating */
-.facts .ratings.in-facts { display: contents; }
+.facts .ratings.in-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0; }
+.facts .ratings.in-facts .rating { border-width: 1px; }
 .facts .ratings.in-facts .rating span { display: inline; }
 /* the quick bar: season scores as quiet as its neighbours (the status leads) */
 .quickbar .qb-seasons { background: none; border-color: var(--line2); }
@@ -5073,8 +5075,11 @@ body.pb-circle .vcontrols .quickbar .qb-bar .ep-bar { flex: none; width: 30px; h
 .vcontrols .quickbar :is(select, input, .mini) { height: 30px; min-height: 0; }
 
 /* the skip buttons sit over the picture on their own (not inside the controls), so they show with the controls hidden; after 10 s without movement they step aside */
-.vstage > .vov-skip.skip-free { z-index: 3; transition: opacity .4s ease; }
-.vstage > .vov-skip.skip-free.shy { opacity: 0; pointer-events: none; }
+.vov-skips { position: absolute; right: 20px; bottom: 156px; z-index: 3; display: flex; gap: 8px; align-items: center; }
+.vov-skips .vov-skip { position: static; transition: opacity .4s ease; }
+.vov-skips .vov-skip.shy { opacity: 0; pointer-events: none; }
+html:not(.tv-view) .vplayer .vov-skips { zoom: var(--vui, 1); }
+html:not(.tv-view) .vplayer .vov-skips .vov-skip { zoom: 1; }
 .tvp-skip.shy { opacity: 0 !important; pointer-events: none; }
 
 /* entry page: Play, with List beside it when there is more than one file (the file picker) */
@@ -5177,7 +5182,7 @@ body.pb-circle .vcontrols .quickbar .qb-bar .ep-bar { flex: none; width: 30px; h
 .act-edit > summary { list-style: none; cursor: pointer; }
 .act-edit > summary::-webkit-details-marker { display: none; }
 .act-edit[open] { display: block; flex-basis: 100%; order: 9; padding: 6px 0; }
-.vov-rail .vov-skip { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, rgba(255,190,90,.55) 0 3px, transparent 3px 6px); pointer-events: auto; }
+.vov-rail .vov-gap { z-index: 1; border-radius: 0; background: repeating-linear-gradient(135deg, rgba(255,190,90,.7) 0 3px, transparent 3px 6px); }
 .wo-home { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
 .wo-prog { display: flex; gap: 12px; align-items: center; padding: 10px; border-radius: var(--radius); background: var(--panel2); border: 1px solid var(--line); color: var(--text); text-decoration: none; }
 .wo-prog:hover { border-color: var(--accent); }
@@ -5259,3 +5264,14 @@ body.pb-circle .vcontrols .quickbar .qb-bar .ep-bar { flex: none; width: 30px; h
 .g3-hit img { width: 34px; height: 51px; object-fit: cover; border-radius: 5px; }
 .g3-hit span { display: flex; flex-direction: column; }
 .grid3 { width: min(100%, calc((100vh - 190px) / 1.55)); min-width: 300px; }
+
+/* the player's episode score: the speed panel's look */
+.vov-rate b { font-size: 13px; }
+.vov-rate b:empty { display: none; }
+.vov-rate.has .icon { fill: currentColor; }
+.vov-ratepop .vsp-head small { opacity: .7; }
+div.dist-col { cursor: default; }
+/* an open speed or score panel is not covered by a skip button */
+.vstage.speed-open .vov-skips { visibility: hidden; }
+/* the players' button rows keep their size and are scaled down as a whole when the picture is too narrow for them (fitRow) */
+.vov-group, .tvp-group { flex: none; }

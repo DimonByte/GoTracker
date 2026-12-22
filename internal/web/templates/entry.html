@@ -579,13 +579,22 @@ Darling in the FranXX E08.mp4</pre>
         </div>
         <p class="muted small">{{$d.X.DistTotal}} votes in total</p>
       </section>
+      {{else}}{{with $d.X.Similar}}
+      <section class="panel">
+        <h3>{{icon "chart"}} How you scored similar titles</h3>
+        <p class="small">{{.Text}}</p>
+        <div class="dist" role="img" aria-label="Your scores for similar titles: {{range .Dist}}{{.Label}}: {{.N}}; {{end}}">
+          {{range .Dist}}<div class="dist-col" title="{{.Tip}}"><i style="height:{{.Pct}}%"></i><span>{{.Label}}</span></div>{{end}}
+        </div>
+        <p class="muted small">Matched on {{.Tags}}. No site has votes for this title yet.</p>
+      </section>
       {{else}}{{if or (eq $m.Type "anime") (eq $m.Type "manga")}}
       <section class="panel">
         <h3>{{icon "chart"}} How people scored it</h3>
         <p class="muted small">No votes fetched for this title yet. They come from AniList when the title is refreshed (online, with AniList turned on in Data providers).</p>
         <form method="post" action="/entry/{{$e.ID}}/refresh">{{template "csrf" $p}}<button class="btn small">{{icon "refresh"}} Refresh now</button></form>
       </section>
-      {{end}}{{end}}
+      {{end}}{{end}}{{end}}
       <section class="panel" id="entry-details">
         <h3>Details</h3>
         <dl class="kv">

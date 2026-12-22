@@ -562,6 +562,9 @@ func (s *Server) playerData(u *core.User, e *core.Entry, files []MediaFile, r *h
 		}
 	}
 	data := map[string]any{"E": e, "M": e.Media, "Files": files, "Cur": cur, "Local": isLocalRequest(r), "Prev": -1, "Next": -1, "Set": u.Settings, "Stream": s.streaming(), "Eps": episodesByAbs(s.Store.MediaEpisodes(e.MediaID))}
+	if u.Settings.EpisodeRatings && cur.Kind == "video" && cur.Episode > 0 {
+		data["EpRate"] = s.playerEpRate(u, e, cur.Episode)
+	}
 	// markers and screenshots of this file (jump to them; add more)
 	if shots, err := s.Store.ListShots(core.ShotFilter{UserID: u.ID, EntryID: e.ID, Sort: "time", Limit: 500}); err == nil {
 		rel := filepath.ToSlash(cur.Rel)
@@ -1204,4 +1207,31 @@ func episodesByAbs(eps []core.Episode) map[int]core.Episode {
 		out[ep.Abs] = ep
 	}
 	return out
+}
+
+// epRate is the player's "Rate this episode": the score in the user's scale
+// (0 = not rated) and a few quick ones to pick from.
+type epRate struct {
+	Ep        int
+	Score     float64
+	Max, Step float64
+	Quick     []float64
+}
+
+func (s *Server) playerEpRate(u *core.User, e *core.Entry, ep int) epRate {
+	rs := core.GetRatingSystem(u.Settings.RatingSystem)
+	x := epRate{Ep: ep, Max: rs.Max, Step: rs.Step}
+	if r, ok := s.Store.EpisodeRatings(u.ID, e.ID)[ep]; ok && r.Score != nil {
+		x.Score = rs.ToUser(*r.Score)
+	}
+	if rs.Max <= 5 {
+		for v := 1.0; v <= rs.Max; v++ {
+			x.Quick = append(x.Quick, v)
+		}
+	} else {
+		for _, p := range []float64{.4, .5, .6, .7, .8, .9, 1} {
+			x.Quick = append(x.Quick, rs.Max*p)
+		}
+	}
+	return x
 }
