@@ -50,6 +50,8 @@ func TestSimilarScores(t *testing.T) {
 	addTitle(t, st, u, "Not Finished", g, core.Current, 10)
 	if b := page(); !strings.Contains(b, "You tend to rate these highly, at 8.2 on average across 3 finished entries") {
 		t.Fatal("no summary of similar titles")
+	} else if !strings.Contains(b, "score_min=8.5&amp;score_max=9.4\"") {
+		t.Fatal("the bars should open the titles with that score")
 	}
 }
 
