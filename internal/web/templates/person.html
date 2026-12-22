@@ -57,15 +57,18 @@
     </div>
   </div>
 </div>
-{{if or $d.Genres $d.Tags}}
+{{if $d.Common}}
 <section class="panel"><div class="panel-head"><h2>{{icon "tag"}} What their titles have in common</h2></div>
-  <div class="tags person-tags">{{range $d.Genres}}<a class="tag" href="/library/all?genre={{.Name}}" title="{{.N}} of their titles">{{.Name}} <em>{{.N}}</em></a>{{end}}{{range $d.Tags}}<a class="tag subtle" href="/library/all?tag={{.Name}}" title="{{.N}} of their titles">{{.Name}} <em>{{.N}}</em></a>{{end}}</div>
+  <div class="genre-tiles compact">{{range $d.Common}}
+    <a class="genre-tile k-{{.Kind}}" href="{{.URL}}" title="{{.Name}}: {{.Count}} of their titles">
+      <span class="gt-covers{{if not .Covers}} none{{end}}" aria-hidden="true">{{range .Covers}}<img loading="lazy" decoding="async" src="{{img .}}" alt="" width="80" height="120">{{end}}</span>
+      <span class="gt-label">{{if .Icon}}{{icon .Icon}}{{else}}{{icon "tag"}}{{end}}<b>{{.Name}}</b><small>{{.Count}} {{if eq .Count 1}}title{{else}}titles{{end}}</small></span></a>{{end}}</div>
 </section>{{end}}
 <section class="panel"><div class="panel-head"><h2>{{icon "layers"}} In your titles</h2></div>
   {{if $d.Titles}}<div class="person-titles">{{range $d.Titles}}
     <a class="pt-row" href="/entry/{{.EntryID}}">{{if .Cover}}<img decoding="async" loading="lazy" src="{{img .Cover}}" alt="" width="46" height="66">{{else}}<span class="avatar">{{icon (typeInfo .Type).Icon}}</span>{{end}}
       <span><b>{{.Title}}</b><small class="muted">{{icon (typeInfo .Type).Icon}} {{(typeInfo .Type).Name}}{{with .Year}} · {{.}}{{end}}</small>
-      <small>{{.Role}}{{with .Other}} · {{if eq $x.Kind "character"}}{{.}}{{else}}as {{.}}{{end}}{{end}}</small></span>{{if .Done}}<span class="pt-done" title="You finished it">{{icon "check"}}</span>{{end}}</a>{{end}}</div>
+      <small>{{.Role}}{{with .Other}} · {{if eq $x.Kind "character"}}{{.}}{{else}}as {{.}}{{end}}{{end}}</small>{{template "statusLine" (dict "T" . "U" $p.User.Settings)}}</span></a>{{end}}</div>
   {{else}}<p class="muted">Not in any of your titles. Use the searches above to find them.</p>{{end}}
 </section>
 {{end}}

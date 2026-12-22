@@ -1918,7 +1918,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     if (!t.startsWith("web:")) return;
     e.preventDefault();
     const q = encodeURIComponent(f.querySelector("input[name=q]")?.value || "");
-    const url = t === "web:ddg" ? "https://duckduckgo.com/?q=" + q : "https://www.google.com/search?q=" + q;
+    const url = (f.querySelector("select[name=type]").selectedOptions[0]?.dataset.web || "https://www.google.com/search?q=") + q;
     window.open(url, "_blank", "noopener");
   }));
 
@@ -3821,6 +3821,7 @@ Switch anyway?`)) { sel.value = was; return; }
     const icBox = form.querySelector(".search-ic");
     const icons = $("#searchIcons");
     const has = (v) => !!sel?.querySelector(`option[value="${v}"]`);
+    const webOpt = sel?.querySelector('option[value^="web:"]'); // your search engine comes first
     const CMDS = [
       ["a", "anime", "Anime"], ["m", "movie", "Movies"], ["tv", "tv", "TV shows"], ["b", "book", "Books"],
       ["ma", "manga", "Manga"], ["co", "comic", "Comics"], ["g", "game", "Games"], ["vn", "vn", "Visual novels"],
@@ -3828,7 +3829,7 @@ Switch anyway?`)) { sel.value = was; return; }
       ["th", "theatre", "Theatre"], ["cr", "course", "Courses"], ["mod", "mod", "Mods"],
       ["off", "local", "Your library (offline)"], ["l", "local", "Your library (offline)"],
       ["s", "studios", "Studios & publishers"], ["c", "people", "Characters & staff"], ["t", "tags", "Genres & tags"],
-      ["web", "web:google", "The web (Google)"], ["ddg", "web:ddg", "The web (DuckDuckGo)"],
+      ["web", webOpt?.value || "web:google", `The web (${webOpt?.textContent || "Google"})`], ["ddg", "web:ddg", "The web (DuckDuckGo)"],
     ];
     let mode = ""; // studios | people | tags: your library only, one kind of result
     const paintIcon = () => {

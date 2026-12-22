@@ -809,18 +809,38 @@ body.theater .vplayer video { max-height: 90vh; }
 .ic-colour [data-ic="podcast"] { --icc: #b0a2ff; }
 .ic-colour [data-ic="boardgame"] { --icc: #d98a5f; }
 .ic-colour [data-ic="vn"] { --icc: #ff8ad8; }
-.ic-colour [data-ic="owned"] { --icc: #8fd3ff; }
-.ic-colour [data-ic="local"] { --icc: #9be8b4; }
-.ic-colour [data-ic="favorites"] { --icc: #ff6b8b; }
+.ic-colour [data-ic="owned"] { --icc: #5fd38a; }
+.ic-colour [data-ic="local"] { --icc: #e8c65a; }
+.ic-colour [data-ic="favorites"] { --icc: #ff5c7f; }
 .ic-colour [data-ic="stats"] { --icc: #ffd166; }
 .ic-colour [data-ic="history"] { --icc: #a0b4ff; }
-.ic-colour [data-ic="upcoming"] { --icc: #ff9f9f; }
-.ic-colour [data-ic="lists"] { --icc: #7ee0ff; }
+.ic-colour [data-ic="upcoming"] { --icc: #ff9f7a; }
+.ic-colour [data-ic="lists"] { --icc: #3fc3f7; }
 .ic-colour [data-ic="import"] { --icc: #6be3a2; }
 .ic-colour [data-ic="scanner"] { --icc: #d7a6ff; }
 .ic-colour [data-ic="duplicates"] { --icc: #f0b429; }
-.ic-colour [data-ic="wrapped"] { --icc: #ffb86b; }
-.ic-colour [data-ic="admin"] { --icc: #ff8080; }
+.ic-colour [data-ic="wrapped"] { --icc: #ff7ac6; }
+.ic-colour [data-ic="watchorders"] { --icc: #ffb02e; }
+.ic-colour [data-ic="screenshots"] { --icc: #c084fc; }
+.ic-colour [data-ic="hidden"] { --icc: #9aa4b2; }
+.ic-colour [data-ic="playnow"] { --icc: #7ee787; }
+.ic-colour [data-ic="seasons"] { --icc: #ffd08a; }
+.ic-colour [data-ic="people"] { --icc: #f472b6; }
+.ic-colour [data-ic="studios"] { --icc: #f59e4b; }
+.ic-colour [data-ic="tags"] { --icc: #2dd4bf; }
+.ic-colour [data-ic="seasonal"] { --icc: #a3d94c; }
+.ic-colour [data-ic="calendar"] { --icc: #60a5fa; }
+.ic-colour [data-ic="radar"] { --icc: #34d399; }
+.ic-colour [data-ic="bell"] { --icc: #facc15; }
+.ic-colour [data-ic="goals"] { --icc: #4ade80; }
+.ic-colour [data-ic="grid"] { --icc: #38bdf8; }
+.ic-colour [data-ic="health"] { --icc: #5eead4; }
+.ic-colour [data-ic="schedule"] { --icc: #93c5fd; }
+.ic-colour [data-ic="errors"] { --icc: #f87171; }
+.ic-colour [data-ic="admin"] { --icc: #94a3ff; }
+.ic-colour [data-ic="fanfic"] { --icc: #f9a8d4; }
+.ic-colour [data-ic="theatre"] { --icc: #e05d8c; }
+.ic-colour [data-ic="course"] { --icc: #6ea8fe; }
 
 .ic-retro .sidebar nav a .icon { stroke-width: 2.6; stroke-linecap: square; stroke-linejoin: miter; shape-rendering: crispEdges; color: #b6ff6a; }
 .ic-retro .sidebar nav a { font-family: var(--mono); letter-spacing: .02em; border-radius: 2px; }
@@ -2397,7 +2417,7 @@ body.pb-circle .quickbar .qb-bar{flex:0 0 auto}
 label[for=scanType]{white-space:nowrap;align-self:center}
 
 /* Admin → Storage: the Images and Cached pictures groups side by side */
-.stor-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px;margin:22px 0 6px}
+.stor-groups{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin:22px 0 6px}
 .stor-group{display:flex;flex-direction:column;gap:14px}
 .stor-group > .sub-head{margin:0}
 .stor-group .check .muted{display:block;margin-top:2px}
@@ -4494,7 +4514,6 @@ body.no-anim .v-prevon { transition: none; }
 .wo-list .wo-t { display: flex; flex-direction: column; min-width: 0; }
 .wo-list li.done .wo-t b { opacity: .7; }
 .wo-list li.here a { box-shadow: inset 3px 0 0 var(--accent); background: var(--hover, rgb(255 255 255 / .04)); }
-.wo-list .wo-mark { color: var(--st-completed); }
 .wo-quiet { margin: 4px 0 0; }
 .wo-dlg { width: min(520px, 94vw); }
 .wo-edit { margin: 0; padding-left: 22px; display: grid; gap: 4px; max-height: 40vh; overflow: auto; }
@@ -5214,7 +5233,6 @@ html:not(.tv-view) .vplayer .vov-skips .vov-skip { zoom: 1; }
 .seen-in { display: block; font-size: 11.5px; color: var(--text2); line-height: 1.35; margin-top: 2px; }
 .seen-in a { color: inherit; }
 .seen-in a:hover { color: var(--strong); }
-.seen-done .icon, .pt-done .icon { width: 12px; height: 12px; color: var(--ok); vertical-align: -1px; margin-left: 2px; }
 .pt-row { position: relative; }
 .pt-done { margin-left: auto; align-self: center; }
 .where-am-i { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
@@ -5237,7 +5255,6 @@ html:not(.tv-view) .vplayer .vov-skips .vov-skip { zoom: 1; }
 .fran-node b { font-size: 12.5px; line-height: 1.3; }
 .fran-node small { font-size: 11px; }
 .fran-rel { color: var(--accent); font-weight: 600; }
-.fran-node.done .fran-rel::after { content: " · done"; color: var(--ok); }
 .fran-add { margin-left: auto; }
 .fran-beside { margin-top: 12px; }
 .fran-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-top: 6px; }
@@ -5315,3 +5332,46 @@ div.dist-col { cursor: default; }
 .play-slot .play-list:not(:last-child) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .copy-list .cr-t > * { line-height: 1.4; }
 @media (max-width: 560px) { .life-form .life-row, .fran-edit li { flex-wrap: wrap; } }
+
+/* ---------- 22 Dec 2026: status lines, picture tiles, link button, storage columns ---------- */
+/* a title's status in words with its progress under it (a person's titles) */
+.pt-row .st-line { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.pt-row .st-word { display: flex; flex-direction: row; align-items: baseline; gap: 8px; font-size: 12px; }
+.st-word b { color: color-mix(in srgb, var(--st) 80%, var(--strong)); font-weight: 600; }
+.pt-row > span { flex: 1; }
+.pt-row .st-bar { display: block; height: 5px; border-radius: 5px; background: color-mix(in srgb, var(--muted) 28%, transparent); overflow: hidden; }
+.st-bar i { display: block; height: 100%; border-radius: 5px; background: var(--st); }
+.pt-row { align-items: flex-start; }
+.seen-st { margin-left: 5px; color: color-mix(in srgb, var(--st) 80%, var(--strong)); font-weight: 600; }
+/* tag tiles, smaller: what a person's titles have in common */
+.genre-tiles.compact { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin: 0; }
+.genre-tiles.compact .genre-tile { min-height: 86px; }
+.genre-tiles.compact .gt-label { padding: 10px 12px; }
+.genre-tiles.compact .gt-label .icon { width: 18px; height: 18px; margin-bottom: 2px; }
+.genre-tiles.compact .gt-label b { font-size: 14px; }
+/* Library by type: a picture from each library behind its name */
+.typegrid.pics { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+.typecard.has-pic { position: relative; isolation: isolate; overflow: hidden; min-height: 108px; justify-content: flex-end; background: var(--bg); }
+.tc-pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 30%; z-index: -2; transition: transform .4s ease; }
+.typecard.has-pic:hover .tc-pic { transform: scale(1.04); }
+.typecard.has-pic::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, var(--bg) 0%, color-mix(in srgb, var(--bg) 92%, transparent) 24%, color-mix(in srgb, var(--bg) 68%, transparent) 50%, color-mix(in srgb, var(--bg) 32%, transparent) 76%, color-mix(in srgb, var(--bg) 10%, transparent) 100%); }
+.typecard.has-pic :is(b, span) { text-shadow: 0 1px 8px color-mix(in srgb, var(--bg) 85%, transparent); }
+.typecard.has-pic span { color: var(--text); }
+@media (prefers-reduced-motion: reduce) { .tc-pic { transition: none; } .typecard.has-pic:hover .tc-pic { transform: none; } }
+/* the link to another site: its own button beside Play, with Change and Remove in it */
+.actions .play-slot.link-slot { min-width: 0; }
+.btn.play-now.ghosted { background: var(--panel2); border-color: var(--line2); color: var(--text); box-shadow: none; }
+.btn.play-now.ghosted:hover { background: var(--hover); color: var(--strong); }
+.play-slot .play-list.ghosted { border-left-color: var(--line2); }
+.play-slot .link-del:hover { color: var(--err); }
+.picked { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.kv a.kv-pic:not(:hover) { color: var(--text); }
+/* Admin, Storage: the panels share the whole width */
+.stor-cols { display: grid; gap: 14px 28px; }
+@media (min-width: 1100px) { .stor-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1500px) {
+  .stor-groups { grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr); }
+  .stor-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+.person .seen-in { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+a.age-chip { text-decoration: none; }

@@ -31,6 +31,7 @@ type homeSection struct {
 	Stats   *core.Stats
 	Acts    []core.Activity
 	Counts  map[core.MediaType]int
+	Pics    map[core.MediaType]string // Library by type: a picture from each library
 	Feat    []featItem
 	Width   string // "" full, "twothird", "half", "third"
 	Off     bool   // hidden (only drawn while customizing)
@@ -182,7 +183,7 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) {
 		case "activity":
 			sec.Acts = s.Store.ListActivity(u.ID, 0, 15)
 		case "typecounts":
-			sec.Counts = s.Store.TypeCounts(u.ID)
+			sec.Counts, sec.Pics = s.Store.TypeCounts(u.ID), s.libraryPictures(u)
 		case "statusbars":
 			counts, reps, customs := s.Store.TypeCounts(u.ID), s.Store.RepeatTotals(u.ID), s.Store.CustomStatusCounts(u.ID)
 			order := statusBarOrder(u.Settings)
@@ -330,6 +331,9 @@ type hiddenTab struct {
 }
 
 type libData struct {
+	// the filters a link on an entry's Details opened this page with, each
+	// with the address without it
+	Picked []filterChip
 	// the Theatre view: rows instead of the grid (theatre.go)
 	TheatreHero *theatreItem
 	TheatreRows []theatreRow
@@ -403,7 +407,7 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	// a studio, person, tag or "similar" link shows everything that matches,
 	// whatever tab the page normally opens on
 	filtered := q.Has("similar") || q.Has("hidden")
-	for _, k := range []string{"studio", "person", "tag", "genre", "q"} {
+	for _, k := range []string{"studio", "person", "tag", "genre", "q", "season", "country", "age_only"} {
 		filtered = filtered || q.Get(k) != ""
 	}
 	if !q.Has("status") && d.DefaultTab != "" && !filtered {
@@ -523,7 +527,7 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	// advanced filters
 	rs := core.GetRatingSystem(u.Settings.RatingSystem)
 	d.Adv = map[string]string{}
-	for _, k := range []string{"tag", "person", "studio", "format", "age_only", "notes", "age_max", "age_min", "score_min", "score_max", "avg_min", "avg_max", "prog_min", "prog_max", "len_min", "len_max", "year_from", "year_to", "priority", "local", "source", "nosource", "missing", "owned", "fav"} {
+	for _, k := range []string{"tag", "person", "studio", "season", "country", "format", "age_only", "notes", "age_max", "age_min", "score_min", "score_max", "avg_min", "avg_max", "prog_min", "prog_max", "len_min", "len_max", "year_from", "year_to", "priority", "local", "source", "nosource", "missing", "owned", "fav"} {
 		if v := strings.TrimSpace(q.Get(k)); v != "" {
 			d.Adv[k] = v
 			d.AdvOn = true
@@ -531,6 +535,8 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	}
 	num := func(k string) float64 { return parseFloat(d.Adv[k]) }
 	f.Person, f.Format, f.Studio = d.Adv["person"], d.Adv["format"], d.Adv["studio"]
+	f.Season, f.Country = d.Adv["season"], d.Adv["country"]
+	d.Picked = pickedFilters(r.URL, d.Adv)
 	if v, ok := d.Adv["age_only"]; ok {
 		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
 			f.AgeExact, f.AgeExactSet = n, true
@@ -2410,6 +2416,37 @@ func sameCast(a, b []core.Person) bool {
 		}
 	}
 	return true
+}
+
+// pickedFilters names the season, country and age rating the page is filtered
+// by; each one's URL is this page without it.
+func pickedFilters(at *url.URL, adv map[string]string) []filterChip {
+	var out []filterChip
+	for _, k := range []string{"season", "country", "age_only"} {
+		v := adv[k]
+		if v == "" {
+			continue
+		}
+		q := at.Query()
+		q.Del(k)
+		q.Del("page")
+		link := at.Path
+		if s := q.Encode(); s != "" {
+			link += "?" + s
+		}
+		switch k {
+		case "country":
+			v = core.CountryName(v)
+		case "age_only":
+			if v == "0" {
+				v = "All ages"
+			} else {
+				v = "Ages " + v + "+"
+			}
+		}
+		out = append(out, filterChip{Name: v, URL: link})
+	}
+	return out
 }
 
 // filterChip is a smart list shown as a quick filter on its library page.

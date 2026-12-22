@@ -92,6 +92,8 @@ type EntryFilter struct {
 	Tag          string
 	Person       string // in the cast, staff or creators, or a character's name
 	Studio       string // made or published by this studio / network / publisher
+	Season       string // the anime season it came out in ("Spring 2019")
+	Country      string // made in this country (a name or a two-letter code)
 	Format       string // TV, Movie, OVA, Hardcover… (exact, any case)
 	AgeExact     int    // only this minimum age (0 = all ages); used when AgeExactSet
 	AgeExactSet  bool
@@ -195,6 +197,25 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 		enc, _ := json.Marshal(st)
 		where = append(where, "(m.studios LIKE ? OR m.studios LIKE ?)")
 		args = append(args, `%"`+st+`"%`, "%"+string(enc)+"%")
+	}
+	if v := strings.TrimSpace(f.Season); v != "" {
+		// the site's season, else the release date's
+		const site = `(CASE WHEN json_valid(m.extra) THEN coalesce(json_extract(m.extra,'$.season'),'') ELSE '' END)`
+		if name, from, to, ok := ParseSeason(v); ok {
+			where = append(where, "("+site+"=? COLLATE NOCASE OR ("+site+"='' AND substr(m.release_date,1,7) BETWEEN ? AND ?))")
+			args = append(args, name, from, to)
+		} else {
+			where = append(where, site+"=? COLLATE NOCASE")
+			args = append(args, v)
+		}
+	}
+	if v := strings.TrimSpace(f.Country); v != "" {
+		var or []string
+		for _, n := range countrySpellings(v) { // stored as "JP, US" or "Japan"
+			or = append(or, "instr(','||replace(lower(m.country),', ',',')||',', ?)>0")
+			args = append(args, ","+n+",")
+		}
+		where = append(where, "("+strings.Join(or, " OR ")+")")
 	}
 	if f.CustomStatus != "" {
 		where = append(where, "e.custom_status=?")

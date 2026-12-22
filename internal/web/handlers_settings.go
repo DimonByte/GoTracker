@@ -189,6 +189,12 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request) {
 			if len(st.Region) != 2 {
 				st.Region = ""
 			}
+			if r.Form.Has("search_engine") {
+				st.SearchEngine = r.FormValue("search_engine")
+				if engineOf(st).Key != st.SearchEngine || st.SearchEngine == "google" {
+					st.SearchEngine = ""
+				}
+			}
 		}
 	}
 	if parts["scoring"] || all {

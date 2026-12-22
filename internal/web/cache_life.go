@@ -71,9 +71,10 @@ func lifeCutoff(days int) (time.Time, bool) {
 
 // useFile notes that a cached file was used today.
 func useFile(p string) {
+	// #nosec G703 -- p is a file the caller found in the cache folder by its hashed name, never a path from the request
 	if fi, err := os.Stat(p); err == nil && time.Since(fi.ModTime()) > 24*time.Hour {
 		now := time.Now()
-		_ = os.Chtimes(p, now, now)
+		_ = os.Chtimes(p, now, now) // #nosec G703 -- see above
 	}
 }
 

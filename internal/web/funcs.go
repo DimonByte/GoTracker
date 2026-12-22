@@ -180,8 +180,14 @@ var funcs = template.FuncMap{
 	// countries: "JP" or "China, South Korea" shown as names
 	"countryViews": countryViews,
 	"lifeLabel":    lifeLabel,
-	"detailCrew":   detailCrew,
-	"topTags":      topTags,
+	"seasonOf":     core.SeasonOf,
+	// web searches open on the user's search engine
+	"searchEngines": func() []searchEngine { return searchEngines },
+	"engineOf":      engineOf,
+	"webEngines":    webEngines,
+	"webSearch":     webSearchURL,
+	"detailCrew":    detailCrew,
+	"topTags":       topTags,
 	"countries": func(c string) string {
 		var out []string
 		for _, p := range strings.Split(c, ",") {

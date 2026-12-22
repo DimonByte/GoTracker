@@ -228,6 +228,7 @@ type tagTile struct {
 	Name, Kind, Icon string
 	Count            int
 	Covers           []string
+	URL              string // where it goes (the Tags page makes its own)
 }
 
 // tagTilesMax keeps the picture view quick on big libraries; Basic lists the rest.

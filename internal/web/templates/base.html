@@ -74,15 +74,14 @@ try{var b=document.body.classList,hc=document.documentElement.classList;if(!hc.c
     <a href="/favorites" data-ic="favorites" class="{{if eq .Nav "favorites"}}active{{end}}">{{icon "heart"}}<span>{{t $ "nav.favorites"}}</span>{{with index $.Side "favorites"}}<em>{{.}}</em>{{end}}</a>
     <a href="/lists" data-ic="lists" class="{{if eq .Nav "lists"}}active{{end}}">{{icon "list"}}<span>{{t $ "nav.lists"}}</span>{{with index $.Side "lists"}}<em>{{.}}</em>{{end}}</a>
     <a href="/watch-orders" data-ic="watchorders" class="{{if eq .Nav "watchorders"}}active{{end}}">{{icon "order"}}<span>{{tx $ "Watch order"}}</span></a>
-    <a href="/grid" data-ic="grid" class="{{if eq .Nav "grid"}}active{{end}}">{{icon "grid"}}<span>{{tx $ "3×3 grid"}}</span></a>
     <a href="/owned" data-ic="owned" class="{{if eq .Nav "owned"}}active{{end}}">{{icon "owned"}}<span>{{t $ "nav.owned"}}</span>{{with index $.Side "owned"}}<em>{{.}}</em>{{end}}</a>
-    <a href="/tags" data-ic="tags" class="{{if eq .Nav "tags"}}active{{end}}">{{icon "tag"}}<span>{{t $ "nav.tags"}}</span></a>
     <a href="/screenshots" data-ic="screenshots" class="{{if eq .Nav "screenshots"}}active{{end}}">{{icon "photo"}}<span>{{t $ "nav.screenshots"}}</span></a>
     {{if not $s.HideHiddenNav}}<a href="/library/all?hidden=1" data-ic="hidden" class="{{if eq .Nav "hidden"}}active{{end}}" title="Entries you've hidden, and adult titles">{{icon "eye-off"}}<span>{{t $ "nav.hidden"}}</span></a>{{end}}
     </div></div>
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "g-compass"}}<span>{{tx $ "Discover"}}</span></div><div class="nav-items">
     <a href="/people" data-ic="people" class="{{if eq .Nav "people"}}active{{end}}">{{icon "users"}}<span>{{tx $ "Characters & people"}}</span></a>
     <a href="/studios" data-ic="studios" class="{{if eq .Nav "studios"}}active{{end}}">{{icon "building"}}<span>{{t $ "nav.studios"}}</span></a>
+    <a href="/tags" data-ic="tags" class="{{if eq .Nav "tags"}}active{{end}}">{{icon "tag"}}<span>{{t $ "nav.tags"}}</span></a>
     <a href="/seasonal" data-ic="seasonal" class="{{if eq .Nav "seasonal"}}active{{end}}">{{icon "leaf"}}<span>{{tx $ "Seasonal anime"}}</span></a>
     </div></div>
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "upcoming"}}<span>{{tx $ "Coming up"}}</span></div><div class="nav-items">
@@ -95,6 +94,7 @@ try{var b=document.body.classList,hc=document.documentElement.classList;if(!hc.c
     <a href="/stats" data-ic="stats" class="{{if eq .Nav "stats"}}active{{end}}">{{icon "chart"}}<span>{{t $ "nav.stats"}}</span></a>
     <a href="/history" data-ic="history" class="{{if eq .Nav "history"}}active{{end}}">{{icon "clock"}}<span>{{t $ "nav.history"}}</span></a>
     <a href="/wrapped" data-ic="wrapped" class="{{if eq .Nav "wrapped"}}active{{end}}">{{icon "star"}}<span>{{t $ "nav.wrapped"}}</span></a>
+    <a href="/grid" data-ic="grid" class="{{if eq .Nav "grid"}}active{{end}}">{{icon "grid"}}<span>{{tx $ "3×3 grid"}}</span></a>
     <a href="/goals" data-ic="goals" class="{{if eq .Nav "goals"}}active{{end}}">{{icon "flag"}}<span>{{tx $ "Goals"}}</span></a>
     </div></div>
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "wrench"}}<span>{{t $ "nav.tools"}}</span></div><div class="nav-items">
@@ -140,7 +140,7 @@ gh.addEventListener("transitionend",end);setTimeout(end,700);
       {{else}}<span class="search-ic" aria-hidden="true">{{icon "search"}}</span><template id="searchIcons">{{range .Types}}<i data-k="{{.Key}}">{{icon .Icon}}</i>{{end}}<i data-k="local">{{icon "db"}}</i><i data-k="studios">{{icon "building"}}</i><i data-k="people">{{icon "user"}}</i><i data-k="tags">{{icon "tag"}}</i><i data-k="web">{{icon "globe"}}</i></template><select name="type" aria-label="Search in">
         {{range .Types}}<option value="{{.Key}}" {{if and (not $mine) (eq $.Type .Key)}}selected{{end}}>{{tx $ .Name}}</option>{{end}}
         <option value="local" {{if or $mine (eq .Nav "all")}}selected{{end}}>{{t $ "top.search_mine"}}</option>
-        <optgroup label="The web (opens a new tab)"><option value="web:google">Google</option><option value="web:ddg">DuckDuckGo</option></optgroup>
+        <optgroup label="The web (opens a new tab)">{{range webEngines $s}}<option value="web:{{.Key}}" data-web="{{.URL}}">{{.Name}}</option>{{end}}</optgroup>
       </select>{{end}}
       <span class="search-cmd" hidden></span><input name="q" value="{{.Q}}" title="Quick commands: type / for the list (/a anime, /b books, /s studios, /c characters &amp; staff, /off your library…)" placeholder="{{if or .Offline $mine}}Search your library…{{else}}Search {{if .Type}}{{(typeInfo .Type).Name}}{{else}}anime, movies, books…{{end}} online{{end}}" autocomplete="off">
       <button class="icon-btn" aria-label="Search">{{icon "search"}}</button>

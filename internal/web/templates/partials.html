@@ -287,3 +287,7 @@
   <div class="wo-add"><input type="search" id="woFind" placeholder="Add a title from your library…" autocomplete="off" aria-label="Add a title"><div class="wo-hits" id="woHits"></div></div>
   <div class="row gap between"><span class="row gap"><button class="btn primary" value="ok" id="woSave">Save</button><button class="btn ghost" value="cancel">Cancel</button></span><button type="button" class="btn ghost danger" id="woDelete" hidden>{{icon "trash"}} Remove this order</button></div>
 </form></dialog>{{end}}
+
+{{/* a title's status in words, with how far you are under it. T: a personTitle, U: the settings */}}
+{{define "statusLine"}}{{$t := .T}}{{$ti := typeInfo $t.Type}}<span class="st-line" style="--st:{{statusColor .U $t.Status $t.Custom}}"><span class="st-word"><b>{{statusText .U $t.Status $t.Type $t.Custom}}</b>{{if and $t.Progress (or $t.Total $ti.Unit) (ne $t.Type "movie")}}<span class="muted">{{$t.Progress}}{{if $t.Total}} / {{$t.Total}}{{else}} {{$ti.Unit}}{{end}}</span>{{end}}</span>
+  {{if and $t.Total (or $t.Progress $t.Done) (ne $t.Type "movie")}}{{$n := $t.Progress}}{{if $t.Done}}{{$n = $t.Total}}{{end}}<span class="st-bar" role="img" aria-label="{{pct $n $t.Total}}% done"><i style="width:{{pct $n $t.Total}}%"></i></span>{{end}}</span>{{end}}

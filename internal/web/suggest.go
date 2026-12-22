@@ -39,12 +39,24 @@ func suggestions(userID int64, kind string) []string {
 		case "tags":
 			q = `SELECT trim(j.value), count(*) c FROM entries e, json_each(e.tags) j WHERE e.user_id=? AND json_valid(e.tags) GROUP BY trim(j.value) ORDER BY c DESC LIMIT 60`
 		}
+		switch kind {
+		case "countries":
+			q = `SELECT m.country, count(*) c FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.country<>'' GROUP BY m.country ORDER BY c DESC LIMIT 200`
+		case "seasons":
+			q = `SELECT json_extract(m.extra,'$.season') v, count(*) c FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND json_valid(m.extra) AND coalesce(json_extract(m.extra,'$.season'),'')<>'' GROUP BY v ORDER BY substr(v,-4) DESC, v LIMIT 80`
+		}
 		if q != "" {
 			if rows, err := suggestStore.DB.Query(q, userID); err == nil {
 				for rows.Next() {
 					var v string
 					var n int
 					if rows.Scan(&v, &n) == nil && strings.TrimSpace(v) != "" {
+						if kind == "countries" { // "JP, US" → Japan, United States
+							for _, c := range strings.Split(v, ",") {
+								mine = append(mine, core.CountryName(c))
+							}
+							continue
+						}
 						mine = append(mine, v)
 					}
 				}

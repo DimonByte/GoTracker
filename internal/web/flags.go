@@ -68,12 +68,6 @@ func countryViews(c string) []countryView {
 		if n == "" {
 			continue
 		}
-		switch n {
-		case "United States of America", "USA":
-			n = "United States"
-		case "Korea", "Korea, Republic of":
-			n = "South Korea"
-		}
 		art := flagArt[n]
 		if b := flagBands[n]; b != "" {
 			cols := strings.Split(b[1:], ",")

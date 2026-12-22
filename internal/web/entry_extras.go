@@ -102,7 +102,9 @@ func (s *Server) buildExtras(u *core.User, e *core.Entry) entryExtras {
 	q := url.QueryEscape(m.Title)
 	word := map[core.MediaType]string{core.Anime: " anime", core.Manga: " manga", core.Movie: " film", core.TV: " TV series", core.Book: " book", core.Game: " game", core.VN: " visual novel"}[m.Type]
 	qw := url.QueryEscape(m.Title + word)
-	x.Searches = append(x.Searches, extLink{"Google", "https://www.google.com/search?q=" + qw, "search"}, extLink{"DuckDuckGo", "https://duckduckgo.com/?q=" + qw, "search"})
+	for _, e := range webEngines(u.Settings) {
+		x.Searches = append(x.Searches, extLink{e.Name, e.URL + qw, "search"})
+	}
 	for _, s := range searchSites[m.Type] {
 		x.Searches = append(x.Searches, extLink{s[0], regionalURL(s[1], u.Settings.Region) + q, "search"})
 	}

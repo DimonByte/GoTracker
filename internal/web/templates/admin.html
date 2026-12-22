@@ -137,13 +137,15 @@
     </form>
   </div>
 
-  <div class="sub-panel stor-group">
+  <div class="sub-panel stor-group stor-cache">
     <h3 class="sub-head" id="cache">{{icon "download"}} Cached pictures</h3>
+    <div class="stor-cols"><div class="stor-group">
     <form method="post" action="/admin/cache" class="stack">{{template "csrf" $p}}
       <label class="check"><input type="checkbox" name="image_cache" {{if $d.ImgCache}}checked{{end}}> <span><b>Keep an offline copy of every image</b> <span class="muted small">Cast, characters, search results, episode thumbnails. Off saves space, but the browser then loads them from the sites (which see the request) and they won't show offline. Covers and backgrounds of your titles are always stored.</span></span></label>
       <label class="check"><input type="checkbox" name="cache_keep_library" {{if $d.CacheKeep}}checked{{end}}> <span><b>Keep the pictures of titles in a library</b> <span class="muted small">Clearing the cache then only removes pictures of things nobody added (searches, browsing); those of titles in anyone's library (any status) stay.</span></span></label>
       <div><button class="btn primary">{{icon "check"}} Save</button></div>
     </form>
+    </div>
     <form method="post" action="/admin/cache/life" class="stack life-form">{{template "csrf" $p}}
       <b>How long to keep them</b>
       <p class="muted small" style="margin:0">Counted from the last time a picture was shown. Checked once a day, and when you save.</p>
@@ -151,12 +153,13 @@
         <select name="{{$l.Key}}">{{$known := false}}{{range $d.LifeDays}}{{if eq . $l.Days}}{{$known = true}}{{end}}<option value="{{.}}" {{if eq . $l.Days}}selected{{end}}>{{lifeLabel .}}{{if eq . $l.Def}} (default){{end}}</option>{{end}}{{if not $known}}<option value="{{$l.Days}}" selected>{{lifeLabel $l.Days}}</option>{{end}}</select></label>{{end}}
       <div><button class="btn primary">{{icon "check"}} Save</button></div>
     </form>
+    </div><div class="stor-cols">
     <form method="post" action="/admin/cache/refresh" class="stor-action">{{template "csrf" $p}}
       <button class="btn">{{icon "refresh"}} Refresh cached pictures</button><span class="muted small">Checks the library pictures for newer versions in the background. The old ones keep showing until then; a changed picture is swapped in the next time its entry is opened or reloaded.</span>
     </form>
     <form method="post" action="/admin/images/cache-all" class="stor-action" data-confirm="Download every cover, background, cast, character, staff and episode picture of every title in every library now? This can take a while and use a lot of disk space.">{{template "csrf" $p}}
       <button class="btn">{{icon "download"}} Download everything for offline use</button><span class="muted small">Gets every picture your libraries can show now instead of as you browse. <b>Offline mode</b> (the Online/Offline switch in the top bar) stops every request to the internet.</span>
-    </form>
+    </form></div>
   </div>
 
   <div class="sub-panel stor-group span-all">

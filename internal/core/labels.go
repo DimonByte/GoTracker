@@ -40,10 +40,16 @@ var countryNames = map[string]string{
 	"ID": "Indonesia", "TR": "Turkey", "HU": "Hungary", "RO": "Romania", "BG": "Bulgaria",
 }
 
+// countryAliases: other names for a country (lower case).
+var countryAliases = map[string]string{"united states of america": "United States", "usa": "United States", "korea": "South Korea"}
+
 // CountryName is the display name of one country, given as a code or a name.
 func CountryName(c string) string {
 	c = strings.TrimSpace(c)
 	if n, ok := countryNames[strings.ToUpper(c)]; ok && len(c) == 2 {
+		return n
+	}
+	if n, ok := countryAliases[strings.ToLower(c)]; ok {
 		return n
 	}
 	return c

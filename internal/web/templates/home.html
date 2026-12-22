@@ -118,8 +118,8 @@
           {{if and $ti.Unit .Units}}<li><span>{{$ti.Unit}}</span><b class="num">{{.Units}}</b></li>{{end}}</ul>
       </div>
     </article>{{end}}</div>{{end}}
-  {{with .Counts}}<div class="typegrid">
-    {{range types}}{{$n := index $.Counts .Key}}{{if $n}}<a class="typecard" href="/library/{{.Key}}">{{icon .Icon}}<b>{{$n}}</b><span>{{.Name}}</span></a>{{end}}{{end}}</div>{{end}}
+  {{$pics := .Pics}}{{with .Counts}}<div class="typegrid pics">
+    {{range types}}{{$n := index $.Counts .Key}}{{if $n}}{{$pic := index $pics .Key}}<a class="typecard{{if $pic}} has-pic{{end}}" href="/library/{{.Key}}">{{with $pic}}<img class="tc-pic" src="{{img .}}" alt="" loading="lazy" decoding="async">{{end}}{{icon .Icon}}<b>{{$n}}</b><span>{{.Name}}</span></a>{{end}}{{end}}</div>{{end}}
 </section>
 {{end}}
 </div>{{end}}

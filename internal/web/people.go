@@ -29,6 +29,9 @@ type personTitle struct {
 	AgeMin           int // the title's minimum age (-1 unknown)
 	Adult            bool
 	Done             bool // you finished it
+	Status           core.Status
+	Custom           string // your own status, inside Status
+	Progress, Total  int
 	Genres, TagNames []string
 }
 
@@ -86,7 +89,7 @@ func (s *Server) peopleOf(u *core.User) *peopleIndex {
 	}
 	s.peopleMu.Unlock()
 	x := &peopleIndex{at: time.Now(), by: map[string]*personAgg{}}
-	q := `SELECT e.status, e.id, m.id, m.title, CASE WHEN e.custom_cover<>'' THEN '/img/'||e.custom_cover WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END,
+	q := `SELECT e.status, e.custom_status, e.progress, m.total_units, e.id, m.id, m.title, CASE WHEN e.custom_cover<>'' THEN '/img/'||e.custom_cover WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END,
 		m.type, m.year, m.age_min, m.is_adult, m.cast_json, m.staff, m.genres, m.tags
 		FROM entries e JOIN media m ON m.id=e.media_id
 		WHERE e.user_id=? AND e.visibility<>'hidden' AND ((m.cast_json<>'' AND m.cast_json<>'[]') OR (m.staff<>'' AND m.staff<>'[]'))`
@@ -99,12 +102,12 @@ func (s *Server) peopleOf(u *core.User) *peopleIndex {
 		for rows.Next() {
 			var t personTitle
 			var castJ, staffJ, genresJ, tagsJ string
-			var typ, status string
-			if rows.Scan(&status, &t.EntryID, &t.MediaID, &t.Title, &t.Cover, &typ, &t.Year, &t.AgeMin, &t.Adult, &castJ, &staffJ, &genresJ, &tagsJ) != nil {
+			var typ string
+			if rows.Scan(&t.Status, &t.Custom, &t.Progress, &t.Total, &t.EntryID, &t.MediaID, &t.Title, &t.Cover, &typ, &t.Year, &t.AgeMin, &t.Adult, &castJ, &staffJ, &genresJ, &tagsJ) != nil {
 				continue
 			}
 			t.Type = core.MediaType(typ)
-			t.Done = status == string(core.Completed)
+			t.Done = t.Status == core.Completed
 			_ = json.Unmarshal([]byte(genresJ), &t.Genres)
 			_ = json.Unmarshal([]byte(tagsJ), &t.TagNames)
 			var cast, staff []core.Person
@@ -537,14 +540,15 @@ func (s *Server) personPage(w http.ResponseWriter, r *http.Request) {
 		return out
 	}
 	titles := append([]personTitle(nil), p.Titles...)
+	s.freshStatus(u, titles)
 	sort.SliceStable(titles, func(i, j int) bool { return titles[i].Year > titles[j].Year })
 	qn := url.QueryEscape(p.Name)
-	web := []struct{ Name, URL string }{
-		{"Google", "https://www.google.com/search?q=" + qn},
-		{"DuckDuckGo", "https://duckduckgo.com/?q=" + qn},
-		{"YouTube", "https://www.youtube.com/results?search_query=" + qn},
-		{"Wikipedia", "https://en.wikipedia.org/w/index.php?search=" + qn},
+	var web []struct{ Name, URL string }
+	for _, e := range webEngines(u.Settings) {
+		web = append(web, struct{ Name, URL string }{e.Name, e.URL + qn})
 	}
+	web = append(web, struct{ Name, URL string }{"YouTube", "https://www.youtube.com/results?search_query=" + qn},
+		struct{ Name, URL string }{"Wikipedia", "https://en.wikipedia.org/w/index.php?search=" + qn})
 	anime := byType[core.Anime]+byType[core.Manga]+byType[core.VN] > 0
 	if anime {
 		web = append(web,
@@ -563,7 +567,7 @@ func (s *Server) personPage(w http.ResponseWriter, r *http.Request) {
 		favMedia = p.Titles[0].MediaID
 	}
 	s.render(w, "person", s.page(r, p.Name, "people", map[string]any{
-		"P": p, "Titles": titles, "DoneN": doneCount(titles), "Genres": top(genres, 12), "Tags": top(tags, 16), "Web": web, "Other": other,
+		"P": p, "Titles": titles, "DoneN": doneCount(titles), "Common": commonTiles(titles, top(genres, 12), top(tags, 16)), "Web": web, "Other": other,
 		"Edit": pe, "Hidden": s.peopleHidden(u)[p.Key()], "FavMedia": favMedia,
 		"Fav":       s.Store.FavPeopleKeys(u.ID)[core.FavKey(kind, p.Name, favMedia)],
 		"Following": kind != "character" && s.Store.IsFollowing(u.ID, "person", p.Name), "CanFollow": kind != "character",
@@ -636,6 +640,56 @@ func (s *Server) seenInFor(u *core.User, e *core.Entry) map[string]*seenIn {
 	for _, c := range e.Media.Staff {
 		add("person", c.Name)
 	}
+	return out
+}
+
+// freshStatus reads the titles' status and progress again: the people list is
+// kept for a minute, and these change with every episode.
+func (s *Server) freshStatus(u *core.User, ts []personTitle) {
+	at := map[int64][]int{}
+	for i, t := range ts {
+		at[t.EntryID] = append(at[t.EntryID], i)
+	}
+	rows, err := s.Store.DB.Query(`SELECT id, status, custom_status, progress FROM entries WHERE user_id=?`, u.ID)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var st core.Status
+		var custom string
+		var n int
+		if rows.Scan(&id, &st, &custom, &n) != nil {
+			continue
+		}
+		for _, i := range at[id] {
+			ts[i].Status, ts[i].Custom, ts[i].Progress, ts[i].Done = st, custom, n, st == core.Completed
+		}
+	}
+}
+
+// commonTiles are the picture tiles for the genres and tags a person's titles
+// share. Each tile starts at another title, so they don't all show one cover.
+func commonTiles(ts []personTitle, genres, tags []tagCount) []tagTile {
+	var out []tagTile
+	add := func(kind, param string, list []tagCount, of func(personTitle) []string) {
+		for _, c := range list {
+			t := tagTile{Name: c.Name, Kind: kind, Count: c.N, URL: "/library/all?" + param + "=" + url.QueryEscape(c.Name)}
+			if kind == "genre" {
+				t.Icon = genreIcon(c.Name)
+			}
+			for i := range ts {
+				o := ts[(i+len(out))%len(ts)]
+				if o.Cover != "" && !o.Adult && len(t.Covers) < 3 && containsFold(of(o), c.Name) {
+					t.Covers = append(t.Covers, o.Cover)
+				}
+			}
+			out = append(out, t)
+		}
+	}
+	add("genre", "genre", genres, func(t personTitle) []string { return t.Genres })
+	add("tag", "tag", tags, func(t personTitle) []string { return t.TagNames })
 	return out
 }
 

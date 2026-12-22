@@ -270,6 +270,7 @@ type UserSettings struct {
 	Clock24           bool              `json:"clock24,omitempty"`           // 24-hour times
 	MetaLanguage      string            `json:"meta_language,omitempty"`     // language asked of metadata sites (en, de, ja…)
 	Region            string            `json:"region,omitempty"`            // country for age ratings, stores and streaming (US, GB…)
+	SearchEngine      string            `json:"search_engine,omitempty"`     // web searches open on: "" Google, ddg, bing… (web/search_engines.go)
 	UpcomingDays      int               `json:"upcoming_days,omitempty"`     // how far ahead Upcoming looks (0 = 30 days)
 	AutoDigitalCopy   bool              `json:"auto_digital_copy,omitempty"` // add a Digital copy when the local files are the whole entry
 	HoverStart        string            `json:"hover_start,omitempty"`       // hover previews of your files: "" (a fifth of the way in), random, resume
