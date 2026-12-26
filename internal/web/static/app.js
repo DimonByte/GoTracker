@@ -1861,8 +1861,20 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-check-all]");
     if (!b) return;
-    $$(`${b.dataset.checkAll} input[type=checkbox]`).forEach((c) => (c.checked = b.dataset.v === "1"));
+    $$(`${b.dataset.checkAll} input[type=checkbox]`).forEach((c) => (c.checked = b.type === "checkbox" ? b.checked : b.dataset.v === "1"));
   });
+
+  // Small behaviours the pages mark with an attribute: the Content-Security-
+  // Policy refuses onclick="…" and the like, so none are written in the HTML.
+  document.addEventListener("change", (e) => {
+    const f = e.target.matches?.("[data-submit-on-change]") && e.target.form;
+    if (f) f.method === "post" ? f.requestSubmit() : f.submit();
+  });
+  document.addEventListener("click", (e) => { if (e.target.closest("[data-history-back]")) history.back(); });
+  // a video file without a thumbnail: the word "video" stands in for it
+  const noThumb = (im) => { im.parentNode?.classList.add("none"); im.remove(); };
+  document.addEventListener("error", (e) => { if (e.target.matches?.("img[data-thumb]")) noThumb(e.target); }, true);
+  $$("img[data-thumb]").forEach((im) => { if (im.complete && im.currentSrc && !im.naturalWidth) noThumb(im); });
 
   // Local files: the "N selected · Clear selected" bar shows once something is ticked
   const selbar = $("[data-local-selbar]");

@@ -449,7 +449,7 @@
             </details>{{end}}
             {{if $d.Files}}
             <ul class="filelist">{{range $d.Files}}{{if not .Hidden}}<li>
-              {{$play := ne .Kind "other"}}{{if eq .Kind "video"}}<a class="f-thumb" href="/play/{{$e.ID}}?f={{.Index}}" tabindex="-1" aria-hidden="true"><img loading="lazy" decoding="async" src="/media/{{$e.ID}}/{{.Index}}/thumb" alt="" width="96" height="54" onerror="this.parentNode.classList.add('none');this.remove()"></a>{{else if $play}}<a class="fk fk-{{.Kind}}" href="/play/{{$e.ID}}?f={{.Index}}" tabindex="-1" aria-hidden="true">{{.Kind}}</a>{{else}}<span class="fk fk-{{.Kind}}">{{.Kind}}</span>{{end}}
+              {{$play := ne .Kind "other"}}{{if eq .Kind "video"}}<a class="f-thumb" href="/play/{{$e.ID}}?f={{.Index}}" tabindex="-1" aria-hidden="true"><img loading="lazy" decoding="async" src="/media/{{$e.ID}}/{{.Index}}/thumb" alt="" width="96" height="54" data-thumb></a>{{else if $play}}<a class="fk fk-{{.Kind}}" href="/play/{{$e.ID}}?f={{.Index}}" tabindex="-1" aria-hidden="true">{{.Kind}}</a>{{else}}<span class="fk fk-{{.Kind}}">{{.Kind}}</span>{{end}}
               {{if $play}}<a class="fn" href="/play/{{$e.ID}}?f={{.Index}}" title="{{.Rel}} · open in GoTracker">{{else}}<span class="fn" title="{{.Rel}}">{{end}}{{if .Episode}}<b>{{if .Season}}{{.EpShort}}{{else}}Ep {{.Episode}}{{end}}</b> · {{end}}{{.Rel}}{{with .Variant}} <span class="chip inline small">{{.}}</span>{{end}}{{if $play}}</a>{{else}}</span>{{end}}
               <span class="muted small">{{fsize .Size}}</span>
               {{if ne .Kind "other"}}<a class="mini" href="/play/{{$e.ID}}?f={{.Index}}" title="Open in GoTracker">{{icon "play"}}</a>{{end}}

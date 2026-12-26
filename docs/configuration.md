@@ -20,6 +20,17 @@ No C compiler is needed, because the SQLite engine is pure Go.
 ## Other devices on your network
 The network menu at the top (*Local PC*) switches between **Local PC only** (this computer only), **Offline** (nothing goes to or comes from the internet) and **Server** (phones and other devices on the same network can connect); the button then reads *No internet* or *Hosting*. An admin can also choose this in Admin → **Server hosting**, which shows the addresses to open on the other device. Switching to Server asks you to confirm first, then restarts GoTracker. The choice is saved in `listen.txt` in the data folder and used from the next start; an `-addr` flag or `GOTRACKER_ADDR` still wins.
 
+## Behind a reverse proxy
+Have the proxy pass on the site's name and the visitor's address. Without them, GoTracker can mistake a visitor for someone sitting at this computer, who may start programs with *Open externally*. Caddy and Traefik do this by themselves; nginx needs:
+
+```nginx
+proxy_set_header Host $host;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+proxy_set_header X-Forwarded-Proto $scheme;
+```
+
+*Open externally* and the computer's own file dialog work only at `http://localhost:8085` on the computer itself, not through the proxy's address.
+
 ## Command-line options
 | Flag | Meaning |
 |---|---|

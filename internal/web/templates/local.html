@@ -43,7 +43,7 @@
 </div>
 {{if not $d.Rows}}<div class="empty"><p>Nothing matches. <a href="/local{{with $d.Type}}?type={{.}}{{end}}">Clear the filter</a></p></div>{{else}}
 <div class="table-wrap"><table class="table local-table">
-  <thead><tr><th><label class="cell-check"><input type="checkbox" data-check-all="#localRows" data-v="1" title="Tick all" aria-label="Tick all" onclick="this.dataset.v=this.checked?'1':'0'"></label></th><th></th><th>Title</th><th>Status</th><th>Files</th><th>Path</th><th></th></tr></thead>
+  <thead><tr><th><label class="cell-check"><input type="checkbox" data-check-all="#localRows" data-v="1" title="Tick all" aria-label="Tick all"></label></th><th></th><th>Title</th><th>Status</th><th>Files</th><th>Path</th><th></th></tr></thead>
   <tbody id="localRows">{{range $d.Rows}}{{$e := .E}}{{$ti := typeInfo $e.Media.Type}}<tr>
     <td><label class="cell-check"><input type="checkbox" name="ids" value="{{$e.ID}}" form="localClear" aria-label="Select {{titleOf $u $e.Media}}"></label></td>
     <td class="thumb">{{if $e.Cover}}<img loading="lazy" decoding="async" src="{{img $e.Cover}}" alt="">{{end}}</td>

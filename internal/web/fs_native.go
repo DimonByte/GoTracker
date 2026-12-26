@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"errors"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -25,14 +24,7 @@ import (
 // a proxy), from an admin, and this OS has a dialog GoTracker can open.
 func (s *Server) nativePickOK(r *http.Request) bool {
 	u := s.currentUser(r)
-	if u == nil || !u.IsAdmin || r.Header.Get("X-Forwarded-For") != "" || r.Header.Get("Forwarded") != "" {
-		return false
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return false
-	}
-	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
+	if u == nil || !u.IsAdmin || !isLocalRequest(r) {
 		return false
 	}
 	switch runtime.GOOS {

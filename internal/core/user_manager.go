@@ -28,7 +28,9 @@ func hashToken(t string) string {
 // RandomToken returns a URL-safe random token.
 func RandomToken(n int) string {
 	b := make([]byte, n)
-	rand.Read(b)
+	if _, err := rand.Read(b); err != nil {
+		panic("no secure random numbers: " + err.Error()) // never hand out a guessable token
+	}
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 

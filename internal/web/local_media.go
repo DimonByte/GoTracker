@@ -11,7 +11,6 @@ import (
 	"io"
 	"io/fs"
 	"mime"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -747,22 +746,13 @@ func (s *Server) serveArchiveFile(w http.ResponseWriter, r *http.Request) {
 
 // ---------- open externally (only for the machine GoTracker runs on) ----------
 
-func isLocalRequest(r *http.Request) bool {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return false
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
-}
-
 func (s *Server) openExternally(w http.ResponseWriter, r *http.Request) {
 	u, e, files, ok := s.entryFiles(w, r)
 	if !ok {
 		return
 	}
 	if !isLocalRequest(r) {
-		writeJSON(w, 403, map[string]string{"error": "Open externally only works on the computer running GoTracker — copy the path instead."})
+		writeJSON(w, 403, map[string]string{"error": "Open externally only works on the computer running GoTracker, at its http://localhost address — copy the path instead."})
 		return
 	}
 	target := e.LocalPath

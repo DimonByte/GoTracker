@@ -13,7 +13,7 @@
         <form method="post" action="/admin/users/{{.ID}}" class="row gap">{{template "csrf" $p}}<input type="hidden" name="action" value="password"><input type="password" name="password" placeholder="New password" minlength="8" required autocomplete="new-password"><button class="btn small">Set</button></form>
         {{if ne .ID $p.User.ID}}
         <form method="post" action="/admin/users/{{.ID}}" data-confirm="Turn off two-factor login for {{.Username}}? (Use this if they lost their phone and recovery codes.)">{{template "csrf" $p}}<input type="hidden" name="action" value="reset2fa"><button class="btn small ghost" title="Turn off this user's two-factor login">Reset 2FA</button></form>
-        <form method="post" action="/admin/users/{{.ID}}">{{template "csrf" $p}}<input type="hidden" name="action" value="admin"><button class="btn small">{{if .IsAdmin}}Revoke admin{{else}}Make admin{{end}}</button></form>
+        <form method="post" action="/admin/users/{{.ID}}"{{if not .IsAdmin}} data-confirm="Make {{.Username}} an admin? Admins can open any file on this computer and change every setting, so only do this for someone you would let use the computer itself."{{end}}>{{template "csrf" $p}}<input type="hidden" name="action" value="admin"><button class="btn small">{{if .IsAdmin}}Revoke admin{{else}}Make admin{{end}}</button></form>
         <form method="post" action="/admin/users/{{.ID}}" data-confirm="Delete {{.Username}} and all of their data?">{{template "csrf" $p}}<input type="hidden" name="action" value="delete"><button class="btn small danger">Delete</button></form>
         {{end}}</div></td></tr>{{end}}</tbody>
   </table></div>
@@ -24,7 +24,7 @@
     <label class="check"><input type="checkbox" name="admin"> Admin</label>
     <button class="btn primary">{{icon "plus"}} Add user</button>
   </form>
-  <p class="muted small">{{icon "lock"}} Only admins make accounts: there's no sign-up on the sign-in page.</p>
+  <p class="muted small">{{icon "lock"}} Only admins make accounts: there's no sign-up on the sign-in page. An admin can open any file this computer's GoTracker can, so make someone an admin only if you would let them use the computer itself.</p>
 </section>
 
 
@@ -363,8 +363,8 @@
     <a class="btn small" href="/admin/console?download=1">{{icon "download"}} Save as a text file</a>
     <form method="post" action="/admin/console">{{template "csrf" $p}}<input type="hidden" name="clear" value="1"><button class="btn small ghost">{{icon "x"}} Clear</button></form>
     <form method="post" action="/admin/console" class="row gap">{{template "csrf" $p}}
-      <label class="check small"><input type="checkbox" name="verbose" {{if $d.Verbose}}checked{{end}} onchange="this.form.requestSubmit()"> Step-by-step messages (getting metadata, saving to the database, backups, exports, syncs, scans…)</label>
-      <label class="check small" title="Also GOTRACKER_DEBUG=1 when starting GoTracker"><input type="checkbox" name="debug" {{if $d.Debug}}checked{{end}} onchange="this.form.requestSubmit()"> Debug mode: log everything (every page and request with its time, every request to a website, background work such as intro detection and scans). Makes the console busy; turn it off when done</label></form>
+      <label class="check small"><input type="checkbox" name="verbose" {{if $d.Verbose}}checked{{end}} data-submit-on-change> Step-by-step messages (getting metadata, saving to the database, backups, exports, syncs, scans…)</label>
+      <label class="check small" title="Also GOTRACKER_DEBUG=1 when starting GoTracker"><input type="checkbox" name="debug" {{if $d.Debug}}checked{{end}} data-submit-on-change> Debug mode: log everything (every page and request with its time, every request to a website, background work such as intro detection and scans). Makes the console busy; turn it off when done</label></form>
   </div>
   <p class="muted small">Attach the saved file when reporting a problem — check it first: it can contain titles and usernames.</p>
 </section>

@@ -125,6 +125,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "internal error", 500)
 		}
 	}()
+	guardBody(w, r, bodyLimit(r.URL.Path))
+	r, nonce := withNonce(r)
 	h := w.Header()
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("X-Frame-Options", "SAMEORIGIN")
@@ -134,7 +136,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if incognito(r) && !strings.HasPrefix(r.URL.Path, "/static/") {
 		h.Set("Cache-Control", "no-store") // incognito: the browser keeps no copy of pages
 	}
-	h.Set("Content-Security-Policy", "default-src 'self'; img-src * data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://embed.nicovideo.jp; media-src 'self' blob:; connect-src 'self'")
+	h.Set("Content-Security-Policy", "default-src 'self'; img-src * data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-"+nonce+"'; object-src 'none'; base-uri 'self'; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://embed.nicovideo.jp; media-src 'self' blob:; connect-src 'self'")
 	if gw, ok := gzipWriter(w, r); ok {
 		defer gw.Close()
 		w = gw
@@ -607,8 +609,11 @@ func (s *Server) requireUser(next http.HandlerFunc) http.Handler {
 			return
 		}
 		if r.Method != "GET" && r.Method != "HEAD" {
-			r.Body = http.MaxBytesReader(w, r.Body, 512<<20)
 			if !s.checkCSRF(r) {
+				if bodyTooBig(r) {
+					http.Error(w, "that upload is too big", http.StatusRequestEntityTooLarge)
+					return
+				}
 				http.Error(w, "invalid or missing CSRF token — reload the page and try again", http.StatusForbidden)
 				return
 			}
@@ -669,6 +674,7 @@ func (s *Server) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
 
 func (s *Server) requireAPI(next http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
 		tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if tok == "" {
 			tok = r.Header.Get("X-API-Key")
@@ -685,7 +691,6 @@ func (s *Server) requireAPI(next http.HandlerFunc) http.Handler {
 			writeJSON(w, 401, map[string]string{"error": "missing or invalid API token (Authorization: Bearer gt_...)"})
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
 		next(w, r.WithContext(userCtx(r.Context(), u)))
 	})
 }
@@ -753,6 +758,7 @@ type Page struct {
 	Types       []core.TypeInfo
 	Version     string
 	AssetV      string // "?v=" for app.css / app.js: changes whenever they do
+	Nonce       string // lets this page's inline scripts run (Content-Security-Policy)
 	Bare        bool
 	Counts      map[core.MediaType]int
 	Data        any
@@ -768,7 +774,7 @@ type Page struct {
 }
 
 func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
-	p := &Page{Title: title, Nav: nav, Data: data, Version: Version, AssetV: assetVersion(), Req: r, CSRF: s.csrfFor(r), Offline: meta.Offline(), Purge: s.purgeAllowed()}
+	p := &Page{Title: title, Nav: nav, Data: data, Version: Version, AssetV: assetVersion(), Req: r, Nonce: nonceOf(r), CSRF: s.csrfFor(r), Offline: meta.Offline(), Purge: s.purgeAllowed()}
 	p.User = s.currentUser(r)
 	p.Incognito = incognito(r)
 	p.PrivSearch = privateSearch(r, p.User)

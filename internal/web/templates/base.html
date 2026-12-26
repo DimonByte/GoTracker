@@ -14,11 +14,11 @@
   <!-- open entry pages faster: the browser fetches one while the mouse rests on its link -->
   <!-- pages reached with the browser's Back / Forward show at once instead of
        fading in (the browser paints them before the fade could start) -->
-  <script>try{var n=performance.getEntriesByType("navigation")[0];if(sessionStorage.getItem("gt-backin")){document.documentElement.classList.add("gt-backin");sessionStorage.removeItem("gt-backin");sessionStorage.removeItem("gt-bf")}else if((n&&n.type==="back_forward")||sessionStorage.getItem("gt-bf")){var h=document.documentElement,act=window.navigation&&navigation.activation,fwd=act&&act.from&&act.entry&&act.entry.index>act.from.index;h.classList.add("gt-histnav",fwd?"gt-fwdin":"gt-backin");sessionStorage.removeItem("gt-bf")}}catch(e){}</script>
-  <script>try{ {{with .User}}{{with .Settings.StartView}}if(!sessionStorage.getItem("gt-started")){sessionStorage.setItem("gt-started","1");localStorage.setItem("gt-view",{{.}})}{{end}}{{end}}if(localStorage.getItem("gt-view")==="tv"){var p=location.pathname,t=p==="/"?"/tv":/^\/library\/[a-z0-9_-]+$/.test(p)?"/tv"+p+location.search:/^\/entry\/\d+$/.test(p)?"/tv"+p:"";if(t)location.replace(t);document.documentElement.classList.add("tv-view")}}catch(e){}</script>
+  <script nonce="{{.Nonce}}">try{var n=performance.getEntriesByType("navigation")[0];if(sessionStorage.getItem("gt-backin")){document.documentElement.classList.add("gt-backin");sessionStorage.removeItem("gt-backin");sessionStorage.removeItem("gt-bf")}else if((n&&n.type==="back_forward")||sessionStorage.getItem("gt-bf")){var h=document.documentElement,act=window.navigation&&navigation.activation,fwd=act&&act.from&&act.entry&&act.entry.index>act.from.index;h.classList.add("gt-histnav",fwd?"gt-fwdin":"gt-backin");sessionStorage.removeItem("gt-bf")}}catch(e){}</script>
+  <script nonce="{{.Nonce}}">try{ {{with .User}}{{with .Settings.StartView}}if(!sessionStorage.getItem("gt-started")){sessionStorage.setItem("gt-started","1");localStorage.setItem("gt-view",{{.}})}{{end}}{{end}}if(localStorage.getItem("gt-view")==="tv"){var p=location.pathname,t=p==="/"?"/tv":/^\/library\/[a-z0-9_-]+$/.test(p)?"/tv"+p+location.search:/^\/entry\/\d+$/.test(p)?"/tv"+p:"";if(t)location.replace(t);document.documentElement.classList.add("tv-view")}}catch(e){}</script>
   <!-- the cover you clicked grows into the entry page's cover (a view transition, kit §11); the rest of the page keeps its own fade -->
-  <script>addEventListener("pagereveal",function(e){if(!e.viewTransition)return;var q=function(){};e.viewTransition.ready.catch(q);e.viewTransition.finished.catch(q);e.viewTransition.updateCallbackDone&&e.viewTransition.updateCallbackDone.catch(q);var on=sessionStorage.getItem("gt-vt");sessionStorage.removeItem("gt-vt");var b=document.body,c=b?b.classList:{contains:function(){return false}};var off=c.contains("no-anim")||c.contains("no-anim-page")||(matchMedia("(prefers-reduced-motion: reduce)").matches&&!c.contains("force-motion"));var img=document.querySelector(".detail-cover img");if(!on||off||!img){e.viewTransition.skipTransition();return}document.documentElement.classList.add("gt-vt");img.style.viewTransitionName="gt-cover";e.viewTransition.finished.finally(function(){img.style.viewTransitionName=""})});</script>
-  <script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/entry/:id"},"eagerness":"moderate"}]}</script>
+  <script nonce="{{.Nonce}}">addEventListener("pagereveal",function(e){if(!e.viewTransition)return;var q=function(){};e.viewTransition.ready.catch(q);e.viewTransition.finished.catch(q);e.viewTransition.updateCallbackDone&&e.viewTransition.updateCallbackDone.catch(q);var on=sessionStorage.getItem("gt-vt");sessionStorage.removeItem("gt-vt");var b=document.body,c=b?b.classList:{contains:function(){return false}};var off=c.contains("no-anim")||c.contains("no-anim-page")||(matchMedia("(prefers-reduced-motion: reduce)").matches&&!c.contains("force-motion"));var img=document.querySelector(".detail-cover img");if(!on||off||!img){e.viewTransition.skipTransition();return}document.documentElement.classList.add("gt-vt");img.style.viewTransitionName="gt-cover";e.viewTransition.finished.finally(function(){img.style.viewTransitionName=""})});</script>
+  <script type="speculationrules" nonce="{{.Nonce}}">{"prefetch":[{"where":{"href_matches":"/entry/:id"},"eagerness":"moderate"}]}</script>
 </head>
 {{if .Bare}}
 <body class="bare">
@@ -34,9 +34,9 @@
 {{else}}{{$s := .User.Settings}}
 <body{{if $s.NowPlayingOff}} data-no-now-playing="1"{{end}}{{if $s.TrailersOn}} data-trailers-ok="1"{{end}} data-hover-start="{{$s.HoverStart}}" data-date-mode="{{$s.DateOnStatus}}"{{if .Purge}} data-purge="1"{{end}} data-datefmt="{{$s.DateFormat}}"{{if $s.Clock24}} data-clock24="1"{{end}} class="cards-{{$s.CardSize}} ic-{{$s.IconSet}}{{if $s.SpoilerGuard}} spoil-guard{{end}}{{with $s.ProgressStyle}} pb-{{.}}{{end}}{{if $s.QuickbarTint}} st-tint-on{{end}}{{if $s.BlurAdult}} blur-adult{{end}}{{if $s.Compact}} compact{{end}}{{if $s.HideAgeBadge}} hide-age{{end}}{{if $s.HideScoreBadge}} hide-score{{end}}{{if $s.HideStatusChip}} hide-status{{end}}{{if $s.ReduceMotion}} no-anim{{end}}{{if $s.ForceMotion}} force-motion{{end}}{{if $s.NoAnimHover}} no-anim-hover{{end}}{{if $s.NoAnimProgress}} no-anim-progress{{end}}{{if $s.NoAnimPage}} no-anim-page{{end}}{{if $s.HighContrast}} high-contrast{{end}}{{if $s.LargeText}} a11y-text{{end}}{{if $s.BigTargets}} a11y-targets{{end}}{{if $s.AlwaysFocus}} a11y-focus{{end}}{{if $s.ReadableHover}} readable-hover{{end}}{{if not $s.HoverPreviewOff}} hover-preview{{end}}{{if $s.TabsPill}} tabs-pill{{end}}{{$sp := $s.SidePos}}{{if eq $sp "right"}} side-right{{else if eq $sp "top"}} side-top{{else if eq $sp "pill"}} side-top side-pill{{end}}{{if $s.AnimTilt}} anim-tilt{{end}}{{if not $s.NoAnimHoverProg}} anim-hover-prog{{end}}{{if not $s.NoAnimShine}} anim-shine{{end}}{{if not $s.NoAnimNavSlide}} anim-nav-slide{{end}}" data-csrf="{{.CSRF}}"{{if $s.HoverTrailer}} data-trailer="{{$s.TrailerVolume}}"{{end}}{{if $s.NavArt}} data-nav-art="1"{{end}}{{if and $s.Sounds (not $s.SoundsTVOnly)}} data-sounds="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}"{{end}}>
 <script type="application/json" id="gtStatuses">{{statusMenu $s .Type}}</script>
-<script>window.gtIconSet = {{jsIcons}};</script>
+<script nonce="{{.Nonce}}">window.gtIconSet = {{jsIcons}};</script>
 <script type="application/json" id="gtPlayerPrefs">{{json .User.Settings.PlayerPrefs}}</script>
-<script>/* the players' choices (subtitle style…) live with the account: the saved ones
+<script nonce="{{.Nonce}}">/* the players' choices (subtitle style…) live with the account: the saved ones
    are put in this browser's storage before the players read it, and a change
    there is sent back, so clearing cookies and site data loses nothing */
 (function(){var K=["gt-subs","gt-tv-subsize","gt-tv-subpos","gt-tv-subbg"],p={};try{p=JSON.parse(document.getElementById("gtPlayerPrefs").textContent)||{}}catch(e){}
@@ -48,7 +48,7 @@ S.setItem=function(k,v){set.call(this,k,v);try{mark(this,k,String(v))}catch(e){}
 S.removeItem=function(k){rm.call(this,k);try{mark(this,k,null)}catch(e){}};
 try{K.forEach(function(k){var v=localStorage.getItem(k);if(typeof p[k]!=="string"&&v!==null){dirty[k]=v;t=t||setTimeout(send,1500)}})}catch(e){}
 addEventListener("pagehide",function(){if(t){clearTimeout(t);send()}})})();</script>
-<script>try{if(localStorage.getItem("sideMini")==="1")document.body.classList.add("side-mini")}catch(e){}
+<script nonce="{{.Nonce}}">try{if(localStorage.getItem("sideMini")==="1")document.body.classList.add("side-mini")}catch(e){}
 /* covers wait for their rise before the first paint (app.js starts it); without app.js they show after 3 s.
    Back / Forward: the page slides in as a whole, so the covers already there don't hide and rise again */
 try{var b=document.body.classList,hc=document.documentElement.classList;if(!hc.contains("gt-backin")&&!hc.contains("gt-fwdin")&&!b.contains("no-anim")&&!b.contains("no-anim-page")&&"IntersectionObserver"in window&&(!matchMedia("(prefers-reduced-motion: reduce)").matches||b.contains("force-motion"))){document.documentElement.classList.add("gt-rise");setTimeout(function(){if(!window.gtRiseOn)document.documentElement.classList.remove("gt-rise")},3000)}}catch(e){}</script>
@@ -108,7 +108,7 @@ try{var b=document.body.classList,hc=document.documentElement.classList;if(!hc.c
     </div></div>
   </nav>
 </aside>
-<script>/* runs before the page is drawn: the sidebar's folded groups and empty libraries, then the selection sliding from the button you came from (app.js keeps the clicks) */
+<script nonce="{{.Nonce}}">/* runs before the page is drawn: the sidebar's folded groups and empty libraries, then the selection sliding from the button you came from (app.js keeps the clicks) */
 (function(){try{
 var nav=document.querySelector(".sidebar nav");if(!nav)return;
 var b=document.querySelector("[data-show-empty]");if(b&&localStorage.getItem("gt-show-empty")==="1")b.closest(".nav-group").classList.add("show-empty");
