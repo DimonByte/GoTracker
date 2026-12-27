@@ -3,6 +3,7 @@ package apis
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -16,6 +17,9 @@ import (
 
 // KitsuPull reads a public Kitsu library (anime + manga) by username.
 func KitsuPull(ctx context.Context, username string, job *core.Job) ([]imports.Item, error) {
+	if strings.TrimSpace(username) == "" {
+		return nil, errors.New("Kitsu username required")
+	}
 	h := map[string]string{"Accept": "application/vnd.api+json"}
 	var users struct {
 		Data []struct {
@@ -47,6 +51,7 @@ func KitsuPull(ctx context.Context, username string, job *core.Job) ([]imports.I
 					Progress       int    `json:"progress"`
 					RatingTwenty   int    `json:"ratingTwenty"`
 					ReconsumeCount int    `json:"reconsumeCount"`
+					Reconsuming    bool   `json:"reconsuming"`
 					StartedAt      string `json:"startedAt"`
 					ProgressedAt   string `json:"progressedAt"`
 					FinishedAt     string `json:"finishedAt"`
@@ -136,7 +141,10 @@ func KitsuPull(ctx context.Context, username string, job *core.Job) ([]imports.I
 			if it.Status == "" {
 				it.Status = core.Planned
 			}
-			it.AddID("kitsu", ref.ID, "https://kitsu.io/"+ref.Type+"/"+mi.Slug)
+			if a.Reconsuming {
+				it.Status = core.Repeating
+			}
+			it.AddID("kitsu", ref.ID, "https://kitsu.app/"+ref.Type+"/"+mi.Slug)
 			if v := mal[ref.Type+":"+ref.ID]; v != "" {
 				it.AddID("mal", v, "")
 			}

@@ -91,11 +91,8 @@ func steamItem(appid int, name string, playtime int, last int64) imports.Item {
 	} else {
 		it.Status = core.Planned
 	}
-	if last > 0 {
-		it.EndDate = time.Unix(last, 0).Format("2006-01-02")
-		if it.Status == core.Current {
-			it.StartDate = ""
-		}
+	if last > 0 { // when it was last played: history, not a finish date
+		it.Activity = []core.Activity{{Day: time.Unix(last, 0).Format("2006-01-02"), Kind: "import", Amount: 1, Minutes: playtime}}
 	}
 	it.AddID("steam", id, "https://store.steampowered.com/app/"+id+"/")
 	return it

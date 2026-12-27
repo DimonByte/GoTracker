@@ -92,6 +92,8 @@ type EntryFilter struct {
 	Tag          string
 	Person       string // in the cast, staff or creators, or a character's name
 	Studio       string // made or published by this studio / network / publisher
+	Store        string // a copy from this game store (GameStores key)
+	Platform     string // a game out on this platform
 	Season       string // the anime season it came out in ("Spring 2019")
 	Country      string // made in this country (a name or a two-letter code)
 	Format       string // TV, Movie, OVA, Hardcover… (exact, any case)
@@ -113,6 +115,7 @@ type EntryFilter struct {
 	YearTo       int
 	Priority     int // -1 = any
 	HasLocal     bool
+	Installed    string // "1" = linked to a folder that is there, "0" = the rest
 	LocalFirst   bool   // titles with files on this computer before the rest (then the chosen sort)
 	NoAutoOnly   bool   // Owned: leave out titles whose only copies were added from local files
 	Provider     string // linked to this external source
@@ -195,8 +198,19 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 		// studios are stored as JSON, where "&", "<" and ">" are written &…
 		st = strings.ReplaceAll(st, `"`, ``)
 		enc, _ := json.Marshal(st)
-		where = append(where, "(m.studios LIKE ? OR m.studios LIKE ?)")
-		args = append(args, `%"`+st+`"%`, "%"+string(enc)+"%")
+		// games: developers and publishers listed as creators count too
+		where = append(where, `(m.studios LIKE ? OR m.studios LIKE ? OR (m.type IN ('game','vn','mod') AND EXISTS(
+			SELECT 1 FROM json_each(CASE WHEN json_valid(m.creators) THEN m.creators ELSE '[]' END) cr
+			WHERE trim(json_extract(cr.value,'$.name'))=? COLLATE NOCASE AND lower(coalesce(json_extract(cr.value,'$.role'),'')) IN ('','developer','publisher'))))`)
+		args = append(args, `%"`+st+`"%`, "%"+string(enc)+"%", st)
+	}
+	if f.Store != "" {
+		w, a := storeWhere(f.Store)
+		where, args = append(where, w), append(args, a...)
+	}
+	if strings.TrimSpace(f.Platform) != "" {
+		w, a := platformWhere(f.Platform)
+		where, args = append(where, w), append(args, a...)
 	}
 	if v := strings.TrimSpace(f.Season); v != "" {
 		// the site's season, else the release date's
@@ -288,6 +302,12 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 	if f.HasLocal {
 		where = append(where, "e.local_path<>''")
 	}
+	switch f.Installed {
+	case "1":
+		where = append(where, installedWhere)
+	case "0":
+		where = append(where, "NOT "+installedWhere)
+	}
 	if f.Provider != "" {
 		where = append(where, "EXISTS (SELECT 1 FROM media_ids i WHERE i.media_id=m.id AND i.provider=?)")
 		args = append(args, f.Provider)
@@ -328,6 +348,7 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 		"finished": "e.end_date",
 		"runtime":  "(m.runtime * max(m.total_units,1))",
 		"playtime": "e.playtime_minutes",
+		"disk":     "coalesce((SELECT ds.bytes FROM disk_sizes ds WHERE ds.entry_id=e.id AND ds.path=e.local_path AND ds.gone=0),0)",
 		"age":      "(m.age_min < 0) ASC, m.age_min",
 		"priority": "e.priority",
 		"type":     "m.type",
@@ -892,6 +913,7 @@ type SyncAccount struct {
 	Provider   string
 	Username   string
 	Token      string
+	Refresh    string // renews Token when it runs out ("" = the service has none)
 	Push       bool
 	LastSync   string
 	LastResult string
@@ -899,7 +921,7 @@ type SyncAccount struct {
 
 // SyncAccounts lists a user's linked services (userID 0 = all users).
 func (s *Store) SyncAccounts(userID int64) []SyncAccount {
-	q := `SELECT id,user_id,provider,username,token,push,last_sync,last_result FROM sync_accounts`
+	q := `SELECT id,user_id,provider,username,token,refresh,push,last_sync,last_result FROM sync_accounts`
 	var args []any
 	if userID > 0 {
 		q += ` WHERE user_id=?`
@@ -913,10 +935,10 @@ func (s *Store) SyncAccounts(userID int64) []SyncAccount {
 	var out []SyncAccount
 	for rows.Next() {
 		var a SyncAccount
-		if err := rows.Scan(&a.ID, &a.UserID, &a.Provider, &a.Username, &a.Token, &a.Push, &a.LastSync, &a.LastResult); err != nil {
+		if err := rows.Scan(&a.ID, &a.UserID, &a.Provider, &a.Username, &a.Token, &a.Refresh, &a.Push, &a.LastSync, &a.LastResult); err != nil {
 			continue
 		}
-		a.Token = decField(a.UserID, a.Token)
+		a.Token, a.Refresh = decField(a.UserID, a.Token), decField(a.UserID, a.Refresh)
 		out = append(out, a)
 	}
 	return out
@@ -932,11 +954,12 @@ func (s *Store) GetSyncAccount(userID int64, provider string) (*SyncAccount, err
 	return nil, ErrNotFound
 }
 
-// SaveSyncAccount upserts a linked service.
+// SaveSyncAccount upserts a linked service. An empty Refresh keeps the saved one.
 func (s *Store) SaveSyncAccount(a *SyncAccount) error {
-	_, err := s.DB.Exec(`INSERT INTO sync_accounts(user_id,provider,username,token,push) VALUES(?,?,?,?,?)
-		ON CONFLICT(user_id,provider) DO UPDATE SET username=excluded.username, token=excluded.token, push=excluded.push`,
-		a.UserID, a.Provider, a.Username, encField(a.UserID, a.Token), a.Push)
+	_, err := s.DB.Exec(`INSERT INTO sync_accounts(user_id,provider,username,token,refresh,push) VALUES(?,?,?,?,?,?)
+		ON CONFLICT(user_id,provider) DO UPDATE SET username=excluded.username, token=excluded.token, push=excluded.push,
+		refresh=CASE WHEN excluded.refresh<>'' THEN excluded.refresh ELSE refresh END`,
+		a.UserID, a.Provider, a.Username, encField(a.UserID, a.Token), encField(a.UserID, a.Refresh), a.Push)
 	return err
 }
 

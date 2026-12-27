@@ -6,7 +6,7 @@
   <a href="#overview">{{icon "db"}} Overview</a>
   <a href="#mymeta">{{icon "user"}} My metadata</a>
   {{if $p.User.IsAdmin}}<a href="#globalmeta">{{icon "shield"}} Global metadata</a>{{end}}
-  <a href="#computer">{{icon "folder"}} This computer</a>
+  <a href="#computer">{{icon "folder"}} Media folders</a>
   <a href="#sync">{{icon "sync"}} My sync &amp; accounts</a>
   <a href="#import">{{icon "upload"}} Import data</a>
   <a href="#export">{{icon "download"}} Export data</a>
@@ -50,12 +50,12 @@
       {{range $d.Extra}}<div class="prov-pill"><label class="check"><input type="checkbox" name="on_{{.Key}}" {{if not (index $d.S.ProviderOff .Key)}}checked{{end}}> <b>{{.Name}}</b></label><span class="muted small">ratings &amp; age ratings</span>
         <button type="button" class="btn small ghost" data-test-provider="{{.Key}}" data-test-url="/settings/providers/test">{{icon "check"}} Test</button><span class="test-result small" aria-live="polite"></span></div>{{end}}
     </div>
-    <h3 class="sub-head">{{icon "folder"}} On this computer</h3>
+    <h3 class="sub-head">{{icon "folder"}} Local media</h3>
     <div class="prov-grid">{{range $d.UserProvs}}{{if .Local}}
       <div class="prov-pill{{if .AdminOff}} off{{end}}"><label class="check"><input type="checkbox" name="on_{{.Key}}" {{if .On}}checked{{end}} {{if .AdminOff}}disabled title="Off on this server: an admin can turn it on"{{end}}> <b>{{.Name}}</b></label>
         <span class="muted small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}</span></div>{{end}}{{end}}
     </div>
-    <p class="muted small">{{icon "folder"}} Their folders and files are set {{if $p.User.IsAdmin}}under <a href="#computer">This computer</a>{{else}}by an admin{{end}}. {{icon "info"}} <b>Test</b> uses the saved keys — save first after changing one. {{icon "lock"}} Turn on whole-database encryption (Admin → Database) to keep keys encrypted on disk.</p>
+    <p class="muted small">{{icon "folder"}} Their folders and files are set {{if $p.User.IsAdmin}}under <a href="#computer">Media folders</a>{{else}}by an admin{{end}}. {{icon "info"}} <b>Test</b> uses the saved keys — save first after changing one. {{icon "lock"}} Turn on whole-database encryption (Admin → Database) to keep keys encrypted on disk.</p>
     <div class="form-actions"><button class="btn primary">{{icon "check"}} Save providers</button></div>
   </form>
 </section>
@@ -65,12 +65,12 @@
   <div class="panel-head"><h2>{{icon "key"}} Global metadata setup<span class="hint">Admins · used for everyone</span></h2></div>
   <p class="muted">Most sources work without keys. Free keys unlock the rest — notably <b>TMDB for movies</b> (and richer TV data) and the <b>MyAnimeList client ID</b>, which is used both for MAL search and MAL import. Every source here is an official API or one that well-known trackers (Ryot, Yamtrack, MediaTracker, Playnite) also use; those with the <i>unofficial</i> chip are unofficial — read the note.</p>
   <form method="post" action="/admin/providers" class="stack">{{template "csrf" $p}}<input type="hidden" name="scope" value="global">
-    <p class="muted small">{{icon "folder"}} Sources on this computer (Calibre, Playnite, installed games, .nfo / ComicInfo / EPUB files) are under <a href="#computer">This computer</a>.</p>
+    <p class="muted small">{{icon "folder"}} Local sources (Calibre, Playnite, installed games, .nfo / ComicInfo / EPUB files) are under <a href="#computer">Media folders</a>.</p>
     <div class="table-wrap"><table class="table">
       <thead><tr><th>On</th><th>Provider</th><th>Types</th><th>Credentials</th></tr></thead>
       <tbody>{{range $d.AdminProvs}}{{if not .Local}}<tr>
         <td><label class="cell-check"><input type="checkbox" name="enabled_{{.Key}}" {{if not .Disabled}}checked{{end}} aria-label="Enable {{.Name}}"{{if .WarnOn}} data-warn-on="It's off by default. {{.Notice}}"{{end}}{{if and .Terms (not .Agreed)}} data-terms="{{.Terms.Name}}" data-terms-url="{{.Terms.Terms}}" data-terms-licence="{{.Terms.Licence}}"{{if .Terms.SiteOnly}} data-terms-site{{end}}{{end}}></label></td>
-        <td class="strong">{{.Name}}{{with .Local}}<div class="muted small">{{icon "folder"}} On this computer · {{.}}</div>{{end}}{{with .Notice}}<div class="note-warn small">{{icon "info"}} {{.}}</div>{{end}}<div class="test-cell"><button type="button" class="btn small ghost" data-test-provider="{{.Key}}" data-test-url="/admin/providers/test" title="Check that this site answers (uses the saved keys)">{{icon "check"}} Test</button><span class="test-result small" aria-live="polite"></span></div></td>
+        <td class="strong">{{.Name}}{{with .Local}}<div class="muted small">{{icon "folder"}} Local media: {{.}}</div>{{end}}{{with .Notice}}<div class="note-warn small">{{icon "info"}} {{.}}</div>{{end}}<div class="test-cell"><button type="button" class="btn small ghost" data-test-provider="{{.Key}}" data-test-url="/admin/providers/test" title="Check that this site answers (uses the saved keys)">{{icon "check"}} Test</button><span class="test-result small" aria-live="polite"></span></div></td>
         <td class="small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}</td>
         <td>{{if .Pick}}<div class="stack"><input type="text" name="{{.KeySetting}}" value="{{.Value}}" data-pick="{{if eq .Pick "file"}}file{{else}}folder{{end}}" data-ext=".json" placeholder="{{if eq .Key "installedgames"}}auto (their usual folders), or steam=…;epic=…;gog=…{{else if eq .Pick "file"}}the file on this computer{{else if or (eq .Key "nfo") (eq .Key "comicinfo") (eq .Key "epublocal")}}blank = the media folders; or folders here, separated by ;{{else}}the folder on this computer (blank = the usual place){{end}}" autocomplete="off" spellcheck="false">{{with .Example}}<div class="muted small path-eg">e.g. <code>{{.}}</code></div>{{end}}</div>{{else if .KeySetting}}<div class="key-fields"><label class="key-field"><span class="muted small">{{keyLabel .KeySetting}} {{if .Required}}(required){{else}}(optional){{end}}</span><input type="password" name="{{.KeySetting}}" value="{{.Value}}" placeholder="not set" autocomplete="off"></label>
           {{range .Extra}}<label class="key-field"><span class="muted small">{{keyLabel .Key}}</span><input type="password" name="{{.Key}}" value="{{.Value}}" placeholder="not set" autocomplete="off"></label>{{end}}
@@ -91,7 +91,7 @@
 
 <section class="panel" id="sync">
   <div class="panel-head"><h2>{{icon "sync"}} My sync &amp; connected accounts <span class="chip inline" title="Saved for your account only">{{icon "user"}} Just for you</span></h2><span class="muted small">Sign in or paste a key once, then sync on demand or automatically</span></div>
-  <p class="muted small">Each person links their own accounts: nobody else sees your usernames or keys, and a sync only changes your own library. Calibre and Playnite are under <a href="#computer">This computer</a>.{{with $d.LastImport}} Last import or sync {{ago .TS}}: {{.Detail}}{{end}}</p>
+  <p class="muted small">Each person links their own accounts: nobody else sees your usernames or keys, and a sync only changes your own library. Calibre and Playnite are under <a href="#computer">Media folders</a>.{{with $d.LastImport}} Last import or sync {{ago .TS}}: {{.Detail}}{{end}}</p>
   <p class="sched-link">{{icon "clock"}} Once your accounts are linked, choose when they sync on their own: <a class="btn small" href="/schedule#sync">{{icon "clock"}} Set up scheduled syncs</a></p>
   {{if $p.User.IsAdmin}}<details class="panel-sub admin-accounts"><summary>{{icon "shield"}} <b>Account sync for everyone</b><span class="hint">Admins · AniList API client, Steam and Last.fm keys, media servers</span></summary>
   <form method="post" action="/admin/providers" class="stack" data-no-savebar>{{template "csrf" $p}}<input type="hidden" name="scope" value="accounts">
@@ -163,13 +163,10 @@
 </section>
 
 <section class="panel" id="autoscan" data-tab-group="sync">
-  <div class="panel-head"><h2>{{icon "sync"}} New entries from syncs and scans <span class="chip inline" title="Saved for your account only">{{icon "user"}} Just for you</span></h2><span class="muted small">Where their details come from</span></div>
-  <p class="muted small">{{icon "clock"}} When linked accounts sync, and scanning the media folders on a timer: <a href="/schedule">Scheduled jobs</a>.</p>
+  <div class="panel-head"><h2>{{icon "sync"}} New entries from linked accounts <span class="chip inline" title="Saved for your account only">{{icon "user"}} Just for you</span></h2><span class="muted small">Where their details come from</span></div>
   <form method="post" action="/data/autoscan" class="stack">{{template "csrf" $p}}<input type="hidden" name="part" value="meta">
-    <fieldset><legend>Metadata for new entries</legend>
-      <label class="check"><input type="checkbox" name="sync_local_meta" {{if $d.S.SyncLocalMeta}}checked{{end}}> {{icon "folder"}} Use only this computer's metadata (Calibre, Playnite, installed games, .nfo / ComicInfo / EPUB files) for new entries from scans, syncs and imports — much faster, nothing is looked up online</label>
-      <p class="muted small">{{icon "info"}} Tip: for a one-off fast scan you can also turn on <b>Offline</b> in the top bar{{if not $p.User.IsAdmin}} (admins){{end}}: then only this computer's sources are used for everything until you go online again. “Find metadata” fills in the rest later.</p>
-    </fieldset>
+    <label class="check"><input type="checkbox" name="sync_local_meta" {{if $d.S.SyncLocalMeta}}checked{{end}}> <span>Don't look new entries up online<span class="hint">Much faster: a sync then adds only what the account itself sends. “Find metadata” fills in the rest later.</span></span></label>
+    <p class="muted small">{{icon "folder"}} For local files, this is set for each folder: <a href="#computer">Media folders</a>. {{icon "clock"}} When syncs run: <a href="/schedule">Scheduled jobs</a>.</p>
     <div class="row gap wrap"><button class="btn primary">{{icon "check"}} Save</button></div>
   </form>
 </section>
@@ -207,95 +204,63 @@
 </section>
 
 <section class="panel" id="computer">
-  <nav class="sub-jump" aria-label="This computer"><a href="#computer">{{icon "folder"}} Media folders</a>{{if $p.User.IsAdmin}}<a href="#computer-sources">{{icon "db"}} Sources on this computer</a>{{end}}<a href="#computer-import">{{icon "import"}} Bring into my library</a><a href="/schedule#scan">{{icon "clock"}} Scanning schedule</a></nav>
-  <div class="panel-head"><h2>{{icon "folder"}} Media folders</h2><span class="muted small">Admins · the folders GoTracker reads your films, shows, books and music from, for everyone</span></div>
-  <p class="muted small">Everything that reads this computer instead of the internet, in one place. Nothing here is sent anywhere.</p>
+  <div class="panel-head"><h2>{{icon "folder"}} Media folders</h2><span class="muted small">Your films, shows, books, music and games, on the computer GoTracker runs on. Nothing here is sent anywhere.</span></div>
 
   {{if $p.User.IsAdmin}}
-  <form method="post" action="/admin/media-roots" class="stack" id="mediaFoldersForm">{{template "csrf" $p}}<input type="hidden" name="watch_folders_set" value="1">
-    <p class="muted small">Folders with your videos, books, comics, music and games. Pick the library each one is for: <b>Everything</b> guesses from the files (videos become films or shows, ebooks books…); a library takes only that, custom libraries included. Admins can link any path; other users only paths inside these.</p>
+  <form method="post" action="/admin/media-roots" class="stack" id="mediaFoldersForm">{{template "csrf" $p}}<input type="hidden" name="watch_folders_set" value="1"><input type="hidden" name="apps_set" value="1">
+    <p class="muted small">Add a folder, then say what it is. A <b>media folder</b> is scanned for files: pick the library it's for, or <b>Everything</b> to go by the files. <b>Another app's library</b> (Calibre, Playnite, Steam…) is read for its titles and their details.</p>
     <div class="mf-rows" id="mfRows">
       {{range $d.MediaFolders}}{{template "mfRow" .}}{{end}}
-      {{template "mfRow" (dict "Path" "" "Type" "")}}
+      {{if not $d.MediaFolders}}{{template "mfRow" (dict "Path" "" "Type" "" "Local" false "App" "")}}{{end}}
     </div>
-    <template id="mfRowTpl">{{template "mfRow" (dict "Path" "" "Type" "")}}</template>
-    <div><button type="button" class="btn small ghost" data-mf-add>{{icon "plus"}} Add a folder</button></div>
-    <label>Leave out<span class="hint">One per line: a full path skips that folder; a name or pattern skips any folder or file called that</span>
-      <textarea name="media_excludes" rows="3" class="mono" placeholder="D:\Movies\Extras&#10;Trailers&#10;*sample*">{{$d.MediaExcludes}}</textarea></label>
-    <div class="stack tight mf-toggles">
-      <label class="check"><input type="checkbox" name="watch_folders" {{if $d.WatchFolders}}checked{{end}}> {{icon "eye"}} Watch the folders for changes<span class="hint">New, moved or removed files are noticed within about a minute, then each person's automatic scan (below) adds or links them</span></label>
-      <label class="check"><input type="checkbox" name="art_to_folders" {{if $d.ArtToFolders}}checked{{end}}> {{icon "photo"}} Save artwork into the media folders<span class="hint">Each linked title's cover and background go next to its files as poster.jpg and fanart.jpg, so you can change them there. Files already there are never replaced. Off: GoTracker only reads these folders.</span></label>
-    </div>
-    <div class="form-actions"><button class="btn primary">{{icon "check"}} Save media folders</button></div>
+    <template id="mfRowTpl">{{template "mfRow" (dict "Path" "" "Type" "" "Local" false "App" "")}}</template>
+    <details class="mf-fold" data-remember="mf-options"><summary>{{icon "sliders"}} <b>Leave out, watch, artwork</b></summary><div class="stack">
+      <label>Leave out<span class="hint">One per line: a full path skips that folder; a name or pattern skips any folder or file called that</span>
+        <textarea name="media_excludes" rows="3" class="mono" placeholder="D:\Movies\Extras&#10;Trailers&#10;*sample*">{{$d.MediaExcludes}}</textarea></label>
+      <div class="stack tight mf-toggles">
+        <label class="check"><input type="checkbox" name="watch_folders" {{if $d.WatchFolders}}checked{{end}}> {{icon "eye"}} Watch the folders for changes<span class="hint">New, moved or removed files are noticed within about a minute, then each person's automatic scan adds or links them</span></label>
+        <label class="check"><input type="checkbox" name="art_to_folders" {{if $d.ArtToFolders}}checked{{end}}> {{icon "photo"}} Save artwork into the media folders<span class="hint">Each linked title's cover and background go next to its files as poster.jpg and fanart.jpg, so you can change them there. Files already there are never replaced. Off: GoTracker only reads these folders.</span></label>
+      </div></div></details>
+    <details class="mf-fold" id="computer-sources" data-remember="mf-sources"><summary>{{icon "db"}} <b>Details read from your files</b><span class="muted small">Which kinds are used, for everyone</span></summary><div class="stack">
+      <p class="muted small">.nfo, ComicInfo and EPUB details are looked for in every media folder. Calibre and the game launchers are also found in their usual places without a row above.</p>
+      <div class="mf-sources">{{range $d.AdminProvs}}{{if .Local}}<div class="mf-source"><label class="check"><input type="checkbox" name="enabled_{{.Key}}" {{if not .Disabled}}checked{{end}}> <b>{{.Name}}</b><span class="hint">{{.Local}}</span></label><span class="test-cell"><button type="button" class="btn small ghost" data-test-provider="{{.Key}}" data-test-url="/admin/providers/test" title="Read what is saved now and say what's found">{{icon "check"}} Test</button><span class="test-result small" aria-live="polite"></span></span></div>{{end}}{{end}}</div></div></details>
+    <div class="row gap wrap"><button class="btn primary">{{icon "check"}} Save media folders</button><button type="button" class="btn ghost" data-mf-add>{{icon "plus"}} Add a folder</button></div>
   </form>
-  {{else}}{{with $d.MediaFolders}}<ul class="small mono">{{range .}}<li>{{.Path}}{{with .Type}} <span class="muted">({{(typeInfo (mediaType .)).Name}})</span>{{end}}</li>{{end}}</ul>{{else}}<p class="muted small">No media folders yet — an admin sets them here.</p>{{end}}{{end}}
-  {{if $d.MediaRoots}}<form method="post" action="/local/scan" class="row gap wrap scan-here" data-busy="Scanning your media folders…">{{template "csrf" $p}}
+  {{else}}{{with $d.MediaFolders}}<ul class="small mono">{{range .}}<li>{{.Path}}{{with .App}} <span class="muted">({{template "mfAppName" .}})</span>{{end}}{{with .Type}} <span class="muted">({{(typeInfo (mediaType .)).Name}})</span>{{end}}{{if .Local}} <span class="muted">(only details from the files)</span>{{end}}</li>{{end}}</ul>{{else}}<p class="muted small">No media folders yet: an admin sets them here.</p>{{end}}{{end}}
+
+  <h3 class="sub-head" id="computer-import">{{icon "import"}} Bring them into my library <span class="chip inline" title="Adds to your library only">{{icon "user"}} Just for you</span></h3>
+  {{if $d.MediaRoots}}<form method="post" action="/local/scan" class="row gap wrap scan-here" id="scanning" data-busy="Scanning your media folders…">{{template "csrf" $p}}
     <label class="muted small" for="dpScanType">Scan for</label><select name="type" id="dpScanType" title="Only look for this kind of media"><option value="">Everything</option>{{range types}}<option value="{{.Key}}">{{.Name}}</option>{{end}}</select>
-    <button class="btn primary">{{icon "scan"}} Scan media folders</button><span class="muted small">Finds titles in the folders above and offers to add or link them (the same as on Local files).</span></form>{{end}}
-
-  <h3 class="sub-head" id="scanning">{{icon "clock"}} Scanning</h3>
-  <p class="muted small">How often your library is filled from the folders above, and what's scanned: <a href="/schedule#scan">Scheduled jobs → Automatic scan</a>.</p>
-
-</section>
-
-{{if $p.User.IsAdmin}}
-<section class="panel" id="computer-sources" data-tab-group="computer">
-  <div class="panel-head"><h2>{{icon "db"}} Sources on this computer</h2><span class="muted small">Admins · libraries and metadata files used for everyone's details</span></div>
-  <form method="post" action="/admin/providers" class="stack">{{template "csrf" $p}}<input type="hidden" name="scope" value="local">
-    <div class="table-wrap"><table class="table">
-      <thead><tr><th>On</th><th>Source</th><th>Types</th><th>Folder or file</th></tr></thead>
-      <tbody>{{range $d.AdminProvs}}{{if .Local}}<tr>
-        <td><input type="checkbox" name="enabled_{{.Key}}" {{if not .Disabled}}checked{{end}} aria-label="Enable {{.Name}}"></td>
-        <td class="strong">{{.Name}}<div class="muted small">{{.Local}}</div><div class="test-cell"><button type="button" class="btn small ghost" data-test-provider="{{.Key}}" data-test-url="/admin/providers/test" title="Read the folder or file (as typed, even before saving) and say what's found">{{icon "check"}} Test</button><span class="test-result small" aria-live="polite"></span></div></td>
-        <td class="small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}</td>
-        <td>{{if .Pick}}<div class="stack"><input type="text" name="{{.KeySetting}}" value="{{.Value}}" data-pick="{{if eq .Pick "file"}}file{{else}}folder{{end}}" data-ext=".json" placeholder="{{if eq .Key "installedgames"}}auto (their usual folders), or steam=…;epic=…;gog=…{{else if eq .Pick "file"}}the file on this computer{{else if or (eq .Key "nfo") (eq .Key "comicinfo") (eq .Key "epublocal")}}blank = the media folders; or folders here, separated by ;{{else}}the folder on this computer (blank = the usual place){{end}}" autocomplete="off" spellcheck="false">{{with .Example}}<div class="muted small path-eg">e.g. <code>{{.}}</code></div>{{end}}</div>{{end}}</td></tr>{{end}}{{end}}
-      </tbody></table></div>
-    <div class="form-actions"><button class="btn primary">{{icon "check"}} Save these sources</button></div>
-  </form>
-</section>
-{{end}}
-
-<section class="panel" id="computer-import" data-tab-group="computer">
-  <div class="panel-head"><h2>{{icon "import"}} Bring them into my library <span class="chip inline" title="Adds to your library only">{{icon "user"}} Just for you</span></h2><span class="muted small">Calibre, Playnite, installed games and the files in the media folders</span></div>
-  <p class="muted small">{{icon "info"}} To fill new entries only from this computer's metadata (much faster), tick “Use only this computer's metadata” under <a href="#autoscan">Automatic scans &amp; sync</a>, or turn on <b>Offline</b> in the top bar while it runs.</p>
-  <div class="two-col">
+    <button class="btn">{{icon "scan"}} Scan media folders</button><span class="muted small">{{if or $d.S.AutoScanRoots $d.S.AutoScanTypes}}New files are also added by themselves{{else}}Offers to add or link what it finds{{end}}: <a href="/schedule#scan">Automatic scan</a></span></form>{{end}}
     {{$ca := index $d.Accounts "calibre"}}
-    <form method="post" action="/import/online" class="stack sub-panel">{{template "csrf" $p}}
+  <details class="mf-fold" data-remember="mf-calibre"><summary>{{icon "book"}} <b>Calibre library</b>{{if $ca.Provider}}<span class="chip inline st-completed">{{icon "check"}} Remembered</span>{{else}}<span class="muted small">Books linked to their files</span>{{end}}</summary>
+    <form method="post" action="/import/online" class="stack">{{template "csrf" $p}}
       <input type="hidden" name="provider" value="calibre">
-      <h3 class="sub-head">{{icon "book"}} Calibre library{{if $ca.Provider}} <span class="chip inline st-completed">{{icon "check"}} Remembered</span>{{end}}</h3>
       <p class="muted small">Books become owned entries linked to their files, with covers, ratings, tags and your “read” column. {{if not $p.User.IsAdmin}}The folder must be inside a media folder.{{end}}</p>
-      <label>Calibre library folder<span class="hint">Contains metadata.db</span><input name="username" data-pick="folder" value="{{or $ca.Username $d.CalibrePath}}" placeholder="C:\Users\you\Calibre Library" required></label>
-      <div class="row gap wrap"><label class="check"><input type="checkbox" name="save" checked> Remember it (and sync automatically)</label><label class="check"><input type="checkbox" name="fetch"{{if $d.S.SyncLocalMeta}} disabled title="Off: “Use only this computer's metadata” is on"{{end}}> Also look up online metadata</label><label class="check"><input type="checkbox" name="verbose"> Verbose</label></div>
+      {{if and $d.CalibrePath (or (not $ca.Username) (eq $ca.Username $d.CalibrePath))}}<input type="hidden" name="username" value="{{$d.CalibrePath}}"><p class="small">From <code>{{$d.CalibrePath}}</code></p>
+      {{else}}<label>Calibre library folder<span class="hint">Contains metadata.db</span><input name="username" data-pick="folder" value="{{$ca.Username}}" placeholder="C:\Users\you\Calibre Library" required></label>{{end}}
+      <div class="row gap wrap"><label class="check"><input type="checkbox" name="save" checked> Remember it (and sync automatically)</label><label class="check"><input type="checkbox" name="fetch"> Also look up online metadata</label><label class="check"><input type="checkbox" name="verbose"> Verbose</label></div>
       <input type="hidden" name="mode" value="merge">
       <div class="row gap wrap"><button class="btn primary">{{icon "import"}} {{if $ca.Provider}}Sync Calibre now{{else}}Import Calibre library{{end}}</button>
         {{if $ca.Provider}}<button class="btn small danger" formaction="/sync/calibre/delete" formnovalidate>Forget</button>{{end}}</div>
       {{if $ca.LastSync}}<p class="muted small">Last sync {{ago $ca.LastSync}}: {{$ca.LastResult}}</p>{{end}}
     </form>
+  </details>
     {{$pa := index $d.Accounts "playnite"}}
-    <form method="post" action="/import/online" class="stack sub-panel">{{template "csrf" $p}}
+  <details class="mf-fold" data-remember="mf-playnite"><summary>{{icon "game"}} <b>Playnite</b>{{if $pa.Provider}}<span class="chip inline st-completed">{{icon "check"}} Remembered</span>{{else}}<span class="muted small">Games with their playtime</span>{{end}}</summary>
+    <form method="post" action="/import/online" class="stack">{{template "csrf" $p}}
       <input type="hidden" name="provider" value="playnite">
-      <h3 class="sub-head">{{icon "game"}} Playnite{{if $pa.Provider}} <span class="chip inline st-completed">{{icon "check"}} Remembered</span>{{end}}</h3>
       <p class="muted small">Export once from Playnite (main menu → Extensions → Interactive SDK PowerShell, paste <code>tools/playnite-export.ps1</code>): it writes <code>playnite-export.json</code>. Playtime, completion, covers and install folders come across; <b>Launch</b> opens the game through Playnite.</p>
-      <label>playnite-export.json<input name="username" data-pick="file" data-ext=".json" value="{{or $pa.Username $d.PlaynitePath}}" placeholder="C:\Users\you\Desktop\playnite-export.json" required></label>
-      <div class="row gap wrap"><label class="check"><input type="checkbox" name="save" checked> Remember it (and sync automatically)</label><label class="check"><input type="checkbox" name="fetch"{{if $d.S.SyncLocalMeta}} disabled title="Off: “Use only this computer's metadata” is on"{{end}}> Also look up online metadata</label></div>
+      {{if and $d.PlaynitePath (or (not $pa.Username) (eq $pa.Username $d.PlaynitePath))}}<input type="hidden" name="username" value="{{$d.PlaynitePath}}"><p class="small">From <code>{{$d.PlaynitePath}}</code></p>
+      {{else}}<label>playnite-export.json<input name="username" data-pick="file" data-ext=".json" value="{{$pa.Username}}" placeholder="C:\Users\you\Desktop\playnite-export.json" required></label>{{end}}
+      <div class="row gap wrap"><label class="check"><input type="checkbox" name="save" checked> Remember it (and sync automatically)</label><label class="check"><input type="checkbox" name="fetch"> Also look up online metadata</label></div>
       <input type="hidden" name="mode" value="merge">
       <div class="row gap wrap"><button class="btn primary">{{icon "import"}} {{if $pa.Provider}}Sync Playnite now{{else}}Import Playnite library{{end}}</button>
         {{if $pa.Provider}}<button class="btn small danger" formaction="/sync/playnite/delete" formnovalidate>Forget</button>{{end}}</div>
       {{if $pa.LastSync}}<p class="muted small">Last sync {{ago $pa.LastSync}}: {{$pa.LastResult}}</p>{{end}}
     </form>
-    <div class="stack sub-panel">
-      <h3 class="sub-head">{{icon "game"}} Installed games<span class="hint">Steam, Epic, GOG</span></h3>
-      <p class="muted small">Add the games installed on this computer, as owned, linked to their install folder.{{if $p.User.IsAdmin}} Their folders are set in the table above.{{end}}</p>
-      <p class="small">{{if $d.S.AutoScanGames}}<span class="chip inline st-completed">{{icon "check"}} Automatic</span> new games are added during <a href="#scanning">automatic scans</a>.{{else}}<span class="chip inline muted">Manual</span> <a href="#scanning">Add new ones automatically…</a>{{end}}</p>
-      <div><a class="btn primary" href="/import/games">{{icon "scan"}} Scan installed games now</a></div>
-    </div>
-    <div class="stack sub-panel">
-      <h3 class="sub-head">{{icon "folder"}} Files in the media folders</h3>
-      <p class="muted small">Videos, books, comics and music in the media folders become entries linked to their files; .nfo, ComicInfo.xml and EPUB details are used when the sources above are on.</p>
-      <p class="small">{{if $d.S.AutoScanRoots}}<span class="chip inline st-completed">{{icon "check"}} Automatic</span> for {{len $d.S.AutoScanRoots}} media {{if eq (len $d.S.AutoScanRoots) 1}}folder{{else}}folders{{end}} (<a href="/schedule#scan">change</a>).{{else if $d.S.AutoScanTypes}}<span class="chip inline st-completed">{{icon "check"}} Automatic</span> for {{len $d.S.AutoScanTypes}} {{if eq (len $d.S.AutoScanTypes) 1}}library{{else}}libraries{{end}} (<a href="/schedule#scan">change</a>).{{else}}<span class="chip inline muted">Manual</span> <a href="#scanning">Scan automatically…</a>{{end}}</p>
-      <div><a class="btn primary" href="/local">{{icon "scan"}} Scan the media folders</a></div>
-    </div>
-  </div>
+  </details>
+  <div class="mf-fold mf-line">{{icon "game"}} <b>Installed games</b><span class="muted small">Steam, Epic, GOG, Ubisoft Connect, Amazon, itch.io and Xbox{{if $d.S.AutoScanGames}}. New ones are added by themselves{{end}}</span><a class="btn small" href="/import/games">{{icon "scan"}} Scan installed games</a></div>
 </section>
 
 <section class="panel" id="export">
@@ -341,4 +306,16 @@
 </section>
 {{end}}
 
-{{define "mfRow"}}<div class="mf-row"><input name="root_path" value="{{.Path}}" data-pick="folder" class="grow mono" placeholder="D:\Media" aria-label="Folder"><select name="root_type" aria-label="Library for this folder" title="The library this folder is scanned for"><option value="">Everything</option>{{$t := .Type}}{{range types}}<option value="{{.Key}}"{{if eq (print .Key) (print $t)}} selected{{end}}>{{.Name}}</option>{{end}}</select><button type="button" class="icon-btn" data-mf-remove title="Remove this folder" aria-label="Remove this folder">{{icon "x"}}</button></div>{{end}}
+{{define "mfAppName"}}{{if eq . "calibre"}}Calibre library{{else if eq . "playnite"}}Playnite{{else if eq . "steam"}}Steam{{else if eq . "epic"}}Epic Games{{else if eq . "gog"}}GOG Galaxy{{else if eq . "nfo"}}.nfo files{{else if eq . "comicinfo"}}ComicInfo files{{else}}EPUB files{{end}}{{end}}
+{{define "mfRow"}}<div class="mf-row{{if .App}} is-app{{end}}"><input name="root_path" value="{{.Path}}" data-pick="{{if eq .App "playnite"}}file{{else}}folder{{end}}" data-ext=".json" class="grow mono" placeholder="D:\Media" aria-label="Folder"><select name="root_type" aria-label="What this folder is" title="What this folder is">
+  <optgroup label="Media folder"><option value="">Everything</option>{{$t := .Type}}{{$a := .App}}{{range types}}<option value="{{.Key}}"{{if and (not $a) (eq (print .Key) (print $t))}} selected{{end}}>{{.Name}}</option>{{end}}</optgroup>
+  <optgroup label="Another app's library">
+    <option value="app:calibre" data-hint="The folder with metadata.db in it" data-eg="C:\Users\you\Calibre Library"{{if eq $a "calibre"}} selected{{end}}>Calibre library</option>
+    <option value="app:playnite" data-file data-hint="The playnite-export.json file made in Playnite" data-eg="C:\Users\you\Documents\playnite-export.json"{{if eq $a "playnite"}} selected{{end}}>Playnite</option>
+    <option value="app:steam" data-hint="The folder with steamapps in it" data-eg="C:\Program Files (x86)\Steam"{{if eq $a "steam"}} selected{{end}}>Steam</option>
+    <option value="app:epic" data-hint="The Epic Games Launcher's Manifests folder" data-eg="C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests"{{if eq $a "epic"}} selected{{end}}>Epic Games</option>
+    <option value="app:gog" data-hint="The folder GOG Galaxy installs games in" data-eg="C:\Program Files (x86)\GOG Galaxy\Games"{{if eq $a "gog"}} selected{{end}}>GOG Galaxy</option></optgroup>
+  <optgroup label="Read for details only, not scanned">
+    <option value="app:nfo" data-hint="Films and shows with .nfo files (Kodi, Jellyfin, Emby)"{{if eq $a "nfo"}} selected{{end}}>.nfo files</option>
+    <option value="app:comicinfo" data-hint="Comics with ComicInfo.xml inside"{{if eq $a "comicinfo"}} selected{{end}}>ComicInfo files</option>
+    <option value="app:epub" data-hint="EPUB books with their own details"{{if eq $a "epub"}} selected{{end}}>EPUB files</option></optgroup></select><button type="button" class="icon-btn" data-mf-remove title="Remove this folder" aria-label="Remove this folder">{{icon "x"}}</button><label class="check mf-local" title="New titles from this folder take their details from Calibre, Playnite, installed games, .nfo, ComicInfo or EPUB files. Nothing is looked up online."><input type="hidden" name="root_local" value="{{if .Local}}1{{else}}0{{end}}"><input type="checkbox" data-mf-local{{if .Local}} checked{{end}}> Only use details from my files, look nothing up online</label><div class="mf-app small"><span class="muted" data-mf-hint></span><span class="test-cell"><button type="button" class="btn small ghost" data-test-provider="" data-test-url="/admin/providers/test">{{icon "check"}} Test</button><span class="test-result small" aria-live="polite"></span></span></div></div>{{end}}

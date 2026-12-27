@@ -2,15 +2,20 @@ package apis
 
 import (
 	"context"
+	"errors"
 	"gotracker/internal/core"
 	"gotracker/internal/imports"
 	"gotracker/internal/meta"
 	"net/url"
 	"strconv"
+	"strings"
 )
 
 // ShikimoriPull reads a public Shikimori anime + manga list.
 func ShikimoriPull(ctx context.Context, username string, job *core.Job) ([]imports.Item, error) {
+	if strings.TrimSpace(username) == "" {
+		return nil, errors.New("Shikimori username required")
+	}
 	base := "https://shikimori.io/api/users/" + url.PathEscape(username)
 	var out []imports.Item
 	for _, kind := range []string{"anime", "manga"} {
@@ -28,6 +33,7 @@ func ShikimoriPull(ctx context.Context, username string, job *core.Job) ([]impor
 		}
 		if err := meta.GetJSON(ctx, base+"/"+kind+"_rates?limit=5000", &rows, nil); err != nil {
 			if kind == "manga" && len(out) > 0 {
+				logf(job, "Shikimori manga list skipped: %v", err)
 				break
 			}
 			return nil, err

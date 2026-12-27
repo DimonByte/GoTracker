@@ -31,25 +31,6 @@ func (s *Server) applyNetSettings() {
 	imageCacheOff.Store(s.Store.GetSetting("image_cache") == "0")
 }
 
-func (s *Server) toggleOffline(w http.ResponseWriter, r *http.Request) {
-	on := s.Store.GetSetting("offline_mode") != "1"
-	v := "0"
-	if on {
-		v = "1"
-	}
-	if err := s.Store.SetSetting("offline_mode", v); err != nil {
-		redirectMsg(w, r, r.FormValue("back"), "", err.Error())
-		return
-	}
-	s.applyNetSettings()
-	s.Store.LogHistory(core.HistoryEvent{UserID: s.currentUser(r).ID, Action: "settings", Source: "web", Detail: map[bool]string{true: "offline mode on", false: "offline mode off"}[on]})
-	msg := "Offline mode is off — GoTracker can reach the internet again."
-	if on {
-		msg = "Offline mode is on — nothing is sent to or fetched from the internet."
-	}
-	redirectMsg(w, r, r.FormValue("back"), msg, "")
-}
-
 func (s *Server) adminImages(w http.ResponseWriter, r *http.Request) {
 	set := func(k, v string) { _ = s.Store.SetSetting(k, v) }
 	set("image_compress", map[bool]string{true: "1", false: "0"}[r.FormValue("image_compress") == "on"])

@@ -44,6 +44,7 @@ var icons = map[string]string{
 	"alert":        `<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>`,
 	"video-off":    `<path d="M16 16v1a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2m5.7 0H14a2 2 0 0 1 2 2v3.3l1 1L23 7v10"/><path d="M1 1l22 22"/>`,
 	"marker":       `<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>`,
+	"disc":         `<circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="2.5"/><path d="M6.5 12A5.5 5.5 0 0 1 12 6.5"/>`,
 	"film":         `<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4M3 12h18"/>`,
 	"chat":         `<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>`,
 	"cast":         `<path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><path d="M2 12a9 9 0 0 1 8 8"/><path d="M2 16a5 5 0 0 1 4 4"/><path d="M2 20h.01"/>`,
@@ -243,6 +244,12 @@ var funcs = template.FuncMap{
 		}
 		return fmt.Sprintf("%.0f%%", v)
 	},
+	"firstLetter": func(s string) string {
+		for _, r := range strings.TrimSpace(s) {
+			return strings.ToUpper(string(r))
+		}
+		return "?"
+	},
 	"avg10": func(v float64) string {
 		if v <= 0 {
 			return ""
@@ -322,6 +329,7 @@ var funcs = template.FuncMap{
 	"fontStack":  fontStack,
 	// playsHere: libraries whose local files are watched or listened to in GoTracker's player
 	"playsHere": playsHere,
+	"playWay":   playWay,
 	"localIcon": func(t core.MediaType) string {
 		switch t {
 		case core.Movie, core.TV, core.Anime, core.Game, core.VN, core.Music, core.Podcast, core.Course:
@@ -502,7 +510,7 @@ var funcs = template.FuncMap{
 	},
 	// launchURL allows the game launchers' own links (and anything safeURL allows)
 	"launchURL": func(s string) template.URL {
-		for _, p := range []string{"steam://", "playnite://", "com.epicgames.launcher://", "goggalaxy://"} {
+		for _, p := range []string{"steam://", "playnite://", "com.epicgames.launcher://", "goggalaxy://", "uplay://", "amazon-games://", "itch://"} {
 			if strings.HasPrefix(s, p) && !strings.ContainsAny(s, "\"<>' ") {
 				return template.URL(s) // #nosec G203 -- one of the launcher schemes above, no quotes or spaces
 			}
@@ -838,7 +846,7 @@ var idLabels = map[string]string{
 	"openlibrary": "Open Library", "googlebooks": "Google Books", "comicvine": "Comic Vine", "steam": "Steam", "vndb": "VNDB", "modrinth": "Modrinth",
 	"bgg": "BoardGameGeek", "itunes": "Apple Music", "musicbrainz": "MusicBrainz", "podcast": "Apple Podcasts", "trakt": "Trakt", "simkl": "Simkl",
 	"letterboxd": "Letterboxd", "goodreads": "Goodreads", "isbn": "ISBN", "psn": "PlayStation", "xbox": "Xbox", "igdb": "IGDB", "hardcover": "Hardcover",
-	"mangaupdates": "MangaUpdates", "audible": "Audible", "giantbomb": "Giant Bomb", "jikan": "Jikan (MyAnimeList)", "rawg": "RAWG", "animethemes": "AnimeThemes", "listennotes": "Listen Notes", "metron": "Metron", "spotify": "Spotify", "anidb": "AniDB",
+	"mangaupdates": "MangaUpdates", "audible": "Audible", "giantbomb": "Giant Bomb", "jikan": "Jikan (MyAnimeList)", "rawg": "RAWG", "animethemes": "AnimeThemes", "listennotes": "Listen Notes", "metron": "Metron", "spotify": "Spotify", "epic": "Epic Games", "gog": "GOG", "ubisoft": "Ubisoft Connect", "amazon": "Amazon Games", "itch": "itch.io", "playnite": "Playnite", "anidb": "AniDB",
 }
 
 var reColor = regexp.MustCompile(`^(#[0-9a-fA-F]{3,8}|(rgb|hsl)a?\([0-9., %]+\))$`)

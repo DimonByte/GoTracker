@@ -1,0 +1,30 @@
+# Optional: see docs/docker.md. GoTracker itself needs no Docker.
+services:
+  gotracker:
+    image: ghcr.io/dimonbyte/gotracker:latest
+    # to build it yourself from this folder instead, use: build: .
+    container_name: gotracker
+    restart: unless-stopped
+    ports:
+      # This computer only, so nobody else can take the first admin account.
+      # Create yours at http://localhost:8085, then change this to "8085:8085"
+      # to let other devices in.
+      - "127.0.0.1:8085:8085"
+    volumes:
+      - gotracker-data:/data
+      # your media, read-only; add /media in Data Providers -> Media folders
+      # - /path/to/media:/media:ro
+    environment:
+      TZ: Etc/UTC
+      # HTTPS with a certificate GoTracker makes, for these names and addresses
+      # GOTRACKER_HTTPS: "1"
+      # GOTRACKER_HTTPS_NAMES: "192.168.1.20,nas.local"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  gotracker-data:

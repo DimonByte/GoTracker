@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+
+	"gotracker/internal/imports"
 )
 
 // Starting a game from its folder: the game's own program, not its
@@ -31,6 +33,9 @@ func gameExecutable(dir, title string) string {
 			return dir
 		}
 		dir = filepath.Dir(dir)
+	}
+	if p := imports.GOGProgram(dir); p != "" && isGameProgram(p) { // GOG says which one it starts
+		return p
 	}
 	type cand struct {
 		path  string
@@ -92,12 +97,19 @@ func gameExecutable(dir, title string) string {
 
 func rate(name string, want []string, norm func(string) string, depth int) int {
 	low := strings.ToLower(name)
+	base := norm(strings.TrimSuffix(name, filepath.Ext(name)))
 	for _, bad := range notTheGame {
-		if strings.Contains(low, bad) {
+		if !strings.Contains(low, bad) {
+			continue
+		}
+		own := false // the word is part of the game's name: "Observer" has "server" in it
+		for _, w := range want {
+			own = own || w != "" && strings.Contains(w, norm(bad))
+		}
+		if !own {
 			return -100
 		}
 	}
-	base := norm(strings.TrimSuffix(name, filepath.Ext(name)))
 	score := 10 - depth*3
 	for _, w := range want {
 		if w == "" || base == "" {

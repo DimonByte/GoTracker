@@ -124,11 +124,8 @@ func hosting() bool {
 func (s *Server) netStatus(w http.ResponseWriter, r *http.Request) {
 	all, remote := activeClients()
 	mode := "local"
-	switch {
-	case meta.Offline():
-		mode = "offline"
-	case hosting():
+	if hosting() {
 		mode = "hosting"
 	}
-	writeJSON(w, 200, map[string]any{"mode": mode, "devices": all, "others": remote, "hosting": hosting(), "address": ListenAddr})
+	writeJSON(w, 200, map[string]any{"mode": mode, "online": !meta.Offline(), "devices": all, "others": remote, "hosting": hosting(), "address": ListenAddr})
 }

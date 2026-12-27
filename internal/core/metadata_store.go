@@ -103,9 +103,17 @@ func (s *Store) FindMediaByExternal(provider, id string) (*Media, error) {
 // FindMediaAny tries each of the media's external ids.
 func (s *Store) FindMediaAny(m *Media) (*Media, error) {
 	for _, e := range m.IDs {
-		if found, err := s.FindMediaByExternal(e.Provider, e.ID); err == nil {
-			if found.Type == m.Type || !m.Type.Valid() {
-				return found, nil
+		tries := []string{e.ID}
+		if e.Provider == "tmdb" { // saved without "movie:" / "tv:" by older versions
+			if _, n, ok := strings.Cut(e.ID, ":"); ok {
+				tries = append(tries, n)
+			}
+		}
+		for i, id := range tries {
+			if found, err := s.FindMediaByExternal(e.Provider, id); err == nil {
+				if found.Type == m.Type || i == 0 && !m.Type.Valid() {
+					return found, nil
+				}
 			}
 		}
 	}

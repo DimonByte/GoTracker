@@ -13,7 +13,7 @@
 | Music / Podcasts | Apple Music, MusicBrainz + Cover Art Archive, Apple Podcasts + RSS, *Spotify and Listen Notes (optional key)* |
 | Fanfiction | Archive of Our Own; ebooks and PDFs from your media folders and Calibre |
 | Theatre Plays / Courses & Lectures | No online source: add them by hand, or from your media folders (videos; Courses also ebooks, PDFs and audio) |
-| Every library | **This computer:** Calibre, Playnite, installed Steam / Epic / GOG games, `.nfo` files, ComicInfo and EPUB details, read from disk (nothing is sent anywhere). Data Providers → This computer |
+| Every library | **Local media:** Calibre, Playnite, installed Steam / Epic / GOG games, `.nfo` files, ComicInfo and EPUB details, read from disk (nothing is sent anywhere). Data Providers → Media folders |
 
 ## Metadata sources and their terms
 
@@ -40,7 +40,7 @@
 | AnimeThemes | ✅ Public API for anime opening and ending videos. GoTracker links to the videos on AnimeThemes and credits it on the panel |
 | RAWG | ✅ Official API with your own free key; RAWG asks for a link back, which every RAWG field and the entry's sources have |
 | JustWatch (through TMDB) | ✅ "Where to watch" uses TMDB's watch providers with your TMDB key. TMDB gets that data from JustWatch, so the panel says "Data by JustWatch" and links to it. GoTracker never reads JustWatch itself (JustWatch has no public API, and its terms don't allow scraping) |
-| HowLongToBeat | ↗ No public API, and its terms don't allow scraping: GoTracker only links to a search on its site from a game's page |
+| HowLongToBeat | ↗ No public API, and its terms don't allow scraping: GoTracker only links to a search on its site from a game's page. Times to beat come from IGDB's official API instead, or from you |
 | Epic Games, GOG | ✅ No public library APIs. GoTracker reads only files on your own computer: the launchers' install records (installed games) and the Heroic Games Launcher's library cache (games you own there). Nothing is sent anywhere |
 | Open Library (ISBN) | ✅ Barcode scanning looks a book's ISBN up on Open Library's public API. Other barcodes (films, games) have no free lookup that allows this, so you type the title instead |
 

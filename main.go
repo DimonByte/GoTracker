@@ -1,4 +1,4 @@
-// GoTracker — a self-hosted, single-binary media tracker (no Docker needed).
+// GoTracker — a self-hosted, single-binary media tracker (Docker is optional).
 package main
 
 import (
@@ -97,6 +97,9 @@ func main() {
 	reset2FA := flag.String("reset-2fa", "", "turn off two-factor login for a user who lost their phone: -reset-2fa username")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	serverMode := flag.Bool("server", os.Getenv("GOTRACKER_SERVER") != "", "server mode: no tray icon and no browser, and other devices on the network can connect (0.0.0.0:8085 unless -addr says otherwise); stop it with Ctrl+C or your service manager")
+	tlsCert := flag.String("tls-cert", os.Getenv("GOTRACKER_TLS_CERT"), "serve HTTPS with this certificate file (PEM, with its chain); needs -tls-key")
+	tlsKey := flag.String("tls-key", os.Getenv("GOTRACKER_TLS_KEY"), "the private key file for -tls-cert (PEM)")
+	useHTTPS := flag.Bool("https", os.Getenv("GOTRACKER_HTTPS") != "", "serve HTTPS with a certificate GoTracker makes (GOTRACKER_HTTPS_NAMES adds names and addresses it is for)")
 	flag.Parse()
 
 	if version == "" {
@@ -211,6 +214,12 @@ func main() {
 		return
 	}
 
+	if err := web.SetupHTTPS(*dataDir, *tlsCert, *tlsKey, *useHTTPS, strings.FieldsFunc(os.Getenv("GOTRACKER_HTTPS_NAMES"), func(r rune) bool { return r == ',' || r == ' ' })); err != nil {
+		if *tlsCert != "" || *tlsKey != "" || *useHTTPS {
+			log.Fatalf("https: %v", err) // asked for on the command line: never fall back to plain HTTP quietly
+		}
+		log.Printf("https is off: %v", err)
+	}
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil {
 		log.Fatalf("listen %s: %v (is GoTracker already running? use -addr to pick another port)", *addr, err)
@@ -220,8 +229,9 @@ func main() {
 		host = "localhost"
 	}
 	url := "http://" + net.JoinHostPort(host, port)
+	ln = web.HTTPSListener(ln) // HTTP and HTTPS on the same port
 	handler := &web.SwapHandler{}
-	httpSrv := &http.Server{Handler: handler, ReadHeaderTimeout: 15 * time.Second, IdleTimeout: 120 * time.Second}
+	httpSrv := &http.Server{Handler: web.ToHTTPS(handler), ReadHeaderTimeout: 15 * time.Second, IdleTimeout: 120 * time.Second}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -302,7 +312,7 @@ func main() {
 	log.Printf("GoTracker %s running at %s", version, url)
 	if ip := net.ParseIP(strings.Trim(host, "[]")); host == "localhost" && *addr != "" && !strings.HasPrefix(*addr, "127.") && !strings.HasPrefix(*addr, "localhost") && (ip == nil || !ip.IsLoopback()) {
 		for _, a := range web.LANAddresses() {
-			log.Printf("other devices on your network can open http://%s", net.JoinHostPort(a, port))
+			log.Printf("other devices on your network can open %s://%s", web.Scheme(), net.JoinHostPort(a, port))
 		}
 	}
 	log.Printf("data directory: %s", *dataDir)
@@ -382,6 +392,7 @@ func restartSelf(httpSrv *http.Server, st *core.Store) {
 			cmd.Env = append(cmd.Env, "GOTRACKER_DB_PASSPHRASE="+pass)
 		}
 		prepareChild(cmd)
+		execInPlace(cmd)
 		if err := cmd.Start(); err != nil {
 			log.Fatalf("restart failed: %v", err)
 		}

@@ -75,6 +75,11 @@ func (s *Server) inventorySave(w http.ResponseWriter, r *http.Request) {
 	if extra > 0 {
 		msg = fmt.Sprintf("%d copies added", extra+1)
 	}
+	if core.GameType(e.Media.Type) && it.ID != 0 && formInt(r, "inv_id") == 0 {
+		if st := core.StoresOwned(e, s.Store.Inventory(u.ID, e.ID)); len(st) > 1 {
+			msg += ". You own this game on " + joinAnd(st)
+		}
+	}
 	redirectMsg(w, r, fmt.Sprintf("/entry/%d?tab=owned", e.ID), msg, "")
 }
 

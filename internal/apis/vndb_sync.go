@@ -2,9 +2,11 @@ package apis
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
+	"strings"
 	"time"
 
 	"gotracker/internal/core"
@@ -16,6 +18,10 @@ import (
 
 // VNDBPull reads a VNDB user list (public, or private with token).
 func VNDBPull(ctx context.Context, username, token string, job *core.Job) ([]imports.Item, error) {
+	username = strings.TrimSpace(username)
+	if username == "" {
+		return nil, errors.New("VNDB username or user id required")
+	}
 	uid := username
 	if !regexp.MustCompile(`^u\d+$`).MatchString(uid) {
 		var users map[string]*struct {

@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"sync"
 	"time"
@@ -14,7 +15,8 @@ import (
 
 // Extra panels on an entry page, loaded after the page: where to watch it
 // (TMDB / JustWatch, in your country), the rest of its film collection, and
-// anime opening / ending videos (AnimeThemes). Answers are kept for 6 hours.
+// anime opening / ending videos (AnimeThemes). Answers are kept for 6 hours;
+// a failed lookup only for a minute, so one bad moment doesn't hide the panel.
 
 var extraCache = struct {
 	sync.Mutex
@@ -22,22 +24,30 @@ var extraCache = struct {
 }{m: map[string]extraHit{}}
 
 type extraHit struct {
-	at time.Time
-	v  any
+	at  time.Time
+	v   any
+	err error
 }
 
-func cachedExtra(key string, fill func() any) any {
+func cachedExtra(key string, fill func() (any, error)) (any, error) {
 	extraCache.Lock()
 	h, ok := extraCache.m[key]
 	extraCache.Unlock()
-	if ok && time.Since(h.at) < 6*time.Hour {
-		return h.v
+	keep := 6 * time.Hour
+	if h.err != nil {
+		keep = time.Minute
 	}
-	v := fill()
+	if ok && time.Since(h.at) < keep {
+		return h.v, h.err
+	}
+	v, err := fill()
+	if errors.Is(err, context.Canceled) { // the page was closed: nothing to remember
+		return v, err
+	}
 	extraCache.Lock()
-	extraCache.m[key] = extraHit{time.Now(), v}
+	extraCache.m[key] = extraHit{time.Now(), v, err}
 	extraCache.Unlock()
-	return v
+	return v, err
 }
 
 func (s *Server) entryExtraSources(w http.ResponseWriter, r *http.Request) {
@@ -63,25 +73,26 @@ func (s *Server) entryExtraSources(w http.ResponseWriter, r *http.Request) {
 		if region == "" {
 			region = meta.Region(ctx)
 		}
-		writeJSON(w, 200, cachedExtra("watch|"+id+"|"+region, func() any {
+		v, _ := cachedExtra("watch|"+id+"|"+region, func() (any, error) {
 			list, link, err := tmdb.WatchProviders(ctx, id, region)
 			if err != nil {
-				return map[string]any{}
+				return map[string]any{}, err
 			}
-			return map[string]any{"region": region, "providers": list, "link": link}
-		}))
+			return map[string]any{"region": region, "providers": list, "link": link}, nil
+		})
+		writeJSON(w, 200, v)
 	case "collection":
 		id := m.ExtID("tmdb")
 		if id == "" || m.Type != core.Movie || meta.Setting(ctx, "tmdb_api_key") == "" {
 			writeJSON(w, 200, map[string]any{})
 			return
 		}
-		v := cachedExtra("coll|"+id, func() any {
+		v, _ := cachedExtra("coll|"+id, func() (any, error) {
 			name, parts, err := tmdb.Collection(ctx, id)
 			if err != nil || len(parts) < 2 {
-				return map[string]any{}
+				return map[string]any{}, err
 			}
-			return map[string]any{"name": name, "parts": parts}
+			return map[string]any{"name": name, "parts": parts}, nil
 		})
 		// which ones are in your library, and finished (not cached: it's yours)
 		out, _ := v.(map[string]any)
@@ -112,21 +123,32 @@ func (s *Server) entryExtraSources(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, 200, map[string]any{"name": out["name"], "parts": rows, "done": done})
 	case "themes":
-		site, id := "AniList", m.ExtID("anilist")
-		if id == "" {
-			site, id = "MyAnimeList", m.ExtID("mal")
-		}
-		if id == "" || m.Type != core.Anime {
+		al, mal := m.ExtID("anilist"), m.ExtID("mal")
+		if al == "" && mal == "" || m.Type != core.Anime {
 			writeJSON(w, 200, map[string]any{})
 			return
 		}
-		writeJSON(w, 200, cachedExtra("themes|"+site+id, func() any {
-			list, page, err := animethemes.ForAnime(ctx, site, id)
-			if err != nil || len(list) == 0 {
-				return map[string]any{}
+		v, err := cachedExtra("themes|"+al+"|"+mal, func() (any, error) {
+			var last error
+			for _, try := range [][2]string{{"ANILIST", al}, {"MAL", mal}} {
+				if try[1] == "" {
+					continue
+				}
+				list, page, err := animethemes.ForAnime(ctx, try[0], try[1])
+				if err != nil {
+					last = err
+					continue
+				}
+				if len(list) > 0 {
+					return map[string]any{"themes": list, "page": page}, nil
+				}
 			}
-			return map[string]any{"themes": list, "page": page}
-		}))
+			return map[string]any{}, last
+		})
+		if err != nil {
+			v = map[string]any{"error": "AnimeThemes didn't answer, so its opening and ending videos aren't shown."}
+		}
+		writeJSON(w, 200, v)
 	default:
 		http.NotFound(w, r)
 	}

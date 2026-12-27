@@ -5,14 +5,16 @@
     <p class="muted small">Who made the titles you track: studios, networks, publishers and developers ("produced by"). {{$d.Total}} {{if eq $d.Total 1}}studio{{else}}studios{{end}}{{if ne $d.Total $d.All}} of {{$d.All}}{{end}}.</p></div>
   </div>
   {{if $d.Libs}}<nav class="tabs status-tabs" aria-label="Library">
-    <a href="/studios" class="{{if not $d.Lib}}active{{end}}">{{icon "layers"}} All <em>{{$d.All}}</em></a>
-    {{range $d.Libs}}<a href="/studios?type={{.Key}}" class="{{if eq (printf "%s" .Key) $d.Lib}}active{{end}}">{{icon .Icon}} {{.Name}} <em>{{.N}}</em></a>{{end}}
+    <a href="/studios" class="{{if not $d.Lib}}active{{end}}"{{if not $d.Lib}} aria-current="page"{{end}}>{{icon "layers"}} All <em>{{$d.All}}</em></a>
+    {{range $d.Libs}}<a href="/studios?type={{.Key}}" class="{{if eq (printf "%s" .Key) $d.Lib}}active{{end}}"{{if eq (printf "%s" .Key) $d.Lib}} aria-current="page"{{end}}>{{icon .Icon}} {{.Name}} <em>{{.N}}</em></a>{{end}}
   </nav>{{end}}
+  {{if $d.Games}}<div class="seg studio-role" role="group" aria-label="Show">{{range $k, $v := dict "" "Everyone" "dev" "Developers" "pub" "Publishers"}}<a href="/studios?type={{$d.Lib}}{{with $k}}&amp;role={{.}}{{end}}" class="{{if eq $k $d.Role}}on{{end}}"{{if eq $k $d.Role}} aria-current="true"{{end}}>{{$v}}</a>{{end}}</div>{{end}}
 </div>
 
 {{if $d.All}}
 <form class="toolbar" method="get" action="/studios" id="libFilters" data-autosubmit>
   {{if $d.Lib}}<input type="hidden" name="type" value="{{$d.Lib}}">{{end}}
+  {{if $d.Role}}<input type="hidden" name="role" value="{{$d.Role}}">{{end}}
   <input name="q" value="{{$d.Q}}" placeholder="Filter studios, networks, publishers, or #tag…" class="grow" aria-label="Filter studios" autocomplete="off">
   <select name="sort" aria-label="Sort">
     {{range $k, $v := dict "titles" "Most titles" "name" "Name" "score" "My mean score" "recent" "Recently changed"}}<option value="{{$k}}" {{if eq $k $d.Sort}}selected{{end}}>{{$v}}</option>{{end}}

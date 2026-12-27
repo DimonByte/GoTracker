@@ -48,6 +48,7 @@ type prov struct {
 	pick      string // "folder" or "file": how the setting is chosen
 	def       func() string
 	load      func(ctx context.Context, cfg string) ([]*item, error)
+	withRoots bool // the media folders are read too, not only the folders set
 	about     string
 	example   map[string]string // an example of the setting, per OS ("windows", "darwin", "" = others)
 	noun      string            // what it finds: "books", "games"…
@@ -76,7 +77,7 @@ func (p *prov) SelfTest(ctx context.Context, cfg string) (string, int, error) {
 	if err != nil {
 		return "", len(items), err
 	}
-	where := cfg
+	where := strings.ReplaceAll(cfg, "\n", ", ")
 	if where == "" || where == "auto" {
 		where = "the usual places"
 	}
@@ -113,6 +114,9 @@ func (p *prov) cfg() string {
 	}
 	if v == "" && p.def != nil {
 		v = p.def()
+	}
+	if p.withRoots {
+		v = withMediaFolders(v)
 	}
 	return v
 }
@@ -270,6 +274,9 @@ func Forget() {
 	idxMu.Lock()
 	idx = map[string]*index{}
 	idxMu.Unlock()
+	walkMu.Lock()
+	walked = nil
+	walkMu.Unlock()
 }
 
 func coverURL(key, id string) string { return "/localcover/" + key + "/" + id }
@@ -364,4 +371,59 @@ var all []*prov
 func register(p *prov) {
 	all = append(all, p)
 	meta.Register(p)
+}
+
+// AtPath finds what the local sources say about a file or folder: its own
+// EPUB or ComicInfo details, the .nfo in it, or the Calibre book, Playnite or
+// installed game kept there. on says which sources may be used.
+func AtPath(ctx context.Context, p string, t core.MediaType, on func(key string) bool) *core.Media {
+	p = filepath.Clean(p)
+	same := func(a, b string) bool {
+		if runtime.GOOS == "windows" {
+			return strings.EqualFold(a, b)
+		}
+		return a == b
+	}
+	inside := func(a string) bool {
+		pre := strings.TrimSuffix(p, string(filepath.Separator)) + string(filepath.Separator)
+		return len(a) > len(pre) && same(a[:len(pre)], pre)
+	}
+	id := pathID(p)
+	var best *item
+	var from *prov
+	rank := 0
+	for _, src := range all {
+		if on != nil && !on(src.key) {
+			continue
+		}
+		x, _ := src.index(ctx)
+		if x == nil {
+			continue
+		}
+		for _, it := range x.items {
+			if it.path == "" || !fits(it.m.Type, t) {
+				continue
+			}
+			at, r := filepath.Clean(it.path), 0
+			switch {
+			case it.id == id: // the file itself
+				r = 1 << 20
+			case same(at, p):
+				r = 1 << 19
+			case inside(at): // in the folder: the nearest one
+				r = 1<<18 - len(at)
+			}
+			if r > rank {
+				best, from, rank = it, src, r
+			}
+		}
+	}
+	if best == nil {
+		return nil
+	}
+	m, err := from.Get(ctx, best.id, t)
+	if err != nil {
+		return nil
+	}
+	return m
 }

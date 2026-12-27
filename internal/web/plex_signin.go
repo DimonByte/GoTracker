@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -87,9 +88,16 @@ func (s *Server) plexPinCheck(w http.ResponseWriter, r *http.Request) {
 			server = a.Username
 		}
 	}
-	if server == "" {
-		if list, err := apis.PlexServers(ctx, s.plexClientID(), tok); err == nil && len(list) > 0 {
-			server = list[0]
+	if list, err := apis.PlexServers(ctx, s.plexClientID(), tok); err == nil && len(list) > 0 {
+		// a server shared with you takes its own token, not your account's
+		if server == "" {
+			server, tok = list[0].URL, list[0].Token
+		} else {
+			for _, sv := range list {
+				if strings.EqualFold(strings.TrimRight(server, "/"), strings.TrimRight(sv.URL, "/")) {
+					tok = sv.Token
+				}
+			}
 		}
 	}
 	plexPinsMu.Lock()

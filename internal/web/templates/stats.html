@@ -170,12 +170,16 @@
   </section>
 </div>
 
-{{if or $d.X.Higher $d.X.Lower}}
+{{if $d.X.Compared}}
+<section class="taste-head" id="taste"><h2>You and everyone else</h2>
+  <form method="post" action="/settings/taste-gap" class="row gap" data-autosubmit>{{template "csrf" $p}}<input type="hidden" name="type" value="{{$d.Filter}}">
+    <label class="row gap small" for="tasteGap">List titles where your score differs by at least</label><select name="gap" id="tasteGap">{{range $d.Gaps}}<option value="{{.}}"{{if eq . $d.X.Gap}} selected{{end}}>{{.}} out of 10</option>{{end}}</select></form></section>
+{{if not (or $d.X.Higher $d.X.Lower)}}<p class="muted small">None of your {{$d.X.Compared}} scored titles are that far from the average. Pick a smaller difference to see more.</p>{{end}}
 <div class="two-col">
   {{with $d.X.Higher}}<section class="panel"><div class="panel-head"><h2>{{icon "heart"}} You liked these more than most</h2></div>
-    <ul class="disagree">{{range $i, $_ := .}}<li{{if ge $i 5}} class="more-row" hidden{{end}}><a href="/entry/{{.E.ID}}">{{.E.Media.Title}}</a><span class="muted small">you {{.You}} · everyone {{.Avg}}</span></li>{{end}}</ul>{{if gt (len .) 5}}<button type="button" class="link-btn small" data-show-all>Show all ({{len .}})</button>{{end}}</section>{{end}}
+    <ul class="disagree">{{range $i, $_ := .}}<li{{if ge $i 5}} class="more-row" hidden{{end}}><a href="/entry/{{.E.ID}}">{{.E.Media.Title}}</a><span class="muted small">You {{.You}}, average {{.Avg}}</span></li>{{end}}</ul>{{if gt (len .) 5}}<button type="button" class="link-btn small" data-show-all>Show all ({{len .}})</button>{{end}}</section>{{end}}
   {{with $d.X.Lower}}<section class="panel"><div class="panel-head"><h2>{{icon "users"}} Everyone loved these; you didn't</h2></div>
-    <ul class="disagree">{{range $i, $_ := .}}<li{{if ge $i 5}} class="more-row" hidden{{end}}><a href="/entry/{{.E.ID}}">{{.E.Media.Title}}</a><span class="muted small">you {{.You}} · everyone {{.Avg}}</span></li>{{end}}</ul>{{if gt (len .) 5}}<button type="button" class="link-btn small" data-show-all>Show all ({{len .}})</button>{{end}}</section>{{end}}
+    <ul class="disagree">{{range $i, $_ := .}}<li{{if ge $i 5}} class="more-row" hidden{{end}}><a href="/entry/{{.E.ID}}">{{.E.Media.Title}}</a><span class="muted small">You {{.You}}, average {{.Avg}}</span></li>{{end}}</ul>{{if gt (len .) 5}}<button type="button" class="link-btn small" data-show-all>Show all ({{len .}})</button>{{end}}</section>{{end}}
 </div>
 {{end}}
 {{if or $d.X.Badges $d.X.NextBadges}}

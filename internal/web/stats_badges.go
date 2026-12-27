@@ -3,6 +3,8 @@ package web
 import (
 	"encoding/json"
 	"fmt"
+	"math"
+	"net/http"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,6 +28,8 @@ type moreStats struct {
 	CompletionRate int // % of finished-or-dropped entries that were finished
 	Shares         []statusShare
 	Higher, Lower  []disagree
+	Gap            float64 // the least difference listed, out of 10
+	Compared       int     // scored titles that have an average to compare with
 	Badges         []badge // the best badge earned in each group
 	NextBadges     []badge // the closest ones still locked
 	AllBadges      []badgeGroup
@@ -73,10 +77,40 @@ type badgeCounts struct {
 	tagged, local, sequels, shorts, languages        int
 }
 
+// tasteGaps are the choices for how far a score must be from the average
+// (out of 10) before a title is listed under "You liked these more than most"
+// or "Everyone loved these; you didn't".
+var tasteGaps = []float64{0.5, 1, 1.5, 2, 2.5, 3, 4, 5}
+
+func tasteGap(u *core.User) float64 {
+	if u.Settings.TasteGap > 0 {
+		return u.Settings.TasteGap
+	}
+	return 2
+}
+
+// settingsTasteGap: POST /settings/taste-gap (the select on Statistics).
+func (s *Server) settingsTasteGap(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := u.Settings
+	v := parseFloat(r.FormValue("gap"))
+	for _, g := range tasteGaps {
+		if g == v {
+			st.TasteGap = v
+			_ = s.Store.SaveUserSettings(u.ID, st)
+		}
+	}
+	back := "/stats"
+	if t := core.MediaType(r.FormValue("type")); t.Valid() {
+		back += "?type=" + string(t)
+	}
+	redirect(w, r, back+"#taste")
+}
+
 func (s *Server) moreStats(u *core.User, t core.MediaType, longestStreak int) moreStats {
 	entries, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: t})
 	rs := core.GetRatingSystem(u.Settings.RatingSystem)
-	var x moreStats
+	x := moreStats{Gap: tasteGap(u)}
 	var finished, ended, mins int
 	c := badgeCounts{completedBy: map[core.MediaType]int{}, streak: longestStreak}
 	genres, decades := map[string]bool{}, map[int]bool{}
@@ -184,11 +218,12 @@ func (s *Server) moreStats(u *core.User, t core.MediaType, longestStreak int) mo
 			if *e.Score >= 95 {
 				c.perfect++
 			}
-			if m.AvgRating > 0 {
-				d := disagree{E: e, You: rs.Format(*e.Score), Avg: rs.Format(m.AvgRating), Diff: *e.Score - m.AvgRating}
-				if d.Diff >= 10 {
+			if avg, _ := m.SiteAverage(); avg > 0 {
+				x.Compared++
+				d := disagree{E: e, You: rs.Format(*e.Score), Avg: rs.Format(avg), Diff: math.Round(*e.Score - avg)}
+				if d.Diff >= x.Gap*10 {
 					x.Higher = append(x.Higher, d)
-				} else if d.Diff <= -10 {
+				} else if d.Diff <= -x.Gap*10 {
 					x.Lower = append(x.Lower, d)
 				}
 			}

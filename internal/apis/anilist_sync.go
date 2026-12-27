@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -117,10 +118,11 @@ func AniListPull(ctx context.Context, username, token string, job *core.Job) ([]
 			return nil, err
 		}
 		seen := map[int]bool{}
-		for _, l := range res.MediaListCollection.Lists {
-			if l.IsCustomList {
-				continue
-			}
+		// status lists first; a custom list then only adds what is kept off
+		// them on AniList ("Hide from status lists")
+		all := res.MediaListCollection.Lists
+		sort.SliceStable(all, func(i, j int) bool { return !all[i].IsCustomList && all[j].IsCustomList })
+		for _, l := range all {
 			for _, e := range l.Entries {
 				if seen[e.Media.ID] {
 					continue
@@ -201,6 +203,9 @@ func AniListDelete(ctx context.Context, token string, m *core.Media) error {
 		return err
 	}
 	if err := meta.AniListGQL(ctx, `query($m:Int,$u:Int){MediaList(mediaId:$m,userId:$u){id}}`, map[string]any{"m": id, "u": v.Viewer.ID}, token, &found); err != nil || found.MediaList == nil {
+		if err != nil && strings.Contains(err.Error(), "Not Found") {
+			return nil // not on the list: nothing to remove
+		}
 		return err
 	}
 	var out any

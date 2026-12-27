@@ -30,10 +30,23 @@ func cacheKey(u string) string {
 	return hex.EncodeToString(h[:6])
 }
 
+// cachedAt remembers where each cached picture is, so showing one costs a look
+// at that file instead of listing its whole folder (cache folder + key → path).
+var cachedAt sync.Map
+
 func (s *Server) cachedFile(u string) string {
 	k := cacheKey(u)
-	matches, _ := filepath.Glob(filepath.Join(s.cacheDir(), k[:2], "x-"+k+".*"))
+	dir := filepath.Join(s.cacheDir(), k[:2])
+	id := dir + "|" + k
+	if p, ok := cachedAt.Load(id); ok {
+		if _, err := os.Stat(p.(string)); err == nil { // #nosec G703 -- a path found below, by its hashed name
+			return p.(string)
+		}
+		cachedAt.Delete(id) // cleaned up, or replaced by a copy of another format
+	}
+	matches, _ := filepath.Glob(filepath.Join(dir, "x-"+k+".*"))
 	if len(matches) > 0 {
+		cachedAt.Store(id, matches[0])
 		return matches[0]
 	}
 	return ""
@@ -159,9 +172,13 @@ func (s *Server) serveCache(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(missingImageSVG))
 		return
 	}
-	// the browser asks again each time (a quick "not modified" when nothing
-	// changed), so a picture a cache refresh replaced shows on the next visit
-	w.Header().Set("Cache-Control", "private, no-cache")
+	// the browser shows its own copy at once and looks for a newer one behind
+	// it, so a picture a cache refresh replaced still turns up by itself
+	if incognito(r) {
+		w.Header().Set("Cache-Control", "no-store")
+	} else {
+		w.Header().Set("Cache-Control", "private, max-age=3600, stale-while-revalidate=2592000")
+	}
 	useFile(p)
 	http.ServeFile(w, r, p) // #nosec G703 -- p comes from cachedFile: a glob inside the cache folder for a hex key
 }

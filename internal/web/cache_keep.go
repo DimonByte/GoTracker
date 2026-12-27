@@ -175,7 +175,7 @@ func (s *Server) refreshCache(ctx context.Context, j *core.Job) (checked, change
 // adminCacheRefresh: POST /admin/cache/refresh
 func (s *Server) adminCacheRefresh(w http.ResponseWriter, r *http.Request) {
 	if meta.Offline() {
-		redirectMsg(w, r, "/admin#cache", "", "Offline mode is on: switch to Online first, then refresh the cache.")
+		redirectMsg(w, r, "/admin#cache", "", "Online services are off. Turn them on in the network menu at the top first, then refresh the cache.")
 		return
 	}
 	u := s.currentUser(r)

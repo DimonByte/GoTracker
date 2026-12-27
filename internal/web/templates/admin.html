@@ -13,10 +13,22 @@
         <form method="post" action="/admin/users/{{.ID}}" class="row gap">{{template "csrf" $p}}<input type="hidden" name="action" value="password"><input type="password" name="password" placeholder="New password" minlength="8" required autocomplete="new-password"><button class="btn small">Set</button></form>
         {{if ne .ID $p.User.ID}}
         <form method="post" action="/admin/users/{{.ID}}" data-confirm="Turn off two-factor login for {{.Username}}? (Use this if they lost their phone and recovery codes.)">{{template "csrf" $p}}<input type="hidden" name="action" value="reset2fa"><button class="btn small ghost" title="Turn off this user's two-factor login">Reset 2FA</button></form>
+        {{if not .IsAdmin}}<form method="post" action="/admin/users/{{.ID}}">{{template "csrf" $p}}<input type="hidden" name="action" value="disc"><button class="btn small ghost" title="{{if index $d.DiscUsers .ID}}They can see and play what is in this computer's disc drive{{else}}Let them see and play what is in this computer's disc drive{{end}}">{{icon "disc"}} {{if index $d.DiscUsers .ID}}Stop discs{{else}}Allow discs{{end}}</button></form>{{end}}
         <form method="post" action="/admin/users/{{.ID}}"{{if not .IsAdmin}} data-confirm="Make {{.Username}} an admin? Admins can open any file on this computer and change every setting, so only do this for someone you would let use the computer itself."{{end}}>{{template "csrf" $p}}<input type="hidden" name="action" value="admin"><button class="btn small">{{if .IsAdmin}}Revoke admin{{else}}Make admin{{end}}</button></form>
-        <form method="post" action="/admin/users/{{.ID}}" data-confirm="Delete {{.Username}} and all of their data?">{{template "csrf" $p}}<input type="hidden" name="action" value="delete"><button class="btn small danger">Delete</button></form>
+        <button type="button" class="btn small danger" data-dlg-open="delUser{{.ID}}">Delete…</button>
         {{end}}</div></td></tr>{{end}}</tbody>
   </table></div>
+  {{range $d.Users}}{{if ne .ID $p.User.ID}}{{$l := index $d.Leaving .ID}}<dialog class="modal del-user" id="delUser{{.ID}}" aria-labelledby="delUserT{{.ID}}"><form method="post" action="/admin/users/{{.ID}}" class="stack">{{template "csrf" $p}}<input type="hidden" name="action" value="delete">
+    <h3 id="delUserT{{.ID}}">Delete {{.Username}}?</h3>
+    <p>Their account, library, scores, history and settings are deleted. Only a backup can bring them back.</p>
+    {{if $l.Comments}}<fieldset><legend>{{.Username}} has posted {{$l.Comments}} comment{{if ne $l.Comments 1}}s{{end}}</legend>
+      <label class="check"><input type="radio" name="comments" value="keep" checked> <span>Keep them, by “Deleted user”<span class="hint">Others who have the title can still read and answer them</span></span></label>
+      <label class="check"><input type="radio" name="comments" value="delete"> <span>Delete them<span class="hint">Replies other people wrote to them go too</span></span></label></fieldset>{{end}}
+    {{if $l.Files}}<fieldset><legend>{{.Username}} has {{$l.Files}} screenshot{{if ne $l.Files 1}}s{{end}} and other picture{{if ne $l.Files 1}}s{{end}} on the server</legend>
+      <label class="check"><input type="radio" name="files" value="delete" checked> <span>Delete the files</span></label>
+      <label class="check"><input type="radio" name="files" value="keep"> <span>Leave the files in the data folder<span class="hint">Only {{.Username}} could see them, so nothing in GoTracker will show them any more. Take what you need from the folder yourself; “Clean up unused pictures” deletes some of them later</span></span></label></fieldset>{{end}}
+    <div class="row gap end"><button type="button" class="btn ghost" data-dlg-x>Cancel</button><button class="btn danger">{{icon "trash"}} Delete {{.Username}}</button></div>
+  </form></dialog>{{end}}{{end}}
   <h3 class="sub-head">{{icon "plus"}} Add a user</h3>
   <form method="post" action="/admin/users" class="add-user">{{template "csrf" $p}}
     <label>Username<input name="username" required autocomplete="off"></label>
@@ -24,14 +36,14 @@
     <label class="check"><input type="checkbox" name="admin"> Admin</label>
     <button class="btn primary">{{icon "plus"}} Add user</button>
   </form>
-  <p class="muted small">{{icon "lock"}} Only admins make accounts: there's no sign-up on the sign-in page. An admin can open any file this computer's GoTracker can, so make someone an admin only if you would let them use the computer itself.</p>
+  <p class="muted small">{{icon "lock"}} Only admins make accounts: there's no sign-up on the sign-in page. An admin can open any file this computer's GoTracker can, so make someone an admin only if you would let them use the computer itself. The disc drive is closed to everyone else until you allow it here.</p>
 </section>
 
 
 <section class="panel" id="media">
   <div class="panel-head"><h2>{{icon "sliders"}} Metadata options</h2></div>
   <form method="post" action="/admin/media" class="stack" data-no-savebar>{{template "csrf" $p}}<input type="hidden" name="part" value="meta">
-    <p class="muted small">{{icon "folder"}} Media folders: <a href="/data#computer">Data Providers → This computer</a>, with the other sources on this computer (Calibre, Playnite, installed games…).</p>
+    <p class="muted small">{{icon "folder"}} Media folders: <a href="/data#computer">Data Providers → Media folders</a>, with the other local sources (Calibre, Playnite, installed games…).</p>
     <label class="check"><input type="checkbox" name="enrich_ratings" {{if $d.Enrich}}checked{{end}}> Collect ratings &amp; age ratings from several sites when adding titles (MyAnimeList, Kitsu, Shikimori, IMDb, TVmaze, Wikidata…)</label>
     <p class="muted small">{{icon "key"}} Which sites each library uses, and their keys: <a href="/data#globalmeta">Data Providers → Global metadata</a>; the order per library: <a href="#libraries">Libraries</a>.</p>
     <div class="form-actions"><button class="btn primary">{{icon "check"}} Save</button></div>
@@ -318,7 +330,7 @@
         <b>{{icon "info"}} Before you turn this on</b>
         <ul>
           <li>Anyone on the same network can reach the login page — only do this on a network you trust (your home Wi-Fi, not a café, hotel or school network).</li>
-          <li>The connection is plain <b>HTTP</b>, not encrypted: someone on the same network could read what's sent, passwords included. Use strong passwords, and consider two-factor login (Settings → Security).</li>
+          {{if $n.HTTPS.On}}<li>HTTPS is on, so what devices send and get is encrypted. Still use strong passwords, and consider two-factor login (Settings → Security).</li>{{else}}<li>The connection is plain <b>HTTP</b>, not encrypted: someone on the same network could read what's sent, passwords included. Turn on <b>HTTPS</b> below to encrypt it, use strong passwords, and consider two-factor login (Settings → Security).</li>{{end}}
           <li><b>Don't</b> forward the port on your router to reach GoTracker from outside your home. For that, use a private VPN such as Tailscale or WireGuard instead.</li>
           <li>Your firewall may ask (or need a rule) to let GoTracker accept connections — see the steps below.</li>
         </ul>
@@ -329,6 +341,37 @@
     {{end}}
   </form>
   {{end}}
+  {{$h := $n.HTTPS}}<h3 class="sub-head" id="https">{{icon "lock"}} HTTPS {{if $h.On}}<span class="chip inline">On</span>{{end}}</h3>
+  <p class="muted small">Encrypts what other devices send and get, passwords included. This computer can keep using plain <code>http://localhost</code>: that never leaves it.</p>
+  {{with $h.Err}}<p class="flash warn">{{icon "alert"}} {{.}}</p>{{end}}
+  {{if $h.FromFlag}}<p class="muted small">{{icon "info"}} Set with a start option or an environment variable, so it's changed there, not here.</p>
+  {{else}}<form method="post" action="/admin/https" class="stack https-form" data-no-savebar>{{template "csrf" $p}}
+    <label class="check"><input type="radio" name="https" value="" {{if not $h.Mode}}checked{{end}}> <span>Off: plain HTTP</span></label>
+    <label class="check"><input type="radio" name="https" value="made" {{if eq $h.Mode "made"}}checked{{end}}> <span>On, with a certificate GoTracker makes<span class="hint">For your home network. Browsers warn about it until you tell each device to trust it (steps below)</span></span></label>
+    <label class="https-more" data-for="made">Other names or addresses you open GoTracker with<span class="hint">Optional, separated by commas, such as a Tailscale address. This computer's name and its network addresses are always included</span><input name="names" value="{{$h.Names}}" placeholder="tracker.home, 100.101.102.103" autocomplete="off"></label>
+    <label class="check"><input type="radio" name="https" value="own" {{if eq $h.Mode "own"}}checked{{end}}> <span>On, with my own certificate<span class="hint">From Let's Encrypt, <code>tailscale cert</code> or mkcert, for example. When a tool renews the files, GoTracker picks them up by itself</span></span></label>
+    <label class="https-more" data-for="own">Certificate file<span class="hint">Full path, PEM, with its chain</span><input name="cert" value="{{$h.Cert}}" placeholder="C:\certs\fullchain.pem" autocomplete="off"></label>
+    <label class="https-more" data-for="own">Private key file<input name="key" value="{{$h.Key}}" placeholder="C:\certs\privkey.pem" autocomplete="off"></label>
+    <div class="row gap wrap"><button class="btn primary">{{icon "check"}} Save</button>{{if eq $h.Mode "made"}}<button class="btn ghost" name="renew" value="1" data-confirm="Make a new certificate? Devices that trust the one in use have to be told to trust the new one.">{{icon "refresh"}} Make a new certificate</button>{{end}}</div>
+  </form>{{end}}
+  {{if $h.On}}<p class="muted small">The certificate is for {{join $h.For ", "}} and runs until {{$h.Until.Format "2 January 2006"}}.</p>
+  {{if and $h.Missing (eq $h.Mode "made")}}<p class="flash warn">{{icon "alert"}} This computer's address changed: the certificate isn't for {{join $h.Missing ", "}}, so browsers refuse it there. Make a new certificate, and give the computer a fixed address in your router to stop it happening again.</p>{{end}}{{end}}
+  {{if and $h.On (eq $h.Mode "made")}}<details class="howto"><summary><b>Step by step: trust the certificate on a phone or another computer</b></summary>
+    <ol class="steps">
+      <li><b>Get the certificate</b> on that device: open <code data-copy>http://{{with $n.URLs}}{{$n.Host}}{{else}}&lt;this computer's IP&gt;:{{$n.Port}}{{end}}/gotracker-ca.crt</code>, or <a href="/gotracker-ca.crt" download data-no-ghost>download it here</a> and send it over.</li>
+      <li><b>Check it's yours</b>: its SHA-256 fingerprint is <code class="fingerprint" data-copy>{{$h.Print}}</code></li>
+      <li><b>Install it.</b>
+        <ul>
+          <li><b>Windows:</b> open the file → Install certificate → Current user → Place in “Trusted Root Certification Authorities”.</li>
+          <li><b>Android:</b> Settings → Security → Encryption &amp; credentials → Install a certificate → CA certificate.</li>
+          <li><b>iPhone and iPad:</b> open it, then Settings → General → VPN &amp; Device Management → install. Then General → About → Certificate Trust Settings → turn it on.</li>
+          <li><b>macOS:</b> open it in Keychain Access and set it to “Always trust”.</li>
+          <li><b>Firefox</b> has its own list: Settings → Privacy &amp; Security → View certificates → Authorities → Import.</li>
+        </ul></li>
+      <li><b>Open</b> <code>{{with $n.URLs}}{{index . 0}}{{else}}https://&lt;this computer's IP&gt;:{{$n.Port}}{{end}}</code>. The warning is gone.</li>
+    </ol>
+    <p class="muted small">Trusting it is safe for other websites: GoTracker throws away the key that signed the certificate, so it can't be used to make another.</p>
+  </details>{{end}}
   <details class="howto"><summary><b>Step by step: open it from a phone, tablet or another computer</b></summary>
     <ol class="steps">
       <li><b>Start GoTracker</b> on the computer that keeps your data (it has to stay on while you use it from the phone).</li>
@@ -338,9 +381,9 @@
           <li><b>Windows:</b> when Windows Defender Firewall asks, allow <b>Private networks</b> only. If it didn't ask, run this in PowerShell as administrator:<br><code data-copy>New-NetFirewallRule -DisplayName "GoTracker" -Direction Inbound -Protocol TCP -LocalPort {{$n.Port}} -Action Allow -Profile Private</code><br><span class="muted small">Also check your Wi-Fi is set to “Private network” in Settings → Network &amp; internet.</span></li>
           <li><b>Linux (ufw):</b> <code data-copy>sudo ufw allow from 192.168.0.0/16 to any port {{$n.Port}} proto tcp</code> &nbsp; <b>firewalld:</b> <code data-copy>sudo firewall-cmd --zone=home --add-port={{$n.Port}}/tcp --permanent &amp;&amp; sudo firewall-cmd --reload</code></li>
           <li><b>macOS:</b> System Settings → Network → Firewall → Options: allow incoming connections for GoTracker.</li>
-          <li><b>Docker:</b> publish the port, e.g. <code>-p {{$n.Port}}:{{$n.Port}}</code>, and start with <code>-addr 0.0.0.0:{{$n.Port}}</code>.</li>
+          <li><b>Docker:</b> publish the port, e.g. <code>-p {{$n.Port}}:{{$n.Port}}</code>. The image already listens on the network.</li>
         </ul></li>
-      <li><b>On your phone</b>, connect to the same Wi-Fi and open the address shown above ({{with $n.URLs}}{{index . 0}}{{else}}http://&lt;this computer's IP&gt;:{{$n.Port}}{{end}}) in the browser, then log in.</li>
+      <li><b>On your phone</b>, connect to the same Wi-Fi and open the address shown above ({{with $n.URLs}}{{index . 0}}{{else}}http{{if $h.On}}s{{end}}://&lt;this computer's IP&gt;:{{$n.Port}}{{end}}) in the browser, then log in.</li>
       <li><b>Add it to your home screen</b> (Share → Add to Home Screen on iPhone; ⋮ → Add to Home screen on Android) so it opens like an app.</li>
       <li>If it doesn't load: check both are on the same network (not a guest Wi-Fi), the firewall rule, and that the computer's address hasn't changed (giving it a fixed address in your router helps).</li>
     </ol>

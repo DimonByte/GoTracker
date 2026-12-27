@@ -177,7 +177,7 @@
       <iframe class="reader-frame" src="/media/{{$e.ID}}/{{$c.Index}}" title="PDF reader"></iframe>
     {{else if eq $c.Kind "epub"}}
       {{if $d.Chapters}}
-      <div class="epub" data-base="/media/{{$e.ID}}/{{$c.Index}}/zip/" data-chapters="{{join $d.Chapters "|"}}" data-key="epub-{{$e.ID}}-{{$c.Index}}">
+      <div class="epub" data-base="/media/{{$e.ID}}/{{$c.Index}}/zip/" data-chapters="{{$d.Chapters}}" data-key="epub-{{$e.ID}}-{{$c.Index}}">
         <div class="row gap between epub-bar"><button class="btn small" data-ch="-1">{{icon "arrow-left"}} {{tx $p "Previous chapter"}}</button>
           <span class="row gap epub-mid"><select class="epub-toc" aria-label="{{tx $p "Chapter"}}"></select><span class="muted small epub-pos"></span>
           <button type="button" class="btn small ghost" data-epub-font="-1" title="{{tx $p "Smaller text"}}">A−</button><button type="button" class="btn small ghost" data-epub-font="1" title="{{tx $p "Bigger text"}}">A+</button>

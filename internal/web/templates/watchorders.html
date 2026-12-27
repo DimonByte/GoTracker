@@ -18,7 +18,8 @@
 
 <section class="panel" id="found">
   <div class="panel-head"><h2>{{icon "star"}} Found in your library</h2>
-    <span class="muted small">Titles of one franchise, in the order they came out. Accept as it is, or edit it first.</span></div>
+    <span class="muted small">Titles of one franchise, in the order they came out. Accept as it is, or edit it first.</span>
+    {{if $d.Sure}}<form method="post" action="/watch-orders/accept-sure" class="wo-sure">{{template "csrf" $p}}<button class="btn small primary" title="Series that are one name with 1, 2, 3… and came out in that order. The others stay for you to look at">{{icon "check"}} Accept {{$d.Sure}} sure one{{if gt $d.Sure 1}}s{{end}}</button></form>{{end}}</div>
   {{range $d.Found}}{{template "woCard" (dict "O" . "P" $p "Mine" false)}}{{else}}
   <p class="muted">Nothing found: no two titles in your library look like one franchise{{if $d.Dismissed}} (besides the {{$d.Dismissed}} you dismissed){{end}}.</p>{{end}}
   <details class="wo-rules">
@@ -37,7 +38,7 @@
 
 {{define "woCard"}}{{$o := .O}}{{$p := .P}}<article class="wo-card">
   <div class="wo-card-head">
-    <div><h3>{{$o.Name}}</h3><span class="muted small">{{$o.Word}} · {{len $o.Items}} titles{{if $o.Done}} · {{$o.Done}} done{{end}}</span></div>
+    <div><h3>{{$o.Name}}{{if $o.Sure}} <span class="chip inline" title="One name numbered 1, 2, 3… in the order they came out">Sure</span>{{end}}</h3><span class="muted small">{{$o.Word}} · {{len $o.Items}} titles{{if $o.Done}} · {{$o.Done}} done{{end}}</span></div>
     <div class="row gap">
       {{if .Mine}}<button type="button" class="btn small ghost" data-wo-open="{{$o.JSON}}">{{icon "edit"}} Edit</button>
       <details class="pop"><summary class="btn small ghost" title="Share this order">{{icon "share"}} Share</summary><div class="pop-body stack">

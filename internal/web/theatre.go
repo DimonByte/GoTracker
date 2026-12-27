@@ -263,3 +263,19 @@ func playsHere(t core.MediaType) bool {
 	}
 	return false
 }
+
+// playWay is how a title with local files opens from its card: "play" in the
+// player, "read" in the reader, "game" by starting it, "" not at all.
+func playWay(t core.MediaType) string {
+	switch {
+	case playsHere(t):
+		return "play"
+	case t == core.Game || t == core.VN || t == core.Mod:
+		return "game"
+	case t.Info().ConsumeWord == "read":
+		return "read"
+	case t.Info().ConsumeWord == "watch" || t.Info().ConsumeWord == "listen": // libraries of your own
+		return "play"
+	}
+	return ""
+}

@@ -4,7 +4,7 @@
   <p class="muted small">{{if $d.Online}}{{icon "globe"}} Your search words are sent to: {{range $i, $n := $d.Online}}{{if $i}}, {{end}}{{$n}}{{end}}. Nothing else from your library goes with them. <a href="/settings#datause">What leaves this computer</a>{{else if $d.Providers}}{{icon "folder"}} Only sources on this computer are searched: nothing is sent online.{{else}}No online source is on for this library: turn some on under <a href="/data#mymeta">Data Providers</a>{{end}}</p></div>
   <a class="btn" href="/manual?type={{.Type}}&title={{$d.Query}}">{{icon "plus"}} Can’t find it? Add manually</a>
 </div>
-{{if $p.Offline}}<div class="flash info">{{icon "globe"}} Offline mode is on, so online sources aren't searched. Your own libraries are: choose “My libraries (offline)” in the search bar.</div>{{end}}
+{{if $p.Offline}}<div class="flash info">{{icon "globe"}} Online services are off, so online sources aren't searched. Your own libraries are: choose “My libraries (offline)” in the search bar.</div>{{end}}
 <form class="toolbar" method="{{if $p.PrivSearch}}post{{else}}get{{end}}" action="/search">{{if $p.PrivSearch}}{{template "csrf" $p}}{{end}}
   <input type="hidden" name="type" value="{{.Type}}">
   <input name="q" value="{{$d.Query}}" class="grow" placeholder="Title…" autofocus>

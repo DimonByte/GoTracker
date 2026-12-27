@@ -11,7 +11,9 @@
   </a>
   <button class="card-edit" data-edit="{{$e.ID}}" title="Edit entry" aria-label="Edit {{$m.Title}}">{{icon "edit"}}</button>
   <div class="card-hover-actions">
-    {{if and $e.LocalPath (playsHere $m.Type)}}<a class="card-play" href="/play/{{$e.ID}}" title="Play from your files" aria-label="Play {{$m.Title}}">{{icon "play"}}</a>{{end}}
+    {{if $e.LocalPath}}{{with playWay $m.Type}}{{if eq . "game"}}<button type="button" class="card-play" data-game-play="{{$e.ID}}" title="Play it: starts the game or its launcher" aria-label="Play {{$m.Title}}">{{icon "play"}}</button>
+    {{else if eq . "read"}}<a class="card-play read" href="/play/{{$e.ID}}" title="Read it from your files" aria-label="Read {{$m.Title}}">{{icon "book"}}</a>
+    {{else}}<a class="card-play" href="/play/{{$e.ID}}" title="Play from your files" aria-label="Play {{$m.Title}}">{{icon "play"}}</a>{{end}}{{end}}{{end}}
     {{if and $u $u.OneClickWatched (ne $e.Status "completed")}}{{if and $ti.Unit (or (gt $m.TotalUnits 1) (not $m.TotalUnits))}}{{if not (or (eq $e.Status "current") (eq $e.Status "repeating"))}}<button class="quick-inc one-click" data-entry="{{$e.ID}}" data-action="plays" title="Watched the next {{$ti.UnitShort}} (starts it)" aria-label="Next {{$ti.UnitShort}} watched">{{icon "check"}}</button>{{end}}{{else}}<button class="quick-inc one-click" data-entry="{{$e.ID}}" data-action="complete" title="Mark finished" aria-label="Mark {{$m.Title}} finished">{{icon "check"}}</button>{{end}}{{end}}
     {{if $ti.Unit}}{{if or (eq $e.Status "current") (eq $e.Status "repeating")}}<button class="quick-inc" data-entry="{{$e.ID}}" data-action="inc" title="+1 {{$ti.UnitShort}}" aria-label="One {{$ti.UnitShort}} more">{{icon "plus"}}</button>{{end}}{{end}}
     <button class="card-fav{{if $e.Favorite}} on{{end}}" data-entry="{{$e.ID}}" title="{{if $e.Favorite}}Remove from favourites{{else}}Add to favourites{{end}}" aria-label="Favourite">{{icon "heart"}}</button>
@@ -25,6 +27,7 @@
       {{else if $ti.Unit}}{{/* nothing read yet and no length known: the year, not "0 p" */}}<span class="prog" data-prog="{{$e.ID}}" hidden></span>{{with $m.Year}}<span>{{.}}</span>{{end}}
       {{else if $e.PlaytimeMin}}<span>{{minutes $e.PlaytimeMin}}</span>
       {{else if $m.Year}}<span>{{$m.Year}}</span>{{end}}
+      {{with .Disk}}{{if and .Bytes (not .Gone)}}<span class="disk" title="Disk space it takes">{{bytes .Bytes}}</span>{{end}}{{end}}
     </div>
   </div>
 </div>
@@ -98,6 +101,20 @@
 </div>
 {{end}}
 
+{{/* a comment and its answers: P page, T thread, Back where to return, Unit "ep" / "ch" */}}
+{{define "thread"}}{{$x := .}}<div class="thread" id="c{{.T.ID}}">{{template "comment" (dict "P" .P "C" .T "Back" .Back "Unit" .Unit "Top" true)}}
+  {{with .T.Replies}}<div class="replies">{{range .}}<div id="c{{.ID}}">{{template "comment" (dict "P" $x.P "C" . "Back" $x.Back "Unit" $x.Unit)}}</div>{{end}}</div>{{end}}</div>{{end}}
+{{define "comment"}}{{$p := .P}}{{$c := .C}}<div class="comment{{if $c.Spoiler}} spoiler{{end}}">
+  {{if $c.Avatar}}<img class="avatar-sm" src="/img/{{$c.Avatar}}" alt="" loading="lazy" decoding="async">{{else}}<span class="avatar-sm initials" aria-hidden="true">{{firstLetter $c.Name}}</span>{{end}}
+  <div class="comment-main">
+    <div class="comment-head"><b>{{$c.Name}}</b>{{if $c.Mine}} <span class="muted small">(you)</span>{{end}}{{if .Top}}{{if ge $c.Season 0}} <span class="chip inline">Season {{$c.Season}}{{if ge $c.Episode 0}}, {{.Unit}} {{$c.Episode}}{{end}}</span>{{else if ge $c.Episode 0}} <span class="chip inline">{{.Unit}} {{$c.Episode}}</span>{{end}}{{end}}{{if $c.Spoiler}} <span class="chip inline warn">Spoiler</span>{{end}} <time class="muted small" data-dt="{{$c.CreatedAt}}">{{localTime $c.CreatedAt}}</time></div>
+    <p class="comment-body">{{$c.Body}}</p>
+    <div class="comment-acts"><details class="reply"><summary class="link-btn small">Reply</summary>
+      <form method="post" action="/comments/{{$c.ID}}/reply" class="stack comment-form">{{template "csrf" $p}}<input type="hidden" name="back" value="{{.Back}}">
+        <textarea name="body" rows="2" maxlength="4000" required aria-label="Reply to {{$c.Name}}" placeholder="Reply to {{$c.Name}}…">{{if not .Top}}@{{$c.Name}} {{end}}</textarea>
+        <div class="row gap wrap"><label class="check small"><input type="checkbox" name="spoiler"> Has spoilers</label><button class="btn small primary">{{icon "chat"}} Reply</button></div></form></details>
+      {{if $c.Delete}}<form method="post" action="/comments/{{$c.ID}}/delete" data-confirm="Delete this comment{{if $c.Replies}} and its replies{{end}}?">{{template "csrf" $p}}<input type="hidden" name="back" value="{{.Back}}"><button class="link-btn small">Delete</button></form>{{end}}</div>
+  </div></div>{{end}}
 {{define "shotCard"}}{{$p := .P}}{{$s := .S}}
 <figure class="shot{{if $s.Marker}} is-marker{{end}}{{if not $s.Image}} no-pic{{end}}" data-shot="{{$s.ID}}">
   {{if $s.Image}}<img decoding="async" loading="lazy" src="/shots/{{$s.ID}}/image" alt="{{or $s.Title $s.Description "Screenshot"}}" data-zoom>{{else}}<a class="shot-time-big" {{with $s.Play}}href="{{.}}"{{end}} title="Jump to this moment">{{icon "play"}} {{$s.When}}</a>{{end}}
@@ -162,6 +179,7 @@
         <li><b>Accounts:</b> usernames, passwords (only as a bcrypt hash, never the password itself), two-factor secrets and sign-in sessions</li>
         <li><b>Your library:</b> entries, statuses, progress, scores, notes, tags, lists, favourites, history and reminders</li>
         <li><b>Owned copies:</b> format, edition, where each is kept, store, price and purchase date</li>
+        <li><b>Comments and replies:</b> everyone on this server who has the same title sees them, with your name and picture. The vault doesn't cover them</li>
         <li><b>Settings</b> and the provider keys you or an admin enter</li>
         <li><b>Linked accounts:</b> the sign-in tokens of the services you connect for import or sync (AniList, MyAnimeList, Trakt and others)</li>
         <li><b>Local files:</b> the folders you point it at, what it found there and where you stopped watching</li>
@@ -177,7 +195,7 @@
         <li><b>Videos</b> (trailers, anime openings) play from YouTube, Niconico or AnimeThemes only when you press play; those sites then see your browser. YouTube's player is loaded from youtube-nocookie.com and collects data as <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google's Privacy Policy</a> describes. GoTracker uses the YouTube API Services for trailer look-ups when an admin adds a key.</li>
         <li><b>Sync and import</b> send your list changes to the accounts you connect, and only those.</li>
         <li><b>Update check:</b> asks GitHub every few hours whether there's a newer version (Admin → Updates turns it off).</li>
-        <li><b>Offline mode</b> (the globe in the top bar) stops all of it.</li>
+        <li>Unticking <b>Use online services</b> (the network menu in the top bar) stops all of it.</li>
       </ul>
     </div>
   </div>

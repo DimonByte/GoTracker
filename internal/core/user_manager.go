@@ -8,6 +8,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -174,13 +176,123 @@ func (s *Store) SetAdmin(userID int64, admin bool) error {
 	return err
 }
 
-// DeleteUser removes a user and all their data.
-func (s *Store) DeleteUser(userID int64) error {
-	_, err := s.DB.Exec(`DELETE FROM users WHERE id=?`, userID)
-	if err == nil {
-		_, _ = s.DB.Exec(`DELETE FROM media WHERE id NOT IN (SELECT media_id FROM entries)`)
+// Leaving is what an account being deleted leaves behind on the server.
+type Leaving struct {
+	Comments int // comments others can see
+	Shots    int // markers and screenshots
+	Files    int // picture files: screenshots, attachments, their own covers and avatar
+}
+
+// LeavingCounts counts it for every account.
+func (s *Store) LeavingCounts() map[int64]Leaving {
+	out := map[int64]Leaving{}
+	rows, err := s.DB.Query(`SELECT u.id, (SELECT count(*) FROM comments c WHERE c.user_id=u.id), (SELECT count(*) FROM shots x WHERE x.user_id=u.id),
+		(SELECT count(*) FROM shots x WHERE x.user_id=u.id AND x.image<>'')+(SELECT count(*) FROM attachments a WHERE a.user_id=u.id) FROM users u`)
+	if err != nil {
+		return out
 	}
-	return err
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var l Leaving
+		if rows.Scan(&id, &l.Comments, &l.Shots, &l.Files) == nil {
+			out[id] = l
+		}
+	}
+	return out
+}
+
+// DeleteUser removes a user and their data. keepComments leaves their
+// comments, by "Deleted user", for the others who have the title;
+// keepFiles leaves the picture files on disk (nothing in GoTracker shows
+// them any more). It returns how many files were deleted.
+func (s *Store) DeleteUser(userID int64, keepComments, keepFiles bool) (int, error) {
+	var files []string
+	if !keepFiles {
+		files = s.userFiles(userID)
+	}
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if !keepComments {
+		// (answers to them go too)
+		if _, err := tx.Exec(`DELETE FROM comments WHERE user_id=?`, userID); err != nil {
+			return 0, err
+		}
+	}
+	res, err := tx.Exec(`DELETE FROM users WHERE id=?`, userID)
+	if err != nil {
+		return 0, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return 0, ErrNotFound
+	}
+	if _, err := tx.Exec(`DELETE FROM media WHERE id NOT IN (SELECT media_id FROM entries)`); err != nil {
+		return 0, err
+	}
+	// kept comments on a title nobody has any more: no one could read them
+	if _, err := tx.Exec(`DELETE FROM comments WHERE media_id NOT IN (SELECT id FROM media)`); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return s.removeUnused(files), nil
+}
+
+// userFiles lists the pictures an account uploaded, as the database names them.
+func (s *Store) userFiles(userID int64) []string {
+	rows, err := s.DB.Query(`SELECT image FROM shots WHERE user_id=?1 UNION SELECT file FROM attachments WHERE user_id=?1
+		UNION SELECT custom_cover FROM entries WHERE user_id=?1 UNION SELECT custom_backdrop FROM entries WHERE user_id=?1
+		UNION SELECT coalesce(json_extract(profile,'$.avatar'),'') FROM users WHERE id=?1`, userID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var f string
+		if rows.Scan(&f) == nil && f != "" {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// removeUnused deletes those of these pictures nothing refers to any more,
+// inside the images and users folders only.
+func (s *Store) removeUnused(files []string) int {
+	n := 0
+	images, err := os.OpenRoot(s.ImagesDir())
+	if err != nil {
+		return 0
+	}
+	defer images.Close()
+	data, err := os.OpenRoot(s.DataDir)
+	if err != nil {
+		return 0
+	}
+	defer data.Close()
+	for _, f := range files {
+		var used int
+		err := s.DB.QueryRow(`SELECT (SELECT count(*) FROM shots WHERE image=?1)+(SELECT count(*) FROM attachments WHERE file=?1)
+			+(SELECT count(*) FROM entries WHERE custom_cover=?1 OR custom_backdrop=?1)+(SELECT count(*) FROM media WHERE cover_local=?1 OR backdrop_local=?1)
+			+(SELECT count(*) FROM users WHERE json_extract(profile,'$.avatar')=?1)
+			+(SELECT count(*) FROM settings WHERE key LIKE 'person:%' AND json_valid(value) AND json_extract(value,'$.file')=?1)`, f).Scan(&used)
+		if err != nil || used > 0 {
+			continue
+		}
+		root := images
+		if strings.HasPrefix(f, "users/") { // screenshots (see ShotFile)
+			root = data
+		}
+		if root.Remove(filepath.FromSlash(f)) == nil {
+			n++
+		}
+	}
+	return n
 }
 
 // SaveUserSettings stores preferences.

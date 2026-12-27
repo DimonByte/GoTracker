@@ -288,7 +288,9 @@ func (s *Store) SetSeasonScore(userID, entryID int64, season int, score float64)
 // on this GoTracker who has the title.
 type Comment struct {
 	ID        int64
-	UserID    int64
+	UserID    int64 // 0: the account was deleted and its comments kept
+	MediaID   int64
+	ParentID  int64 // the comment it answers (0 = none)
 	User      string
 	Season    int // -1: the whole title
 	Episode   int // -1: the whole season / title
@@ -297,10 +299,11 @@ type Comment struct {
 	CreatedAt string
 }
 
-// Comments lists the comments on a title (all of them, oldest first).
-func (s *Store) Comments(mediaID int64) []Comment {
-	rows, err := s.DB.Query(`SELECT c.id,c.user_id,coalesce(u.username,'?'),c.season,c.episode,c.body,c.spoiler,c.created_at
-		FROM comments c LEFT JOIN users u ON u.id=c.user_id WHERE c.media_id=? ORDER BY c.id LIMIT 1000`, mediaID)
+const commentCols = `SELECT c.id,coalesce(c.user_id,0),c.media_id,coalesce(c.parent_id,0),coalesce(u.username,'Deleted user'),c.season,c.episode,c.body,c.spoiler,c.created_at
+	FROM comments c LEFT JOIN users u ON u.id=c.user_id `
+
+func (s *Store) listComments(where string, args ...any) []Comment {
+	rows, err := s.DB.Query(commentCols+where, args...) // #nosec G202 -- where is fixed text
 	if err != nil {
 		return nil
 	}
@@ -308,20 +311,47 @@ func (s *Store) Comments(mediaID int64) []Comment {
 	var out []Comment
 	for rows.Next() {
 		var c Comment
-		if rows.Scan(&c.ID, &c.UserID, &c.User, &c.Season, &c.Episode, &c.Body, &c.Spoiler, &c.CreatedAt) == nil {
+		if rows.Scan(&c.ID, &c.UserID, &c.MediaID, &c.ParentID, &c.User, &c.Season, &c.Episode, &c.Body, &c.Spoiler, &c.CreatedAt) == nil {
 			out = append(out, c)
 		}
 	}
 	return out
 }
 
+// Comments lists the comments on a title (all of them, oldest first).
+func (s *Store) Comments(mediaID int64) []Comment {
+	return s.listComments(`WHERE c.media_id=? ORDER BY c.id LIMIT 5000`, mediaID)
+}
+
+// LibraryComments lists everyone's comments on the titles a user has.
+func (s *Store) LibraryComments(userID int64) []Comment {
+	return s.listComments(`WHERE c.media_id IN (SELECT media_id FROM entries WHERE user_id=?) ORDER BY c.id`, userID)
+}
+
+// GetComment returns one comment.
+func (s *Store) GetComment(id int64) (*Comment, error) {
+	if xs := s.listComments(`WHERE c.id=?`, id); len(xs) == 1 {
+		return &xs[0], nil
+	}
+	return nil, ErrNotFound
+}
+
 // AddComment adds a comment.
 func (s *Store) AddComment(userID, mediaID int64, season, episode int, body string, spoiler bool) error {
-	_, err := s.DB.Exec(`INSERT INTO comments(user_id,media_id,season,episode,body,spoiler,created_at) VALUES(?,?,?,?,?,?,?)`, userID, mediaID, season, episode, body, spoiler, Now())
+	return s.AddReply(userID, mediaID, 0, season, episode, body, spoiler)
+}
+
+// AddReply adds an answer to a comment (parent 0 = a comment of its own).
+func (s *Store) AddReply(userID, mediaID, parent int64, season, episode int, body string, spoiler bool) error {
+	var p any
+	if parent > 0 {
+		p = parent
+	}
+	_, err := s.DB.Exec(`INSERT INTO comments(user_id,media_id,parent_id,season,episode,body,spoiler,created_at) VALUES(?,?,?,?,?,?,?,?)`, userID, mediaID, p, season, episode, body, spoiler, Now())
 	return err
 }
 
-// DeleteComment removes a comment: your own, or any when admin.
+// DeleteComment removes a comment and the answers to it: your own, or any when admin.
 func (s *Store) DeleteComment(userID, id int64, admin bool) {
 	if admin {
 		_, _ = s.DB.Exec(`DELETE FROM comments WHERE id=?`, id)

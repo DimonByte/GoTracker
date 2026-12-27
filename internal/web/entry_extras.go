@@ -27,7 +27,8 @@ type entryExtras struct {
 	RecsFrom  string    // the site to ask when there are none ("" = no site has any for this type)
 	Local     []recCard // titles in your own library with the most in common ("Find similar")
 	Op, Ed    []string
-	Compare   *ratingCompare
+	AllAvg    float64        // the average of every site's score, 0-100 (0 = off, or fewer than two sites)
+	AllAvgN   int            // how many sites it is made of
 	Similar   *similarScores // how you scored similar titles
 }
 
@@ -46,13 +47,6 @@ type recCard struct {
 	Title, Cover, URL, Status string
 	Year                      int
 	InLibrary                 bool
-}
-
-// ratingCompare compares the user's score with the community average.
-type ratingCompare struct {
-	You, Everyone string
-	Text, Kind    string  // Kind: higher, lower, same
-	YouPct        float64 // your score, 0-100 (its colour)
 }
 
 func (s *Server) buildExtras(u *core.User, e *core.Entry) entryExtras {
@@ -174,31 +168,10 @@ func (s *Server) buildExtras(u *core.User, e *core.Entry) entryExtras {
 		}
 	}
 
-	if !u.Settings.NoRatingCompare && e.Score != nil && m.AvgRating > 0 {
-		x.Compare = compareRating(*e.Score, m.AvgRating, rs)
+	if avg, n := m.SiteAverage(); n > 1 && !u.Settings.NoRatingCompare {
+		x.AllAvg, x.AllAvgN = avg, n
 	}
 	return x
-}
-
-// compareRating describes how a score (0-100) differs from the community's.
-func compareRating(you, avg float64, rs core.RatingSystem) *ratingCompare {
-	d := you - avg
-	c := &ratingCompare{You: rs.Format(you), Everyone: rs.Format(avg), YouPct: you}
-	switch {
-	case d >= 15:
-		c.Text, c.Kind = "You liked this a lot more than most people did.", "higher"
-	case d >= 6:
-		c.Text, c.Kind = "You liked this a bit more than most people.", "higher"
-	case d <= -15 && avg >= 80:
-		c.Text, c.Kind = "Everyone loved this; you didn't :(", "lower"
-	case d <= -15:
-		c.Text, c.Kind = "You liked this a lot less than most people did.", "lower"
-	case d <= -6:
-		c.Text, c.Kind = "You liked this a bit less than most people.", "lower"
-	default:
-		c.Text, c.Kind = "You and everyone else agree on this one.", "same"
-	}
-	return c
 }
 
 // scoreHref opens a library with only the titles a bar stands for: the scores

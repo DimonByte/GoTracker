@@ -1,7 +1,7 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$u := $p.User.Settings}}
 {{with $d.Feat}}{{template "featured" (dict "U" $u "Items" . "Name" "Featured" "Class" "lib-featured" "Slide" true)}}{{end}}
 <div class="lib-head{{if $d.Banner}} has-banner{{end}}">
-  {{if and $d.Banner (not $p.User.Settings.LibQuickOff)}}<nav class="lib-quick" aria-label="Your libraries">{{range $p.Types}}{{$n := index $p.Counts .Key}}{{$on := eq $p.Type .Key}}{{if true}}<a href="/library/{{.Key}}" class="{{if $on}}on{{else if not $n}}lq-empty{{end}}"{{if $on}} aria-current="page"{{else}} data-movetype="{{.Key}}"{{end}} title="{{.Name}}: {{$n}}{{if not $on}} · drop an entry here to move it to {{.Name}}{{end}}">{{icon .Icon}}<span>{{.Name}}</span></a>{{end}}{{end}}</nav>{{end}}
+  {{if not $p.User.Settings.LibQuickOff}}<nav class="lib-quick" aria-label="Your libraries">{{range $p.Types}}{{$n := index $p.Counts .Key}}{{$on := eq $p.Type .Key}}{{if true}}<a href="/library/{{.Key}}" class="{{if $on}}on{{else if not $n}}lq-empty{{end}}"{{if $on}} aria-current="page"{{else}} data-movetype="{{.Key}}"{{end}} title="{{.Name}}: {{$n}}{{if not $on}} · drop an entry here to move it to {{.Name}}{{end}}">{{icon .Icon}}<span>{{.Name}}</span></a>{{end}}{{end}}</nav>{{end}}
   {{with $d.Banner}}<div class="lib-banner" style="background-image:url('{{img .}}');opacity:{{div $u.BannerOpacity 1}}%;--blur:{{$u.BannerBlur}}px"{{if and $u.BannerRotate (gt (len $d.Banners) 1)}} data-banners="{{range $i, $b := $d.Banners}}{{if $i}}|{{end}}{{img $b}}{{end}}" data-rotate="{{$u.BannerRotate}}"{{end}}></div>{{end}}
   <div class="page-head">
     <div>
@@ -125,10 +125,10 @@
     <table class="table small"><thead><tr><th>Title</th><th class="num">Score</th><th>In common</th><th></th></tr></thead><tbody>
     {{range .}}<tr><td><a href="/entry/{{.E.ID}}">{{$p.User.Settings.DisplayTitle .E.Media}}</a></td><td class="num">{{printf "%.1f" .Score}}</td><td>{{join .Shared ", "}}</td>
       <td><button type="button" class="link-btn small" data-sim-exclude="{{.E.ID}}" title="Leave this one out">Exclude</button></td></tr>{{end}}</tbody></table></details>{{end}}
-</section>{{end}}  {{with $d.TypeTabs}}<nav class="tabs type-tabs" aria-label="Library">{{range .}}<a href="{{.Href}}" class="{{if .Active}}active{{end}}">{{icon .Icon}} {{.Label}} <em{{if not .Count}} class="zero"{{end}}>{{.Count}}</em></a>{{end}}</nav>{{end}}
+</section>{{end}}  {{with $d.TypeTabs}}<nav class="tabs type-tabs" aria-label="Library">{{range .}}<a href="{{.Href}}" class="{{if .Active}}active{{end}}"{{if .Active}} aria-current="page"{{end}}>{{icon .Icon}} {{.Label}} <em{{if not .Count}} class="zero"{{end}}>{{.Count}}</em></a>{{end}}</nav>{{end}}
   {{if .Type}}
   <nav class="tabs status-tabs">
-    {{range $d.Tabs}}<a href="{{.Href}}" {{if .Drop}}data-drop="{{if ne .Key "all"}}{{.Key}}{{end}}"{{end}} class="{{if .Active}}active{{end}}{{if .Warn}} warn-tab{{end}}{{if .Empty}} empty-tab{{end}}"{{with .Tip}} title="{{.}}"{{end}}>{{if eq .Kind "status"}}<span class="st-tab" style="color:{{.Color}}">{{statusIcon (toStatus .Key)}}</span>{{else if eq .Kind "custom"}}<i class="dotc" style="background:{{.Color}}"></i>{{else}}{{icon .Icon}}{{end}}{{.Label}}{{if ne .Kind "unrated"}} <em>{{.Count}}</em>{{end}}</a>{{end}}
+    {{range $d.Tabs}}<a href="{{.Href}}" {{if .Drop}}data-drop="{{if ne .Key "all"}}{{.Key}}{{end}}"{{end}} class="{{if .Active}}active{{end}}{{if .Warn}} warn-tab{{end}}{{if .Empty}} empty-tab{{end}}"{{if .Active}} aria-current="page"{{end}}{{with .Tip}} title="{{.}}"{{end}}>{{if eq .Kind "status"}}<span class="st-tab" style="color:{{.Color}}">{{statusIcon (toStatus .Key)}}</span>{{else if eq .Kind "custom"}}<i class="dotc" style="background:{{.Color}}"></i>{{else}}{{icon .Icon}}{{end}}{{.Label}}{{if ne .Kind "unrated"}} <em>{{.Count}}</em>{{end}}</a>{{end}}
     {{$isDef := eq $d.Status $d.DefaultTab}}<button type="button" class="tab-edit tab-pin{{if $isDef}} on{{end}}" data-default-tab="{{if $isDef}}all{{else if $d.Status}}{{$d.Status}}{{else}}all{{end}}" data-path="{{$d.Path}}" aria-pressed="{{if $isDef}}true{{else}}false{{end}}" title="{{if and $isDef $d.DefaultTab}}This library opens on this tab — press to open on All again{{else if $isDef}}This library opens on All — pick another tab and press this to open there instead{{else}}Open this library on this tab every time{{end}}">{{icon "pin"}}</button>
     <a class="tab-edit" href="/settings#statuses" title="Rename, recolour or reorder these tabs">{{icon "sliders"}}</a>
   </nav>
@@ -138,7 +138,7 @@
   {{end}}
 </div>
 
-{{with $d.FavTabs}}<nav class="tabs fav-tabs" aria-label="Favourites">{{range .}}<a href="{{.Href}}" class="{{if .On}}active{{end}}{{if not .N}} empty-tab{{end}}">{{icon .Icon}} {{.Label}} <em{{if not .N}} class="zero"{{end}}>{{.N}}</em></a>{{end}}</nav>{{end}}
+{{with $d.FavTabs}}<nav class="tabs fav-tabs" aria-label="Favourites">{{range .}}<a href="{{.Href}}" class="{{if .On}}active{{end}}{{if not .N}} empty-tab{{end}}"{{if .On}} aria-current="page"{{end}}>{{icon .Icon}} {{.Label}} <em{{if not .N}} class="zero"{{end}}>{{.N}}</em></a>{{end}}</nav>{{end}}
 {{if $d.FavCount}}<section class="panel"><div class="panel-head"><h2>{{if eq $d.FavPane "studios"}}{{icon "building"}} Studios{{else if eq $d.FavPane "genres"}}{{icon "tag"}} Genres{{else}}{{icon "tag"}} Tags{{end}} of your favourite titles</h2><span class="muted small">With how many favourites each has</span></div>
   <div class="tag-cloud">{{range $d.FavCount}}<a class="tag-pill" href="{{.Href}}">{{.Name}} <em>{{.N}}</em></a>{{end}}</div></section>
 {{else if $d.FavPane}}{{if not $d.People}}{{template "empty" "Nothing here yet."}}{{end}}{{end}}
@@ -192,13 +192,17 @@
   <input name="q" value="{{$d.Query}}" placeholder="Filter by title, creator, notes…" class="grow" aria-label="Filter">
   {{if $d.Genres}}<select name="genre" aria-label="Genre" data-genre-select><option value="">All genres</option><option value="__search">Search genres…</option>{{range $d.Genres}}<option {{if eq . $d.Genre}}selected{{end}}>{{.}}</option>{{end}}</select>
   <datalist id="genreList">{{range $d.Genres}}<option value="{{.}}">{{end}}</datalist>{{end}}
+  {{if or $d.Stores $d.Adv.store}}<select name="store" aria-label="Store" title="Where your copy is from"><option value="">All stores</option>{{range $d.Stores}}<option value="{{.Key}}" {{if eq .Key $d.Adv.store}}selected{{end}}>{{.Name}} ({{.N}})</option>{{end}}</select>{{end}}
+  {{if or $d.Platforms $d.Adv.platform}}<select name="platform" aria-label="Platform" title="Out on this platform"><option value="">All platforms</option>{{range $d.Platforms}}<option value="{{.Key}}" {{if eq .Key $d.Adv.platform}}selected{{end}}>{{.Name}} ({{.N}})</option>{{end}}</select>{{end}}
+  {{if $d.HasGames}}<select name="installed" aria-label="Installed" title="Whether the game's folder is on the computer GoTracker runs on"><option value="">Installed or not</option><option value="1"{{if eq $d.Adv.installed "1"}} selected{{end}}>Installed</option><option value="0"{{if eq $d.Adv.installed "0"}} selected{{end}}>Not installed</option></select>{{end}}
   <select name="sort" aria-label="Sort">
     {{range $k, $v := dict "updated" "Last updated" "added" "Date added" "title" "Title" "score" "My score" "rating" "Average rating" "year" "Release year" "progress" "Progress" "finished" "Date finished" "started" "Date started" "playtime" "Playtime" "age" "Age rating" "priority" "Priority" "format" "Format" "status" "Status (finished first)" "popular" "Popularity (most people)"}}
     <option value="{{$k}}" {{if eq $k $d.Sort}}selected{{end}}>{{$v}}</option>{{end}}
+    {{if $d.HasGames}}<option value="disk" {{if eq $d.Sort "disk"}}selected{{end}}>Disk space</option>{{end}}
   </select>
   <input type="hidden" name="dir" value="{{if $d.Desc}}desc{{else}}asc{{end}}"><button type="button" class="btn ghost icon-only" data-dir-toggle aria-label="{{if $d.Desc}}Descending, press for ascending{{else}}Ascending, press for descending{{end}}" title="{{if $d.Desc}}Descending (press for ascending){{else}}Ascending (press for descending){{end}}">{{if $d.Desc}}{{icon "arrow-down"}}{{else}}{{icon "arrow-up"}}{{end}}</button>
   <input type="hidden" name="view" value="{{$d.View}}"><input type="hidden" name="playable" value="{{if $d.Playable}}1{{end}}">
-  {{if ne $d.View "mal"}}<button type="button" class="btn ghost{{if $d.Playable}} on{{end}}" data-playable-toggle aria-pressed="{{if $d.Playable}}true{{else}}false{{end}}" title="Titles you can play from this computer first, then the rest under “Not playable”">{{icon "play"}} Playable first</button>{{end}}
+  {{if ne $d.View "mal"}}<button type="button" class="btn ghost{{if $d.Playable}} on{{end}}" data-playable-toggle aria-pressed="{{if $d.Playable}}true{{else}}false{{end}}" title="Titles you can play from local files first, then the rest under “Not playable”">{{icon "play"}} Playable first</button>{{end}}
   <button type="button" class="btn ghost{{if $d.AdvOn}} on{{end}}" data-toggle="advFilters" data-pin="-1" aria-pressed="{{if $d.AdvOn}}true{{else}}false{{end}}">{{icon "filter"}} Filters</button>
   <div class="seg" role="group" aria-label="View">
     <button type="button" data-view="grid" class="{{if or (eq $d.View "grid") (eq $d.View "")}}on{{end}}" title="Covers" aria-label="Covers">{{icon "grid"}}</button>
@@ -305,10 +309,10 @@
 {{else if eq $d.View "list"}}
 <div class="table-wrap"><table class="table">
   <thead><tr><th class="selcell"></th><th></th>{{template "sortth" (dict "D" $d "K" "title" "L" "Title")}}{{template "sortth" (dict "D" $d "K" "score" "L" "Score" "C" "num")}}{{template "sortth" (dict "D" $d "K" "progress" "L" "Progress" "C" "num")}}{{template "sortth" (dict "D" $d "K" "status" "L" "Status")}}{{template "sortth" (dict "D" $d "K" "started" "L" "Started" "C" "nowrap")}}{{template "sortth" (dict "D" $d "K" "finished" "L" "Finished" "C" "nowrap")}}{{template "sortth" (dict "D" $d "K" "age" "L" "Age" "C" "hide-sm")}}{{template "sortth" (dict "D" $d "K" "priority" "L" "Priority" "C" "hide-sm")}}{{template "sortth" (dict "D" $d "K" "year" "L" "Year" "C" "num hide-sm")}}{{template "sortth" (dict "D" $d "K" "updated" "L" "Updated" "C" "hide-sm")}}</tr></thead>
-  <tbody data-entries>{{range $i, $e := $d.Entries}}{{if and $d.LocalTop (eq $i 0)}}<tr class="lib-split-row"><td colspan="20">{{icon "play"}} Playable on this computer</td></tr>{{end}}{{if and $d.HasSplit (eq $i $d.LocalSplit)}}<tr class="lib-split-row"><td colspan="20">Not playable</td></tr>{{end}}{{template "row" (dict "U" $p.User.Settings "E" . "RS" $p.RS "ShowType" $d.ShowType)}}{{end}}</tbody>
+  <tbody data-entries>{{range $i, $e := $d.Entries}}{{if and $d.LocalTop (eq $i 0)}}<tr class="lib-split-row"><td colspan="20">{{icon "play"}} Playable</td></tr>{{end}}{{if and $d.HasSplit (eq $i $d.LocalSplit)}}<tr class="lib-split-row"><td colspan="20">Not playable</td></tr>{{end}}{{template "row" (dict "U" $p.User.Settings "E" . "RS" $p.RS "ShowType" $d.ShowType)}}{{end}}</tbody>
 </table></div>
 {{else if eq $d.View "detail"}}
-<div class="detail-list" data-entries>{{if $d.LocalTop}}<h3 class="lib-split">{{icon "play"}} Playable on this computer</h3>{{end}}{{range $i, $e := $d.Entries}}{{if and $d.HasSplit (eq $i $d.LocalSplit)}}<h3 class="lib-split">Not playable</h3>{{end}}{{$m := $e.Media}}{{$ti := typeInfo $m.Type}}
+<div class="detail-list" data-entries>{{if $d.LocalTop}}<h3 class="lib-split">{{icon "play"}} Playable</h3>{{end}}{{range $i, $e := $d.Entries}}{{if and $d.HasSplit (eq $i $d.LocalSplit)}}<h3 class="lib-split">Not playable</h3>{{end}}{{$m := $e.Media}}{{$ti := typeInfo $m.Type}}
   <article class="drow card-like" data-id="{{$e.ID}}" draggable="true" data-status="{{$e.Status}}">
     <label class="card-check" title="Select"><input type="checkbox" class="sel" value="{{$e.ID}}" aria-label="Select {{$m.Title}}"></label>
     <a class="drow-cover" href="/entry/{{$e.ID}}">{{if $e.Cover}}<img {{if lt $i 8}}fetchpriority="high"{{else}}loading="lazy"{{end}} decoding="async" src="{{img $e.Cover}}" alt="">{{else}}{{icon $ti.Icon}}{{end}}</a>
@@ -322,7 +326,7 @@
   </article>{{end}}
 </div>
 {{else}}
-<div class="grid{{if eq $d.View "large"}} grid-large{{else if eq $d.View "wall"}} grid-wall{{end}}" data-entries>{{if $d.LocalTop}}<h3 class="lib-split">{{icon "play"}} Playable on this computer</h3>{{end}}{{range $i, $e := $d.Entries}}{{if and $d.HasSplit (eq $i $d.LocalSplit)}}<h3 class="lib-split">Not playable</h3>{{end}}{{template "card" (dict "U" $p.User.Settings "E" $e "RS" $p.RS "ShowType" $d.ShowType "Eager" (lt $i 18) "Copies" (copiesOf $d.Owned $e.ID) "Physical" (index $d.Physical $e.ID))}}{{end}}</div>
+<div class="grid{{if eq $d.View "large"}} grid-large{{else if eq $d.View "wall"}} grid-wall{{end}}" data-entries>{{if $d.LocalTop}}<h3 class="lib-split">{{icon "play"}} Playable</h3>{{end}}{{range $i, $e := $d.Entries}}{{if and $d.HasSplit (eq $i $d.LocalSplit)}}<h3 class="lib-split">Not playable</h3>{{end}}{{template "card" (dict "Disk" (index $d.Disk $e.ID) "U" $p.User.Settings "E" $e "RS" $p.RS "ShowType" $d.ShowType "Eager" (lt $i 18) "Copies" (copiesOf $d.Owned $e.ID) "Physical" (index $d.Physical $e.ID))}}{{end}}</div>
 {{end}}
 
 {{if and (gt $d.Pages 1) (not $d.Grouped)}}

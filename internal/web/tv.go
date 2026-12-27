@@ -53,7 +53,7 @@ func (s *Server) renderTV(w http.ResponseWriter, name string, p *Page) {
 		w.Header().Set("Cache-Control", "no-cache")
 	}
 	p.fillDesc()
-	if err := t.ExecuteTemplate(w, "tvbase", p); err != nil {
+	if err := t.ExecuteTemplate(w, "tvbase", p); err != nil && !goneAway(p.Req, err) {
 		log.Printf("TV page %s failed to render: %v", name, err)
 	}
 }

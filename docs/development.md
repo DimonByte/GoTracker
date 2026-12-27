@@ -2,6 +2,8 @@
 
 # Development & releases
 
+How the parts fit together, and the rules to keep, are in [CLAUDE.md](../CLAUDE.md). It's written for coding assistants, but reads just as well for people. What is stored and sent is in [data-map.md](data-map.md).
+
 ## Build & test
 
 ```powershell
@@ -70,7 +72,8 @@ tray_windows.go                 Windows system tray icon (console hide/show, sto
 .github/workflows/security.yml  CodeQL, govulncheck, gosec, tests, dependency review
 internal/web/                   HTTP server, templates, static assets (embedded)
   unlock.go twofactor.go        encrypted-database unlock page, two-factor login
-  offline_images.go i18n.go     offline mode / image settings, translations (locales/*.json)
+  https.go                      HTTPS on the same port, GoTracker's own certificate
+  offline_images.go i18n.go     online services switch / image settings, translations (locales/*.json)
   entry_actions.go              entry page actions: inventory, uploads, moves, bulk edit, episode ratings
   handlers_settings.go          Settings (each tab saves only its own part)
   data_providers.go handlers_data.go  Data Providers: sources, keys, sync accounts, import / export
@@ -86,6 +89,16 @@ internal/web/                   HTTP server, templates, static assets (embedded)
 test/                           tests, one folder per package; files are named by feature
                                 (test/web: settings, data_providers, entry, library, people…)
 ```
+
+## Workflows
+| File | When | What |
+|---|---|---|
+| `security.yml` | every push to develop and pull request, weekly, before a release | CodeQL, gosec, govulncheck, tests, workflow checks |
+| `docker.yml` | when the image or the code changes; after a release | builds, starts and scans the image; publishes it to ghcr.io only after a release |
+| `release.yml` | push to main | builds every platform, signs a record of each file, publishes |
+| `scorecard.yml` | push to main, weekly | OpenSSF Scorecard |
+
+Actions are pinned to a commit, with the version in a comment; Dependabot updates both. The first time the image is published, GitHub makes the package private: open it under the profile's Packages and set it to public.
 
 ## Releases
 

@@ -69,7 +69,7 @@
           <span class="muted small">Next: {{with $m.Seasons}}{{$se := seasonEp $m $next}}S{{index $se 0}} · E{{index $se 1}}{{else}}{{$ti.UnitShort}} {{$next}}{{end}}{{if $m.TotalUnits}} <span class="muted">({{.Progress}}/{{$m.TotalUnits}})</span>{{end}}</span>
           <div class="nu-actions">
             <button class="btn small primary quick-inc" data-entry="{{.ID}}" data-action="inc" title="Mark {{$ti.UnitShort}} {{$next}} watched">{{icon "check"}} {{if eq $ti.ConsumeWord "read"}}Read{{else}}Watched{{end}}</button>
-            {{if and .LocalPath (playsHere $m.Type)}}<a class="btn small play-now" href="/play/{{.ID}}" title="Play from your files">{{icon "play"}} Play</a>{{end}}
+            {{if .LocalPath}}{{$id := .ID}}{{with playWay $m.Type}}{{if eq . "game"}}<button type="button" class="btn small play-now" data-game-play="{{$id}}" title="Starts the game or its launcher">{{icon "play"}} Play</button>{{else if eq . "read"}}<a class="btn small play-now" href="/play/{{$id}}" title="Read it from your files">{{icon "book"}} Read</a>{{else}}<a class="btn small play-now" href="/play/{{$id}}" title="Play from your files">{{icon "play"}} Play</a>{{end}}{{end}}{{end}}
             <button class="btn small ghost card-list" data-entry="{{.ID}}" title="Add to a list">{{icon "list"}} Lists</button>
             <button class="btn small ghost nu-owned{{if .Owned}} on{{end}}" data-entry="{{.ID}}" title="Mark it as owned">{{icon "owned"}} {{if .Owned}}Owned{{else}}I own it{{end}}</button>
           </div>

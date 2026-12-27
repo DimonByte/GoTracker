@@ -758,6 +758,9 @@ func (s *Server) settingsApps(w http.ResponseWriter, r *http.Request) {
 	st.FileManagerApp = strings.Trim(strings.TrimSpace(r.FormValue("file_manager_app")), `"`)
 	st.PlayerArgs = strings.TrimSpace(r.FormValue("player_args"))
 	st.ReaderArgs = strings.TrimSpace(r.FormValue("reader_args"))
+	if r.Form.Has("discs_set") {
+		st.DiscsOff = r.FormValue("discs") != "on"
+	}
 	// say which paths don't exist, but save anyway (a drive may be unplugged)
 	var missing []string
 	for _, a := range []string{st.PlayerApp, st.MusicApp, st.ReaderApp, st.ComicApp, st.FileManagerApp} {

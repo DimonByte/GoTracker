@@ -109,8 +109,25 @@ func (m *Media) ExtID(provider string) string {
 	return ""
 }
 
+// ProviderID writes an outside id the one way it is stored. TMDB numbers its
+// films and shows separately, so its ids carry which it is ("movie:603",
+// "tv:1396"); some sources give only the number.
+func ProviderID(provider, id string, t MediaType) string {
+	if provider != "tmdb" || id == "" || strings.Trim(id, "0123456789") != "" {
+		return id
+	}
+	switch t {
+	case Movie:
+		return "movie:" + id
+	case TV:
+		return "tv:" + id
+	}
+	return id
+}
+
 // AddID adds/replaces an external id.
 func (m *Media) AddID(provider, id, url string) {
+	id = ProviderID(provider, id, m.Type)
 	if id == "" || provider == "" {
 		return
 	}
@@ -148,6 +165,22 @@ func (m *Media) SetRating(provider string, score float64, count int, url string)
 		m.RatingCount = count
 		m.SetSource("rating", provider, url)
 	}
+}
+
+// SiteAverage is the plain average of the scores the metadata sites give
+// (0-100) and how many there are; the title's own average rating when no
+// site's score was kept.
+func (m *Media) SiteAverage() (avg float64, n int) {
+	sum := 0.0
+	for _, r := range m.Ratings {
+		if r.Score > 0 {
+			sum, n = sum+r.Score, n+1
+		}
+	}
+	if n == 0 {
+		return m.AvgRating, 0
+	}
+	return math.Round(sum/float64(n)*10) / 10, n
 }
 
 // Cover returns the URL the UI should use for the cover.

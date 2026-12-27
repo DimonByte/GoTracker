@@ -1,7 +1,7 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$u := $p.User.Settings}}
 <div class="page-head">
   <div><h1>{{icon "folder"}} Local files</h1>
-  <p class="muted">Everything you've linked to files or folders on this computer: videos, books, comics and installed games. Open any entry's <b>Files</b> tab to link more.</p></div>
+  <p class="muted">Everything you've linked to local files or folders: videos, books, comics and installed games. Open any entry's <b>Files</b> tab to link more.</p></div>
   {{if $d.Roots}}<form method="post" action="/local/scan" class="row gap" data-busy="Scanning your media folders…">{{template "csrf" $p}}
     <label class="muted small" for="scanType">Scan for</label><select name="type" id="scanType" title="Only look for this kind of media">
       <option value="">Everything</option>{{range types}}<option value="{{.Key}}" {{if eq ($p.Req.URL.Query.Get "type") (printf "%s" .Key)}}selected{{end}}>{{.Name}}</option>{{end}}</select>
@@ -11,9 +11,9 @@
   <a href="/local" class="{{if not ($p.Req.URL.Query.Get "type")}}active{{end}}">{{icon "layers"}} All <em>{{$d.Total}}</em></a>
   {{range $p.Types}}{{$n := index $d.Counts (printf "%s" .Key)}}{{$on := eq $d.Type (printf "%s" .Key)}}{{if or $n $on}}<a href="/local?type={{.Key}}" class="{{if $on}}active{{end}}">{{icon .Icon}} {{.Name}} <em>{{$n}}</em></a>{{end}}{{end}}
 </nav>
-{{if not $d.Roots}}<div class="flash info">{{icon "info"}} {{if $d.Admin}}Add your media folders in <a href="/admin#media">Admin → Media folders</a> so “Find in media folders” can match titles automatically, and so other users can link files.{{else}}Ask an admin to add media folders so you can link files.{{end}}</div>
+{{if not $d.Roots}}<div class="flash info">{{icon "info"}} {{if $d.Admin}}Add your media folders in <a href="/data#computer">Data Providers → Media folders</a> so “Find in media folders” can match titles automatically, and so other users can link files.{{else}}Ask an admin to add media folders so you can link files.{{end}}</div>
 {{else}}<p class="muted small media-roots">{{icon "folder"}} Media folders: {{range $i, $r := $d.Roots}}{{if $i}}, {{end}}<code>{{$r}}</code>{{end}}<br>
-  {{if $d.Admin}}<a href="/admin#media">{{icon "settings"}} Change media folders</a>{{else}}An admin can change them in Admin → Media folders.{{end}}</p>{{end}}
+  {{if $d.Admin}}<a href="/data#computer">{{icon "settings"}} Change media folders</a>{{else}}An admin can change them in Data Providers → Media folders.{{end}}</p>{{end}}
 {{with $d.GoneRoots}}<div class="flash err" role="alert">{{icon "alert"}} {{if eq (len .) 1}}This media folder can't be opened{{else}}These media folders can't be opened{{end}}: {{range $i, $r := .}}{{if $i}}, {{end}}<code>{{$r}}</code>{{end}}. Is the drive plugged in, or the network share on? Its titles stay linked and come back when it's there again.</div>{{end}}
 {{with $d.Unreachable}}<div class="flash warn" role="alert">{{icon "alert"}} The files of {{.}} title{{if gt . 1}}s{{end}} can't be reached: they were moved, renamed or deleted, their drive is missing, or this account may not open them. {{if ne $d.Show "unreachable"}}<a href="/local?show=unreachable{{with $d.Type}}&amp;type={{.}}{{end}}">Show {{if gt . 1}}them{{else}}it{{end}}</a>{{end}}</div>{{end}}
 {{with $d.Moved}}<div class="flash ok">{{icon "check"}} {{.}} title{{if gt . 1}}s{{end}} had moved to another media folder and {{if gt . 1}}were{{else}}was{{end}} relinked to the new location.</div>{{end}}

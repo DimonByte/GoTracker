@@ -23,8 +23,8 @@
         <input type="hidden" name="roots_form" value="1">
         {{if $d.Folders}}<div class="stack tight-stack">{{icon "folder"}} New items in these media folders:
           {{range $d.Folders}}<label class="check"><input type="checkbox" name="auto_scan_roots" value="{{.Path}}" {{if .On}}checked{{end}}> <code class="path">{{.Path}}</code>{{with .Type}} <span class="chip inline">{{(typeInfo .).Name}}</span>{{end}}</label>{{end}}</div>
-        <p class="muted small">Each new item goes to its folder's library, else the library of an entry with the same title, else a guess from the files. Media folders are added under <a href="/data#computer">Data Providers → This computer</a>.</p>
-        {{else}}<p class="muted small">{{icon "folder"}} No media folders yet: add them under <a href="/data#computer">Data Providers → This computer</a> to scan them for new items.</p>{{end}}
+        <p class="muted small">Each new item goes to its folder's library, else the library of an entry with the same title, else a guess from the files. Media folders are added under <a href="/data#computer">Data Providers → Media folders</a>.</p>
+        {{else}}<p class="muted small">{{icon "folder"}} No media folders yet: add them under <a href="/data#computer">Data Providers → Media folders</a> to scan them for new items.</p>{{end}}
       </fieldset>
       <div><button class="btn small">{{icon "check"}} Save</button></div>
     </form>

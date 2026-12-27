@@ -176,7 +176,9 @@ type UserSettings struct {
 	PerPage         string            `json:"per_page,omitempty"`           // library entries per page: 25, 50, 100 or all ("" = 50)
 	ProviderKeys    map[string]string `json:"provider_keys,omitempty"`      // the user's own API keys (override the server's)
 	ProviderOff     map[string]bool   `json:"provider_off,omitempty"`       // metadata providers this user switched off
-	NoRatingCompare bool              `json:"no_rating_compare,omitempty"`  // hide "you vs. everyone" on entries
+	NoRatingCompare bool              `json:"no_rating_compare,omitempty"`  // hide the average of every site's score on entries
+	TasteGap        float64           `json:"taste_gap,omitempty"`          // statistics: how far (out of 10) your score must be from the average to be listed (0 = 2)
+	DiscsOff        bool              `json:"discs_off,omitempty"`          // no Disc page, and no word when a disc is put in
 	NoMeanGrade     bool              `json:"no_mean_grade,omitempty"`      // hide the scorer label next to the mean score
 	NoBadges        bool              `json:"no_badges,omitempty"`          // hide achievement badges
 	TabOrder        []string          `json:"tab_order,omitempty"`          // order of the library status tabs

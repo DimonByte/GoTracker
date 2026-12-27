@@ -25,12 +25,24 @@ Every push and pull request (and a weekly scheduled run) goes through
 | **govulncheck** | Known CVEs in Go modules and the standard library that GoTracker actually calls |
 | **gosec** | Go-specific security smells (weak crypto, file permissions, unchecked input in SQL/paths) |
 | **go vet + tests** | Includes a test that renders every page, so template mistakes can't ship |
+| **Workflow files** | actionlint and zizmor check the workflows themselves; every action is pinned to one exact commit |
+| **Docker image** | Builds the [optional image](docs/docker.md), starts it without root or write access, and scans it for known vulnerabilities |
+| **OpenSSF Scorecard** | How the repository is run: branch protection, token permissions, pinned dependencies |
 | **Dependency review** | Blocks pull requests that add a dependency with a known high-severity vulnerability |
 
 [Dependabot](.github/dependabot.yml) also opens pull requests for vulnerable or
 outdated Go modules and GitHub Actions.
 
 A change that fails any of these checks isn't merged into `main` until every GitHub Actions check passes.
+
+## Checking a download
+
+Each release has a `SHA256SUMS.txt`, and a signed record that the file was built by
+this repository's workflow from its public code:
+
+```sh
+gh attestation verify gotracker-v2.4.0-linux-amd64 --repo DimonByte/GoTracker
+```
 
 ## Running the checks locally
 
@@ -39,6 +51,22 @@ go vet ./...
 go test ./test/...
 go install golang.org/x/vuln/cmd/govulncheck@latest && govulncheck ./...
 ```
+
+## Who is trusted with what
+
+- **Anyone who isn't signed in** gets the sign-in page, shared list links and nothing else.
+- **Accounts** can't read each other's libraries. They do share comments on titles
+  they both have, watch parties, and the title details everyone uses.
+- **Admins** are trusted with the whole computer: they can choose folders, open files
+  and change every setting. Make someone an admin only if you'd let them sit at it.
+- **The computer itself**: opening a file in another program, or playing a disc in VLC,
+  only works from a browser on the computer GoTracker runs on. The disc drive is for
+  admins and the accounts they allow (Admin → Users).
+- **Not covered**: someone who can read the data folder (use encryption for that), and
+  plain HTTP on a network you don't trust (turn on HTTPS in Admin → Server hosting, or
+  use an HTTPS proxy).
+
+What is stored, where, and what is sent: [docs/data-map.md](docs/data-map.md).
 
 ## Design notes
 
@@ -52,8 +80,8 @@ go install golang.org/x/vuln/cmd/govulncheck@latest && govulncheck ./...
   only ever decrypted in memory; backups are encrypted with it.
 - Outgoing requests refuse private, loopback and link-local addresses (checked
   after DNS resolution, so no rebinding) — user-supplied URLs can't reach your LAN.
-  Redirects only ever go to paths on GoTracker itself. Offline mode blocks every
-  outgoing request.
+  Redirects only ever go to paths on GoTracker itself. Unticking "Use online services" blocks
+  every outgoing request.
 - Files are only served from inside the data folder or admin-approved media
   folders; image paths are cleaned and checked before they're read.
 - GoTracker makes outgoing requests only to the metadata/sync services you enable,

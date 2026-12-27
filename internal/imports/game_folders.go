@@ -13,8 +13,8 @@ import (
 
 // InstalledGame is a game found in a Steam library or the Epic Games Launcher.
 type InstalledGame struct {
-	Store     string // "Steam" or "Epic"
-	ID        string // Steam app id, or Epic app name
+	Store     string // "Steam", "Epic", "GOG", "Ubisoft", "Amazon", "itch.io" or "Xbox"
+	ID        string // what the store's launcher calls it (Steam app id, Epic "namespace:item:app"…)
 	Name      string
 	InstallTo string // the game's folder
 }
@@ -142,6 +142,8 @@ func ScanEpic(manifestDir string) ([]InstalledGame, error) {
 			DisplayName     string   `json:"DisplayName"`
 			InstallLocation string   `json:"InstallLocation"`
 			AppName         string   `json:"AppName"`
+			Namespace       string   `json:"CatalogNamespace"`
+			ItemID          string   `json:"CatalogItemId"`
 			Categories      []string `json:"AppCategories"`
 			Incomplete      bool     `json:"bIsIncompleteInstall"`
 		}
@@ -157,7 +159,11 @@ func ScanEpic(manifestDir string) ([]InstalledGame, error) {
 		if !game { // plugins, engines, launchers
 			continue
 		}
-		out = append(out, InstalledGame{Store: "Epic", ID: m.AppName, Name: m.DisplayName, InstallTo: filepath.Clean(m.InstallLocation)})
+		id := m.AppName
+		if m.Namespace != "" && m.ItemID != "" { // the form Epic's own shortcuts use
+			id = m.Namespace + ":" + m.ItemID + ":" + m.AppName
+		}
+		out = append(out, InstalledGame{Store: "Epic", ID: id, Name: m.DisplayName, InstallTo: cleanDir(m.InstallLocation)})
 	}
 	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
 	return out, nil
@@ -187,22 +193,8 @@ func ScanGOG(gamesDir string) ([]InstalledGame, error) {
 			continue
 		}
 		dir := filepath.Join(gamesDir, d.Name())
-		infos, _ := filepath.Glob(filepath.Join(dir, "goggame-*.info"))
-		for _, f := range infos {
-			b, err := os.ReadFile(f) // #nosec G304 G703 -- inside the folder the user chose
-			if err != nil {
-				continue
-			}
-			var info struct {
-				GameID string `json:"gameId"`
-				RootID string `json:"rootGameId"`
-				Name   string `json:"name"`
-			}
-			if json.Unmarshal(b, &info) != nil || info.Name == "" || info.RootID != "" && info.RootID != info.GameID {
-				continue // DLCs carry their parent's rootGameId
-			}
+		if info, ok := readGOG(dir); ok {
 			out = append(out, InstalledGame{Store: "GOG", ID: info.GameID, Name: info.Name, InstallTo: dir})
-			break
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })

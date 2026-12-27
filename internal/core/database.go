@@ -81,8 +81,14 @@ func (s *Store) loadFolders() {
 func (s *Store) BackupsDir() string { return filepath.Join(s.DataDir, "backups") }
 
 func dsn(path string) string {
-	return "file:" + filepath.ToSlash(path) + "?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(10000)&_pragma=synchronous(NORMAL)&_txlock=immediate"
+	return "file:" + filepath.ToSlash(path) + "?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(10000)&_pragma=synchronous(NORMAL)&_pragma=cache_size(-16000)&_pragma=temp_store(MEMORY)&_txlock=immediate"
 }
+
+// dbReaders is how many connections may be open at once. SQLite's write-ahead
+// log lets pages read while something else writes, so a scan or a sync in the
+// background no longer holds up the page you open. Writes still go one at a
+// time: _txlock=immediate and busy_timeout make them wait for each other.
+const dbReaders = 4
 
 // Open opens (creating if needed) the database in dataDir and migrates it,
 // taking an automatic backup before any schema upgrade.
@@ -101,7 +107,7 @@ func Open(dataDir string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1) // SQLite: single writer; keeps WAL and pragmas consistent
+	db.SetMaxOpenConns(1) // one while it is checked and migrated
 	s.DB = db
 	if err := db.Ping(); err != nil {
 		return nil, err
@@ -110,6 +116,8 @@ func Open(dataDir string) (*Store, error) {
 	if err := s.Migrate(); err != nil {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
+	db.SetMaxOpenConns(dbReaders)
+	db.SetMaxIdleConns(dbReaders)
 	s.loadFolders()
 	s.loadAllVaults()
 	s.OrganizeImages()

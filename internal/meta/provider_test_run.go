@@ -58,7 +58,7 @@ func (r *Registry) TestProviderPath(ctx context.Context, key, path string) TestR
 		return finish(err, n, msg)
 	}
 	if Offline() {
-		return finish(errors.New("offline mode is on"), 0, "")
+		return finish(errors.New("online services are off"), 0, "")
 	}
 	switch key {
 	case "shikimori":

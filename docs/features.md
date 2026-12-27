@@ -21,6 +21,7 @@ Everything GoTracker does, grouped by area.
 - **Your history with this title** (Activity tab): one timeline of when you added it, started, finished, each rewatch, every score change, episode ratings with notes, and your notes from the player, with a line of your score over time.
 - **Finish by** (Statistics tab): *“At your pace (2 episodes a day) you'll finish on 3 Feb”*, worked out from the last two months, or pick a date to see how many episodes a day (and how long a day) that takes.
 - **Watch order** (Overview tab): put a franchise's titles in the order to watch them (the story's order, or yours) and switch to release order; each title shows its status and progress, with *Up next* on the first one you haven't finished. GoTracker suggests titles that look like the same series.
+- **Accept the sure ones** (Watch order page): a suggested order marked *Sure* is one name numbered 1, 2, 3… from one library, with none missing, that came out in that order. One button accepts them all; the rest stay for you to look at.
 - **Quick inventory entry**: places, stores and editions you've used before are suggested as you type (plus common ones like *Bedroom* or *Storage room*), the last values are remembered, *Bought on* starts at today, and you can save presets such as *Game · Bedroom* or *Blu-ray · Living room*. A copy's page links to price searches on Amazon, eBay (incl. sold listings), PriceCharting, BookFinder, Discogs or Blu-ray.com — opened by you, nothing is scraped.
 - **Inventory** for what you own: format, edition, where it's kept, price, purchase date, store, condition, quantity and notes, plus **photos** (the Blu-ray box, the signed copy…). The Owned page totals what you've spent.
 - **Your own images**: upload a cover or background for any entry. Click any cover, background or photo to view it full screen.
@@ -50,11 +51,15 @@ Everything GoTracker does, grouped by area.
 - Titles in **Romaji (Western order), Romaji or Native** script, and cast and staff names the same way.
 - Statistics: click a day on the heatmap to see exactly what you did that day, and browse the heatmap **year by year**.
 
+- **Comments, markers and screenshots** (*Comments* in the sidebar): every title with what was said about it, and your own markers and screenshots. Everyone on the server who has the title can reply, and you get a notification when someone answers you.
+- **Average score**: a title rated by two or more sites shows the average of them beside each site's own.
+
 ## Plan and discover
 - **Tier list** (a library's *Tools* menu): drag covers into S, A, B, C and D rows (or pick one and press the letter), saved as you go, then **Save as a picture** to share it.
 - **Clean up the backlog** (*Tools*): what you planned more than a year ago and never started, oldest first. **Keep** it (it won't ask again for a year), **Drop** it, or **Remind me** in three months.
 - **Compare with someone** on your server (*Tools*): titles you both love and the ones you disagree on most, and how close your scores are. Both people have to turn it on, and only scores are shown.
 - **On this day** (a home section): what you watched, read or played on this date in earlier years. It only shows on days that have something.
+- **You and everyone else** (Statistics): what you liked much more or less than the average of the sites. Choose how far apart the scores must be (2 out of 10 to begin with).
 - **How your taste changed** (Statistics): for each year, what you finished, your top three genres (new ones marked) and your average score.
 - **Command palette** (Ctrl+K, ⌘K on a Mac): type to jump to a title, person, studio, tag, page or setting, or run an action — mark the next episode watched, set a status, favourite, play, find similar, add an entry, switch to the TV view. Titles have a **+1** button right in the list.
 - **Smart lists**: on any library page, set the tab, sort and filters (for example Planned, Length at most 13, Average rating at least 8), then **Save as smart list**. It's a saved search, so it updates itself as your library changes; pin it to the home page, and manage them on the Lists page. Filters have a new **Length** (total episodes or chapters).
@@ -62,6 +67,10 @@ Everything GoTracker does, grouped by area.
 - **Seasonal anime** (Collections → Seasonal anime): a season's shows from AniList with studio, airing time, score and genres; hide sequels or what you already have, and **Plan to watch** in one click.
 - **Release radar**: follow a studio (Follow on its titles' page) or a person — an author, a director, a composer (Follow on their page). Their announced and recent titles are looked up every 12 hours on AniList and Open Library, show on the Release radar page with a count in the sidebar, and send a notification.
 - **Scan a barcode** (from the *Scan a barcode* button on Owned and on the book, comic, film, TV, game, music and board-game libraries; best on a phone in Server mode): a book's ISBN adds it to Owned with its format filled in from Open Library. Films, games and music have no free barcode lookup, so GoTracker sends you to search for the title instead, and it's added to Owned in the format you picked (Blu-ray, say). The live camera needs HTTPS (or the computer itself); *Take a photo of it* works anywhere, or type the number.
+- **Your games**: filter by *Installed*, sort by disk space, and see how much room each takes. *In two or more stores* lists what you own twice, and a game's page and the store import warn about it. **Time to beat** comes from IGDB (with its key), or type your own.
+- **Games by store and platform**: *All stores* (Steam, Epic, GOG…) and *All platforms* beside the library's search box show only the games you own there. The *Studios* page has *Developers* and *Publishers* for games.
+- **Play or Read on the cover**: point at a game or book whose files are on this computer and its cover has a Play or Read button.
+- **Other titles**: on *Characters & voice actors*, the button beside a character or an actor lists the other titles in your library they're in, with a search box.
 - **Tags & Genres** has library tabs (All, Anime, Books…) like Studios.
 - **Text first**: pages draw their words straight away; pictures shimmer in place until they arrive, and background art, trailers and videos start once the page is on screen.
 - **Library buttons follow you**: scroll down a library and Add, Select, Scan a barcode and Pick one for me sit at the end of the status tab bar that stays at the top.
@@ -78,7 +87,7 @@ Everything GoTracker does, grouped by area.
 - **Sounds**: short sounds for opening panels, scoring, finishing a title and moving around the TV view, each with its own volume, or only in the TV view. Put a file of the same name in the data folder's `sounds` folder to use your own.
 - **Translatable**: the interface reads its text from language files — see [Translating GoTracker](translating.md).
 - A faint **random banner** from your library behind the library header, with opacity and blur sliders. 18+ titles are left out unless you turned blur-18+ off.
-- A **profile** (avatar, display name, bio) in the user menu at the top right.
+- A **profile** in the user menu at the top right: your picture, details, badges and favourite genres on the left; what you're on, favourites, what you finished last and recent activity on the right. *Edit profile* is a page of its own.
 - **Status icons** everywhere (Planning, Watching, Completed, Paused, Dropped, Rewatching) and a **collapsible sidebar** (icons only).
 - **Where the menu sits** (Settings → Appearance → Sidebar position): on the left, on the right, as a **top bar**, or as a **Pill** (the default): one rounded, frosted bar floating at the top with every library and collection in its menus, and search, the bell and your profile on the right. Big pictures at the top of a page run up behind it. In the top bar and the Pill, Add, the network button, the bell and your profile sit together on the right; when the menus' names don't fit, the menus show only their icons.
 - **Entry tabs as pills** (on by default; Settings → Appearance): an entry page's tabs (Overview, Episodes, Seasons…) sit in one floating rounded bar with the open tab filled, to match the Pill; it works with any menu position.
@@ -127,6 +136,9 @@ Everything GoTracker does, grouped by area.
 - The search page says which sites your search words are sent to (sources on this computer aren't counted).
 - **YouTube trailers wait for you to agree**: until you accept Google's Privacy Policy and YouTube's terms (on the entry page, or Settings → Playback), nothing is loaded from YouTube; the entry page shows the switched-off player with an agree button, unless you hide it.
 - **No sign-up page**: accounts are made by an admin in Admin → Users.
+- **Deleting an account** asks what to do with what it leaves behind: keep its comments, by "Deleted user", or delete them; delete its screenshots and other pictures, or leave the files in the data folder.
+- **HTTPS** for other devices (Admin → Server hosting), with a certificate GoTracker makes or your own. → [Set it up](configuration.md#https)
+- **Network menu** (top bar): who can open GoTracker, and separately whether it uses online services. The button shows both.
 - Videos from YouTube and Niconico in hover cards start only when you press play, in each site's own player, with nothing placed over it.
 
 ## New in 2.3

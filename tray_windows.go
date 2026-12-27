@@ -155,5 +155,7 @@ func stopTray() {
 // prepareChild: the restarted process reuses this console.
 func prepareChild(cmd *exec.Cmd) {}
 
+func execInPlace(cmd *exec.Cmd) {} // containers only (tray_other.go)
+
 // trayIcon is the GoTracker logo as a 32×32 Windows .ico.
 func trayIcon() []byte { return logo.ICO(32) }

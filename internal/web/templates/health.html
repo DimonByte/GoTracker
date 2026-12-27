@@ -21,6 +21,13 @@
     <form method="post" action="/library/health">{{template "csrf" $p}}<input type="hidden" name="id" value="{{.E.ID}}">{{range .Others}}<input type="hidden" name="id" value="{{.ID}}">{{end}}<button class="btn small ghost" name="act" value="notdup">{{icon "check"}} Different titles</button></form></span></li>{{end}}</ul>
 </section>{{end}}
 
+{{with $d.Twice}}<section class="panel">
+  <div class="panel-head"><h2>{{icon "game"}} Owned in two stores</h2><span class="muted small">{{len .}} · games you have from more than one shop</span></div>
+  <ul class="health-list">{{range .}}<li>{{template "healthTitle" .}}
+    <span class="small">On {{.Stores}}</span>
+    <a class="btn small ghost" href="/entry/{{.E.ID}}?tab=owned">{{icon "owned"}} See the copies</a></li>{{end}}</ul>
+</section>{{end}}
+
 {{with $d.Stuck}}<section class="panel">
   <div class="panel-head"><h2>{{icon "clock"}} Stuck at 0%</h2><span class="muted small">{{len .}} · marked as in progress, nothing done, untouched for over a year</span></div>
   <ul class="health-list">{{range .}}<li>{{template "healthTitle" .}}

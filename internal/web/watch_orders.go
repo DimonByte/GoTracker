@@ -36,6 +36,7 @@ type woOrder struct {
 	Word  string // "Watch order", "Read order"…
 	Items []woCard
 	Done  int
+	Sure  bool   // suggestions: a plain numbered series, safe to accept unseen
 	JSON  string // for the editor: {"id","name","items":[{"ID","Title"}]}
 }
 
@@ -122,6 +123,84 @@ func franchiseKey(m *core.Media) string {
 	return k
 }
 
+var (
+	// "ONIMAI 2", "Overlord Season 2", "Berserk Vol. 3", "K-On! 2nd Season", "Rocky II"
+	reSureTail = regexp.MustCompile(`(?i)^(.*?)[\s:,-]*(?:\b(?:season|part|cour|vol\.?|volume|book)\s*(\d{1,3})|\b(\d{1,2})(?:st|nd|rd|th)\s+(?:season|part|cour)|\s(\d{1,3})|\s(ii|iii|iv|v|vi|vii|viii|ix|x))$`)
+	romans     = map[string]int{"ii": 2, "iii": 3, "iv": 4, "v": 5, "vi": 6, "vii": 7, "viii": 8, "ix": 9, "x": 10}
+)
+
+// numberedTitle splits "ONIMAI 2" into its name and number; a title without
+// a number is the first one.
+func numberedTitle(t string) (name string, n int) {
+	t = strings.TrimSpace(t)
+	m := reSureTail.FindStringSubmatch(t)
+	if m == nil {
+		return core.NormTitle(t), 1
+	}
+	for _, d := range m[2:5] {
+		if d != "" {
+			n, _ = strconv.Atoi(d)
+		}
+	}
+	if m[5] != "" {
+		n = romans[strings.ToLower(m[5])]
+	}
+	return core.NormTitle(m[1]), n
+}
+
+// sureOrder: a series that can only go one way. Every title is the same name
+// with a number, the numbers run 1, 2, 3… with none missing or twice, all are
+// from one library, and they came out in that order too.
+func sureOrder(items []woCard) bool {
+	if len(items) < 2 {
+		return false
+	}
+	base := ""
+	for i, c := range items { // by release date
+		name, n := numberedTitle(c.Title)
+		if i == 0 {
+			base = name
+		}
+		if name == "" || name != base || n != i+1 || c.typ != items[0].typ {
+			return false
+		}
+	}
+	return true
+}
+
+// watchOrdersAcceptSure: POST /watch-orders/accept-sure — accept every
+// suggestion that is a plain numbered series.
+func (s *Server) watchOrdersAcceptSure(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	all, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Limit: 100000, Sort: "title", NoAdult: !u.Settings.ShowAdult, NoHidden: true})
+	inOrder := map[int64]bool{}
+	for _, wo := range s.Store.WatchOrders(u.ID) {
+		for _, id := range wo.Items {
+			inOrder[id] = true
+		}
+	}
+	n := 0
+	for _, o := range s.foundOrders(u, all, inOrder) {
+		if !o.Sure {
+			continue
+		}
+		ids := make([]int64, 0, len(o.Items))
+		for _, c := range o.Items {
+			ids = append(ids, c.ID)
+		}
+		if _, err := s.Store.SaveWatchOrder(u.ID, core.WatchOrder{Name: o.Name, Items: ids}); err != nil {
+			redirectMsg(w, r, "/watch-orders#mine", "", fmt.Sprintf("Accepted %d, then: %v", n, err))
+			return
+		}
+		n++
+	}
+	if n == 0 {
+		redirectMsg(w, r, "/watch-orders#found", "", "None of the suggestions is a plain numbered series. Look at them one by one.")
+		return
+	}
+	redirectMsg(w, r, "/watch-orders#mine", fmt.Sprintf("Accepted %d watch orders", n), "")
+}
+
 func (s *Server) woCardOf(u *core.User, e *core.Entry) woCard {
 	ti := e.Media.Type.Info()
 	sub := ti.Singular
@@ -151,48 +230,11 @@ func woJSON(id int64, name string, items []woCard) string {
 	return string(b)
 }
 
-func (s *Server) watchOrdersPage(w http.ResponseWriter, r *http.Request) {
-	u := s.currentUser(r)
+// foundOrders looks through a library for franchises that aren't in a watch
+// order yet; the longest come first.
+func (s *Server) foundOrders(u *core.User, all []*core.Entry, inOrder map[int64]bool) []woOrder {
 	st := u.Settings
-	all, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Limit: 100000, Sort: "title", NoAdult: !st.ShowAdult, NoHidden: true})
-	byID := map[int64]*core.Entry{}
-	for _, e := range all {
-		byID[e.ID] = e
-	}
-	// yours
-	inOrder := map[int64]bool{}
-	var mine []woOrder
-	for _, wo := range s.Store.WatchOrders(u.ID) {
-		o := woOrder{ID: wo.ID, Name: wo.Name}
-		var types []core.MediaType
-		next := false
-		for _, id := range wo.Items {
-			inOrder[id] = true
-			e := byID[id]
-			if e == nil {
-				continue
-			}
-			c := s.woCardOf(u, e)
-			if !c.Done && !next {
-				c.Next, next = true, true
-			}
-			if c.Done {
-				o.Done++
-			}
-			types = append(types, e.Media.Type)
-			o.Items = append(o.Items, c)
-		}
-		if len(o.Items) == 0 {
-			continue
-		}
-		o.Word = orderWord(types)
-		if o.Name == "" {
-			o.Name = o.Items[0].Title
-		}
-		o.JSON = woJSON(o.ID, wo.Name, o.Items)
-		mine = append(mine, o)
-	}
-	// found in your library: one franchise, libraries split where they may not mix
+	// one franchise, libraries split where they may not mix
 	mix := woMix(st)
 	dismissed := map[string]bool{}
 	for _, k := range st.WODismissed {
@@ -309,6 +351,7 @@ func (s *Server) watchOrdersPage(w http.ResponseWriter, r *http.Request) {
 					o.Done++
 				}
 			}
+			o.Sure = sureOrder(o.Items)
 			o.JSON = woJSON(0, name, o.Items)
 			found = append(found, o)
 		}
@@ -319,6 +362,57 @@ func (s *Server) watchOrdersPage(w http.ResponseWriter, r *http.Request) {
 		}
 		return strings.ToLower(found[i].Name) < strings.ToLower(found[j].Name)
 	})
+	return found
+}
+
+func (s *Server) watchOrdersPage(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := u.Settings
+	all, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Limit: 100000, Sort: "title", NoAdult: !st.ShowAdult, NoHidden: true})
+	byID := map[int64]*core.Entry{}
+	for _, e := range all {
+		byID[e.ID] = e
+	}
+	// yours
+	inOrder := map[int64]bool{}
+	var mine []woOrder
+	for _, wo := range s.Store.WatchOrders(u.ID) {
+		o := woOrder{ID: wo.ID, Name: wo.Name}
+		var types []core.MediaType
+		next := false
+		for _, id := range wo.Items {
+			inOrder[id] = true
+			e := byID[id]
+			if e == nil {
+				continue
+			}
+			c := s.woCardOf(u, e)
+			if !c.Done && !next {
+				c.Next, next = true, true
+			}
+			if c.Done {
+				o.Done++
+			}
+			types = append(types, e.Media.Type)
+			o.Items = append(o.Items, c)
+		}
+		if len(o.Items) == 0 {
+			continue
+		}
+		o.Word = orderWord(types)
+		if o.Name == "" {
+			o.Name = o.Items[0].Title
+		}
+		o.JSON = woJSON(o.ID, wo.Name, o.Items)
+		mine = append(mine, o)
+	}
+	found := s.foundOrders(u, all, inOrder)
+	sure := 0
+	for _, o := range found {
+		if o.Sure {
+			sure++
+		}
+	}
 	if len(found) > 60 {
 		found = found[:60]
 	}
@@ -335,6 +429,7 @@ func (s *Server) watchOrdersPage(w http.ResponseWriter, r *http.Request) {
 		On   bool
 		A, B string
 	}
+	mix := woMix(st)
 	var grid [][]mixCell
 	for i, a := range libs {
 		var row []mixCell
@@ -345,7 +440,7 @@ func (s *Server) watchOrdersPage(w http.ResponseWriter, r *http.Request) {
 		grid = append(grid, row)
 	}
 	s.render(w, "watchorders", s.page(r, "Watch order", "watchorders", map[string]any{
-		"Mine": mine, "Found": found, "Libs": libs, "Grid": grid, "Dismissed": len(st.WODismissed),
+		"Mine": mine, "Found": found, "Libs": libs, "Grid": grid, "Dismissed": len(st.WODismissed), "Sure": sure,
 	}))
 }
 

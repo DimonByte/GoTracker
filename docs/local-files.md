@@ -7,7 +7,7 @@ Link a file or folder to an entry (for example *D:\Anime\Darling in the FranXX*)
 - **Notes, markers and screenshots**: save a note (O), a marker (B) or a screenshot (P) at a moment; they show under the video and on the entry, and take you back to that moment.
 - **Sleep timer, loop and frame by frame** (player settings, *Playback*): pause at the end of the episode or after 15, 30 or 60 minutes; loop a part (A at the start, A at the end); step one frame with , and . while paused.
 - **"Previously on"**: when you come back to a show after two weeks or more, a card in the top right corner shows what you thought of the last episode and your notes for 15 seconds while the episode plays. Turn it off with **Don't show this again** or in Settings → Playback & sound.
-- **Intros and credits**: install [FFmpeg](https://ffmpeg.org/download.html) (so `ffmpeg` runs from a terminal) and the first time you play an episode, GoTracker listens to the start and end of each video in the same folder for the sound that repeats. The player then shows **Skip intro** over the intro and **Next episode** at the end credits. It takes a minute or so per season, runs in the background, and is remembered (until a file changes). Settings → Playback can turn it off, or skip found intros without asking. If FFmpeg fails three times in a row, detection stops until GoTracker restarts and Settings → Playback shows the error.
+- **Intros and credits**: with FFmpeg installed ([how to set it up](#set-up-intro-and-credits-detection)), the first time you play an episode, GoTracker listens to the start and end of each video in the same folder for the sound that repeats. The player then shows **Skip intro** over the intro and **Next episode** at the end credits. It takes a minute or so per season, runs in the background, and is remembered (until a file changes). Settings → Playback can turn it off, or skip found intros without asking. If FFmpeg fails three times in a row, detection stops until GoTracker restarts and Settings → Playback shows the error.
 - **Dubbed and subbed copies**: when an episode has more than one file (a dubbed and a subbed one, or two releases), the player's file list splits them into groups (*Dubbed*, *Subbed*…, named from the file or folder names). **Next** and **Previous** go by episode number and stay in the group you're watching; an episode that only exists in the other group is played from there.
 - **Full screen when you press play**: Settings → Playback & sound, or the switch in the player's settings. A video that starts by itself goes full screen on your first click or key press (browsers don't allow it without one).
 - **Ambient light** (player settings): a soft glow of the picture around the video, and in full screen in the bars around it.
@@ -23,4 +23,35 @@ Link a file or folder to an entry (for example *D:\Anime\Darling in the FranXX*)
 - **Scan media folders** (Local files page): GoTracker walks your media folders, reads titles and years from folder names (`[Group] Show (2018) [1080p]` → *Show*, 2018) and proposes links to your entries. You tick which to link.
 - **Built-in reader** for EPUB, PDF and CBZ comics. Its settings cover text size, zoom, font, width, colours (your own page, text and link colours, and the space around the page), picture size (*Whole picture on screen* for manga) and page position (left, centre, right). Reading a file to its end marks that chapter read, so *1 / 32 chapters* goes up by itself; files are numbered from names like `Chapter 12.cbz`, `Ch. 12.epub` or `Show - 12.cbz` (a file named only by its volume, `Vol 3`, isn't counted as a chapter). **Mark as read** at the top does it straight away.
 - **Open externally** in VLC, Calibre or your default app, or show the file in its folder.
-- Admins choose which folders other users may link from (**Admin → Media folders**).
+- **DVDs, Blu-rays and CDs**: put a disc in this computer's drive and GoTracker says what it is and offers to open its page (*Disc*, in the sidebar under *Local media*). The page finds the matching entry from the disc's name, with its status, progress and score beside it. If it can't tell, create an entry or link an existing one; the answer is remembered, for the other discs of the set too. Browsers can't play discs, so **Play in VLC** opens it there. Shop-bought Blu-rays are often locked and may need the player that came with the drive. Audio CDs are looked up on MusicBrainz by their track lengths (not with online services off). Only admins can use the drive until they allow someone else under **Admin → Users → Allow discs**; anyone allowed can hide it for themselves in Settings → External apps.
+- **One list of folders** (Data Providers → Media folders): add a folder and say what it is. A *media folder* is scanned for one library or for everything; *another app's library* (Calibre, Playnite, Steam, Epic, GOG) is read for its titles. A folder of `.nfo`, ComicInfo or EPUB files can also be read for details only, on top of the media folders.
+- **Scroll over the volume slider** to turn the sound up or down.
+- **Only this computer's details**: tick it on a folder under Data Providers → Media folders, and new titles from that folder are filled in from Calibre, Playnite, installed games, `.nfo`, ComicInfo or EPUB files, without looking anything up online.
+- Admins choose which folders other users may link from (**Data Providers → Media folders**).
+
+## Set up intro and credits detection
+
+GoTracker compares the sound of a season's episodes: what repeats near the start is the intro, and what repeats near the end is the credits. It all happens on the computer GoTracker runs on, and nothing is sent anywhere. [FFmpeg](https://ffmpeg.org/download.html) reads the sound out of the videos; GoTracker doesn't include it.
+
+1. **Install FFmpeg** on that computer.
+
+   | System | Command |
+   |---|---|
+   | Windows | `winget install Gyan.FFmpeg` |
+   | macOS ([Homebrew](https://brew.sh)) | `brew install ffmpeg` |
+   | Debian, Ubuntu | `sudo apt install ffmpeg` |
+   | Fedora | `sudo dnf install ffmpeg-free` |
+   | Arch | `sudo pacman -S ffmpeg` |
+   | [Docker image](docker.md) | already in it |
+
+   Downloaded a zip for Windows instead? Unpack it somewhere it can stay (`C:\ffmpeg`), then search the Start menu for *environment variables*, edit **Path** and add the folder with `ffmpeg.exe` in it (`C:\ffmpeg\bin`).
+2. **Check it.** Open a *new* terminal and run `ffmpeg -version`. If it says the command isn't found, the folder isn't in Path yet.
+3. **Restart GoTracker**: it looks for FFmpeg once, when it starts. On Windows, sign out and in again if it still doesn't see it.
+4. **Settings → Playback & sound → Intros, credits and the next episode** should now say *FFmpeg found*. Keep **Find intros and end credits** ticked. In the same place:
+   - **Skip a found intro without asking** jumps by itself after a five-second countdown.
+   - **Skip starts … seconds early** shows the button a little before the intro.
+   - **Find intros now** goes through every season you have linked, rather than waiting until you play one.
+
+**When nothing is found**: it needs at least two episodes of the season in one folder, with the same opening. A first episode without the opening, a season whose opening changes, or a film has nothing to compare. The plain *Skip intro* jump (how many seconds is in the same settings) still works for those.
+
+**When it stops**: after FFmpeg fails three times in a row, detection waits until GoTracker restarts, and the settings show FFmpeg's last error.

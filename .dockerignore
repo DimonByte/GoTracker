@@ -1,0 +1,10 @@
+# only what the build needs goes to Docker, never a data folder
+*
+!go.mod
+!go.sum
+!main.go
+!tray_other.go
+!version.txt
+!LICENSE
+!THIRD_PARTY_LICENSES.txt
+!internal

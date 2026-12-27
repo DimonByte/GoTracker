@@ -493,20 +493,8 @@ func (s *Server) personPage(w http.ResponseWriter, r *http.Request) {
 	}
 	name := strings.TrimSpace(r.URL.Query().Get("name"))
 	x := s.peopleOf(u)
-	key := kind + "|" + strings.ToLower(name)
-	p := x.by[key]
-	// another character with the same name (another picture): by its variant,
-	// or the one that is in the title the link came from
-	if v := r.URL.Query().Get("v"); v != "" && x.by[key+"|"+v] != nil {
-		p = x.by[key+"|"+v]
-	} else if from, _ := strconv.ParseInt(r.URL.Query().Get("from"), 10, 64); from > 0 && (p == nil || !p.inEntries(map[int64]bool{from: true})) {
-		for _, o := range x.list {
-			if o.Kind == kind && strings.EqualFold(o.Name, name) && o.inEntries(map[int64]bool{from: true}) {
-				p = o
-				break
-			}
-		}
-	}
+	from, _ := strconv.ParseInt(r.URL.Query().Get("from"), 10, 64)
+	p := x.find(kind, name, r.URL.Query().Get("v"), from)
 	if p == nil {
 		// not in your titles (any more): still offer the searches
 		p = &personAgg{Kind: kind, Name: name}
@@ -594,44 +582,43 @@ func (s *Server) entryTitle(u *core.User, id int64) string {
 	return u.Settings.DisplayTitle(e.Media)
 }
 
-// seenIn: the other titles of yours a person (or character) of this title is
-// in, for "Also in" on the entry page.
-type seenIn struct {
-	N, Done int
-	Titles  []personTitle // the first few, finished ones first
+// find picks one person or character. Another character with the same name
+// (another picture) is found by its variant, or is the one in the title the
+// link came from.
+func (x *peopleIndex) find(kind, name, variant string, from int64) *personAgg {
+	key := kind + "|" + strings.ToLower(strings.TrimSpace(name))
+	p := x.by[key]
+	if variant != "" && x.by[key+"|"+variant] != nil {
+		return x.by[key+"|"+variant]
+	}
+	if here := map[int64]bool{from: true}; from > 0 && (p == nil || !p.inEntries(here)) {
+		for _, o := range x.list {
+			if o.Kind == kind && strings.EqualFold(o.Name, name) && o.inEntries(here) {
+				return o
+			}
+		}
+	}
+	return p
 }
 
-func (s *Server) seenInFor(u *core.User, e *core.Entry) map[string]*seenIn {
+// seenInFor counts, for everyone in this title's cast and staff, how many
+// other titles of yours they're in ("person|name", "character|name").
+func (s *Server) seenInFor(u *core.User, e *core.Entry) map[string]int {
 	x := s.peopleOf(u)
-	out := map[string]*seenIn{}
+	out := map[string]int{}
 	add := func(kind, name string) {
-		k := kind + "|" + strings.ToLower(strings.TrimSpace(name))
-		if name == "" || out[k] != nil {
+		k := kind + "|" + strings.ToLower(name)
+		if _, done := out[k]; name == "" || done {
 			return
 		}
-		p := x.by[k]
-		if p == nil {
-			return
-		}
-		si := &seenIn{}
-		for _, t := range p.Titles {
-			if t.EntryID == e.ID {
-				continue
+		out[k] = 0
+		if p := x.find(kind, name, "", e.ID); p != nil {
+			for _, t := range p.Titles {
+				if t.EntryID != e.ID {
+					out[k]++
+				}
 			}
-			si.N++
-			if t.Done {
-				si.Done++
-			}
-			si.Titles = append(si.Titles, t)
 		}
-		if si.N == 0 {
-			return
-		}
-		sort.SliceStable(si.Titles, func(i, j int) bool { return si.Titles[i].Done && !si.Titles[j].Done })
-		if len(si.Titles) > 3 {
-			si.Titles = si.Titles[:3]
-		}
-		out[k] = si
 	}
 	for _, c := range e.Media.Cast {
 		add("person", c.Name)
@@ -641,6 +628,62 @@ func (s *Server) seenInFor(u *core.User, e *core.Entry) map[string]*seenIn {
 		add("person", c.Name)
 	}
 	return out
+}
+
+// peopleTitles: GET /people/titles?kind=&name=&from= — the titles of yours a
+// person or character is in, except the one asked from, for the Other titles
+// window on an entry's page.
+func (s *Server) peopleTitles(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	q := r.URL.Query()
+	kind := q.Get("kind")
+	if kind != "character" {
+		kind = "person"
+	}
+	from, _ := strconv.ParseInt(q.Get("from"), 10, 64)
+	type row struct {
+		URL    string `json:"url"`
+		Title  string `json:"title"`
+		Cover  string `json:"cover,omitempty"`
+		About  string `json:"about"`
+		As     string `json:"as,omitempty"`
+		Status string `json:"status"`
+		Color  string `json:"color,omitempty"`
+	}
+	rows := []row{}
+	if p := s.peopleOf(u).find(kind, q.Get("name"), "", from); p != nil {
+		titles := append([]personTitle(nil), p.Titles...)
+		s.freshStatus(u, titles)
+		sort.SliceStable(titles, func(i, j int) bool { return titles[i].Year > titles[j].Year })
+		for _, t := range titles {
+			if t.EntryID == from {
+				continue
+			}
+			rw := row{URL: "/entry/" + strconv.FormatInt(t.EntryID, 10), Title: t.Title, About: t.Type.Info().Singular,
+				Status: TText(u.Settings.Language, u.Settings.StatusLabelFor(t.Status, t.Type, t.Custom)),
+				Color:  string(safeColor(u.Settings.StatusColorFor(t.Status, t.Custom)))}
+			if t.Cover != "" {
+				rw.Cover = string(cacheImageURL(t.Cover))
+			}
+			if t.Year > 0 {
+				rw.About += ", " + strconv.Itoa(t.Year)
+			}
+			switch {
+			case t.Other != "" && kind == "character":
+				rw.As = "Played by " + t.Other
+				if t.Type == core.Anime || t.Type == core.Manga || t.Type == core.VN {
+					rw.As = "Voiced by " + t.Other
+				}
+			case t.Other != "":
+				rw.As = "As " + t.Other
+			default:
+				rw.As = t.Role
+			}
+			rows = append(rows, rw)
+		}
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, map[string]any{"titles": rows})
 }
 
 // freshStatus reads the titles' status and progress again: the people list is

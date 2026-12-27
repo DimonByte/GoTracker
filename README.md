@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>A self-hosted customizable media and inventory tracker, for everything you watch, read, play and listen to — in one small executable.</b><br>
-  No Docker. No database server. No Python. Download, run, done.
+  No Docker needed. No database server. No Python. Download, run, done.
   <br><i>Media tracker, physical and digital inventory, video player, EPUB reader, music player and games list manager</i>
 </p>
 
@@ -43,7 +43,22 @@ You can add your own libraries in **Admin → Libraries**, and mark any entry as
 3. Create your account. You can choose to encrypt your private data at this point.
 4. Pick which metadata sites to use (each shows its terms), then search for something, or go to **Data Providers** and bring your lists over.
 
-More: [install & command-line options](docs/configuration.md) · [build it yourself](docs/development.md)
+More: [install & command-line options](docs/configuration.md) · [HTTPS](docs/configuration.md#https) · [build it yourself](docs/development.md)
+
+## Skip intros and credits
+
+GoTracker finds each season's intro and end credits by listening for the sound that repeats, all on your computer. It needs [FFmpeg](https://ffmpeg.org/download.html), a free program:
+
+1. **Install FFmpeg.** Windows: `winget install Gyan.FFmpeg`. macOS: `brew install ffmpeg`. Debian or Ubuntu: `sudo apt install ffmpeg`.
+2. **Check it:** open a *new* terminal and run `ffmpeg -version`. It should print a version.
+3. **Restart GoTracker**, then look in **Settings → Playback & sound → Intros, credits and the next episode**. It should say *FFmpeg found*.
+4. **Link a season's folder** to its entry and play an episode, or press **Find intros now**. A season takes a minute or so, in the background, and is remembered.
+
+The player then shows **Skip intro** and, at the credits, **Next episode**. More, and what to do when it finds nothing: [set up intro and credits detection](docs/local-files.md#set-up-intro-and-credits-detection).
+
+## Docker, if you really want it
+
+GoTracker is made to be one executable, and that stays the main way to run it. For those who keep everything on a home server in containers, there is an image as well: see [Docker](docs/docker.md).
 
 ## Highlights
 
@@ -53,7 +68,7 @@ More: [install & command-line options](docs/configuration.md) · [build it yours
 - **Your own files**: a built-in video player (subtitles, auto-next, marks episodes watched, finds each season's intro and credits by listening for what repeats, carries on where you stopped on another device, notes pinned to a moment, a sleep timer, looping a part, frame by frame, and a "Previously on" reminder when you come back to a show) and an EPUB/PDF/CBZ reader. → [Watch & read](docs/local-files.md)
 - **Plan and discover**: smart lists that update themselves, goals like "52 books this year", the seasonal anime chart, a release radar for studios and people you follow, barcode scanning to add books you own, and a Ctrl+K command palette. → [All features](docs/features.md)
 - **Look back and sort it out**: a tier list you can save as a picture, a backlog cleanup for what you planned years ago, watch orders for franchises, a finish-by date at your own pace, your history with each title, *On this day*, how your taste changed year by year, and comparing scores with someone on your server. → [All features](docs/features.md#plan-and-discover)
-- **Privacy**: multiple users, a per-user encrypted vault, optional whole-database encryption, two-factor login and an offline mode. → [Encryption & security](docs/encryption.md)
+- **Privacy**: multiple users, a per-user encrypted vault, optional whole-database encryption, two-factor login, HTTPS for other devices, and a switch that stops everything going online. → [Encryption & security](docs/encryption.md)
 - **REST API** plus Plex / Jellyfin / Emby webhooks. → [API & automation](docs/api.md)
 - **On the sofa**: a full-screen TV view you move around with arrow keys, a remote or a game controller. It lists what you can play on this computer, previews it when you rest on a cover, and **Play now** picks something and starts it. → [All features](docs/features.md#on-the-sofa-the-tv-view)
 
@@ -62,8 +77,10 @@ More: [install & command-line options](docs/configuration.md) · [build it yours
 | Guide | What's in it |
 |---|---|
 | [Install & configure](docs/configuration.md) | downloads, command-line flags, environment variables |
+| [Docker](docs/docker.md) | optional: the container image for home servers |
 | [Features](docs/features.md) | everything GoTracker does, by area |
 | [Encryption, 2FA & security](docs/encryption.md) | the vault, whole-database encryption, two-factor login, network protections |
+| [What is stored and sent](docs/data-map.md) | every kind of data, where it is kept, who sees it, and what goes online |
 | [**Recovering data without GoTracker**](docs/recovery.md) | decrypt a database or vault with a standalone script if GoTracker won't start |
 | [Data folder & backups](docs/data-and-backups.md) | where your data lives, image folders, backups, moving the folder, database updates |
 | [Import, export & sync](docs/importing.md) | supported files, accounts and local libraries |

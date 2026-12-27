@@ -18,6 +18,7 @@ import (
 // changed.
 
 type healthItem struct {
+	Stores string // games: the stores you own it from
 	E      *core.Entry
 	Title  string
 	Sub    string
@@ -111,6 +112,20 @@ func (s *Server) libraryHealthPage(w http.ResponseWriter, r *http.Request) {
 			dups = append(dups, healthItem{E: a, Title: u.Settings.DisplayTitle(a.Media), Sub: sub(a), Others: others})
 		}
 	}
+	// 2b. the same game bought in two stores
+	var twice []healthItem
+	copies := map[int64][]*core.InventoryItem{}
+	for _, it := range s.Store.AllInventory(u.ID) {
+		copies[it.EntryID] = append(copies[it.EntryID], it)
+	}
+	for _, e := range all {
+		if !core.GameType(e.Media.Type) {
+			continue
+		}
+		if st := core.StoresOwned(e, copies[e.ID]); len(st) > 1 {
+			twice = append(twice, healthItem{E: e, Title: u.Settings.DisplayTitle(e.Media), Sub: sub(e), Stores: joinAnd(st)})
+		}
+	}
 	// 3. in progress, nothing done, untouched for a year
 	now := time.Now()
 	yearAgo := now.AddDate(-1, 0, 0).Format("2006-01-02")
@@ -134,7 +149,7 @@ func (s *Server) libraryHealthPage(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.SliceStable(stuck, func(i, j int) bool { return stuck[i].E.UpdatedAt < stuck[j].E.UpdatedAt })
 	s.render(w, "health", s.page(r, "Library health", "health", map[string]any{
-		"Missing": missing, "Dups": dups, "Stuck": stuck, "Total": len(missing) + len(dups) + len(stuck),
+		"Missing": missing, "Dups": dups, "Stuck": stuck, "Twice": twice, "Total": len(missing) + len(dups) + len(stuck) + len(twice),
 	}))
 }
 

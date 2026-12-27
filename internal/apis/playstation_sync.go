@@ -78,7 +78,7 @@ func PSNPull(ctx context.Context, npsso string, job *core.Job) ([]imports.Item, 
 		return nil, err
 	}
 	h := map[string]string{"Authorization": "Bearer " + tok}
-	seen := map[string]bool{}
+	seen := map[string]int{} // name → its place in out
 	var out []imports.Item
 	for offset := 0; offset < 5000; offset += 200 {
 		var r struct {
@@ -110,10 +110,15 @@ func PSNPull(ctx context.Context, npsso string, job *core.Job) ([]imports.Item, 
 		}
 		for _, t := range r.Titles {
 			name := firstNonEmpty(t.Concept.Name, t.Name)
-			if seen[name] {
+			if at, ok := seen[name]; ok { // the PS4 and PS5 versions are one title: add the time up
+				mins := meta.ParseRuntime(t.PlayDuration)
+				out[at].PlaytimeMin += mins
+				for i := range out[at].Activity {
+					out[at].Activity[i].Minutes += mins
+				}
 				continue
 			}
-			seen[name] = true
+			seen[name] = len(out)
 			platform := "PS4"
 			if strings.Contains(t.Category, "ps5") {
 				platform = "PS5"

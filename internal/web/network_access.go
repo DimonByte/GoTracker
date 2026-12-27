@@ -95,7 +95,17 @@ func LANAddresses() []string {
 	return out
 }
 
+// Scheme is how other devices reach GoTracker: "https" or "http".
+func Scheme() string {
+	if HTTPSOn() {
+		return "https"
+	}
+	return "http"
+}
+
 type networkInfo struct {
+	HTTPS        httpsInfo
+	Host         string // the first address, with the port
 	Addr, Port   string
 	OnNetwork    bool
 	FromFlag     bool
@@ -108,11 +118,14 @@ type networkInfo struct {
 
 func (s *Server) networkInfo() networkInfo {
 	n := networkInfo{Addr: ListenAddr, Port: listenPort(ListenAddr), OnNetwork: listensOnNetwork(ListenAddr), FromFlag: AddrFromFlag,
-		Saved: SavedListenAddr(s.Store.DataDir), OS: runtimeOS()}
+		Saved: SavedListenAddr(s.Store.DataDir), OS: runtimeOS(), HTTPS: httpsView()}
 	n.SavedNetwork = n.Saved != "" && listensOnNetwork(n.Saved)
 	n.Pending = !n.FromFlag && n.Saved != "" && n.Saved != ListenAddr
 	for _, ip := range LANAddresses() {
-		n.URLs = append(n.URLs, "http://"+net.JoinHostPort(ip, n.Port))
+		n.URLs = append(n.URLs, Scheme()+"://"+net.JoinHostPort(ip, n.Port))
+	}
+	if len(n.URLs) > 0 {
+		_, n.Host, _ = strings.Cut(n.URLs[0], "://")
 	}
 	return n
 }
@@ -152,36 +165,46 @@ func (s *Server) adminNetwork(w http.ResponseWriter, r *http.Request) {
 	s.restartPage(w, r, msg)
 }
 
-// netMode: POST /net/mode — the network menu at the top. "local": online,
-// for this computer only; "offline": nothing goes to or comes from the
-// internet; "server": phones and other devices on the network can connect
-// (after the risks are confirmed, with a restart).
+// setOnline turns the online services on or off: with them off, nothing goes
+// to or comes from the internet. Who can open GoTracker is a separate choice.
+func (s *Server) setOnline(u *core.User, on bool) error {
+	v := map[bool]string{true: "0", false: "1"}[on]
+	if s.Store.GetSetting("offline_mode") == v {
+		return nil
+	}
+	if err := s.Store.SetSetting("offline_mode", v); err != nil {
+		return err
+	}
+	s.applyNetSettings()
+	s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "settings", Source: "web", Detail: map[bool]string{true: "online services on", false: "online services off"}[on]})
+	return nil
+}
+
+// netOnline: POST /net/online — the "Use online services" switch in the
+// network menu.
+func (s *Server) netOnline(w http.ResponseWriter, r *http.Request) {
+	on := r.FormValue("online") == "1"
+	back := r.FormValue("back")
+	if err := s.setOnline(s.currentUser(r), on); err != nil {
+		redirectMsg(w, r, back, "", err.Error())
+		return
+	}
+	msg := "Online services are off: nothing goes to or comes from the internet."
+	if on {
+		msg = "Online services are on."
+	}
+	redirectMsg(w, r, back, msg, "")
+}
+
+// netMode: POST /net/mode — who can open GoTracker, from the network menu at
+// the top. "local": this computer only; "server": phones and other devices on
+// the network too (after the risks are confirmed). Both restart GoTracker, and
+// neither changes whether it uses the internet.
 func (s *Server) netMode(w http.ResponseWriter, r *http.Request) {
 	back, mode := r.FormValue("back"), r.FormValue("mode")
 	u := s.currentUser(r)
-	setOffline := func(on bool) error {
-		v := map[bool]string{true: "1", false: "0"}[on]
-		if s.Store.GetSetting("offline_mode") == v {
-			return nil
-		}
-		if err := s.Store.SetSetting("offline_mode", v); err != nil {
-			return err
-		}
-		s.applyNetSettings()
-		s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "settings", Source: "web", Detail: map[bool]string{true: "offline mode on", false: "offline mode off"}[on]})
-		return nil
-	}
-	switch mode {
-	case "offline":
-		if err := setOffline(true); err != nil {
-			redirectMsg(w, r, back, "", err.Error())
-			return
-		}
-		redirectMsg(w, r, back, "Offline: nothing goes to or comes from the internet.", "")
-		return
-	case "local", "server":
-	default:
-		redirectMsg(w, r, back, "", "Pick Local PC only, Offline or Server.")
+	if mode != "local" && mode != "server" {
+		redirectMsg(w, r, back, "", "Pick Local PC only or Server.")
 		return
 	}
 	server := mode == "server"
@@ -189,14 +212,10 @@ func (s *Server) netMode(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, back, "", "Tick the box to confirm you've read the risks first.")
 		return
 	}
-	if err := setOffline(false); err != nil {
-		redirectMsg(w, r, back, "", err.Error())
-		return
-	}
 	if server == hosting() {
-		msg := "Local PC only: online, and only this computer can open GoTracker."
+		msg := "Only this computer can open GoTracker."
 		if server {
-			msg = "Server: online, and other devices on your network can open GoTracker."
+			msg = "Other devices on your network can open GoTracker."
 		}
 		redirectMsg(w, r, back, msg, "")
 		return

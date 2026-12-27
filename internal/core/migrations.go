@@ -511,4 +511,52 @@ CREATE TABLE studio_logos (
 	checked_at TEXT NOT NULL DEFAULT ''
 );
 `,
+	// the refresh token of a linked account (Trakt's sign-in lasts a short while)
+	`
+ALTER TABLE sync_accounts ADD COLUMN refresh TEXT NOT NULL DEFAULT '';
+`,
+	// what linked games take on disk, and the times to beat you typed
+	`
+CREATE TABLE disk_sizes (
+	entry_id INTEGER PRIMARY KEY REFERENCES entries(id) ON DELETE CASCADE,
+	path TEXT NOT NULL,
+	bytes INTEGER NOT NULL DEFAULT 0,
+	gone INTEGER NOT NULL DEFAULT 0,
+	checked_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE beat_times (
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+	fast INTEGER NOT NULL DEFAULT 0,
+	main INTEGER NOT NULL DEFAULT 0,
+	full INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (user_id, media_id)
+);
+`,
+	// replies to comments
+	`
+ALTER TABLE comments ADD COLUMN parent_id INTEGER REFERENCES comments(id) ON DELETE CASCADE;
+CREATE INDEX comments_parent ON comments(parent_id);
+`,
+	// a comment can stay when its author's account is deleted (user_id NULL)
+	`
+CREATE TABLE comments_new (
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+	media_id INTEGER NOT NULL,
+	season INTEGER NOT NULL DEFAULT -1,
+	episode INTEGER NOT NULL DEFAULT -1,
+	body TEXT NOT NULL,
+	spoiler INTEGER NOT NULL DEFAULT 0,
+	created_at TEXT NOT NULL,
+	parent_id INTEGER REFERENCES comments_new(id) ON DELETE CASCADE
+);
+INSERT INTO comments_new(id,user_id,media_id,season,episode,body,spoiler,created_at,parent_id)
+	SELECT id,user_id,media_id,season,episode,body,spoiler,created_at,parent_id FROM comments ORDER BY id;
+DROP TABLE comments;
+ALTER TABLE comments_new RENAME TO comments;
+CREATE INDEX comments_media ON comments(media_id, season, episode, id);
+CREATE INDEX comments_parent ON comments(parent_id);
+CREATE INDEX comments_user ON comments(user_id);
+`,
 }

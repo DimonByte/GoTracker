@@ -29,19 +29,19 @@ import (
 
 func init() {
 	register(&prov{key: "nfo", name: "NFO files (Kodi, Jellyfin, Emby)", types: []core.MediaType{core.Movie, core.TV, core.Anime},
-		setting: "nfo_dirs", pick: "folder", def: func() string { return "" }, noun: "films and shows",
+		setting: "nfo_dirs", pick: "folder", withRoots: true, def: func() string { return "" }, noun: "films and shows",
 		example: map[string]string{"windows": `D:\Videos\Movies;D:\Videos\TV`, "": "/media/videos"},
 
 		load:  func(ctx context.Context, cfg string) ([]*item, error) { return loadNFO(ctx, cfg) },
 		about: "The .nfo files next to films and shows in the media folders: plot, genres, studios, cast, ratings and posters."})
 	register(&prov{key: "comicinfo", name: "ComicInfo.xml (comic files)", types: []core.MediaType{core.Comic, core.Manga},
-		setting: "comicinfo_dirs", pick: "folder", def: func() string { return "" }, noun: "comics",
+		setting: "comicinfo_dirs", pick: "folder", withRoots: true, def: func() string { return "" }, noun: "comics",
 		example: map[string]string{"windows": `D:\Comics`, "": "/media/comics"},
 
 		load:  func(ctx context.Context, cfg string) ([]*item, error) { return loadComicInfo(ctx, cfg) },
 		about: "The ComicInfo.xml inside .cbz comics in the media folders: series, writers, artists, publisher, genres and the cover."})
-	register(&prov{key: "epublocal", name: "EPUB books (this computer)", types: []core.MediaType{core.Book, core.Fanfic},
-		setting: "epub_dirs", pick: "folder", def: func() string { return "" }, noun: "books",
+	register(&prov{key: "epublocal", name: "EPUB books", types: []core.MediaType{core.Book, core.Fanfic},
+		setting: "epub_dirs", pick: "folder", withRoots: true, def: func() string { return "" }, noun: "books",
 		example: map[string]string{"windows": `D:\Books`, "": "/media/books"},
 
 		load:  func(ctx context.Context, cfg string) ([]*item, error) { return loadEPUB(ctx, cfg) },
@@ -57,9 +57,35 @@ var (
 	walked  map[string][]string // extension → files
 )
 
-// mediaFiles lists the files with these extensions in dirs (folders set for
-// this provider, separated by ";" or new lines) or, when none are set, in the
-// media folders.
+// withMediaFolders adds the media folders to the extra folders set for a
+// provider, leaving out a folder that is inside another one.
+func withMediaFolders(dirs string) string {
+	var all, keep []string
+	for _, d := range strings.Split(strings.ReplaceAll(dirs, ";", "\n")+"\n"+meta.ServerSetting("media_roots"), "\n") {
+		if d = strings.Trim(strings.TrimSpace(d), `"`); d != "" {
+			all = append(all, filepath.Clean(d))
+		}
+	}
+	for i, d := range all {
+		inside := false
+		for j, o := range all {
+			rel, err := filepath.Rel(o, d)
+			if i == j || err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				continue
+			}
+			if rel != "." || j < i { // the same folder twice: the first one stays
+				inside = true
+			}
+		}
+		if !inside {
+			keep = append(keep, d)
+		}
+	}
+	return strings.Join(keep, "\n")
+}
+
+// mediaFiles lists the files with these extensions in dirs (separated by ";"
+// or new lines) or, when none are given, in the media folders.
 func mediaFiles(ctx context.Context, dirs string, exts ...string) ([]string, error) {
 	roots := strings.TrimSpace(strings.ReplaceAll(dirs, ";", "\n"))
 	if roots == "" {

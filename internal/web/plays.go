@@ -103,9 +103,9 @@ func (s *Server) commentAdd(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	body := strings.TrimSpace(r.FormValue("body"))
-	back := fmt.Sprintf("/entry/%d#comments", e.ID)
-	if body == "" || utf8.RuneCountInString(body) > 4000 {
+	body := commentText(r)
+	back := localBack(r.FormValue("back"), fmt.Sprintf("/entry/%d#comments", e.ID))
+	if body == "" {
 		redirectMsg(w, r, back, "", "Write a comment (up to 4000 characters)")
 		return
 	}

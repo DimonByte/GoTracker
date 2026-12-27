@@ -27,7 +27,7 @@ import (
 // only way out is through a proxy on your LAN).
 
 // ErrOffline is returned while offline mode is on.
-var ErrOffline = errors.New("GoTracker is in offline mode — nothing is fetched from the internet")
+var ErrOffline = errors.New("online services are off, so nothing is fetched from the internet")
 
 var offline atomic.Bool
 

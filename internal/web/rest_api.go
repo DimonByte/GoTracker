@@ -401,6 +401,7 @@ func (s *Server) webhook(w http.ResponseWriter, r *http.Request) {
 				ParentIndex      int    `json:"parentIndex"`
 				Index            int    `json:"index"`
 				Year             int    `json:"year"`
+				PlexID           string `json:"guid"` // Plex sends "guid" (text) and "Guid" (a list)
 				Guid             []struct {
 					ID string `json:"id"`
 				} `json:"Guid"`

@@ -29,6 +29,7 @@
         <label class="check"><input type="checkbox" name="notify_release" {{if not (index $s.NotifyMute "release")}}checked{{end}}> Something I plan to watch, read or play (or am following) comes out within
           <input type="number" name="notify_days" min="1" max="60" value="{{if $s.NotifyDays}}{{$s.NotifyDays}}{{else}}3{{end}}" class="num-sm" aria-label="Days ahead"> days</label>
         <label class="check"><input type="checkbox" name="notify_reminder" {{if not (index $s.NotifyMute "reminder")}}checked{{end}}> A reminder I set is due (<a href="/reminders">Reminders</a>)</label>
+        <label class="check"><input type="checkbox" name="notify_reply" {{if not (index $s.NotifyMute "reply")}}checked{{end}}> Someone replies to a comment of mine (<a href="/comments">Comments</a>)</label>
       </div>
     </fieldset>
     <label class="span2 inline-row">{{icon "calendar"}} <a href="/upcoming">Upcoming</a> looks ahead
@@ -70,7 +71,7 @@
       <label class="check"><input type="checkbox" name="show_score" {{if not $s.HideScoreBadge}}checked{{end}}> My score</label>
     </div></fieldset>
     <label class="check"><input type="checkbox" name="compact" {{if $s.Compact}}checked{{end}}> Compact layout (tighter spacing)</label>
-    <label class="check" title="The TV view shows what you can play from this computer: your own films, shows, music and games. Tick this to also list the rest, under “Not playable”."><input type="checkbox" name="tv_show_all" {{if $s.TVShowAll}}checked{{end}}> TV view: also show titles without files on this computer</label>
+    <label class="check" title="The TV view shows what you can play from local files: your own films, shows, music and games. Tick this to also list the rest, under “Not playable”."><input type="checkbox" name="tv_show_all" {{if $s.TVShowAll}}checked{{end}}> TV view: also show titles without files on this computer</label>
     <fieldset><legend>{{icon "palette"}} {{tx $p "Icons & style"}}</legend>
       <div class="theme-grid">{{range $k, $v := dict "mono" "Mono — single colour" "colour" "Colourful — every section its own colour" "retro" "Retro — chunky pixel vibes" "corporate" "Corporate 2005 — glossy, blue, very professional" "thin" "Thin — fine lines" "bold" "Bold — thick lines" "duotone" "Duotone — lines with a soft fill"}}<label class="theme-opt"><input type="radio" name="icon_set" value="{{$k}}" {{if eq $k $s.IconSet}}checked{{end}}><span class="sw iconset-{{$k}}"></span>{{$v}}</label>{{end}}</div>
     </fieldset>
@@ -304,7 +305,7 @@
     <div class="span2 stack">
       <label class="check"><input type="checkbox" name="advanced_scoring" {{if $s.AdvancedScoring}}checked{{end}}> Advanced scoring: also score separate categories (like AniList)</label>
       <label class="check"><input type="checkbox" name="auto_overall" {{if $s.AutoOverall}}checked{{end}}> Set the overall score to the average of the categories</label>
-      <label class="check"><input type="checkbox" name="rating_compare" {{if not $s.NoRatingCompare}}checked{{end}}> Compare my score with everyone else's on entry pages (“Everyone loved this; you didn't”)</label>
+      <label class="check"><input type="checkbox" name="rating_compare" {{if not $s.NoRatingCompare}}checked{{end}}> Show the average of all the sites' scores on entry pages, before each site's own</label>
       <label class="check"><input type="checkbox" name="mean_grade" {{if not $s.NoMeanGrade}}checked{{end}}> Describe my mean score in libraries (e.g. “Balanced scorer”)</label>
       <label class="check"><input type="checkbox" name="badges" {{if not $s.NoBadges}}checked{{end}}> Show achievement badges (100 anime completed, 1,000 episodes…) on Statistics and my profile</label>
       <label>Categories<span class="hint">One per line, up to 10</span><textarea name="score_categories" rows="5">{{range $s.Categories}}{{.}}
@@ -421,6 +422,7 @@
   <div class="panel-head"><h2>{{icon "external"}} {{tx $p "External apps"}}</h2></div>
   <p class="muted">Used by “Open externally” and “Show in folder” for local files when you're on the computer running GoTracker. Leave a box empty to use the system's default app. Paste the full path to the program (quotes are removed).</p>
   <form method="post" action="/settings/apps" class="form-grid">{{template "csrf" $p}}
+    {{if $d.DiscMay}}<input type="hidden" name="discs_set" value="1"><label class="check span2"><input type="checkbox" name="discs" {{if not $s.DiscsOff}}checked{{end}}> {{icon "disc"}} Use the disc drive: the Disc page, and a note when a DVD, Blu-ray or CD is put in</label>{{end}}
     <label>Video player<input name="player_app" data-pick="file" data-ext=".*" value="{{$s.PlayerApp}}" placeholder="C:\Program Files\VideoLAN\VLC\vlc.exe"></label>
     <label>Extra arguments for the video player<input name="player_args" value="{{$s.PlayerArgs}}" placeholder="e.g. --fullscreen" title="Added before the file name. Use quotes for an argument with spaces."></label>
     <label>Music player<span class="hint">Empty = the video player</span><input name="music_app" data-pick="file" data-ext=".*" value="{{$s.MusicApp}}" placeholder="C:\Program Files\foobar2000\foobar2000.exe"></label>

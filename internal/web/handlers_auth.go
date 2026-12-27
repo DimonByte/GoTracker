@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -291,8 +290,8 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 	provs := s.adminProviderRows()
 	cacheBytes, cacheFiles := s.CacheSize()
 	data := map[string]any{
-		"Users": users,
-		"Info":  s.Store.Info(), "Backups": s.Store.ListBackups(), "Providers": provs, "Encrypted": s.Store.Encrypted(), "ImgCompress": s.Store.GetSetting("image_compress") == "1", "ImgSched": s.compressDays() > 0, "ImgSchedDays": s.compressDaysShown(), "ImgLast": s.Store.GetSetting("last_image_compress_result"), "ImgCache": s.Store.GetSetting("image_cache") != "0", "CacheKeep": s.keepLibraryCache(), "CacheLives": s.cacheLifeView(), "LifeDays": lifeDays, "ImgQuality": imageQuality(s.Store.GetSetting("image_quality")), "EncSaved": encSaved(s.Store), "EncErr": encErr(s.Store),
+		"Users": users, "DiscUsers": s.discAllowed(), "Leaving": s.Store.LeavingCounts(),
+		"Info": s.Store.Info(), "Backups": s.Store.ListBackups(), "Providers": provs, "Encrypted": s.Store.Encrypted(), "ImgCompress": s.Store.GetSetting("image_compress") == "1", "ImgSched": s.compressDays() > 0, "ImgSchedDays": s.compressDaysShown(), "ImgLast": s.Store.GetSetting("last_image_compress_result"), "ImgCache": s.Store.GetSetting("image_cache") != "0", "CacheKeep": s.keepLibraryCache(), "CacheLives": s.cacheLifeView(), "LifeDays": lifeDays, "ImgQuality": imageQuality(s.Store.GetSetting("image_quality")), "EncSaved": encSaved(s.Store), "EncErr": encErr(s.Store),
 		"SteamKey": s.Store.GetSetting("steam_api_key"), "LastFMKey": s.Store.GetSetting("lastfm_api_key"), "MediaServersUsers": s.Store.GetSetting("media_servers_users") == "1",
 		"AutoBackup":      s.Store.GetSetting("auto_backup_hours"),
 		"DataCheckWeekly": s.Store.GetSetting("data_check_weekly") != "0",
@@ -335,8 +334,29 @@ func (s *Server) adminUserUpdate(w http.ResponseWriter, r *http.Request) {
 			redirectMsg(w, r, "/admin#users", "", "You cannot delete yourself")
 			return
 		}
-		_ = s.Store.DeleteUser(id)
-		redirectMsg(w, r, "/admin#users", "User deleted", "")
+		u, err := s.Store.GetUser(id)
+		if err != nil {
+			redirectMsg(w, r, "/admin#users", "", "That account is already gone")
+			return
+		}
+		// the dialog asks both; without an answer nothing of theirs is left behind
+		keepTalk, keepFiles := r.FormValue("comments") == "keep", r.FormValue("files") == "keep"
+		n, err := s.Store.DeleteUser(id, keepTalk, keepFiles)
+		if err != nil {
+			redirectMsg(w, r, "/admin#users", "", err.Error())
+			return
+		}
+		s.sessions.clear()              // their pictures stop loading at once too
+		_ = s.setDiscAllowed(id, false) // a later account may get the same number
+		s.Store.LogHistory(core.HistoryEvent{UserID: me.ID, Action: "settings", Source: "admin", Detail: fmt.Sprintf("deleted the account %s (comments kept: %v, picture files kept: %v)", u.Username, keepTalk, keepFiles)})
+		msg := u.Username + " was deleted"
+		if keepTalk {
+			msg += ". Their comments stay, by “Deleted user”"
+		}
+		if n > 0 {
+			msg += fmt.Sprintf(". %d picture files were deleted", n)
+		}
+		redirectMsg(w, r, "/admin#users", msg, "")
 	case "password":
 		msg := "Password changed"
 		if en, _ := s.Store.VaultState(id); en && id != me.ID {
@@ -352,6 +372,20 @@ func (s *Server) adminUserUpdate(w http.ResponseWriter, r *http.Request) {
 		_ = s.Store.DisableTOTP(id)
 		s.Store.LogHistory(core.HistoryEvent{UserID: me.ID, Action: "settings", Source: "admin", Detail: "reset two-factor login for user " + itoa(id)})
 		redirectMsg(w, r, "/admin#users", "Two-factor login turned off for that user. They can set it up again in Settings.", "")
+	case "disc":
+		u, err := s.Store.GetUser(id)
+		if err != nil {
+			redirectMsg(w, r, "/admin#users", "", err.Error())
+			return
+		}
+		on := !s.discAllowed()[id]
+		_ = s.setDiscAllowed(id, on)
+		s.Store.LogHistory(core.HistoryEvent{UserID: me.ID, Action: "settings", Source: "admin", Detail: fmt.Sprintf("disc drive for %s: %v", u.Username, on)})
+		if on {
+			redirectMsg(w, r, "/admin#users", u.Username+" can use the disc drive", "")
+			return
+		}
+		redirectMsg(w, r, "/admin#users", u.Username+" can't use the disc drive any more", "")
 	case "admin":
 		if id == me.ID {
 			redirectMsg(w, r, "/admin#users", "", "You cannot change your own admin rights")
@@ -449,12 +483,21 @@ func (s *Server) adminMediaRoots(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	var roots []string
 	types := map[string]string{}
+	var localOnly []string
+	var apps []mediaFolderRow
 	seen := map[string]bool{}
-	add := func(l, t string) {
-		if l = strings.TrimSpace(l); l == "" {
+	add := func(l, t string, local bool) {
+		if l = strings.Trim(strings.TrimSpace(l), `"`); l == "" {
 			return
 		}
 		abs, err := core.CleanAbs(l)
+		if app, ok := strings.CutPrefix(t, "app:"); ok {
+			if err == nil && !seen[app+"|"+strings.ToLower(abs)] {
+				seen[app+"|"+strings.ToLower(abs)] = true
+				apps = append(apps, mediaFolderRow{Path: abs, App: app})
+			}
+			return
+		}
 		if err != nil || seen[strings.ToLower(abs)] {
 			return
 		}
@@ -463,25 +506,41 @@ func (s *Server) adminMediaRoots(w http.ResponseWriter, r *http.Request) {
 		if core.MediaType(t).Valid() {
 			types[abs] = t
 		}
+		if local {
+			localOnly = append(localOnly, abs)
+		}
 	}
 	if r.Form.Has("root_path") {
 		// one row per folder: its path and the library it is scanned for
-		paths, kinds := r.Form["root_path"], r.Form["root_type"]
+		paths, kinds, locals := r.Form["root_path"], r.Form["root_type"], r.Form["root_local"]
 		for i, l := range paths {
 			t := ""
 			if i < len(kinds) {
 				t = kinds[i]
 			}
-			add(l, t)
+			add(l, t, i < len(locals) && locals[i] == "1")
 		}
 	} else {
+		// paths alone: what each folder was set to stays
+		was := map[string]mediaFolderRow{}
+		for _, f := range s.mediaFolderRows() {
+			was[f.Path] = f
+		}
 		for _, l := range strings.Split(r.FormValue("media_roots"), "\n") {
-			add(l, "")
+			abs, _ := core.CleanAbs(strings.TrimSpace(l))
+			add(l, was[abs].Type, was[abs].Local)
 		}
 	}
 	_ = s.Store.SetSetting("media_roots", strings.Join(roots, "\n"))
-	if b, err := json.Marshal(types); err == nil {
-		_ = s.Store.SetSetting("media_root_types", string(b))
+	s.saveRootOptions(types, localOnly)
+	var skipped []string
+	if r.Form.Has("apps_set") { // the whole list was sent, the apps' libraries too
+		skipped = s.saveAppFolders(apps)
+		for _, p := range s.Reg.All() {
+			if _, ok := p.(interface{ Local() string }); ok {
+				_ = s.Store.SetSetting("provider_disabled_"+p.Key(), boolSetting(r.FormValue("enabled_"+p.Key()) != "on"))
+			}
+		}
 	}
 	if r.Form.Has("media_excludes") {
 		var ex []string
@@ -501,7 +560,11 @@ func (s *Server) adminMediaRoots(w http.ResponseWriter, r *http.Request) {
 	if n := s.relocateMoved(0); n > 0 {
 		msg += fmt.Sprintf(". Found %d titles in the new media folders and relinked them", n)
 	}
-	redirectMsg(w, r, "/data#computer", msg, "")
+	warn := ""
+	if len(skipped) > 0 {
+		warn = "Not kept (Playnite, Steam, Epic and GOG take one folder each, and a path can't have a ; in it): " + strings.Join(skipped, ", ")
+	}
+	redirectMsg(w, r, "/data#computer", msg, warn)
 }
 
 func (s *Server) adminMedia(w http.ResponseWriter, r *http.Request) {

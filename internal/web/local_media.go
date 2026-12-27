@@ -4,7 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
-	"encoding/xml"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/fnv"
@@ -22,9 +22,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"gotracker/internal/core"
+	"gotracker/internal/imports"
 	"gotracker/internal/intro"
 )
 
@@ -604,10 +606,11 @@ func (s *Server) playerData(u *core.User, e *core.Entry, files []MediaFile, r *h
 		}
 	}
 	if cur.Kind == "epub" {
-		if ch, err := epubSpine(cur.Path); err == nil {
-			data["Chapters"] = ch
+		if ch, err := epubChapters(cur.Path); err == nil {
+			b, _ := json.Marshal(ch)
+			data["Chapters"] = string(b)
 		} else {
-			data["Error"] = "Could not open EPUB: " + err.Error()
+			data["Error"] = "This book can't be opened here: " + err.Error()
 		}
 	}
 	if cur.Kind == "comic" {
@@ -621,68 +624,6 @@ func (s *Server) playerData(u *core.User, e *core.Entry, files []MediaFile, r *h
 }
 
 // ---------- EPUB / comic archives ----------
-
-func epubSpine(file string) ([]string, error) {
-	zr, err := zip.OpenReader(file)
-	if err != nil {
-		return nil, err
-	}
-	defer zr.Close()
-	read := func(name string) ([]byte, error) {
-		for _, f := range zr.File {
-			if f.Name == name {
-				rc, err := f.Open()
-				if err != nil {
-					return nil, err
-				}
-				defer rc.Close()
-				return io.ReadAll(io.LimitReader(rc, 8<<20))
-			}
-		}
-		return nil, fs.ErrNotExist
-	}
-	data, err := read("META-INF/container.xml")
-	if err != nil {
-		return nil, err
-	}
-	var c struct {
-		Rootfiles []struct {
-			FullPath string `xml:"full-path,attr"`
-		} `xml:"rootfiles>rootfile"`
-	}
-	if err := xml.Unmarshal(data, &c); err != nil || len(c.Rootfiles) == 0 {
-		return nil, errors.New("no rootfile")
-	}
-	opfPath := c.Rootfiles[0].FullPath
-	data, err = read(opfPath)
-	if err != nil {
-		return nil, err
-	}
-	var opf struct {
-		Items []struct {
-			ID   string `xml:"id,attr"`
-			Href string `xml:"href,attr"`
-		} `xml:"manifest>item"`
-		Spine []struct {
-			IDRef string `xml:"idref,attr"`
-		} `xml:"spine>itemref"`
-	}
-	if err := xml.Unmarshal(data, &opf); err != nil {
-		return nil, err
-	}
-	hrefs := map[string]string{}
-	for _, it := range opf.Items {
-		hrefs[it.ID] = it.Href
-	}
-	base := path.Dir(opfPath)
-	var out []string
-	for _, sp := range opf.Spine {
-		if h := hrefs[sp.IDRef]; h != "" {
-			out = append(out, path.Clean(path.Join(base, h)))
-		}
-	}
-	return out, nil
-}
 
 func zipImages(file string) ([]string, error) {
 	zr, err := zip.OpenReader(file)
@@ -719,29 +660,42 @@ func (s *Server) serveArchiveFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer zr.Close()
-	for _, zf := range zr.File {
-		if zf.Name != inner {
-			continue
-		}
-		rc, err := zf.Open()
-		if err != nil {
-			break
-		}
-		defer rc.Close()
-		ct := mime.TypeByExtension(strings.ToLower(path.Ext(inner)))
-		if strings.HasSuffix(inner, ".xhtml") || strings.HasSuffix(inner, ".html") || strings.HasSuffix(inner, ".htm") {
-			ct = "text/html; charset=utf-8"
-		}
-		if ct != "" {
-			w.Header().Set("Content-Type", ct)
-		}
-		// book HTML runs sandboxed: no scripts, same-origin styles/images only
-		w.Header().Set("Content-Security-Policy", "default-src 'self' data:; style-src 'self' 'unsafe-inline' data:; img-src 'self' data:; script-src 'none'")
-		w.Header().Set("Cache-Control", "private, max-age=3600")
-		_, _ = io.Copy(w, io.LimitReader(rc, 64<<20))
+	zf := zipFind(&zr.Reader, inner)
+	if zf == nil {
+		http.NotFound(w, r)
 		return
 	}
-	http.NotFound(w, r)
+	rc, err := zf.Open()
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer rc.Close()
+	ct := bookTypes[strings.ToLower(path.Ext(inner))]
+	if ct == "" {
+		ct = mime.TypeByExtension(strings.ToLower(path.Ext(inner)))
+	}
+	// book HTML runs sandboxed: no scripts, same-origin styles/images only
+	w.Header().Set("Content-Security-Policy", "default-src 'self' data:; style-src 'self' 'unsafe-inline' data:; img-src 'self' data:; script-src 'none'")
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	var body io.Reader = io.LimitReader(rc, 64<<20)
+	if ext := strings.ToLower(path.Ext(inner)); f.Kind == "epub" && (ext == "" || ext == ".xml" || strings.HasPrefix(ext, ".xht") || strings.HasPrefix(ext, ".htm")) {
+		b, err := io.ReadAll(io.LimitReader(rc, epubPageLimit))
+		if err != nil {
+			http.Error(w, "this page of the book is damaged", 500)
+			return
+		}
+		if isBookPage(inner, b) {
+			page, charset := bookPage(b)
+			b, ct = page, "text/html; charset="+charset
+		}
+		body = bytes.NewReader(b)
+	}
+	if ct == "" {
+		ct = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", ct)
+	_, _ = io.Copy(w, body)
 }
 
 // ---------- open externally (only for the machine GoTracker runs on) ----------
@@ -783,6 +737,18 @@ func (s *Server) openExternally(w http.ResponseWriter, r *http.Request) {
 	// Only the game's linked folder is used (never a path from the request),
 	// and the program must be a file inside it that passes the path guard.
 	if !reveal && isGame {
+		if dir, ok := localFile(e.LocalPath); ok && runtime.GOOS == "windows" && s.pathAllowed(u, dir) {
+			if x, ok := imports.ReadXboxGame(dir); ok { // Windows starts these by their app id
+				cmd := exec.Command("explorer", `shell:AppsFolder\`+x.AppID) // #nosec G204 -- fixed system opener; AppID is letters, digits and "._-!" only; local requests only
+				if err := cmd.Start(); err != nil {
+					writeJSON(w, 500, map[string]string{"error": err.Error()})
+					return
+				}
+				go cmd.Wait()
+				writeJSON(w, 200, map[string]string{"ok": "Started " + e.Media.Title})
+				return
+			}
+		}
 		exe := ""
 		if dir, ok := localFile(e.LocalPath); ok && s.pathAllowed(u, dir) {
 			if found := gameExecutable(dir, e.Media.Title); found != "" {
@@ -794,7 +760,7 @@ func (s *Server) openExternally(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if exe == "" {
-			writeJSON(w, 404, map[string]string{"error": "No program to start was found in the game's folder. Use Open folder location, or link the game to Steam, Playnite, Epic or GOG to start it through its launcher."})
+			writeJSON(w, 404, map[string]string{"error": "No program to start was found in the game's folder. Use Open folder location, or link the game to its launcher (Steam, Playnite, Epic…) to start it through its launcher."})
 			return
 		}
 		var cmd *exec.Cmd
@@ -804,7 +770,14 @@ func (s *Server) openExternally(w http.ResponseWriter, r *http.Request) {
 			cmd = exec.Command(exe) // #nosec G204 -- the game's own program inside its linked folder (an allowed media folder), no shell; local requests only
 			cmd.Dir = filepath.Dir(exe)
 		}
-		if err := cmd.Start(); err != nil {
+		err := cmd.Start()
+		if runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(740)) {
+			// it asks for administrator rights: Windows' own opener shows that question
+			cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", exe) // #nosec G204 -- fixed system opener; exe is inside the game's linked folder; local requests only
+			cmd.Dir = filepath.Dir(exe)
+			err = cmd.Start()
+		}
+		if err != nil {
 			writeJSON(w, 500, map[string]string{"error": err.Error()})
 			return
 		}
@@ -965,11 +938,7 @@ func (s *Server) localPage(w http.ResponseWriter, r *http.Request) {
 		default:
 			rw.Open = "Open"
 		}
-		if id := e.Media.ExtID("playnite"); id != "" {
-			rw.Launch = "playnite://playnite/start/" + id
-		} else if id := e.Media.ExtID("steam"); id != "" && e.Media.Type == core.Game {
-			rw.Launch = "steam://rungameid/" + id
-		}
+		rw.Launch = gameLaunchURL(e)
 		empty := rw.OK && rw.Files == 0 && e.Media.Type != core.Game
 		if !rw.OK {
 			unreachable++

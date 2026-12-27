@@ -8,7 +8,7 @@
     <h1 class="tv-title">{{titleOf $u $m}}</h1>
     {{with $m.Description}}<p class="tv-desc">{{truncate . 480}}</p>{{end}}
     <div class="tv-acts">
-      {{with $d.PlayNow}}{{if .URL}}<a class="tv-btn lead" href="{{.URL}}" autofocus>{{icon "play"}} {{.Label}}</a>{{else}}<button type="button" class="tv-btn lead" data-open="{{$e.ID}}" autofocus>{{icon "play"}} {{.Label}}</button>{{end}}{{end}}
+      {{with $d.PlayNow}}{{if .URL}}<a class="tv-btn lead" href="{{launchURL .URL}}" autofocus>{{icon "play"}} {{.Label}}</a>{{else}}<button type="button" class="tv-btn lead" data-open="{{$e.ID}}" autofocus>{{icon "play"}} {{.Label}}</button>{{end}}{{end}}
       {{with $d.Trailer}}<button type="button" class="tv-btn" data-trailer="{{.}}"{{if not $d.PlayNow}} autofocus{{end}}>{{icon "film"}} Trailer</button>{{end}}
       {{if $d.BgVideo}}<button type="button" class="tv-btn" data-bg-sound aria-pressed="false" title="The video behind this page"><span class="i-off">{{icon "volume-x"}}</span><span class="i-on">{{icon "volume"}}</span> <span data-l>Sound off</span></button>{{end}}
       <button type="button" class="tv-btn{{if $e.Favorite}} on{{end}}" data-q="favorite" aria-pressed="{{if $e.Favorite}}true{{else}}false{{end}}"{{if and (not $d.PlayNow) (not $d.Trailer)}} autofocus{{end}}>{{icon "heart"}} <span data-fav-label>{{if $e.Favorite}}Favourite{{else}}Add to favourites{{end}}</span></button>

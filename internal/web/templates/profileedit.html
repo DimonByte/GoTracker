@@ -1,0 +1,16 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}{{$pr := $d.P}}
+<div class="page-head"><div><h1>{{icon "edit"}} Edit profile</h1><p class="muted">Your name and picture are shown beside your comments.</p></div>
+  <a class="btn ghost" href="/profile">{{icon "arrow-left"}} Back to profile</a></div>
+<section class="panel" id="edit">
+  <form method="post" action="/profile" enctype="multipart/form-data" class="form-grid">{{template "csrf" $p}}
+    <div class="span2 prof-pic">{{if $pr.Avatar}}<img class="avatar-lg" src="/img/{{$pr.Avatar}}" alt="Your picture now">{{else}}<span class="avatar-lg initials" aria-hidden="true">{{firstLetter $p.User.DisplayName}}</span>{{end}}
+      <div class="stack"><label>Profile picture<input type="file" name="avatar" accept="image/*"></label>
+      {{if $pr.Avatar}}<label class="check"><input type="checkbox" name="remove_avatar"> Remove the picture</label>{{end}}</div></div>
+    <label>Display name<input name="display_name" value="{{$pr.DisplayName}}" maxlength="60" placeholder="{{$p.User.Username}}"></label>
+    <label>Location<input name="location" value="{{$pr.Location}}" maxlength="80"></label>
+    <label class="span2">Website<input name="website" type="url" value="{{$pr.Website}}" placeholder="https://…"></label>
+    <label class="span2">Bio<textarea name="bio" rows="5" maxlength="1000">{{$pr.Bio}}</textarea></label>
+    <div class="span2 row gap wrap"><button class="btn primary">{{icon "check"}} Save profile</button><a class="btn ghost" href="/settings#account">{{icon "key"}} Change password</a></div>
+  </form>
+</section>
+{{end}}

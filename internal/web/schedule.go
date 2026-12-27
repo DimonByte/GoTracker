@@ -122,7 +122,7 @@ func (s *Server) schedulePage(w http.ResponseWriter, r *http.Request) {
 			{Key: "update", Icon: "download", Name: "Check for a new GoTracker", What: "Asks GitHub for the latest release",
 				Often: upd, Last: updLast, Off: updOff || meta.Offline(), CanRun: !meta.Offline(), Setting: "update"},
 			{Key: "", Icon: "eye", Name: "Watch the media folders", What: "New files are noticed as they arrive (every 30 seconds)",
-				Often: map[bool]string{true: "All the time", false: "Off"}[watch], Off: !watch, Note: "Set under Data Providers → This computer"},
+				Often: map[bool]string{true: "All the time", false: "Off"}[watch], Off: !watch, Note: "Set under Data Providers → Media folders"},
 			{Key: "", Icon: "radar", Name: "Release radar", What: "Followed studios and people: anything new",
 				Often: "Every 12 hours each", Off: meta.Offline()},
 		}
