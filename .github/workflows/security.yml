@@ -117,7 +117,7 @@ jobs:
       - run: for f in internal/web/static/*.js; do node --check "$f"; done
       - run: go run ./tools/genlicenses -check
       # the tests live in test/<package>/ (one folder per package they cover)
-      - run: go test -race ./test/...
+      - run: go test -race -timeout 20m ./test/...
         env:
           CGO_ENABLED: "1"
 

@@ -124,7 +124,7 @@ jobs:
         # GoTracker's licence and those of every module compiled into it ship with each release
         run: cp THIRD_PARTY_LICENSES.txt dist/THIRD_PARTY_LICENSES.txt && cp LICENSE dist/LICENSE.txt
       - name: Checksums
-        run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+        run: cd dist && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt
       - name: Signed record of how each file was built
         # check a download with: gh attestation verify <file> --repo DimonByte/GoTracker
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

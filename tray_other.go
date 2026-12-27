@@ -22,6 +22,6 @@ func prepareChild(cmd *exec.Cmd) {}
 // second process beside it wouldn't survive. It returns only when it can't.
 func execInPlace(cmd *exec.Cmd) {
 	if os.Getpid() == 1 {
-		_ = syscall.Exec(cmd.Path, cmd.Args, cmd.Env) // #nosec G204 -- this same executable, with its own arguments
+		_ = syscall.Exec(cmd.Path, cmd.Args, cmd.Env) // #nosec G204 G702 -- this same executable, with its own arguments
 	}
 }

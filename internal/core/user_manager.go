@@ -76,7 +76,7 @@ func (s *Store) CreateUser(username, password string, admin bool) (*User, error)
 	if err := ValidatePassword(password); err != nil {
 		return nil, err
 	}
-	h, err := bcrypt.GenerateFromPassword([]byte(password), 12)
+	h, err := bcrypt.GenerateFromPassword([]byte(password), passwordCost)
 	if err != nil {
 		return nil, err
 	}
@@ -138,8 +138,18 @@ func (s *Store) ListUsers() ([]*User, error) {
 	return out, nil
 }
 
+// passwordCost is bcrypt's work factor: how slow guessing a password is.
+var passwordCost = 12
+
+// CheapPasswordsForTests makes hashing passwords fast. Only for TestMain: a
+// test signs in hundreds of times, and what it tests isn't bcrypt.
+func CheapPasswordsForTests() {
+	passwordCost = bcrypt.MinCost
+	dummyHash, _ = bcrypt.GenerateFromPassword([]byte("gotracker-dummy-password"), passwordCost)
+}
+
 // dummyHash is used to equalise timing for unknown usernames.
-var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("gotracker-dummy-password"), 12)
+var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("gotracker-dummy-password"), passwordCost)
 
 // Authenticate checks credentials.
 func (s *Store) Authenticate(username, password string) (*User, error) {
@@ -159,7 +169,7 @@ func (s *Store) SetPassword(userID int64, password string) error {
 	if err := ValidatePassword(password); err != nil {
 		return err
 	}
-	h, err := bcrypt.GenerateFromPassword([]byte(password), 12)
+	h, err := bcrypt.GenerateFromPassword([]byte(password), passwordCost)
 	if err != nil {
 		return err
 	}

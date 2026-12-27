@@ -16,8 +16,10 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /out/gotracker .
 
 FROM alpine:3.25
+# security fixes made since the base image was published come first;
 # ffmpeg finds intros and credits; tzdata makes TZ work
-RUN apk add --no-cache ca-certificates ffmpeg tzdata \
+RUN apk upgrade --no-cache \
+    && apk add --no-cache ca-certificates ffmpeg tzdata \
     && addgroup -g 1000 gotracker \
     && adduser -D -H -u 1000 -G gotracker gotracker \
     && mkdir /data && chown gotracker:gotracker /data && chmod 700 /data
