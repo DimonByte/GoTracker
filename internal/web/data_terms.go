@@ -33,6 +33,11 @@ func serviceFor(key, name string) *dataService {
 
 // termsFor is the template's way to it: by provider key.
 func (s *Server) termsFor(key string) *dataService {
+	for _, x := range meta.ExtraSources() {
+		if x.Key == key {
+			return serviceFor(key, x.Name)
+		}
+	}
 	p := s.Reg.Get(key)
 	if p == nil {
 		return nil
@@ -51,14 +56,27 @@ func termsAgreedKey(uid int64, key string) string {
 	return "terms_agreed_u" + strconv.FormatInt(uid, 10) + "_" + key
 }
 
+// siteKeys are the keys of every site with an on/off switch: the providers and
+// the sites that only add something to titles.
+func (s *Server) siteKeys() []string {
+	var out []string
+	for _, p := range s.Reg.All() {
+		out = append(out, p.Key())
+	}
+	for _, x := range meta.ExtraSources() {
+		out = append(out, x.Key)
+	}
+	return out
+}
+
 // mayTurnOn says whether a provider that is off may be turned on now: it has
 // no terms to agree to, they were agreed to before, or the form says they
 // were just now (and that's written down).
-func (s *Server) mayTurnOn(uid int64, p meta.Provider, agreed bool) bool {
-	if s.termsFor(p.Key()) == nil {
+func (s *Server) mayTurnOn(uid int64, key string, agreed bool) bool {
+	if s.termsFor(key) == nil {
 		return true
 	}
-	k := termsAgreedKey(uid, p.Key())
+	k := termsAgreedKey(uid, key)
 	if s.Store.GetSetting(k) != "" {
 		return true
 	}

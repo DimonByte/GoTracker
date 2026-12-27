@@ -15,7 +15,7 @@ For a home server that runs everything in containers there is also a [Docker ima
 ```powershell
 go build -o gotracker.exe .       # this machine
 .\build.ps1                        # every platform → dist\   (or ./build.sh)
-go test ./test/...                 # tests (they live in test/<package>/)
+go test ./...                      # tests (most live in test/<package>/)
 ```
 No C compiler is needed, because the SQLite engine is pure Go.
 

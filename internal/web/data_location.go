@@ -52,8 +52,8 @@ func (s *Server) moveDataDir(w http.ResponseWriter, r *http.Request) {
 		fail("Enter a folder")
 		return
 	}
-	abs, err := core.CleanAbs(newDir)
-	if err != nil || !filepath.IsAbs(strings.Trim(newDir, `"`)) || strings.Contains(abs, "..") {
+	abs, okPath := localFile(newDir)
+	if !okPath || strings.Contains(abs, "..") {
 		fail("Enter a full folder path, e.g. D:\\GoTracker or /srv/gotracker")
 		return
 	}
@@ -94,6 +94,7 @@ func (s *Server) moveDataDir(w http.ResponseWriter, r *http.Request) {
 	}
 	// verify the copy before switching
 	var test *core.Store
+	var err error
 	if s.Store.Encrypted() {
 		test, err = core.OpenEncrypted(abs, s.Store.Passphrase())
 	} else {

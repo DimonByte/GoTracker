@@ -187,7 +187,7 @@
 {{if and (not $d.Owned) (not $d.FavPane)}}
 <div data-lib-part="chips">{{with $d.Chips}}<nav class="filter-chips" aria-label="Saved filters"><span class="muted small">{{icon "filter"}} Saved</span>{{range .}}<a class="fchip{{if .Active}} on{{end}}" href="{{if .Active}}{{$d.BaseURL}}{{else}}{{.URL}}{{end}}" title="{{if .Active}}Clear this filter{{else}}Filter: {{.Name}}{{end}}"{{if .Active}} aria-current="true"{{end}}>{{.Name}}{{if .Active}} {{icon "x"}}{{end}}</a>{{end}}
   <button type="button" class="fchip add" data-smart-open title="Save the filters you have now">{{icon "plus"}} Save filter</button></nav>{{end}}</div>
-<form class="toolbar" method="get" id="libFilters" data-autosubmit>{{if $d.Hidden}}<input type="hidden" name="hidden" value="1">{{end}}{{with $p.Req.URL.Query.Get "similar"}}<input type="hidden" name="similar" value="{{.}}">{{end}}{{if eq $p.Nav "favorites"}}{{with $p.Req.URL.Query.Get "tab"}}<input type="hidden" name="tab" value="{{.}}">{{end}}{{end}}
+<form class="toolbar" method="get" id="libFilters" data-autosubmit>{{with $d.Kind}}<input type="hidden" name="kind" value="{{.}}">{{end}}{{if $d.Hidden}}<input type="hidden" name="hidden" value="1">{{end}}{{with $p.Req.URL.Query.Get "similar"}}<input type="hidden" name="similar" value="{{.}}">{{end}}{{if eq $p.Nav "favorites"}}{{with $p.Req.URL.Query.Get "tab"}}<input type="hidden" name="tab" value="{{.}}">{{end}}{{end}}
   <span data-lib-part="status" hidden>{{if $d.Status}}<input type="hidden" name="status" value="{{$d.Status}}">{{end}}</span>
   <input name="q" value="{{$d.Query}}" placeholder="Filter by title, creator, notes…" class="grow" aria-label="Filter">
   {{if $d.Genres}}<select name="genre" aria-label="Genre" data-genre-select><option value="">All genres</option><option value="__search">Search genres…</option>{{range $d.Genres}}<option {{if eq . $d.Genre}}selected{{end}}>{{.}}</option>{{end}}</select>
@@ -244,7 +244,7 @@
       <label class="check"><input type="checkbox" name="fav" value="1" {{if eq $d.Adv.fav "1"}}checked{{end}}> Favourite</label>
       <label class="check"><input type="checkbox" name="local" value="1" {{if eq $d.Adv.local "1"}}checked{{end}}> Has local files</label>
     </div>
-    <div class="adv-foot span-all"><a class="btn ghost small" data-lib-part="clear" href="{{$d.BaseURL}}{{if $d.Status}}?status={{$d.Status}}{{end}}">{{icon "x"}} Clear filters</a>
+    <div class="adv-foot span-all"><a class="btn ghost small" data-lib-part="clear" href="{{$d.BaseURL}}{{if $d.Kind}}?kind={{$d.Kind}}{{if $d.Status}}&amp;status={{$d.Status}}{{end}}{{else if $d.Status}}?status={{$d.Status}}{{end}}">{{icon "x"}} Clear filters</a>
       <button type="button" class="btn ghost small" data-smart-open title="Save these filters as a list that updates itself, and pin it to the home page">{{icon "plus"}} Save as smart list</button>
       <button class="btn primary">{{icon "check"}} Apply filters</button></div>
   </div>

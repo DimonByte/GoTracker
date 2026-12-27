@@ -6,6 +6,7 @@
   <a href="#overview">{{icon "db"}} Overview</a>
   <a href="#mymeta">{{icon "user"}} My metadata</a>
   {{if $p.User.IsAdmin}}<a href="#globalmeta">{{icon "shield"}} Global metadata</a>{{end}}
+  <a href="#lookups">{{icon "search"}} Other lookups</a>
   <a href="#computer">{{icon "folder"}} Media folders</a>
   <a href="#sync">{{icon "sync"}} My sync &amp; accounts</a>
   <a href="#import">{{icon "upload"}} Import data</a>
@@ -47,8 +48,6 @@
         <span class="muted small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}{{if .AdminOff}} · off on this server: an admin can turn it on{{end}}</span>
         {{with .Notice}}<details class="prov-note"><summary class="small">{{icon "info"}} Note</summary><p class="small">{{.}}</p></details>{{end}}
         <button type="button" class="btn small ghost" data-test-provider="{{.Key}}" data-test-url="/settings/providers/test" title="Check that this site answers">{{icon "check"}} Test</button><span class="test-result small" aria-live="polite"></span></div>{{end}}{{end}}
-      {{range $d.Extra}}<div class="prov-pill"><label class="check"><input type="checkbox" name="on_{{.Key}}" {{if not (index $d.S.ProviderOff .Key)}}checked{{end}}> <b>{{.Name}}</b></label><span class="muted small">ratings &amp; age ratings</span>
-        <button type="button" class="btn small ghost" data-test-provider="{{.Key}}" data-test-url="/settings/providers/test">{{icon "check"}} Test</button><span class="test-result small" aria-live="polite"></span></div>{{end}}
     </div>
     <h3 class="sub-head">{{icon "folder"}} Local media</h3>
     <div class="prov-grid">{{range $d.UserProvs}}{{if .Local}}
@@ -88,6 +87,25 @@
 </section>
 
 {{end}}
+
+<section class="panel" id="lookups">
+  <div class="panel-head"><h2>{{icon "search"}} Other lookups</h2><span class="muted small">What GoTracker asks for besides searches and a title's own details</span></div>
+  <p class="muted small lead-text">Turn off what you don't want looked up. A lookup only asks the sites named beside it, and only the ones that are on. What was already found stays on your titles.</p>
+  <form method="post" action="/settings/lookups" class="stack" data-savebar>{{template "csrf" $p}}{{if $p.User.IsAdmin}}<input type="hidden" name="server" value="1">{{end}}
+    <div class="table-wrap"><table class="table prov-table">
+      <thead><tr><th>For me</th>{{if $p.User.IsAdmin}}<th>For everyone</th><th>Toggle both</th>{{end}}<th>Lookup</th><th>Asks</th><th>When</th></tr></thead>
+      <tbody>{{range $d.Lookups}}<tr>
+        <td><label class="cell-check"><input type="checkbox" name="on_{{.Key}}" {{if .On}}checked{{end}}{{if and .AdminOff (not $p.User.IsAdmin)}} disabled title="Off on this server: an admin can turn it on"{{end}} aria-label="{{.Name}}, for me"{{if and .Terms (not .Agreed)}} data-terms="{{.Terms.Name}}" data-terms-url="{{.Terms.Terms}}" data-terms-licence="{{.Terms.Licence}}"{{if .Terms.SiteOnly}} data-terms-site{{end}}{{end}}></label></td>
+        {{if $p.User.IsAdmin}}<td><label class="cell-check"><input type="checkbox" name="enabled_{{.Key}}" {{if not .AdminOff}}checked{{end}} aria-label="{{.Name}}, for everyone"{{if and .Terms (not .AgreedHere)}} data-terms="{{.Terms.Name}}" data-terms-url="{{.Terms.Terms}}" data-terms-licence="{{.Terms.Licence}}"{{if .Terms.SiteOnly}} data-terms-site{{end}}{{end}}></label></td>
+        <td><label class="cell-check" title="Turn both on, or both off when they are on"><input type="checkbox" data-toggle-both {{if and .On (not .AdminOff)}}checked{{end}} aria-label="{{.Name}}, both"></label></td>{{end}}
+        <td><span class="strong">{{.Name}}</span><div class="muted small">{{.Does}}{{if and .AdminOff (not $p.User.IsAdmin)}}. Off on this server: an admin can turn it on{{end}}</div></td>
+        <td class="small">{{if .Site}}{{.Terms.Name}}<div class="test-cell"><button type="button" class="btn small ghost" data-test-provider="{{.Key}}" data-test-url="/settings/providers/test" title="Check that this site answers">{{icon "check"}} Test</button><span class="test-result small" aria-live="polite"></span></div>{{else}}{{range $i, $a := .Asks}}{{if $i}}, {{end}}{{if $a.On}}{{$a.Name}}{{else}}<span class="muted" title="{{$a.Name}} is off, so it isn't asked">{{$a.Name}} (off)</span>{{end}}{{end}}{{end}}</td>
+        <td class="muted small">{{.When}}</td></tr>{{end}}
+      </tbody></table></div>
+    <p class="muted small">{{icon "film"}} Trailers have their own choice under <a href="/settings#playback">Settings → Previews &amp; sounds</a>, and the update check is under <a href="/schedule">Scheduled jobs</a>.</p>
+    <div class="form-actions"><button class="btn primary">{{icon "check"}} Save lookups</button></div>
+  </form>
+</section>
 
 <section class="panel" id="sync">
   <div class="panel-head"><h2>{{icon "sync"}} My sync &amp; connected accounts <span class="chip inline" title="Saved for your account only">{{icon "user"}} Just for you</span></h2><span class="muted small">Sign in or paste a key once, then sync on demand or automatically</span></div>

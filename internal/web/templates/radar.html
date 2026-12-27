@@ -1,5 +1,6 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}
 <div class="page-head"><div><h1>{{icon "radar"}} Release radar</h1><p class="muted">Follow a studio, an author, a director or any other person, and their new and announced titles show up here (looked up every 12 hours on AniList and Open Library).</p></div></div>
+{{if and $d.AniListOff $d.BooksOff}}<div class="notice">Nothing is being looked up: the radar or its sites are off. Turn them on in <a href="/data#lookups">Data Providers</a>{{if not $p.User.IsAdmin}}, or ask an admin to{{end}}.</div>{{end}}
 <div class="radar-layout">
 <section class="panel radar-follows">
   <div class="panel-head"><h2>Following</h2></div>

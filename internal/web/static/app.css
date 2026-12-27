@@ -121,6 +121,9 @@ legend { color: var(--text2); font-size: 13px; padding: 0 6px; }
 .sidebar nav a { display: flex; align-items: center; gap: 11px; padding: 7px 10px; border-radius: 8px; color: var(--text2); font-weight: 500; margin: 1px 0; }
 .sidebar nav a:hover { background: var(--panel); color: var(--strong); }
 .sidebar nav a.active { background: var(--accent-soft); color: var(--strong); box-shadow: inset 3px 0 0 var(--accent); }
+/* a part of the library above it (Shows and Movies under Anime) */
+.sidebar nav a.nav-sub { padding-left: 34px; font-size: .93em; }
+.sidebar nav a.nav-sub .icon { width: 15px; height: 15px; }
 .sidebar nav a span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sidebar nav a em { font-style: normal; font-size: 11.5px; color: var(--muted); background: var(--panel2); padding: 0 7px; border-radius: max(2px, calc(var(--radius) - 2px)); }
 .nav-label { font-size: 11px; letter-spacing: .08em; color: var(--muted); padding: 14px 10px 4px; }

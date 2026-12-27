@@ -387,6 +387,7 @@ type libData struct {
 	Owned        *ownedView // Owned & inventory: titles or copies, and the local-files filter
 	People       []core.FavPerson
 	Keep         template.URL // "&view=…&sort=…" carried over by the status tabs
+	Kind         string       // Anime only: "shows" or "movies" (Settings → Appearance puts both in the menu)
 	Hidden       bool         // the Hidden page
 	Similar      *simPage     // "Find similar": the options and why each matched
 	Mean         float64      // mean score 0-100 (0 = nothing scored)
@@ -541,6 +542,9 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	f.Person, f.Format, f.Studio = d.Adv["person"], d.Adv["format"], d.Adv["studio"]
 	f.Season, f.Country = d.Adv["season"], d.Adv["country"]
 	f.Store, f.Platform, f.Installed = d.Adv["store"], d.Adv["platform"], d.Adv["installed"]
+	if k := q.Get("kind"); r.PathValue("type") == string(core.Anime) && core.KindSQL(k) != "" {
+		d.Kind, f.Kind = k, k
+	}
 	d.Picked = pickedFilters(r.URL, d.Adv)
 	if v, ok := d.Adv["age_only"]; ok {
 		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
@@ -633,7 +637,7 @@ func (s *Server) libraryPage(w http.ResponseWriter, r *http.Request) {
 	}
 	f, d := s.libraryFilter(r, u)
 	f.Type = t
-	d.Mean, d.MeanN = s.Store.MeanScore(u.ID, t)
+	d.Mean, d.MeanN = s.Store.MeanScore(u.ID, t, d.Kind)
 	if core.GameType(t) {
 		if f.Installed != "" {
 			s.checkInstalled(u)
@@ -643,13 +647,19 @@ func (s *Server) libraryPage(w http.ResponseWriter, r *http.Request) {
 		d.HasGames = true
 	}
 	s.finishLib(d, f)
-	d.Counts = s.Store.StatusCounts(u.ID, t)
+	d.Counts = s.Store.StatusCounts(u.ID, t, d.Kind)
 	d.Genres = s.Store.Genres(u.ID, t)
 	if core.GameType(t) {
 		d.Stores, d.Platforms = s.Store.GameFacets(u.ID, t, u.Settings.ShowAdult)
 	}
 	d.BaseURL = "/library/" + string(t)
 	d.Heading = t.Info().Name
+	switch d.Kind {
+	case core.AnimeShows:
+		d.Heading = "Anime shows"
+	case core.AnimeMovies:
+		d.Heading = "Anime movies"
+	}
 	if u.Settings.BannerFeatured {
 		// the Featured banner (titles, turning by itself) instead of the faint
 		// background; it follows the home page's Featured choices
@@ -669,23 +679,27 @@ func (s *Server) libraryPage(w http.ResponseWriter, r *http.Request) {
 		d.Banner = s.bannerFor(u, t)
 	}
 	d.Lists = s.Store.Lists(u.ID)
+	kind := "" // the counts below are of the part shown
+	if c := core.KindSQL(d.Kind); c != "" {
+		kind = " AND " + c
+	}
 	for _, c := range u.Settings.CustomStatuses {
 		var n int
-		_ = s.Store.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.type=? AND e.custom_status=?`, u.ID, t, c.Key).Scan(&n)
+		_ = s.Store.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.type=? AND e.custom_status=?`+kind, u.ID, t, c.Key).Scan(&n)
 		d.Counts[string(c.Base)+":"+c.Key] = n
 	}
 	var noScore int
-	_ = s.Store.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.type=? AND e.status='completed' AND e.score IS NULL`, u.ID, t).Scan(&noScore)
+	_ = s.Store.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.type=? AND e.status='completed' AND e.score IS NULL`+kind, u.ID, t).Scan(&noScore)
 	var strayEnd int
-	_ = s.Store.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.type=? AND `+core.StrayEndDateSQL, u.ID, t).Scan(&strayEnd) // #nosec G202 -- a constant condition
+	_ = s.Store.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.type=? AND `+core.StrayEndDateSQL+kind, u.ID, t).Scan(&strayEnd) // #nosec G202 -- a constant condition
 	d.StrayEnd = strayEnd
 	d.Tabs = buildTabs(u.Settings, t, d, noScore, strayEnd)
 	d.Chips = s.filterChips(u, d.BaseURL, r.URL.RequestURI())
 	if !u.Settings.NoMeanGrade {
 		d.Grade = meanGrade(d.Mean)
 	}
-	p := s.page(r, t.Info().Name, string(t), d)
-	p.Type = t
+	p := s.page(r, d.Heading, string(t), d)
+	p.Type, p.Kind = t, d.Kind
 	p.Q = d.Query
 	if d.Physical == nil {
 		d.Physical = s.Store.PhysicalEntries(u.ID)
@@ -735,9 +749,9 @@ func (s *Server) allLibrariesPage(w http.ResponseWriter, r *http.Request) {
 	if similarTo == nil {
 		s.finishLib(d, f)
 	}
-	d.Counts = s.Store.StatusCounts(u.ID, "")
+	d.Counts = s.Store.StatusCounts(u.ID, "", "")
 	d.Genres = s.Store.Genres(u.ID, "")
-	d.Mean, d.MeanN = s.Store.MeanScore(u.ID, "")
+	d.Mean, d.MeanN = s.Store.MeanScore(u.ID, "", "")
 	d.BaseURL, d.Heading, d.ShowType = "/library/all", "All libraries", true
 	d.Chips = s.filterChips(u, d.BaseURL, r.URL.RequestURI())
 	if d.Query != "" {
@@ -1219,7 +1233,7 @@ func (s *Server) AddFromProvider(ctx context.Context, u *core.User, provider, id
 		return nil, err
 	}
 	s.afterUpdate(u, e)
-	s.prefetchPeople(media)
+	s.prefetchPeople(ctx, media)
 	return e, nil
 }
 
@@ -1645,7 +1659,7 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 		logos[n] = s.studioLogo(n)
 	}
 	data["Logos"] = logos
-	voices, pending := s.voicesFor(e.Media)
+	voices, pending := s.voicesFor(r.Context(), e.Media)
 	cast := castFor(e.Media, voices, r.URL.Query().Get("cast"))
 	cast.Pending = pending
 	data["Cast"], data["SeenIn"] = cast, s.seenInFor(u, e, cast.List)
@@ -2021,7 +2035,7 @@ func (s *Server) refreshMedia(ctx context.Context, m *core.Media) error {
 		meta.CacheImages(ctx, m, s.Store.ImagesDir())
 	}
 	m.MetaUpdatedAt = time.Now().UTC().Format("2006-01-02 15:04:05")
-	s.prefetchPeople(m)
+	s.prefetchPeople(ctx, m)
 	return s.Store.SaveMedia(m)
 }
 

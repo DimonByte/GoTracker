@@ -34,23 +34,14 @@ type userProviderKey struct {
 
 // adminOff: the server has the provider switched off, by an admin or because
 // it starts off (unofficial sources) and no admin has turned it on.
-func (s *Server) adminOff(p meta.Provider) bool {
-	switch s.Store.GetSetting("provider_disabled_" + p.Key()) {
-	case "1":
-		return true
-	case "0":
-		return false
-	}
-	d, ok := p.(interface{ DefaultOff() bool })
-	return ok && d.DefaultOff()
-}
+func (s *Server) adminOff(key string) bool { return !s.Reg.SiteOn(key) }
 
 // userProviders lists every metadata provider with this user's own choices.
 func (s *Server) userProviders(u *core.User) []userProvider {
 	var out []userProvider
 	for _, p := range s.Reg.All() {
 		up := userProvider{Key: p.Key(), Name: p.Name(), Notice: meta.Notice(p), Types: p.Types(), On: !u.Settings.ProviderOff[p.Key()],
-			AdminOff: s.adminOff(p)}
+			AdminOff: s.adminOff(p.Key())}
 		up.KeyURL = providerKeyURL[p.Key()]
 		if up.Terms = s.termsFor(p.Key()); up.Terms != nil {
 			up.Agreed = s.Store.GetSetting(termsAgreedKey(u.ID, p.Key())) != ""
@@ -80,13 +71,22 @@ func (s *Server) settingsProviders(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	st := u.Settings
 	off, keys := map[string]bool{}, map[string]string{}
+	for k, v := range st.ProviderOff { // Other lookups has switches of its own
+		if s.Reg.Get(k) == nil {
+			off[k] = v
+		}
+	}
 	var refused []string
 	for _, p := range s.userProviders(u) {
-		if r.FormValue("on_"+p.Key) != "on" {
+		if p.AdminOff {
+			if !p.On { // its box can't be used: keep the choice for when it's back
+				off[p.Key] = true
+			}
+		} else if r.FormValue("on_"+p.Key) != "on" {
 			off[p.Key] = true
-		} else if !p.On && !p.AdminOff {
+		} else if !p.On {
 			// turning one on: its terms first
-			if pr := s.Reg.Get(p.Key); pr != nil && !s.mayTurnOn(u.ID, pr, r.FormValue("agree_"+p.Key) == "1") {
+			if !s.mayTurnOn(u.ID, p.Key, r.FormValue("agree_"+p.Key) == "1") {
 				off[p.Key] = true
 				refused = append(refused, p.Name)
 			}
@@ -104,13 +104,9 @@ func (s *Server) settingsProviders(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	for _, x := range meta.ExtraSources("") {
-		if r.FormValue("on_"+x.Key) != "on" {
-			off[x.Key] = true
-		}
-	}
 	st.ProviderOff, st.ProviderKeys = off, keys
 	_ = s.Store.SaveUserSettings(u.ID, st)
+	s.loadSitesOff()
 	if len(refused) > 0 {
 		redirectMsg(w, r, "/data#mymeta", "Metadata providers saved", "Left off until you agree to their terms: "+strings.Join(refused, ", "))
 		return
@@ -123,7 +119,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	newTok := takeOnce("token|" + sessionKey(r))
 	vOn, vUnlocked := s.Store.VaultState(u.ID)
 	data := map[string]any{"TwoFA": s.settings2FAData(u, r), "VaultOn": vOn, "VaultUnlocked": vUnlocked, "S": u.Settings, "RatingSystems": core.RatingSystems, "Tokens": s.Store.ListAPITokens(u.ID), "NewToken": newTok,
-		"Sections": core.HomeSectionNames, "Providers": s.userProviders(u), "Extra": meta.ExtraSources(""), "TabOrder": tabOrderRows(u.Settings), "BarOrder": statusBarRows(u.Settings),
+		"Sections": core.HomeSectionNames, "Providers": s.userProviders(u), "TabOrder": tabOrderRows(u.Settings), "BarOrder": statusBarRows(u.Settings),
 		"TrailerRows": trailerRows(u.Settings), "YouTubeKey": s.Store.GetSetting("youtube_api_key") != "", "Services": dataServices,
 		"Devices": s.Store.ListSessions(u.ID), "ThisDevice": core.SessionID(s.sessionToken(r)), "SignIns": s.Store.SignIns(u.ID, 15)}
 	s.render(w, "settings", s.page(r, "Settings", "settings", data))
@@ -556,7 +552,7 @@ func (s *Server) settingsLanguage(w http.ResponseWriter, r *http.Request) {
 // providerTest checks one metadata provider with this user's own keys.
 func (s *Server) providerTest(w http.ResponseWriter, r *http.Request) {
 	key := r.FormValue("key")
-	if p := s.Reg.Get(key); p != nil && s.adminOff(p) {
+	if s.adminOff(key) {
 		writeJSON(w, 200, meta.TestResult{Message: "off on this server: an admin can turn it on"})
 		return
 	}
@@ -680,6 +676,7 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 		setVisibleTypes(&st, r.Form["types"])
 		st.HideHiddenNav = r.FormValue("hide_hidden_nav") == "on"
 		st.ShowEmptyTypes = r.FormValue("show_empty_types") == "on"
+		st.AnimeSplit = r.FormValue("anime_split") == "on"
 		st.SeasonsLibOff = r.FormValue("seasons_lib") != "on"
 	}
 	st.ReduceMotion = r.FormValue("reduce_motion") == "on"
@@ -923,7 +920,7 @@ func (s *Server) settingsTrailers(w http.ResponseWriter, r *http.Request) {
 		msg = "Trailers are off: nothing loads from YouTube or Niconico"
 	case r.FormValue("hide") == "1":
 		st.TrailerAskHidden = true
-		msg = "Hidden — turn trailers on any time in Settings → Playback & sound"
+		msg = "Hidden — turn trailers on any time in Settings → Previews & sounds"
 	default:
 		writeJSON(w, 400, map[string]string{"error": "unknown choice"})
 		return

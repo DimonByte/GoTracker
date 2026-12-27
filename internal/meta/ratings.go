@@ -15,7 +15,11 @@ import (
 // Enrich adds community ratings (and age ratings) from other sites using the
 // external ids already known for m. It never overwrites the main metadata.
 // All lookups run in parallel with short timeouts; failures are ignored.
+// Nothing is asked when these lookups are off, nor any site that is.
 func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
+	if !LookupOn(ctx, "ratings") {
+		return
+	}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	has := func(p string) bool {
@@ -56,12 +60,12 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 		}
 		// ARM (arm.haglund.dev, used by many trackers) maps a MAL id to AniDB,
 		// TMDB and IMDb ids, so those sites can add their ratings too.
-		if allowed(ctx, "arm") && (m.ExtID("anidb") == "" || m.ExtID("tmdb") == "") && m.Type == core.Anime {
+		if On(ctx, "arm") && (m.ExtID("anidb") == "" || m.ExtID("tmdb") == "") && m.Type == core.Anime {
 			c, cancel := context.WithTimeout(ctx, 6*time.Second)
 			armIDs(c, m, mal)
 			cancel()
 		}
-		if (!has("MyAnimeList") || ageWeak() || m.Extra["op"] == "" && m.Type == core.Anime) && allowed(ctx, "mal") && settingCtx(ctx, "mal_client_id") != "" {
+		if (!has("MyAnimeList") || ageWeak() || m.Extra["op"] == "" && m.Type == core.Anime) && On(ctx, "mal") && settingCtx(ctx, "mal_client_id") != "" {
 			run(func(c context.Context) {
 				if mi, err := r.malRating(c, mal, m.Type); err == nil {
 					set(func() {
@@ -82,7 +86,7 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 				}
 			})
 		}
-		if (!has("Kitsu") || m.AgeRating == "") && allowed(ctx, "kitsu") {
+		if (!has("Kitsu") || m.AgeRating == "") && On(ctx, "kitsu") {
 			run(func(c context.Context) {
 				var out struct {
 					Included []struct {
@@ -111,7 +115,7 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 				}
 			})
 		}
-		if (!has("Shikimori") || ageWeak()) && allowed(ctx, "shikimori") {
+		if (!has("Shikimori") || ageWeak()) && On(ctx, "shikimori") {
 			run(func(c context.Context) {
 				var out struct {
 					Score  string `json:"score"`
@@ -130,7 +134,7 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 				}
 			})
 		}
-		if aid := m.ExtID("anidb"); aid != "" && (!has("AniDB") || ageWeak()) && allowed(ctx, "anidb") && settingCtx(ctx, "anidb_client") != "" {
+		if aid := m.ExtID("anidb"); aid != "" && (!has("AniDB") || ageWeak()) && On(ctx, "anidb") && settingCtx(ctx, "anidb_client") != "" {
 			run(func(c context.Context) {
 				if a, err := r.getFrom(c, "anidb", aid, m.Type); err == nil {
 					set(func() {
@@ -144,7 +148,7 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 				}
 			})
 		}
-		if tm := m.ExtID("tmdb"); tm != "" && m.Type == core.Anime && ageWeak() && allowed(ctx, "tmdb") && settingCtx(ctx, "tmdb_api_key") != "" {
+		if tm := m.ExtID("tmdb"); tm != "" && m.Type == core.Anime && ageWeak() && On(ctx, "tmdb") && settingCtx(ctx, "tmdb_api_key") != "" {
 			run(func(c context.Context) {
 				kind := core.TV
 				if strings.EqualFold(m.Format, "movie") {
@@ -158,7 +162,7 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 		// AniList is asked when its rating, its votes (score distribution) or
 		// recommendations are missing: recommendations from another site mustn't
 		// stop the votes from being fetched
-		if (!has("AniList") || m.Extra["score_dist"] == "" || m.Extra["recs"] == "") && allowed(ctx, "anilist") {
+		if (!has("AniList") || m.Extra["score_dist"] == "" || m.Extra["recs"] == "") && On(ctx, "anilist") {
 			run(func(c context.Context) {
 				if al, err := r.getFrom(c, "anilist", "mal:"+mal, m.Type); err == nil {
 					set(func() {
@@ -193,7 +197,7 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 		if imdb == "" {
 			break
 		}
-		if m.Type == core.TV && !has("TVmaze") && allowed(ctx, "tvmaze") {
+		if m.Type == core.TV && !has("TVmaze") && On(ctx, "tvmaze") {
 			run(func(c context.Context) {
 				var s TvmShow
 				if GetJSON(c, "https://api.tvmaze.com/lookup/shows?imdb="+url.QueryEscape(imdb), &s, nil) == nil && s.ID > 0 {
@@ -206,14 +210,14 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 				}
 			})
 		}
-		if m.AgeRating == "" && allowed(ctx, "wikidata") {
+		if m.AgeRating == "" && On(ctx, "wikidata") {
 			run(func(c context.Context) {
 				if label := wikidataAge(c, imdb); label != "" {
 					set(func() { m.SetAge(label, "Wikidata", "https://www.imdb.com/title/"+imdb+"/parentalguide") })
 				}
 			})
 		}
-		if tm := m.ExtID("tmdb"); tm != "" && (!has("TMDB") || ageWeak()) && allowed(ctx, "tmdb") && settingCtx(ctx, "tmdb_api_key") != "" {
+		if tm := m.ExtID("tmdb"); tm != "" && (!has("TMDB") || ageWeak()) && On(ctx, "tmdb") && settingCtx(ctx, "tmdb_api_key") != "" {
 			run(func(c context.Context) {
 				if t, err := r.getFrom(c, "tmdb", tm, m.Type); err == nil {
 					set(func() {
@@ -232,7 +236,7 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 		if isbn == "" {
 			break
 		}
-		if !has("Open Library") && allowed(ctx, "openlibrary") {
+		if !has("Open Library") && On(ctx, "openlibrary") {
 			run(func(c context.Context) {
 				var ed struct {
 					Works []struct {
@@ -255,7 +259,7 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 				}
 			})
 		}
-		if !has("Google Books") && allowed(ctx, "googlebooks") {
+		if !has("Google Books") && On(ctx, "googlebooks") {
 			run(func(c context.Context) {
 				var out struct{ Items []GbVolume }
 				if GetJSON(c, "https://www.googleapis.com/books/v1/volumes?q=isbn:"+url.QueryEscape(isbn)+GbKey(ctx), &out, nil) == nil && len(out.Items) > 0 {

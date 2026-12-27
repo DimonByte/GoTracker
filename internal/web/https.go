@@ -103,7 +103,12 @@ func (h *httpsState) files() (cert, key string) {
 	if h.c.Mode == "own" {
 		return h.c.Cert, h.c.Key
 	}
-	return filepath.Join(h.dir, "cert.pem"), filepath.Join(h.dir, "key.pem")
+	return madeCertFiles(h.dir)
+}
+
+// madeCertFiles are where GoTracker's own certificate and its key are kept.
+func madeCertFiles(dir string) (cert, key string) {
+	return filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
 }
 
 // load reads the certificate, making GoTracker's own first when there is none,
@@ -116,7 +121,7 @@ func (h *httpsState) load(fresh bool) error {
 	cp, kp := h.files()
 	if h.c.Mode == "made" {
 		if old, err := readCert(cp, kp); fresh || err != nil || time.Until(old.Leaf.NotAfter) < 30*24*time.Hour {
-			if err := makeCert(cp, kp, h.c.Names); err != nil {
+			if err := makeCert(h.dir, h.c.Names); err != nil {
 				h.cert = nil
 				return err
 			}
@@ -214,8 +219,10 @@ func certNames(more []string) (names []string, ips []net.IP) {
 // makeCert makes a certificate for this server. It is signed by an authority
 // made for it alone, whose key is thrown away straight after: a device can
 // trust that authority without anyone, GoTracker included, being able to make
-// certificates for other websites with it.
-func makeCert(certPath, keyPath string, more []string) error {
+// certificates for other websites with it. It is only ever written to
+// GoTracker's own folder, never to a path someone typed.
+func makeCert(dir string, more []string) error {
+	certPath, keyPath := madeCertFiles(dir)
 	names, ips := certNames(more)
 	serial := func() *big.Int {
 		n, _ := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 120))
@@ -247,7 +254,7 @@ func makeCert(certPath, keyPath string, more []string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(certPath), 0o700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	chain := append(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER})...)
@@ -447,8 +454,10 @@ func (s *Server) adminHTTPS(w http.ResponseWriter, r *http.Request) {
 		fresh = r.FormValue("renew") == "1" || !slices.Equal(c.Names, old.Names)
 		msg = "HTTPS is on. Other devices are sent to https:// from now on"
 	case "own":
-		c.Cert, c.Key = strings.TrimSpace(r.FormValue("cert")), strings.TrimSpace(r.FormValue("key"))
-		if !filepath.IsAbs(c.Cert) || !filepath.IsAbs(c.Key) {
+		var okCert, okKey bool
+		c.Cert, okCert = localFile(r.FormValue("cert"))
+		c.Key, okKey = localFile(r.FormValue("key"))
+		if !okCert || !okKey || strings.Contains(c.Cert, "..") || strings.Contains(c.Key, "..") {
 			redirectMsg(w, r, back, "", "Give the full paths of the certificate and key files.")
 			return
 		}

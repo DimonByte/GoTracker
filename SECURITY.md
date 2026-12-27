@@ -33,7 +33,7 @@ Every push and pull request (and a weekly scheduled run) goes through
 [Dependabot](.github/dependabot.yml) also opens pull requests for vulnerable or
 outdated Go modules and GitHub Actions.
 
-A change that fails any of these checks isn't merged into `main` until every GitHub Actions check passes.
+Nothing is released from `main` until these checks pass.
 
 ## Checking a download
 
@@ -48,7 +48,8 @@ gh attestation verify gotracker-v2.4.0-linux-amd64 --repo DimonByte/GoTracker
 
 ```sh
 go vet ./...
-go test ./test/...
+go test ./...
+go install github.com/securego/gosec/v2/cmd/gosec@latest && gosec -quiet ./...
 go install golang.org/x/vuln/cmd/govulncheck@latest && govulncheck ./...
 ```
 
@@ -75,7 +76,8 @@ What is stored, where, and what is sent: [docs/data-map.md](docs/data-map.md).
 - Optional two-factor login (TOTP authenticator codes, single-use, plus hashed
   one-time recovery codes); failed codes are rate-limited like passwords.
 - With the vault on, sensitive fields are encrypted with AES-256-GCM using a key
-  derived from your password (scrypt). See the README for exactly what's covered.
+  derived from your password (scrypt). See
+  [docs/encryption.md](docs/encryption.md) for exactly what's covered.
 - Optionally the whole database is encrypted at rest (AES-256-GCM, scrypt key) and
   only ever decrypted in memory; backups are encrypted with it.
 - Outgoing requests refuse private, loopback and link-local addresses (checked
@@ -84,5 +86,7 @@ What is stored, where, and what is sent: [docs/data-map.md](docs/data-map.md).
   every outgoing request.
 - Files are only served from inside the data folder or admin-approved media
   folders; image paths are cleaned and checked before they're read.
-- GoTracker makes outgoing requests only to the metadata/sync services you enable,
-  with an honest User-Agent and no personal details.
+- Nothing goes in or out unless you allow it: GoTracker makes outgoing requests only
+  to the metadata/sync services you enable, with an honest User-Agent and no personal
+  details. The one exception is the update check (GitHub), which Tools → Scheduled jobs
+  turns off.

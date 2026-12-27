@@ -140,16 +140,7 @@ func (r *Registry) Enabled(ctx context.Context, p Provider) bool {
 	if p.KeyRequired() && strings.TrimSpace(settingCtx(ctx, p.KeySetting())) == "" {
 		return false
 	}
-	switch r.Setting("provider_disabled_" + p.Key()) {
-	case "1":
-		return false
-	case "0":
-		return true
-	}
-	if d, ok := p.(interface{ DefaultOff() bool }); ok && d.DefaultOff() {
-		return false
-	}
-	return true
+	return r.SiteOn(p.Key())
 }
 
 // Notice returns a short warning shown next to providers that use unofficial endpoints.
@@ -285,9 +276,7 @@ func (r *Registry) Fetch(ctx context.Context, provider, id string, t core.MediaT
 	}
 	m.Description = CleanText(m.Description)
 	m.MetaUpdatedAt = time.Now().UTC().Format("2006-01-02 15:04:05")
-	if r.Setting("enrich_ratings") != "0" {
-		r.Enrich(ctx, m)
-	}
+	r.Enrich(ctx, m)
 	return m, nil
 }
 
@@ -441,6 +430,10 @@ func DownloadImage(ctx context.Context, rawURL, dir, prefix string) (string, err
 	if err := CheckURL(rawURL); err != nil {
 		return "", err
 	}
+	if !PictureOn(ctx, rawURL) {
+		return "", ErrOff
+	}
+	ctx = context.WithValue(ctx, pictureKey{}, true)
 	release, err := hold(ctx, hostOf(rawURL))
 	if err != nil {
 		return "", err

@@ -9,7 +9,7 @@ How the parts fit together, and the rules to keep, are in [CLAUDE.md](../CLAUDE.
 ```powershell
 go build -o gotracker.exe .       # this machine
 .\build.ps1                        # every platform → dist\   (or ./build.sh)
-go test ./test/...                 # tests (they live in test/<package>/)
+go test ./...                      # tests (most live in test/<package>/)
 ```
 No C compiler is needed, because the SQLite engine is pure Go.
 
@@ -41,6 +41,7 @@ internal/core/                  domain model + SQLite
   totp.go                       two-factor login (TOTP + recovery codes)
   people_favorites.go episodes.go  favourite people, episode lists
   metadata_store.go             media rows & external ids
+  voices.go                     voice actors in every language
   metadata_merge.go             field-by-field metadata replacement
   history_log.go                audit log
   vault_encryption.go           per-user encryption
@@ -64,7 +65,9 @@ internal/imports/               files & local libraries
   file_formats.go               Yamtrack, MAL, Trakt, TV Time, Simkl, IMDb, Letterboxd, Goodreads, StoryGraph, CSV
   local_libraries.go            Yamtrack database, Calibre
   playnite.go                   Playnite JSON / CSV
-  backup_export.go              GoTracker CSV/zip export
+  launchers.go game_folders.go  installed games: Steam, Epic, GOG, Ubisoft, Amazon, itch.io, Xbox
+  discs.go                      what a DVD, Blu-ray or CD is
+  backup_export.go export_formats.go  GoTracker CSV/zip export, files for other trackers
 tools/recover_vault.py          decrypt a vault without GoTracker (emergency recovery)
 tools/decrypt_db.py             decrypt an encrypted database / backup without GoTracker
 tools/playnite-export.ps1       export a Playnite library for import
@@ -84,8 +87,15 @@ internal/web/                   HTTP server, templates, static assets (embedded)
   entry_story.go taste_drift.go  watch orders, finish-by, your history with a title; taste by year
   previously_on.go              the player's "Previously on" card
   local_scan.go subtitles.go    media-folder scan, subtitle discovery
+  cast_voices.go people.go      the cast by language, Characters & People
+  schedule.go quick_job.go      Scheduled jobs; work that runs as a job when it takes long
+  strips.go streaming.go        seek bar previews made ahead of time, limits on playing videos
+  game_launch.go discs.go       starting games, the disc drive
+  discord.go container.go       Discord activity, what a container can't do
+  page_rev.go                   tells an open page that its library changed
   cache_keep.go                 keep / refresh cached pictures of library titles (Admin → Storage)
   safe_path.go                  the guard every local file path goes through before it is opened
+tools/genlicenses/              writes THIRD_PARTY_LICENSES.txt
 test/                           tests, one folder per package; files are named by feature
                                 (test/web: settings, data_providers, entry, library, people…)
 ```

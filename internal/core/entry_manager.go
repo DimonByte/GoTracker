@@ -96,6 +96,7 @@ type EntryFilter struct {
 	Platform     string // a game out on this platform
 	Season       string // the anime season it came out in ("Spring 2019")
 	Country      string // made in this country (a name or a two-letter code)
+	Kind         string // part of the Anime library: "shows" or "movies" (KindSQL)
 	Format       string // TV, Movie, OVA, Hardcover… (exact, any case)
 	AgeExact     int    // only this minimum age (0 = all ages); used when AgeExactSet
 	AgeExactSet  bool
@@ -123,6 +124,39 @@ type EntryFilter struct {
 	Missing      string // missing metadata field
 }
 
+// The two halves of the Anime library. A show has more than one episode, or
+// it isn't known yet how many; a one-episode special that isn't a film is in
+// neither, only under Anime itself.
+const (
+	AnimeShows  = "shows"
+	AnimeMovies = "movies"
+)
+
+// KindSQL is the condition for one of them ("" for anything else): constant
+// text, so it can go into a query.
+func KindSQL(kind string) string {
+	switch kind {
+	case AnimeShows:
+		return "(m.type='anime' AND m.format<>'movie' COLLATE NOCASE AND m.total_units<>1)"
+	case AnimeMovies:
+		return "(m.type='anime' AND m.format='movie' COLLATE NOCASE)"
+	}
+	return ""
+}
+
+func andKind(kind string) string {
+	if c := KindSQL(kind); c != "" {
+		return " AND " + c
+	}
+	return ""
+}
+
+// AnimeKindCounts is how many of a user's anime are shows and films.
+func (s *Store) AnimeKindCounts(userID int64) (shows, movies int) {
+	_ = s.DB.QueryRow(`SELECT coalesce(sum(`+KindSQL(AnimeShows)+`),0), coalesce(sum(`+KindSQL(AnimeMovies)+`),0) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.type='anime'`, userID).Scan(&shows, &movies) // #nosec G202 -- constant conditions
+	return shows, movies
+}
+
 // ListEntries returns matching entries with media (no external ids).
 func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 	where := []string{"e.user_id=?"}
@@ -130,6 +164,9 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 	if f.Type != "" {
 		where = append(where, "m.type=?")
 		args = append(args, f.Type)
+	}
+	if c := KindSQL(f.Kind); c != "" {
+		where = append(where, c)
 	}
 	if len(f.Types) > 0 {
 		ph := strings.TrimSuffix(strings.Repeat("?,", len(f.Types)), ",")
@@ -394,7 +431,7 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 }
 
 // StatusCounts returns counts per status (and "all", "owned") for a type.
-func (s *Store) StatusCounts(userID int64, t MediaType) map[string]int {
+func (s *Store) StatusCounts(userID int64, t MediaType, kind string) map[string]int {
 	out := map[string]int{}
 	q := `SELECT e.status, count(*), sum(e.owned) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=?`
 	args := []any{userID}
@@ -402,7 +439,7 @@ func (s *Store) StatusCounts(userID int64, t MediaType) map[string]int {
 		q += ` AND m.type=?`
 		args = append(args, t)
 	}
-	rows, err := s.DB.Query(q+` GROUP BY e.status`, args...)
+	rows, err := s.DB.Query(q+andKind(kind)+` GROUP BY e.status`, args...)
 	if err != nil {
 		return out
 	}
@@ -993,12 +1030,13 @@ func (s *Store) UpcomingEntries(userID int64, limit int) []*Entry {
 
 // MeanScore returns the average score (0-100) of the user's scored entries of a type
 // ("" = every type) and how many are scored.
-func (s *Store) MeanScore(userID int64, t MediaType) (float64, int) {
+func (s *Store) MeanScore(userID int64, t MediaType, kind string) (float64, int) {
 	q, args := `SELECT coalesce(avg(e.score),0), count(e.score) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND e.score > 0`, []any{userID}
 	if t != "" {
 		q += ` AND m.type=?`
 		args = append(args, t)
 	}
+	q += andKind(kind)
 	var avg float64
 	var n int
 	_ = s.DB.QueryRow(q, args...).Scan(&avg, &n)

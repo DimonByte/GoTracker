@@ -89,6 +89,17 @@ func (s *Server) dataCatalog(r *http.Request, u *core.User, accounts map[string]
 		rows[p.Key()] = row
 		order = append(order, p.Key())
 	}
+	for _, x := range meta.ExtraSources() {
+		if _, ok := syncOnly[x.Key]; ok {
+			continue // listed with the accounts below
+		}
+		row := &catalogRow{Key: x.Key, Name: x.Name, Libraries: meta.TypeNames(x.Types), Labels: []string{"Lookup"}, Anchor: "lookups", Shared: true, Status: "On"}
+		if row.Off = !meta.On(r.Context(), x.Key); row.Off {
+			row.Status = "Off"
+		}
+		rows[x.Key] = row
+		order = append(order, x.Key)
+	}
 	for _, sp := range syncProviders {
 		key := sp.Key
 		if k, ok := sameService[key]; ok {
@@ -172,7 +183,7 @@ func (s *Server) dataPage(w http.ResponseWriter, r *http.Request) {
 	data := map[string]any{
 		"Formats": imports.Formats, "Jobs": jobs, "SyncProviders": sp, "Accounts": accounts,
 		"Catalog": s.dataCatalog(r, u, accounts), "History": hist, "S": u.Settings,
-		"UserProvs": s.userProviders(u), "Extra": meta.ExtraSources(""),
+		"UserProvs": s.userProviders(u), "Lookups": s.lookupRows(r, u),
 		"LocalOK":    u.IsAdmin || s.Store.GetSetting("media_servers_users") == "1",
 		"MediaRoots": s.mediaRoots(), "MediaFolders": append(s.mediaFolderRows(), s.appFolderRows()...), "MediaExcludes": strings.Join(s.mediaExcludes(), "\n"), "WatchFolders": s.Store.GetSetting("watch_folders") == "1", "ArtToFolders": s.Store.GetSetting("art_to_folders") == "1", "ImagesDir": s.Store.ImagesDir(), "CacheDir": s.cacheDir(), "CalibrePath": s.appFolder("calibre"), "PlaynitePath": s.appFolder("playnite"),
 		"PlexSignIn": true,

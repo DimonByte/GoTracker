@@ -147,7 +147,7 @@ func (s *Server) refreshCache(ctx context.Context, j *core.Job) (checked, change
 			defer func() { <-sem; wg.Done(); j.Step() }()
 			c, cancel := context.WithTimeout(ctx, 30*time.Second)
 			defer cancel()
-			if publicHost(c, u) != nil {
+			if !meta.PictureOn(c, u) || publicHost(c, u) != nil { // the old copy stays
 				return
 			}
 			name, err := meta.DownloadImage(c, u, fresh, "x")

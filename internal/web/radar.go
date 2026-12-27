@@ -36,6 +36,12 @@ func radarRecent(release string) bool {
 	return err == nil && time.Since(t) < 120*24*time.Hour
 }
 
+// radarSites says which of the two sites the radar asks may be asked now.
+func radarSites(ctx context.Context) (aniList, openLibrary bool) {
+	on := meta.LookupOn(ctx, "radar")
+	return on && meta.On(ctx, "anilist"), on && meta.On(ctx, "openlibrary")
+}
+
 // radarCheck looks one follow up; it returns how many new titles were found.
 func (s *Server) radarCheck(ctx context.Context, f core.Follow, adult bool) int {
 	n := 0
@@ -45,11 +51,17 @@ func (s *Server) radarCheck(ctx context.Context, f core.Follow, adult bool) int 
 			n++
 		}
 	}
+	al, ol := radarSites(ctx)
+	if !al && (!ol || f.Kind != "person") {
+		return 0 // nothing may be asked: looked up once a site is on
+	}
 	var works []anilist.Work
 	var err error
-	if f.Kind == "studio" {
+	switch {
+	case !al:
+	case f.Kind == "studio":
 		works, err = anilist.StudioWorks(ctx, f.Name)
-	} else {
+	default:
 		works, err = anilist.StaffWorks(ctx, f.Name)
 	}
 	if err != nil {
@@ -68,7 +80,7 @@ func (s *Server) radarCheck(ctx context.Context, f core.Follow, adult bool) int 
 		}
 		keep(core.FollowHit{Provider: "anilist", ExtID: w.ID, Title: w.Title, Type: t, Cover: w.Cover, Release: w.Release, URL: w.URL})
 	}
-	if f.Kind == "person" {
+	if f.Kind == "person" && ol {
 		books, err := openlibrary.AuthorWorks(ctx, f.Name)
 		if err != nil {
 			log.Printf("release radar: author %q: %v", f.Name, err)
@@ -100,7 +112,7 @@ func (s *Server) radarPass(ctx context.Context) {
 			if t, err := time.Parse(time.RFC3339, f.Checked); err == nil && time.Since(t) < radarEvery {
 				continue
 			}
-			c, cancel := context.WithTimeout(ctx, 40*time.Second)
+			c, cancel := context.WithTimeout(userCtx(ctx, u), 40*time.Second) // their own choice of sites
 			n := s.radarCheck(c, f, u.Settings.ShowAdult)
 			cancel()
 			if n > 0 && f.Checked != "" { // the first look only fills the page, without a notification
@@ -124,7 +136,8 @@ func (s *Server) radarPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	p := s.page(r, "Release radar", "radar", map[string]any{"Follows": s.Store.Follows(u.ID), "Hits": hits})
+	al, ol := radarSites(r.Context())
+	p := s.page(r, "Release radar", "radar", map[string]any{"AniListOff": !al, "BooksOff": !ol, "Follows": s.Store.Follows(u.ID), "Hits": hits})
 	s.render(w, "radar", p)
 	s.Store.MarkFollowHitsSeen(u.ID) // seen now (the "new" marks show this once)
 }
@@ -151,7 +164,7 @@ func (s *Server) followPost(w http.ResponseWriter, r *http.Request) {
 	go func() {
 		for _, f := range s.Store.Follows(u.ID) {
 			if f.Kind == kind && strings.EqualFold(f.Name, name) && f.Checked == "" && !meta.Offline() {
-				c, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+				c, cancel := context.WithTimeout(userCtx(context.Background(), u), 40*time.Second)
 				s.radarCheck(c, f, u.Settings.ShowAdult)
 				cancel()
 			}

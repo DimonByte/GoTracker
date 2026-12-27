@@ -36,17 +36,27 @@ Pictures under `/img/` need a sign-in, but aren't checked per account: a signed-
 
 ## Sent over the internet
 
+**The rule: nothing goes in or out unless you allow it.** Every website starts off and is contacted only after someone turns it on and agrees to its terms; accounts sync only once linked; players load only when you press play or have allowed them. Only this computer can open GoTracker until other devices are let in (server mode and Docker start open to the network). The one thing that is on from the start is the update check, which asks GitHub for the latest version (Tools → Scheduled jobs turns it off).
+
 Everything goes through one HTTP client, which unticking **Use online services** (the network menu) shuts off entirely.
 
 | To | What | When |
 |---|---|---|
-| Metadata sites that are on | The words searched for, or a title's id; the server's internet address; a User-Agent naming GoTracker | Searching, adding, refreshing, scanning. The first time an anime or manga is opened, its AniList id, for its voice actors. The first time a studio is shown, on a page or a hover card, its name, for its logo |
-| Picture hosts | The picture's address | The first time it's shown; then it comes from the cache |
+| Metadata sites that are on | The words searched for, or a title's id; the server's internet address; a User-Agent naming GoTracker | Searching, adding, refreshing, scanning, and by itself in the cases below |
+| Picture hosts | The picture's address | The first time it's shown, while the site it belongs to is on; then it comes from the cache. A site that was turned off isn't asked again: copies already here are still shown, a missing one stays a placeholder |
 | Accounts you link | Your list changes, with that account's token | On sync |
-| GitHub | A request for the latest release | Every few hours (Admin → Updates turns it off) |
+| GitHub | A request for the latest release | Every few hours (Tools → Scheduled jobs turns it off) |
 | YouTube, Niconico, AnimeThemes | Your *browser* contacts them | Only when you press play |
 | MusicBrainz | An audio CD's track lengths | When a CD is put in |
 | Discord | What you're playing, through the Discord app on the same computer | Only if you turn on *Share my activity* |
+
+What GoTracker looks up without a search. Only sites that are on are asked, and each lookup has a switch of its own under Data Providers → **Other lookups** (for you, and for an admin also for everyone):
+
+- **Opening a title**: its id, for where to watch and its film series (TMDB). For an anime, its AniList or MyAnimeList id, for theme songs (AnimeThemes). The first time an anime or manga is opened, its AniList id, for its voice actors.
+- **Adding, refreshing or scanning a title**: its ids, for ratings and age ratings from the other sites, with ARM matching an anime's ids between them. For an anime's episode list, its title and ids, for missing pictures (AniList, TVmaze).
+- **A studio shown for the first time**, on a page or a hover card: its name, for its logo (Jikan, TMDB or IGDB).
+- **Titles still coming out**: their ids, about once a day each, for the next episode. Tools → Scheduled jobs shows when this last ran.
+- **Every 12 hours**: the names of studios and people you follow, for the release radar (AniList, Open Library).
 
 Comments, notes, scores, profile details and file paths are never sent to a metadata site.
 

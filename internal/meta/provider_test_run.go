@@ -79,6 +79,20 @@ func (r *Registry) TestProviderPath(ctx context.Context, key, path string) TestR
 			err = errors.New("unexpected answer")
 		}
 		return finish(err, 1, "mapped Cowboy Bebop's ids")
+	case "animethemes":
+		// its database's own name for Cowboy Bebop, by the anime's MyAnimeList id
+		var out struct {
+			Data struct {
+				Found []struct {
+					Name string `json:"name"`
+				} `json:"findAnimeByExternalSite"`
+			} `json:"data"`
+		}
+		err := PostJSON(ctx, "https://graphql.animethemes.moe/", map[string]any{"query": `{findAnimeByExternalSite(site: MAL, id: 1){name}}`}, &out, map[string]string{"Content-Type": "application/json", "Accept": "application/json"})
+		if err == nil && len(out.Data.Found) == 0 {
+			err = errors.New("unexpected answer")
+		}
+		return finish(err, 1, "found Cowboy Bebop's theme songs")
 	case "wikidata":
 		label := wikidataAge(ctx, "tt1375666") // Inception
 		if label == "" {

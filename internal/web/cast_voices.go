@@ -162,7 +162,7 @@ func castFor(m *core.Media, voices []core.Voice, lang string) castView {
 // moment for it (longer when even the actors' photos are missing), and
 // otherwise shows them when they are there (app.js). pending says it's still
 // being asked.
-func (s *Server) voicesFor(m *core.Media) (voices []core.Voice, pending bool) {
+func (s *Server) voicesFor(ctx context.Context, m *core.Media) (voices []core.Voice, pending bool) {
 	if m == nil || m.Type != core.Anime && m.Type != core.Manga {
 		return nil, false
 	}
@@ -171,7 +171,7 @@ func (s *Server) voicesFor(m *core.Media) (voices []core.Voice, pending bool) {
 	if asked || id == "" || len(m.Cast) == 0 || meta.Offline() {
 		return voices, false
 	}
-	if p := s.Reg.Get("anilist"); p == nil || !s.Reg.Enabled(context.Background(), p) {
+	if !meta.LookupOn(ctx, "voices") || !meta.On(ctx, "anilist") {
 		return nil, false
 	}
 	if _, busy := s.voicesBusy.LoadOrStore(m.ID, true); busy {
@@ -190,7 +190,7 @@ func (s *Server) voicesFor(m *core.Media) (voices []core.Voice, pending bool) {
 		defer s.voicesBusy.Delete(m.ID)
 		var a answer
 		defer func() { done <- a }()
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
 		src, err := s.Reg.Fetch(ctx, "anilist", id, m.Type)
 		if err != nil || src == nil {
@@ -205,7 +205,7 @@ func (s *Server) voicesFor(m *core.Media) (voices []core.Voice, pending bool) {
 			core.FillActorImages(fresh.Cast, src.Cast)
 			if s.Store.SaveMedia(fresh) == nil {
 				a.cast = fresh.Cast
-				s.prefetchPeople(fresh) // keep the new photos for offline use
+				s.prefetchPeople(ctx, fresh) // keep the new photos for offline use
 			}
 		}
 		s.resetPeople()
@@ -239,7 +239,7 @@ func (s *Server) entryCast(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	voices, _ := s.voicesFor(e.Media)
+	voices, _ := s.voicesFor(r.Context(), e.Media)
 	cv := castFor(e.Media, voices, r.URL.Query().Get("lang"))
 	p := s.page(r, "", "", map[string]any{"E": e, "M": e.Media, "Cast": cv, "FavPeople": s.Store.FavPeopleKeys(u.ID), "SeenIn": s.seenInFor(u, e, cv.List)})
 	var b bytes.Buffer

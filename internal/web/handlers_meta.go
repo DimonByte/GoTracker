@@ -579,6 +579,17 @@ func (s *Server) sourceName(prov string, cand *core.Media) string {
 	return "linked source"
 }
 
+// scanSources are the sites, besides the providers, a metadata scan can ask.
+func scanSources(ctx context.Context) []meta.Source {
+	var out []meta.Source
+	for _, x := range meta.ExtraSources() {
+		if x.Scan && meta.LookupOn(ctx, "ratings") && meta.On(ctx, x.Key) {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
 // providerNames turns provider keys into site names for messages.
 func (s *Server) providerNames(keys []string) []string {
 	var out []string
@@ -587,7 +598,7 @@ func (s *Server) providerNames(keys []string) []string {
 		if p := s.Reg.Get(k); p != nil {
 			name = p.Name()
 		}
-		for _, x := range meta.ExtraSources("") {
+		for _, x := range meta.ExtraSources() {
 			if x.Key == k {
 				name = x.Name
 			}
@@ -717,7 +728,7 @@ func (s *Server) metadataManager(w http.ResponseWriter, r *http.Request) {
 	nShown := len(idx) // entries the filter shows (the table stops at 400)
 	p := s.page(r, "Metadata Quality", "scanner", map[string]any{"Rows": rows, "Kinds": kinds, "Kind": kind, "Filter": t, "Total": len(issues), "Ignored": nIgnored, "ShowIgnored": showIgn, "NRows": nShown, "KindLabel": core.IssueLabels[kind],
 		"Entries": len(entries), "Jobs": jobs, "ByType": byType, "Tab": r.URL.Query().Get("tab"),
-		"Providers": s.userProviders(u), "Extra": meta.ExtraSources("")})
+		"Providers": s.userProviders(u), "Extra": scanSources(r.Context())})
 	p.Type = t
 	s.render(w, "scanner", p)
 }

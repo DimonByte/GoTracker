@@ -10,7 +10,7 @@ GoTracker is a self-hosted media tracker (films, anime, books, games…) for one
 go build -o gotracker.exe .                 # this machine; .\build.ps1 or ./build.sh builds every platform into dist/
 go run . -data ./scratch -addr 127.0.0.1:8397 -no-browser -no-tray   # try it without touching the real library
 go vet ./... && GOOS=linux go vet ./...     # files ending _windows.go / _other.go: check both
-go test ./...                               # CI runs this; ./test/web is the slow one
+go test ./...                               # everything; ./test/web is the slow one
 go test ./test/web -run 'TestCommentReplies$' -v    # one test
 node --check internal/web/static/app.js     # the only check on the JavaScript
 gosec -quiet ./...                         # CI fails on findings
@@ -59,7 +59,7 @@ New code must not open a hole or leak anything. Before finishing a change, check
 - **Programs**: pass arguments as a list, never through a shell, and only for `isLocalRequest(r)`.
 - **Access**: every route has a wrapper (`a`, `ad`, token), every form a CSRF token, and every query for personal data a `user_id`. An id in the address is not proof that it belongs to the person asking.
 - **Errors**: file paths, SQL and network details are for admins only.
-- **Nothing goes online unasked**: a site is contacted only when it is turned on, or the person did something that plainly needs it, and never while online services are off. Adding a request means adding it to `docs/data-map.md` and the `dataUse` panel.
+- **Nothing goes online unasked**: a site is contacted only when it is turned on (the registry checks; anything that calls a site directly asks `meta.On(ctx, key)` first), or the person did something that plainly needs it, and never while online services are off. Pictures count: a new provider lists its picture servers in `meta/picture_sites.go`. A lookup GoTracker makes by itself also gets a row in `web/lookups.go` (Data Providers → Other lookups) and asks `meta.LookupOn`. Adding a request means adding it to `docs/data-map.md` and the `dataUse` panel.
 - **Players and embeds** (YouTube, Niconico, AnimeThemes) load only after the person presses play or has allowed it: no preloading, thumbnails or iframes from them before that.
 - **Never sent to a website**: notes, scores, comments, file paths, names, or anything in the vault. Never put a key or token in a log or an address.
 

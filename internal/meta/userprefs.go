@@ -2,8 +2,11 @@ package meta
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"strings"
+
+	"gotracker/internal/core"
 )
 
 type prefsKey struct{}
@@ -62,7 +65,8 @@ func settingCtx(ctx context.Context, key string) string {
 	return setting(key)
 }
 
-// allowed reports whether a source may be used for this request or scan.
+// allowed reports whether a source may be used for this request or scan, as
+// far as the user's own choices go. Ask On, which also knows the server's.
 func allowed(ctx context.Context, key string) bool {
 	if p := prefs(ctx); p != nil {
 		if p.Off[key] {
@@ -75,22 +79,67 @@ func allowed(ctx context.Context, key string) bool {
 	return true
 }
 
-// Source is a lookup that only adds to metadata (ratings, age ratings) and
-// isn't a full search provider.
-type Source struct{ Key, Name string }
+// ErrOff means a site is turned off, on this server or by this user.
+var ErrOff = errors.New("this site is off (it can be turned on in Data Providers)")
 
-// ExtraSources lists the rating/age-rating lookups used for a type besides the
-// search providers, so they can be switched off per user or per scan.
-func ExtraSources(t string) []Source {
-	switch t {
-	case "anime", "manga":
-		return []Source{{"shikimori", "Shikimori"}, {"arm", "ARM id mapping"}}
-	case "movie", "tv":
-		return []Source{{"wikidata", "Wikidata"}}
-	case "":
-		return []Source{{"shikimori", "Shikimori"}, {"arm", "ARM id mapping"}, {"wikidata", "Wikidata"}}
+// On reports whether a site may be contacted for this request: no admin
+// turned it off for the server, the user didn't turn it off for themselves,
+// and a scan that names its sources names this one. Every request to a site
+// that doesn't go through the registry (which checks it) asks this first.
+func On(ctx context.Context, key string) bool {
+	return allowed(ctx, key) && (reg == nil || reg.SiteOn(key))
+}
+
+// SiteOn reports whether a site is on for the whole server. One no admin has
+// chosen for is on, unless it is made to start off.
+func (r *Registry) SiteOn(key string) bool {
+	switch r.Setting("provider_disabled_" + key) {
+	case "1":
+		return false
+	case "0":
+		return true
 	}
-	return nil
+	d, ok := r.byKey[key].(interface{ DefaultOff() bool })
+	return !ok || !d.DefaultOff()
+}
+
+// LookupOffKey is how a lookup's switch is kept beside the sites' ones.
+func LookupOffKey(key string) string { return "look_" + key }
+
+// LookupOn reports whether one of the lookups GoTracker makes by itself
+// (Data Providers → Other lookups: "ratings", "voices"…) may run for this
+// request. The sites it asks are still checked one by one with On.
+func LookupOn(ctx context.Context, key string) bool {
+	if p := prefs(ctx); p != nil && p.Off[LookupOffKey(key)] {
+		return false
+	}
+	return reg == nil || reg.LookupOn(key)
+}
+
+// LookupOn reports whether a lookup is on for the whole server.
+func (r *Registry) LookupOn(key string) bool {
+	if key == "ratings" {
+		return r.Setting("enrich_ratings") != "0"
+	}
+	return r.Setting("provider_disabled_"+LookupOffKey(key)) != "1"
+}
+
+// Source is a site that only adds something to titles and isn't a search
+// provider. It has its own switches in Data Providers all the same.
+type Source struct {
+	Key, Name string
+	Does      string // what it adds
+	Types     []core.MediaType
+	Scan      bool // the metadata scanner can ask it
+}
+
+// ExtraSources lists those sites.
+func ExtraSources() []Source {
+	return []Source{
+		{"animethemes", "AnimeThemes", "Opening and ending videos", []core.MediaType{core.Anime}, false},
+		{"arm", "ARM", "Matches a title's ids on other sites", []core.MediaType{core.Anime}, true},
+		{"shikimori", "Shikimori", "Ratings and age ratings", []core.MediaType{core.Anime, core.Manga}, true},
+	}
 }
 
 type localeKey struct{}

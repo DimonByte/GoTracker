@@ -135,6 +135,9 @@ func newClient() *http.Client {
 			if len(via) >= 5 {
 				return errors.New("too many redirects")
 			}
+			if isPicture(req.Context()) && !PictureOn(req.Context(), req.URL.String()) {
+				return ErrOff
+			}
 			return CheckURL(req.URL.String())
 		}}
 }

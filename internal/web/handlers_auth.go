@@ -76,9 +76,9 @@ func (s *Server) setupPost(w http.ResponseWriter, r *http.Request) {
 	s.licenceAccepted()
 	// a new GoTracker sends nothing to metadata sites until the admin turns
 	// them on (and agrees to their terms): Set up → step 2
-	for _, p := range s.Reg.All() {
-		if s.termsFor(p.Key()) != nil && s.Store.GetSetting(termsAgreedKey(0, p.Key())) == "" {
-			_ = s.Store.SetSetting("provider_disabled_"+p.Key(), "1")
+	for _, k := range s.siteKeys() {
+		if s.termsFor(k) != nil && s.Store.GetSetting(termsAgreedKey(0, k)) == "" {
+			_ = s.Store.SetSetting("provider_disabled_"+k, "1")
 		}
 	}
 	if r.FormValue("vault") == "on" {
@@ -269,7 +269,7 @@ func (s *Server) adminProviderRows() []adminProv {
 		if pv.KeySetting != "" {
 			pv.Value = s.Store.GetSetting(pv.KeySetting)
 		}
-		pv.Disabled = s.adminOff(p) || (!s.Reg.Enabled(context.Background(), p) && !(p.KeyRequired() && pv.Value == ""))
+		pv.Disabled = s.adminOff(p.Key()) || (!s.Reg.Enabled(context.Background(), p) && !(p.KeyRequired() && pv.Value == ""))
 		pv.Notice = meta.Notice(p)
 		if d, ok := p.(interface{ DefaultOff() bool }); ok && d.DefaultOff() && pv.Notice != "" {
 			pv.WarnOn = true
@@ -301,7 +301,6 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 		"CacheBytes":      cacheBytes, "CacheFiles": cacheFiles,
 		"MediaRoots": s.Store.GetSetting("media_roots"), "DataDir": s.Store.DataDir, "Stream": s.streaming(), "HWMethods": hwMethods, "Discord": s.discord(), "DiscordAppSet": s.Store.GetSetting("discord_app"), "DiscordOn": s.Store.GetSetting("discord_rpc") == "1", "DiscordStatus": discordStatus(), "DiscordBuiltIn": discordBuiltIn(), "Playing": s.playingRows(), "ImagesAt": s.Store.GetSetting("images_dir"), "CacheAt": s.Store.GetSetting("cache_dir"), "ImagesDir": s.Store.ImagesDir(), "CacheDir": s.Store.CacheDir(), "FromFlag": DataDirFromFlag, "Pointer": PointerFile,
 		"Update": updCache, "Version": Version, "Repo": UpdateRepo, "UpdateAuto": s.Store.GetSetting("update_check") != "0",
-		"Enrich":      s.Store.GetSetting("enrich_ratings") != "0",
 		"AutoCleanup": s.Store.GetSetting("auto_cleanup") != "0", "Libraries": s.libraryRows(), "Icons": iconNames(), "ProviderChoices": s.providerChoices(), "Builtins": core.AllTypes(), "LastCleanup": s.Store.GetSetting("last_cleanup_result"),
 		"Net": s.networkInfo(), "Verbose": core.Verbose(), "Debug": core.Debug(), "AllowPurge": s.Store.GetSetting("allow_purge") != "0", "YouTubeKey": s.Store.GetSetting("youtube_api_key") != "",
 		"AniList": map[string]string{"id": s.Store.GetSetting("anilist_client_id"), "secret": s.Store.GetSetting("anilist_client_secret"),
@@ -445,7 +444,7 @@ func (s *Server) adminProviders(w http.ResponseWriter, r *http.Request) {
 		if r.FormValue("enabled_"+p.Key()) == "on" {
 			v = "0"
 			// turning one on that was off: its terms first
-			if s.adminOff(p) && !s.mayTurnOn(0, p, r.FormValue("agree_"+p.Key()) == "1") {
+			if s.adminOff(p.Key()) && !s.mayTurnOn(0, p.Key(), r.FormValue("agree_"+p.Key()) == "1") {
 				v = "1"
 				refused = append(refused, p.Name())
 			}
@@ -570,13 +569,9 @@ func (s *Server) adminMediaRoots(w http.ResponseWriter, r *http.Request) {
 func (s *Server) adminMedia(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	if !r.Form.Has("media_roots") { // the folders moved to Data Providers → This computer
-		// Metadata options and Updates each send only their own switch
 		part := r.FormValue("part")
 		if part == "updates" { // the switch itself is on Scheduled jobs now
 			_ = s.Store.SetSetting("update_check", boolSetting(r.FormValue("update_check") == "on"))
-		}
-		if part != "updates" {
-			_ = s.Store.SetSetting("enrich_ratings", boolSetting(r.FormValue("enrich_ratings") == "on"))
 		}
 		back := "/admin#media"
 		if part == "updates" {
@@ -594,14 +589,9 @@ func (s *Server) adminMedia(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	_ = s.Store.SetSetting("media_roots", strings.Join(roots, "\n"))
-	v := "1"
 	if r.Form.Has("update_check") { // (unticked, this old form no longer turns it off: Scheduled jobs does)
-		_ = s.Store.SetSetting("update_check", v)
+		_ = s.Store.SetSetting("update_check", "1")
 	}
-	if r.FormValue("enrich_ratings") != "on" {
-		v = "0"
-	}
-	_ = s.Store.SetSetting("enrich_ratings", v)
 	msg := "Saved"
 	if n := s.relocateMoved(0); n > 0 {
 		msg += fmt.Sprintf(". Found %d titles in the new media folders and relinked them", n)

@@ -246,6 +246,9 @@ func prefetch(ctx context.Context, reg *meta.Registry, items []Item, need []int,
 	var rest []int
 	batched := map[int]bool{}
 	for _, t := range []core.MediaType{core.Anime, core.Manga} {
+		if !meta.On(ctx, "anilist") {
+			break // off: the sites that are on are asked one title at a time
+		}
 		var al, mal []int
 		var idx []int
 		for _, i := range need {

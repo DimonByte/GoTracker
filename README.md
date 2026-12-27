@@ -30,6 +30,17 @@ I wanted an all-in-one advanced media tracker that I control that had physical m
 
 GoTracker is one executable that holds its own web server, database engine and every asset. Run it, and your browser opens. Your whole library is one SQLite file you can back up, move or open with any SQLite tool.
 
+## Nothing goes in or out unless you allow it
+
+- **Every website starts off.** GoTracker contacts a metadata site only after you have turned it on and agreed to its terms. Turn it off again and it isn't contacted at all, not even for the pictures of titles you already saved; the copies you have stay. Each automatic lookup (ratings, theme songs, studio logos…) has a switch of its own too, under **Data Providers → Other lookups**.
+- **Only this computer can open it** until you let other devices in from the network menu (server mode and Docker are made for other devices, so they start open to your network). Every account needs a password.
+- **Accounts are linked by you.** Nothing syncs with AniList, Steam or any other account until you link it.
+- **Videos wait for you.** Nothing loads from YouTube, Niconico or AnimeThemes until you press play or allow it.
+- **Your notes, scores, comments and file paths are never sent to a metadata site.** There is no telemetry, no analytics and no ads.
+- **The one exception is the update check**, which asks GitHub for the latest version. Turn it off in **Tools → Scheduled jobs**.
+
+To stop everything at once, untick **Use online services** in the network menu. [What is stored and sent](docs/data-map.md) lists every request GoTracker can make.
+
 ## What it tracks (Libraries List)
 
 Movies · TV · Anime · Books · Comics · Manga · Games · Visual Novels · Game Mods · Board Games · Music · Podcasts · Fanfiction · Theatre Plays · Courses & Lectures
@@ -51,7 +62,7 @@ GoTracker finds each season's intro and end credits by listening for the sound t
 
 1. **Install FFmpeg.** Windows: `winget install Gyan.FFmpeg`. macOS: `brew install ffmpeg`. Debian or Ubuntu: `sudo apt install ffmpeg`.
 2. **Check it:** open a *new* terminal and run `ffmpeg -version`. It should print a version.
-3. **Restart GoTracker**, then look in **Settings → Playback & sound → Intros, credits and the next episode**. It should say *FFmpeg found*.
+3. **Restart GoTracker**, then look in **Settings → Video player → Intros, credits and the next episode**. It should say *FFmpeg found*.
 4. **Link a season's folder** to its entry and play an episode, or press **Find intros now**. A season takes a minute or so, in the background, and is remembered.
 
 The player then shows **Skip intro** and, at the credits, **Next episode**. More, and what to do when it finds nothing: [set up intro and credits detection](docs/local-files.md#set-up-intro-and-credits-detection).
@@ -62,12 +73,12 @@ GoTracker is made to be one executable, and that stays the main way to run it. F
 
 ## Highlights
 
-- **Tracking**: custom statuses, priorities, auto-filling start and end dates when changing an entry's status, seasons & episode count and metadata, per-episode ratings, advanced scoring, reviews, an inventory of what you own, drag & drop and bulk edits. → [All features](docs/features.md)
+- **Tracking**: custom statuses, priorities, auto-filling start and end dates when changing an entry's status, seasons & episode count and metadata, per-episode ratings, advanced scoring, reviews, an inventory of what you own, drag & drop and bulk edits you can undo. → [All features](docs/features.md)
 - **Metadata from 25+ sites**, each field linking to its source, with ratings side by side and age ratings. Most sources need no API key. → [Sources & their terms](docs/providers.md)
 - **Import & sync** from AniList, MyAnimeList, Trakt, Steam, Letterboxd, Goodreads, Yamtrack, Calibre, Playnite and more. Imports merge and never duplicate. → [Import, export & sync](docs/importing.md)
-- **Your own files**: a built-in video player (subtitles, auto-next, marks episodes watched, finds each season's intro and credits by listening for what repeats, carries on where you stopped on another device, notes pinned to a moment, a sleep timer, looping a part, frame by frame, and a "Previously on" reminder when you come back to a show) and an EPUB/PDF/CBZ reader. → [Watch & read](docs/local-files.md)
+- **Your own files**: a built-in video player (subtitles, auto-next, marks episodes watched, finds each season's intro and credits by listening for what repeats, carries on where you stopped on another device, notes pinned to a moment, a sleep timer, looping a part, frame by frame, and a "Previously on" reminder when you come back to a show), an EPUB/PDF/CBZ reader, a music player, starting your installed games, and DVDs, Blu-rays and audio CDs. → [Watch & read](docs/local-files.md)
 - **Plan and discover**: smart lists that update themselves, goals like "52 books this year", the seasonal anime chart, a release radar for studios and people you follow, barcode scanning to add books you own, and a Ctrl+K command palette. → [All features](docs/features.md)
-- **Look back and sort it out**: a tier list you can save as a picture, a backlog cleanup for what you planned years ago, watch orders for franchises, a finish-by date at your own pace, your history with each title, *On this day*, how your taste changed year by year, and comparing scores with someone on your server. → [All features](docs/features.md#plan-and-discover)
+- **Look back and sort it out**: a tier list and a 3×3 grid you can save as pictures, ranking by picking the better of two, a library health check, a backlog cleanup for what you planned years ago, watch orders for franchises, a finish-by date at your own pace, your history with each title, *On this day*, how your taste changed year by year, and comparing scores with someone on your server. → [All features](docs/features.md#plan-and-discover)
 - **Privacy**: multiple users, a per-user encrypted vault, optional whole-database encryption, two-factor login, HTTPS for other devices, and a switch that stops everything going online. → [Encryption & security](docs/encryption.md)
 - **REST API** plus Plex / Jellyfin / Emby webhooks. → [API & automation](docs/api.md)
 - **On the sofa**: a full-screen TV view you move around with arrow keys, a remote or a game controller. It lists what you can play on this computer, previews it when you rest on a cover, and **Play now** picks something and starts it. → [All features](docs/features.md#on-the-sofa-the-tv-view)
@@ -119,7 +130,7 @@ All in the default **Midnight** theme, unless the caption says otherwise.
 | ![Classic list](docs/screenshots/mal-list.jpg) | ![Large covers](docs/screenshots/large-covers.jpg) |
 | **Classic list view** in the MyAnimeList style, grouped by status, with your mean score | **Large covers** view, here for anime |
 | ![Characters & People](docs/screenshots/people.jpg) | ![Wrapped](docs/screenshots/wrapped.jpg) |
-| **Characters & People**: everyone in the cast and crew of what you track | **Wrapped**: your year in review |
+| **Characters & People**: everyone in the cast and crew of what you track, with voice actors by language | **Wrapped**: your year in review |
 | ![Command palette](docs/screenshots/command-palette.jpg) | ![Reader](docs/screenshots/reader.jpg) |
 | **Command palette** (Ctrl+K): jump to a title, page or setting, or run an action like "mark the next episode watched" | **Built-in reader** for your own comics and books: fit the page to the screen, centre it, pick the page and background colours; finishing a chapter marks it read |
 | ![Data Providers](docs/screenshots/import.jpg) | ![Sync & accounts](docs/screenshots/data-providers.jpg) |

@@ -1999,17 +1999,49 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     document.body.append(dlg);
     dlg.showModal();
   });
+  const termsKey = (c) => c.name.replace(/^(on|enabled)_/, "");
+  const needsTerms = (c) => !!c.dataset.terms && !c.defaultChecked && !c.form?.querySelector(`input[name="agree_${CSS.escape(termsKey(c))}"]`);
+  const agreeTo = async (c) => {
+    if (!(await askTerms(c))) return false;
+    const h = document.createElement("input");
+    h.type = "hidden"; h.name = "agree_" + termsKey(c); h.value = "1";
+    c.form?.append(h);
+    return true;
+  };
+  // "Toggle both": one box for the others in its row. It is ticked when they
+  // all are, and shows a dash when only some are.
+  const rowBoxes = (b) => $$("input[type=checkbox]:not([data-toggle-both])", b.closest("tr"));
+  const syncBoth = (b) => {
+    const on = rowBoxes(b).filter((x) => x.checked).length;
+    b.checked = on === rowBoxes(b).length;
+    b.indeterminate = on > 0 && !b.checked;
+  };
+  $$("[data-toggle-both]").forEach(syncBoth);
+  document.addEventListener("reset", () => setTimeout(() => $$("[data-toggle-both]").forEach(syncBoth), 0));
+  document.addEventListener("input", (ev) => {
+    const b = ev.target.closest?.("tr")?.querySelector("[data-toggle-both]");
+    if (b && b !== ev.target) syncBoth(b);
+  });
   document.addEventListener("change", async (ev) => {
     const c = ev.target;
-    if (!(c instanceof HTMLInputElement) || !c.checked || c.defaultChecked) return;
+    if (!(c instanceof HTMLInputElement)) return;
+    if (c.matches("[data-toggle-both]")) {
+      const on = c.checked, boxes = rowBoxes(c), ask = on && boxes.find((x) => !x.checked && needsTerms(x));
+      if (ask) { // the terms are asked once for both
+        syncBoth(c);
+        if (!(await agreeTo(ask))) return;
+      }
+      boxes.forEach((x) => { x.checked = on; });
+      syncBoth(c);
+      return;
+    }
+    if (!c.checked || c.defaultChecked) return;
     if (c.dataset.terms) {
-      const key = c.name.replace(/^(on|enabled)_/, "");
-      if (c.form?.querySelector(`input[name="agree_${CSS.escape(key)}"]`)) return;
+      if (!needsTerms(c)) return;
       c.checked = false;
-      if (!(await askTerms(c))) return;
-      const h = document.createElement("input");
-      h.type = "hidden"; h.name = "agree_" + key; h.value = "1";
-      c.form?.append(h);
+      const both = c.closest("tr")?.querySelector("[data-toggle-both]");
+      if (both) syncBoth(both);
+      if (!(await agreeTo(c))) return;
       c.checked = true;
       c.dispatchEvent(new Event("input", { bubbles: true }));
       return;

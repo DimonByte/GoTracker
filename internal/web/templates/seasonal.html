@@ -13,8 +13,9 @@
   <label class="check"><input type="checkbox" name="mine" value="0" {{if $d.HideMine}}checked{{end}} data-submit-on-change> Hide what's in my library</label>
   <span class="grow"></span><span class="muted small">{{len $d.Cards}} of {{$d.Total}} shows · data from <a href="https://anilist.co" rel="noopener" target="_blank">AniList</a></span>
 </form>
+{{if $d.Off}}<div class="notice">This page comes from AniList, which is off. Turn it on in <a href="/data#mymeta">Data Providers</a>{{if not $p.User.IsAdmin}}, or ask an admin to{{end}}.</div>{{end}}
 {{if $d.Err}}<div class="notice warn">Couldn't load the season from AniList: {{$d.Err}}</div>{{end}}
-{{if and (not $d.Cards) (not $d.Err)}}{{template "empty" "No shows to list for this season (or the filters hide them all)."}}{{end}}
+{{if and (not $d.Cards) (not $d.Err) (not $d.Off)}}{{template "empty" "No shows to list for this season (or the filters hide them all)."}}{{end}}
 <div class="season-grid">
 {{range $d.Cards}}<article class="season-card">
   <a class="sc-cover" href="{{if .EntryID}}/entry/{{.EntryID}}{{else}}{{.URL}}{{end}}"{{if not .EntryID}} target="_blank" rel="noopener"{{end}}>{{if .Cover}}<img decoding="async" loading="lazy" src="{{img .Cover}}" alt="">{{end}}</a>

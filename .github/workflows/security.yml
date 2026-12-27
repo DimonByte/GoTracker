@@ -116,8 +116,9 @@ jobs:
       - run: GOOS=windows go vet ./...
       - run: for f in internal/web/static/*.js; do node --check "$f"; done
       - run: go run ./tools/genlicenses -check
-      # the tests live in test/<package>/ (one folder per package they cover)
-      - run: go test -race -timeout 20m ./test/...
+      # most tests live in test/<package>/; the ones for private functions sit
+      # beside the code they test, which is the only place Go lets them be
+      - run: go test -race -timeout 20m ./...
         env:
           CGO_ENABLED: "1"
 

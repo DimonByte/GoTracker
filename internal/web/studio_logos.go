@@ -55,7 +55,7 @@ func (s *Server) studioLogo(name string) string {
 
 // wantLogo asks for a studio's logo to be looked up if it hasn't been lately.
 func (s *Server) wantLogo(r *http.Request, name string, t core.MediaType) {
-	if strings.TrimSpace(name) == "" || meta.Offline() || incognito(r) {
+	if strings.TrimSpace(name) == "" || meta.Offline() || incognito(r) || !meta.LookupOn(r.Context(), "logos") {
 		return
 	}
 	s.logosReady()

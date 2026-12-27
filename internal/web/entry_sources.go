@@ -50,6 +50,11 @@ func cachedExtra(key string, fill func() (any, error)) (any, error) {
 	return v, err
 }
 
+// tmdbLookup reports whether one of the panels TMDB fills may be asked for.
+func tmdbLookup(ctx context.Context, key string) bool {
+	return meta.LookupOn(ctx, key) && meta.On(ctx, "tmdb") && meta.Setting(ctx, "tmdb_api_key") != ""
+}
+
 func (s *Server) entryExtraSources(w http.ResponseWriter, r *http.Request) {
 	u, e, ok := s.loadEntry(w, r)
 	if !ok {
@@ -65,7 +70,7 @@ func (s *Server) entryExtraSources(w http.ResponseWriter, r *http.Request) {
 	switch r.PathValue("what") {
 	case "watch":
 		id := m.ExtID("tmdb")
-		if id == "" || meta.Setting(ctx, "tmdb_api_key") == "" {
+		if id == "" || !tmdbLookup(ctx, "watch") {
 			writeJSON(w, 200, map[string]any{})
 			return
 		}
@@ -83,7 +88,7 @@ func (s *Server) entryExtraSources(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, v)
 	case "collection":
 		id := m.ExtID("tmdb")
-		if id == "" || m.Type != core.Movie || meta.Setting(ctx, "tmdb_api_key") == "" {
+		if id == "" || m.Type != core.Movie || !tmdbLookup(ctx, "collection") {
 			writeJSON(w, 200, map[string]any{})
 			return
 		}
@@ -124,7 +129,7 @@ func (s *Server) entryExtraSources(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"name": out["name"], "parts": rows, "done": done})
 	case "themes":
 		al, mal := m.ExtID("anilist"), m.ExtID("mal")
-		if al == "" && mal == "" || m.Type != core.Anime {
+		if al == "" && mal == "" || m.Type != core.Anime || !meta.On(ctx, "animethemes") {
 			writeJSON(w, 200, map[string]any{})
 			return
 		}

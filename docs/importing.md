@@ -10,5 +10,7 @@
 
 - Imports **merge**: running one again never creates duplicates, and dated history fills your heatmap.
 - Linked accounts **sync** on demand or on a timer. AniList titles are fetched **25 per request** and covers download in parallel, so large lists import quickly.
+- **Two-way sync**: changes you make in GoTracker can also go to AniList, Trakt, Simkl, MDBList, or a web address of your own (webhook). It is a tick on each linked account, off until you choose it; signing in with AniList turns it on.
+- **For other trackers**: Letterboxd (films watched, or a diary with one row for each watch), Goodreads, and IMDb ratings. Also JSON, Markdown, a printable list, your inventory, your history and a calendar (`.ics`) of what comes out in the next six months.
 - **Verbose mode** shows what's happening right now, for example *"Downloading cover & background: Frieren"*.
 - **Export** everything to CSV, or as a full backup zip, at any time, and import it back.

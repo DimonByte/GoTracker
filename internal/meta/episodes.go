@@ -33,9 +33,13 @@ func (r *Registry) FetchEpisodes(ctx context.Context, m *core.Media) ([]core.Epi
 	case core.Anime:
 		try("kitsu", func() ([]core.Episode, error) { return kitsuEpisodes(ctx, m) })
 		try("tvmaze", func() ([]core.Episode, error) { return tvmazeEpisodesFor(ctx, m) })
-		if len(eps) > 0 {
-			anilistThumbs(ctx, m, eps)
-			tvmazeFill(ctx, m, eps)
+		if len(eps) > 0 && LookupOn(ctx, "episode_pictures") {
+			if On(ctx, "anilist") {
+				anilistThumbs(ctx, m, eps)
+			}
+			if On(ctx, "tvmaze") {
+				tvmazeFill(ctx, m, eps)
+			}
 		}
 	case core.TV:
 		try("tvmaze", func() ([]core.Episode, error) { return tvmazeEpisodesFor(ctx, m) })

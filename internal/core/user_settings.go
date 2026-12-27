@@ -169,6 +169,7 @@ type UserSettings struct {
 	ReduceMotion    bool              `json:"reduce_motion,omitempty"`      // turn off every animation
 	ShowEmptyTypes  bool              `json:"show_empty_types,omitempty"`   // sidebar: list libraries with no entries too
 	SeasonsLibOff   bool              `json:"seasons_lib_off,omitempty"`    // sidebar: no Seasons library
+	AnimeSplit      bool              `json:"anime_split,omitempty"`        // sidebar: Shows and Movies under Anime
 	SeasonsView     string            `json:"seasons_view,omitempty"`       // Seasons library: tree, cards or table
 	TVShowAll       bool              `json:"tv_show_all,omitempty"`        // TV view: also titles without files on this computer (after the playable ones)
 	StartView       string            `json:"start_view,omitempty"`         // view a new browser session opens in: "" last used, "pc", "tv"

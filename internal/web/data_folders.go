@@ -24,8 +24,10 @@ func (s *Server) adminFolders(w http.ResponseWriter, r *http.Request) {
 		if v == "" || r.FormValue(field+"_default") == "on" {
 			return "", nil // back to the data folder
 		}
-		abs, err := core.CleanAbs(v)
-		if err != nil {
+		// rebuilt from its drive, and refused with any ".." in it, before a
+		// folder is made or emptied there
+		abs, ok := localFile(v)
+		if !ok || strings.Contains(abs, "..") {
 			return "", errors.New("“" + v + "” isn't a full folder path (like D:\\GoTracker\\images)")
 		}
 		if samePath(abs, def) {

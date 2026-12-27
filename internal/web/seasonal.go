@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"gotracker/internal/core"
+	"gotracker/internal/meta"
 	"gotracker/internal/providers/anilist"
 )
 
@@ -67,11 +68,14 @@ func (s *Server) seasonalPage(w http.ResponseWriter, r *http.Request) {
 	seasonCache.Lock()
 	hit, ok := seasonCache.m[key]
 	seasonCache.Unlock()
+	off := !meta.On(r.Context(), "anilist") // then nothing is asked
 	stale := !ok || time.Since(hit.at) > 30*time.Minute || (hit.err != nil && time.Since(hit.at) > time.Minute)
-	if s.slowFirst(w, r, "Seasonal anime", "seasonal", "leaf", "Loading "+season[:1]+strings.ToLower(season[1:])+" "+strconv.Itoa(year)+" anime from AniList…", !stale) {
+	if s.slowFirst(w, r, "Seasonal anime", "seasonal", "leaf", "Loading "+season[:1]+strings.ToLower(season[1:])+" "+strconv.Itoa(year)+" anime from AniList…", !stale || off) {
 		return
 	}
-	if stale {
+	if off {
+		hit = seasonHit{}
+	} else if stale {
 		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 		shows, err := anilist.Season(ctx, season, year, adult)
 		cancel()
@@ -135,7 +139,7 @@ func (s *Server) seasonalPage(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, "seasonal", s.page(r, "Seasonal anime", "seasonal", map[string]any{
 		"Season": season, "SeasonName": strings.ToUpper(season[:1]) + strings.ToLower(season[1:]), "Year": year, "Cards": cards, "Total": len(hit.shows),
-		"Formats": fmts, "Format": format, "Sort": q.Get("sort"), "HideSequels": hideSequels, "HideMine": hideMine, "Err": errText,
+		"Formats": fmts, "Format": format, "Sort": q.Get("sort"), "HideSequels": hideSequels, "HideMine": hideMine, "Err": errText, "Off": off,
 		"PrevS": prevS, "PrevY": prevY, "NextS": nextS, "NextY": nextY, "Seasons": seasonNames,
 	}))
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -29,6 +30,30 @@ var imageCacheOff atomic.Bool
 func (s *Server) applyNetSettings() {
 	meta.SetOffline(s.Store.GetSetting("offline_mode") == "1")
 	imageCacheOff.Store(s.Store.GetSetting("image_cache") == "0")
+	s.loadSitesOff()
+}
+
+// sitesOff are the sites at least one person turned off for themselves.
+var sitesOff atomic.Pointer[map[string]bool]
+
+func (s *Server) loadSitesOff() {
+	off := map[string]bool{}
+	users, _ := s.Store.ListUsers()
+	for _, u := range users {
+		for k, v := range u.Settings.ProviderOff {
+			if v {
+				off[k] = true
+			}
+		}
+	}
+	sitesOff.Store(&off)
+}
+
+// offForSomeone: a page's picture links don't know who is looking, so with the
+// cache off such a picture goes through /cache, which does.
+func offForSomeone(u string) bool {
+	off := sitesOff.Load()
+	return off != nil && slices.ContainsFunc(meta.PictureSites(u), func(k string) bool { return (*off)[k] })
 }
 
 func (s *Server) adminImages(w http.ResponseWriter, r *http.Request) {

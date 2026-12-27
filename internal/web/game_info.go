@@ -150,7 +150,7 @@ type beatFinder interface {
 
 func (s *Server) beatFinder(ctx context.Context) beatFinder {
 	p := s.Reg.Get("igdb")
-	if p == nil || s.adminOff(p) || !s.Reg.Enabled(ctx, p) {
+	if p == nil || !s.Reg.Enabled(ctx, p) {
 		return nil
 	}
 	f, _ := p.(beatFinder)

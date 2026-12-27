@@ -328,11 +328,12 @@ func (s *Server) storageClearItem(w http.ResponseWriter, r *http.Request) {
 		n, _ := res.RowsAffected()
 		msg = "Unlinked from " + strconv.FormatInt(n, 10) + " entries (the files weren't touched)"
 	case "strips":
-		if id == "" || strings.ContainsAny(id, `/\.`) {
+		p, ok := inDir(filepath.Join(s.cacheDir(), "strips"))
+		if !ok {
 			fail("Not a picture strip")
 			return
 		}
-		_ = os.RemoveAll(filepath.Join(s.cacheDir(), "strips", id)) // #nosec G703 -- one folder name inside the cache's strips folder
+		_ = os.RemoveAll(p) // #nosec G703 -- one folder name inside the cache's strips folder
 		msg = "Deleted"
 	default:
 		fail("That part can't be cleared here")

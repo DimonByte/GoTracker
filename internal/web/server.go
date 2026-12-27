@@ -451,6 +451,7 @@ func (s *Server) routes() {
 	a("POST /profile", s.profileSave)
 	a("POST /settings/statuses", s.settingsStatuses)
 	a("POST /settings/providers", s.settingsProviders)
+	a("POST /settings/lookups", s.settingsLookups)
 	a("POST /settings/delete-library", s.settingsDeleteLibrary)
 	a("POST /settings/playback", s.settingsPlayback)
 	a("POST /settings/date-mode", s.settingsDateMode)
@@ -826,6 +827,7 @@ type Page struct {
 	CSRF        string
 	Nav         string
 	Type        core.MediaType
+	Kind        string // the part of the Anime library that is open: "shows", "movies" or ""
 	Flash       string
 	Error       string
 	RS          core.RatingSystem
@@ -872,6 +874,9 @@ func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
 			p.Side = map[string]int{}
 		}
 		p.Side["upcoming"] = s.upcomingCount(p.User)
+		if p.User.Settings.AnimeSplit {
+			p.Side["anime-shows"], p.Side["anime-movies"] = s.Store.AnimeKindCounts(p.User.ID)
+		}
 		if n := s.Store.NewFollowHits(p.User.ID); n > 0 {
 			p.Side["radar"] = n
 		}

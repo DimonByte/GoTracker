@@ -52,6 +52,18 @@ func (s *Server) cachedFile(u string) string {
 	return ""
 }
 
+// dropCached deletes the copy of one picture.
+func (s *Server) dropCached(u string) {
+	root, err := os.OpenRoot(s.cacheDir()) // the delete stays inside the cache folder
+	if err != nil {
+		return
+	}
+	defer root.Close()
+	if p := s.cachedFile(u); p != "" {
+		_ = root.Remove(filepath.Join(cacheKey(u)[:2], filepath.Base(p)))
+	}
+}
+
 // cacheImageURL returns the URL the browser should use for a remote image.
 func cacheImageURL(u string) string {
 	if u == "" || strings.HasPrefix(u, "data:") {
@@ -66,8 +78,9 @@ func cacheImageURL(u string) string {
 	}
 	if strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://") {
 		// with the cache off the browser loads the image itself — except in
-		// offline mode, where only what's already cached may be shown
-		if imageCacheOff.Load() && !meta.Offline() {
+		// offline mode, or from a site that is off, where only what's already
+		// cached may be shown
+		if imageCacheOff.Load() && !meta.Offline() && meta.PictureOn(context.Background(), u) && !offForSomeone(u) {
 			return u
 		}
 		return "/cache?u=" + url.QueryEscape(u)
@@ -119,6 +132,9 @@ func (s *Server) ensureCached(ctx context.Context, u string) (string, error) {
 	if meta.Offline() {
 		return "", meta.ErrOffline
 	}
+	if !meta.PictureOn(ctx, u) { // before its name is even looked up
+		return "", meta.ErrOff
+	}
 	if err := meta.CheckURL(u); err != nil {
 		return "", err
 	}
@@ -146,7 +162,7 @@ func (s *Server) serveCache(w http.ResponseWriter, r *http.Request) {
 	// a picture site can turn a download away when the entry page asks for many
 	// at once (and the background copy is busy with the same ones): try again
 	// twice, so the first visit shows every face instead of a grey square
-	for try := 1; err != nil && try <= 2 && !meta.Offline() && ctx.Err() == nil; try++ {
+	for try := 1; err != nil && !errors.Is(err, meta.ErrOff) && try <= 2 && !meta.Offline() && ctx.Err() == nil; try++ {
 		select {
 		case <-ctx.Done():
 		case <-time.After(time.Duration(try) * 700 * time.Millisecond):
@@ -155,6 +171,8 @@ func (s *Server) serveCache(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil && !had && incognito(r) {
 		s.noteIncognitoFile(p) // deleted again when incognito ends
+	} else if err == nil && !had && imageCacheOff.Load() {
+		defer s.dropCached(u) // only passed on: no copies are kept
 	}
 	if err != nil {
 		if r.URL.Query().Get("strict") == "1" {
@@ -188,12 +206,12 @@ func (s *Server) serveCache(w http.ResponseWriter, r *http.Request) {
 // entry page can show — cast, characters, voice actors, staff, episode
 // thumbnails (and their fallbacks) and recommendation covers. Covers and
 // backgrounds are stored separately when the title is saved.
-func (s *Server) prefetchPeople(m *core.Media) {
+func (s *Server) prefetchPeople(ctx context.Context, m *core.Media) {
 	if m == nil || meta.Offline() || imageCacheOff.Load() {
 		return
 	}
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	go func() { // #nosec G118 -- outlives the request on purpose
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
 		defer cancel()
 		var urls []string
 		add := func(u string) {

@@ -42,12 +42,9 @@
 
 <section class="panel" id="media">
   <div class="panel-head"><h2>{{icon "sliders"}} Metadata options</h2></div>
-  <form method="post" action="/admin/media" class="stack" data-no-savebar>{{template "csrf" $p}}<input type="hidden" name="part" value="meta">
     <p class="muted small">{{icon "folder"}} Media folders: <a href="/data#computer">Data Providers → Media folders</a>, with the other local sources (Calibre, Playnite, installed games…).</p>
-    <label class="check"><input type="checkbox" name="enrich_ratings" {{if $d.Enrich}}checked{{end}}> Collect ratings &amp; age ratings from several sites when adding titles (MyAnimeList, Kitsu, Shikimori, IMDb, TVmaze, Wikidata…)</label>
     <p class="muted small">{{icon "key"}} Which sites each library uses, and their keys: <a href="/data#globalmeta">Data Providers → Global metadata</a>; the order per library: <a href="#libraries">Libraries</a>.</p>
-    <div class="form-actions"><button class="btn primary">{{icon "check"}} Save</button></div>
-  </form>
+    <p class="muted small">{{icon "search"}} Ratings from several sites, theme songs, studio logos and the rest that is looked up by itself: <a href="/data#lookups">Data Providers → Other lookups</a>.</p>
 </section>
 
 <section class="panel" id="streaming">{{$st := $d.Stream}}

@@ -19,16 +19,18 @@ images/local/ab/…       covers copied from Calibre / Playnite
 images/uploads/<user id>/  your own uploads: custom covers, photos, avatars
 cache/ab/…              offline copies of every other picture (cast, characters, search results)
 cache/frames/…          episode pictures taken from videos with FFmpeg
+cache/strips/…          small pictures along a video, for the seek bar
 users/<name>/screenshots/  screenshots you save in the player
 ```
-It can also hold `listen.txt` (the network choice, Local PC only or Server), `sounds/` (your own sound files) and `locales/` (extra languages, see [Translating](translating.md)).
+It can also hold `listen.txt` (the network choice, Local PC only or Server), `tls/` ([HTTPS](configuration.md#https): the choice, and the certificate GoTracker made with its key), `sounds/` (your own sound files) and `locales/` (extra languages, see [Translating](translating.md)).
 Older flat image folders are reorganised automatically the first time 1.2 starts. With whole-database encryption on, `gotracker.db` is replaced by `gotracker.db.enc` and backups end in `.db.enc`.
 - **Portable mode**: put a `data` folder next to the executable.
 - **Move it**: Admin → Database → *Move data & restart*.
 
 ## Database & maintenance (Admin)
 - **Database updates**: when a new GoTracker version changes the database, it upgrades it automatically on start, **after taking a backup**. Admin → Database shows the schema version and whether an update is waiting, with an *Apply database update now* button.
-- **Images**: optional compression of downloaded covers, backgrounds and cached images (scaled to a sensible size, saved at the JPEG quality you choose, only kept when smaller), a one-click *Compress existing images*, and a switch to turn the offline image cache off.
+- **Images** (Admin → Storage): optional compression of downloaded covers, backgrounds and cached images (scaled to a sensible size, saved at the JPEG quality you choose, only kept when smaller), a one-click *Compress existing images*, and a switch to turn the offline image cache off. **Cached pictures** there says how long each kind is kept after it was last shown, from 2 days to forever.
+- **Scheduled backups** (Tools → Scheduled jobs): choose how many hours apart, or 0 for never. The newest 30 are kept.
 - **Second backup location** (an external drive, or a synced cloud folder such as OneDrive, Dropbox or Google Drive), with its own retention and an optional copy of the images.
 - Backup, download, restore, integrity check, and **Update & repair** (migrate, remove orphans, reindex, vacuum).
 - **Data check** (Admin → Database, and every week unless you untick *Every week*): looks for damage in GoTracker's own data and fixes what it can on its own:
