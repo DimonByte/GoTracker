@@ -190,7 +190,7 @@
     <div>
       <h3>{{icon "globe"}} What leaves this computer</h3>
       <ul class="checklist">
-        <li><b>Look-ups:</b> what you search for, and the titles' ids, go to the online services that are on, when you search, add, refresh or scan, and the first time you open an anime or manga (its voice actors) or see a studio (its logo). Each of these lookups can be turned off under Data Providers → Other lookups. They see this computer's internet address, as any website does, and a User-Agent that names GoTracker. Your library, notes and scores aren't sent.</li>
+        <li><b>Look-ups:</b> what you search for, and the titles' ids, go to the online services that are on, when you search, add, refresh or scan, and the first time you open a title (everyone in it, and an anime's voice actors and theme songs) or see a studio (its logo). Each of these lookups can be turned off under Data Providers → Other lookups. They see this computer's internet address, as any website does, and a User-Agent that names GoTracker. Your library, notes and scores aren't sent.</li>
         <li><b>Pictures</b> are downloaded by GoTracker and kept in its cache, so your browser doesn't contact the services for them (unless an admin turns the image cache off). None are fetched from a site that is off.</li>
         <li><b>Videos</b> (trailers, anime openings) play from YouTube, Niconico or AnimeThemes only when you press play; those sites then see your browser. YouTube's player is loaded from youtube-nocookie.com and collects data as <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google's Privacy Policy</a> describes. GoTracker uses the YouTube API Services for trailer look-ups when an admin adds a key.</li>
         <li><b>Sync and import</b> send your list changes to the accounts you connect, and only those.</li>
@@ -290,9 +290,22 @@
       </div>
 {{end}}
 
+{{/* S4 E13, or E13 */}}
+{{define "epNum"}}{{if .Season}}S{{.Season}} E{{.Number}}{{else}}E{{or .Number .Abs}}{{end}}{{end}}
+
+{{/* the row over a list of episodes: a tab per season, search, filter. app.js works on the
+     [data-ep-item]s in the same [data-epbox] */}}
+{{define "epTools"}}{{if .Tabs}}<nav class="lang-tabs ep-tabs" aria-label="Seasons">{{range .Tabs}}<button type="button" class="{{if .On}}on{{end}}" data-ep-tab="{{.Key}}" aria-pressed="{{.On}}">{{.Label}} {{if .Done}}<span class="ep-tab-done" title="All watched">{{icon "check"}}</span>{{else}}<em title="{{.Seen}} of {{.N}} watched">{{.Seen}}/{{.N}}</em>{{end}}</button>{{end}}</nav>{{end}}
+{{if gt .N 6}}<div class="ep-tools row gap wrap">
+  <label class="ep-find">{{icon "search"}}<input type="search" data-ep-find placeholder="Find an episode by name or number" aria-label="Find an episode" autocomplete="off"></label>
+  <select data-ep-filter aria-label="Which episodes to show"><option value="">All episodes</option><option value="new">Not watched</option><option value="seen">Watched</option>{{if .Files}}<option value="file">With a file</option>{{end}}</select>
+  {{if .Order}}<button type="button" class="btn small ghost" data-ep-order aria-pressed="false" title="Show the newest episode first">{{icon "sort"}} <span>Oldest first</span></button>{{end}}
+  {{if .Random}}<button type="button" class="btn small ghost" data-ep-random title="Play one of the episodes shown">{{icon "shuffle"}} Random episode</button>{{end}}
+</div>{{end}}{{end}}
+
 {{/* the episode / file picker behind Play now and the entry page's List button (app.js: [data-playnow]) */}}
 {{define "playDlg"}}<dialog class="modal play-dlg" id="playDlg"><div class="play-dlg-body">
-  <div class="row between"><h3 id="playDlgTitle">Play</h3><button type="button" class="icon-btn" data-close aria-label="Close">{{icon "x"}}</button></div>
+  <div class="row between"><div class="play-dlg-head"><h3 id="playDlgTitle">Play</h3><small class="muted" id="playDlgSub"></small></div><button type="button" class="icon-btn" data-close aria-label="Close">{{icon "x"}}</button></div>
   <ol class="play-files" id="playFiles"></ol>
 </div></dialog>{{end}}
 

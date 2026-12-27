@@ -581,4 +581,14 @@ CREATE TABLE IF NOT EXISTS media_voices(
 	voices TEXT NOT NULL DEFAULT '[]'
 );
 `,
+	// What sites answered about a title: its theme songs, its whole cast and staff.
+	`
+CREATE TABLE IF NOT EXISTS media_lookups(
+	media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+	kind TEXT NOT NULL,
+	data TEXT NOT NULL DEFAULT '',
+	fetched TEXT NOT NULL DEFAULT '',
+	PRIMARY KEY(media_id, kind)
+);
+`,
 }

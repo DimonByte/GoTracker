@@ -160,7 +160,7 @@ func (VNDB) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, 
 	}
 	seen := map[string]bool{}
 	for _, va := range v.VA {
-		if seen[va.Character.ID] || len(md.Cast) >= 18 {
+		if seen[va.Character.ID] {
 			continue
 		}
 		seen[va.Character.ID] = true
@@ -168,11 +168,14 @@ func (VNDB) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, 
 		if va.Character.Image != nil {
 			p.Image = va.Character.Image.URL
 		}
-		md.Cast = append(md.Cast, p)
+		if md.AllCast = append(md.AllCast, p); len(md.Cast) < 18 {
+			md.Cast = append(md.Cast, p)
+		}
 	}
 	for _, s := range v.Staff {
-		if len(md.Staff) < 16 {
-			md.Staff = append(md.Staff, core.Person{Name: s.Name, Role: strings.Title(s.Role), URL: "https://vndb.org/" + s.ID})
+		p := core.Person{Name: s.Name, Role: strings.Title(s.Role), URL: "https://vndb.org/" + s.ID}
+		if md.AllStaff = append(md.AllStaff, p); len(md.Staff) < 16 {
+			md.Staff = append(md.Staff, p)
 		}
 	}
 	md.AddID("vndb", v.ID, page)

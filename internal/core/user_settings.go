@@ -224,6 +224,8 @@ type UserSettings struct {
 	BigTargets      bool              `json:"big_targets,omitempty"`       // accessibility: taller buttons, rows and steppers
 	AlwaysFocus     bool              `json:"always_focus,omitempty"`      // accessibility: focus outlines with the mouse too
 	HoverPreviewOff bool              `json:"hover_preview_off,omitempty"` // no preview when hovering a card
+	CastShown       int               `json:"cast_shown,omitempty"`        // people in the cast on an entry page before "Load more" (0 = 18)
+	StaffShown      int               `json:"staff_shown,omitempty"`       // the same for the staff (0 = 16)
 	EntryTabsPill   bool              `json:"entry_tabs_pill,omitempty"`   // no longer used: pills are the default now (see EntryTabsFlat)
 	EntryTabsFlat   bool              `json:"entry_tabs_flat,omitempty"`   // entry page tabs as plain tabs instead of pills
 	// Home page background: "" none, "image" (HomeBgImage), "library" (a random
@@ -397,6 +399,22 @@ func (s UserSettings) SidePos() string {
 		return "pill"
 	}
 	return s.SidebarPos
+}
+
+// CastFirst is how many of a cast an entry page starts with.
+func (s UserSettings) CastFirst() int {
+	if s.CastShown > 0 {
+		return s.CastShown
+	}
+	return 18
+}
+
+// StaffFirst is how many of the staff an entry page starts with.
+func (s UserSettings) StaffFirst() int {
+	if s.StaffShown > 0 {
+		return s.StaffShown
+	}
+	return 16
 }
 
 // TabsPill says whether entry page tabs are drawn as pills (the default).

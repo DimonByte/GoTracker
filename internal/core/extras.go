@@ -44,6 +44,23 @@ func (s *Store) PlayPosFor(userID, entryID int64, file string) (PlayPos, bool) {
 	return p, err == nil
 }
 
+// PlayPositions is where every file of an entry stopped.
+func (s *Store) PlayPositions(userID, entryID int64) []PlayPos {
+	rows, err := s.DB.Query(`SELECT file, episode, pos, dur FROM play_positions WHERE user_id=? AND entry_id=?`, userID, entryID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []PlayPos
+	for rows.Next() {
+		p := PlayPos{EntryID: entryID}
+		if rows.Scan(&p.File, &p.Episode, &p.Pos, &p.Dur) == nil {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // LatestPlayPos is the file of an entry played last (on any device).
 func (s *Store) LatestPlayPos(userID, entryID int64) (PlayPos, bool) {
 	var p PlayPos

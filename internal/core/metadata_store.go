@@ -211,7 +211,10 @@ sources,extra,manual,meta_updated_at,age_rating,age_min,seasons,updated_at`
 			return err
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil || m.AllCast == nil && m.AllStaff == nil {
+		return err
+	}
+	return s.SetMediaPeople(m.ID, m.AllCast, m.AllStaff)
 }
 
 // DeleteMediaIfUnused removes media with no entries.

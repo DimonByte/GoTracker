@@ -1,5 +1,5 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$c := $d.Cur}}
-<div class="player-page" data-file-rel="{{$d.FileRel}}" data-entry="{{$e.ID}}" data-episode="{{$c.Episode}}" data-progress="{{$e.Progress}}" data-kind="{{$c.Kind}}" data-unit="{{(typeInfo $m.Type).Unit}}">
+<div class="player-page" data-file-rel="{{$d.FileRel}}"{{with $d.Spot}}{{if .Pos}} data-spot="{{.Pos}}" data-spot-dev="{{.DeviceID}}"{{end}}{{end}} data-entry="{{$e.ID}}" data-episode="{{$c.Episode}}" data-progress="{{$e.Progress}}" data-kind="{{$c.Kind}}" data-unit="{{(typeInfo $m.Type).Unit}}">
   <div class="player-top">
     <a class="btn ghost small" href="/entry/{{$e.ID}}#files">{{icon "arrow-left"}} {{$m.Title}}</a>
     <div class="player-title"><b title="{{$c.Name}}">{{$et := epTitle $c $m.Title}}{{if $c.Episode}}{{$c.EpLong}}{{with $et}} · {{.}}{{end}}{{else}}{{or $et $c.Name}}{{end}}</b></div>
@@ -263,18 +263,17 @@
 {{end}}
 
 {{/* one file in the player's lists: a picture, the episode's name and details */}}
-{{define "plItem"}}{{$f := .F}}{{$e := .E}}{{$ep := .Ep}}<li class="pl-item{{if eq $f.Index .Cur}} on{{end}}{{if and $f.Episode (le $f.Episode $e.Progress)}} seen{{end}}">
+{{define "plItem"}}{{$f := .F}}{{$e := .E}}{{$ep := .Ep}}<li class="pl-item{{if eq $f.Index .Cur}} on{{end}}{{if and $f.Episode (le $f.Episode $e.Progress)}} seen{{end}}"{{if .Item}} data-ep-item data-tab="{{.Tab}}" data-find="{{lower (printf "%s %d %s %s" (or $f.EpShort "") $f.Episode $ep.Title $f.ListLabel)}}"{{if .Off}} hidden{{end}}{{end}}>
   <a href="/play/{{$e.ID}}?f={{$f.Index}}" title="{{$f.Rel}}">
-    <span class="pl-thumb ep-thumb" data-num="{{or $f.EpShort "•"}}">{{if eq $f.Kind "video"}}{{if $ep.Thumb}}<img class="ep-img" loading="lazy" decoding="async" src="{{imgStrict $ep.Thumb}}" data-alt="/media/{{$e.ID}}/{{$f.Index}}/thumb?frame=1" alt="">{{else}}<img class="ep-img" loading="lazy" decoding="async" src="/media/{{$e.ID}}/{{$f.Index}}/thumb" alt="">{{end}}{{else}}<span class="ep-num">{{or $f.EpShort "•"}}</span>{{end}}{{if and $f.Episode (le $f.Episode $e.Progress)}}<i class="pl-seen" title="Watched">{{icon "check"}}</i>{{end}}</span>
+    <span class="pl-thumb ep-thumb" data-num="{{or $f.EpShort "•"}}">{{if eq $f.Kind "video"}}{{if $ep.Thumb}}<img class="ep-img" loading="lazy" decoding="async" src="{{imgStrict $ep.Thumb}}" data-alt="/media/{{$e.ID}}/{{$f.Index}}/thumb?frame=1" alt="">{{else}}<img class="ep-img" loading="lazy" decoding="async" src="/media/{{$e.ID}}/{{$f.Index}}/thumb" alt="">{{end}}{{else}}<span class="ep-num">{{or $f.EpShort "•"}}</span>{{end}}{{if and $f.Episode (le $f.Episode $e.Progress)}}<i class="pl-seen" title="Watched">{{icon "check"}}</i>{{end}}{{with .Part}}<span class="ep-part" title="{{.}}% watched"><i style="width:{{.}}%"></i></span>{{end}}</span>
     <span class="pl-text">{{if .Next}}<em class="pl-next">Up next</em>{{end}}<span class="pl-name">{{with $f.EpShort}}<b>{{.}}</b> {{end}}{{or $ep.Title $f.ListLabel}}</span>
       <small>{{with $ep.Runtime}}{{.}} min{{end}}{{if and $ep.Runtime $ep.Aired}} · {{end}}{{with $ep.Aired}}{{date .}}{{end}}{{if $f.Subs}} · {{icon "subtitles"}}{{end}}</small>
-      {{if .Rich}}{{with $ep.Synopsis}}<span class="pl-syn">{{truncate . 220}}</span>{{end}}{{end}}</span>
+      {{if .Rich}}{{with $ep.Synopsis}}<span class="pl-syn">{{.}}</span>{{end}}{{end}}</span>
   </a></li>{{end}}
 
-{{/* the Play now / entry List dialog: the same list as beside the player, "Up next" highlighted */}}
-{{define "playDlgList"}}{{$d := .}}{{$e := .E}}<div class="playlist pl-dlg">
-  {{if $d.Groups}}<p class="muted small pl-note">Episodes with more than one file are split into groups.</p>
-  {{range $d.Groups}}<details class="pl-group"{{if .On}} open{{end}}><summary>{{icon "layers"}} <b>{{.Label}}</b> <em>{{len .Files}}</em>{{if .On}} <span class="chip inline">Up next</span>{{end}}</summary>
-  <ol>{{range .Files}}{{template "plItem" (dict "F" . "E" $e "Ep" (index $d.Eps .Episode) "Cur" $d.Cur "Rich" false "Next" (eq .Index $d.Cur))}}{{end}}</ol></details>{{end}}
-  {{else}}<ol>{{range $d.Files}}{{if not .Hidden}}{{template "plItem" (dict "F" . "E" $e "Ep" (index $d.Eps .Episode) "Cur" $d.Cur "Rich" false "Next" (eq .Index $d.Cur))}}{{end}}{{end}}</ol>{{end}}
+{{/* the Play now / entry List dialog: season tabs, search, and the same rows as beside the player */}}
+{{define "playDlgList"}}{{$d := .}}{{$e := .E}}<div class="playlist pl-dlg" data-epbox data-sub="{{if $d.Seen}}{{$d.Seen}} of {{$d.N}} watched{{else}}{{$d.N}} files{{end}}">
+  {{template "epTools" (dict "Tabs" $d.Tabs "N" $d.N "Random" true)}}
+  <ol class="pl-scroll" data-ep-items>{{range $d.Rows}}{{template "plItem" (dict "F" .F "E" $e "Ep" .Ep "Cur" $d.Cur "Rich" true "Next" .Next "Tab" .Tab "Part" .Part "Off" .Off "Item" true)}}{{end}}</ol>
+  <p class="muted ep-none" hidden>No episodes match.</p>
 </div>{{end}}

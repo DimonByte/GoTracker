@@ -24,21 +24,17 @@ func (s *Server) episodeListData(u *core.User, e *core.Entry, eps []core.Episode
 		}
 	}
 	d := map[string]any{"E": e, "Eps": eps, "RS": core.GetRatingSystem(u.Settings.RatingSystem), "Rate": u.Settings.EpisodeRatings,
-		"Ratings": map[int]core.EpisodeRating{}, "Files": map[int]string{}, "Subbed": map[int]bool{}, "Frames": map[int]string{}, "Source": strings.Join(srcs, ", "), "Err": errMsg}
+		"Ratings": map[int]core.EpisodeRating{}, "Source": strings.Join(srcs, ", "), "Err": errMsg}
 	if u.Settings.EpisodeRatings {
 		d["Ratings"] = s.Store.EpisodeRatings(u.ID, e.ID)
 	}
+	var byAbs map[int]MediaFile
 	if e.LocalPath != "" && s.pathAllowed(u, e.LocalPath) {
 		if files, _, err := s.entryMediaFiles(e); err == nil {
-			visible := files[:0:0]
-			for _, f := range files {
-				if !f.Hidden {
-					visible = append(visible, f)
-				}
-			}
-			d["Files"], d["Subbed"], d["Frames"] = episodeFileLinks(e.ID, eps, visible)
+			byAbs = episodeFiles(eps, files)
 		}
 	}
+	d["V"] = s.epListViewFor(u, e, eps, byAbs, time.Now())
 	return d
 }
 
@@ -46,9 +42,9 @@ func (s *Server) episodeListData(u *core.User, e *core.Entry, eps []core.Episode
 // SxxEyy are matched by season and number; plain "Episode 12" by absolute number.
 // subbed marks the episodes whose file has a subtitle file next to it; frames
 // are pictures taken from each episode's video (for episodes without one).
-func episodeFileLinks(entryID int64, eps []core.Episode, files []MediaFile) (links map[int]string, subbed map[int]bool, frames map[int]string) {
+func episodeFileLinks(entryID int64, files map[int]MediaFile) (links map[int]string, subbed map[int]bool, frames map[int]string) {
 	links, subbed, frames = map[int]string{}, map[int]bool{}, map[int]string{}
-	for abs, f := range episodeFiles(eps, files) {
+	for abs, f := range files {
 		links[abs] = fmt.Sprintf("/play/%d?f=%d", entryID, f.Index)
 		subbed[abs] = len(f.Subs) > 0
 		frames[abs] = fmt.Sprintf("/media/%d/%d/thumb?frame=1", entryID, f.Index)

@@ -268,19 +268,8 @@
           {{with .Beside}}<div class="fran-beside"><span class="fran-h">Beside it</span><div class="fran-row">{{range .}}{{template "franNode" (dict "N" . "P" $p)}}{{end}}</div></div>{{end}}
           {{template "franEdit" (dict "D" . "P" $p "ID" $e.ID)}}
         </section>{{end}}
-        {{if $m.Cast}}<section class="panel cast-panel" data-cast="{{$e.ID}}"{{if $d.Cast.Pending}} data-cast-wait{{end}}>{{template "castpanel" $p}}</section>{{end}}
-        {{if $m.Staff}}
-        <section class="panel">
-          <div class="panel-head"><h2>{{with $m.Extra.staff_label}}{{.}}{{else}}{{tx $p "Staff & crew"}}{{end}}</h2>{{with srcOf $m "staff"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{end}}{{end}}</div>
-          {{if $m.Extra.staff_label}}
-            <ol class="tracks">{{range $m.Staff}}<li><a href="/people/view?kind=person&amp;name={{.Name}}">{{.Name}}</a><span class="muted">{{.Role}}</span></li>{{end}}</ol>
-          {{else}}
-            <div class="people">{{range $m.Staff}}<div class="person-cell"><div class="person"><span class="faces"><a href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}">{{if .Image}}<img decoding="async" loading="lazy" src="{{img .Image}}" alt="{{.Name}}">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}</a></span>
-                <span class="pc-names"><span class="pc-name"><a class="pc-link strong" href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}">{{personName $u .}}</a><a class="pc-find" href="/people/view?kind=person&amp;name={{.Name}}" data-find-name="{{.Name}}" title="Open {{.Name}}'s page in Characters &amp; People" aria-label="Open {{.Name}}'s page">{{icon "search"}}</a></span><small class="muted">{{.Role}}</small></span></div>
-              <div class="fav-stars"><button type="button" class="fav-star{{if index $d.FavPeople (favKey "person" .Name 0)}} on{{end}}" data-fav-person data-kind="person" data-name="{{.Name}}" data-native="{{.Native}}" data-role="{{.Role}}" data-image="{{.Image}}" data-url="{{.URL}}" data-media="{{$m.ID}}" title="Favourite: {{.Name}}" aria-label="Favourite {{.Name}}">{{icon "star"}}<small>Favourite</small></button>{{$n := index $d.SeenIn (print "person|" (lower .Name))}}<button type="button" class="fav-star other-titles{{if not $n}} none{{end}}" data-other-titles data-kind="person" data-name="{{.Name}}" data-from="{{$e.ID}}" title="{{if $n}}{{$n}} more of your titles with {{.Name}}{{else}}None of your other titles have {{.Name}}{{end}}">{{icon "layers"}}<small>Other titles{{with $n}} {{.}}{{end}}</small></button></div></div>{{end}}</div>
-          {{end}}
-        </section>
-        {{end}}
+        {{if $m.Cast}}<section class="panel cast-panel" data-cast="{{$e.ID}}"{{if $d.Cast.Pending}} data-people-wait{{end}}>{{template "castpanel" $p}}</section>{{end}}
+        {{if $m.Staff}}<section class="panel staff-panel" data-staff="{{$e.ID}}"{{if $d.Staff.More.Pending}} data-people-wait{{end}}>{{template "staffpanel" $p}}</section>{{end}}
         {{/* one Theme songs panel: MyAnimeList's list, swapped for AnimeThemes' (with videos) when it has the anime */}}
         {{if or $d.X.Op $d.X.Ed}}
         <section class="panel"{{if eq $m.Type "anime"}} data-xsrc="/entry/{{$e.ID}}/sources/themes" data-xkind="themes"{{end}}>
@@ -333,7 +322,7 @@
         {{if or (eq $m.Type "tv") (eq $m.Type "anime")}}
         <section class="panel">
           <div class="panel-head"><h2>{{icon "list"}} {{tx $p "Episodes"}}</h2><button type="button" class="btn small ghost" data-ep-refresh title="Fetch the episode list again">{{icon "refresh"}} Refresh list</button></div>
-          <div id="epList" class="ep-list" data-entry="{{$e.ID}}" {{if not $d.Episodes}}data-load="1"{{end}}>{{if $d.Episodes}}{{template "eplist" $d.EpList}}{{end}}</div>
+          <div id="epList" class="ep-list" data-epbox data-entry="{{$e.ID}}" {{if not $d.Episodes}}data-load="1"{{end}}>{{if $d.Episodes}}{{template "eplist" $d.EpList}}{{end}}</div>
         </section>
         {{end}}
         {{if $d.EpCount}}
@@ -723,21 +712,34 @@ Darling in the FranXX E08.mp4</pre>
             </article>{{end}}
           </div>
 {{else}}<p class="muted">{{with .Err}}Could not load the seasons: {{.}}{{else}}No seasons found yet. Link this show to TVmaze, TMDB or TVDB (Edit metadata) and it will list them.{{end}}</p>{{end}}{{end}}
-{{define "eplist"}}{{$e := .E}}{{$rs := .RS}}{{$rate := .Rate}}{{$r := .Ratings}}{{$files := .Files}}{{$subbed := .Subbed}}{{$frames := .Frames}}
+{{define "eplist"}}{{$e := .E}}{{$rs := .RS}}{{$rate := .Rate}}{{$r := .Ratings}}{{$v := .V}}
 {{if .Eps}}
-{{range .Eps}}<div class="ep-row{{if le .Abs $e.Progress}} seen{{end}}" data-abs="{{.Abs}}">
-  <div class="ep-thumb" data-num="{{.Number}}">{{$frame := index $frames .Abs}}{{if .Thumb}}<img decoding="async" loading="lazy" class="ep-img" src="{{imgStrict .Thumb}}" {{with .ThumbAlt}}data-alt="{{imgStrict .}}"{{else}}{{with $frame}}data-alt="{{.}}"{{end}}{{end}} alt="">{{else if $frame}}<img decoding="async" loading="lazy" class="ep-img ep-frame" src="{{$frame}}" alt="" title="A picture from your video file">{{else}}<span class="ep-num">{{.Number}}</span>{{end}}
-    {{with index $files .Abs}}<a class="ep-play" href="{{.}}" title="Play">{{icon "play"}}</a>{{end}}</div>
+<div class="ep-top">
+  <div class="ep-sum"><div class="row between gap"><b>{{$v.Seen}} of {{len $v.Rows}} watched</b>{{if $v.LeftMin}}<span class="muted small">{{minutes $v.LeftMin}} left</span>{{end}}</div>
+    <span class="pbar" aria-hidden="true"><i style="width:{{$v.SeenPct}}%"></i></span></div>
+  {{with $v.Next}}<div class="ep-next">
+    <span class="ep-next-t"><small class="accent">{{if .Soon}}Next to air{{else}}Up next{{end}}</small><b>{{template "epNum" .}}{{with .Title}} <span class="ep-title">{{.}}</span>{{end}}</b></span>
+    <button type="button" class="btn small ghost" data-ep-jump="{{.Abs}}">Show in list</button>
+    {{if .Play}}<a class="btn small play-now" href="{{.Play}}">{{icon "play"}} {{if .Part}}Continue{{else}}Play{{end}}</a>{{else if not .Soon}}<button type="button" class="btn small" data-ep-progress="{{.Abs}}" data-entry="{{$e.ID}}">{{icon "check"}} Mark watched</button>{{end}}
+  </div>{{end}}
+</div>
+{{template "epTools" (dict "Tabs" $v.Tabs "N" (len $v.Rows) "Files" $v.HasFiles "Order" true)}}
+<div class="ep-rows" data-ep-items>
+{{range $v.Rows}}<div class="ep-row{{if .Seen}} seen{{end}}{{if .Next}} next{{end}}{{if .Soon}} soon{{end}}" data-abs="{{.Abs}}" data-ep-item data-tab="{{.Tab}}" data-find="{{lower (printf "s%de%d s%d e%d %d %s" .Season .Number .Season .Number .Abs .Title)}}"{{if .Play}} data-file{{end}}{{if .Off}} hidden{{end}}>
+  <div class="ep-thumb" data-num="{{.Number}}">{{if .Thumb}}<img decoding="async" loading="lazy" class="ep-img" src="{{imgStrict .Thumb}}" {{with .ThumbAlt}}data-alt="{{imgStrict .}}"{{else}}{{with .Frame}}data-alt="{{.}}"{{end}}{{end}} alt="">{{else if .Frame}}<img decoding="async" loading="lazy" class="ep-img ep-frame" src="{{.Frame}}" alt="" title="A picture from your video file">{{else}}<span class="ep-num">{{.Number}}</span>{{end}}
+    {{with .Play}}<a class="ep-play" href="{{.}}" title="Play" aria-label="Play">{{icon "play"}}</a>{{end}}{{with .Part}}<span class="ep-part" title="{{.}}% watched"><i style="width:{{.}}%"></i></span>{{end}}</div>
   <div class="ep-body">
-    <div class="ep-head"><b>{{if .Season}}S{{.Season}} · E{{.Number}}{{else}}E{{.Number}}{{end}}</b>{{with .Title}} <span class="ep-title">{{.}}</span>{{end}}</div>
-    <div class="muted small ep-row-meta">{{with .Aired}}{{date .}}{{end}}{{if .Runtime}} · {{.Runtime}} min{{end}}{{if gt .Abs 0}} · #{{.Abs}}{{end}}{{if index $subbed .Abs}} · <span class="sub-ic" title="Subtitle file found for this episode" aria-label="Has subtitles">{{icon "subtitles"}}</span>{{end}}</div>
-    {{with .Synopsis}}<p class="ep-syn" title="Click to expand">{{.}}</p>{{end}}
+    <div class="ep-head"><b>{{template "epNum" .}}</b>{{with .Title}} <span class="ep-title">{{.}}</span>{{end}}{{if .Next}} <span class="chip inline">{{if .Soon}}Next to air{{else}}Up next{{end}}</span>{{end}}</div>
+    <div class="muted small ep-row-meta">{{with .Aired}}{{date .}}{{end}}{{if .Runtime}}{{if .Aired}} · {{end}}{{.Runtime}} min{{end}}{{if and .Season (ne .Abs .Number)}} · #{{.Abs}}{{end}}{{if .Subbed}} · <span class="sub-ic" title="Subtitle file found for this episode" aria-label="Has subtitles">{{icon "subtitles"}}</span>{{end}}</div>
+    {{with .Synopsis}}<p class="ep-syn">{{.}}</p>{{end}}
   </div>
   <div class="ep-side">
-    {{if $rate}}{{$v := epScore $r $rs .Abs}}<button type="button" class="mini ep-rate-btn{{if $v}} has{{end}}" data-ep-rate-btn title="Rate this episode" aria-label="Rate episode {{.Abs}}">{{icon "star"}}<span>Rate</span></button><input type="number" class="ep-rate" min="0" max="{{$rs.Max}}" step="{{$rs.Step}}" value="{{epScore $r $rs .Abs}}" placeholder="–" data-episode="{{.Abs}}" data-entry="{{$e.ID}}" aria-label="Rating for episode {{.Abs}}">{{else}}<a class="mini ep-rate-btn off" href="/settings#episode_ratings" aria-disabled="true" title="Rating each episode is turned off. Turn on “Rate every episode / chapter” in Settings first (click to go there)." aria-label="Rating episodes is turned off">{{icon "star"}}<span>Rate</span></a>{{end}}
-    <button type="button" class="mini ep-seen" data-ep-progress="{{.Abs}}" data-entry="{{$e.ID}}" title="Mark watched up to here">{{icon "check"}}</button>
+    {{if $rate}}{{$x := epScore $r $rs .Abs}}<button type="button" class="mini ep-rate-btn{{if $x}} has{{end}}" data-ep-rate-btn title="Rate this episode" aria-label="Rate episode {{.Abs}}">{{icon "star"}}<span>Rate</span></button><input type="number" class="ep-rate" min="0" max="{{$rs.Max}}" step="{{$rs.Step}}" value="{{$x}}" placeholder="–" data-episode="{{.Abs}}" data-entry="{{$e.ID}}" aria-label="Rating for episode {{.Abs}}">{{else}}<a class="mini ep-rate-btn off" href="/settings#episode_ratings" aria-disabled="true" title="Rating each episode is turned off. Turn on “Rate every episode / chapter” in Settings first (click to go there)." aria-label="Rating episodes is turned off">{{icon "star"}}<span>Rate</span></a>{{end}}
+    {{$last := eq .Abs $e.Progress}}<button type="button" class="mini ep-seen" data-ep-progress="{{if $last}}{{add .Abs -1}}{{else}}{{.Abs}}{{end}}" data-entry="{{$e.ID}}" title="{{if $last}}Mark as not watched{{else}}Mark watched up to here{{end}}" aria-label="{{if $last}}Mark episode {{.Abs}} as not watched{{else}}Mark watched up to episode {{.Abs}}{{end}}">{{icon "check"}}</button>
   </div>
 </div>{{end}}
+</div>
+<p class="muted ep-none" hidden>No episodes match.</p>
 <p class="muted small ep-src">Episode data: {{.Source}}</p>
 {{else}}<p class="muted">{{with .Err}}{{.}}{{else}}No episode list found for this title.{{end}} Link a source such as TVmaze, TMDB or Kitsu under <b>Find / replace metadata</b>, then press <b>Refresh list</b>.</p>{{end}}
 {{end}}
@@ -793,6 +795,9 @@ Darling in the FranXX E08.mp4</pre>
 {{define "castpanel"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$u := $p.User.Settings}}
           <div class="panel-head"><h2>{{if or (eq $m.Type "anime") (eq $m.Type "manga") (eq $m.Type "vn")}}{{tx $p "Characters & voice actors"}}{{else}}{{tx $p "Cast"}}{{end}}</h2>{{with srcOf $m "cast"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{end}}{{end}}</div>
           {{with $d.Cast.Tabs}}<nav class="lang-tabs" aria-label="{{tx $p "Language"}}">{{range .}}<a href="/entry/{{$e.ID}}?cast={{.Lang}}" data-cast-lang="{{.Lang}}" class="{{if .On}}on{{end}}"{{if .On}} aria-current="true"{{end}}>{{if .Flag}}{{.Flag}}{{else}}{{icon "globe"}}{{end}} {{tx $p .Lang}} <em>{{.N}}</em></a>{{end}}</nav>{{end}}
+{{template "castcells" .}}
+{{end}}
+{{define "castcells"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$u := $p.User.Settings}}
           <div class="people">{{range $d.Cast.List}}
             {{$drawn := or (eq $m.Type "anime") (eq $m.Type "manga") (eq $m.Type "vn")}}
             {{$charImg := ""}}{{$personImg := .Image}}{{if .ActorImage}}{{$charImg = .Image}}{{$personImg = .ActorImage}}{{else if and $drawn .Character}}{{$charImg = .Image}}{{$personImg = ""}}{{end}}
@@ -815,4 +820,24 @@ Darling in the FranXX E08.mp4</pre>
               </div>
             </div>{{end}}
           </div>
+          {{template "peoplemore" $d.Cast.More}}
 {{end}}
+
+{{/* the staff section; "staffcells" and "castcells" are what Load more adds to it */}}
+{{define "staffpanel"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$u := $p.User.Settings}}
+          <div class="panel-head"><h2>{{with $m.Extra.staff_label}}{{.}}{{else}}{{tx $p "Staff & crew"}}{{end}}</h2>{{with srcOf $m "staff"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{end}}{{end}}</div>
+          {{if $m.Extra.staff_label}}
+            <ol class="tracks">{{range $d.Staff.List}}<li><a href="/people/view?kind=person&amp;name={{.Name}}">{{.Name}}</a><span class="muted">{{.Role}}</span></li>{{end}}</ol>
+          {{else}}{{template "staffcells" .}}{{end}}
+{{end}}
+{{define "staffcells"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$u := $p.User.Settings}}
+          <div class="people">{{range $d.Staff.List}}<div class="person-cell"><div class="person"><span class="faces"><a href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}">{{if .Image}}<img decoding="async" loading="lazy" src="{{img .Image}}" alt="{{.Name}}">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}</a></span>
+                <span class="pc-names"><span class="pc-name"><a class="pc-link strong" href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}">{{personName $u .}}</a><a class="pc-find" href="/people/view?kind=person&amp;name={{.Name}}" data-find-name="{{.Name}}" title="Open {{.Name}}'s page in Characters &amp; People" aria-label="Open {{.Name}}'s page">{{icon "search"}}</a></span><small class="muted">{{.Role}}</small></span></div>
+              <div class="fav-stars"><button type="button" class="fav-star{{if index $d.FavPeople (favKey "person" .Name 0)}} on{{end}}" data-fav-person data-kind="person" data-name="{{.Name}}" data-native="{{.Native}}" data-role="{{.Role}}" data-image="{{.Image}}" data-url="{{.URL}}" data-media="{{$m.ID}}" title="Favourite: {{.Name}}" aria-label="Favourite {{.Name}}">{{icon "star"}}<small>Favourite</small></button>{{$n := index $d.SeenIn (print "person|" (lower .Name))}}<button type="button" class="fav-star other-titles{{if not $n}} none{{end}}" data-other-titles data-kind="person" data-name="{{.Name}}" data-from="{{$e.ID}}" title="{{if $n}}{{$n}} more of your titles with {{.Name}}{{else}}None of your other titles have {{.Name}}{{end}}">{{icon "layers"}}<small>Other titles{{with $n}} {{.}}{{end}}</small></button></div></div>{{end}}</div>
+          {{template "peoplemore" $d.Staff.More}}
+{{end}}
+{{define "peoplemore"}}{{if .Left}}<div class="people-more row gap wrap" data-people-more="{{.URL}}" data-from="{{.From}}">
+  <span class="muted">+{{.Left}} more {{.What}}</span>
+  <button type="button" class="btn small" data-n="{{.Next}}">Load {{.Next}} more</button>
+  {{if gt .Left 10}}<button type="button" class="btn small ghost" data-n="{{.Left}}">Show all</button>{{end}}</div>
+{{else if .Pending}}<p class="people-more muted small">Looking for the rest of the list…</p>{{end}}{{end}}

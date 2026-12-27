@@ -674,7 +674,7 @@ func (x *peopleIndex) find(kind, name, variant string, from int64) *personAgg {
 
 // seenInFor counts, for everyone in the cast shown and the staff, how many
 // other titles of yours they're in ("person|name", "character|name").
-func (s *Server) seenInFor(u *core.User, e *core.Entry, cast []core.Person) map[string]int {
+func (s *Server) seenInFor(u *core.User, e *core.Entry, cast, staff []core.Person) map[string]int {
 	x := s.peopleOf(u)
 	out := map[string]int{}
 	add := func(kind, name string) {
@@ -695,7 +695,7 @@ func (s *Server) seenInFor(u *core.User, e *core.Entry, cast []core.Person) map[
 		add("person", c.Name)
 		add("character", c.Character)
 	}
-	for _, c := range e.Media.Staff {
+	for _, c := range staff {
 		add("person", c.Name)
 	}
 	return out

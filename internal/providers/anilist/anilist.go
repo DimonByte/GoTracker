@@ -93,32 +93,8 @@ type alMedia struct {
 			Node   struct{ Name string }
 		}
 	}
-	Staff struct {
-		Edges []struct {
-			Role string
-			Node struct {
-				Name    alName
-				Image   struct{ Medium string }
-				SiteURL string `json:"siteUrl"`
-			}
-		}
-	}
-	Characters struct {
-		Edges []struct {
-			Role string
-			Node struct {
-				Name    alName
-				Image   struct{ Medium string }
-				SiteURL string `json:"siteUrl"`
-			}
-			VoiceActors []struct {
-				Name     alName
-				Language string `json:"languageV2"`
-				Image    struct{ Medium string }
-				SiteURL  string `json:"siteUrl"`
-			} `json:"voiceActors"`
-		}
-	}
+	Staff             alStaff
+	Characters        alChars
 	NextAiringEpisode *struct {
 		AiringAt int64 `json:"airingAt"`
 		Episode  int
@@ -157,6 +133,40 @@ type alMedia struct {
 	}
 }
 
+type alStaff struct {
+	PageInfo struct {
+		HasNextPage bool `json:"hasNextPage"`
+	} `json:"pageInfo"`
+	Edges []struct {
+		Role string
+		Node struct {
+			Name    alName
+			Image   struct{ Medium string }
+			SiteURL string `json:"siteUrl"`
+		}
+	}
+}
+
+type alChars struct {
+	PageInfo struct {
+		HasNextPage bool `json:"hasNextPage"`
+	} `json:"pageInfo"`
+	Edges []struct {
+		Role string
+		Node struct {
+			Name    alName
+			Image   struct{ Medium string }
+			SiteURL string `json:"siteUrl"`
+		}
+		VoiceActors []struct {
+			Name     alName
+			Language string `json:"languageV2"`
+			Image    struct{ Medium string }
+			SiteURL  string `json:"siteUrl"`
+		} `json:"voiceActors"`
+	}
+}
+
 const alSearchFields = `id idMal type format status title{romaji english native} coverImage{large extraLarge} startDate{year} episodes chapters isAdult averageScore description(asHtml:false)`
 
 func (AniList) Search(ctx context.Context, q string, t core.MediaType, adult bool) ([]meta.Result, error) {
@@ -187,13 +197,18 @@ func (AniList) Search(ctx context.Context, q string, t core.MediaType, adult boo
 	return res, nil
 }
 
+const (
+	alStaffFields = `edges{role node{name{full native first last} image{medium} siteUrl}}`
+	alCharFields  = `edges{role node{name{full native first last} image{medium} siteUrl} voiceActors(sort:RELEVANCE){languageV2 name{full native first last} image{medium} siteUrl}}`
+)
+
 const alFields = `
 id idMal type format status title{romaji english native} synonyms description(asHtml:false)
 startDate{year month day} endDate{year month day} season seasonYear episodes duration chapters volumes
 coverImage{extraLarge large} bannerImage genres tags{name rank isMediaSpoiler isAdult} averageScore meanScore popularity isAdult countryOfOrigin siteUrl trailer{id site}
 studios{edges{isMain node{name}}}
-staff(perPage:16,sort:RELEVANCE){edges{role node{name{full native first last} image{medium} siteUrl}}}
-characters(perPage:18,sort:[ROLE,RELEVANCE]){edges{role node{name{full native first last} image{medium} siteUrl} voiceActors(sort:RELEVANCE){languageV2 name{full native first last} image{medium} siteUrl}}}
+staff(perPage:16,sort:RELEVANCE){` + alStaffFields + `}
+characters(perPage:18,sort:[ROLE,RELEVANCE]){` + alCharFields + `}
 nextAiringEpisode{airingAt episode}
 externalLinks{site url type}
 stats{scoreDistribution{score amount}}
@@ -275,6 +290,51 @@ func hasLanguage(m alMedia, lang string) bool {
 	return false
 }
 
+// staff converts the people who made it, in AniList's order.
+func (m alMedia) staff() []core.Person {
+	out := []core.Person{}
+	for _, s := range m.Staff.Edges {
+		out = append(out, s.Node.Name.person(s.Role, s.Node.Image.Medium, s.Node.SiteURL))
+	}
+	return out
+}
+
+// cast converts the characters, each with the actor of the language the title
+// was made in, and everyone who voices them in any language.
+func (m alMedia) cast() (cast []core.Person, voices []core.Voice) {
+	cast = []core.Person{}
+	orig := core.CountryLanguage(m.CountryOfOrigin)
+	if !hasLanguage(m, orig) {
+		orig = "Japanese"
+	}
+	voices = []core.Voice{}
+	for _, c := range m.Characters.Edges {
+		p := core.Person{Character: c.Node.Name.Full, Role: strings.Title(strings.ToLower(c.Role)), Image: c.Node.Image.Medium, URL: c.Node.SiteURL}
+		// the actor in the language it was made in is the cast; the others go to Voices
+		perLang, main := map[string]int{}, -1
+		for i, va := range c.VoiceActors {
+			if va.Name.Full == "" || va.Language == "" || perLang[va.Language] == 3 {
+				continue
+			}
+			if perLang[va.Language]++; main < 0 && va.Language == orig {
+				main = i
+			}
+			voices = append(voices, core.Voice{Character: c.Node.Name.Full, Lang: va.Language, Name: va.Name.Full, Native: va.Name.Native, First: va.Name.First, Last: va.Name.Last, Image: va.Image.Medium, URL: va.SiteURL})
+		}
+		if main >= 0 {
+			va := c.VoiceActors[main]
+			p.Name, p.Native, p.First, p.Last = va.Name.Full, va.Name.Native, va.Name.First, va.Name.Last
+			p.URL = va.SiteURL
+			p.ActorImage = va.Image.Medium
+		} else {
+			p.Name, p.Native, p.First, p.Last = c.Node.Name.Full, c.Node.Name.Native, c.Node.Name.First, c.Node.Name.Last
+			p.Character = ""
+		}
+		cast = append(cast, p)
+	}
+	return cast, voices
+}
+
 func alToMedia(m alMedia) *core.Media {
 	t := core.Anime
 	if m.Type == "MANGA" {
@@ -321,9 +381,9 @@ func alToMedia(m alMedia) *core.Media {
 			md.Studios = append(md.Studios, s.Node.Name)
 		}
 	}
-	for _, s := range m.Staff.Edges {
-		p := s.Node.Name.person(s.Role, s.Node.Image.Medium, s.Node.SiteURL)
-		md.Staff = append(md.Staff, p)
+	md.Staff = m.staff()
+	for i, s := range m.Staff.Edges {
+		p := md.Staff[i]
 		if t == core.Manga && (strings.Contains(s.Role, "Story") || strings.Contains(s.Role, "Art")) && len(md.Creators) < 3 {
 			md.Creators = append(md.Creators, p)
 		}
@@ -335,35 +395,7 @@ func alToMedia(m alMedia) *core.Media {
 			}
 		}
 	}
-	orig := core.CountryLanguage(m.CountryOfOrigin)
-	if !hasLanguage(m, orig) {
-		orig = "Japanese"
-	}
-	md.Voices = []core.Voice{}
-	for _, c := range m.Characters.Edges {
-		p := core.Person{Character: c.Node.Name.Full, Role: strings.Title(strings.ToLower(c.Role)), Image: c.Node.Image.Medium, URL: c.Node.SiteURL}
-		// the actor in the language it was made in is the cast; the others go to Voices
-		perLang, main := map[string]int{}, -1
-		for i, va := range c.VoiceActors {
-			if va.Name.Full == "" || va.Language == "" || perLang[va.Language] == 3 {
-				continue
-			}
-			if perLang[va.Language]++; main < 0 && va.Language == orig {
-				main = i
-			}
-			md.Voices = append(md.Voices, core.Voice{Character: c.Node.Name.Full, Lang: va.Language, Name: va.Name.Full, Native: va.Name.Native, First: va.Name.First, Last: va.Name.Last, Image: va.Image.Medium, URL: va.SiteURL})
-		}
-		if main >= 0 {
-			va := c.VoiceActors[main]
-			p.Name, p.Native, p.First, p.Last = va.Name.Full, va.Name.Native, va.Name.First, va.Name.Last
-			p.URL = va.SiteURL
-			p.ActorImage = va.Image.Medium
-		} else {
-			p.Name, p.Native, p.First, p.Last = c.Node.Name.Full, c.Node.Name.Native, c.Node.Name.First, c.Node.Name.Last
-			p.Character = ""
-		}
-		md.Cast = append(md.Cast, p)
-	}
+	md.Cast, md.Voices = m.cast()
 	if m.NextAiringEpisode != nil && m.NextAiringEpisode.AiringAt > 0 {
 		md.NextAirAt = meta.UnixRFC(m.NextAiringEpisode.AiringAt)
 		md.NextEpisode = m.NextAiringEpisode.Episode

@@ -42,6 +42,7 @@ internal/core/                  domain model + SQLite
   people_favorites.go episodes.go  favourite people, episode lists
   metadata_store.go             media rows & external ids
   voices.go                     voice actors in every language
+  media_lookups.go              answers of sites kept per title (people, theme songs)
   metadata_merge.go             field-by-field metadata replacement
   history_log.go                audit log
   vault_encryption.go           per-user encryption
@@ -87,6 +88,8 @@ internal/web/                   HTTP server, templates, static assets (embedded)
   entry_story.go taste_drift.go  watch orders, finish-by, your history with a title; taste by year
   previously_on.go              the player's "Previously on" card
   local_scan.go subtitles.go    media-folder scan, subtitle discovery
+  entry_people.go              everyone in a title, and its kept theme songs
+  episode_view.go              the Episodes tab and the episode window
   cast_voices.go people.go      the cast by language, Characters & People
   schedule.go quick_job.go      Scheduled jobs; work that runs as a job when it takes long
   strips.go streaming.go        seek bar previews made ahead of time, limits on playing videos

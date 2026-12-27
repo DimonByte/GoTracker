@@ -98,6 +98,11 @@
     <fieldset><legend>{{icon "sliders"}} {{tx $p "Behaviour"}}</legend>
       <label class="check"><input type="checkbox" name="lib_quick" {{if not $s.LibQuickOff}}checked{{end}}> Library pages: quick links to the other libraries<span class="hint">The row of libraries over the top of a library's background (pill bar layout)</span></label>
       <label class="check"><input type="checkbox" name="entry_tabs_pill" {{if $s.TabsPill}}checked{{end}}> Entry pages: show the tabs (Overview, Episodes, Seasons…) as pills<span class="hint">Rounded buttons in a floating bar, to match the Pill layout; works with any sidebar position</span></label>
+      <div class="row gap wrap">
+        <label>Entry pages: characters shown at first<input type="number" name="cast_shown" min="1" max="1000" value="{{$s.CastFirst}}" class="w7"></label>
+        <label>Staff shown at first<input type="number" name="staff_shown" min="1" max="1000" value="{{$s.StaffFirst}}" class="w7"></label>
+      </div>
+      <p class="muted small">A button under each list loads more, and says how many are left.</p>
       <label class="check"><input type="checkbox" name="hover_preview" {{if not $s.HoverPreviewOff}}checked{{end}}> Show a preview (background, description, ratings) when you rest the mouse on a cover or row</label>
       <label class="check"><input type="checkbox" name="now_playing" {{if not $s.NowPlayingOff}}checked{{end}}> Show a “Now playing” bar when a video plays in another tab (play, pause and skip from here)</label>
       <label class="check"><input type="checkbox" name="spoiler_guard" {{if $s.SpoilerGuard}}checked{{end}}> Spoiler protection: blur the titles, descriptions, pictures, runtimes and ratings of episodes you haven't watched yet (click one to show it)</label>
@@ -146,7 +151,7 @@
   <form method="post" action="/settings/playback" class="stack">{{template "csrf" $p}}<input type="hidden" name="part" value="player">
     <fieldset><legend>{{icon "play"}} {{tx $p "Starting and watching"}}</legend>
       <label class="check"><input type="checkbox" name="player_resume" {{if $s.PlayerResume}}checked{{end}}> Continue where I stopped when I play something again (otherwise it starts from the beginning)</label>
-      <label class="check" title="The box over the video that offers to go on from where another device stopped"><input type="checkbox" name="resume_ask" {{if not $s.NoResumeAsk}}checked{{end}}> Ask "Continue from…?" when I stopped somewhere else on another device</label>
+      <label class="check" title="The box over the video that offers to go on from where you stopped"><input type="checkbox" name="resume_ask" {{if not $s.NoResumeAsk}}checked{{end}}> Ask to continue when I stopped partway, here or somewhere else on another device</label>
       <label class="check" title="Thin amber marks over the parts you jumped past"><input type="checkbox" name="mark_skips" {{if $s.MarkSkips}}checked{{end}}> Mark the parts I skipped on the seek bar</label>
       <label class="check"><input type="checkbox" name="player_fullscreen" {{if $s.PlayerFullscreen}}checked{{end}}> Go fullscreen when I start playing</label>
       <label class="check" title="Back to a show after two weeks or more: your score and notes for the last episode, in the corner for a few seconds"><input type="checkbox" name="previously_on" {{if not $s.NoPreviouslyOn}}checked{{end}}> Show "Previously on" when I come back to a show</label>

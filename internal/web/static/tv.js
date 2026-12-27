@@ -632,13 +632,15 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
 
     // where you were (Settings → Playback → continue where I stopped), or ?t=
     const q = new URLSearchParams(location.search), startAt = parseFloat(q.get("t") || "0");
-    const saved = parseFloat(store.get(key) || "0");
+    // (kept under the file's name; its number changes when files are added)
+    const spotKey = `pos-${tvp.dataset.entry}-${tvp.dataset.fileRel}`;
+    const saved = parseFloat(store.get(spotKey) || "") || (tvp.dataset.spotDev && tvp.dataset.spotDev === store.get("gt-device-id") ? parseFloat(tvp.dataset.spot) || 0 : 0);
     v.addEventListener("loadedmetadata", () => {
       if (startAt > 0 && startAt < v.duration) v.currentTime = startAt;
       else if (tvp.dataset.resume && saved > 30 && saved < v.duration - 30 && saved / v.duration * 100 >= (+tvp.dataset.resumeMin || 0) && saved / v.duration * 100 <= (+tvp.dataset.resumeMax || 100)) { v.currentTime = saved; toast(`Resumed at ${clockOf(saved)}`); }
     }, { once: true });
     let lastSave = 0;
-    v.addEventListener("timeupdate", () => { if (Date.now() - lastSave > 5000) { lastSave = Date.now(); store.set(key, String(v.currentTime)); } });
+    v.addEventListener("timeupdate", () => { if (Date.now() - lastSave > 5000) { lastSave = Date.now(); if (v.currentTime >= 30 || saved <= 30) { store.set(spotKey, String(v.currentTime)); store.set(key, String(v.currentTime)); } } });
 
     // other tabs show a "Now playing" bar (app.js)
     if (window.BroadcastChannel && !shell) {
@@ -656,15 +658,20 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
       let dev = store.get("gt-device-id") || "";
       if (!dev) { dev = Math.random().toString(36).slice(2, 12); store.set("gt-device-id", dev); }
       let last = 0;
-      const save = (force) => {
-        if (!file || !v.duration || (!force && Date.now() - last < 10000)) return;
+      // the last known spot: the page being left empties its videos, maybe before this hears of it
+      let at = 0, len = 0;
+      const note = () => { if (v.duration) { at = v.ended ? v.duration : v.currentTime; len = v.duration; } };
+      const save = (force, leaving) => {
+        note();
+        if (!file || !len || (!force && Date.now() - last < 10000)) return;
         last = Date.now();
-        const body = new URLSearchParams({ csrf, entry, file, f: tvp.dataset.f || "0", ep: tvp.dataset.episode || "0", pos: String(v.ended ? v.duration : v.currentTime), dur: String(v.duration), device: dev, tv: "1" });
+        const body = new URLSearchParams({ csrf, entry, file, f: tvp.dataset.f || "0", ep: tvp.dataset.episode || "0", pos: String(at), dur: String(len), device: dev, tv: "1" });
+        if (leaving && navigator.sendBeacon?.("/play/pos", body)) return;
         fetch("/play/pos", { method: "POST", body, credentials: "same-origin", keepalive: true, headers: { "X-CSRF-Token": csrf } }).catch(() => {});
       };
-      v.addEventListener("timeupdate", () => { if (!v.paused) save(false); });
+      v.addEventListener("timeupdate", () => { note(); if (!v.paused) save(false); });
       ["pause", "ended", "seeked"].forEach((ev) => v.addEventListener(ev, () => save(true)));
-      window.addEventListener("pagehide", () => save(true));
+      window.addEventListener("pagehide", () => save(true, true));
       const ask = (text, yesLabel, yes) => {
         if (tvp.dataset.ask !== "1") return;
         const box = document.createElement("div"); box.className = "tvp-continue"; box.setAttribute("role", "dialog");
@@ -700,8 +707,8 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
             ask(`${l.ep ? "Episode " + l.ep : "Another file"} was left at ${clockOf(l.pos)} on ${l.device} (${j.latest_ago}).`, "Go there", () => go(`/tv/play/${entry}?f=${l.f}&t=${Math.floor(l.pos)}`));
             return;
           }
-          if (!h || h.device_id === dev || h.pos < 30 || h.pos > v.duration - 30 || Math.abs(h.pos - v.currentTime) < 20) return;
-          ask(`Continue from ${clockOf(h.pos)}? You stopped there on ${h.device} (${j.ago}).`, "Continue", () => { v.currentTime = h.pos; v.play().catch(() => {}); });
+          if (!h || h.pos < 30 || h.pos > v.duration - 30 || Math.abs(h.pos - v.currentTime) < 20) return;
+          ask(h.device_id === dev ? `Resume where you left off (${clockOf(h.pos)})?` : `Continue from ${clockOf(h.pos)}? You stopped there on ${h.device} (${j.ago}).`, "Continue", () => { v.currentTime = h.pos; v.play().catch(() => {}); });
         }).catch(() => {});
       }, { once: true });
     }

@@ -29,6 +29,7 @@ var lookups = []lookup{
 	{Key: "arm", Name: "ID matching (ARM)", Does: "Matches an anime's MyAnimeList id to its AniDB, TMDB, Kitsu and IMDb ids, so those can add their ratings", When: "With ratings from other sites", Site: true},
 	{Key: "animethemes", Name: "Theme songs (AnimeThemes)", Does: "Opening and ending songs, with links to their videos", When: "When you open an anime", Site: true},
 	{Key: "voices", Name: "Voice actors by language", Does: "The cast in every language it was dubbed in", When: "The first time you open an anime or manga", Sites: []string{"anilist"}},
+	{Key: "people", Name: "Full cast and staff", Does: "Everyone in a title, not only the first few", When: "The first time you open a title", Sites: []string{"anilist", "tmdb", "tvmaze", "vndb"}},
 	{Key: "episode_pictures", Name: "Extra episode pictures", Does: "Fills in pictures, titles and descriptions the episode list is missing", When: "When an anime's episode list is fetched", Sites: []string{"anilist", "tvmaze"}},
 	{Key: "watch", Name: "Where to watch", Does: "Which services stream, rent or sell it in your country", When: "When you open a movie or show", Sites: []string{"tmdb"}},
 	{Key: "collection", Name: "Movie series", Does: "The other movies in the same series", When: "When you open a movie", Sites: []string{"tmdb"}},

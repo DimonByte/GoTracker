@@ -4104,22 +4104,47 @@ ${k} = ${g[k]}` : "");
       const me = ++turn, nav = a.parentElement;
       window.gtTabMove(nav, () => [...nav.children].forEach((x) => { x.classList.toggle("on", x === a); if (x === a) x.setAttribute("aria-current", "true"); else x.removeAttribute("aria-current"); }));
       try {
-        const next = (await castOf(box, a.dataset.castLang)).querySelector(".people");
+        const got = await castOf(box, a.dataset.castLang), next = got.querySelector(".people");
         if (me !== turn || !next) return;
         box.querySelector(".people").replaceWith(next);
+        box.querySelector(".people-more")?.remove();
+        next.after(...got.querySelectorAll(".people-more"));
         window.gtPaneIn(next);
       } catch (err) { toast(err.message); }
     });
-    // the first visit: the other languages are still being looked up
-    const box = $("[data-cast-wait]");
-    let tries = 0;
-    const look = async () => {
-      const next = await castOf(box).catch(() => null);
-      if (turn) return;
-      if (next?.querySelector(".lang-tabs")) box.replaceChildren(...next.childNodes);
-      else if (++tries < 3) setTimeout(look, 3000);
-    };
-    if (box) setTimeout(look, 1500);
+    // Load more / Show all: the next people go under the ones shown
+    document.addEventListener("click", async (e) => {
+      const b = e.target.closest?.("[data-people-more] button[data-n]");
+      if (!b) return;
+      const more = b.closest("[data-people-more]"), sec = more.closest("section"), me = turn;
+      const lang = sec.querySelector("a[data-cast-lang].on")?.dataset.castLang || "";
+      b.disabled = true; b.classList.add("loading");
+      try {
+        const q = new URLSearchParams({ from: more.dataset.from, n: b.dataset.n, lang });
+        const r = await fetch(`${more.dataset.peopleMore}?${q}`, { credentials: "same-origin" });
+        if (!r.ok) throw new Error("The list couldn't be loaded");
+        const got = new DOMParser().parseFromString(await r.text(), "text/html").body;
+        if (me !== turn) return;
+        const cells = [...got.querySelector(".people").children];
+        sec.querySelector(".people").append(...cells);
+        more.replaceWith(...got.querySelectorAll(".people-more"));
+        cells[0]?.querySelector("a")?.focus({ preventScroll: true });
+      } catch (err) { b.disabled = false; b.classList.remove("loading"); toast(err.message); }
+    });
+    // the first visit: the rest of the people are still being looked up
+    $$("[data-people-wait]").forEach((sec) => {
+      let tries = 0;
+      const url = sec.dataset.cast ? `/entry/${sec.dataset.cast}/cast` : `/entry/${sec.dataset.staff}/staff`;
+      const look = async () => {
+        let r = null, next = null;
+        try { r = await fetch(url, { credentials: "same-origin" }); if (r.ok) next = new DOMParser().parseFromString(await r.text(), "text/html").body; } catch (e) {}
+        if (turn && sec.dataset.cast) return; // a language was picked meanwhile
+        if (r?.status === 202 && ++tries < 12) { setTimeout(look, 3000); return; }
+        if (next?.childElementCount) sec.replaceChildren(...next.childNodes);
+        if (r?.status === 202) sec.querySelector("p.people-more")?.remove();
+      };
+      setTimeout(look, 1500);
+    });
   }
 
   // ---------- entry page tabs ----------
@@ -4168,6 +4193,7 @@ ${k} = ${g[k]}` : "");
       const r = await fetch(`/entry/${epList.dataset.entry}/episodes${refresh ? "?refresh=1" : ""}`, { credentials: "same-origin" });
       epList.innerHTML = await r.text();
       delete epList.dataset.load;
+      window.gtEpShow(epList);
       if (epList.querySelector(".ep-row")) $$(".ep-grid").forEach((g) => (g.hidden = true));
     } catch (e) { epList.innerHTML = `<p class="muted">Could not load episodes: ${escapeHTML(e.message)}</p>`; }
     epList.classList.remove("loading");
@@ -4550,10 +4576,14 @@ Switch anyway?`)) { sel.value = was; return; }
     const b = ev.target.closest("[data-ep-progress]");
     if (b) {
       ev.preventDefault();
+      const row0 = b.closest(".ep-row")?.dataset.abs || "";
       try {
         const j = await post(`/entry/${b.dataset.entry}/quick`, { action: "progress", value: b.dataset.epProgress });
         $$(".ep-row").forEach((row) => row.classList.toggle("seen", parseInt(row.dataset.abs, 10) <= j.progress));
         toast(`Progress set to ${j.progress}`);
+        // the counts, tabs and what's up next; the search and tab chosen stay
+        const r = await fetch(`/entry/${b.dataset.entry}/episodes`, { credentials: "same-origin" });
+        if (r.ok && epList) { epList.innerHTML = await r.text(); window.gtEpShow(epList); epList.querySelector(`.ep-row[data-abs="${row0}"] .ep-seen`)?.focus({ preventScroll: true }); }
       } catch (e) { toast(e.message); }
       return;
     }
@@ -4692,15 +4722,20 @@ Switch anyway?`)) { sel.value = was; return; }
     const csrf = document.body.dataset.csrf || "";
     const fmt = (t) => { t = Math.floor(t); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, x = t % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); };
     let last = 0;
-    const save = (force) => {
-      if (!v.duration || (!force && Date.now() - last < 10000)) return;
+    // the last known spot: the page being left empties its videos, maybe before this hears of it
+    let at = 0, len = 0;
+    const note = () => { if (v.duration) { at = v.ended ? v.duration : v.currentTime; len = v.duration; } };
+    const save = (force, leaving) => {
+      note();
+      if (!len || (!force && Date.now() - last < 10000)) return;
       last = Date.now();
-      const body = new URLSearchParams({ csrf, entry: o.entry, file: o.file, f: o.f, ep: o.ep, pos: String(v.ended ? v.duration : v.currentTime), dur: String(v.duration), device: dev, tv: o.tv ? "1" : "0" });
+      const body = new URLSearchParams({ csrf, entry: o.entry, file: o.file, f: o.f, ep: o.ep, pos: String(at), dur: String(len), device: dev, tv: o.tv ? "1" : "0" });
+      if (leaving && navigator.sendBeacon?.("/play/pos", body)) return;
       fetch("/play/pos", { method: "POST", body, credentials: "same-origin", keepalive: true, headers: { "X-CSRF-Token": csrf } }).catch(() => {});
     };
-    v.addEventListener("timeupdate", () => { if (!v.paused) save(false); });
+    v.addEventListener("timeupdate", () => { note(); if (!v.paused) save(false); });
     ["pause", "ended", "seeked"].forEach((ev) => v.addEventListener(ev, () => save(true)));
-    window.addEventListener("pagehide", () => save(true));
+    window.addEventListener("pagehide", () => save(true, true));
     if (o.skip || !o.ask) return;
     v.addEventListener("loadedmetadata", () => {
       fetch(`/play/pos?entry=${encodeURIComponent(o.entry)}&file=${encodeURIComponent(o.file)}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : {})).then((j) => {
@@ -4933,6 +4968,9 @@ Switch anyway?`)) { sel.value = was; return; }
       });
     })();
     // the "Continue?" box over the picture
+    const neverAsk = async () => {
+      try { await post("/settings/player-auto-skip", { on: "", part: "ask" }); vp.dataset.ask = ""; toast("Won't ask again. Settings, Video player turns it back on"); } catch (e) { toast(e.message); }
+    };
     const showContinue = (text, go, other, yesText, noText, never) => {
       $(".v-continue")?.remove();
       const box = document.createElement("div"); box.className = "v-continue"; box.setAttribute("role", "status");
@@ -4970,9 +5008,14 @@ Switch anyway?`)) { sel.value = was; return; }
       };
       requestAnimationFrame(tick);
     };
-    // resume
+    // resume (kept under the file's name)
+    const spotKey = `pos-${page.dataset.entry}-${page.dataset.fileRel}`;
+    let spotSaved = 0;
     try {
-      const saved = parseFloat(localStorage.getItem(key) || "0");
+      spotSaved = parseFloat(localStorage.getItem(spotKey) || "") || 0;
+      // (this browser forgot, or an older version kept it by the file's number, which changes when files are added)
+      if (!spotSaved && page.dataset.spotDev && page.dataset.spotDev === localStorage.getItem("gt-device-id")) spotSaved = parseFloat(page.dataset.spot) || 0;
+      const saved = spotSaved;
       const fmtR = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
       const reloaded = performance.getEntriesByType?.("navigation")?.[0]?.type === "reload";
       const qs = new URLSearchParams(location.search);
@@ -4988,9 +5031,9 @@ Switch anyway?`)) { sel.value = was; return; }
             v.currentTime = saved;
             const r = $("#vResume"); r.hidden = false; r.textContent = `Resumed at ${fmtR(saved)}`;
             if (reloaded) showContinue(`Resumed where you left off (${fmtR(saved)}).`, () => { v.currentTime = 0; v.play().catch(() => {}); }, null, "Start over", "OK");
-          } else if (reloaded) {
-            // the page was refreshed: offer the spot it was at
-            showContinue(`Resume where you left off (${fmtR(saved)})?`, () => { v.currentTime = saved; v.play().catch(() => {}); }, null, "Resume", "Start over");
+          } else if (reloaded || vp.dataset.ask === "1") {
+            // it starts from the beginning, so offer the spot it was left at
+            showContinue(`Resume where you left off (${fmtR(saved)})?`, () => { v.currentTime = saved; v.play().catch(() => {}); }, null, "Resume", "Start over", reloaded ? null : neverAsk);
           }
         });
       }
@@ -4998,15 +5041,18 @@ Switch anyway?`)) { sel.value = was; return; }
     const startAt = parseFloat(new URLSearchParams(location.search).get("t") || "0");
     if (startAt > 0) v.addEventListener("loadedmetadata", () => { if (startAt < v.duration) v.currentTime = startAt; }, { once: true });
     let lastSave = 0;
-    v.addEventListener("timeupdate", () => { if (Date.now() - lastSave > 5000) { lastSave = Date.now(); try { localStorage.setItem(key, String(v.currentTime)); } catch (e) {} } });
-    v.addEventListener("ended", () => { try { localStorage.removeItem(key); } catch (e) {} });
+    v.addEventListener("timeupdate", () => {
+      if (Date.now() - lastSave <= 5000) return;
+      lastSave = Date.now();
+      if (v.currentTime < 30 && spotSaved > 30) return; // only looked at again: the spot stays
+      try { localStorage.setItem(spotKey, String(v.currentTime)); localStorage.setItem(key, String(v.currentTime)); } catch (e) {} // (the preview on hover knows files by number)
+    });
+    v.addEventListener("ended", () => { spotSaved = 0; try { localStorage.removeItem(spotKey); localStorage.removeItem(key); } catch (e) {} });
     window.gtNowPlaying?.(v, { title: $(".vov-show")?.textContent || document.title, sub: $(".vov-title")?.textContent || "", url: location.pathname + location.search });
     // ---- continue on another device: where you stopped is saved for every device ----
     window.gtPlayPos?.({ v, entry: page.dataset.entry, file: page.dataset.fileRel, f: (key.split("-")[2] || "0"), ep: page.dataset.episode || "0", tv: false, ask: vp.dataset.ask === "1",
       skip: new URLSearchParams(location.search).has("start") || new URLSearchParams(location.search).has("t"),
-      show: (text, go, other) => showContinue(text, go, other, null, null, async () => {
-        try { await post("/settings/player-auto-skip", { on: "", part: "ask" }); vp.dataset.ask = ""; toast("Won't ask again. Settings, Video player turns it back on"); } catch (e) { toast(e.message); }
-      }) });
+      show: (text, go, other) => showContinue(text, go, other, null, null, neverAsk) });
     // volume above 100% (up to 200%): the sound goes through a Web Audio gain;
     // the boost is made on the first use (it needs a click or key press) and
     // isn't remembered, so a page never opens louder than 100%
@@ -6860,6 +6906,8 @@ Switch anyway?`)) { sel.value = was; return; }
         list.insertAdjacentHTML("afterend", j.html);
         const box = dlg.querySelector(".pl-dlg");
         box.querySelectorAll("img.ep-img[data-alt]").forEach((im) => im.addEventListener("error", () => { if (im.dataset.alt) { im.src = im.dataset.alt; delete im.dataset.alt; } }, { once: true }));
+        const sub = document.getElementById("playDlgSub"); if (sub) sub.textContent = box.dataset.sub || "";
+        window.gtEpShow(box);
         dlg.showModal();
         const on = box.querySelector("li.on");
         on?.scrollIntoView({ block: "center" });
@@ -7066,6 +7114,67 @@ Switch anyway?`)) { sel.value = was; return; }
   go.addEventListener("click", search);
   q.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); search(); } });
   loadProviders();
+})();
+
+// ---------- lists of episodes: season tabs, search, filter, order (Episodes tab, episode window) ----------
+(() => {
+  const state = (box) => box.gtEp || (box.gtEp = { tab: box.querySelector("[data-ep-tab].on")?.dataset.epTab ?? null, q: "", filter: "", newest: false });
+  const items = (box) => [...box.querySelectorAll("[data-ep-item]")];
+  // shows what the tab, search and filter leave; a search looks in every season
+  const show = window.gtEpShow = (box) => {
+    const st = state(box), words = st.q.toLowerCase().split(/\s+/).filter(Boolean);
+    if (st.tab !== null && !box.querySelector(`[data-ep-tab="${CSS.escape(st.tab)}"]`)) st.tab = box.querySelector("[data-ep-tab].on")?.dataset.epTab ?? null;
+    let n = 0;
+    items(box).forEach((it) => {
+      const seen = it.classList.contains("seen"), find = " " + (it.dataset.find || "");
+      it.hidden = words.length ? !words.every((w) => (/\d$/.test(w) ? (find + " ").includes(" " + w + " ") : find.includes(w))) : st.tab !== null && it.dataset.tab !== st.tab;
+      if (st.filter === "new" && seen || st.filter === "seen" && !seen || st.filter === "file" && !("file" in it.dataset)) it.hidden = true;
+      if (!it.hidden) n++;
+    });
+    box.querySelectorAll("[data-ep-tab]").forEach((b) => { const on = b.dataset.epTab === st.tab && !words.length; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+    const none = box.querySelector(".ep-none"); if (none) none.hidden = n > 0;
+    const find = box.querySelector("[data-ep-find]"); if (find && find.value !== st.q) find.value = st.q;
+    const sel = box.querySelector("[data-ep-filter]"); if (sel) sel.value = st.filter;
+    const ord = box.querySelector("[data-ep-order]"), list = box.querySelector("[data-ep-items]");
+    if (ord && st.newest !== (ord.getAttribute("aria-pressed") === "true")) {
+      ord.setAttribute("aria-pressed", st.newest); ord.querySelector("span").textContent = st.newest ? "Newest first" : "Oldest first";
+      list.append(...items(box).reverse());
+    }
+  };
+  document.addEventListener("click", (e) => {
+    const box = e.target.closest?.("[data-epbox]");
+    if (!box) return;
+    const st = state(box), tab = e.target.closest("[data-ep-tab]"), jump = e.target.closest("[data-ep-jump]");
+    if (tab) {
+      st.tab = tab.dataset.epTab; st.q = "";
+      window.gtTabMove(tab.parentElement, () => show(box));
+      const list = box.querySelector("[data-ep-items]"); list.scrollTop = 0; window.gtPaneIn(list);
+    } else if (e.target.closest("[data-ep-order]")) { st.newest = !st.newest; show(box); }
+    else if (e.target.closest("[data-ep-random]")) {
+      const links = items(box).filter((it) => !it.hidden).map((it) => it.querySelector("a[href]")).filter(Boolean);
+      if (links.length) links[Math.floor(Math.random() * links.length)].click();
+    } else if (jump) {
+      const row = box.querySelector(`[data-abs="${jump.dataset.epJump}"]`);
+      if (!row) return;
+      Object.assign(st, { tab: row.dataset.tab || st.tab, q: "", filter: "" }); show(box);
+      row.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    }
+  });
+  document.addEventListener("input", (e) => { const box = e.target.matches?.("[data-ep-find]") && e.target.closest("[data-epbox]"); if (box) { state(box).q = e.target.value.trim(); show(box); } });
+  document.addEventListener("change", (e) => { const box = e.target.matches?.("[data-ep-filter]") && e.target.closest("[data-epbox]"); if (box) { state(box).filter = e.target.value; show(box); } });
+  // the episode window: the arrow keys go from row to row, Enter in the search plays the first one found
+  document.addEventListener("keydown", (e) => {
+    const box = e.target.closest?.(".pl-dlg[data-epbox]");
+    if (!box || e.target.matches("select, button")) return;
+    const links = items(box).filter((it) => !it.hidden).map((it) => it.querySelector("a[href]"));
+    if (e.key === "Enter" && e.target.matches("[data-ep-find]")) { e.preventDefault(); if (e.target.value.trim()) links[0]?.click(); return; }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const i = links.indexOf(document.activeElement);
+    if (i < 0 && e.key === "ArrowUp") return;
+    e.preventDefault();
+    if (i === 0 && e.key === "ArrowUp") box.querySelector("[data-ep-find]")?.focus();
+    else links[Math.min(links.length - 1, i + (e.key === "ArrowDown" ? 1 : -1))]?.focus();
+  });
 })();
 
 // ---------- episodes: the Rate button opens the episode's score box ----------

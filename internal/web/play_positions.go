@@ -17,6 +17,10 @@ import (
 // same title opened on a phone, another PC or the TV view can offer
 // "Continue from 12:34 (on your phone)".
 
+// spotFrom: a spot nearer the start or the end than this (seconds) isn't one to
+// go back to. The players use the same number.
+const spotFrom = 30
+
 // deviceName is a short, readable name for the device a request came from.
 func deviceName(ua string, tv bool) string {
 	if tv {
@@ -68,6 +72,12 @@ func (s *Server) playPosSave(w http.ResponseWriter, r *http.Request) {
 	}
 	p := core.PlayPos{EntryID: id, File: file, FileIndex: fi, Episode: ep, Pos: pos, Dur: dur,
 		Device: deviceName(r.UserAgent(), r.FormValue("tv") == "1"), DeviceID: dev}
+	// only opened again, or the first seconds looked at: the spot it was left at
+	// before stays, so it can still be offered
+	if was, ok := s.Store.PlayPosFor(u.ID, id, file); ok && pos < spotFrom && was.Pos >= spotFrom && was.Pos < was.Dur-spotFrom {
+		writeJSON(w, 200, map[string]bool{"ok": true, "kept": true})
+		return
+	}
 	if err := s.Store.SavePlayPos(u.ID, p); err != nil {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return

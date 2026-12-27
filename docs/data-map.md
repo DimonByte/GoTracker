@@ -25,7 +25,7 @@ Tables are in `gotracker.db`. *Vault* means the optional per-account encryption 
 | Where you stopped in a file | `play_positions` | no | You |
 | Linked accounts: names and sign-in tokens | `sync_accounts` | **yes** (tokens) | You |
 | Local files: folders, linked paths, game sizes | `settings`, `entries`, `disk_sizes` | no | You and admins |
-| Titles, covers, cast, voice actors, ratings | `media`, `media_ids`, `media_voices`, `images/`, `cache/` | no | Shared by every account: it is public information |
+| Titles, covers, cast, voice actors, ratings | `media`, `media_ids`, `media_voices`, `media_lookups`, `images/`, `cache/` | no | Shared by every account: it is public information |
 | HTTPS choice, certificate and its private key | `tls/` | no | Admins see the choice; the key never leaves the folder |
 | Error log | `err.log` | no | Admins |
 | Backups | `backups/`, and a second place if set | as the database | Whoever can open the folder |
@@ -52,7 +52,7 @@ Everything goes through one HTTP client, which unticking **Use online services**
 
 What GoTracker looks up without a search. Only sites that are on are asked, and each lookup has a switch of its own under Data Providers → **Other lookups** (for you, and for an admin also for everyone):
 
-- **Opening a title**: its id, for where to watch and its film series (TMDB). For an anime, its AniList or MyAnimeList id, for theme songs (AnimeThemes). The first time an anime or manga is opened, its AniList id, for its voice actors.
+- **Opening a title**: its id, for where to watch and its film series (TMDB). For an anime, its AniList or MyAnimeList id, for theme songs (AnimeThemes). The first time an anime or manga is opened, its AniList id, for its voice actors. The first time any title is opened, its id at the site its cast came from (AniList, TMDB, TVmaze or VNDB), for everyone in it. Theme songs and people are kept, so they are not asked for again every time.
 - **Adding, refreshing or scanning a title**: its ids, for ratings and age ratings from the other sites, with ARM matching an anime's ids between them. For an anime's episode list, its title and ids, for missing pictures (AniList, TVmaze).
 - **A studio shown for the first time**, on a page or a hover card: its name, for its logo (Jikan, TMDB or IGDB).
 - **Titles still coming out**: their ids, about once a day each, for the next episode. Tools → Scheduled jobs shows when this last ran.

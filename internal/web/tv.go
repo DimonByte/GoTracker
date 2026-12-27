@@ -252,7 +252,7 @@ func (s *Server) tvEntry(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	_, _ = s.voicesFor(r.Context(), e.Media) // the actors' photos
+	_ = s.peopleFor(r.Context(), e.Media) // the actors' photos
 	m := e.Media
 	data := map[string]any{"E": e, "M": m}
 	if tr := trailerOf(m); u.Settings.TrailersOn() && (strings.HasPrefix(tr, "https://www.youtube.com/embed/") || strings.HasPrefix(tr, "https://www.youtube-nocookie.com/embed/")) {

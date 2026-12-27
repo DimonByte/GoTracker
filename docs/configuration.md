@@ -56,7 +56,7 @@ proxy_set_header X-Forwarded-Proto $scheme;
 | `-https` | HTTPS with a certificate GoTracker makes |
 | `-tls-cert <file>` `-tls-key <file>` | HTTPS with your own certificate (PEM) |
 | `-backup` / `-repair` | back up, or back up + repair the database, then exit |
-| `-reset-password <user>` | reset a forgotten password from the terminal |
+| `-reset-password <user> <new password>` | reset a forgotten password from the terminal (8 or more characters; put quotes around one with spaces). Without the password it asks for it, which the Windows release can't do. Your terminal may keep the command in its history, so change the password again in Settings → Account afterwards |
 | `-reset-2fa <user>` | turn off two-factor login for someone who lost their phone and recovery codes |
 | `-no-tray` | Windows: no tray icon; the log window is shown instead |
 | `-version` | print the version |

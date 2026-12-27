@@ -47,24 +47,25 @@ var Version = "1.0.0"
 
 // Server is the HTTP application.
 type Server struct {
-	peopleMu    sync.Mutex
-	upMu        sync.Mutex
-	logos       logoBook               // studio logos (see studio_logos.go)
-	tinyPics    sync.Map               // cached file → its averaged colours (samePicture)
-	upCache     map[int64]upCount      // the sidebar's Upcoming number (see upcomingCount)
-	voicesBusy  sync.Map               // titles whose voice actors are being looked up
-	peopleCache map[int64]*peopleIndex // each user's people list, kept for a minute
-	sessions    sessionCache           // recently checked sessions, for image requests
-	Store       *core.Store
-	Reg         *meta.Registry
-	Jobs        *core.Jobs
-	pages       map[string]*template.Template
-	secret      []byte
-	mux         *http.ServeMux
-	revs        sync.Map // user id → *atomic.Int64 (page_rev.go)
-	loginMu     sync.Mutex
-	loginFails  map[string][]time.Time
-	scanMu      sync.Mutex
+	peopleMu     sync.Mutex
+	upMu         sync.Mutex
+	logos        logoBook               // studio logos (see studio_logos.go)
+	tinyPics     sync.Map               // cached file → its averaged colours (samePicture)
+	upCache      map[int64]upCount      // the sidebar's Upcoming number (see upcomingCount)
+	voicesBusy   sync.Map               // titles whose people are being looked up
+	peopleFailed sync.Map               // titles whose people couldn't be looked up, and when
+	peopleCache  map[int64]*peopleIndex // each user's people list, kept for a minute
+	sessions     sessionCache           // recently checked sessions, for image requests
+	Store        *core.Store
+	Reg          *meta.Registry
+	Jobs         *core.Jobs
+	pages        map[string]*template.Template
+	secret       []byte
+	mux          *http.ServeMux
+	revs         sync.Map // user id → *atomic.Int64 (page_rev.go)
+	loginMu      sync.Mutex
+	loginFails   map[string][]time.Time
+	scanMu       sync.Mutex
 	// Restart, when set by main, restarts the whole process (used after moving the data folder).
 	Restart func()
 	// Shutdown, when set by main, stops GoTracker cleanly (Admin → Shut down).
@@ -432,6 +433,7 @@ func (s *Server) routes() {
 	a("POST /metadata/ignore", s.issueIgnore)
 	a("GET /entry/{id}/inventory/form", s.inventoryForm)
 	a("GET /entry/{id}/cast", s.entryCast)
+	a("GET /entry/{id}/staff", s.entryStaff)
 	a("POST /entry/{id}/inventory", s.inventorySave)
 	a("POST /inventory/{id}/delete", s.inventoryDelete)
 	a("POST /entry/{id}/upload", s.entryUpload)

@@ -1,15 +1,10 @@
 package web
 
 import (
-	"bytes"
-	"context"
 	"html/template"
-	"net/http"
 	"sort"
-	"time"
 
 	"gotracker/internal/core"
-	"gotracker/internal/meta"
 )
 
 // ---------- characters and their voice actors, one tab per language ----------
@@ -36,6 +31,7 @@ type castView struct {
 	Tabs    []langTab // empty = one language, or none known
 	List    []core.Person
 	Pending bool // the other languages are being looked up
+	More    peopleMore
 }
 
 // voicesByChar groups a title's voice actors by character.
@@ -157,70 +153,6 @@ func castFor(m *core.Media, voices []core.Voice, lang string) castView {
 	return v
 }
 
-// voicesFor is an anime's or manga's voice actors in every language. The first
-// time, AniList is asked in the background, once per title; the page waits a
-// moment for it (longer when even the actors' photos are missing), and
-// otherwise shows them when they are there (app.js). pending says it's still
-// being asked.
-func (s *Server) voicesFor(ctx context.Context, m *core.Media) (voices []core.Voice, pending bool) {
-	if m == nil || m.Type != core.Anime && m.Type != core.Manga {
-		return nil, false
-	}
-	voices, asked := s.Store.MediaVoices(m.ID)
-	id := m.ExtID("anilist")
-	if asked || id == "" || len(m.Cast) == 0 || meta.Offline() {
-		return voices, false
-	}
-	if !meta.LookupOn(ctx, "voices") || !meta.On(ctx, "anilist") {
-		return nil, false
-	}
-	if _, busy := s.voicesBusy.LoadOrStore(m.ID, true); busy {
-		return nil, true
-	}
-	wait := 1200 * time.Millisecond
-	if noActorPhotos(m.Cast) {
-		wait = 4 * time.Second
-	}
-	type answer struct {
-		voices []core.Voice
-		cast   []core.Person
-	}
-	done := make(chan answer, 1)
-	go func() { // #nosec G118 -- may outlive the request on purpose
-		defer s.voicesBusy.Delete(m.ID)
-		var a answer
-		defer func() { done <- a }()
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-		defer cancel()
-		src, err := s.Reg.Fetch(ctx, "anilist", id, m.Type)
-		if err != nil || src == nil {
-			return // asked again next time the page is opened
-		}
-		if err := s.Store.SetMediaVoices(m.ID, src.Voices); err != nil {
-			debugf("voice actors: %v", err)
-			return
-		}
-		a.voices = src.Voices
-		if fresh, err := s.Store.GetMedia(m.ID); err == nil && noActorPhotos(fresh.Cast) {
-			core.FillActorImages(fresh.Cast, src.Cast)
-			if s.Store.SaveMedia(fresh) == nil {
-				a.cast = fresh.Cast
-				s.prefetchPeople(ctx, fresh) // keep the new photos for offline use
-			}
-		}
-		s.resetPeople()
-	}()
-	select {
-	case a := <-done:
-		if a.cast != nil {
-			m.Cast = a.cast
-		}
-		return a.voices, false
-	case <-time.After(wait):
-		return nil, true
-	}
-}
-
 // noActorPhotos: does this cast have characters, and no photo of any actor?
 func noActorPhotos(cast []core.Person) bool {
 	chars := false
@@ -231,23 +163,4 @@ func noActorPhotos(cast []core.Person) bool {
 		chars = chars || p.Character != ""
 	}
 	return chars
-}
-
-// entryCast: GET /entry/{id}/cast?lang= — the cast section in one language.
-func (s *Server) entryCast(w http.ResponseWriter, r *http.Request) {
-	u, e, ok := s.loadEntry(w, r)
-	if !ok {
-		return
-	}
-	voices, _ := s.voicesFor(r.Context(), e.Media)
-	cv := castFor(e.Media, voices, r.URL.Query().Get("lang"))
-	p := s.page(r, "", "", map[string]any{"E": e, "M": e.Media, "Cast": cv, "FavPeople": s.Store.FavPeopleKeys(u.ID), "SeenIn": s.seenInFor(u, e, cv.List)})
-	var b bytes.Buffer
-	if err := s.pages["entry"].ExecuteTemplate(&b, "castpanel", p); err != nil {
-		core.Logf("Cast: %v", err)
-		http.Error(w, "The cast couldn't be shown", http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = b.WriteTo(w)
 }

@@ -15,7 +15,7 @@ import (
 
 // Extra panels on an entry page, loaded after the page: where to watch it
 // (TMDB / JustWatch, in your country), the rest of its film collection, and
-// anime opening / ending videos (AnimeThemes). Answers are kept for 6 hours;
+// anime opening / ending videos (AnimeThemes, kept for good: see themesFor). Answers are kept for 6 hours;
 // a failed lookup only for a minute, so one bad moment doesn't hide the panel.
 
 var extraCache = struct {
@@ -133,7 +133,7 @@ func (s *Server) entryExtraSources(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 200, map[string]any{})
 			return
 		}
-		v, err := cachedExtra("themes|"+al+"|"+mal, func() (any, error) {
+		v, err := s.themesFor(m, func() (map[string]any, error) {
 			var last error
 			for _, try := range [][2]string{{"ANILIST", al}, {"MAL", mal}} {
 				if try[1] == "" {

@@ -81,6 +81,8 @@ type Media struct {
 	Creators      []Person             `json:"creators,omitempty"`
 	Cast          []Person             `json:"cast,omitempty"`
 	Staff         []Person             `json:"staff,omitempty"`
+	AllCast       []Person             `json:"-"` // everyone a site lists, when it says; Cast and Staff are the first few. Read them with Store.MediaPeople
+	AllStaff      []Person             `json:"-"`
 	Voices        []Voice              `json:"-"` // filled by a site; nil = it wasn't asked. Read them with Store.MediaVoices
 	Platforms     []string             `json:"platforms,omitempty"`
 	Country       string               `json:"country,omitempty"`

@@ -1659,10 +1659,10 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 		logos[n] = s.studioLogo(n)
 	}
 	data["Logos"] = logos
-	voices, pending := s.voicesFor(r.Context(), e.Media)
-	cast := castFor(e.Media, voices, r.URL.Query().Get("cast"))
-	cast.Pending = pending
-	data["Cast"], data["SeenIn"] = cast, s.seenInFor(u, e, cast.List)
+	people := s.peopleFor(r.Context(), e.Media)
+	cast := castViewFor(u, e, people, r.URL.Query().Get("cast"), 0, u.Settings.CastFirst())
+	staff := staffViewFor(e, people, 0, u.Settings.StaffFirst())
+	data["Cast"], data["Staff"], data["SeenIn"] = cast, staff, s.seenInFor(u, e, cast.List, staff.List)
 	data["Local"] = isLocalRequest(r)
 	if shots, err := s.Store.ListShots(core.ShotFilter{UserID: u.ID, EntryID: e.ID, Sort: "time", Limit: 1000}); err == nil {
 		data["Shots"] = s.shotViews(u, shots)
@@ -1997,6 +1997,7 @@ func (s *Server) entryRefresh(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("to") == "recs" { // the Refresh button beside the recommendations
 		back += "#recs"
 	}
+	s.Store.ExpireMediaLookups(e.MediaID) // its theme songs and people are asked for again too
 	err := s.refreshMedia(ctx, e.Media)
 	if wantsJSON(r) { // one part of the page asked: it puts in only that part, so nothing being typed is lost
 		if err != nil {

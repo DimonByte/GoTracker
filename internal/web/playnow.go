@@ -184,16 +184,7 @@ func (s *Server) playNowFiles(w http.ResponseWriter, r *http.Request) {
 	// ?html=1: the list as the video player draws it (pictures, names,
 	// lengths, and groups when an episode has more than one file)
 	if r.URL.Query().Get("html") == "1" && len(files) > 1 {
-		var cur MediaFile
-		for _, f := range files {
-			if f.Index == next {
-				cur = f
-			}
-		}
-		d := map[string]any{"E": e, "Files": files, "Cur": next, "Eps": episodesByAbs(s.Store.MediaEpisodes(e.MediaID))}
-		if pl := playlistGroups(files, fileGroups(files), cur); len(pl) > 1 {
-			d["Groups"] = pl
-		}
+		d := s.playListView(u, e, files, next)
 		var b bytes.Buffer
 		if err := s.pages["player"].ExecuteTemplate(&b, "playDlgList", d); err == nil {
 			res["html"] = b.String()

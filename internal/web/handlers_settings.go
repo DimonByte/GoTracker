@@ -713,6 +713,12 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	st.EntryTabsFlat = r.FormValue("entry_tabs_pill") != "on"
 	st.LibQuickOff = r.FormValue("lib_quick") != "on"
 	st.EntryTabsPill = false
+	if v := formInt(r, "cast_shown"); v > 0 {
+		st.CastShown = min(v, core.MaxPeople)
+	}
+	if v := formInt(r, "staff_shown"); v > 0 {
+		st.StaffShown = min(v, core.MaxPeople)
+	}
 	st.NowPlayingOff = r.FormValue("now_playing") != "on"
 	st.SpoilerGuard = r.FormValue("spoiler_guard") == "on"
 	st.OneClickWatched = r.FormValue("one_click_watched") == "on"

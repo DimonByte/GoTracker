@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	_ "embed"
 	"errors"
@@ -87,13 +88,40 @@ func openBrowser(url string) {
 	_ = cmd.Start()
 }
 
+// passwordArg is the new password typed after -reset-password <user>, "" when
+// there is none. Go's flag package stops at the first word that isn't a flag,
+// so the flags after it (-data!) are read here.
+func passwordArg(fs *flag.FlagSet) (string, error) {
+	if fs.NArg() == 0 {
+		return "", nil
+	}
+	pw := fs.Arg(0)
+	if err := fs.Parse(fs.Args()[1:]); err != nil {
+		return "", err
+	}
+	if fs.NArg() > 0 {
+		return "", errors.New("a password with spaces needs quotes around it: -reset-password username \"new password\"")
+	}
+	if pw == "" {
+		return "", errors.New("the new password is empty")
+	}
+	return pw, nil
+}
+
+// readLine is one typed line, spaces included; "" when there is nothing to
+// read from (a windowed build on Windows can't share the terminal's keyboard).
+func readLine(r io.Reader) string {
+	line, _ := bufio.NewReader(r).ReadString('\n')
+	return strings.TrimRight(line, "\r\n")
+}
+
 func main() {
 	addr := flag.String("addr", envOr("GOTRACKER_ADDR", "127.0.0.1:8085"), "listen address (use 0.0.0.0:8085 to allow other devices on your network)")
 	dataDir := flag.String("data", defaultDataDir(), "data directory (database, images, backups)")
 	noBrowser := flag.Bool("no-browser", os.Getenv("GOTRACKER_NO_BROWSER") != "", "don't open the browser on start")
 	backupOnly := flag.Bool("backup", false, "write a database backup and exit")
 	repair := flag.Bool("repair", false, "back up, migrate, check and repair the database, then exit")
-	resetPw := flag.String("reset-password", "", "reset a user's password: -reset-password username (prompts on stdin)")
+	resetPw := flag.String("reset-password", "", "reset a user's password: -reset-password username newpassword (asks for it when left out)")
 	reset2FA := flag.String("reset-2fa", "", "turn off two-factor login for a user who lost their phone: -reset-2fa username")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	serverMode := flag.Bool("server", os.Getenv("GOTRACKER_SERVER") != "", "server mode: no tray icon and no browser, and other devices on the network can connect (0.0.0.0:8085 unless -addr says otherwise); stop it with Ctrl+C or your service manager")
@@ -101,6 +129,14 @@ func main() {
 	tlsKey := flag.String("tls-key", os.Getenv("GOTRACKER_TLS_KEY"), "the private key file for -tls-cert (PEM)")
 	useHTTPS := flag.Bool("https", os.Getenv("GOTRACKER_HTTPS") != "", "serve HTTPS with a certificate GoTracker makes (GOTRACKER_HTTPS_NAMES adds names and addresses it is for)")
 	flag.Parse()
+	newPw := ""
+	if *resetPw != "" {
+		var err error
+		if newPw, err = passwordArg(flag.CommandLine); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+	}
 
 	if version == "" {
 		version = strings.TrimSpace(versionFile)
@@ -163,7 +199,9 @@ func main() {
 			pass := envPass
 			if pass == "" {
 				fmt.Print("Database passphrase: ")
-				_, _ = fmt.Scanln(&pass)
+				if pass = readLine(os.Stdin); pass == "" {
+					log.Fatal("no passphrase was read: this terminal can't be typed into. Set it in GOTRACKER_DB_PASSPHRASE and run the command again")
+				}
 			}
 			st, err = core.OpenEncrypted(*dataDir, strings.TrimSpace(pass))
 		} else {
@@ -201,15 +239,19 @@ func main() {
 		case *resetPw != "":
 			u, err := st.GetUserByName(*resetPw)
 			if err != nil {
-				log.Fatalf("no user %q", *resetPw)
+				log.Fatalf("no user %q in %s (another data folder? add -data <folder>)", *resetPw, *dataDir)
 			}
-			fmt.Print("New password (8+ characters): ")
-			var pw string
-			_, _ = fmt.Scanln(&pw)
-			if err := st.SetPassword(u.ID, strings.TrimSpace(pw)); err != nil {
+			if newPw == "" {
+				fmt.Print("New password (8+ characters): ")
+				if newPw = readLine(os.Stdin); newPw == "" {
+					fmt.Println()
+					log.Fatal("no password was read. Put it in the command instead: -reset-password username \"new password\"")
+				}
+			}
+			if err := st.SetPassword(u.ID, newPw); err != nil {
 				log.Fatal(err)
 			}
-			fmt.Println("Password updated.")
+			fmt.Printf("Password updated for %s, and they are signed out everywhere.\n", u.Username)
 		}
 		return
 	}

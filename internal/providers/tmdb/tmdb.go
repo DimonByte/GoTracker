@@ -273,13 +273,14 @@ func (TMDB) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, 
 		}
 	}
 	for i, c := range d.Credits.Cast {
-		if i >= 18 {
-			break
+		p := core.Person{Name: c.Name, Character: c.Character, Image: img(c.ProfilePath, "w185"), URL: fmt.Sprintf("https://www.themoviedb.org/person/%d", c.ID)}
+		if md.AllCast = append(md.AllCast, p); i < 18 {
+			md.Cast = append(md.Cast, p)
 		}
-		md.Cast = append(md.Cast, core.Person{Name: c.Name, Character: c.Character, Image: img(c.ProfilePath, "w185"), URL: fmt.Sprintf("https://www.themoviedb.org/person/%d", c.ID)})
 	}
 	for _, c := range d.Credits.Crew {
 		p := core.Person{Name: c.Name, Role: c.Job, Image: img(c.ProfilePath, "w185"), URL: fmt.Sprintf("https://www.themoviedb.org/person/%d", c.ID)}
+		md.AllStaff = append(md.AllStaff, p)
 		if c.Job == "Director" && mt == core.Movie {
 			md.Creators = append(md.Creators, p)
 		} else if (c.Job == "Screenplay" || c.Job == "Writer" || c.Job == "Producer" || c.Job == "Original Music Composer" || c.Job == "Director of Photography" || c.Job == "Novel") && len(md.Staff) < 16 {

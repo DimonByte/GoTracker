@@ -577,6 +577,7 @@ func (s *Server) playerData(u *core.User, e *core.Entry, files []MediaFile, r *h
 		}
 		data["Marks"] = here
 		data["FileRel"] = rel
+		data["Spot"], _ = s.Store.PlayPosFor(u.ID, e.ID, rel) // where it was left
 	}
 	if cur.Kind == "video" && !u.Settings.NoPreviouslyOn {
 		data["PrevOn"] = s.previouslyOn(u, e, time.Now())
