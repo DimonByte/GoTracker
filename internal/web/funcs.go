@@ -812,7 +812,7 @@ var funcs = template.FuncMap{
 		}
 		return n
 	},
-	"inDocker":  func() bool { return InContainer },
+	"inDocker":  InContainer.Load,
 	"addrFixed": func() bool { return AddrFromFlag },
 	"fsize": func(n int64) string {
 		f := float64(n)

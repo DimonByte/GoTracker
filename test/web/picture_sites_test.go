@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,23 +19,22 @@ import (
 // pictures answers every request with a picture, or sends it on to another site.
 type pictures struct {
 	asked
-	sendTo string
+	sendTo atomic.Value // string
 }
 
 func (p *pictures) RoundTrip(r *http.Request) (*http.Response, error) {
 	_, _ = p.asked.RoundTrip(r)
 	h, code := http.Header{"Content-Type": {"image/jpeg"}}, 200
-	if p.sendTo != "" && !strings.HasPrefix(p.sendTo, "https://"+r.URL.Host) {
-		h.Set("Location", p.sendTo)
+	if to, _ := p.sendTo.Load().(string); to != "" && !strings.HasPrefix(to, "https://"+r.URL.Host) {
+		h.Set("Location", to)
 		code = 302
 	}
 	return &http.Response{StatusCode: code, Header: h, Body: io.NopCloser(strings.NewReader(strings.Repeat("x", 500))), Request: r}, nil
 }
 
 func servePictures(t *testing.T) *pictures {
-	p, was := &pictures{}, meta.HTTP.Transport
-	meta.HTTP.Transport = p
-	t.Cleanup(func() { meta.HTTP.Transport = was })
+	p := &pictures{}
+	useWeb(t, p)
 	return p
 }
 
@@ -117,14 +117,14 @@ func TestPicturesOfASiteThatIsOff(t *testing.T) {
 		t.Error("a refresh lost the old copy")
 	}
 	// sent on to the site by another one
-	pics.sendTo = cover
+	pics.sendTo.Store(cover)
 	if get(ctx, "https://example.com/a.jpg") == nil {
 		t.Error("followed to a site that is off")
 	}
 	if h := pics.take(); len(h) != 1 || h[0] != "example.com" {
 		t.Errorf("redirect: asked %v", h)
 	}
-	pics.sendTo = ""
+	pics.sendTo.Store("")
 
 	// off for one person only; a shared server needs one of its sites on
 	_ = st.SetSetting("provider_disabled_anilist", "0")

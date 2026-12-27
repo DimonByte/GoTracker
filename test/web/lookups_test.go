@@ -37,9 +37,8 @@ func (a *asked) take() []string {
 }
 
 func recordRequests(t *testing.T) *asked {
-	a, was := &asked{}, meta.HTTP.Transport
-	meta.HTTP.Transport = a
-	t.Cleanup(func() { meta.HTTP.Transport = was })
+	a := &asked{}
+	useWeb(t, a)
 	return a
 }
 

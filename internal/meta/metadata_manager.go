@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"gotracker/internal/core"
@@ -58,12 +59,12 @@ type Registry struct {
 	Setting   func(key string) string
 }
 
-var reg *Registry
+// reg is the registry in use. Lookups running in the background read it.
+var reg atomic.Pointer[Registry]
 
 // NewRegistry creates the registry with every built-in provider.
 func NewRegistry(setting func(string) string) *Registry {
 	r := &Registry{byKey: map[string]Provider{}, Setting: setting}
-	reg = r
 	// every data provider lives in its own folder (internal/providers/<name>)
 	// and registers itself; see internal/providers/providers.go
 	all := map[string]Provider{}
@@ -87,6 +88,7 @@ func NewRegistry(setting func(string) string) *Registry {
 		r.providers = append(r.providers, p)
 		r.byKey[p.Key()] = p
 	}
+	reg.Store(r) // once it is complete
 	return r
 }
 
@@ -112,10 +114,11 @@ func inOrder(key string) bool {
 }
 
 func setting(key string) string {
-	if reg == nil || reg.Setting == nil {
+	r := reg.Load()
+	if r == nil || r.Setting == nil {
 		return ""
 	}
-	return reg.Setting(key)
+	return r.Setting(key)
 }
 
 // Get returns a provider by key.

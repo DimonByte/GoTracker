@@ -439,7 +439,7 @@ func (s *Store) StatusCounts(userID int64, t MediaType, kind string) map[string]
 		q += ` AND m.type=?`
 		args = append(args, t)
 	}
-	rows, err := s.DB.Query(q+andKind(kind)+` GROUP BY e.status`, args...)
+	rows, err := s.DB.Query(q+andKind(kind)+` GROUP BY e.status`, args...) // #nosec G202 -- andKind returns constant text
 	if err != nil {
 		return out
 	}
@@ -1036,10 +1036,9 @@ func (s *Store) MeanScore(userID int64, t MediaType, kind string) (float64, int)
 		q += ` AND m.type=?`
 		args = append(args, t)
 	}
-	q += andKind(kind)
 	var avg float64
 	var n int
-	_ = s.DB.QueryRow(q, args...).Scan(&avg, &n)
+	_ = s.DB.QueryRow(q+andKind(kind), args...).Scan(&avg, &n) // #nosec G202 -- andKind returns constant text
 	return avg, n
 }
 

@@ -151,9 +151,9 @@ func TestProfileBackground(t *testing.T) {
 // out, with the reason; elsewhere nothing says Docker.
 func TestContainerGreysOut(t *testing.T) {
 	c, _, _ := newClient(t)
-	defer func(v bool) { InContainer = v }(InContainer)
+	defer InContainer.Store(InContainer.Load())
 	for _, in := range []bool{false, true} {
-		InContainer = in
+		InContainer.Store(in)
 		for _, p := range []string{"/settings", "/admin", "/data", "/schedule"} {
 			w := c.do("GET", p, nil)
 			if got := strings.Contains(w.Body.String(), "ot available in Docker"); w.Code != 200 || got != in {

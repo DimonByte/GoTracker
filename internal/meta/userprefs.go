@@ -87,7 +87,8 @@ var ErrOff = errors.New("this site is off (it can be turned on in Data Providers
 // and a scan that names its sources names this one. Every request to a site
 // that doesn't go through the registry (which checks it) asks this first.
 func On(ctx context.Context, key string) bool {
-	return allowed(ctx, key) && (reg == nil || reg.SiteOn(key))
+	r := reg.Load()
+	return allowed(ctx, key) && (r == nil || r.SiteOn(key))
 }
 
 // SiteOn reports whether a site is on for the whole server. One no admin has
@@ -113,7 +114,8 @@ func LookupOn(ctx context.Context, key string) bool {
 	if p := prefs(ctx); p != nil && p.Off[LookupOffKey(key)] {
 		return false
 	}
-	return reg == nil || reg.LookupOn(key)
+	r := reg.Load()
+	return r == nil || r.LookupOn(key)
 }
 
 // LookupOn reports whether a lookup is on for the whole server.

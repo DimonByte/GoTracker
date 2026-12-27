@@ -9,6 +9,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -61,13 +62,15 @@ func RecordError(text string) {
 	if len(recentErrs) > 200 {
 		recentErrs = append([]ErrorEvent(nil), recentErrs[len(recentErrs)-200:]...)
 	}
-	if OnError != nil {
-		go OnError(text) // not while holding the lock, and never inside the logger
+	if f := onError.Load(); f != nil {
+		go (*f)(text) // not while holding the lock, and never inside the logger
 	}
 }
 
-// OnError, when set, is told about every problem recorded (notifications).
-var OnError func(text string)
+var onError atomic.Pointer[func(string)]
+
+// OnError sets what is told about every problem recorded (notifications).
+func OnError(f func(text string)) { onError.Store(&f) }
 
 // RecentErrors returns the remembered problems, newest first.
 func RecentErrors() []ErrorEvent {

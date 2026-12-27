@@ -85,9 +85,9 @@ func PictureSites(raw string) []string {
 // was limited to don't matter: they say where details come from.)
 func PictureOn(ctx context.Context, raw string) bool {
 	keys := PictureSites(raw)
-	p := prefs(ctx)
+	p, r := prefs(ctx), reg.Load()
 	for _, k := range keys {
-		if (p == nil || !p.Off[k]) && (reg == nil || reg.SiteOn(k)) {
+		if (p == nil || !p.Off[k]) && (r == nil || r.SiteOn(k)) {
 			return true
 		}
 	}

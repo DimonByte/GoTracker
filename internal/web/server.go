@@ -95,7 +95,7 @@ func New(st *core.Store) (*Server, error) {
 		go s.forgetIncognito() // pictures from an incognito session GoTracker was stopped during
 	}
 	s.Jobs.OnDone = s.jobFinished
-	core.OnError = s.errNotify
+	core.OnError(s.errNotify)
 	s.Reg = meta.NewRegistry(st.GetSetting)
 	s.applyNetSettings()
 	intro.SetHWAccel(st.GetSetting("ffmpeg_hwaccel"))
