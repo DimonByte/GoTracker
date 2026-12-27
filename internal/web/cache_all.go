@@ -94,7 +94,7 @@ func (s *Server) adminCacheAll(w http.ResponseWriter, r *http.Request) {
 				urls := s.mediaImageURLs(m)
 				missing := urls[:0]
 				for _, x := range urls {
-					if s.cachedFile(x) == "" {
+					if s.cachedFile(x) == "" && s.savedPicture(cacheKey(x)) == "" {
 						missing = append(missing, x)
 					}
 				}

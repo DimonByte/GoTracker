@@ -181,6 +181,18 @@
   </div>
   <p class="muted small">{{icon "clock"}} Cleaning up every day: <a href="/schedule">Scheduled jobs</a>.</p>
   </div>
+
+  <div class="sub-panel stor-group span-all">
+  <h3 class="sub-head" id="duplicates">{{icon "layers"}} Duplicates</h3>
+  <p class="muted small" style="margin:0">Looks for the same picture, file, text or title stored more than once. Checking only counts. Cached pictures are the only thing cleaned up: covers you already have are removed from the cache, and identical pictures share one file. The daily clean-up does this too.</p>
+  <div class="row gap wrap">
+    <form method="post" action="/admin/duplicates">{{template "csrf" $p}}<button class="btn">{{icon "search"}} Check for duplicates</button></form>
+    {{with $d.Dups}}{{if .Fixable}}<form method="post" action="/admin/duplicates">{{template "csrf" $p}}<input type="hidden" name="fix" value="1"><button class="btn">{{icon "trash"}} Clean up duplicate pictures</button></form>{{end}}{{end}}
+  </div>
+  {{with $d.Dups}}<div class="table-wrap"><table class="table"><thead><tr><th scope="col">What</th><th scope="col" class="num">Extra copies</th><th scope="col" class="num">Space</th><th scope="col">About</th></tr></thead>
+    <tbody>{{range .Rows}}<tr><td>{{.What}}</td><td class="num">{{if .Copies}}{{.Copies}}{{else}}<span class="muted">None</span>{{end}}</td><td class="num">{{if .Bytes}}{{bytes .Bytes}}{{end}}</td><td class="muted small">{{.Note}}</td></tr>{{end}}</tbody></table></div>
+  <p class="muted small">Last checked {{ago .At}}. All copies together: {{bytes .Total}}.</p>{{end}}
+  </div>
   </div>
   <h3 class="sub-head" id="folders">{{icon "folder"}} Where files are kept</h3>
   <p class="muted small">Everything is in the data folder (<span class="mono">{{$d.DataDir}}</span>) unless you pick another place here, such as a bigger drive. Changing a folder moves its files there; the new folder must be empty or not exist yet.</p>

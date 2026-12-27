@@ -36,15 +36,35 @@ var cachedAt sync.Map
 
 func (s *Server) cachedFile(u string) string {
 	k := cacheKey(u)
-	dir := filepath.Join(s.cacheDir(), k[:2])
-	id := dir + "|" + k
+	return pictureFile(filepath.Join(s.cacheDir(), k[:2]), "x-"+k)
+}
+
+// savedPicture finds the cover or background of a title that was downloaded
+// from the address with this cache key: it is shown instead of getting the
+// same picture again for the cache.
+func (s *Server) savedPicture(k string) string {
+	if len(k) != 12 || strings.Trim(k, "0123456789abcdef") != "" {
+		return ""
+	}
+	for _, name := range []string{"c-" + k, "b-" + k} {
+		dir := filepath.Dir(filepath.Join(s.Store.ImagesDir(), filepath.FromSlash(core.ImageRel(name))))
+		if p := pictureFile(dir, name); p != "" {
+			return p
+		}
+	}
+	return ""
+}
+
+// pictureFile finds a picture by its name without the ending.
+func pictureFile(dir, name string) string {
+	id := dir + "|" + name
 	if p, ok := cachedAt.Load(id); ok {
 		if _, err := os.Stat(p.(string)); err == nil { // #nosec G703 -- a path found below, by its hashed name
 			return p.(string)
 		}
 		cachedAt.Delete(id) // cleaned up, or replaced by a copy of another format
 	}
-	matches, _ := filepath.Glob(filepath.Join(dir, "x-"+k+".*"))
+	matches, _ := filepath.Glob(filepath.Join(dir, name+".*"))
 	if len(matches) > 0 {
 		cachedAt.Store(id, matches[0])
 		return matches[0]
@@ -122,11 +142,17 @@ func (s *Server) ensureCached(ctx context.Context, u string) (string, error) {
 	if p := s.cachedFile(u); p != "" {
 		return p, nil
 	}
+	if p := s.savedPicture(cacheKey(u)); p != "" {
+		return p, nil
+	}
 	mu, _ := fetchLocks.LoadOrStore(u, &sync.Mutex{})
 	mu.(*sync.Mutex).Lock()
 	defer mu.(*sync.Mutex).Unlock()
 	defer fetchLocks.Delete(u)
 	if p := s.cachedFile(u); p != "" {
+		return p, nil
+	}
+	if p := s.savedPicture(cacheKey(u)); p != "" {
 		return p, nil
 	}
 	if meta.Offline() {
@@ -157,7 +183,7 @@ func (s *Server) serveCache(w http.ResponseWriter, r *http.Request) {
 	s.takeFresh(u) // a newer copy from a cache refresh replaces the old one now
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	had := s.cachedFile(u) != ""
+	had := s.cachedFile(u) != "" || s.savedPicture(cacheKey(u)) != ""
 	p, err := s.ensureCached(ctx, u)
 	// a picture site can turn a download away when the entry page asks for many
 	// at once (and the background copy is busy with the same ones): try again

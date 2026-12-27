@@ -543,6 +543,7 @@ func (s *Server) routes() {
 	ad("GET /admin/storage/detail", s.storageDetail)
 	ad("POST /admin/storage/clear-item", s.storageClearItem)
 	ad("POST /admin/cleanup", s.adminCleanup)
+	ad("POST /admin/duplicates", s.adminDuplicates)
 	ad("POST /admin/libraries", s.adminLibraries)
 	ad("POST /admin/libraries/delete", s.adminLibraryDelete)
 	ad("POST /admin/datadir", s.moveDataDir)
