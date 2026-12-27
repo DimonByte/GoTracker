@@ -103,9 +103,17 @@ func (s *Store) FindMediaByExternal(provider, id string) (*Media, error) {
 // FindMediaAny tries each of the media's external ids.
 func (s *Store) FindMediaAny(m *Media) (*Media, error) {
 	for _, e := range m.IDs {
-		if found, err := s.FindMediaByExternal(e.Provider, e.ID); err == nil {
-			if found.Type == m.Type || !m.Type.Valid() {
-				return found, nil
+		tries := []string{e.ID}
+		if e.Provider == "tmdb" { // saved without "movie:" / "tv:" by older versions
+			if _, n, ok := strings.Cut(e.ID, ":"); ok {
+				tries = append(tries, n)
+			}
+		}
+		for i, id := range tries {
+			if found, err := s.FindMediaByExternal(e.Provider, id); err == nil {
+				if found.Type == m.Type || i == 0 && !m.Type.Valid() {
+					return found, nil
+				}
 			}
 		}
 	}
@@ -198,7 +206,15 @@ sources,extra,manual,meta_updated_at,age_rating,age_min,seasons,updated_at`
 			return err
 		}
 	}
-	return tx.Commit()
+	if m.Voices != nil {
+		if _, err := tx.Exec(setVoicesSQL, m.ID, js(m.Voices)); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil || m.AllCast == nil && m.AllStaff == nil {
+		return err
+	}
+	return s.SetMediaPeople(m.ID, m.AllCast, m.AllStaff)
 }
 
 // DeleteMediaIfUnused removes media with no entries.

@@ -34,23 +34,14 @@ type userProviderKey struct {
 
 // adminOff: the server has the provider switched off, by an admin or because
 // it starts off (unofficial sources) and no admin has turned it on.
-func (s *Server) adminOff(p meta.Provider) bool {
-	switch s.Store.GetSetting("provider_disabled_" + p.Key()) {
-	case "1":
-		return true
-	case "0":
-		return false
-	}
-	d, ok := p.(interface{ DefaultOff() bool })
-	return ok && d.DefaultOff()
-}
+func (s *Server) adminOff(key string) bool { return !s.Reg.SiteOn(key) }
 
 // userProviders lists every metadata provider with this user's own choices.
 func (s *Server) userProviders(u *core.User) []userProvider {
 	var out []userProvider
 	for _, p := range s.Reg.All() {
 		up := userProvider{Key: p.Key(), Name: p.Name(), Notice: meta.Notice(p), Types: p.Types(), On: !u.Settings.ProviderOff[p.Key()],
-			AdminOff: s.adminOff(p)}
+			AdminOff: s.adminOff(p.Key())}
 		up.KeyURL = providerKeyURL[p.Key()]
 		if up.Terms = s.termsFor(p.Key()); up.Terms != nil {
 			up.Agreed = s.Store.GetSetting(termsAgreedKey(u.ID, p.Key())) != ""
@@ -80,13 +71,22 @@ func (s *Server) settingsProviders(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	st := u.Settings
 	off, keys := map[string]bool{}, map[string]string{}
+	for k, v := range st.ProviderOff { // Other lookups has switches of its own
+		if s.Reg.Get(k) == nil {
+			off[k] = v
+		}
+	}
 	var refused []string
 	for _, p := range s.userProviders(u) {
-		if r.FormValue("on_"+p.Key) != "on" {
+		if p.AdminOff {
+			if !p.On { // its box can't be used: keep the choice for when it's back
+				off[p.Key] = true
+			}
+		} else if r.FormValue("on_"+p.Key) != "on" {
 			off[p.Key] = true
-		} else if !p.On && !p.AdminOff {
+		} else if !p.On {
 			// turning one on: its terms first
-			if pr := s.Reg.Get(p.Key); pr != nil && !s.mayTurnOn(u.ID, pr, r.FormValue("agree_"+p.Key) == "1") {
+			if !s.mayTurnOn(u.ID, p.Key, r.FormValue("agree_"+p.Key) == "1") {
 				off[p.Key] = true
 				refused = append(refused, p.Name)
 			}
@@ -104,13 +104,9 @@ func (s *Server) settingsProviders(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	for _, x := range meta.ExtraSources("") {
-		if r.FormValue("on_"+x.Key) != "on" {
-			off[x.Key] = true
-		}
-	}
 	st.ProviderOff, st.ProviderKeys = off, keys
 	_ = s.Store.SaveUserSettings(u.ID, st)
+	s.loadSitesOff()
 	if len(refused) > 0 {
 		redirectMsg(w, r, "/data#mymeta", "Metadata providers saved", "Left off until you agree to their terms: "+strings.Join(refused, ", "))
 		return
@@ -123,8 +119,9 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	newTok := takeOnce("token|" + sessionKey(r))
 	vOn, vUnlocked := s.Store.VaultState(u.ID)
 	data := map[string]any{"TwoFA": s.settings2FAData(u, r), "VaultOn": vOn, "VaultUnlocked": vUnlocked, "S": u.Settings, "RatingSystems": core.RatingSystems, "Tokens": s.Store.ListAPITokens(u.ID), "NewToken": newTok,
-		"Sections": core.HomeSectionNames, "Providers": s.userProviders(u), "Extra": meta.ExtraSources(""), "TabOrder": tabOrderRows(u.Settings),
-		"TrailerRows": trailerRows(u.Settings), "YouTubeKey": s.Store.GetSetting("youtube_api_key") != "", "Services": dataServices}
+		"Sections": core.HomeSectionNames, "Providers": s.userProviders(u), "TabOrder": tabOrderRows(u.Settings), "BarOrder": statusBarRows(u.Settings),
+		"TrailerRows": trailerRows(u.Settings), "YouTubeKey": s.Store.GetSetting("youtube_api_key") != "", "Services": dataServices,
+		"Devices": s.Store.ListSessions(u.ID), "ThisDevice": core.SessionID(s.sessionToken(r)), "SignIns": s.Store.SignIns(u.ID, 15)}
 	s.render(w, "settings", s.page(r, "Settings", "settings", data))
 }
 
@@ -187,6 +184,12 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request) {
 			st.Region = strings.ToUpper(strings.TrimSpace(r.FormValue("region")))
 			if len(st.Region) != 2 {
 				st.Region = ""
+			}
+			if r.Form.Has("search_engine") {
+				st.SearchEngine = r.FormValue("search_engine")
+				if engineOf(st).Key != st.SearchEngine || st.SearchEngine == "google" {
+					st.SearchEngine = ""
+				}
 			}
 		}
 	}
@@ -287,16 +290,25 @@ func (s *Server) settingsPreviouslyOn(w http.ResponseWriter, r *http.Request) {
 }
 
 // settingsPlayerAutoSkip: POST /settings/player-auto-skip — the players'
-// "Skip intros on their own" switch ("on" = "1").
+// "Skip intros on their own" switch ("on" = "1"); with part=credits, the
+// "Skip end credits on their own" one.
 func (s *Server) settingsPlayerAutoSkip(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	st := u.Settings
-	st.IntroAutoSkip = r.FormValue("on") == "1"
+	on := r.FormValue("on") == "1"
+	switch r.FormValue("part") {
+	case "credits":
+		st.CreditsAutoSkip = on
+	case "ask": // the "Continue from…?" box
+		st.NoResumeAsk = !on
+	default:
+		st.IntroAutoSkip = on
+	}
 	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
 		writeJSON(w, 500, map[string]any{"error": err.Error()})
 		return
 	}
-	writeJSON(w, 200, map[string]any{"ok": true, "on": st.IntroAutoSkip})
+	writeJSON(w, 200, map[string]any{"ok": true, "on": on})
 }
 
 // settingsPlayerAutoNext: POST /settings/player-auto-next — the video
@@ -468,6 +480,7 @@ func (s *Server) settingsStatuses(w http.ResponseWriter, r *http.Request) {
 	st := u.Settings
 	_ = r.ParseForm()
 	st.StatusLabels, st.StatusColors = map[string]string{}, map[string]string{}
+	st.QuickbarTint = r.FormValue("quickbar_tint") == "on"
 	for _, x := range core.Statuses {
 		if v := strings.TrimSpace(r.FormValue("label_" + string(x))); v != "" {
 			st.StatusLabels[string(x)] = v
@@ -499,6 +512,9 @@ func (s *Server) settingsStatuses(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	st.CustomStatuses = custom
+	if order := r.Form["sbar_order"]; len(order) > 0 && len(order) <= 64 {
+		st.StatusBarOrder = order
+	}
 	if order := r.Form["tab_order"]; len(order) > 0 {
 		st.TabOrder = order
 	}
@@ -536,7 +552,7 @@ func (s *Server) settingsLanguage(w http.ResponseWriter, r *http.Request) {
 // providerTest checks one metadata provider with this user's own keys.
 func (s *Server) providerTest(w http.ResponseWriter, r *http.Request) {
 	key := r.FormValue("key")
-	if p := s.Reg.Get(key); p != nil && s.adminOff(p) {
+	if s.adminOff(key) {
 		writeJSON(w, 200, meta.TestResult{Message: "off on this server: an admin can turn it on"})
 		return
 	}
@@ -660,6 +676,7 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 		setVisibleTypes(&st, r.Form["types"])
 		st.HideHiddenNav = r.FormValue("hide_hidden_nav") == "on"
 		st.ShowEmptyTypes = r.FormValue("show_empty_types") == "on"
+		st.AnimeSplit = r.FormValue("anime_split") == "on"
 		st.SeasonsLibOff = r.FormValue("seasons_lib") != "on"
 	}
 	st.ReduceMotion = r.FormValue("reduce_motion") == "on"
@@ -676,6 +693,8 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	st.NoAnimHover = r.FormValue("no_anim_hover") == "on"
 	st.NoAnimProgress = r.FormValue("no_anim_progress") == "on"
 	st.NoAnimPage = r.FormValue("no_anim_page") == "on"
+	st.NoAnimBack = r.FormValue("anim_back") != "on"
+	st.BarStatic = r.FormValue("bar_follow") != "on"
 	st.AnimTilt = r.FormValue("anim_tilt") == "on"
 	st.NoAnimHoverProg = r.FormValue("anim_hover_prog") != "on"
 	st.NoAnimShine = r.FormValue("anim_shine") != "on"
@@ -692,7 +711,14 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	st.ReadableHover = r.FormValue("readable_hover") == "on"
 	st.HoverPreviewOff = r.FormValue("hover_preview") != "on"
 	st.EntryTabsFlat = r.FormValue("entry_tabs_pill") != "on"
+	st.LibQuickOff = r.FormValue("lib_quick") != "on"
 	st.EntryTabsPill = false
+	if v := formInt(r, "cast_shown"); v > 0 {
+		st.CastShown = min(v, core.MaxPeople)
+	}
+	if v := formInt(r, "staff_shown"); v > 0 {
+		st.StaffShown = min(v, core.MaxPeople)
+	}
 	st.NowPlayingOff = r.FormValue("now_playing") != "on"
 	st.SpoilerGuard = r.FormValue("spoiler_guard") == "on"
 	st.OneClickWatched = r.FormValue("one_click_watched") == "on"
@@ -737,6 +763,9 @@ func (s *Server) settingsApps(w http.ResponseWriter, r *http.Request) {
 	st.FileManagerApp = strings.Trim(strings.TrimSpace(r.FormValue("file_manager_app")), `"`)
 	st.PlayerArgs = strings.TrimSpace(r.FormValue("player_args"))
 	st.ReaderArgs = strings.TrimSpace(r.FormValue("reader_args"))
+	if r.Form.Has("discs_set") {
+		st.DiscsOff = r.FormValue("discs") != "on"
+	}
 	// say which paths don't exist, but save anyway (a drive may be unplugged)
 	var missing []string
 	for _, a := range []string{st.PlayerApp, st.MusicApp, st.ReaderApp, st.ComicApp, st.FileManagerApp} {
@@ -762,81 +791,100 @@ func (s *Server) settingsApps(w http.ResponseWriter, r *http.Request) {
 func (s *Server) settingsPlayback(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	st := u.Settings
-	st.HoverTrailer = r.FormValue("hover_trailer") == "on"
-	switch v := r.FormValue("hover_start"); v {
-	case "", "random", "resume":
-		st.HoverStart = v
+	// part=player (Video player) and part=previews (Previews & sounds) each
+	// save only their own fields; no part saves both
+	part := r.FormValue("part")
+	back := "/settings#playback"
+	if part == "player" {
+		back = "/settings#player"
 	}
-	if v, err := strconv.Atoi(r.FormValue("trailer_volume")); err == nil {
-		st.TrailerVolume = clamp(v, 0, 100)
-	}
-	st.Sounds = r.FormValue("sounds") == "on"
-	st.SoundsTVOnly = r.FormValue("sounds_tv_only") == "on"
-	if v, err := strconv.Atoi(r.FormValue("sound_volume")); err == nil {
-		st.SoundVolume = clamp(v, 1, 100)
-	}
-	switch v := r.FormValue("trailer_search"); v {
-	case "", "youtube", "niconico", "sites":
-		st.TrailerSearch = v
-	}
-	suf := map[string]string{}
-	for _, t := range core.AllTypes() {
-		if v := strings.TrimSpace(r.FormValue("suffix_" + string(t.Key))); v != "" && len(v) <= 60 {
-			suf[string(t.Key)] = v
+	if part != "player" {
+		st.HoverTrailer = r.FormValue("hover_trailer") == "on"
+		switch v := r.FormValue("hover_start"); v {
+		case "", "random", "resume":
+			st.HoverStart = v
 		}
-	}
-	st.TrailerSuffix = suf
-	// the video player
-	st.PlayerFullscreen = r.FormValue("player_fullscreen") == "on"
-	st.NoPreviouslyOn = r.FormValue("previously_on") != "on"
-	st.PlayerAmbient = r.FormValue("player_ambient") == "on"
-	st.PlayerBest = r.FormValue("player_best") == "on"
-	st.PlayerResume = r.FormValue("player_resume") == "on"
-	switch v := r.FormValue("entry_video"); v {
-	case "", "side":
-		st.EntryVideo = v
-	}
-	switch v := r.FormValue("entry_video_local"); v {
-	case "", "side", "off":
-		st.EntryVideoLocal = v
-	}
-	switch v := r.FormValue("entry_video_starts"); v {
-	case "local", "click":
-		st.EntryVideoStarts = v
-	default:
-		st.EntryVideoStarts = "auto"
-	}
-	st.EntryVideoClick = false
-	if v, err := strconv.ParseFloat(strings.TrimSpace(r.FormValue("entry_video_start")), 64); err == nil {
-		switch secs := int(v*60 + 0.5); {
-		case secs <= 0:
-			st.EntryVideoStart = -1 // the beginning
+		if v, err := strconv.Atoi(r.FormValue("trailer_volume")); err == nil {
+			st.TrailerVolume = clamp(v, 0, 100)
+		}
+		st.Sounds = r.FormValue("sounds") == "on"
+		st.SoundsTVOnly = r.FormValue("sounds_tv_only") == "on"
+		if v, err := strconv.Atoi(r.FormValue("sound_volume")); err == nil {
+			st.SoundVolume = clamp(v, 1, 100)
+		}
+		switch v := r.FormValue("trailer_search"); v {
+		case "", "youtube", "niconico", "sites":
+			st.TrailerSearch = v
+		}
+		suf := map[string]string{}
+		for _, t := range core.AllTypes() {
+			if v := strings.TrimSpace(r.FormValue("suffix_" + string(t.Key))); v != "" && len(v) <= 60 {
+				suf[string(t.Key)] = v
+			}
+		}
+		st.TrailerSuffix = suf
+		switch v := r.FormValue("entry_video"); v {
+		case "", "side":
+			st.EntryVideo = v
+		}
+		switch v := r.FormValue("entry_video_local"); v {
+		case "", "side", "off":
+			st.EntryVideoLocal = v
+		}
+		switch v := r.FormValue("entry_video_starts"); v {
+		case "local", "click":
+			st.EntryVideoStarts = v
 		default:
-			st.EntryVideoStart = min(secs, 6*3600)
+			st.EntryVideoStarts = "auto"
+		}
+		st.EntryVideoClick = false
+		if v, err := strconv.ParseFloat(strings.TrimSpace(r.FormValue("entry_video_start")), 64); err == nil {
+			switch secs := int(v*60 + 0.5); {
+			case secs <= 0:
+				st.EntryVideoStart = -1 // the beginning
+			default:
+				st.EntryVideoStart = min(secs, 6*3600)
+			}
 		}
 	}
-	switch v := r.FormValue("player_subs"); v {
-	case "", "on", "off":
-		st.PlayerSubs = v
-	}
-	if v := strings.TrimSpace(r.FormValue("player_sub_lang")); len(v) <= 40 {
-		st.PlayerSubLang = v
-	}
-	switch v := r.FormValue("player_fit"); v {
-	case "", "contain", "cover", "fill":
-		st.PlayerFit = v
-	}
-	if v, err := strconv.Atoi(r.FormValue("player_skip")); err == nil {
-		st.PlayerSkip = clamp(v, 0, 600)
-		st.IntroDetectOff = r.FormValue("intro_detect") != "on"
-		st.IntroAutoSkip = r.FormValue("intro_auto") == "on"
-		st.PlayerNoAutoNext = r.FormValue("player_auto_next") != "on"
+	if part != "previews" {
+		// the video player
+		st.PlayerFullscreen = r.FormValue("player_fullscreen") == "on"
+		st.NoPreviouslyOn = r.FormValue("previously_on") != "on"
+		st.PlayerAmbient = r.FormValue("player_ambient") == "on"
+		st.PlayerBest = r.FormValue("player_best") == "on"
+		st.PlayerResume = r.FormValue("player_resume") == "on"
+		st.NoResumeAsk = r.FormValue("resume_ask") != "on"
+		st.MarkSkips = r.FormValue("mark_skips") == "on"
+		switch v := r.FormValue("player_subs"); v {
+		case "", "on", "off":
+			st.PlayerSubs = v
+		}
+		if v := strings.TrimSpace(r.FormValue("player_sub_lang")); len(v) <= 40 {
+			st.PlayerSubLang = v
+		}
+		switch v := r.FormValue("player_fit"); v {
+		case "", "contain", "cover", "fill":
+			st.PlayerFit = v
+		}
+		if v, err := strconv.Atoi(r.FormValue("player_skip")); err == nil {
+			st.PlayerSkip = clamp(v, 0, 600)
+			st.IntroDetectOff = r.FormValue("intro_detect") != "on"
+			st.IntroAutoSkip = r.FormValue("intro_auto") == "on"
+			st.CreditsAutoSkip = r.FormValue("credits_auto") == "on"
+			if v := strings.TrimSpace(r.FormValue("skip_lead")); v != "" {
+				if n, err := strconv.Atoi(v); err == nil && n >= 0 && n <= 30 {
+					st.SkipLead, st.SkipLeadSet = n, true
+				}
+			}
+			st.PlayerNoAutoNext = r.FormValue("player_auto_next") != "on"
+		}
 	}
 	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
-		redirectMsg(w, r, "/settings#playback", "", err.Error())
+		redirectMsg(w, r, back, "", err.Error())
 		return
 	}
-	redirectMsg(w, r, "/settings#playback", "Playback & sound saved", "")
+	redirectMsg(w, r, back, "Saved", "")
 }
 
 // settingsDateMode remembers the answer to "it already has a start / finish
@@ -878,7 +926,7 @@ func (s *Server) settingsTrailers(w http.ResponseWriter, r *http.Request) {
 		msg = "Trailers are off: nothing loads from YouTube or Niconico"
 	case r.FormValue("hide") == "1":
 		st.TrailerAskHidden = true
-		msg = "Hidden — turn trailers on any time in Settings → Playback & sound"
+		msg = "Hidden — turn trailers on any time in Settings → Previews & sounds"
 	default:
 		writeJSON(w, 400, map[string]string{"error": "unknown choice"})
 		return

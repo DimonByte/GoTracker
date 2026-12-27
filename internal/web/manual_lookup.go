@@ -35,7 +35,7 @@ func (s *Server) manualLookup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if meta.Offline() {
-		out["error"] = "Offline mode is on, so metadata sites can't be searched."
+		out["error"] = "Online services are off, so metadata sites can't be searched."
 		writeJSON(w, 200, out)
 		return
 	}

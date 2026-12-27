@@ -3,6 +3,8 @@ package web
 import (
 	"encoding/json"
 	"fmt"
+	"math"
+	"net/http"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,6 +28,8 @@ type moreStats struct {
 	CompletionRate int // % of finished-or-dropped entries that were finished
 	Shares         []statusShare
 	Higher, Lower  []disagree
+	Gap            float64 // the least difference listed, out of 10
+	Compared       int     // scored titles that have an average to compare with
 	Badges         []badge // the best badge earned in each group
 	NextBadges     []badge // the closest ones still locked
 	AllBadges      []badgeGroup
@@ -53,6 +57,37 @@ type badge struct {
 	Kind             core.MediaType // for "finish N <type>" badges
 	Day              string         // when it was earned (YYYY-MM-DD)
 	Approx           bool           // Day is "by then" (earned before dates were kept)
+	Rarity           int            // 0 common … 4 legendary (see badgeRarity)
+}
+
+// RarityName and RarityKey name how hard a badge is to get, for people and for CSS.
+func (b badge) RarityName() string {
+	return [...]string{"Common", "Uncommon", "Rare", "Epic", "Legendary"}[clamp(b.Rarity, 0, 4)]
+}
+
+func (b badge) RarityKey() string { return strings.ToLower(b.RarityName()) }
+
+// rarityTop is the rarity of the last level of each group; its earlier levels
+// lead up to it. Groups that take years end at legendary, the ones a few
+// clicks can finish (lists, tags, plans…) stay lower. The rest end at epic.
+var rarityTop = map[string]int{
+	"Progress": 4, "Time": 4, "Active days": 4, "Streaks": 4, "Scores": 4, "Collection": 4, "Best year": 4, "Marathons": 4,
+	"Lists": 1, "Tags": 2, "Plans": 1, "Dropped": 1, "Notes": 2, "Local files": 2, "Multitasking": 1, "Favourites": 2,
+}
+
+// badgeRarity is the rarity of level i of n in a group.
+func badgeRarity(group string, kind core.MediaType, i, n int) int {
+	top, ok := rarityTop[group]
+	if !ok {
+		top = 3
+	}
+	if kind != "" { // "1000 anime watched"
+		top = 4
+	}
+	if n < 2 {
+		return 0
+	}
+	return i * top / (n - 1)
 }
 
 // badgeGroup is every level of one kind of badge, earned or not.
@@ -73,10 +108,40 @@ type badgeCounts struct {
 	tagged, local, sequels, shorts, languages        int
 }
 
+// tasteGaps are the choices for how far a score must be from the average
+// (out of 10) before a title is listed under "You liked these more than most"
+// or "Everyone loved these; you didn't".
+var tasteGaps = []float64{0.5, 1, 1.5, 2, 2.5, 3, 4, 5}
+
+func tasteGap(u *core.User) float64 {
+	if u.Settings.TasteGap > 0 {
+		return u.Settings.TasteGap
+	}
+	return 2
+}
+
+// settingsTasteGap: POST /settings/taste-gap (the select on Statistics).
+func (s *Server) settingsTasteGap(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	st := u.Settings
+	v := parseFloat(r.FormValue("gap"))
+	for _, g := range tasteGaps {
+		if g == v {
+			st.TasteGap = v
+			_ = s.Store.SaveUserSettings(u.ID, st)
+		}
+	}
+	back := "/stats"
+	if t := core.MediaType(r.FormValue("type")); t.Valid() {
+		back += "?type=" + string(t)
+	}
+	redirect(w, r, back+"#taste")
+}
+
 func (s *Server) moreStats(u *core.User, t core.MediaType, longestStreak int) moreStats {
 	entries, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: t})
 	rs := core.GetRatingSystem(u.Settings.RatingSystem)
-	var x moreStats
+	x := moreStats{Gap: tasteGap(u)}
 	var finished, ended, mins int
 	c := badgeCounts{completedBy: map[core.MediaType]int{}, streak: longestStreak}
 	genres, decades := map[string]bool{}, map[int]bool{}
@@ -184,11 +249,12 @@ func (s *Server) moreStats(u *core.User, t core.MediaType, longestStreak int) mo
 			if *e.Score >= 95 {
 				c.perfect++
 			}
-			if m.AvgRating > 0 {
-				d := disagree{E: e, You: rs.Format(*e.Score), Avg: rs.Format(m.AvgRating), Diff: *e.Score - m.AvgRating}
-				if d.Diff >= 10 {
+			if avg, _ := m.SiteAverage(); avg > 0 {
+				x.Compared++
+				d := disagree{E: e, You: rs.Format(*e.Score), Avg: rs.Format(avg), Diff: math.Round(*e.Score - avg)}
+				if d.Diff >= x.Gap*10 {
 					x.Higher = append(x.Higher, d)
-				} else if d.Diff <= -10 {
+				} else if d.Diff <= -x.Gap*10 {
 					x.Lower = append(x.Lower, d)
 				}
 			}
@@ -331,8 +397,8 @@ func buildBadges(t core.MediaType, c badgeCounts) (earned, next []badge, all []b
 		g := badgeGroup{Name: tr.group}
 		var best *badge
 		nextSet := false
-		for _, st := range tr.steps {
-			b := badge{Name: fmt.Sprintf(tr.name, st), Desc: fmt.Sprintf(tr.desc, st), Icon: tr.icon, Have: tr.have, Need: st, Kind: tr.kind}
+		for i, st := range tr.steps {
+			b := badge{Rarity: badgeRarity(tr.group, tr.kind, i, len(tr.steps)), Name: fmt.Sprintf(tr.name, st), Desc: fmt.Sprintf(tr.desc, st), Icon: tr.icon, Have: tr.have, Need: st, Kind: tr.kind}
 			if st == 1 && tr.one != "" {
 				b.Name = tr.one
 				b.Desc = strings.Replace(fmt.Sprintf(tr.desc, st), " 1 ", " your first ", 1)
@@ -355,6 +421,8 @@ func buildBadges(t core.MediaType, c badgeCounts) (earned, next []badge, all []b
 		}
 		all = append(all, g)
 	}
+	// the rarest first
+	sort.SliceStable(earned, func(i, j int) bool { return earned[i].Rarity > earned[j].Rarity })
 	sort.SliceStable(next, func(i, j int) bool { return next[i].Pct > next[j].Pct })
 	if len(next) > 6 {
 		next = next[:6]

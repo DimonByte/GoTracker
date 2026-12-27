@@ -2,17 +2,21 @@
 package web
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"io"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -26,6 +30,8 @@ import (
 	"time"
 
 	"gotracker/internal/core"
+	"gotracker/internal/imports"
+	"gotracker/internal/intro"
 	"gotracker/internal/meta"
 	_ "gotracker/internal/providers" // data providers in their own folders
 )
@@ -41,20 +47,25 @@ var Version = "1.0.0"
 
 // Server is the HTTP application.
 type Server struct {
-	peopleMu    sync.Mutex
-	upMu        sync.Mutex
-	upCache     map[int64]upCount      // the sidebar's Upcoming number (see upcomingCount)
-	peopleCache map[int64]*peopleIndex // each user's people list, kept for a minute
-	sessions    sessionCache           // recently checked sessions, for image requests
-	Store       *core.Store
-	Reg         *meta.Registry
-	Jobs        *core.Jobs
-	pages       map[string]*template.Template
-	secret      []byte
-	mux         *http.ServeMux
-	loginMu     sync.Mutex
-	loginFails  map[string][]time.Time
-	scanMu      sync.Mutex
+	peopleMu     sync.Mutex
+	upMu         sync.Mutex
+	logos        logoBook               // studio logos (see studio_logos.go)
+	tinyPics     sync.Map               // cached file → its averaged colours (samePicture)
+	upCache      map[int64]upCount      // the sidebar's Upcoming number (see upcomingCount)
+	voicesBusy   sync.Map               // titles whose people are being looked up
+	peopleFailed sync.Map               // titles whose people couldn't be looked up, and when
+	peopleCache  map[int64]*peopleIndex // each user's people list, kept for a minute
+	sessions     sessionCache           // recently checked sessions, for image requests
+	Store        *core.Store
+	Reg          *meta.Registry
+	Jobs         *core.Jobs
+	pages        map[string]*template.Template
+	secret       []byte
+	mux          *http.ServeMux
+	revs         sync.Map // user id → *atomic.Int64 (page_rev.go)
+	loginMu      sync.Mutex
+	loginFails   map[string][]time.Time
+	scanMu       sync.Mutex
 	// Restart, when set by main, restarts the whole process (used after moving the data folder).
 	Restart func()
 	// Shutdown, when set by main, stops GoTracker cleanly (Admin → Shut down).
@@ -69,6 +80,7 @@ const userKey ctxKey = 1
 func New(st *core.Store) (*Server, error) {
 	s := &Server{Store: st, Jobs: core.NewJobs(), loginFails: map[string][]time.Time{}}
 	st.OnUpdate = s.pushChange
+	st.OnNew = s.autoTagNew
 	s.loadLibraries()
 	core.SetVerbose(s.Store.GetSetting("verbose_console") != "0")
 	core.SetDebug(s.Store.GetSetting("debug_console") == "1" || os.Getenv("GOTRACKER_DEBUG") == "1")
@@ -84,9 +96,11 @@ func New(st *core.Store) (*Server, error) {
 		go s.forgetIncognito() // pictures from an incognito session GoTracker was stopped during
 	}
 	s.Jobs.OnDone = s.jobFinished
-	core.OnError = s.errNotify
+	core.OnError(s.errNotify)
 	s.Reg = meta.NewRegistry(st.GetSetting)
 	s.applyNetSettings()
+	intro.SetHWAccel(st.GetSetting("ffmpeg_hwaccel"))
+	s.startDiscord() // idle unless Admin → Discord activity is on
 	LoadLocales(st.DataDir)
 	sec := st.GetSetting("secret")
 	if sec == "" {
@@ -104,6 +118,7 @@ func New(st *core.Store) (*Server, error) {
 		_ = st.SetSetting("provider_disabled_imdb", "1")
 		_ = st.SetSetting("tos_defaults_v3", "1")
 	}
+	s.moveLocalMetaToFolders()
 	if err := s.loadTemplates(); err != nil {
 		return nil, err
 	}
@@ -119,6 +134,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "internal error", 500)
 		}
 	}()
+	guardBody(w, r, bodyLimit(r.URL.Path))
+	r, nonce := withNonce(r)
 	h := w.Header()
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("X-Frame-Options", "SAMEORIGIN")
@@ -128,7 +145,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if incognito(r) && !strings.HasPrefix(r.URL.Path, "/static/") {
 		h.Set("Cache-Control", "no-store") // incognito: the browser keeps no copy of pages
 	}
-	h.Set("Content-Security-Policy", "default-src 'self'; img-src * data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://embed.nicovideo.jp; media-src 'self' blob:; connect-src 'self'")
+	h.Set("Content-Security-Policy", "default-src 'self'; img-src * data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-"+nonce+"'; object-src 'none'; base-uri 'self'; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://embed.nicovideo.jp; media-src 'self' blob:; connect-src 'self'")
 	if gw, ok := gzipWriter(w, r); ok {
 		defer gw.Close()
 		w = gw
@@ -145,6 +162,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}()
 	}
 	s.mux.ServeHTTP(sw, r)
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		if u := s.currentUser(r); u != nil {
+			s.bumpRev(u.ID)
+		}
+	}
 	if sw.code >= 500 { // server-side failures show up on the Errors page
 		core.RecordError(fmt.Sprintf("%d %s %s failed", sw.code, core.LogSafe(r.Method), core.LogSafe(r.URL.Path)))
 	}
@@ -161,6 +183,12 @@ func (w *statusWriter) WriteHeader(code int) {
 	w.ResponseWriter.WriteHeader(code)
 }
 
+// ReadFrom lets files go from the disk to the network without passing through
+// GoTracker's own memory (http.ServeContent asks for it).
+func (w *statusWriter) ReadFrom(r io.Reader) (int64, error) {
+	return io.Copy(w.ResponseWriter, r)
+}
+
 func (w *statusWriter) Flush() {
 	if f, ok := w.ResponseWriter.(http.Flusher); ok {
 		f.Flush()
@@ -173,8 +201,10 @@ func (s *Server) routes() {
 	m := http.NewServeMux()
 	s.mux = m
 	static, _ := fs.Sub(staticFS, "static")
-	m.Handle("GET /static/", http.StripPrefix("/static/", cacheFor(http.FileServer(http.FS(static)), 3600)))
-	m.HandleFunc("GET /sounds/{name}", s.soundFile)
+	m.Handle("GET /static/", http.StripPrefix("/static/", staticFiles(http.FileServer(http.FS(static)))))
+	m.HandleFunc("GET /gotracker-ca.crt", s.caDownload)
+	m.Handle("GET /sounds/{name}", s.requireUser(s.soundFile)) // your own sound files too: only once signed in
+	m.Handle("GET /rev", s.requireUser(s.revJSON))
 	m.HandleFunc("GET /manifest.webmanifest", s.manifest)
 	m.HandleFunc("GET /sw.js", s.serviceWorker)
 	m.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
@@ -226,9 +256,26 @@ func (s *Server) routes() {
 	a("GET /find", s.findAll)
 	a("GET /reminders", s.remindersPage)
 	a("GET /studios", s.studiosPage)
+	a("GET /studios/logos", s.studioLogosJSON)
 	a("GET /people", s.peoplePage)
 	a("GET /find/titles", s.findTitles)
 	a("POST /watch-orders", s.watchOrderSave)
+	a("POST /entries/bulk/undo", s.entriesBulkUndo)
+	a("GET /favorites/tiers", s.favTiersPage)
+	a("GET /rank", s.rankPage)
+	a("POST /rank/suggest", s.rankSuggest)
+	a("POST /rank/apply", s.rankApply)
+	a("GET /grid", s.gridPage)
+	a("POST /favorites/tiers", s.favTiersSave)
+	a("GET /library/health", s.libraryHealthPage)
+	a("POST /library/health", s.libraryHealthAct)
+	a("POST /activity/{id}/edit", s.activityEdit)
+	a("GET /watch-orders", s.watchOrdersPage)
+	a("GET /watch-orders/{id}/export", s.watchOrderExport)
+	a("POST /watch-orders/import", s.watchOrderImport)
+	a("POST /watch-orders/settings", s.watchOrdersSettings)
+	a("POST /watch-orders/accept-sure", s.watchOrdersAcceptSure)
+	a("POST /watch-orders/dismiss", s.watchOrdersDismiss)
 	a("GET /tiers", s.tiersPage)
 	a("POST /tiers", s.tiersSave)
 	a("GET /backlog", s.backlogPage)
@@ -240,6 +287,7 @@ func (s *Server) routes() {
 	a("POST /welcome", s.welcomePost)
 	a("GET /activity.json", s.activityJSON)
 	a("GET /people/view", s.personPage)
+	a("GET /people/titles", s.peopleTitles)
 	a("POST /people/edit", s.personEditSave)
 	a("POST /people/hide", s.personHide)
 	a("GET /screenshots", s.screenshotsPage)
@@ -271,6 +319,8 @@ func (s *Server) routes() {
 	a("POST /entry/{id}/season-score", s.seasonScore)
 	a("POST /entry/{id}/comments", s.commentAdd)
 	a("POST /comments/{cid}/delete", s.commentDelete)
+	a("POST /comments/{cid}/reply", s.commentReply)
+	a("GET /comments", s.commentsPage)
 	a("GET /plays", s.playsPage)
 	a("GET /lists/{id}/history", s.playsPage)
 	a("POST /lists/{id}/public", s.listPublic)
@@ -281,9 +331,13 @@ func (s *Server) routes() {
 	a("POST /entry/{id}/delete", s.entryDelete)
 	a("POST /entry/{id}/duplicate", s.entryDuplicate)
 	a("POST /entry/{id}/refresh", s.entryRefresh)
+	a("POST /entry/{id}/watch-link", s.entryWatchLink)
+	a("POST /entry/{id}/franchise", s.entryFranchise)
 	a("GET /entry/{id}/edit", s.metaEditPage)
 	a("POST /entry/{id}/edit", s.metaEditPost)
 	a("GET /entry/{id}/enrich", s.enrichPage)
+	a("GET /entry/{id}/disk", s.entryDisk)
+	a("POST /entry/{id}/beat", s.entryBeat)
 	a("POST /entry/{id}/enrich", s.enrichPost)
 	a("POST /entry/{id}/lists", s.entryLists)
 	a("GET /entry/{id}/lists.json", s.entryListsJSON)
@@ -305,15 +359,26 @@ func (s *Server) routes() {
 	a("POST /play/damaged", s.playDamaged)
 	a("GET /play/pos", s.playPosGet)
 	a("GET /play/{id}/intro", s.introGet)
+	a("POST /play/{id}/intro", s.introSet)
 	a("GET /playnow", s.playNowPage)
+	a("GET /disc", s.discPage)
+	a("GET /disc/status", s.discStatus)
+	a("POST /disc/play", s.discPlay)
+	a("POST /disc/link", s.discLink)
+	a("POST /disc/new", s.discNew)
 	a("GET /playnow/{id}", s.playNowFiles)
 	a("GET /media/{id}/{n}", s.serveMediaFile)
 	a("GET /media/{id}/{n}/sub/{k}", s.serveSubtitle)
 	a("GET /media/{id}/{n}/info", s.serveMediaInfo)
+	a("GET /media/{id}/{n}/audio", s.serveAudioTracks)
+	a("GET /media/{id}/{n}/audio/{k}", s.serveAudioTrack)
 	a("GET /media/{id}/{n}/thumb", s.serveFileThumb)
+	a("GET /media/{id}/{n}/strips", s.serveStrips)
+	a("GET /media/{id}/{n}/strips/{i}", s.serveStripSheet)
 	a("POST /entry/{id}/files/rename", s.renameLocalFile)
 	a("GET /media/{id}/{n}/zip/{path...}", s.serveArchiveFile)
 	a("POST /entry/{id}/open", s.openExternally)
+	a("GET /entry/{id}/launch", s.entryLaunch)
 	a("GET /lists", s.listsPage)
 	a("POST /lists", s.listsPost)
 	a("GET /seasonal", s.seasonalPage)
@@ -356,6 +421,7 @@ func (s *Server) routes() {
 	a("GET /storage/{type}", s.libraryStoragePage)
 	a("POST /library/{type}/clear-stray-ends", s.clearStrayEndDates)
 	a("POST /local/scan", s.localScan)
+	a("GET /local/scan/{id}", s.localScanResult)
 	a("POST /local/link", s.localLink)
 	a("POST /local/add", s.localAdd)
 	a("POST /local/clear", s.localClear)
@@ -365,6 +431,9 @@ func (s *Server) routes() {
 	a("GET /scanner", s.metadataManager)
 	a("GET /metadata", s.metadataManager)
 	a("POST /metadata/ignore", s.issueIgnore)
+	a("GET /entry/{id}/inventory/form", s.inventoryForm)
+	a("GET /entry/{id}/cast", s.entryCast)
+	a("GET /entry/{id}/staff", s.entryStaff)
 	a("POST /entry/{id}/inventory", s.inventorySave)
 	a("POST /inventory/{id}/delete", s.inventoryDelete)
 	a("POST /entry/{id}/upload", s.entryUpload)
@@ -380,12 +449,15 @@ func (s *Server) routes() {
 	a("GET /entry/{id}/enrich/results", s.enrichResults)
 	a("GET /local", s.localPage)
 	a("GET /profile", s.profilePage)
+	a("GET /profile/edit", s.profileEditPage)
 	a("POST /profile", s.profileSave)
 	a("POST /settings/statuses", s.settingsStatuses)
 	a("POST /settings/providers", s.settingsProviders)
+	a("POST /settings/lookups", s.settingsLookups)
 	a("POST /settings/delete-library", s.settingsDeleteLibrary)
 	a("POST /settings/playback", s.settingsPlayback)
 	a("POST /settings/date-mode", s.settingsDateMode)
+	a("POST /settings/taste-gap", s.settingsTasteGap)
 	a("POST /settings/trailers", s.settingsTrailers)
 	a("GET /notifications.json", s.notificationsJSON)
 	a("POST /notifications", s.notificationsPost)
@@ -402,6 +474,9 @@ func (s *Server) routes() {
 	a("GET /data", s.dataPage)
 	a("POST /data/autosync", s.dataAutoSync)
 	a("POST /data/autoscan", s.autoScanSave)
+	a("GET /schedule", s.schedulePage)
+	a("POST /schedule/run", s.scheduleRun)
+	a("POST /schedule/save", s.scheduleSave)
 	a("POST /data/plex/pin", s.plexPinStart)
 	a("GET /data/plex/pin/{id}", s.plexPinCheck)
 	a("GET /import", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/data#import", http.StatusSeeOther) })
@@ -428,6 +503,7 @@ func (s *Server) routes() {
 	a("POST /settings/find-intros", s.findIntrosNow)
 	a("GET /settings/intros.json", s.introState)
 	a("POST /settings/password", s.settingsPassword)
+	a("POST /settings/sessions/end", s.endSession)
 	a("POST /settings/vault", s.settingsVault)
 	a("POST /settings/tokens", s.tokenCreate)
 	a("POST /settings/tokens/{id}/delete", s.tokenDelete)
@@ -453,8 +529,9 @@ func (s *Server) routes() {
 	ad("POST /admin/images/compress", s.adminCompressImages)
 	ad("POST /admin/cache", s.adminCacheSettings)
 	ad("POST /admin/cache/refresh", s.adminCacheRefresh)
+	ad("POST /admin/cache/life", s.adminCacheLife)
 	ad("POST /admin/images/cache-all", s.adminCacheAll)
-	ad("POST /offline/toggle", s.toggleOffline)
+	ad("POST /net/online", s.netOnline)
 	ad("POST /net/mode", s.netMode)
 	ad("POST /admin/db/decrypt", s.dbDecrypt)
 	ad("POST /admin/db/passphrase", s.dbPassphrase)
@@ -468,6 +545,7 @@ func (s *Server) routes() {
 	ad("GET /admin/storage/detail", s.storageDetail)
 	ad("POST /admin/storage/clear-item", s.storageClearItem)
 	ad("POST /admin/cleanup", s.adminCleanup)
+	ad("POST /admin/duplicates", s.adminDuplicates)
 	ad("POST /admin/libraries", s.adminLibraries)
 	ad("POST /admin/libraries/delete", s.adminLibraryDelete)
 	ad("POST /admin/datadir", s.moveDataDir)
@@ -477,12 +555,16 @@ func (s *Server) routes() {
 	ad("POST /admin/factory-reset", s.factoryReset)
 	ad("POST /admin/shutdown", s.shutdownNow)
 	ad("POST /admin/network", s.adminNetwork)
+	ad("POST /admin/https", s.adminHTTPS)
 	ad("GET /admin/console", s.adminConsole)
 	ad("POST /admin/console", s.adminConsoleSave)
 	ad("POST /admin/features", s.adminFeatures)
 	ad("POST /admin/update-check", s.updateCheck)
 	ad("POST /admin/media", s.adminMedia)
 	ad("POST /admin/media-roots", s.adminMediaRoots)
+	ad("POST /admin/folders", s.adminFolders)
+	ad("POST /admin/streaming", s.adminStreaming)
+	ad("POST /admin/discord", s.adminDiscord)
 	m.HandleFunc("GET /ping", s.ping)
 
 	// JSON API (bearer token)
@@ -499,10 +581,45 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/webhooks/{kind}", s.webhook)
 }
 
-func cacheFor(h http.Handler, secs int) http.Handler {
+// staticFiles serves the CSS, scripts and icons. A link with ?v= names one
+// exact version (asset_version.go), so the browser keeps it and never asks
+// again; each file is compressed once, not for every page.
+func staticFiles(h http.Handler) http.Handler {
+	var mu sync.Mutex
+	packed := map[string][]byte{}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "public, max-age="+strconv.Itoa(secs))
-		h.ServeHTTP(w, r)
+		if r.URL.Query().Get("v") == assetVersion() {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "public, max-age=3600")
+		}
+		ct := map[string]string{".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml"}[path.Ext(r.URL.Path)]
+		if ct == "" || !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") || r.Header.Get("Range") != "" {
+			h.ServeHTTP(w, r)
+			return
+		}
+		mu.Lock()
+		b, ok := packed[r.URL.Path]
+		if !ok {
+			raw, err := staticFS.ReadFile("static/" + path.Clean("/" + r.URL.Path)[1:])
+			if err != nil {
+				mu.Unlock()
+				h.ServeHTTP(w, r)
+				return
+			}
+			var buf bytes.Buffer
+			gz, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+			_, _ = gz.Write(raw)
+			_ = gz.Close()
+			b = buf.Bytes()
+			packed[r.URL.Path] = b
+		}
+		mu.Unlock()
+		w.Header().Set("Content-Type", ct)
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Header().Set("Vary", "Accept-Encoding")
+		w.Header().Set("Content-Length", strconv.Itoa(len(b)))
+		_, _ = w.Write(b)
 	})
 }
 
@@ -570,8 +687,11 @@ func (s *Server) requireUser(next http.HandlerFunc) http.Handler {
 			return
 		}
 		if r.Method != "GET" && r.Method != "HEAD" {
-			r.Body = http.MaxBytesReader(w, r.Body, 512<<20)
 			if !s.checkCSRF(r) {
+				if bodyTooBig(r) {
+					http.Error(w, "that upload is too big", http.StatusRequestEntityTooLarge)
+					return
+				}
 				http.Error(w, "invalid or missing CSRF token — reload the page and try again", http.StatusForbidden)
 				return
 			}
@@ -579,6 +699,7 @@ func (s *Server) requireUser(next http.HandlerFunc) http.Handler {
 		if imgReq {
 			s.sessions.remember(tok)
 		}
+		s.sessionUsed(tok, r)
 		next(w, r.WithContext(userCtx(r.Context(), u)))
 	})
 }
@@ -606,6 +727,13 @@ func (c *sessionCache) remember(tok string) {
 	c.m[tok] = time.Now().Add(time.Minute)
 }
 
+// clear forgets every session (another device was signed out by its ID).
+func (c *sessionCache) clear() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.m = nil
+}
+
 func (c *sessionCache) forget(tok string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -624,6 +752,7 @@ func (s *Server) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
 
 func (s *Server) requireAPI(next http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
 		tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if tok == "" {
 			tok = r.Header.Get("X-API-Key")
@@ -640,7 +769,6 @@ func (s *Server) requireAPI(next http.HandlerFunc) http.Handler {
 			writeJSON(w, 401, map[string]string{"error": "missing or invalid API token (Authorization: Bearer gt_...)"})
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
 		next(w, r.WithContext(userCtx(r.Context(), u)))
 	})
 }
@@ -674,6 +802,8 @@ func (s *Server) setSessionFor(w http.ResponseWriter, r *http.Request, u *core.U
 	if err != nil {
 		return err
 	}
+	s.Store.RecordSignIn(u.ID, true, clientIP(r), r.UserAgent())
+	s.Store.SessionSeen(tok, clientIP(r))
 	c := &http.Cookie{Name: cookieName, Value: tok, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r)} // #nosec G124 -- Secure is set whenever the site is served over HTTPS; a local http:// install would never get a Secure cookie back
 	if persist {
 		c.Expires = time.Now().Add(ttl)
@@ -691,6 +821,7 @@ func (s *Server) setSessionFor(w http.ResponseWriter, r *http.Request, u *core.U
 
 // Page is the data passed to every template.
 type Page struct {
+	Rev         string // changes when anything of the user's does (page_rev.go)
 	Title       string
 	Desc        string // the page's meta description ("" = one made from the title)
 	OG          bool   // also give Open Graph tags (pages meant to be shared: lists, profiles)
@@ -699,6 +830,7 @@ type Page struct {
 	CSRF        string
 	Nav         string
 	Type        core.MediaType
+	Kind        string // the part of the Anime library that is open: "shows", "movies" or ""
 	Flash       string
 	Error       string
 	RS          core.RatingSystem
@@ -706,6 +838,7 @@ type Page struct {
 	Types       []core.TypeInfo
 	Version     string
 	AssetV      string // "?v=" for app.css / app.js: changes whenever they do
+	Nonce       string // lets this page's inline scripts run (Content-Security-Policy)
 	Bare        bool
 	Counts      map[core.MediaType]int
 	Data        any
@@ -717,12 +850,14 @@ type Page struct {
 	Theme       string
 	Purge       bool // purging entries is allowed on this server
 	Incognito   bool // this browser is in incognito mode
+	DiscDrive   bool // this person can use the computer's disc drive
 	PrivSearch  bool // the top-bar search is sent as a form (not in the address bar)
 }
 
 func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
-	p := &Page{Title: title, Nav: nav, Data: data, Version: Version, AssetV: assetVersion(), Req: r, CSRF: s.csrfFor(r), Offline: meta.Offline(), Purge: s.purgeAllowed()}
+	p := &Page{Title: title, Nav: nav, Data: data, Version: Version, AssetV: assetVersion(), Req: r, Nonce: nonceOf(r), CSRF: s.csrfFor(r), Offline: meta.Offline(), Purge: s.purgeAllowed()}
 	p.User = s.currentUser(r)
+	p.Rev = s.revOf(p.User)
 	p.Incognito = incognito(r)
 	p.PrivSearch = privateSearch(r, p.User)
 	if p.User != nil {
@@ -733,6 +868,7 @@ func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
 			}
 		}
 		p.Counts = s.Store.TypeCounts(p.User.ID)
+		p.DiscDrive = s.discUser(p.User) && imports.HasDiscDrive()
 		if p.User.IsAdmin {
 			p.ErrNew = core.ErrorsSince(time.Unix(p.User.Settings.ErrorsSeen, 0))
 		}
@@ -741,6 +877,9 @@ func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
 			p.Side = map[string]int{}
 		}
 		p.Side["upcoming"] = s.upcomingCount(p.User)
+		if p.User.Settings.AnimeSplit {
+			p.Side["anime-shows"], p.Side["anime-movies"] = s.Store.AnimeKindCounts(p.User.ID)
+		}
 		if n := s.Store.NewFollowHits(p.User.ID); n > 0 {
 			p.Side["radar"] = n
 		}
@@ -800,9 +939,16 @@ func (s *Server) render(w http.ResponseWriter, name string, p *Page) {
 		w.Header().Set("Cache-Control", "no-cache")
 	}
 	p.fillDesc()
-	if err := t.ExecuteTemplate(w, "base", p); err != nil {
+	if err := t.ExecuteTemplate(w, "base", p); err != nil && !goneAway(p.Req, err) {
 		log.Printf("page %s failed to render: %v", name, err)
 	}
+}
+
+// goneAway reports that a page couldn't be sent because whoever asked for it
+// closed it first, which is no fault of the page.
+func goneAway(r *http.Request, err error) bool {
+	var op *net.OpError
+	return errors.As(err, &op) && op.Op == "write" || r != nil && r.Context().Err() != nil
 }
 
 // slowFirst shows a page whose content takes a while (an online lookup) at
@@ -926,12 +1072,19 @@ func (s *Server) serveImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := filepath.Join(s.Store.ImagesDir(), filepath.FromSlash(name))
-	if _, err := os.Stat(p); err != nil {
+	f, err := os.Open(p) // #nosec G304 G703 -- cleaned above, inside the images folder
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil || fi.IsDir() {
 		http.NotFound(w, r)
 		return
 	}
 	w.Header().Set("Cache-Control", "private, max-age=2592000, immutable")
-	http.ServeFile(w, r, p)
+	http.ServeContent(w, r, fi.Name(), fi.ModTime(), f)
 }
 
 // isHTTPS reports whether the browser reached GoTracker over HTTPS (directly or

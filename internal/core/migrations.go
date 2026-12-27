@@ -472,4 +472,123 @@ CREATE TABLE backlog_keep (
 	PRIMARY KEY (user_id, entry_id)
 );
 `,
+	// signed-in devices: when each session was last used and from where; the sign-in history
+	`
+ALTER TABLE sessions ADD COLUMN last_seen TEXT NOT NULL DEFAULT '';
+ALTER TABLE sessions ADD COLUMN ip TEXT NOT NULL DEFAULT '';
+CREATE TABLE sign_ins (
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	at TEXT NOT NULL,
+	ok INTEGER NOT NULL DEFAULT 1,
+	ip TEXT NOT NULL DEFAULT '',
+	user_agent TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX sign_ins_user ON sign_ins(user_id, at);
+`,
+	// favourite characters and people in tiers (S…D)
+	`
+ALTER TABLE favorite_people ADD COLUMN tier TEXT NOT NULL DEFAULT '';
+ALTER TABLE favorite_people ADD COLUMN tier_pos INTEGER NOT NULL DEFAULT 0;
+`,
+	// a link behind the Play button, corrections to the Franchise section, studio logos
+	`
+CREATE TABLE watch_links (
+	entry_id INTEGER PRIMARY KEY REFERENCES entries(id) ON DELETE CASCADE,
+	url TEXT NOT NULL,
+	site TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE franchise_edits (
+	entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+	key TEXT NOT NULL,
+	place TEXT NOT NULL,
+	PRIMARY KEY (entry_id, key)
+);
+CREATE TABLE studio_logos (
+	name TEXT PRIMARY KEY,
+	url TEXT NOT NULL DEFAULT '',
+	source TEXT NOT NULL DEFAULT '',
+	checked_at TEXT NOT NULL DEFAULT ''
+);
+`,
+	// the refresh token of a linked account (Trakt's sign-in lasts a short while)
+	`
+ALTER TABLE sync_accounts ADD COLUMN refresh TEXT NOT NULL DEFAULT '';
+`,
+	// what linked games take on disk, and the times to beat you typed
+	`
+CREATE TABLE disk_sizes (
+	entry_id INTEGER PRIMARY KEY REFERENCES entries(id) ON DELETE CASCADE,
+	path TEXT NOT NULL,
+	bytes INTEGER NOT NULL DEFAULT 0,
+	gone INTEGER NOT NULL DEFAULT 0,
+	checked_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE beat_times (
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+	fast INTEGER NOT NULL DEFAULT 0,
+	main INTEGER NOT NULL DEFAULT 0,
+	full INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (user_id, media_id)
+);
+`,
+	// replies to comments
+	`
+ALTER TABLE comments ADD COLUMN parent_id INTEGER REFERENCES comments(id) ON DELETE CASCADE;
+CREATE INDEX comments_parent ON comments(parent_id);
+`,
+	// a comment can stay when its author's account is deleted (user_id NULL)
+	`
+CREATE TABLE comments_new (
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+	media_id INTEGER NOT NULL,
+	season INTEGER NOT NULL DEFAULT -1,
+	episode INTEGER NOT NULL DEFAULT -1,
+	body TEXT NOT NULL,
+	spoiler INTEGER NOT NULL DEFAULT 0,
+	created_at TEXT NOT NULL,
+	parent_id INTEGER REFERENCES comments_new(id) ON DELETE CASCADE
+);
+INSERT INTO comments_new(id,user_id,media_id,season,episode,body,spoiler,created_at,parent_id)
+	SELECT id,user_id,media_id,season,episode,body,spoiler,created_at,parent_id FROM comments ORDER BY id;
+DROP TABLE comments;
+ALTER TABLE comments_new RENAME TO comments;
+CREATE INDEX comments_media ON comments(media_id, season, episode, id);
+CREATE INDEX comments_parent ON comments(parent_id);
+CREATE INDEX comments_user ON comments(user_id);
+`,
+	// Lookups that went through a whole table: who else tracks a title, the lists
+	// and the history of an entry, and the rows that go when an entry or a title
+	// is deleted (SQLite looks for them in every table that points at it).
+	`
+CREATE INDEX IF NOT EXISTS entries_media ON entries(media_id);
+CREATE INDEX IF NOT EXISTS history_entry ON history(user_id, entry_id, ts);
+CREATE INDEX IF NOT EXISTS list_items_entry ON list_items(entry_id);
+CREATE INDEX IF NOT EXISTS shots_entry ON shots(entry_id);
+CREATE INDEX IF NOT EXISTS reminders_entry ON reminders(entry_id);
+CREATE INDEX IF NOT EXISTS play_positions_entry ON play_positions(entry_id);
+CREATE INDEX IF NOT EXISTS tiers_entry ON tiers(entry_id);
+CREATE INDEX IF NOT EXISTS backlog_keep_entry ON backlog_keep(entry_id);
+CREATE INDEX IF NOT EXISTS attachments_inventory ON attachments(inventory_id);
+CREATE INDEX IF NOT EXISTS favorite_people_media ON favorite_people(media_id);
+`,
+	// Voice actors in every language, apart from the title: only two pages read them.
+	`
+CREATE TABLE IF NOT EXISTS media_voices(
+	media_id INTEGER PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE,
+	voices TEXT NOT NULL DEFAULT '[]'
+);
+`,
+	// What sites answered about a title: its theme songs, its whole cast and staff.
+	`
+CREATE TABLE IF NOT EXISTS media_lookups(
+	media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+	kind TEXT NOT NULL,
+	data TEXT NOT NULL DEFAULT '',
+	fetched TEXT NOT NULL DEFAULT '',
+	PRIMARY KEY(media_id, kind)
+);
+`,
 }

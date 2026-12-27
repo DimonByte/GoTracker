@@ -108,13 +108,13 @@ func (s *Server) exportMore(w http.ResponseWriter, r *http.Request, u *core.User
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		groups := groupByType(entries())
 		type pr struct {
-			User, Date string
-			Groups     []typeGroup
-			Score      func(*core.Entry) string
-			Title      func(*core.Entry) string
-			Status     func(*core.Entry) string
+			User, Date, Nonce string
+			Groups            []typeGroup
+			Score             func(*core.Entry) string
+			Title             func(*core.Entry) string
+			Status            func(*core.Entry) string
 		}
-		_ = printTmpl.Execute(w, pr{u.Username, stamp, groups, score,
+		_ = printTmpl.Execute(w, pr{u.Username, stamp, nonceOf(r), groups, score,
 			func(e *core.Entry) string { return u.Settings.DisplayTitle(e.Media) },
 			func(e *core.Entry) string { return u.Settings.StatusLabelFor(e.Status, e.Media.Type, e.CustomStatus) }})
 	case "imdb":
@@ -247,7 +247,7 @@ var printTmpl = template.Must(template.New("print").Parse(`<!doctype html><html 
 <style>body{font:13px/1.45 system-ui,sans-serif;margin:24px;color:#111}h1{font-size:20px}h2{font-size:16px;margin-top:22px;border-bottom:1px solid #ccc}
 table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:3px 6px;border-bottom:1px solid #eee}th{font-size:11px;text-transform:uppercase;color:#555}
 @media print{button{display:none}h2{break-after:avoid}tr{break-inside:avoid}}</style></head><body>
-<button onclick="print()">Print or save as PDF</button>
+<button id="print">Print or save as PDF</button><script nonce="{{.Nonce}}">document.getElementById("print").onclick=function(){print()}</script>
 <h1>{{.User}}'s library <small style="color:#666;font-weight:400">· {{.Date}}</small></h1>
 {{range .Groups}}<h2>{{.Name}} ({{len .Entries}})</h2><table><thead><tr><th>Title</th><th>Year</th><th>Status</th><th>Score</th></tr></thead><tbody>
 {{range .Entries}}<tr><td>{{call $.Title .}}</td><td>{{if .Media.Year}}{{.Media.Year}}{{end}}</td><td>{{call $.Status .}}</td><td>{{call $.Score .}}</td></tr>{{end}}</tbody></table>{{end}}

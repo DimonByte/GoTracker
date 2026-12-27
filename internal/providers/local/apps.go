@@ -15,18 +15,18 @@ import (
 // what their import pages read, offered as search results.
 
 func init() {
-	register(&prov{key: "calibrelocal", name: "Calibre (this computer)", types: []core.MediaType{core.Book, core.Comic, core.Manga, core.Fanfic},
+	register(&prov{key: "calibrelocal", name: "Calibre library", types: []core.MediaType{core.Book, core.Comic, core.Manga, core.Fanfic},
 		setting: "calibre_library", pick: "folder", def: defaultCalibre, load: loadCalibre, noun: "books",
 		example: map[string]string{"windows": `C:\Users\you\Calibre Library  (the folder with metadata.db in it)`, "": "~/Calibre Library  (the folder with metadata.db in it)"},
 		about:   "Your Calibre library: titles, authors, tags, series, descriptions, ratings and covers."})
 	register(&prov{key: "playnitelocal", name: "Playnite (export file)", types: []core.MediaType{core.Game},
 		setting: "playnite_export", pick: "file", load: loadPlaynite, noun: "games",
 		example: map[string]string{"windows": `C:\Users\you\Documents\playnite-export.json`, "": "~/playnite-export.json"},
-		about:   "The playnite-export.json made in Playnite (see Data Providers → From a folder on this computer)."})
+		about:   "The playnite-export.json made in Playnite (see Data Providers → Import data)."})
 	register(&prov{key: "installedgames", name: "Installed games (Steam, Epic, GOG)", types: []core.MediaType{core.Game},
 		setting: "installed_games_dirs", pick: "folder", def: func() string { return "auto" }, load: loadInstalled, noun: "installed games",
 		example: map[string]string{"windows": `steam=C:\Program Files (x86)\Steam;epic=C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests;gog=C:\Program Files (x86)\GOG Galaxy\Games`, "darwin": "steam=~/Library/Application Support/Steam", "": "steam=~/.steam/steam"},
-		about:   "Games installed on this computer through Steam, the Epic Games Launcher and GOG Galaxy."})
+		about:   "Games installed through Steam, the Epic Games Launcher and GOG Galaxy."})
 }
 
 // itemMedia turns what an importer read into metadata.

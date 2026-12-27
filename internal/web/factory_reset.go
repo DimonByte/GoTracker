@@ -53,7 +53,7 @@ func (s *Server) factoryReset(w http.ResponseWriter, r *http.Request) {
 	}
 	// pictures moved aside, the image cache emptied (it fills again by itself)
 	stamp := time.Now().Format("20060102-150405")
-	img := filepath.Join(s.Store.DataDir, "images")
+	img := s.Store.ImagesDir()
 	if st, err := os.Stat(img); err == nil && st.IsDir() {
 		aside := filepath.Join(s.Store.DataDir, "before-reset-"+stamp)
 		if os.MkdirAll(aside, 0o750) == nil && os.Rename(img, filepath.Join(aside, "images")) == nil {

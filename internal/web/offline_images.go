@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -29,33 +30,42 @@ var imageCacheOff atomic.Bool
 func (s *Server) applyNetSettings() {
 	meta.SetOffline(s.Store.GetSetting("offline_mode") == "1")
 	imageCacheOff.Store(s.Store.GetSetting("image_cache") == "0")
+	s.loadSitesOff()
 }
 
-func (s *Server) toggleOffline(w http.ResponseWriter, r *http.Request) {
-	on := s.Store.GetSetting("offline_mode") != "1"
-	v := "0"
-	if on {
-		v = "1"
+// sitesOff are the sites at least one person turned off for themselves.
+var sitesOff atomic.Pointer[map[string]bool]
+
+func (s *Server) loadSitesOff() {
+	off := map[string]bool{}
+	users, _ := s.Store.ListUsers()
+	for _, u := range users {
+		for k, v := range u.Settings.ProviderOff {
+			if v {
+				off[k] = true
+			}
+		}
 	}
-	if err := s.Store.SetSetting("offline_mode", v); err != nil {
-		redirectMsg(w, r, r.FormValue("back"), "", err.Error())
-		return
-	}
-	s.applyNetSettings()
-	s.Store.LogHistory(core.HistoryEvent{UserID: s.currentUser(r).ID, Action: "settings", Source: "web", Detail: map[bool]string{true: "offline mode on", false: "offline mode off"}[on]})
-	msg := "Offline mode is off — GoTracker can reach the internet again."
-	if on {
-		msg = "Offline mode is on — nothing is sent to or fetched from the internet."
-	}
-	redirectMsg(w, r, r.FormValue("back"), msg, "")
+	sitesOff.Store(&off)
+}
+
+// offForSomeone: a page's picture links don't know who is looking, so with the
+// cache off such a picture goes through /cache, which does.
+func offForSomeone(u string) bool {
+	off := sitesOff.Load()
+	return off != nil && slices.ContainsFunc(meta.PictureSites(u), func(k string) bool { return (*off)[k] })
 }
 
 func (s *Server) adminImages(w http.ResponseWriter, r *http.Request) {
 	set := func(k, v string) { _ = s.Store.SetSetting(k, v) }
 	set("image_compress", map[bool]string{true: "1", false: "0"}[r.FormValue("image_compress") == "on"])
-	set("image_compress_sched", map[bool]string{true: "1", false: "0"}[r.FormValue("image_compress_sched") == "on"])
-	if d, err := strconv.Atoi(r.FormValue("image_compress_days")); err == nil {
-		set("image_compress_days", strconv.Itoa(clamp(d, 1, 30)))
+	// the schedule itself is on Scheduled jobs now; only a form that still
+	// sends it changes it
+	if r.Form.Has("image_compress_days") {
+		set("image_compress_sched", map[bool]string{true: "1", false: "0"}[r.FormValue("image_compress_sched") == "on"])
+		if d, err := strconv.Atoi(r.FormValue("image_compress_days")); err == nil {
+			set("image_compress_days", strconv.Itoa(clamp(d, 1, 30)))
+		}
 	}
 	if q, err := strconv.Atoi(r.FormValue("image_quality")); err == nil {
 		set("image_quality", strconv.Itoa(clamp(q, 40, 95)))
@@ -82,7 +92,7 @@ func (s *Server) compressAll(ctx context.Context, progress func(string)) (files 
 			break
 		}
 		progress("Compressing " + dir)
-		n, b := meta.CompressDir(dir, func(done int, sv int64) {
+		n, b := meta.CompressDir(ctx, dir, func(done int, sv int64) {
 			progress(fmt.Sprintf("Compressed %d files, saved %s", files+done, core.FormatBytes(saved+sv)))
 		})
 		files += n

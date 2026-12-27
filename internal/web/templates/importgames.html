@@ -1,7 +1,7 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}
 <div class="page-head">
   <div><h1>{{icon "game"}} Installed games</h1>
-  <p class="muted">Find the games installed through <b>Steam</b>, the <b>Epic Games Launcher</b> and <b>GOG Galaxy</b> on this computer and add them to your library — owned, with their install folder under Local files. Only the folders' game lists are read.</p></div>
+  <p class="muted">Find the games installed through <b>Steam</b>, the <b>Epic Games Launcher</b> and <b>GOG</b> on this computer and add them to your library: owned, with their install folder under Local files. Games from <b>Ubisoft Connect</b>, <b>Amazon Games</b>, <b>itch.io</b> and the <b>Xbox app</b> are found by themselves when an admin scans. Only the launchers' game lists are read.</p></div>
   <a class="btn ghost" href="/data#computer">{{icon "arrow-left"}} Data Providers</a>
 </div>
 
@@ -37,7 +37,7 @@
       <td class="strong">{{.Name}}</td>
       <td><span class="chip inline">{{.Store}}</span></td>
       <td class="small muted">{{.InstallTo}}{{if and .InstallTo (not .CanLink)}} <span title="Outside the media folders an admin allowed, so it won't be linked">(not linked)</span>{{end}}</td>
-      <td>{{if .EntryID}}<a class="small" href="/entry/{{.EntryID}}">{{icon "check"}} In your library</a>{{end}}</td>
+      <td>{{if .EntryID}}<a class="small" href="/entry/{{.EntryID}}">{{icon "check"}} In your library</a>{{with .Other}}<div class="warn small">{{icon "info"}} Also yours on {{.}}</div>{{end}}{{end}}</td>
     </tr>{{end}}</tbody>
   </table></div>
 </form>

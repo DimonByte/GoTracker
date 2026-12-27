@@ -61,7 +61,7 @@
   <label class="span2">Title{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="title" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="title" value="{{$m.Title}}" required></label>
   <label>Release date{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="release_date" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input type="date" name="release_date" value="{{$m.ReleaseDate}}"></label>
   <label>Year{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="year" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input type="number" name="year" value="{{if $m.Year}}{{$m.Year}}{{end}}"></label>
-  <label>Age rating{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="age" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}
+  <label id="age">Age rating{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="age" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}
     <select name="age_rating" data-custom-select>
       <option value="" {{if not $m.AgeRating}}selected{{end}}>Unknown</option>
       {{$found := false}}{{range ageOptions}}<option value="{{.Label}}" {{if eq .Label $m.AgeRating}}selected{{$found = true}}{{end}}>{{.Label}}{{if ne .Label "All"}} ({{.Min}}+){{end}}</option>{{end}}

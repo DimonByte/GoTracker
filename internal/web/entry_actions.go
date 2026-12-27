@@ -1,9 +1,11 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"html/template"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -21,6 +23,7 @@ func (s *Server) inventorySave(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	back := localBack(r.FormValue("back"), fmt.Sprintf("/entry/%d?tab=owned", e.ID))
 	it := &core.InventoryItem{ID: int64(formInt(r, "inv_id")), UserID: u.ID, EntryID: e.ID, Format: strings.TrimSpace(r.FormValue("format")),
 		Edition: strings.TrimSpace(r.FormValue("edition")), Location: strings.TrimSpace(r.FormValue("location")), Currency: strings.ToUpper(strings.TrimSpace(r.FormValue("currency"))),
 		PurchasedAt: core.NormDate(r.FormValue("purchased")), Store: strings.TrimSpace(r.FormValue("store")), Condition: r.FormValue("condition"),
@@ -34,7 +37,7 @@ func (s *Server) inventorySave(w http.ResponseWriter, r *http.Request) {
 		it.Currency = u.Settings.Currency
 	}
 	if err := s.Store.SaveInventory(it); err != nil {
-		redirectMsg(w, r, fmt.Sprintf("/entry/%d?tab=owned", e.ID), "", err.Error())
+		redirectMsg(w, r, back, "", err.Error())
 		return
 	}
 	extra := 0
@@ -75,13 +78,53 @@ func (s *Server) inventorySave(w http.ResponseWriter, r *http.Request) {
 	if extra > 0 {
 		msg = fmt.Sprintf("%d copies added", extra+1)
 	}
-	redirectMsg(w, r, fmt.Sprintf("/entry/%d?tab=owned", e.ID), msg, "")
+	if core.GameType(e.Media.Type) && it.ID != 0 && formInt(r, "inv_id") == 0 {
+		if st := core.StoresOwned(e, s.Store.Inventory(u.ID, e.ID)); len(st) > 1 {
+			msg += ". You own this game on " + joinAnd(st)
+		}
+	}
+	redirectMsg(w, r, back, msg, "")
+}
+
+// inventoryForm: GET /entry/{id}/inventory/form?inv= — the form of one copy (or
+// of a new one), which Owned & Inventory shows in a dialog.
+func (s *Server) inventoryForm(w http.ResponseWriter, r *http.Request) {
+	u, e, ok := s.loadEntry(w, r)
+	if !ok {
+		return
+	}
+	var it *core.InventoryItem
+	if id, _ := strconv.ParseInt(r.URL.Query().Get("inv"), 10, 64); id > 0 {
+		for _, x := range s.Store.Inventory(u.ID, e.ID) {
+			if x.ID == id {
+				it = x
+			}
+		}
+		if it == nil {
+			http.NotFound(w, r)
+			return
+		}
+	}
+	d := map[string]any{"P": s.page(r, "", "", nil), "E": e, "I": it, "K": s.invKit(u), "Back": localBack(r.URL.Query().Get("back"), "/owned")}
+	var b bytes.Buffer
+	if err := s.pages["entry"].ExecuteTemplate(&b, "invdlg", d); err != nil {
+		core.Logf("Inventory form: %v", err)
+		http.Error(w, "The form couldn't be shown", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = b.WriteTo(w)
+}
+
+// invKit is what the copy form suggests: values used before, the last ones, templates.
+func (s *Server) invKit(u *core.User) map[string]any {
+	return map[string]any{"Suggest": s.Store.InventorySuggestions(u.ID), "Last": u.Settings.InvLast, "Templates": u.Settings.InvTemplates, "Today": core.Today()}
 }
 
 func (s *Server) inventoryDelete(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	s.Store.DeleteInventory(u.ID, pathID(r, "id"))
-	redirect(w, r, r.Referer())
+	redirect(w, r, localBack(r.FormValue("back"), "/owned")) // pages send no Referer
 }
 
 // ---------- uploads (custom cover/background, photos) ----------
@@ -225,12 +268,16 @@ func (s *Server) entriesBulk(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "unknown action"})
 		return
 	}
+	undo := ""
+	if !ch.Delete {
+		undo = s.snapBulk(u, ids, ch.AddToList, r.FormValue("op"))
+	}
 	n, err := s.Store.BulkApply(u.ID, ids, ch)
 	if err != nil {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
 	}
-	writeJSON(w, 200, map[string]any{"ok": fmt.Sprintf("Updated %d entr%s", n, map[bool]string{true: "y", false: "ies"}[n == 1])})
+	writeJSON(w, 200, map[string]any{"ok": fmt.Sprintf("Updated %d entr%s", n, map[bool]string{true: "y", false: "ies"}[n == 1]), "undo": undo})
 }
 
 // ---------- episode ratings ----------
@@ -246,7 +293,11 @@ func (s *Server) episodeRate(w http.ResponseWriter, r *http.Request) {
 		f := rs.FromUser(parseFloat(v))
 		sc = &f
 	}
-	if err := s.Store.SetEpisodeRating(u.ID, e.ID, formInt(r, "episode"), sc, r.FormValue("note")); err != nil {
+	ep, note := formInt(r, "episode"), r.FormValue("note")
+	if _, sent := r.Form["note"]; !sent { // only the score was sent: the note stays
+		note = s.Store.EpisodeRatings(u.ID, e.ID)[ep].Note
+	}
+	if err := s.Store.SetEpisodeRating(u.ID, e.ID, ep, sc, note); err != nil {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
 		return
 	}
@@ -483,6 +534,25 @@ func (s *Server) entryPreview(w http.ResponseWriter, r *http.Request) {
 		"backdrop": cacheImageURL(m.Backdrop()), "cover": cacheImageURL(e.Cover()), "description": string(desc), "genres": genres,
 		"age": m.AgeRating, "ageClass": core.AgeClass(m.AgeMin, m.AgeRating), "status": u.Settings.StatusLabelFor(e.Status, m.Type, e.CustomStatus),
 		"progress": e.Progress, "total": m.TotalUnits, "unit": m.Type.Info().UnitShort, "pct": e.ProgressPct()}
+	if c := countryNames(m.Country); c != "" {
+		out["country"] = c
+		var flags []template.HTML
+		for _, v := range countryViews(m.Country) {
+			if v.Flag != "" {
+				flags = append(flags, v.Flag)
+			}
+		}
+		out["flags"] = flags
+	}
+	if len(m.Studios) > 0 {
+		out["studio"] = m.Studios[0]
+		if l := s.studioLogo(m.Studios[0]); l != "" {
+			out["studioLogo"] = cacheImageURL(l)
+		} else {
+			s.wantLogo(r, m.Studios[0], m.Type)
+		}
+		out["studios"] = strings.Join(m.Studios, ", ")
+	}
 	if e.Score != nil {
 		out["score"] = rs.Format(*e.Score)
 		out["score_pct"] = *e.Score // 0–100, for its colour

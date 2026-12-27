@@ -51,6 +51,7 @@ func (s *Store) PurgeEntry(userID, id int64) ([]string, error) {
 	if others == 0 {
 		collect(`SELECT * FROM media WHERE id=?`, mid)
 		collect(`SELECT * FROM media_episodes WHERE media_id=?`, mid)
+		collect(`SELECT * FROM media_lookups WHERE media_id=?`, mid)
 	}
 
 	tx, err := s.DB.Begin()

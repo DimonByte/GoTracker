@@ -15,7 +15,7 @@ func (s *Server) anilistRedirect(r *http.Request) string {
 		return v
 	}
 	scheme := "http"
-	if r.TLS != nil {
+	if isHTTPS(r) { // also behind a reverse proxy, where the address AniList sends you back to must match
 		scheme = "https"
 	}
 	return scheme + "://" + r.Host + "/oauth/anilist/callback"

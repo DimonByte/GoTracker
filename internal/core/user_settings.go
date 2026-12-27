@@ -79,8 +79,10 @@ var HomeSectionNames = map[string]string{
 	"owned":      "Owned, not started",
 	"activity":   "Activity",
 	"typecounts": "Library by type",
+	"statusbars": "Status bars",
 	"onthisday":  "On this day",
 	"theatre":    "Theatre",
+	"watchorder": "Watch orders",
 }
 
 // HomeSectionHints explains each home section (hover text and Customize home).
@@ -98,13 +100,15 @@ var HomeSectionHints = map[string]string{
 	"owned":      "Things you own but haven't started",
 	"activity":   "What you did lately",
 	"typecounts": "How many entries each library has",
+	"statusbars": "Each library's statuses as one bar, with days spent, mean score, rewatches and episodes",
 	"onthisday":  "What you watched, read or played on this date in earlier years",
+	"watchorder": "Your watch orders under way: how far along you are and what's up next",
 	"theatre":    "Your titles in rows, the way the libraries' Theatre view shows them: continue, because you watched…, your biggest genres",
 }
 
 // DefaultHomeSections is the default home layout.
 func DefaultHomeSections() []HomeSection {
-	keys := []string{"featured", "nextup", "continue", "onthisday", "theatre", "upcoming", "typecounts", "summary", "heatmap", "added", "planned", "favorites", "owned", "activity", "recent"}
+	keys := []string{"featured", "nextup", "continue", "watchorder", "onthisday", "theatre", "upcoming", "typecounts", "statusbars", "summary", "heatmap", "added", "planned", "favorites", "owned", "activity", "recent"}
 	out := make([]HomeSection, len(keys))
 	for i, k := range keys {
 		out[i] = HomeSection{Key: k, Enabled: k != "recent"}
@@ -144,6 +148,7 @@ type UserSettings struct {
 	TitleLanguage   string            `json:"title_language"`           // english | romaji | native
 	DefaultView     string            `json:"default_view"`             // grid | list
 	ViewByType      map[string]string `json:"view_by_type,omitempty"`   // last view chosen per library
+	SortByType      map[string]string `json:"sort_by_type,omitempty"`   // last sort chosen per library: "sort|dir"
 	ScoreGuide      map[string]string `json:"score_guide,omitempty"`    // what each score means to you, keyed by the score in your rating system
 	CardSize        string            `json:"card_size"`                // s | m | l
 	ProgressStyle   string            `json:"progress_style,omitempty"` // "" (gradient bar) | stepped | circle
@@ -164,17 +169,27 @@ type UserSettings struct {
 	ReduceMotion    bool              `json:"reduce_motion,omitempty"`      // turn off every animation
 	ShowEmptyTypes  bool              `json:"show_empty_types,omitempty"`   // sidebar: list libraries with no entries too
 	SeasonsLibOff   bool              `json:"seasons_lib_off,omitempty"`    // sidebar: no Seasons library
+	AnimeSplit      bool              `json:"anime_split,omitempty"`        // sidebar: Shows and Movies under Anime
 	SeasonsView     string            `json:"seasons_view,omitempty"`       // Seasons library: tree, cards or table
 	TVShowAll       bool              `json:"tv_show_all,omitempty"`        // TV view: also titles without files on this computer (after the playable ones)
 	StartView       string            `json:"start_view,omitempty"`         // view a new browser session opens in: "" last used, "pc", "tv"
 	ForceMotion     bool              `json:"force_motion,omitempty"`       // animate even when the system asks for reduced motion
+	PlayFirst       map[string]bool   `json:"play_first,omitempty"`         // library pages with "Playable first" on, by their path
 	PerPage         string            `json:"per_page,omitempty"`           // library entries per page: 25, 50, 100 or all ("" = 50)
 	ProviderKeys    map[string]string `json:"provider_keys,omitempty"`      // the user's own API keys (override the server's)
 	ProviderOff     map[string]bool   `json:"provider_off,omitempty"`       // metadata providers this user switched off
-	NoRatingCompare bool              `json:"no_rating_compare,omitempty"`  // hide "you vs. everyone" on entries
+	NoRatingCompare bool              `json:"no_rating_compare,omitempty"`  // hide the average of every site's score on entries
+	TasteGap        float64           `json:"taste_gap,omitempty"`          // statistics: how far (out of 10) your score must be from the average to be listed (0 = 2)
+	DiscsOff        bool              `json:"discs_off,omitempty"`          // no Disc page, and no word when a disc is put in
 	NoMeanGrade     bool              `json:"no_mean_grade,omitempty"`      // hide the scorer label next to the mean score
 	NoBadges        bool              `json:"no_badges,omitempty"`          // hide achievement badges
 	TabOrder        []string          `json:"tab_order,omitempty"`          // order of the library status tabs
+	StatusBarOrder  []string          `json:"sbar_order,omitempty"`         // order of the statuses in Home → Status bars ("base:key" for custom ones)
+	TagColors       map[string]string `json:"tag_colors,omitempty"`         // your tags' colours, keyed by the lower-case name
+	AutoTags        []AutoTagRule     `json:"auto_tags,omitempty"`          // tags given to titles that match, when they're added
+	WOMix           []string          `json:"wo_mix,omitempty"`             // libraries a found watch order may mix ("anime+movie"); see WOMixSet
+	WOMixSet        bool              `json:"wo_mix_set,omitempty"`         // WOMix was chosen (else anime+film and TV+film)
+	WODismissed     []string          `json:"wo_dismissed,omitempty"`       // found watch orders dismissed on the Watch order page
 	SidebarPos      string            `json:"sidebar_pos,omitempty"`        // left, right, top or pill ("" = pill, the default)
 	AnimTilt        bool              `json:"anim_tilt,omitempty"`          // covers tilt toward the mouse
 	NoAnimHoverProg bool              `json:"no_anim_hover_prog,omitempty"` // progress bar doesn't replay when hovering a cover
@@ -192,19 +207,25 @@ type UserSettings struct {
 	EpicDir         string            `json:"epic_dir,omitempty"`           // Epic Games Launcher manifests folder
 	GOGDir          string            `json:"gog_dir,omitempty"`            // GOG Galaxy games folder for the installed-games scan
 	AutoScanStartup bool              `json:"auto_scan_startup,omitempty"`  // run the automatic scans when GoTracker starts
-	AutoScanHours   int               `json:"auto_scan_hours,omitempty"`    // and every N hours (0 = only at startup)
+	AutoScanHours   int               `json:"auto_scan_hours,omitempty"`    // on a schedule: every N hours (0 or less = not on a schedule; -N keeps the choice while off)
+	AutoScanCatchUp bool              `json:"auto_scan_catch_up,omitempty"` // run a scheduled scan that was missed (GoTracker wasn't running) at startup
+	AutoScanRoots   []string          `json:"auto_scan_roots,omitempty"`    // the media folders to scan for new items
 	AutoScanGames   bool              `json:"auto_scan_games,omitempty"`    // add newly installed Steam / Epic / GOG games
-	AutoScanTypes   []string          `json:"auto_scan_types,omitempty"`    // add new folders of these types from the media folders
+	AutoScanTypes   []string          `json:"auto_scan_types,omitempty"`    // (before AutoScanRoots) add new folders of these types from every media folder
 	AutoSyncStartup bool              `json:"auto_sync_startup,omitempty"`  // sync linked accounts (Calibre, Plex…) when GoTracker starts
 	LastAutoScan    string            `json:"last_auto_scan,omitempty"`
 	NoAnimHover     bool              `json:"no_anim_hover,omitempty"`     // no card hover / lift animations
 	NoAnimProgress  bool              `json:"no_anim_progress,omitempty"`  // progress bars don't animate
 	NoAnimPage      bool              `json:"no_anim_page,omitempty"`      // pages and cards don't fade in
+	BarStatic       bool              `json:"bar_static,omitempty"`        // the top bar scrolls away with the page instead of following it
+	NoAnimBack      bool              `json:"no_anim_back,omitempty"`      // the browser's Back and Forward switch at once instead of sliding
 	HighContrast    bool              `json:"high_contrast,omitempty"`     // stronger text, borders and focus rings
 	LargeText       bool              `json:"large_text,omitempty"`        // accessibility: everything a size bigger
 	BigTargets      bool              `json:"big_targets,omitempty"`       // accessibility: taller buttons, rows and steppers
 	AlwaysFocus     bool              `json:"always_focus,omitempty"`      // accessibility: focus outlines with the mouse too
 	HoverPreviewOff bool              `json:"hover_preview_off,omitempty"` // no preview when hovering a card
+	CastShown       int               `json:"cast_shown,omitempty"`        // people in the cast on an entry page before "Load more" (0 = 18)
+	StaffShown      int               `json:"staff_shown,omitempty"`       // the same for the staff (0 = 16)
 	EntryTabsPill   bool              `json:"entry_tabs_pill,omitempty"`   // no longer used: pills are the default now (see EntryTabsFlat)
 	EntryTabsFlat   bool              `json:"entry_tabs_flat,omitempty"`   // entry page tabs as plain tabs instead of pills
 	// Home page background: "" none, "image" (HomeBgImage), "library" (a random
@@ -230,6 +251,8 @@ type UserSettings struct {
 	IconSet           string            `json:"icon_set"`                  // mono, colour, retro, corporate
 	StatusLabels      map[string]string `json:"status_labels,omitempty"`   // override labels per status
 	StatusColors      map[string]string `json:"status_colors,omitempty"`
+	QuickbarTint      bool              `json:"quickbar_tint,omitempty"` // the entry page's quick bar takes the status colour
+	LibQuickOff       bool              `json:"lib_quick_off,omitempty"` // hide the library quick links over the library background
 	CustomStatuses    []CustomStatus    `json:"custom_statuses,omitempty"`
 	Banner            bool              `json:"banner"`                    // faint random backdrop behind library headers
 	BannerOpacity     int               `json:"banner_opacity"`            // 0-100
@@ -255,6 +278,7 @@ type UserSettings struct {
 	Clock24           bool              `json:"clock24,omitempty"`           // 24-hour times
 	MetaLanguage      string            `json:"meta_language,omitempty"`     // language asked of metadata sites (en, de, ja…)
 	Region            string            `json:"region,omitempty"`            // country for age ratings, stores and streaming (US, GB…)
+	SearchEngine      string            `json:"search_engine,omitempty"`     // web searches open on: "" Google, ddg, bing… (web/search_engines.go)
 	UpcomingDays      int               `json:"upcoming_days,omitempty"`     // how far ahead Upcoming looks (0 = 30 days)
 	AutoDigitalCopy   bool              `json:"auto_digital_copy,omitempty"` // add a Digital copy when the local files are the whole entry
 	HoverStart        string            `json:"hover_start,omitempty"`       // hover previews of your files: "" (a fifth of the way in), random, resume
@@ -273,6 +297,9 @@ type UserSettings struct {
 	PlayerSkip        int               `json:"player_skip,omitempty"`       // seconds the "Skip intro" button jumps (0 = no button)
 	IntroDetectOff    bool              `json:"intro_detect_off,omitempty"`  // don't look for intros and credits (FFmpeg)
 	IntroAutoSkip     bool              `json:"intro_auto_skip,omitempty"`   // skip a found intro without asking
+	CreditsAutoSkip   bool              `json:"credits_auto_skip,omitempty"` // skip found end credits (to the next episode) without asking
+	SkipLead          int               `json:"skip_lead,omitempty"`         // seconds before a found intro / credits that the skip starts (see SkipLeadSecs)
+	SkipLeadSet       bool              `json:"skip_lead_set,omitempty"`     // SkipLead was chosen (0 is then "right at the start")
 	// PlayerPrefs keeps the players' own choices (subtitle size, position,
 	// background…) with the account, so clearing the browser's cookies and site
 	// data doesn't lose them. Keys: PlayerPrefKeys.
@@ -280,6 +307,8 @@ type UserSettings struct {
 	PlayerNoAutoNext bool              `json:"player_no_auto_next,omitempty"` // don't go on to the next episode by itself
 	PlayerBest       bool              `json:"player_best,omitempty"`         // open the largest (highest-quality) version of a file
 	PlayerResume     bool              `json:"player_resume,omitempty"`       // pick up where you stopped (otherwise start at the beginning)
+	NoResumeAsk      bool              `json:"no_resume_ask,omitempty"`       // no "Continue from…?" box when a title was left on another device
+	MarkSkips        bool              `json:"mark_skips,omitempty"`          // mark the parts you skipped on the seek bar
 	SavedTags        []string          `json:"saved_tags,omitempty"`          // tags made in the tag manager (kept even before any entry has them)
 	AutoPruneTags    bool              `json:"auto_prune_tags,omitempty"`     // drop saved tags no entry uses
 	TagsView         string            `json:"tags_view,omitempty"`           // Tags & genres page: "" (picture tiles) or "basic" (pills only)
@@ -348,7 +377,7 @@ func (s *UserSettings) Normalize() {
 		for _, d := range DefaultHomeSections() {
 			if !have[d.Key] {
 				// a section added in an update: off, except On this day (shown only on days it has something)
-				hs := HomeSection{Key: d.Key, Enabled: d.Key == "onthisday" || d.Key == "theatre"}
+				hs := HomeSection{Key: d.Key, Enabled: d.Key == "onthisday" || d.Key == "theatre" || d.Key == "statusbars" || d.Key == "watchorder"}
 				at := len(s.Home)
 				if d.Key == "theatre" { // Theatre goes after On this day, where the default has it
 					for i, h := range s.Home {
@@ -370,6 +399,22 @@ func (s UserSettings) SidePos() string {
 		return "pill"
 	}
 	return s.SidebarPos
+}
+
+// CastFirst is how many of a cast an entry page starts with.
+func (s UserSettings) CastFirst() int {
+	if s.CastShown > 0 {
+		return s.CastShown
+	}
+	return 18
+}
+
+// StaffFirst is how many of the staff an entry page starts with.
+func (s UserSettings) StaffFirst() int {
+	if s.StaffShown > 0 {
+		return s.StaffShown
+	}
+	return 16
 }
 
 // TabsPill says whether entry page tabs are drawn as pills (the default).
@@ -515,3 +560,18 @@ func (s UserSettings) LocalVideoMode() string {
 // PlayerPrefKeys are the browser-storage keys the players mirror into
 // UserSettings.PlayerPrefs (subtitle style on PC, and the TV player's steps).
 var PlayerPrefKeys = []string{"gt-subs", "gt-tv-subsize", "gt-tv-subpos", "gt-tv-subbg"}
+
+// SkipLeadSecs is how many seconds before a found intro or end credits the
+// Skip button shows (and an automatic skip starts counting): 3 unless chosen.
+func (s UserSettings) SkipLeadSecs() int {
+	if !s.SkipLeadSet {
+		return 3
+	}
+	return max(0, min(30, s.SkipLead))
+}
+
+// AutoScansSomething: the automatic scan has something to do (games, or
+// media folders: chosen ones, or libraries chosen before folders could be).
+func (s UserSettings) AutoScansSomething() bool {
+	return s.AutoScanGames || len(s.AutoScanRoots) > 0 || len(s.AutoScanTypes) > 0
+}

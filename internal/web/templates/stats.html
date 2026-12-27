@@ -170,22 +170,26 @@
   </section>
 </div>
 
-{{if or $d.X.Higher $d.X.Lower}}
+{{if $d.X.Compared}}
+<section class="taste-head" id="taste"><h2>You and everyone else</h2>
+  <form method="post" action="/settings/taste-gap" class="row gap" data-autosubmit>{{template "csrf" $p}}<input type="hidden" name="type" value="{{$d.Filter}}">
+    <label class="row gap small" for="tasteGap">List titles where your score differs by at least</label><select name="gap" id="tasteGap">{{range $d.Gaps}}<option value="{{.}}"{{if eq . $d.X.Gap}} selected{{end}}>{{.}} out of 10</option>{{end}}</select></form></section>
+{{if not (or $d.X.Higher $d.X.Lower)}}<p class="muted small">None of your {{$d.X.Compared}} scored titles are that far from the average. Pick a smaller difference to see more.</p>{{end}}
 <div class="two-col">
   {{with $d.X.Higher}}<section class="panel"><div class="panel-head"><h2>{{icon "heart"}} You liked these more than most</h2></div>
-    <ul class="disagree">{{range $i, $_ := .}}<li{{if ge $i 5}} class="more-row" hidden{{end}}><a href="/entry/{{.E.ID}}">{{.E.Media.Title}}</a><span class="muted small">you {{.You}} · everyone {{.Avg}}</span></li>{{end}}</ul>{{if gt (len .) 5}}<button type="button" class="link-btn small" data-show-all>Show all ({{len .}})</button>{{end}}</section>{{end}}
+    <ul class="disagree">{{range $i, $_ := .}}<li{{if ge $i 5}} class="more-row" hidden{{end}}><a href="/entry/{{.E.ID}}">{{.E.Media.Title}}</a><span class="muted small">You {{.You}}, average {{.Avg}}</span></li>{{end}}</ul>{{if gt (len .) 5}}<button type="button" class="link-btn small" data-show-all>Show all ({{len .}})</button>{{end}}</section>{{end}}
   {{with $d.X.Lower}}<section class="panel"><div class="panel-head"><h2>{{icon "users"}} Everyone loved these; you didn't</h2></div>
-    <ul class="disagree">{{range $i, $_ := .}}<li{{if ge $i 5}} class="more-row" hidden{{end}}><a href="/entry/{{.E.ID}}">{{.E.Media.Title}}</a><span class="muted small">you {{.You}} · everyone {{.Avg}}</span></li>{{end}}</ul>{{if gt (len .) 5}}<button type="button" class="link-btn small" data-show-all>Show all ({{len .}})</button>{{end}}</section>{{end}}
+    <ul class="disagree">{{range $i, $_ := .}}<li{{if ge $i 5}} class="more-row" hidden{{end}}><a href="/entry/{{.E.ID}}">{{.E.Media.Title}}</a><span class="muted small">You {{.You}}, average {{.Avg}}</span></li>{{end}}</ul>{{if gt (len .) 5}}<button type="button" class="link-btn small" data-show-all>Show all ({{len .}})</button>{{end}}</section>{{end}}
 </div>
 {{end}}
 {{if or $d.X.Badges $d.X.NextBadges}}
 <section class="panel" id="badges">
   <div class="panel-head"><h2>{{icon "star"}} Badges</h2><span class="muted small">Turn these off in Settings → Preferences</span></div>
-  {{with $d.X.Badges}}<div class="badges">{{range .}}<div class="badge-award" title="{{.Desc}} — earned"><span class="ba-icon">{{icon .Icon}}</span><b>{{.Name}}</b>{{if .Day}}<small class="muted ba-date">{{if .Approx}}{{tx $p "Achieved by"}}{{else}}{{tx $p "Achieved"}}{{end}} {{date .Day}}</small>{{end}}</div>{{end}}</div>{{else}}<p class="muted small">No badges yet — the first ones come quickly.</p>{{end}}
+  {{with $d.X.Badges}}<div class="badges">{{range .}}<div class="badge-award r-{{.RarityKey}}" title="{{.RarityName}}. {{.Desc}} — earned"><span class="ba-icon">{{icon .Icon}}</span><b>{{.Name}}</b><small class="ba-rar">{{tx $p .RarityName}}</small>{{if .Day}}<small class="muted ba-date">{{if .Approx}}{{tx $p "Achieved by"}}{{else}}{{tx $p "Achieved"}}{{end}} {{date .Day}}</small>{{end}}</div>{{end}}</div>{{else}}<p class="muted small">No badges yet — the first ones come quickly.</p>{{end}}
   {{with $d.X.NextBadges}}<h3>Next up</h3>
   <div class="badges next">{{range .}}<div class="badge-award locked" title="{{.Desc}}: {{.Have}} of {{.Need}}"><span class="ba-icon">{{icon .Icon}}</span><b>{{.Name}}</b><span class="ba-prog"><i style="width:{{.Pct}}%"></i></span><small class="muted">{{.Have}} / {{.Need}}</small></div>{{end}}</div>{{end}}
   {{with $d.X.AllBadges}}<details class="all-badges" id="all-badges"><summary class="btn small ghost">{{icon "star"}} All badges — {{$d.X.EarnedCount}} of {{$d.X.TotalCount}} earned</summary>
-    {{range .}}<div class="badge-group"><h3>{{.Name}}</h3><div class="badges mini">{{range .Badges}}<div class="badge-award{{if not .Earned}} locked{{end}}" title="{{.Desc}}{{if not .Earned}} — {{.Have}} of {{.Need}}{{else}} — earned{{end}}"><span class="ba-icon">{{if .Earned}}{{icon .Icon}}{{else}}{{icon "lock"}}{{end}}</span><b>{{.Name}}</b>{{if .Day}}<small class="muted ba-date">{{if .Approx}}{{tx $p "Achieved by"}}{{else}}{{tx $p "Achieved"}}{{end}} {{date .Day}}</small>{{end}}{{if not .Earned}}<small class="muted">{{.Desc}}</small><span class="ba-prog"><i style="width:{{.Pct}}%"></i></span>{{end}}</div>{{end}}</div></div>{{end}}
+    {{range .}}<div class="badge-group"><h3>{{.Name}}</h3><div class="badges mini">{{range .Badges}}<div class="badge-award r-{{.RarityKey}}{{if not .Earned}} locked{{end}}" title="{{.RarityName}}. {{.Desc}}{{if not .Earned}} — {{.Have}} of {{.Need}}{{else}} — earned{{end}}"><span class="ba-icon">{{if .Earned}}{{icon .Icon}}{{else}}{{icon "lock"}}{{end}}</span><b>{{.Name}}</b><small class="ba-rar">{{tx $p .RarityName}}</small>{{if .Day}}<small class="muted ba-date">{{if .Approx}}{{tx $p "Achieved by"}}{{else}}{{tx $p "Achieved"}}{{end}} {{date .Day}}</small>{{end}}{{if not .Earned}}<small class="muted">{{.Desc}}</small><span class="ba-prog"><i style="width:{{.Pct}}%"></i></span>{{end}}</div>{{end}}</div></div>{{end}}
   </details>{{end}}
 </section>
 {{end}}

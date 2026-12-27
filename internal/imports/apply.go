@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -31,6 +32,7 @@ type Item struct {
 	Type          core.MediaType
 	Title         string
 	OriginalTitle string
+	LocalOnly     bool // never look this one up online
 	Year          int
 	IDs           []core.ExternalID
 	Status        core.Status
@@ -77,7 +79,7 @@ func (it Item) ExtID(p string) string {
 
 // AddID appends an external id.
 func (it *Item) AddID(provider, id, url string) {
-	id = strings.TrimSpace(id)
+	id = core.ProviderID(provider, strings.TrimSpace(id), it.Type)
 	if id == "" || id == "0" {
 		return
 	}
@@ -129,7 +131,7 @@ func Apply(ctx context.Context, st *core.Store, reg *meta.Registry, items []Item
 	var need []int
 	if opt.FetchMeta && reg != nil {
 		for i, it := range items {
-			if it.Media == nil && len(it.IDs) > 0 && it.Type.Valid() && findExisting(st, it, opt.UserID) == nil {
+			if !it.LocalOnly && it.Media == nil && len(it.IDs) > 0 && it.Type.Valid() && findExisting(st, it, opt.UserID) == nil {
 				need = append(need, i)
 			}
 		}
@@ -212,7 +214,7 @@ func findExisting(st *core.Store, it Item, userID int64) *core.Media {
 	}
 	// Titles match but ids conflict for the same provider → different titles (e.g. remakes).
 	for _, a := range it.IDs {
-		if b := m.ExtID(a.Provider); b != "" && b != a.ID {
+		if b := m.ExtID(a.Provider); b != "" && core.ProviderID(a.Provider, b, it.Type) != core.ProviderID(a.Provider, a.ID, it.Type) {
 			return nil
 		}
 	}
@@ -244,6 +246,9 @@ func prefetch(ctx context.Context, reg *meta.Registry, items []Item, need []int,
 	var rest []int
 	batched := map[int]bool{}
 	for _, t := range []core.MediaType{core.Anime, core.Manga} {
+		if !meta.On(ctx, "anilist") {
+			break // off: the sites that are on are asked one title at a time
+		}
 		var al, mal []int
 		var idx []int
 		for _, i := range need {
@@ -485,6 +490,15 @@ func applyOne(ctx context.Context, st *core.Store, it Item, pre *core.Media, opt
 		if it.PlaytimeMin > e.PlaytimeMin {
 			e.PlaytimeMin = it.PlaytimeMin
 		}
+		if reCountNote.MatchString(it.Notes) { // "412 plays on Last.fm": the new count replaces the old one
+			var keep []string
+			for _, l := range strings.Split(e.Notes, "\n") {
+				if !reCountNote.MatchString(l) || countNoteKey(l) != countNoteKey(it.Notes) {
+					keep = append(keep, l)
+				}
+			}
+			e.Notes = strings.TrimSpace(strings.Join(keep, "\n"))
+		}
 		if it.Notes != "" && !strings.Contains(e.Notes, it.Notes) {
 			if e.Notes != "" {
 				e.Notes += "\n"
@@ -505,6 +519,9 @@ func applyOne(ctx context.Context, st *core.Store, it Item, pre *core.Media, opt
 	}
 	if e.Status == core.Completed && media.TotalUnits > 0 && e.Progress == 0 {
 		e.Progress = media.TotalUnits
+	}
+	if !isNew && it.Owned && core.GameType(media.Type) { // the same game from another store: both copies are kept
+		st.AddStoreCopy(&before, it.OwnedFormat)
 	}
 	if !isNew && entrySame(&before, e) {
 		applyExtras(st, opt.UserID, e.ID, media.ID, it.Extras)
@@ -570,6 +587,19 @@ func applyOne(ctx context.Context, st *core.Store, it Item, pre *core.Media, opt
 		}
 	}
 	return result, nil
+}
+
+// reCountNote matches the one-line notes syncs write with a count that grows.
+var reCountNote = regexp.MustCompile(`^(?:\d+ plays on (?:Last\.fm|ListenBrainz)|Listened \d+% in Audiobookshelf)$`)
+
+// countNoteKey is such a note without its number (one per service).
+func countNoteKey(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return -1
+		}
+		return r
+	}, s)
 }
 
 func entrySame(a, b *core.Entry) bool {

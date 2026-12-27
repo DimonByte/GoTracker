@@ -6,6 +6,7 @@ import (
 	"hash/fnv"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -28,8 +29,16 @@ type personTitle struct {
 	Year             int
 	AgeMin           int // the title's minimum age (-1 unknown)
 	Adult            bool
+	Done             bool // you finished it
+	Status           core.Status
+	Custom           string // your own status, inside Status
+	Progress, Total  int
 	Genres, TagNames []string
+	Parts            []titlePart // who they play there (a character: who plays them)
 }
+
+// titlePart is a character someone plays in a title, or who plays a character.
+type titlePart struct{ Name, Image string }
 
 type personAgg struct {
 	Kind                     string // "person" or "character"
@@ -38,6 +47,8 @@ type personAgg struct {
 	Roles                    []string // distinct roles (Director, Voice actor…)
 	Others                   []string // characters they play / who plays them
 	About                    string   // a description someone wrote (Edit)
+	// the languages a voice actor is heard in; for a character, who voices them in each
+	Langs map[string][]string
 	// Variant tells apart characters with the same name but another picture
 	// ("Yamada" in two different shows): "" for the first one found
 	Variant string
@@ -85,13 +96,14 @@ func (s *Server) peopleOf(u *core.User) *peopleIndex {
 	}
 	s.peopleMu.Unlock()
 	x := &peopleIndex{at: time.Now(), by: map[string]*personAgg{}}
-	q := `SELECT e.id, m.id, m.title, CASE WHEN e.custom_cover<>'' THEN '/img/'||e.custom_cover WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END,
+	q := `SELECT e.status, e.custom_status, e.progress, m.total_units, e.id, m.id, m.title, CASE WHEN e.custom_cover<>'' THEN '/img/'||e.custom_cover WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END,
 		m.type, m.year, m.age_min, m.is_adult, m.cast_json, m.staff, m.genres, m.tags
 		FROM entries e JOIN media m ON m.id=e.media_id
 		WHERE e.user_id=? AND e.visibility<>'hidden' AND ((m.cast_json<>'' AND m.cast_json<>'[]') OR (m.staff<>'' AND m.staff<>'[]'))`
 	if !u.Settings.ShowAdult {
 		q += ` AND m.is_adult=0`
 	}
+	allVoices := s.Store.UserVoices(u.ID)
 	rows, err := s.Store.DB.Query(q, u.ID)
 	if err == nil {
 		defer rows.Close()
@@ -99,16 +111,18 @@ func (s *Server) peopleOf(u *core.User) *peopleIndex {
 			var t personTitle
 			var castJ, staffJ, genresJ, tagsJ string
 			var typ string
-			if rows.Scan(&t.EntryID, &t.MediaID, &t.Title, &t.Cover, &typ, &t.Year, &t.AgeMin, &t.Adult, &castJ, &staffJ, &genresJ, &tagsJ) != nil {
+			if rows.Scan(&t.Status, &t.Custom, &t.Progress, &t.Total, &t.EntryID, &t.MediaID, &t.Title, &t.Cover, &typ, &t.Year, &t.AgeMin, &t.Adult, &castJ, &staffJ, &genresJ, &tagsJ) != nil {
 				continue
 			}
 			t.Type = core.MediaType(typ)
+			t.Done = t.Status == core.Completed
 			_ = json.Unmarshal([]byte(genresJ), &t.Genres)
 			_ = json.Unmarshal([]byte(tagsJ), &t.TagNames)
 			var cast, staff []core.Person
 			_ = json.Unmarshal([]byte(castJ), &cast)
 			_ = json.Unmarshal([]byte(staffJ), &staff)
 			voice := t.Type == core.Anime || t.Type == core.VN || t.Type == core.Manga
+			byChar, charOf := voicesByChar(allVoices[t.MediaID])
 			for _, p := range cast {
 				if strings.TrimSpace(p.Name) == "" {
 					continue
@@ -116,6 +130,11 @@ func (s *Server) peopleOf(u *core.User) *peopleIndex {
 				// whose picture is Image? With a separate actor photo, or for
 				// anime / manga / visual novels (drawn characters), it's the
 				// character's: then the person only gets the actor photo
+				vs := voicesOf(p, byChar, charOf)
+				if p.Character == "" && len(vs) > 0 { // a character only voiced in other languages
+					p.Character, p.Name = p.Name, vs[0].Name
+					p.Native, p.ActorImage, p.URL = vs[0].Native, vs[0].Image, vs[0].URL
+				}
 				img := p.Image
 				charImg := ""
 				if p.ActorImage != "" {
@@ -132,21 +151,25 @@ func (s *Server) peopleOf(u *core.User) *peopleIndex {
 						role = "Voice actor"
 					}
 				}
-				x.add("person", p.Name, p.Native, img, p.URL, t, role, p.Character)
+				x.add("person", p.Name, p.Native, img, p.URL, t, role, titlePart{p.Character, charImg})
 				if c := strings.TrimSpace(p.Character); c != "" {
 					cimg := charImg
 					crole := "Character"
 					if p.Role != "" {
 						crole = p.Role + " character"
 					}
-					x.add("character", c, "", cimg, "", t, crole, p.Name)
+					ch := x.add("character", c, "", cimg, "", t, crole, titlePart{p.Name, img})
+					for _, v := range vs {
+						x.add("person", v.Name, v.Native, v.Image, v.URL, t, role, titlePart{c, cimg}).speaks(v.Lang, "")
+						ch.speaks(v.Lang, v.Name)
+					}
 				}
 			}
 			for _, p := range staff {
 				if strings.TrimSpace(p.Name) == "" {
 					continue
 				}
-				x.add("person", p.Name, p.Native, p.Image, p.URL, t, p.Role, "")
+				x.add("person", p.Name, p.Native, p.Image, p.URL, t, p.Role, titlePart{})
 			}
 		}
 	}
@@ -180,7 +203,7 @@ func (s *Server) peopleOf(u *core.User) *peopleIndex {
 	return x
 }
 
-func (x *peopleIndex) add(kind, name, native, img, link string, t personTitle, role, other string) {
+func (x *peopleIndex) add(kind, name, native, img, link string, t personTitle, role string, part titlePart) *personAgg {
 	name = strings.TrimSpace(name)
 	k := kind + "|" + strings.ToLower(name)
 	p := x.by[k]
@@ -208,23 +231,59 @@ func (x *peopleIndex) add(kind, name, native, img, link string, t personTitle, r
 	if p.URL == "" && strings.HasPrefix(link, "https://") {
 		p.URL = link
 	}
+	other := strings.TrimSpace(part.Name)
+	if other != "" && !containsFold(p.Others, other) {
+		p.Others = append(p.Others, other)
+	}
 	t.Role, t.Other = role, other
+	if other != "" {
+		t.Parts = []titlePart{part}
+	}
 	// one line per title (a person can have several roles in one)
 	for i := range p.Titles {
 		if p.Titles[i].EntryID == t.EntryID {
 			if role != "" && !strings.Contains(p.Titles[i].Role, role) {
 				p.Titles[i].Role += ", " + role
 			}
-			return
+			if other != "" && !slices.ContainsFunc(p.Titles[i].Parts, func(o titlePart) bool { return strings.EqualFold(o.Name, other) }) {
+				p.Titles[i].Parts = append(p.Titles[i].Parts, part)
+				if p.Titles[i].Other == "" {
+					p.Titles[i].Other = other
+				}
+			}
+			return p
 		}
 	}
 	p.Titles = append(p.Titles, t)
 	if role != "" && !containsFold(p.Roles, role) {
 		p.Roles = append(p.Roles, role)
 	}
-	if other != "" && !containsFold(p.Others, other) {
-		p.Others = append(p.Others, other)
+	return p
+}
+
+// speaks notes a language a voice actor is heard in, or who voices a character in it.
+func (p *personAgg) speaks(lang, name string) {
+	if p.Langs == nil {
+		p.Langs = map[string][]string{}
 	}
+	if l, ok := p.Langs[lang]; !ok || name != "" && !containsFold(l, name) {
+		if name != "" {
+			l = append(l, name)
+		}
+		p.Langs[lang] = l
+	}
+}
+
+// langTabs turns a count per language into tabs, the most common first.
+func langTabs(count map[string]int, on string) []langTab {
+	var out []langTab
+	for l, n := range count {
+		t := newLangTab(l)
+		t.N, t.On = n, l == on
+		out = append(out, t)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].N > out[j].N || out[i].N == out[j].N && out[i].Lang < out[j].Lang })
+	return out
 }
 
 // inTitle: is q (lower case) in the name of one of their titles?
@@ -259,6 +318,8 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 		kind = "character"
 	}
 	role := strings.TrimSpace(qv.Get("role"))
+	lang := qv.Get("lang") // voice actors' language
+	langs := map[string]int{}
 	lib := core.MediaType(qv.Get("type"))
 	if !lib.Valid() {
 		lib = ""
@@ -330,6 +391,12 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 			nChars++
 		}
 		if kind != "all" && p.Kind != kind {
+			continue
+		}
+		for l := range p.Langs {
+			langs[l]++
+		}
+		if _, ok := p.Langs[lang]; lang != "" && !ok {
 			continue
 		}
 		for _, t := range p.Titles {
@@ -445,6 +512,7 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 		"Pic": pic, "Fav": favOnly, "Min": minTitles, "Sort": sortBy, "Desc": desc, "Per": per, "Page": page, "Pages": pages, "Adv": adv,
 		"Tag": strings.TrimSpace(qv.Get("tag")), "NPeople": nPeople, "NChars": nChars, "Hidden": len(hidden), "ShowHidden": showHidden,
 		"Title": titleID, "TitleName": s.entryTitle(u, titleID), "Age": ageMax,
+		"Lang": lang, "Langs": langTabs(langs, lang),
 	}))
 }
 
@@ -488,20 +556,8 @@ func (s *Server) personPage(w http.ResponseWriter, r *http.Request) {
 	}
 	name := strings.TrimSpace(r.URL.Query().Get("name"))
 	x := s.peopleOf(u)
-	key := kind + "|" + strings.ToLower(name)
-	p := x.by[key]
-	// another character with the same name (another picture): by its variant,
-	// or the one that is in the title the link came from
-	if v := r.URL.Query().Get("v"); v != "" && x.by[key+"|"+v] != nil {
-		p = x.by[key+"|"+v]
-	} else if from, _ := strconv.ParseInt(r.URL.Query().Get("from"), 10, 64); from > 0 && (p == nil || !p.inEntries(map[int64]bool{from: true})) {
-		for _, o := range x.list {
-			if o.Kind == kind && strings.EqualFold(o.Name, name) && o.inEntries(map[int64]bool{from: true}) {
-				p = o
-				break
-			}
-		}
-	}
+	from, _ := strconv.ParseInt(r.URL.Query().Get("from"), 10, 64)
+	p := x.find(kind, name, r.URL.Query().Get("v"), from)
 	if p == nil {
 		// not in your titles (any more): still offer the searches
 		p = &personAgg{Kind: kind, Name: name}
@@ -535,19 +591,28 @@ func (s *Server) personPage(w http.ResponseWriter, r *http.Request) {
 		return out
 	}
 	titles := append([]personTitle(nil), p.Titles...)
+	s.freshStatus(u, titles)
 	sort.SliceStable(titles, func(i, j int) bool { return titles[i].Year > titles[j].Year })
 	qn := url.QueryEscape(p.Name)
-	web := []struct{ Name, URL string }{
-		{"Google", "https://www.google.com/search?q=" + qn},
-		{"DuckDuckGo", "https://duckduckgo.com/?q=" + qn},
-		{"YouTube", "https://www.youtube.com/results?search_query=" + qn},
-		{"Wikipedia", "https://en.wikipedia.org/w/index.php?search=" + qn},
+	var web []struct{ Name, URL string }
+	for _, e := range webEngines(u.Settings) {
+		web = append(web, struct{ Name, URL string }{e.Name, e.URL + qn})
 	}
+	web = append(web, struct{ Name, URL string }{"YouTube", "https://www.youtube.com/results?search_query=" + qn},
+		struct{ Name, URL string }{"Wikipedia", "https://en.wikipedia.org/w/index.php?search=" + qn})
 	anime := byType[core.Anime]+byType[core.Manga]+byType[core.VN] > 0
 	if anime {
 		web = append(web,
 			struct{ Name, URL string }{"AniList", "https://anilist.co/search/" + map[string]string{"person": "staff", "character": "characters"}[kind] + "?search=" + qn},
 			struct{ Name, URL string }{"MyAnimeList", "https://myanimelist.net/" + map[string]string{"person": "people", "character": "character"}[kind] + ".php?q=" + qn})
+	}
+	count := map[string]int{}
+	for l, names := range p.Langs {
+		count[l] = len(names)
+	}
+	heard := langTabs(count, "")
+	for i := range heard {
+		heard[i].Names = p.Langs[heard[i].Lang]
 	}
 	other := "person"
 	if kind == "person" {
@@ -561,7 +626,7 @@ func (s *Server) personPage(w http.ResponseWriter, r *http.Request) {
 		favMedia = p.Titles[0].MediaID
 	}
 	s.render(w, "person", s.page(r, p.Name, "people", map[string]any{
-		"P": p, "Titles": titles, "Genres": top(genres, 12), "Tags": top(tags, 16), "Web": web, "Other": other,
+		"P": p, "Titles": titles, "DoneN": doneCount(titles), "Common": commonTiles(titles, top(genres, 12), top(tags, 16)), "Web": web, "Other": other, "Langs": heard,
 		"Edit": pe, "Hidden": s.peopleHidden(u)[p.Key()], "FavMedia": favMedia,
 		"Fav":       s.Store.FavPeopleKeys(u.ID)[core.FavKey(kind, p.Name, favMedia)],
 		"Following": kind != "character" && s.Store.IsFollowing(u.ID, "person", p.Name), "CanFollow": kind != "character",
@@ -586,4 +651,168 @@ func (s *Server) entryTitle(u *core.User, id int64) string {
 		return ""
 	}
 	return u.Settings.DisplayTitle(e.Media)
+}
+
+// find picks one person or character. Another character with the same name
+// (another picture) is found by its variant, or is the one in the title the
+// link came from.
+func (x *peopleIndex) find(kind, name, variant string, from int64) *personAgg {
+	key := kind + "|" + strings.ToLower(strings.TrimSpace(name))
+	p := x.by[key]
+	if variant != "" && x.by[key+"|"+variant] != nil {
+		return x.by[key+"|"+variant]
+	}
+	if here := map[int64]bool{from: true}; from > 0 && (p == nil || !p.inEntries(here)) {
+		for _, o := range x.list {
+			if o.Kind == kind && strings.EqualFold(o.Name, name) && o.inEntries(here) {
+				return o
+			}
+		}
+	}
+	return p
+}
+
+// seenInFor counts, for everyone in the cast shown and the staff, how many
+// other titles of yours they're in ("person|name", "character|name").
+func (s *Server) seenInFor(u *core.User, e *core.Entry, cast, staff []core.Person) map[string]int {
+	x := s.peopleOf(u)
+	out := map[string]int{}
+	add := func(kind, name string) {
+		k := kind + "|" + strings.ToLower(name)
+		if _, done := out[k]; name == "" || done {
+			return
+		}
+		out[k] = 0
+		if p := x.find(kind, name, "", e.ID); p != nil {
+			for _, t := range p.Titles {
+				if t.EntryID != e.ID {
+					out[k]++
+				}
+			}
+		}
+	}
+	for _, c := range cast {
+		add("person", c.Name)
+		add("character", c.Character)
+	}
+	for _, c := range staff {
+		add("person", c.Name)
+	}
+	return out
+}
+
+// peopleTitles: GET /people/titles?kind=&name=&from= — the titles of yours a
+// person or character is in, except the one asked from, for the Other titles
+// window on an entry's page.
+func (s *Server) peopleTitles(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	q := r.URL.Query()
+	kind := q.Get("kind")
+	if kind != "character" {
+		kind = "person"
+	}
+	from, _ := strconv.ParseInt(q.Get("from"), 10, 64)
+	type row struct {
+		URL    string `json:"url"`
+		Title  string `json:"title"`
+		Cover  string `json:"cover,omitempty"`
+		About  string `json:"about"`
+		As     string `json:"as,omitempty"`
+		Status string `json:"status"`
+		Color  string `json:"color,omitempty"`
+	}
+	rows := []row{}
+	if p := s.peopleOf(u).find(kind, q.Get("name"), "", from); p != nil {
+		titles := append([]personTitle(nil), p.Titles...)
+		s.freshStatus(u, titles)
+		sort.SliceStable(titles, func(i, j int) bool { return titles[i].Year > titles[j].Year })
+		for _, t := range titles {
+			if t.EntryID == from {
+				continue
+			}
+			rw := row{URL: "/entry/" + strconv.FormatInt(t.EntryID, 10), Title: t.Title, About: t.Type.Info().Singular,
+				Status: TText(u.Settings.Language, u.Settings.StatusLabelFor(t.Status, t.Type, t.Custom)),
+				Color:  string(safeColor(u.Settings.StatusColorFor(t.Status, t.Custom)))}
+			if t.Cover != "" {
+				rw.Cover = string(cacheImageURL(t.Cover))
+			}
+			if t.Year > 0 {
+				rw.About += ", " + strconv.Itoa(t.Year)
+			}
+			switch {
+			case t.Other != "" && kind == "character":
+				rw.As = "Played by " + t.Other
+				if t.Type == core.Anime || t.Type == core.Manga || t.Type == core.VN {
+					rw.As = "Voiced by " + t.Other
+				}
+			case t.Other != "":
+				rw.As = "As " + t.Other
+			default:
+				rw.As = t.Role
+			}
+			rows = append(rows, rw)
+		}
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, map[string]any{"titles": rows})
+}
+
+// freshStatus reads the titles' status and progress again: the people list is
+// kept for a minute, and these change with every episode.
+func (s *Server) freshStatus(u *core.User, ts []personTitle) {
+	at := map[int64][]int{}
+	for i, t := range ts {
+		at[t.EntryID] = append(at[t.EntryID], i)
+	}
+	rows, err := s.Store.DB.Query(`SELECT id, status, custom_status, progress FROM entries WHERE user_id=?`, u.ID)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var st core.Status
+		var custom string
+		var n int
+		if rows.Scan(&id, &st, &custom, &n) != nil {
+			continue
+		}
+		for _, i := range at[id] {
+			ts[i].Status, ts[i].Custom, ts[i].Progress, ts[i].Done = st, custom, n, st == core.Completed
+		}
+	}
+}
+
+// commonTiles are the picture tiles for the genres and tags a person's titles
+// share. Each tile starts at another title, so they don't all show one cover.
+func commonTiles(ts []personTitle, genres, tags []tagCount) []tagTile {
+	var out []tagTile
+	add := func(kind, param string, list []tagCount, of func(personTitle) []string) {
+		for _, c := range list {
+			t := tagTile{Name: c.Name, Kind: kind, Count: c.N, URL: "/library/all?" + param + "=" + url.QueryEscape(c.Name)}
+			if kind == "genre" {
+				t.Icon = genreIcon(c.Name)
+			}
+			for i := range ts {
+				o := ts[(i+len(out))%len(ts)]
+				if o.Cover != "" && !o.Adult && len(t.Covers) < 3 && containsFold(of(o), c.Name) {
+					t.Covers = append(t.Covers, o.Cover)
+				}
+			}
+			out = append(out, t)
+		}
+	}
+	add("genre", "genre", genres, func(t personTitle) []string { return t.Genres })
+	add("tag", "tag", tags, func(t personTitle) []string { return t.TagNames })
+	return out
+}
+
+func doneCount(ts []personTitle) int {
+	n := 0
+	for _, t := range ts {
+		if t.Done {
+			n++
+		}
+	}
+	return n
 }

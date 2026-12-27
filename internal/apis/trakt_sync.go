@@ -13,6 +13,9 @@ import (
 
 // Trakt (client id)
 
+// TraktBase is Trakt's API address (a variable so tests can replace it).
+var TraktBase = "https://api.trakt.tv"
+
 // TraktPull reads a public Trakt profile using a Trakt API client id.
 func TraktPull(ctx context.Context, username, clientID string, job *core.Job) ([]imports.Item, error) {
 	return traktPullAuth(ctx, username, clientID, "", job)
@@ -38,7 +41,7 @@ func traktPullAuth(ctx context.Context, username, clientID, token string, job *c
 	}
 	for k, p := range paths {
 		var rows []imports.TraktRow
-		if err := meta.GetJSON(ctx, "https://api.trakt.tv/users/"+url.PathEscape(username)+p, &rows, h); err != nil {
+		if err := meta.GetJSON(ctx, TraktBase+"/users/"+url.PathEscape(username)+p, &rows, h); err != nil {
 			return nil, fmt.Errorf("trakt %s: %w", k, err)
 		}
 		groups[k] = rows

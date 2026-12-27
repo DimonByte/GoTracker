@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"gotracker/internal/core"
+	"gotracker/internal/meta"
 )
 
 // First-time setup (/welcome): right after the first account is made — and
@@ -37,6 +38,11 @@ func (s *Server) welcomePage(w http.ResponseWriter, r *http.Request) {
 			if p.Terms != nil && p.Local == "" && !p.Required {
 				online = append(online, p)
 			}
+		}
+	}
+	for _, x := range meta.ExtraSources() {
+		if u.IsAdmin {
+			online = append(online, adminProv{Key: x.Key, Name: x.Name, Types: x.Types, Terms: s.termsFor(x.Key), Disabled: s.adminOff(x.Key)})
 		}
 	}
 	s.render(w, "welcome", s.page(r, "Set up GoTracker", "", map[string]any{
@@ -100,12 +106,12 @@ func (s *Server) welcomePost(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		n := 0
-		for _, p := range s.Reg.All() {
-			if !pick[p.Key()] || s.termsFor(p.Key()) == nil {
+		for _, k := range s.siteKeys() {
+			if !pick[k] || s.termsFor(k) == nil {
 				continue
 			}
-			if s.mayTurnOn(0, p, agreed) {
-				_ = s.Store.SetSetting("provider_disabled_"+p.Key(), "0")
+			if s.mayTurnOn(0, k, agreed) {
+				_ = s.Store.SetSetting("provider_disabled_"+k, "0")
 				n++
 			}
 		}
@@ -127,8 +133,8 @@ func (s *Server) welcomePost(w http.ResponseWriter, r *http.Request) {
 			if k := p.KeySetting(); k != "" && r.Form.Has(k) {
 				if v := strings.TrimSpace(r.FormValue(k)); v != "" {
 					_ = s.Store.SetSetting(k, v)
-					if s.adminOff(p) {
-						if s.mayTurnOn(0, p, agreed) {
+					if s.adminOff(p.Key()) {
+						if s.mayTurnOn(0, p.Key(), agreed) {
 							_ = s.Store.SetSetting("provider_disabled_"+p.Key(), "0")
 						} else {
 							waiting = append(waiting, p.Name())

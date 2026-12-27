@@ -25,12 +25,14 @@ type cleanupResult struct {
 	Media, Rows          int64
 	Images, Cache        int
 	ImageBytes, CacheBys int64
+	Twice                int // cached pictures that were there twice
+	TwiceBytes           int64
 	Took                 time.Duration
 }
 
 func (c cleanupResult) String() string {
-	return fmt.Sprintf("removed %d unused titles, %d leftover rows, %d images (%s) and %d cached pictures (%s)",
-		c.Media, c.Rows, c.Images, humanBytes(c.ImageBytes), c.Cache, humanBytes(c.CacheBys))
+	return fmt.Sprintf("removed %d unused titles, %d leftover rows, %d images (%s), %d cached pictures (%s) and %d duplicate pictures (%s)",
+		c.Media, c.Rows, c.Images, humanBytes(c.ImageBytes), c.Cache, humanBytes(c.CacheBys), c.Twice, humanBytes(c.TwiceBytes))
 }
 
 func humanBytes(n int64) string {
@@ -95,6 +97,15 @@ func (s *Server) Cleanup(dry bool) (cleanupResult, error) {
 		return res, nil // an empty database: nothing to compare with, keep everything
 	}
 	cutoff := time.Now().Add(-fileGrace)
+	// old covers and other cached pictures: as long as the admin wants them kept
+	coverCut, dropCovers := lifeCutoff(s.lifeOf("life_covers"))
+	otherCut, dropOther := lifeCutoff(s.lifeOf("life_other"))
+	if coverCut.After(cutoff) {
+		coverCut = cutoff
+	}
+	if otherCut.After(cutoff) {
+		otherCut = cutoff
+	}
 	// downloaded covers, backgrounds, uploads
 	images := s.Store.ImagesDir()
 	imgRoot, rerr := os.OpenRoot(images) // deletes stay inside the folder, even through links
@@ -103,7 +114,7 @@ func (s *Server) Cleanup(dry bool) (cleanupResult, error) {
 	}
 	defer imgRoot.Close()
 	_ = filepath.WalkDir(images, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if err != nil || d.IsDir() || !dropCovers {
 			return nil
 		}
 		rel, rerr := filepath.Rel(images, p)
@@ -118,7 +129,7 @@ func (s *Server) Cleanup(dry bool) (cleanupResult, error) {
 			return nil
 		}
 		fi, ierr := d.Info()
-		if ierr != nil || fi.ModTime().After(cutoff) {
+		if ierr != nil || fi.ModTime().After(coverCut) {
 			return nil
 		}
 		if dry || imgRoot.Remove(filepath.FromSlash(rel)) == nil {
@@ -135,7 +146,7 @@ func (s *Server) Cleanup(dry bool) (cleanupResult, error) {
 	}
 	defer cacheRoot.Close()
 	_ = filepath.WalkDir(s.cacheDir(), func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if err != nil || d.IsDir() || !dropOther {
 			return nil
 		}
 		n := d.Name()
@@ -147,7 +158,7 @@ func (s *Server) Cleanup(dry bool) (cleanupResult, error) {
 			return nil
 		}
 		fi, ierr := d.Info()
-		if ierr != nil || fi.ModTime().After(cutoff) {
+		if ierr != nil || fi.ModTime().After(otherCut) {
 			return nil
 		}
 		rel, rerr := filepath.Rel(s.cacheDir(), p)
@@ -160,6 +171,7 @@ func (s *Server) Cleanup(dry bool) (cleanupResult, error) {
 		}
 		return nil
 	})
+	res.Twice, res.TwiceBytes = s.tidyCache(context.Background(), dry)
 	res.Took = time.Since(start)
 	return res, nil
 }
@@ -180,7 +192,7 @@ func (s *Server) cleanupPass() {
 		log.Printf("cleanup failed: %v", err)
 		return
 	}
-	if res.Media+res.Rows > 0 || res.Images+res.Cache > 0 {
+	if res.Media+res.Rows > 0 || res.Images+res.Cache+res.Twice > 0 {
 		log.Printf("cleanup: %s", res)
 	}
 	_ = s.Store.SetSetting("last_cleanup_result", res.String())
@@ -195,17 +207,15 @@ func (s *Server) adminCleanup(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = s.Store.SetSetting("auto_cleanup", v)
 	}
-	dry := r.FormValue("dry") == "1"
-	res, err := s.Cleanup(dry)
-	if err != nil {
-		redirectMsg(w, r, "/admin#cleanup", "", "Cleanup stopped: "+err.Error())
+	if r.FormValue("dry") != "1" {
+		s.runQuick(w, r, "Clean up unused data", "/admin#cleanup", s.cleanupNow)
 		return
 	}
-	if dry {
-		redirectMsg(w, r, "/admin#cleanup", fmt.Sprintf("Would remove %d images (%s) and %d cached pictures (%s); unused titles and leftover rows are removed too.", res.Images, humanBytes(res.ImageBytes), res.Cache, humanBytes(res.CacheBys)), "")
-		return
-	}
-	_ = s.Store.SetSetting("last_cleanup", time.Now().UTC().Format(time.RFC3339))
-	_ = s.Store.SetSetting("last_cleanup_result", res.String())
-	redirectMsg(w, r, "/admin#cleanup", "Cleanup done: "+res.String(), "")
+	s.runQuick(w, r, "Look for unused data", "/admin#cleanup", func(context.Context) (string, error) {
+		res, err := s.Cleanup(true)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("Would remove %d images (%s), %d cached pictures (%s) and %d duplicate pictures (%s); unused titles and leftover rows are removed too.", res.Images, humanBytes(res.ImageBytes), res.Cache, humanBytes(res.CacheBys), res.Twice, humanBytes(res.TwiceBytes)), nil
+	})
 }

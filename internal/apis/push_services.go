@@ -96,7 +96,9 @@ func syncBodies(c PushChange) (history, ratings, addWatch, removeWatch map[strin
 	case kind == "movies" && finished:
 		at := now
 		if e.EndDate != "" {
-			at = e.EndDate + "T12:00:00Z"
+			if d := e.EndDate + "T12:00:00Z"; d < now { // finished today: not later than now
+				at = d
+			}
 		}
 		history = map[string]any{kind: []any{item(map[string]any{"watched_at": at})}}
 	case kind == "shows" && finished && c.OldProgress == 0:
@@ -136,19 +138,46 @@ func syncBodies(c PushChange) (history, ratings, addWatch, removeWatch map[strin
 // pushTo sends a change to a Trakt-style API.
 func pushTo(ctx context.Context, c PushChange, base string, paths [4]string, headers map[string]string, query string) error {
 	h, r, add, rm := syncBodies(c)
-	var errs []string
+	var errs []error
 	for i, body := range []map[string]any{h, r, add, rm} {
 		if body == nil || paths[i] == "" {
 			continue
 		}
 		if err := meta.PostJSON(ctx, base+paths[i]+query, body, nil, headers); err != nil {
-			errs = append(errs, err.Error())
+			errs = append(errs, err)
+			if SignInExpired(err) { // the rest would be refused too
+				break
+			}
 		}
 	}
-	if len(errs) > 0 {
-		return errors.New(strings.Join(errs, "; "))
+	return errors.Join(errs...)
+}
+
+// TraktRefresh trades a refresh token for a new sign-in: Trakt's access
+// tokens run out, and each refresh token works once.
+func TraktRefresh(ctx context.Context, clientID, secret, refresh string) (token, next string, err error) {
+	if clientID == "" || secret == "" || refresh == "" {
+		return "", "", errors.New("sign in to Trakt again (Data Providers → My sync & accounts)")
 	}
-	return nil
+	body := map[string]string{"refresh_token": refresh, "client_id": clientID, "client_secret": secret,
+		"redirect_uri": "urn:ietf:wg:oauth:2.0:oob", "grant_type": "refresh_token"}
+	var res struct {
+		AccessToken  string `json:"access_token"`
+		RefreshToken string `json:"refresh_token"`
+	}
+	if err := meta.PostJSON(ctx, TraktBase+"/oauth/token", body, &res, map[string]string{"Content-Type": "application/json"}); err != nil {
+		return "", "", fmt.Errorf("Trakt didn't renew the sign-in, so sign in again: %w", err)
+	}
+	if res.AccessToken == "" {
+		return "", "", errors.New("Trakt didn't renew the sign-in, so sign in again")
+	}
+	return res.AccessToken, res.RefreshToken, nil
+}
+
+// SignInExpired reports whether a service refused the token itself (HTTP 401).
+func SignInExpired(err error) bool {
+	var he *meta.HTTPError
+	return errors.As(err, &he) && he.Status == 401
 }
 
 // TraktPush sends a change to Trakt (an OAuth token from the device sign-in).
@@ -157,7 +186,7 @@ func TraktPush(ctx context.Context, clientID, token string, c PushChange) error 
 		return errors.New("not signed in to Trakt")
 	}
 	h := map[string]string{"trakt-api-key": clientID, "trakt-api-version": "2", "Authorization": "Bearer " + token, "Content-Type": "application/json"}
-	return pushTo(ctx, c, "https://api.trakt.tv", [4]string{"/sync/history", "/sync/ratings", "/sync/watchlist", "/sync/watchlist/remove"}, h, "")
+	return pushTo(ctx, c, TraktBase, [4]string{"/sync/history", "/sync/ratings", "/sync/watchlist", "/sync/watchlist/remove"}, h, "")
 }
 
 // SimklPush sends a change to Simkl.
@@ -405,7 +434,9 @@ func PlexWatchlistPull(ctx context.Context, token string, setting func(string) s
 				Title string `json:"title"`
 				Type  string `json:"type"`
 				Year  int    `json:"year"`
-				Guid  []struct {
+				// see PlexPull: "guid" (text) and "Guid" (a list) are two fields
+				PlexID string `json:"guid"`
+				Guid   []struct {
 					ID string `json:"id"`
 				} `json:"Guid"`
 			} `json:"Metadata"`
@@ -462,6 +493,15 @@ func arrGet(ctx context.Context, base, key, path string, v any) error {
 	return meta.GetJSON(ctx, strings.TrimRight(base, "/")+path, v, map[string]string{"X-Api-Key": key})
 }
 
+// sameTitle reports whether a Radarr / Sonarr search result is this title: a
+// title without an id is only searched by name, and the first hit may be
+// something else.
+func sameTitle(obj map[string]any, it imports.Item) bool {
+	title, _ := obj["title"].(string)
+	year, _ := obj["year"].(float64)
+	return core.NormTitle(title) == core.NormTitle(it.Title) && (it.Year == 0 || int(year) == it.Year)
+}
+
 // sendToArr adds watchlist movies to Radarr and shows to Sonarr (first
 // quality profile and root folder, monitored, searching straight away).
 func sendToArr(ctx context.Context, items []imports.Item, setting func(string) string, job *core.Job) {
@@ -516,6 +556,10 @@ func sendToArr(ctx context.Context, items []imports.Item, setting func(string) s
 				continue
 			}
 			obj := found[0]
+			if term == it.Title && !sameTitle(obj, it) {
+				logf(job, "%s: skipped %s (no id, and the search found another title)", arr.name, it.Title)
+				continue
+			}
 			if id, _ := obj["id"].(float64); id > 0 {
 				continue // already there
 			}

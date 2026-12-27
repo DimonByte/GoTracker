@@ -87,7 +87,7 @@ func (s *Store) ListHistory(f HistoryFilter) ([]HistoryEvent, int) {
 	}
 	w := strings.Join(where, " AND ")
 	var total int
-	_ = s.DB.QueryRow(`SELECT count(*) FROM history WHERE `+w, args...).Scan(&total)
+	_ = s.DB.QueryRow(`SELECT count(*) FROM history WHERE `+w, args...).Scan(&total) // #nosec G202 -- w joins only the fixed conditions above; values are ? arguments
 	if f.Limit <= 0 {
 		f.Limit = 100
 	}

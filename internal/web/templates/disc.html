@@ -1,0 +1,48 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}{{$u := .User.Settings}}
+<div class="page-head">
+  <div><h1>{{icon "disc"}} Disc</h1>
+  <p class="muted">The DVD, Blu-ray or CD in this computer's drive, with its entry's status and score beside it.</p></div>
+  {{if gt (len $d.Others) 1}}<div class="seg" role="group" aria-label="Drive">{{range $d.Others}}<a href="/disc?drive={{.Drive}}" class="{{if eq .Drive $d.D.Drive}}on{{end}}"{{if eq .Drive $d.D.Drive}} aria-current="true"{{end}}>{{.Drive}} {{or .KindName "Disc"}}</a>{{end}}</div>{{end}}
+</div>
+{{if not $d.D.Drive}}
+<div class="empty" data-disc-wait>{{icon "disc" "big"}}<p>{{if $d.NoDrive}}This computer has no disc drive. Connect one, then put a disc in.{{else}}No disc in the drive. Put one in and it shows up here.{{end}}</p></div>
+{{else}}
+<section class="panel disc-stage" data-disc-key="{{$d.D.Key}}">
+  {{if $d.M}}{{with $d.M.Backdrop}}<div class="disc-bg" aria-hidden="true"><img src="{{img .}}" alt=""></div>{{end}}{{end}}
+  <div class="disc-main">
+    <span class="disc-art">{{if and $d.E $d.E.Cover}}<img src="{{img $d.E.Cover}}" alt="">{{else}}<span class="noimg">{{icon "disc" "big"}}</span>{{end}}</span>
+    <div class="disc-text">
+      <h2>{{if $d.M}}<a href="/entry/{{$d.E.ID}}">{{titleOf $u $d.M}}</a>{{else}}{{or $d.Title $d.D.Label "A disc with no name"}}{{end}}</h2>
+      <p class="muted">{{or $d.D.KindName "Data disc"}}{{with $d.D.Season}}, season {{.}}{{end}}{{with $d.D.Number}}, disc {{.}}{{end}}{{with $d.Tracks}}, {{.}} tracks{{end}} in {{$d.D.Drive}}{{with $d.D.Label}}<span class="hint">The disc calls itself <span class="mono">{{.}}</span></span>{{end}}</p>
+      {{if $d.D.KindName}}{{if $d.Local}}
+      <div class="row gap wrap"><button type="button" class="btn play-now" data-disc-play="{{$d.D.Drive}}"{{if not $d.VLC}} disabled{{end}}>{{icon "play"}} Play in VLC</button>
+        {{if not $d.VLC}}<span class="muted small">VLC isn't installed. Play the disc in another player and rate it here.</span>{{else if eq $d.D.Kind "bluray"}}<span class="muted small">Shop-bought Blu-rays are often locked and may not open in VLC. The player that came with your drive opens them.</span>{{else}}<span class="muted small">Browsers can't play discs, so it opens in VLC.</span>{{end}}</div>
+      {{else}}<p class="muted small">Open this page on the computer with the drive to play the disc.</p>{{end}}{{else}}<p class="muted small">There's no film or music on this disc.</p>{{end}}
+    </div>
+  </div>
+  {{if $d.E}}{{template "quickbar" (dict "P" $p "E" $d.E "M" $d.M "ID" "quickbar" "Player" true)}}
+  {{if not $d.Change}}<p class="small"><a href="/disc?drive={{$d.D.Drive}}&amp;change=1">Not this one? Choose another entry</a></p>{{end}}{{end}}
+</section>
+{{if or (not $d.E) $d.Change}}
+<section class="panel" id="discWhich">
+  <div class="panel-head"><h2>{{if $d.Change}}Which entry is it?{{else}}No entry for this disc yet{{end}}</h2><span class="muted small">Your answer is remembered for this disc</span></div>
+  {{with $d.Maybe}}<h3 class="sub-head">Is it one of these?</h3>
+  <form method="post" action="/disc/link" class="ot-list disc-maybe">{{template "csrf" $p}}<input type="hidden" name="drive" value="{{$d.D.Drive}}"><input type="hidden" name="key" value="{{$d.D.Key}}">
+    {{range .}}<button class="ot-row" name="entry" value="{{.ID}}">{{if .Cover}}<img src="{{img .Cover}}" alt="" loading="lazy">{{else}}<span class="noimg"></span>{{end}}<span><b>{{titleOf $u .Media}}</b><small>{{(typeInfo .Media.Type).Singular}}{{with .Media.Year}}, {{.}}{{end}}</small></span></button>{{end}}
+  </form>{{end}}
+  <div class="two-col">
+    <form method="post" action="/disc/new" class="stack" data-busy="Looking up the details…">{{template "csrf" $p}}<input type="hidden" name="drive" value="{{$d.D.Drive}}"><input type="hidden" name="key" value="{{$d.D.Key}}">
+      <h3 class="sub-head">{{icon "plus"}} Create a new entry</h3>
+      <label>Title<input name="title" value="{{$d.Title}}" maxlength="300" required autocomplete="off"></label>
+      <label>Library<select name="type">{{range $d.Types}}<option value="{{.Key}}">{{.Name}}</option>{{end}}</select></label>
+      <div><button class="btn{{if not $d.Maybe}} primary{{end}}">Create entry</button></div>
+    </form>
+    <form method="post" action="/disc/link" class="stack" data-disc-find>{{template "csrf" $p}}<input type="hidden" name="drive" value="{{$d.D.Drive}}"><input type="hidden" name="key" value="{{$d.D.Key}}">
+      <h3 class="sub-head">{{icon "link"}} Link to an existing entry</h3>
+      <label>Title in your library<input type="search" placeholder="Search your library" autocomplete="off"></label>
+      <div class="ot-list" aria-live="polite"></div>
+    </form>
+  </div>
+</section>
+{{end}}{{end}}
+{{end}}

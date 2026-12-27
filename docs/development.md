@@ -2,12 +2,14 @@
 
 # Development & releases
 
+How the parts fit together, and the rules to keep, are in [CLAUDE.md](../CLAUDE.md). It's written for coding assistants, but reads just as well for people. What is stored and sent is in [data-map.md](data-map.md).
+
 ## Build & test
 
 ```powershell
 go build -o gotracker.exe .       # this machine
 .\build.ps1                        # every platform → dist\   (or ./build.sh)
-go test ./test/...                 # tests (they live in test/<package>/)
+go test ./...                      # tests (most live in test/<package>/)
 ```
 No C compiler is needed, because the SQLite engine is pure Go.
 
@@ -39,6 +41,8 @@ internal/core/                  domain model + SQLite
   totp.go                       two-factor login (TOTP + recovery codes)
   people_favorites.go episodes.go  favourite people, episode lists
   metadata_store.go             media rows & external ids
+  voices.go                     voice actors in every language
+  media_lookups.go              answers of sites kept per title (people, theme songs)
   metadata_merge.go             field-by-field metadata replacement
   history_log.go                audit log
   vault_encryption.go           per-user encryption
@@ -62,7 +66,9 @@ internal/imports/               files & local libraries
   file_formats.go               Yamtrack, MAL, Trakt, TV Time, Simkl, IMDb, Letterboxd, Goodreads, StoryGraph, CSV
   local_libraries.go            Yamtrack database, Calibre
   playnite.go                   Playnite JSON / CSV
-  backup_export.go              GoTracker CSV/zip export
+  launchers.go game_folders.go  installed games: Steam, Epic, GOG, Ubisoft, Amazon, itch.io, Xbox
+  discs.go                      what a DVD, Blu-ray or CD is
+  backup_export.go export_formats.go  GoTracker CSV/zip export, files for other trackers
 tools/recover_vault.py          decrypt a vault without GoTracker (emergency recovery)
 tools/decrypt_db.py             decrypt an encrypted database / backup without GoTracker
 tools/playnite-export.ps1       export a Playnite library for import
@@ -70,7 +76,8 @@ tray_windows.go                 Windows system tray icon (console hide/show, sto
 .github/workflows/security.yml  CodeQL, govulncheck, gosec, tests, dependency review
 internal/web/                   HTTP server, templates, static assets (embedded)
   unlock.go twofactor.go        encrypted-database unlock page, two-factor login
-  offline_images.go i18n.go     offline mode / image settings, translations (locales/*.json)
+  https.go                      HTTPS on the same port, GoTracker's own certificate
+  offline_images.go i18n.go     online services switch / image settings, translations (locales/*.json)
   entry_actions.go              entry page actions: inventory, uploads, moves, bulk edit, episode ratings
   handlers_settings.go          Settings (each tab saves only its own part)
   data_providers.go handlers_data.go  Data Providers: sources, keys, sync accounts, import / export
@@ -81,11 +88,30 @@ internal/web/                   HTTP server, templates, static assets (embedded)
   entry_story.go taste_drift.go  watch orders, finish-by, your history with a title; taste by year
   previously_on.go              the player's "Previously on" card
   local_scan.go subtitles.go    media-folder scan, subtitle discovery
+  entry_people.go              everyone in a title, and its kept theme songs
+  episode_view.go              the Episodes tab and the episode window
+  cast_voices.go people.go      the cast by language, Characters & People
+  schedule.go quick_job.go      Scheduled jobs; work that runs as a job when it takes long
+  strips.go streaming.go        seek bar previews made ahead of time, limits on playing videos
+  game_launch.go discs.go       starting games, the disc drive
+  discord.go container.go       Discord activity, what a container can't do
+  page_rev.go                   tells an open page that its library changed
   cache_keep.go                 keep / refresh cached pictures of library titles (Admin → Storage)
   safe_path.go                  the guard every local file path goes through before it is opened
+tools/genlicenses/              writes THIRD_PARTY_LICENSES.txt
 test/                           tests, one folder per package; files are named by feature
                                 (test/web: settings, data_providers, entry, library, people…)
 ```
+
+## Workflows
+| File | When | What |
+|---|---|---|
+| `security.yml` | every push to develop and pull request, weekly, before a release | CodeQL, gosec, govulncheck, tests, workflow checks |
+| `docker.yml` | when the image or the code changes; after a release | builds, starts and scans the image; publishes it to ghcr.io only after a release |
+| `release.yml` | push to main | builds every platform, signs a record of each file, publishes |
+| `scorecard.yml` | push to main, weekly | OpenSSF Scorecard |
+
+Actions are pinned to a commit, with the version in a comment; Dependabot updates both. The first time the image is published, GitHub makes the package private: open it under the profile's Packages and set it to public.
 
 ## Releases
 

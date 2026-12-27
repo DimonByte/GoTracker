@@ -224,6 +224,7 @@ func OpenEncrypted(dataDir, pass string) (*Store, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
+	s.loadFolders()
 	s.loadAllVaults()
 	s.OrganizeImages()
 	s.NormalizeAges()

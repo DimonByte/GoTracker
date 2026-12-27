@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	_ "modernc.org/sqlite" // pure-Go SQLite driver (no CGO, cross-platform)
@@ -27,17 +28,67 @@ type Store struct {
 	// OnUpdate runs after UpdateEntry saved a change (pushing it to linked
 	// services). Imports and sync pulls save directly and don't trigger it.
 	OnUpdate func(old, e *Entry)
+	// OnNew runs after SaveEntry added a new entry (automatic tags).
+	OnNew func(e *Entry)
+	// folders set by an admin for the pictures and the cache ("" = in the data folder)
+	imagesAt, cacheAt atomic.Pointer[string]
 }
 
-// ImagesDir is where downloaded covers/backdrops are kept.
-func (s *Store) ImagesDir() string { return filepath.Join(s.DataDir, "images") }
+// ImagesDir is where downloaded covers/backdrops (the metadata pictures) are kept:
+// "images" in the data folder unless an admin chose another folder.
+func (s *Store) ImagesDir() string {
+	if p := s.imagesAt.Load(); p != nil && *p != "" {
+		return *p
+	}
+	return filepath.Join(s.DataDir, "images")
+}
+
+// CacheDir is where cached pictures, video frames and other things that can be
+// made again are kept: "cache" in the data folder unless an admin chose another.
+func (s *Store) CacheDir() string {
+	if p := s.cacheAt.Load(); p != nil && *p != "" {
+		return *p
+	}
+	return filepath.Join(s.DataDir, "cache")
+}
+
+// SetFolders records the pictures and cache folders ("" = the default) and
+// uses them from now on. The files must already be there (see MoveFolder).
+func (s *Store) SetFolders(images, cache string) error {
+	if err := s.SetSetting("images_dir", images); err != nil {
+		return err
+	}
+	if err := s.SetSetting("cache_dir", cache); err != nil {
+		return err
+	}
+	s.loadFolders()
+	return nil
+}
+
+// loadFolders reads the pictures and cache folders from the settings.
+func (s *Store) loadFolders() {
+	img, cache := strings.TrimSpace(s.GetSetting("images_dir")), strings.TrimSpace(s.GetSetting("cache_dir"))
+	s.imagesAt.Store(&img)
+	s.cacheAt.Store(&cache)
+	for _, d := range []string{img, cache} {
+		if d != "" {
+			_ = os.MkdirAll(d, 0o750)
+		}
+	}
+}
 
 // BackupsDir is where database backups are kept.
 func (s *Store) BackupsDir() string { return filepath.Join(s.DataDir, "backups") }
 
 func dsn(path string) string {
-	return "file:" + filepath.ToSlash(path) + "?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(10000)&_pragma=synchronous(NORMAL)&_txlock=immediate"
+	return "file:" + filepath.ToSlash(path) + "?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(10000)&_pragma=synchronous(NORMAL)&_pragma=cache_size(-16000)&_pragma=temp_store(MEMORY)&_txlock=immediate"
 }
+
+// dbReaders is how many connections may be open at once. SQLite's write-ahead
+// log lets pages read while something else writes, so a scan or a sync in the
+// background no longer holds up the page you open. Writes still go one at a
+// time: _txlock=immediate and busy_timeout make them wait for each other.
+const dbReaders = 4
 
 // Open opens (creating if needed) the database in dataDir and migrates it,
 // taking an automatic backup before any schema upgrade.
@@ -56,7 +107,7 @@ func Open(dataDir string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1) // SQLite: single writer; keeps WAL and pragmas consistent
+	db.SetMaxOpenConns(1) // one while it is checked and migrated
 	s.DB = db
 	if err := db.Ping(); err != nil {
 		return nil, err
@@ -65,6 +116,9 @@ func Open(dataDir string) (*Store, error) {
 	if err := s.Migrate(); err != nil {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
+	db.SetMaxOpenConns(dbReaders)
+	db.SetMaxIdleConns(dbReaders)
+	s.loadFolders()
 	s.loadAllVaults()
 	s.OrganizeImages()
 	s.NormalizeAges()
@@ -544,9 +598,12 @@ func (s *Store) Info() DBInfo {
 	if fi, err := os.Stat(s.Path + "-wal"); err == nil {
 		d.WALBytes = fi.Size()
 	}
-	for _, t := range []string{"users", "media", "entries", "activity", "lists", "sync_accounts"} {
+	for t, q := range map[string]string{
+		"users": `SELECT count(*) FROM users`, "media": `SELECT count(*) FROM media`, "entries": `SELECT count(*) FROM entries`,
+		"activity": `SELECT count(*) FROM activity`, "lists": `SELECT count(*) FROM lists`, "sync_accounts": `SELECT count(*) FROM sync_accounts`,
+	} {
 		var n int
-		_ = s.DB.QueryRow(`SELECT count(*) FROM ` + t).Scan(&n)
+		_ = s.DB.QueryRow(q).Scan(&n)
 		d.Counts[t] = n
 	}
 	return d

@@ -53,7 +53,7 @@ func (s *Server) renderTV(w http.ResponseWriter, name string, p *Page) {
 		w.Header().Set("Cache-Control", "no-cache")
 	}
 	p.fillDesc()
-	if err := t.ExecuteTemplate(w, "tvbase", p); err != nil {
+	if err := t.ExecuteTemplate(w, "tvbase", p); err != nil && !goneAway(p.Req, err) {
 		log.Printf("TV page %s failed to render: %v", name, err)
 	}
 }
@@ -252,7 +252,7 @@ func (s *Server) tvEntry(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.fillVoiceActors(e.Media)
+	_ = s.peopleFor(r.Context(), e.Media) // the actors' photos
 	m := e.Media
 	data := map[string]any{"E": e, "M": m}
 	if tr := trailerOf(m); u.Settings.TrailersOn() && (strings.HasPrefix(tr, "https://www.youtube.com/embed/") || strings.HasPrefix(tr, "https://www.youtube-nocookie.com/embed/")) {

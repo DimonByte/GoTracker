@@ -265,7 +265,7 @@ func (s *Store) WipeVault(userID int64) int {
 	_, _ = s.DB.Exec(`UPDATE entries SET review='' WHERE user_id=? AND review LIKE 'enc:v1:%'`, userID)
 	res, _ := s.DB.Exec(`UPDATE entries SET notes=CASE WHEN notes LIKE 'enc:v1:%' THEN '' ELSE notes END,
 		tags=CASE WHEN tags LIKE 'enc:v1:%' THEN '[]' ELSE tags END WHERE user_id=?`, userID)
-	_, _ = s.DB.Exec(`UPDATE sync_accounts SET token='' WHERE user_id=? AND token LIKE 'enc:v1:%'`, userID)
+	_, _ = s.DB.Exec(`UPDATE sync_accounts SET token='', refresh='' WHERE user_id=? AND (token LIKE 'enc:v1:%' OR refresh LIKE 'enc:v1:%')`, userID)
 	_, _ = s.DB.Exec(`UPDATE inventory SET location=CASE WHEN location LIKE 'enc:v1:%' THEN '' ELSE location END,
 		store=CASE WHEN store LIKE 'enc:v1:%' THEN '' ELSE store END,
 		notes=CASE WHEN notes LIKE 'enc:v1:%' THEN '' ELSE notes END WHERE user_id=?`, userID)
@@ -334,25 +334,28 @@ func (s *Store) recryptUser(userID int64, on bool) error {
 			return err
 		}
 	}
-	rows, err = tx.Query(`SELECT id, token FROM sync_accounts WHERE user_id=?`, userID)
+	rows, err = tx.Query(`SELECT id, token, refresh FROM sync_accounts WHERE user_id=?`, userID)
 	if err != nil {
 		return err
 	}
-	var toks [][2]string
+	var toks [][3]string
 	for rows.Next() {
-		var id, tok string
-		if err := rows.Scan(&id, &tok); err != nil {
+		var id, tok, ref string
+		if err := rows.Scan(&id, &tok, &ref); err != nil {
 			continue
 		}
-		toks = append(toks, [2]string{id, tok})
+		toks = append(toks, [3]string{id, tok, ref})
 	}
 	_ = rows.Close()
 	for _, t := range toks {
-		v, err := conv(t[1])
-		if err != nil {
+		v, err1 := conv(t[1])
+		ref, err2 := conv(t[2])
+		if err1 != nil || err2 != nil {
+			return errors.New("could not convert a linked account — nothing was changed")
+		}
+		if _, err := tx.Exec(`UPDATE sync_accounts SET token=?, refresh=? WHERE id=?`, v, ref, t[0]); err != nil {
 			return err
 		}
-		_, _ = tx.Exec(`UPDATE sync_accounts SET token=? WHERE id=?`, v, t[0])
 	}
 	// inventory: where a copy is kept, where it was bought, private notes
 	rows, err = tx.Query(`SELECT id, location, store, notes FROM inventory WHERE user_id=?`, userID)

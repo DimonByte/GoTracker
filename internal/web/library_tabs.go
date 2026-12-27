@@ -175,3 +175,80 @@ func (s *Server) libraryDefaultTab(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]string{"ok": "saved"})
 }
+
+// statusBarOrder is the order of the statuses in Home → Status bars: the
+// user's, else Watching, Rewatching, Completed, Paused, Dropped, Planned (as
+// on MyAnimeList), each custom status after the status it lives in. Custom
+// statuses not placed yet go after their status.
+func statusBarOrder(st core.UserSettings) []string {
+	base := []core.Status{core.Current, core.Repeating, core.Completed, core.Paused, core.Dropped, core.Planned}
+	var def []string
+	for _, b := range base {
+		def = append(def, string(b))
+		for _, c := range st.CustomStatuses {
+			if c.Base == b {
+				def = append(def, string(c.Base)+":"+c.Key)
+			}
+		}
+	}
+	valid := map[string]bool{}
+	for _, k := range def {
+		valid[k] = true
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, k := range st.StatusBarOrder {
+		if valid[k] && !seen[k] {
+			out = append(out, k)
+			seen[k] = true
+		}
+	}
+	for i, k := range def {
+		if seen[k] {
+			continue
+		}
+		// a new one goes right after the one before it in the default order
+		at := len(out)
+		for j := i - 1; j >= 0; j-- {
+			if p := indexOf(out, def[j]); p >= 0 {
+				at = p + 1
+				break
+			}
+		}
+		out = append(out[:at], append([]string{k}, out[at:]...)...)
+		seen[k] = true
+	}
+	return out
+}
+
+func indexOf(list []string, k string) int {
+	for i, x := range list {
+		if x == k {
+			return i
+		}
+	}
+	return -1
+}
+
+// statusBarLabel names a status or custom status ("base:key") for a library.
+func statusBarLabel(st core.UserSettings, k string, t core.MediaType) (label, color string) {
+	if b, c, ok := strings.Cut(k, ":"); ok {
+		for _, x := range st.CustomStatuses {
+			if string(x.Base) == b && x.Key == c {
+				return x.Label, st.StatusColorFor(x.Base, x.Key)
+			}
+		}
+		return c, st.StatusColorFor(core.Status(b), "")
+	}
+	return st.StatusLabelFor(core.Status(k), t, ""), st.StatusColorFor(core.Status(k), "")
+}
+
+// statusBarRows is the Settings → Statuses list for ordering the Status bars.
+func statusBarRows(st core.UserSettings) []tabOrderRow {
+	var out []tabOrderRow
+	for _, k := range statusBarOrder(st) {
+		l, _ := statusBarLabel(st, k, core.Anime)
+		out = append(out, tabOrderRow{k, l})
+	}
+	return out
+}

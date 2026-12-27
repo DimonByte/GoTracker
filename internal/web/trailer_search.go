@@ -130,6 +130,9 @@ func (s *Server) autoTrailer(ctx context.Context, set core.UserSettings, m *core
 	// first the official trailer the metadata sites list (AniList, Kitsu, TMDB:
 	// no YouTube key needed), then a search on the chosen site
 	f = sitesTrailer(ctx, m)
+	if site == "sites" && !meta.On(ctx, "anilist") && !meta.On(ctx, "kitsu") && !meta.On(ctx, "tmdb") {
+		return f // nothing was asked, so there's no answer to keep
+	}
 	switch {
 	case f.URL != "" || site == "sites":
 	case site == "youtube":
@@ -208,7 +211,9 @@ func niconicoSearch(ctx context.Context, q string) (foundTrailer, error) {
 // so no YouTube key or search is needed.
 func sitesTrailer(ctx context.Context, m *core.Media) foundTrailer {
 	title := m.Title + " (official trailer)"
-	if id, err := strconv.Atoi(m.ExtID("anilist")); err == nil && id > 0 {
+	if !meta.On(ctx, "anilist") {
+		// off: the others are still asked
+	} else if id, err := strconv.Atoi(m.ExtID("anilist")); err == nil && id > 0 {
 		var out struct {
 			Media struct {
 				Trailer *struct{ ID, Site string } `json:"trailer"`
@@ -242,7 +247,7 @@ func sitesTrailer(ctx context.Context, m *core.Media) foundTrailer {
 			}
 		}
 	}
-	if id := m.ExtID("kitsu"); id != "" && (m.Type == core.Anime) {
+	if id := m.ExtID("kitsu"); id != "" && meta.On(ctx, "kitsu") && (m.Type == core.Anime) {
 		var out struct {
 			Data struct {
 				Attributes struct {
@@ -256,7 +261,7 @@ func sitesTrailer(ctx context.Context, m *core.Media) foundTrailer {
 			}
 		}
 	}
-	if id := m.ExtID("tmdb"); id != "" && meta.Setting(ctx, "tmdb_api_key") != "" {
+	if id := m.ExtID("tmdb"); id != "" && meta.On(ctx, "tmdb") && meta.Setting(ctx, "tmdb_api_key") != "" {
 		kind := "tv"
 		if m.Type == core.Movie || strings.EqualFold(m.Format, "movie") {
 			kind = "movie"

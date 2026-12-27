@@ -23,20 +23,65 @@ import (
 // (cast photos, character art, search results...). Covers and backgrounds of
 // tracked titles are stored separately in images/ and never expire.
 
-func (s *Server) cacheDir() string { return filepath.Join(s.Store.DataDir, "cache") }
+func (s *Server) cacheDir() string { return s.Store.CacheDir() }
 
 func cacheKey(u string) string {
 	h := sha1.Sum([]byte(u)) // #nosec G401 -- cache key, not security (changing it would orphan existing offline copies)
 	return hex.EncodeToString(h[:6])
 }
 
+// cachedAt remembers where each cached picture is, so showing one costs a look
+// at that file instead of listing its whole folder (cache folder + key → path).
+var cachedAt sync.Map
+
 func (s *Server) cachedFile(u string) string {
 	k := cacheKey(u)
-	matches, _ := filepath.Glob(filepath.Join(s.cacheDir(), k[:2], "x-"+k+".*"))
+	return pictureFile(filepath.Join(s.cacheDir(), k[:2]), "x-"+k)
+}
+
+// savedPicture finds the cover or background of a title that was downloaded
+// from the address with this cache key: it is shown instead of getting the
+// same picture again for the cache.
+func (s *Server) savedPicture(k string) string {
+	if len(k) != 12 || strings.Trim(k, "0123456789abcdef") != "" {
+		return ""
+	}
+	for _, name := range []string{"c-" + k, "b-" + k} {
+		dir := filepath.Dir(filepath.Join(s.Store.ImagesDir(), filepath.FromSlash(core.ImageRel(name))))
+		if p := pictureFile(dir, name); p != "" {
+			return p
+		}
+	}
+	return ""
+}
+
+// pictureFile finds a picture by its name without the ending.
+func pictureFile(dir, name string) string {
+	id := dir + "|" + name
+	if p, ok := cachedAt.Load(id); ok {
+		if _, err := os.Stat(p.(string)); err == nil { // #nosec G703 -- a path found below, by its hashed name
+			return p.(string)
+		}
+		cachedAt.Delete(id) // cleaned up, or replaced by a copy of another format
+	}
+	matches, _ := filepath.Glob(filepath.Join(dir, name+".*"))
 	if len(matches) > 0 {
+		cachedAt.Store(id, matches[0])
 		return matches[0]
 	}
 	return ""
+}
+
+// dropCached deletes the copy of one picture.
+func (s *Server) dropCached(u string) {
+	root, err := os.OpenRoot(s.cacheDir()) // the delete stays inside the cache folder
+	if err != nil {
+		return
+	}
+	defer root.Close()
+	if p := s.cachedFile(u); p != "" {
+		_ = root.Remove(filepath.Join(cacheKey(u)[:2], filepath.Base(p)))
+	}
 }
 
 // cacheImageURL returns the URL the browser should use for a remote image.
@@ -53,8 +98,9 @@ func cacheImageURL(u string) string {
 	}
 	if strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://") {
 		// with the cache off the browser loads the image itself — except in
-		// offline mode, where only what's already cached may be shown
-		if imageCacheOff.Load() && !meta.Offline() {
+		// offline mode, or from a site that is off, where only what's already
+		// cached may be shown
+		if imageCacheOff.Load() && !meta.Offline() && meta.PictureOn(context.Background(), u) && !offForSomeone(u) {
 			return u
 		}
 		return "/cache?u=" + url.QueryEscape(u)
@@ -96,6 +142,9 @@ func (s *Server) ensureCached(ctx context.Context, u string) (string, error) {
 	if p := s.cachedFile(u); p != "" {
 		return p, nil
 	}
+	if p := s.savedPicture(cacheKey(u)); p != "" {
+		return p, nil
+	}
 	mu, _ := fetchLocks.LoadOrStore(u, &sync.Mutex{})
 	mu.(*sync.Mutex).Lock()
 	defer mu.(*sync.Mutex).Unlock()
@@ -103,8 +152,14 @@ func (s *Server) ensureCached(ctx context.Context, u string) (string, error) {
 	if p := s.cachedFile(u); p != "" {
 		return p, nil
 	}
+	if p := s.savedPicture(cacheKey(u)); p != "" {
+		return p, nil
+	}
 	if meta.Offline() {
 		return "", meta.ErrOffline
+	}
+	if !meta.PictureOn(ctx, u) { // before its name is even looked up
+		return "", meta.ErrOff
 	}
 	if err := meta.CheckURL(u); err != nil {
 		return "", err
@@ -128,12 +183,12 @@ func (s *Server) serveCache(w http.ResponseWriter, r *http.Request) {
 	s.takeFresh(u) // a newer copy from a cache refresh replaces the old one now
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	had := s.cachedFile(u) != ""
+	had := s.cachedFile(u) != "" || s.savedPicture(cacheKey(u)) != ""
 	p, err := s.ensureCached(ctx, u)
 	// a picture site can turn a download away when the entry page asks for many
 	// at once (and the background copy is busy with the same ones): try again
 	// twice, so the first visit shows every face instead of a grey square
-	for try := 1; err != nil && try <= 2 && !meta.Offline() && ctx.Err() == nil; try++ {
+	for try := 1; err != nil && !errors.Is(err, meta.ErrOff) && try <= 2 && !meta.Offline() && ctx.Err() == nil; try++ {
 		select {
 		case <-ctx.Done():
 		case <-time.After(time.Duration(try) * 700 * time.Millisecond):
@@ -142,6 +197,8 @@ func (s *Server) serveCache(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil && !had && incognito(r) {
 		s.noteIncognitoFile(p) // deleted again when incognito ends
+	} else if err == nil && !had && imageCacheOff.Load() {
+		defer s.dropCached(u) // only passed on: no copies are kept
 	}
 	if err != nil {
 		if r.URL.Query().Get("strict") == "1" {
@@ -159,9 +216,14 @@ func (s *Server) serveCache(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(missingImageSVG))
 		return
 	}
-	// the browser asks again each time (a quick "not modified" when nothing
-	// changed), so a picture a cache refresh replaced shows on the next visit
-	w.Header().Set("Cache-Control", "private, no-cache")
+	// the browser shows its own copy at once and looks for a newer one behind
+	// it, so a picture a cache refresh replaced still turns up by itself
+	if incognito(r) {
+		w.Header().Set("Cache-Control", "no-store")
+	} else {
+		w.Header().Set("Cache-Control", "private, max-age=3600, stale-while-revalidate=2592000")
+	}
+	useFile(p)
 	http.ServeFile(w, r, p) // #nosec G703 -- p comes from cachedFile: a glob inside the cache folder for a hex key
 }
 
@@ -170,12 +232,12 @@ func (s *Server) serveCache(w http.ResponseWriter, r *http.Request) {
 // entry page can show — cast, characters, voice actors, staff, episode
 // thumbnails (and their fallbacks) and recommendation covers. Covers and
 // backgrounds are stored separately when the title is saved.
-func (s *Server) prefetchPeople(m *core.Media) {
+func (s *Server) prefetchPeople(ctx context.Context, m *core.Media) {
 	if m == nil || meta.Offline() || imageCacheOff.Load() {
 		return
 	}
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	go func() { // #nosec G118 -- outlives the request on purpose
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
 		defer cancel()
 		var urls []string
 		add := func(u string) {

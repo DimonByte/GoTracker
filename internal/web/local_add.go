@@ -14,6 +14,7 @@ import (
 	"gotracker/internal/core"
 	"gotracker/internal/imports"
 	"gotracker/internal/meta"
+	"gotracker/internal/providers/local"
 )
 
 // albumInfo reads a music folder's tags: the album, artist, year, genre and
@@ -219,12 +220,10 @@ func (s *Server) addLocalJob(u *core.User, byType map[core.MediaType][]string, f
 
 // addLocalItems adds folders / files from the media folders to one library.
 func (s *Server) addLocalItems(ctx context.Context, u *core.User, t core.MediaType, paths []string, fetch, writeTags bool, j *core.Job) imports.Summary {
-	if u.Settings.SyncLocalMeta {
-		fetch = false // "Use only this computer's metadata"
-	}
 	opt := imports.Options{UserID: u.ID, Mode: "merge", FetchMeta: fetch, ImagesDir: s.Store.ImagesDir()}
 	var items []imports.Item
 	var tmpCovers []string
+	fresh := false // the local sources were read again for this run
 	defer func() {
 		for _, f := range tmpCovers {
 			_ = os.Remove(f)
@@ -282,7 +281,15 @@ func (s *Server) addLocalItems(ctx context.Context, u *core.User, t core.MediaTy
 			}
 			j.Logf("%s — %s (%d tracks%s)", firstNonEmptyStr(album.Artist, "unknown artist"), it.Title, album.Tracks, map[bool]string{true: ", cover in the files", false: ""}[len(album.Cover) > 0])
 		}
-		if fetch {
+		if s.localOnlyPath(resolvedP) {
+			// this folder takes its details from this computer only
+			it.LocalOnly = true
+			if !fresh {
+				local.Forget()
+				fresh = true
+			}
+			s.fillFromComputer(ctx, &it, j)
+		} else if fetch {
 			if m := s.lookupLocal(ctx, it); m != nil {
 				for _, id := range m.IDs {
 					it.AddID(id.Provider, id.ID, id.URL)
@@ -298,6 +305,29 @@ func (s *Server) addLocalItems(ctx context.Context, u *core.User, t core.MediaTy
 		items = append(items, it)
 	}
 	return imports.Apply(ctx, s.Store, s.Reg, items, opt, j)
+}
+
+// fillFromComputer gives a scanned item the details its own files have (.nfo,
+// ComicInfo, EPUB) or the ones Calibre, Playnite or a game launcher keeps.
+func (s *Server) fillFromComputer(ctx context.Context, it *imports.Item, j *core.Job) {
+	m := local.AtPath(ctx, it.LocalPath, it.Type, func(key string) bool {
+		p := s.Reg.Get(key)
+		return p != nil && s.Reg.Enabled(ctx, p)
+	})
+	if m == nil {
+		j.Logf("  no details on this computer for %q: added by its name", it.Title)
+		return
+	}
+	takeLocalPath(m)
+	s.keepLocalCover(ctx, m)
+	if m.CoverLocal != "" && it.CoverFile == "" {
+		it.CoverFile = filepath.Join(s.Store.ImagesDir(), filepath.FromSlash(m.CoverLocal))
+	}
+	it.Media, it.Title = m, m.Title
+	if m.Year > 0 {
+		it.Year = m.Year
+	}
+	j.Logf("  details from this computer: %s", m.Title)
 }
 
 func coverExt(mime string) string {
@@ -472,10 +502,13 @@ func (s *Server) entryListsJSON(w http.ResponseWriter, r *http.Request) {
 // autoAddMedia looks through the media folders for one library: folders that
 // match an entry without files are linked, new ones are added (and looked up
 // online). Used by the automatic scans.
-func (s *Server) autoAddMedia(ctx context.Context, u *core.User, t core.MediaType, j *core.Job) {
+func (s *Server) autoAddMedia(ctx context.Context, u *core.User, t core.MediaType, j *core.Job, only map[string]bool) {
 	var cands []scanCandidate
 	for _, c := range s.scanMediaFolders(u, 2*time.Minute) {
-		if kindFits(c.Kind, t) {
+		if only != nil && !only[c.Path] {
+			continue // not in the chosen media folders, or meant for another library
+		}
+		if only != nil || fitsLibrary(c, t) {
 			cands = append(cands, c)
 		}
 	}

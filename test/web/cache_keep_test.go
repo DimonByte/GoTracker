@@ -59,7 +59,11 @@ func TestImageCompressionSettings(t *testing.T) {
 	if st.GetSetting("image_compress") != "1" || st.GetSetting("image_compress_sched") != "0" || st.GetSetting("image_compress_days") != "30" {
 		t.Fatalf("auto=%q sched=%q days=%q", st.GetSetting("image_compress"), st.GetSetting("image_compress_sched"), st.GetSetting("image_compress_days"))
 	}
-	if w := c.do("GET", "/admin", nil); w.Code != 200 || !strings.Contains(w.Body.String(), "Compress existing images on a schedule") {
+	// the schedule itself is set on Scheduled jobs; Admin links there
+	if w := c.do("GET", "/admin", nil); w.Code != 200 || !strings.Contains(w.Body.String(), "Compressing existing images on a schedule") {
 		t.Fatalf("admin page: %d", w.Code)
+	}
+	if w := c.do("GET", "/schedule", nil); w.Code != 200 || !strings.Contains(w.Body.String(), "Compress images") {
+		t.Fatalf("schedule page: %d", w.Code)
 	}
 }

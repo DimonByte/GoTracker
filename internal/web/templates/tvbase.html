@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#070a12">
 <link rel="stylesheet" href="/static/app.css?v={{.AssetV}}">
 <style>:root{--accent:{{$s.Accent}}}</style>
-<script>try{ {{if eq $s.StartView "pc"}}if(!sessionStorage.getItem("gt-started")){sessionStorage.setItem("gt-started","1");localStorage.setItem("gt-view","pc");location.replace("/")}else {{end}}{sessionStorage.setItem("gt-started","1");localStorage.setItem("gt-view","tv")}}catch(e){}</script>
+<script nonce="{{.Nonce}}">try{ {{if eq $s.StartView "pc"}}if(!sessionStorage.getItem("gt-started")){sessionStorage.setItem("gt-started","1");localStorage.setItem("gt-view","pc");location.replace("/")}else {{end}}{sessionStorage.setItem("gt-started","1");localStorage.setItem("gt-view","tv")}}catch(e){}</script>
 </head>
 <body data-nav="{{.Nav}}" class="tv-body{{if eq .Nav "tv-player"}} tv-playing{{end}}{{if $s.ReduceMotion}} no-anim{{else if $s.ForceMotion}} force-motion{{end}}{{if $s.LargeText}} a11y-text{{end}}" data-csrf="{{.CSRF}}"{{if $s.Sounds}} data-sounds="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}"{{end}}>
 {{if ne .Nav "tv-player"}}<header class="tv-top">
@@ -49,9 +49,9 @@
 </dialog>
 <main class="tv-main" id="tvMain">{{template "tvcontent" .}}</main>
 <div class="tv-toast" id="tvToast" role="status" aria-live="polite"></div>
-<script>window.gtIconSet = {{jsIcons}};</script>
+<script nonce="{{.Nonce}}">window.gtIconSet = {{jsIcons}};</script>
 <script type="application/json" id="gtPlayerPrefs">{{json .User.Settings.PlayerPrefs}}</script>
-<script>/* the players' choices (subtitle style…) live with the account: the saved ones
+<script nonce="{{.Nonce}}">/* the players' choices (subtitle style…) live with the account: the saved ones
    are put in this browser's storage before the players read it, and a change
    there is sent back, so clearing cookies and site data loses nothing */
 (function(){var K=["gt-subs","gt-tv-subsize","gt-tv-subpos","gt-tv-subbg"],p={};try{p=JSON.parse(document.getElementById("gtPlayerPrefs").textContent)||{}}catch(e){}

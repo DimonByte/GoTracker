@@ -189,8 +189,22 @@ func (s *Server) enrichPage(w http.ResponseWriter, r *http.Request) {
 			data["Prov"], data["CandID"] = prov, id
 			diff := diffFields(e.Media, cand)
 			if only := q.Get("field"); only != "" {
+				found := false
 				for i := range diff {
 					diff[i].Checked = diff[i].Key == only
+					found = found || (diff[i].Key == only && !diff[i].Same)
+				}
+				// the field you came for isn't there (or is what you have):
+				// say so, and that the other fields may still be newer
+				if !found {
+					label := only
+					for _, f := range core.MetaFields {
+						if f.Key == only {
+							label = f.Label
+						}
+					}
+					data["FieldMissing"] = label
+					data["FieldSame"] = fieldIsSame(diff, only)
 				}
 			}
 			data["Diff"] = diff
@@ -533,7 +547,7 @@ func (s *Server) statsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	p := s.page(r, "Statistics", "stats", map[string]any{"S": st, "Weeks": weeks, "Filter": t, "MaxMonth": maxMonth, "Buckets": buckets,
 		"MeanFmt": rs.FormatShort(st.MeanScore), "Year": year, "Years": s.Store.ActivityYears(u.ID), "X": s.moreStats(u, t, st.LongestStreak), "Pie": statsPie(&st, t),
-		"Drift": s.tasteDrift(u, t, rs)})
+		"Drift": s.tasteDrift(u, t, rs), "Gaps": tasteGaps})
 	p.Type = t
 	s.render(w, "stats", p)
 }
@@ -565,6 +579,17 @@ func (s *Server) sourceName(prov string, cand *core.Media) string {
 	return "linked source"
 }
 
+// scanSources are the sites, besides the providers, a metadata scan can ask.
+func scanSources(ctx context.Context) []meta.Source {
+	var out []meta.Source
+	for _, x := range meta.ExtraSources() {
+		if x.Scan && meta.LookupOn(ctx, "ratings") && meta.On(ctx, x.Key) {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
 // providerNames turns provider keys into site names for messages.
 func (s *Server) providerNames(keys []string) []string {
 	var out []string
@@ -573,7 +598,7 @@ func (s *Server) providerNames(keys []string) []string {
 		if p := s.Reg.Get(k); p != nil {
 			name = p.Name()
 		}
-		for _, x := range meta.ExtraSources("") {
+		for _, x := range meta.ExtraSources() {
 			if x.Key == k {
 				name = x.Name
 			}
@@ -703,7 +728,17 @@ func (s *Server) metadataManager(w http.ResponseWriter, r *http.Request) {
 	nShown := len(idx) // entries the filter shows (the table stops at 400)
 	p := s.page(r, "Metadata Quality", "scanner", map[string]any{"Rows": rows, "Kinds": kinds, "Kind": kind, "Filter": t, "Total": len(issues), "Ignored": nIgnored, "ShowIgnored": showIgn, "NRows": nShown, "KindLabel": core.IssueLabels[kind],
 		"Entries": len(entries), "Jobs": jobs, "ByType": byType, "Tab": r.URL.Query().Get("tab"),
-		"Providers": s.userProviders(u), "Extra": meta.ExtraSources("")})
+		"Providers": s.userProviders(u), "Extra": scanSources(r.Context())})
 	p.Type = t
 	s.render(w, "scanner", p)
+}
+
+// fieldIsSame says whether a source has a field and it's what the entry already has.
+func fieldIsSame(diff []fieldDiff, key string) bool {
+	for _, d := range diff {
+		if d.Key == key {
+			return d.Same
+		}
+	}
+	return false
 }

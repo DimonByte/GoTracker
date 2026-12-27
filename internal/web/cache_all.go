@@ -52,7 +52,7 @@ func (s *Server) mediaImageURLs(m *core.Media) []string {
 func (s *Server) adminCacheAll(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	if meta.Offline() {
-		redirectMsg(w, r, "/admin#cache", "", "Offline mode is on: switch to Online first, then download everything for offline use.")
+		redirectMsg(w, r, "/admin#cache", "", "Online services are off. Turn them on in the network menu at the top first, then download everything for offline use.")
 		return
 	}
 	job := s.Jobs.Start(u.ID, "Download images for offline use", func(ctx context.Context, j *core.Job) error {
@@ -75,7 +75,7 @@ func (s *Server) adminCacheAll(w http.ResponseWriter, r *http.Request) {
 				return ctx.Err()
 			}
 			if meta.Offline() {
-				return errors.New("offline mode was switched on, so the download stopped")
+				return errors.New("online services were turned off, so the download stopped")
 			}
 			j.SetProgress(i, len(ids))
 			m, err := s.Store.GetMedia(id)
@@ -94,7 +94,7 @@ func (s *Server) adminCacheAll(w http.ResponseWriter, r *http.Request) {
 				urls := s.mediaImageURLs(m)
 				missing := urls[:0]
 				for _, x := range urls {
-					if s.cachedFile(x) == "" {
+					if s.cachedFile(x) == "" && s.savedPicture(cacheKey(x)) == "" {
 						missing = append(missing, x)
 					}
 				}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -150,6 +151,89 @@ func (s *Server) tagsManage(w http.ResponseWriter, r *http.Request) {
 		}
 		st.SavedTags = keep
 		msg = fmt.Sprintf("Removed the tag “%s” from %d entries", name, n)
+	case "color":
+		c := strings.TrimSpace(r.FormValue("color"))
+		if st.TagColors == nil {
+			st.TagColors = map[string]string{}
+		}
+		if c == "" || r.FormValue("clear") != "" {
+			delete(st.TagColors, strings.ToLower(name))
+			msg = fmt.Sprintf("“%s” has no colour of its own now", name)
+		} else if reHex.MatchString(c) {
+			st.TagColors[strings.ToLower(name)] = strings.ToLower(c)
+			msg = fmt.Sprintf("Coloured “%s”", name)
+		}
+	case "parent":
+		parent := strings.Trim(strings.TrimSpace(r.FormValue("parent")), "/")
+		leaf := name
+		if i := strings.LastIndex(name, "/"); i >= 0 {
+			leaf = name[i+1:]
+		}
+		to := leaf
+		if parent != "" {
+			to = parent + "/" + leaf
+		}
+		if strings.EqualFold(parent, name) || strings.HasPrefix(strings.ToLower(parent)+"/", strings.ToLower(name)+"/") {
+			redirectMsg(w, r, back, "", "A tag can't go under itself")
+			return
+		}
+		if len(to) > 60 || strings.EqualFold(to, name) {
+			redirectMsg(w, r, back, "", "Nothing to change")
+			return
+		}
+		n, err := s.Store.RenameUserTag(u.ID, name, to)
+		if err != nil {
+			redirectMsg(w, r, back, "", err.Error())
+			return
+		}
+		for i, t := range st.SavedTags {
+			if strings.EqualFold(t, name) {
+				st.SavedTags[i] = to
+			}
+		}
+		if !hasFold(st.SavedTags, to) {
+			st.SavedTags = append(st.SavedTags, to)
+		}
+		if c := st.TagColors[strings.ToLower(name)]; c != "" {
+			delete(st.TagColors, strings.ToLower(name))
+			st.TagColors[strings.ToLower(to)] = c
+		}
+		msg = fmt.Sprintf("Moved “%s” to “%s” on %d entries", name, to, n)
+	case "autotag-add":
+		rule := core.AutoTagRule{Field: r.FormValue("field"), Op: r.FormValue("op"), Value: strings.TrimSpace(r.FormValue("value")), Tag: strings.TrimSpace(r.FormValue("tag"))}
+		if core.AutoTagNumeric(rule.Field) && rule.Op == "has" {
+			rule.Op = "eq"
+		}
+		if !core.AutoTagNumeric(rule.Field) && (rule.Op == "lt" || rule.Op == "gt") {
+			rule.Op = "has"
+		}
+		if !rule.Valid() || len(st.AutoTags) >= 50 {
+			redirectMsg(w, r, "/tags#autotags", "", "Fill in the rule: a number for length, episodes and year, and the tag to give")
+			return
+		}
+		st.AutoTags = append(st.AutoTags, rule)
+		if !hasFold(st.SavedTags, rule.Tag) {
+			st.SavedTags = append(st.SavedTags, rule.Tag)
+		}
+		back, msg = "/tags#autotags", fmt.Sprintf("New titles that match get “%s”. Run the rules to tag the titles you have.", rule.Tag)
+	case "autotag-del":
+		i := formInt(r, "i")
+		if i >= 0 && i < len(st.AutoTags) {
+			st.AutoTags = append(st.AutoTags[:i], st.AutoTags[i+1:]...)
+		}
+		back, msg = "/tags#autotags", "Rule removed (the tags it gave stay)"
+	case "autotag-run":
+		es, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Limit: 100000})
+		n := 0
+		for _, e := range es {
+			if core.ApplyAutoTags(st.AutoTags, e) {
+				e.Source = "auto-tag"
+				if s.Store.SaveEntry(e) == nil {
+					n++
+				}
+			}
+		}
+		back, msg = "/tags#autotags", fmt.Sprintf("Tagged %d entr%s", n, map[bool]string{true: "y", false: "ies"}[n == 1])
 	case "prune":
 		counts := s.Store.UserTagCounts(u.ID)
 		var keep []string
@@ -189,4 +273,25 @@ func (s *Server) tagsManage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	redirectMsg(w, r, back, msg, "")
+}
+
+var reHex = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
+// autoTagNew gives a just-added entry the tags of the user's rules.
+func (s *Server) autoTagNew(e *core.Entry) {
+	u, err := s.Store.GetUser(e.UserID)
+	if err != nil || len(u.Settings.AutoTags) == 0 {
+		return
+	}
+	tmp := *e
+	if tmp.Media == nil {
+		if m, err := s.Store.GetMedia(e.MediaID); err == nil && m != nil {
+			tmp.Media = m
+		}
+	}
+	tmp.Tags = append([]string(nil), e.Tags...)
+	if core.ApplyAutoTags(u.Settings.AutoTags, &tmp) {
+		e.Tags = tmp.Tags
+		_ = s.Store.SaveEntry(e)
+	}
 }

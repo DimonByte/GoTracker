@@ -22,6 +22,7 @@ func (s *Server) pushChange(old, e *core.Entry) {
 	if e == nil || e.Media == nil {
 		return
 	}
+	s.bumpRev(e.UserID)
 	c := apis.PushChange{}
 	cp := *e
 	c.Entry = &cp
@@ -35,7 +36,7 @@ func (s *Server) pushChange(old, e *core.Entry) {
 	for _, a := range s.Store.SyncAccounts(e.UserID) {
 		switch a.Provider {
 		case "traktonline", "simkl", "mdblist", "webhook":
-			if a.Push {
+			if a.Push && !core.IsEncrypted(a.Token) { // locked notes: the token can't be read until you sign in
 				accs = append(accs, a)
 			}
 		}
@@ -51,7 +52,9 @@ func (s *Server) pushChange(old, e *core.Entry) {
 			var err error
 			switch a.Provider {
 			case "traktonline":
-				err = apis.TraktPush(ctx, s.Store.GetSetting("trakt_client_id"), a.Token, c)
+				err = s.withTrakt(ctx, a, func(tok string) error {
+					return apis.TraktPush(ctx, s.Store.GetSetting("trakt_client_id"), tok, c)
+				})
 			case "simkl":
 				err = apis.SimklPush(ctx, s.Store.GetSetting("simkl_client_id"), a.Token, c)
 			case "mdblist":
@@ -69,6 +72,43 @@ func (s *Server) pushChange(old, e *core.Entry) {
 }
 
 var pushMu sync.Mutex
+
+var traktMu sync.Mutex // one renewal at a time: a refresh token works once
+
+// withTrakt runs do with the account's Trakt token. When Trakt says the sign-in
+// has run out, it is renewed with the refresh token, saved, and do runs again.
+func (s *Server) withTrakt(ctx context.Context, a core.SyncAccount, do func(token string) error) error {
+	err := do(a.Token)
+	if a.Token == "" || !apis.SignInExpired(err) {
+		return err
+	}
+	traktMu.Lock()
+	defer traktMu.Unlock()
+	now, gerr := s.Store.GetSyncAccount(a.UserID, a.Provider)
+	if gerr != nil || core.IsEncrypted(now.Token) || core.IsEncrypted(now.Refresh) {
+		return err
+	}
+	if now.Token != a.Token { // renewed by another push meanwhile
+		return do(now.Token)
+	}
+	old := fmt.Sprintf("trakt_refresh_%d", a.UserID)
+	if now.Refresh == "" {
+		now.Refresh = s.Store.GetSetting(old) // where it was kept before
+	}
+	tok, next, rerr := apis.TraktRefresh(ctx, s.Store.GetSetting("trakt_client_id"), s.Store.GetSetting("trakt_client_secret"), now.Refresh)
+	if rerr != nil {
+		return rerr
+	}
+	now.Token = tok
+	if next != "" {
+		now.Refresh = next
+	}
+	if serr := s.Store.SaveSyncAccount(now); serr != nil {
+		return serr
+	}
+	_ = s.Store.SetSetting(old, "")
+	return do(tok)
+}
 
 func sameScore(a, b *float64) bool {
 	if a == nil || b == nil {
@@ -193,14 +233,12 @@ func (s *Server) syncConnectPoll(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		a = &core.SyncAccount{UserID: u.ID, Provider: dl.Provider}
 	}
-	a.Token, a.Push = token, true
+	a.Token, a.Refresh, a.Push = token, refresh, true
 	if err := s.Store.SaveSyncAccount(a); err != nil {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
 	}
-	if refresh != "" {
-		_ = s.Store.SetSetting(fmt.Sprintf("trakt_refresh_%d", u.ID), refresh)
-	}
+	_ = s.Store.SetSetting(fmt.Sprintf("trakt_refresh_%d", u.ID), "") // where it was kept before
 	loginMu.Lock()
 	delete(logins, u.ID)
 	loginMu.Unlock()

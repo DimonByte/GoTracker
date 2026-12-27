@@ -27,7 +27,7 @@ import (
 // only way out is through a proxy on your LAN).
 
 // ErrOffline is returned while offline mode is on.
-var ErrOffline = errors.New("GoTracker is in offline mode — nothing is fetched from the internet")
+var ErrOffline = errors.New("online services are off, so nothing is fetched from the internet")
 
 var offline atomic.Bool
 
@@ -134,6 +134,9 @@ func newClient() *http.Client {
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 5 {
 				return errors.New("too many redirects")
+			}
+			if isPicture(req.Context()) && !PictureOn(req.Context(), req.URL.String()) {
+				return ErrOff
 			}
 			return CheckURL(req.URL.String())
 		}}

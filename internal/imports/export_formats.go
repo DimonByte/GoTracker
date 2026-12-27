@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"sort"
 	"strings"
 
 	"gotracker/internal/core"
@@ -335,4 +336,77 @@ func yamSource(m *core.Media) (string, string) {
 		}
 	}
 	return "manual", fmt.Sprint(m.ID)
+}
+
+// ExportLetterboxdDiaryCSV writes one row per time a film was watched (the
+// first watch, each rewatch and each logged play, with its date), in the
+// columns Letterboxd's importer reads, so the diary comes across as a diary.
+func ExportLetterboxdDiaryCSV(st *core.Store, user *core.User, w io.Writer) (int, error) {
+	entries, _, err := st.ListEntries(core.EntryFilter{UserID: user.ID, Type: core.Movie, Sort: "title"})
+	if err != nil {
+		return 0, err
+	}
+	type watch struct {
+		day   string
+		score *float64
+	}
+	var rows [][]string
+	for _, e := range entries {
+		m, _ := st.GetMedia(e.MediaID)
+		if m == nil {
+			continue
+		}
+		seen := map[string]bool{}
+		var ws []watch
+		add := func(d string, sc *float64) {
+			d = dateOr(d, "")
+			if d == "" || seen[d] {
+				return
+			}
+			seen[d] = true
+			ws = append(ws, watch{d, sc})
+		}
+		add(e.EndDate, e.Score)
+		for _, rw := range st.Rewatches(user.ID, e.ID) {
+			sc := rw.Score
+			if sc == nil {
+				sc = e.Score
+			}
+			add(rw.Finished, sc)
+		}
+		for _, p := range st.Plays(core.PlayFilter{UserID: user.ID, EntryID: e.ID, Limit: 500}) {
+			if p.Unit == 0 && len(p.PlayedAt) >= 10 {
+				add(p.PlayedAt[:10], e.Score)
+			}
+		}
+		if len(ws) == 0 {
+			continue
+		}
+		sort.Slice(ws, func(i, j int) bool { return ws[i].day < ws[j].day })
+		year := ""
+		if m.Year > 0 {
+			year = fmt.Sprint(m.Year)
+		}
+		for i, x := range ws {
+			rating, rewatch, review := "", "", ""
+			if v := outOf(x.score, 10); v > 0 {
+				rating = fmt.Sprint(v)
+			}
+			if i > 0 {
+				rewatch = "Yes"
+			}
+			if i == len(ws)-1 {
+				review = clean(e.Review)
+			}
+			rows = append(rows, []string{x.day, m.Title, year, m.ExtID("imdb"), strings.TrimPrefix(m.ExtID("tmdb"), "movie:"), rating, x.day, rewatch, strings.Join(cleanTags(e.Tags), ", "), review})
+		}
+	}
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i][0] < rows[j][0] })
+	cw := csv.NewWriter(w)
+	_ = cw.Write([]string{"Date", "Title", "Year", "imdbID", "tmdbID", "Rating10", "WatchedDate", "Rewatch", "Tags", "Review"})
+	for _, r := range rows {
+		_ = cw.Write(r)
+	}
+	cw.Flush()
+	return len(rows), cw.Error()
 }

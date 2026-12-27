@@ -268,6 +268,10 @@ func (s *Server) dataCheck(ctx context.Context, j *core.Job, fix bool) *dataChec
 				res.needs("%s: your own %s picture is damaged (%s). Choose it again on the title's page.", name, pic.kind, why)
 				continue
 			}
+			if online && !meta.PictureOn(ctx, pic.url) {
+				res.needs("%s: the %s is damaged (%s). The site it came from is off, so it wasn't downloaded again: choose another picture, or turn the site on in Data Providers.", name, pic.kind, why)
+				continue
+			}
 			if load() == nil {
 				continue
 			}

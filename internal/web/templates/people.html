@@ -12,8 +12,13 @@
   </nav>
 </div>
 
+{{if or (gt (len $d.Langs) 1) $d.Lang}}<nav class="lang-tabs" aria-label="{{tx $p "Language"}}">
+  <a href="?{{withQuery $p.Req "lang" ""}}" class="{{if not $d.Lang}}on{{end}}">{{icon "globe"}} {{tx $p "Any language"}}</a>
+  {{range $d.Langs}}<a href="?{{withQuery $p.Req "lang" .Lang}}" class="{{if .On}}on{{end}}">{{if .Flag}}{{.Flag}}{{else}}{{icon "globe"}}{{end}} {{tx $p .Lang}} <em>{{.N}}</em></a>{{end}}
+</nav>{{end}}
 <form class="toolbar" method="get" action="/people" id="libFilters" data-autosubmit>
   <input type="hidden" name="kind" value="{{$d.Kind}}">
+  {{with $d.Lang}}<input type="hidden" name="lang" value="{{.}}">{{end}}
   {{if $d.ShowHidden}}<input type="hidden" name="hidden" value="1">{{end}}
   <input name="q" value="{{$d.Q}}" placeholder="Search people, characters or titles" title="You can also search a tag: #tag" class="grow" aria-label="Search people, characters or titles" autocomplete="off">
   <span class="title-pick" data-title-pick>
@@ -46,7 +51,7 @@
   <a class="people-tile k-{{.Kind}}" href="/people/view?kind={{.Kind}}&amp;name={{.Name}}{{with .Variant}}&amp;v={{.}}{{end}}">
     {{if .Image}}<img loading="lazy" decoding="async" src="{{img .Image}}" alt="" width="72" height="96">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}
     <span class="pt-text"><b>{{.Name}}</b>{{with .Native}}<small class="muted">{{.}}</small>{{end}}
-      <small class="muted">{{if eq .Kind "character"}}Character{{with .Others}} · {{index . 0}}{{end}}{{else}}{{range $i, $r := .Roles}}{{if lt $i 2}}{{if $i}}, {{end}}{{$r}}{{end}}{{end}}{{end}}</small>
+      <small class="muted">{{if eq .Kind "character"}}Character{{$by := .Others}}{{if $d.Lang}}{{$by = index .Langs $d.Lang}}{{end}}{{with $by}} · {{index . 0}}{{end}}{{else}}{{range $i, $r := .Roles}}{{if lt $i 2}}{{if $i}}, {{end}}{{$r}}{{end}}{{end}}{{end}}</small>
       <small><em>{{len .Titles}}</em> {{if eq (len .Titles) 1}}title{{else}}titles{{end}}{{with index .Titles 0}} · {{.Title}}{{end}}</small></span>
   </a>{{end}}
 </div>

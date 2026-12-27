@@ -130,7 +130,7 @@ func (s *Server) findAll(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// studios, networks, publishers
-	for _, st := range s.Store.StudioCounts(u.ID, u.Settings.ShowAdult, "") {
+	for _, st := range s.Store.StudioCounts(u.ID, u.Settings.ShowAdult, "", "") {
 		if len(out["studios"]) == 6 {
 			break
 		}
@@ -162,10 +162,19 @@ func (s *Server) studiosPage(w http.ResponseWriter, r *http.Request) {
 	if t, ok := hashTag(q); ok { // "#comfort" in the search box
 		tag, q = t, ""
 	}
-	all := s.Store.StudioCounts(u.ID, u.Settings.ShowAdult, tag)
+	all := s.Store.StudioCounts(u.ID, u.Settings.ShowAdult, tag, "")
 	lib := core.MediaType(qv.Get("type"))
 	if !lib.Valid() {
 		lib = ""
+	}
+	// games: only the developers, or only the publishers
+	role := qv.Get("role")
+	if role != "dev" && role != "pub" || !core.GameType(lib) {
+		role = ""
+	}
+	shown := all
+	if role != "" {
+		shown = s.Store.StudioCounts(u.ID, u.Settings.ShowAdult, tag, role)
 	}
 	status := core.Status(qv.Get("status"))
 	if !validStatus(status) {
@@ -215,10 +224,12 @@ func (s *Server) studiosPage(w http.ResponseWriter, r *http.Request) {
 		Shown []string
 		Link  string
 		Mean  string
+		Logo  string // "" = none known (yet)
+		Init  string // its initials, shown without a logo
 	}
 	rs := core.GetRatingSystem(u.Settings.RatingSystem)
 	var list []studioView
-	for _, c := range all {
+	for _, c := range shown {
 		n, covers := c.Count, c.Covers
 		if lib != "" {
 			n, covers = c.Types[lib], c.TypeCovers[lib]
@@ -279,6 +290,18 @@ func (s *Server) studiosPage(w http.ResponseWriter, r *http.Request) {
 	} else {
 		page = 1
 	}
+	for i := range list {
+		t := lib
+		if t == "" { // the library it made the most of your titles in
+			for k, n := range list[i].Types {
+				if n > list[i].Types[t] || n == list[i].Types[t] && k < t {
+					t = k
+				}
+			}
+		}
+		s.wantLogo(r, list[i].Name, t)
+		list[i].Logo, list[i].Init = s.studioLogo(list[i].Name), initials(list[i].Name)
+	}
 	adv := 0
 	if minN > 1 {
 		adv++
@@ -290,7 +313,7 @@ func (s *Server) studiosPage(w http.ResponseWriter, r *http.Request) {
 		adv++
 	}
 	s.render(w, "studios", s.page(r, "Studios", "studios", map[string]any{
-		"Studios": list, "Total": total, "All": len(all), "Libs": libs, "Lib": lib, "Q": qv.Get("q"),
+		"Studios": list, "Total": total, "All": len(all), "Libs": libs, "Lib": lib, "Role": role, "Games": core.GameType(lib), "Q": qv.Get("q"),
 		"Sort": sortBy, "Desc": desc, "Per": per, "Page": page, "Pages": pages,
 		"Min": minN, "Status": string(status), "Statuses": core.Statuses, "Adv": adv, "Tag": strings.TrimSpace(qv.Get("tag")),
 	}))
@@ -340,7 +363,7 @@ func (s *Server) findTitles(w http.ResponseWriter, r *http.Request) {
 // cast fields of the add / edit form.
 type personHit struct {
 	Name  string `json:"name"`
-	Kind  string `json:"kind"` // person | character
+	Kind  string `json:"kind"`          // person | character
 	Img   string `json:"img,omitempty"` // to show it (from the picture cache)
 	Src   string `json:"src,omitempty"` // the picture's own address, to keep with the entry
 	Desc  string `json:"desc,omitempty"`

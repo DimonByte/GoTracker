@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"gotracker/internal/core"
@@ -22,8 +23,13 @@ type entryExtras struct {
 	Links     []extLink
 	Searches  []extLink
 	Recs      []recCard
+	RecsSrc   string    // the site Recs came from
+	RecsFrom  string    // the site to ask when there are none ("" = no site has any for this type)
+	Local     []recCard // titles in your own library with the most in common ("Find similar")
 	Op, Ed    []string
-	Compare   *ratingCompare
+	AllAvg    float64        // the average of every site's score, 0-100 (0 = off, or fewer than two sites)
+	AllAvgN   int            // how many sites it is made of
+	Similar   *similarScores // how you scored similar titles
 }
 
 type distBar struct {
@@ -32,6 +38,7 @@ type distBar struct {
 	N     int
 	Pct   int // bar height, relative to the tallest bar
 	Share float64
+	Tip   string
 }
 
 type extLink struct{ Site, URL, Kind string }
@@ -40,13 +47,6 @@ type recCard struct {
 	Title, Cover, URL, Status string
 	Year                      int
 	InLibrary                 bool
-}
-
-// ratingCompare compares the user's score with the community average.
-type ratingCompare struct {
-	You, Everyone string
-	Text, Kind    string  // Kind: higher, lower, same
-	YouPct        float64 // your score, 0-100 (its colour)
 }
 
 func (s *Server) buildExtras(u *core.User, e *core.Entry) entryExtras {
@@ -67,9 +67,8 @@ func (s *Server) buildExtras(u *core.User, e *core.Entry) entryExtras {
 			top = max(top, d.N)
 		}
 		for _, d := range dist {
-			lo, hi := math.Max(float64(d.S)-5, 0.5), math.Min(float64(d.S)+4.9, 100)
 			b := distBar{Label: rs.FormatShort(float64(d.S)), N: d.N,
-				Href: fmt.Sprintf("/library/%s?score_min=%s&score_max=%s", m.Type, userScore(rs, lo), userScore(rs, hi))}
+				Href: scoreHref(m.Type, rs, d.S)}
 			if top > 0 {
 				b.Pct = int(math.Round(float64(d.N) * 100 / float64(top)))
 			}
@@ -80,6 +79,7 @@ func (s *Server) buildExtras(u *core.User, e *core.Entry) entryExtras {
 		}
 		x.DistSrc = "AniList"
 	}
+	x.Similar = s.similarScores(u, e, rs)
 
 	// links from the source (streaming services, official site, social)
 	var links []map[string]string
@@ -96,7 +96,9 @@ func (s *Server) buildExtras(u *core.User, e *core.Entry) entryExtras {
 	q := url.QueryEscape(m.Title)
 	word := map[core.MediaType]string{core.Anime: " anime", core.Manga: " manga", core.Movie: " film", core.TV: " TV series", core.Book: " book", core.Game: " game", core.VN: " visual novel"}[m.Type]
 	qw := url.QueryEscape(m.Title + word)
-	x.Searches = append(x.Searches, extLink{"Google", "https://www.google.com/search?q=" + qw, "search"}, extLink{"DuckDuckGo", "https://duckduckgo.com/?q=" + qw, "search"})
+	for _, e := range webEngines(u.Settings) {
+		x.Searches = append(x.Searches, extLink{e.Name, e.URL + qw, "search"})
+	}
 	for _, s := range searchSites[m.Type] {
 		x.Searches = append(x.Searches, extLink{s[0], regionalURL(s[1], u.Settings.Region) + q, "search"})
 	}
@@ -120,6 +122,8 @@ func (s *Server) buildExtras(u *core.User, e *core.Entry) entryExtras {
 			typ, _ := r["type"].(string)
 			if !core.MediaType(typ).Valid() {
 				typ = string(m.Type)
+			} else if core.MediaType(typ) != m.Type {
+				continue // the manga of an anime, the book of a film: not the same kind of thing
 			}
 			prov, _ := r["p"].(string)
 			id, _ := r["id"].(string)
@@ -136,6 +140,22 @@ func (s *Server) buildExtras(u *core.User, e *core.Entry) entryExtras {
 		}
 	}
 
+	switch m.Type {
+	case core.Anime, core.Manga:
+		x.RecsFrom = "AniList"
+	case core.Movie, core.TV:
+		x.RecsFrom = "TMDB"
+	}
+	if len(x.Recs) > 0 {
+		x.RecsSrc = m.Sources["recs"].Provider
+		if x.RecsSrc == "" {
+			x.RecsSrc = x.RecsFrom
+		}
+	}
+	// and the titles in this library with the most in common (genres, tags,
+	// studios, people…), as "Find similar" ranks them
+	x.Local = s.localRecsKept(u, e)
+
 	// theme songs (MyAnimeList)
 	for _, l := range strings.Split(m.Extra["op"], "\n") {
 		if l = strings.TrimSpace(l); l != "" {
@@ -148,31 +168,29 @@ func (s *Server) buildExtras(u *core.User, e *core.Entry) entryExtras {
 		}
 	}
 
-	if !u.Settings.NoRatingCompare && e.Score != nil && m.AvgRating > 0 {
-		x.Compare = compareRating(*e.Score, m.AvgRating, rs)
+	if avg, n := m.SiteAverage(); n > 1 && !u.Settings.NoRatingCompare {
+		x.AllAvg, x.AllAvgN = avg, n
 	}
 	return x
 }
 
-// compareRating describes how a score (0-100) differs from the community's.
-func compareRating(you, avg float64, rs core.RatingSystem) *ratingCompare {
-	d := you - avg
-	c := &ratingCompare{You: rs.Format(you), Everyone: rs.Format(avg), YouPct: you}
-	switch {
-	case d >= 15:
-		c.Text, c.Kind = "You liked this a lot more than most people did.", "higher"
-	case d >= 6:
-		c.Text, c.Kind = "You liked this a bit more than most people.", "higher"
-	case d <= -15 && avg >= 80:
-		c.Text, c.Kind = "Everyone loved this; you didn't :(", "lower"
-	case d <= -15:
-		c.Text, c.Kind = "You liked this a lot less than most people did.", "lower"
-	case d <= -6:
-		c.Text, c.Kind = "You liked this a bit less than most people.", "lower"
-	default:
-		c.Text, c.Kind = "You and everyone else agree on this one.", "same"
+// scoreHref opens a library with only the titles a bar stands for: the scores
+// that round to at (10, 20 … 100), in the user's own rating system, so a 9.5
+// is under 10 and not under 9 as well.
+func scoreHref(t core.MediaType, rs core.RatingSystem, at int) string {
+	from, to := float64(at)-5, float64(at)+5
+	lo, hi := rs.ToUser(math.Max(from, 0.5)), rs.ToUser(math.Min(to-0.1, 100))
+	if rs.FromUser(lo) < from {
+		lo += rs.Step
 	}
-	return c
+	if rs.FromUser(hi) >= to {
+		hi -= rs.Step
+	}
+	if hi < lo {
+		hi = lo
+	}
+	two := func(v float64) string { return strconv.FormatFloat(math.Round(v*100)/100, 'f', -1, 64) }
+	return fmt.Sprintf("/library/%s?score_min=%s&score_max=%s", t, two(lo), two(hi))
 }
 
 // userScore writes a 0-100 score in the user's scale for a filter link.
@@ -282,4 +300,171 @@ func brandOf(site string) brandStyle {
 		break
 	}
 	return brandStyle{"", mark}
+}
+
+// localRecs: up to 12 titles of the same type from the user's library, ranked
+// the way "Find similar" ranks them.
+func (s *Server) localRecs(u *core.User, e *core.Entry) []recCard {
+	list, _, err := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: e.Media.Type, NoAdult: !u.Settings.ShowAdult, NoHidden: true, Limit: 100000})
+	if err != nil {
+		return nil
+	}
+	o := simOptions{Off: map[string]bool{}, ExcludeTags: map[string]bool{}, ExcludeIDs: map[int64]bool{}, MinScore: 2, SameType: true}
+	var out []recCard
+	for _, r := range similarEntries(e, list, 12, o) {
+		m := r.E.Media
+		c := recCard{Title: u.Settings.DisplayTitle(m), Cover: r.E.Cover(), URL: fmt.Sprintf("/entry/%d", r.E.ID), InLibrary: true, Year: m.Year}
+		c.Status = u.Settings.StatusLabelFor(r.E.Status, m.Type, r.E.CustomStatus)
+		out = append(out, c)
+	}
+	return out
+}
+
+// localRecsKept keeps each entry's "from your library" picks for ten
+// minutes: finding them reads every title of that library.
+var keptRecs sync.Map // "user:entry" → keptRec
+
+type keptRec struct {
+	cards []recCard
+	at    time.Time
+}
+
+func (s *Server) localRecsKept(u *core.User, e *core.Entry) []recCard {
+	key := fmt.Sprintf("%d:%d", u.ID, e.ID)
+	if v, ok := keptRecs.Load(key); ok && time.Since(v.(keptRec).at) < 10*time.Minute {
+		return v.(keptRec).cards
+	}
+	cards := s.localRecs(u, e)
+	keptRecs.Store(key, keptRec{cards: cards, at: time.Now()})
+	return cards
+}
+
+// similarScores is how the user scored finished titles of the same library
+// that share this title's genres.
+type similarScores struct {
+	Text string
+	Dist []distBar
+	Tags string // the genres and tags they were matched on
+}
+
+func (s *Server) similarScores(u *core.User, e *core.Entry, rs core.RatingSystem) *similarScores {
+	m := e.Media
+	// genres say what a title is like; the first tags help when there are few
+	var names []string
+	want := map[string]bool{}
+	add := func(list []string, most int) {
+		for _, n := range list {
+			k := strings.ToLower(strings.TrimSpace(n))
+			if k != "" && !want[k] && len(names) < most {
+				want[k] = true
+				names = append(names, n)
+			}
+		}
+	}
+	add(m.Genres, 6)
+	if len(names) < 2 {
+		add(m.Tags, 5)
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	es, _, err := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: m.Type, NoAdult: !u.Settings.ShowAdult, NoHidden: true, Limit: 100000})
+	if err != nil {
+		return nil
+	}
+	need := (len(names) + 1) / 2 // half of them, and two when there are two or more
+	if len(names) > 1 {
+		need = max(need, 2)
+	}
+	var count [11]int
+	var titles [11][]string
+	sum, n := 0.0, 0
+	for _, o := range es {
+		if o.ID == e.ID || o.Media == nil || o.Score == nil || *o.Score <= 0 || (o.Status != core.Completed && o.Status != core.Repeating) {
+			continue
+		}
+		shared := map[string]bool{}
+		for _, list := range [][]string{o.Media.Genres, o.Media.Tags} {
+			for _, g := range list {
+				if k := strings.ToLower(strings.TrimSpace(g)); want[k] {
+					shared[k] = true
+				}
+			}
+		}
+		if len(shared) < need {
+			continue
+		}
+		b := min(10, max(1, int(math.Round(*o.Score/10))))
+		count[b]++
+		if len(titles[b]) < 6 {
+			titles[b] = append(titles[b], u.Settings.DisplayTitle(o.Media))
+		}
+		sum += *o.Score
+		n++
+	}
+	if n < 3 { // too few to say anything
+		return nil
+	}
+	top := 0
+	for _, c := range count {
+		top = max(top, c)
+	}
+	x := &similarScores{Tags: strings.Join(names, ", ")}
+	for b := 1; b <= 10; b++ {
+		tip := fmt.Sprintf("%d scored about %s", count[b], rs.FormatShort(float64(b*10)))
+		if len(titles[b]) > 0 {
+			tip += ": " + strings.Join(titles[b], ", ")
+			if count[b] > len(titles[b]) {
+				tip += "…"
+			}
+		}
+		bar := distBar{Label: rs.FormatShort(float64(b * 10)), N: count[b], Pct: int(math.Round(float64(count[b]) * 100 / float64(top))), Tip: tip}
+		if count[b] > 0 { // that library, only the titles with this score
+			bar.Href = scoreHref(m.Type, rs, b*10)
+		}
+		x.Dist = append(x.Dist, bar)
+	}
+	avg := sum / float64(n)
+	how := "You tend to rate these low"
+	switch {
+	case avg >= 75:
+		how = "You tend to rate these highly"
+	case avg >= 60:
+		how = "You tend to like these"
+	case avg >= 45:
+		how = "You tend to be split on these"
+	}
+	x.Text = fmt.Sprintf("%s, at %s on average across %d finished entries that have similar tags.", how, rs.FormatShort(avg), n)
+	return x
+}
+
+// topTag is one of the tags beside an entry's status: your own, or a genre
+// or tag of the title.
+type topTag struct {
+	Name string
+	Mine bool
+}
+
+// topTags picks what the header shows: your own tags first, then the title's
+// genres and tags until there are three. more are the rest.
+func topTags(e *core.Entry) (out struct{ Show, More []topTag }) {
+	seen := map[string]bool{}
+	add := func(list []string, mine bool) {
+		for _, n := range list {
+			k := strings.ToLower(strings.TrimSpace(n))
+			if k == "" || seen[k] || core.IsEncrypted(n) {
+				continue
+			}
+			seen[k] = true
+			if len(out.Show) < 3 {
+				out.Show = append(out.Show, topTag{n, mine})
+			} else {
+				out.More = append(out.More, topTag{n, mine})
+			}
+		}
+	}
+	add(e.Tags, true)
+	add(e.Media.Genres, false)
+	add(e.Media.Tags, false)
+	return out
 }

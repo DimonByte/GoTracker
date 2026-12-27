@@ -123,8 +123,12 @@ func PlexPull(ctx context.Context, server, token string, job *core.Job) ([]impor
 					LastViewedAt, AddedAt                              int64
 					UserRating                                         float64
 					Duration                                           int64
-					Guid                                               []struct{ ID string }
-					Genre                                              []struct{ Tag string }
+					// Plex sends both "guid" (its own id, text) and "Guid" (the list
+					// of outside ids); each needs its own exact name, or the text
+					// is read into the list and the whole library fails
+					PlexID string                `json:"guid"`
+					Guid   []struct{ ID string } `json:"Guid"`
+					Genre  []struct{ Tag string }
 				}
 			}
 		}
@@ -197,6 +201,9 @@ func JellyfinPull(ctx context.Context, server, token string, job *core.Job) ([]i
 	for _, u := range users {
 		if want == "" || strings.EqualFold(u.Name, want) {
 			uid = u.ID
+			if want == "" && len(users) > 1 {
+				logf(job, "This server has %d users; reading %s's. For another, add the name after the address: %s Name", len(users), u.Name, base)
+			}
 			break
 		}
 	}
@@ -329,6 +336,9 @@ func KodiPull(ctx context.Context, server, token string, job *core.Job) ([]impor
 		switch {
 		case t == core.Movie && m.Playcount > 0, t == core.TV && it.Total > 0 && it.Progress >= it.Total:
 			it.Status = core.Completed
+			if t == core.Movie && m.Playcount > 1 {
+				it.Repeats = m.Playcount - 1
+			}
 			if len(m.Lastplayed) >= 10 {
 				it.EndDate = m.Lastplayed[:10]
 			}
@@ -713,35 +723,61 @@ func PlexPinToken(ctx context.Context, clientID string, id int64) (string, error
 	return pin.AuthToken, nil
 }
 
-// PlexServers lists the servers a Plex account can reach (best address first).
-func PlexServers(ctx context.Context, clientID, token string) ([]string, error) {
+// PlexServer is a server a Plex account can reach, with the token it takes: a
+// server someone shares with you has its own, your account's isn't accepted.
+type PlexServer struct{ Name, URL, Token string }
+
+// PlexServers lists the servers a Plex account can reach: your own first, each
+// with its best address (one on this network, else a direct one, else relayed).
+func PlexServers(ctx context.Context, clientID, token string) ([]PlexServer, error) {
 	h := plexHeaders(clientID)
 	h["X-Plex-Token"] = token
-	var res []struct {
-		Name        string `json:"name"`
-		Provides    string `json:"provides"`
-		Connections []struct {
-			URI   string `json:"uri"`
-			Local bool   `json:"local"`
-		} `json:"connections"`
-	}
+	var res []plexResource
 	if err := meta.GetJSON(ctx, "https://plex.tv/api/v2/resources?includeHttps=1", &res, h); err != nil {
 		return nil, err
 	}
-	var out []string
+	return pickPlexServers(res, token), nil
+}
+
+type plexResource struct {
+	Name        string `json:"name"`
+	Provides    string `json:"provides"`
+	Owned       bool   `json:"owned"`
+	AccessToken string `json:"accessToken"`
+	Connections []struct {
+		URI   string `json:"uri"`
+		Local bool   `json:"local"`
+		Relay bool   `json:"relay"`
+	} `json:"connections"`
+}
+
+func pickPlexServers(res []plexResource, account string) []PlexServer {
+	var own, shared []PlexServer
 	for _, r := range res {
-		if !strings.Contains(r.Provides, "server") {
+		if !strings.Contains(r.Provides, "server") || len(r.Connections) == 0 {
 			continue
 		}
-		for _, c := range r.Connections {
-			if c.Local {
-				out = append(out, c.URI)
-				break
+		best := r.Connections[0]
+		rank := func(local, relay bool) int {
+			switch {
+			case local:
+				return 2
+			case !relay:
+				return 1
+			}
+			return 0
+		}
+		for _, c := range r.Connections[1:] {
+			if rank(c.Local, c.Relay) > rank(best.Local, best.Relay) {
+				best = c
 			}
 		}
-		if len(out) == 0 && len(r.Connections) > 0 {
-			out = append(out, r.Connections[0].URI)
+		sv := PlexServer{Name: r.Name, URL: best.URI, Token: firstNonEmpty(r.AccessToken, account)}
+		if r.Owned {
+			own = append(own, sv)
+		} else {
+			shared = append(shared, sv)
 		}
 	}
-	return out, nil
+	return append(own, shared...)
 }

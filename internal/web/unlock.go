@@ -20,6 +20,7 @@ func UnlockServer(dataDir string, unlock func(pass string) error) http.Handler {
 	fails := 0
 	var lockedUntil time.Time
 	m.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		guardBody(w, r, bodySmall)
 		secHeaders(w)
 		msg := ""
 		if r.Method == http.MethodPost {

@@ -108,9 +108,6 @@ func (TVMaze) Get(ctx context.Context, id string, t core.MediaType) (*core.Media
 		}
 	}
 	for i, c := range s.Embedded.Cast {
-		if i >= 18 {
-			break
-		}
 		p := core.Person{Name: c.Person.Name, Character: c.Character.Name, URL: c.Person.URL}
 		switch {
 		case c.Character.Image != nil && c.Person.Image != nil: // both faces: the character's, and the (voice) actor's
@@ -120,7 +117,9 @@ func (TVMaze) Get(ctx context.Context, id string, t core.MediaType) (*core.Media
 		case c.Character.Image != nil:
 			p.Image = c.Character.Image.Medium
 		}
-		md.Cast = append(md.Cast, p)
+		if md.AllCast = append(md.AllCast, p); i < 18 {
+			md.Cast = append(md.Cast, p)
+		}
 	}
 	for _, c := range s.Embedded.Crew {
 		p := core.Person{Name: c.Person.Name, Role: c.Type, URL: c.Person.URL}
@@ -129,7 +128,7 @@ func (TVMaze) Get(ctx context.Context, id string, t core.MediaType) (*core.Media
 		}
 		if c.Type == "Creator" || c.Type == "Developer" {
 			md.Creators = append(md.Creators, p)
-		} else if len(md.Staff) < 16 {
+		} else if md.AllStaff = append(md.AllStaff, p); len(md.Staff) < 16 {
 			md.Staff = append(md.Staff, p)
 		}
 	}

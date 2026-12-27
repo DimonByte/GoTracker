@@ -90,6 +90,9 @@ func (s *Server) emptyCache(ctx context.Context, keep bool) int {
 	defer root.Close()
 	n := 0
 	_ = filepath.WalkDir(s.cacheDir(), func(p string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() && d.Name() == "strips" && p != s.cacheDir() {
+			return filepath.SkipDir // picture strips are their own part of Storage
+		}
 		if err != nil || d.IsDir() {
 			return nil
 		}
@@ -144,7 +147,7 @@ func (s *Server) refreshCache(ctx context.Context, j *core.Job) (checked, change
 			defer func() { <-sem; wg.Done(); j.Step() }()
 			c, cancel := context.WithTimeout(ctx, 30*time.Second)
 			defer cancel()
-			if publicHost(c, u) != nil {
+			if !meta.PictureOn(c, u) || publicHost(c, u) != nil { // the old copy stays
 				return
 			}
 			name, err := meta.DownloadImage(c, u, fresh, "x")
@@ -172,7 +175,7 @@ func (s *Server) refreshCache(ctx context.Context, j *core.Job) (checked, change
 // adminCacheRefresh: POST /admin/cache/refresh
 func (s *Server) adminCacheRefresh(w http.ResponseWriter, r *http.Request) {
 	if meta.Offline() {
-		redirectMsg(w, r, "/admin#cache", "", "Offline mode is on: switch to Online first, then refresh the cache.")
+		redirectMsg(w, r, "/admin#cache", "", "Online services are off. Turn them on in the network menu at the top first, then refresh the cache.")
 		return
 	}
 	u := s.currentUser(r)

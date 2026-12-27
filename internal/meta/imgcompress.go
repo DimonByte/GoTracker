@@ -2,6 +2,8 @@ package meta
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"image"
 	"image/color"
 	"image/gif"
@@ -10,8 +12,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp" // decode only (to read sizes; WebP files are left as they are)
@@ -65,6 +70,18 @@ func CompressFile(path, kind string) (int64, error) {
 	if ImageTooBig(orig) {
 		return 0, nil // too large to open safely; keep it as it is
 	}
+	// a JPEG already narrow enough and already small for its size has nothing
+	// to gain: skip decoding it (the slow part)
+	maxW0 := ImageLimits[kind]
+	if maxW0 == 0 {
+		maxW0 = 1920
+	}
+	if ext != ".png" {
+		if c, err := jpeg.DecodeConfig(bytes.NewReader(orig)); err == nil && c.Width <= maxW0 && c.Width > 0 && c.Height > 0 &&
+			float64(len(orig))*8/float64(c.Width*c.Height) < jpegBitsWorthIt(compressionQuality()) {
+			return 0, nil
+		}
+	}
 	img, format, err := image.Decode(bytes.NewReader(orig))
 	if err != nil {
 		return 0, nil // not something we can improve; keep it
@@ -85,7 +102,7 @@ func CompressFile(path, kind string) (int64, error) {
 	case format == "jpeg":
 		err = jpeg.Encode(&out, flatten(img), &jpeg.Options{Quality: compressionQuality()})
 	default: // png keeps transparency
-		enc := png.Encoder{CompressionLevel: png.BestCompression}
+		enc := png.Encoder{CompressionLevel: png.DefaultCompression} // BestCompression is several times slower for a few % more
 		err = enc.Encode(&out, img)
 	}
 	if err != nil || out.Len() == 0 || out.Len() >= len(orig) {
@@ -114,34 +131,119 @@ func flatten(img image.Image) image.Image {
 	return dst
 }
 
+// jpegBitsWorthIt: below this many bits per pixel a JPEG is about as small as
+// re-saving it at quality q would make it.
+func jpegBitsWorthIt(q int) float64 {
+	return 0.6 + float64(q-40)*0.025 // q 40 → 0.6 bpp … q 95 → ~2 bpp
+}
+
+// compressedIndex is the file in each folder that remembers which pictures
+// were already compressed (size and time after, and the quality), so a later
+// run skips them instead of opening every picture again.
+const compressedIndex = ".gt-compressed.json"
+
 // CompressDir compresses every JPEG/PNG under dir (Admin → "Compress existing
-// images"). progress is called after each file.
-func CompressDir(dir string, progress func(done int, saved int64)) (files int, saved int64) {
+// images") on a few processor cores at once. It stops soon after ctx is
+// cancelled. progress is called after each file. The picture strips and
+// audio tracks in the cache folder are left alone.
+func CompressDir(ctx context.Context, dir string, progress func(done int, saved int64)) (files int, saved int64) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return 0, 0
 	}
 	defer root.Close()
+	q := strconv.Itoa(compressionQuality())
+	done := map[string]string{}
+	if b, err := root.ReadFile(compressedIndex); err == nil {
+		_ = json.Unmarshal(b, &done)
+	}
+	stamp := func(fi fs.FileInfo) string {
+		return strconv.FormatInt(fi.Size(), 10) + ":" + strconv.FormatInt(fi.ModTime().UnixNano(), 10) + ":" + q
+	}
+	type job struct{ rel, kind string }
+	jobs := make(chan job, 64)
+	var mu sync.Mutex
+	var nFiles, nSaved atomic.Int64
+	workers := max(1, min(4, runtime.NumCPU()/2))
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for jb := range jobs {
+				if ctx.Err() != nil {
+					continue // drain
+				}
+				p := filepath.Join(dir, filepath.FromSlash(jb.rel))
+				n, err := CompressFile(p, jb.kind)
+				if err == nil && n > 0 {
+					nFiles.Add(1)
+					nSaved.Add(n)
+				}
+				if fi, err := os.Stat(p); err == nil { // #nosec G703 -- inside GoTracker's own folder
+					mu.Lock()
+					done[jb.rel] = stamp(fi)
+					mu.Unlock()
+				}
+				if progress != nil {
+					progress(int(nFiles.Load()), nSaved.Load())
+				}
+			}
+		}()
+	}
+	seen := map[string]bool{}
 	_ = fs.WalkDir(root.FS(), ".", func(rel string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if ctx.Err() != nil {
+			return fs.SkipAll
+		}
+		if err != nil {
 			return nil
+		}
+		if d.IsDir() {
+			if rel != "." && (d.Name() == "strips" || d.Name() == "audio") {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		ext := strings.ToLower(filepath.Ext(rel))
+		if ext != ".jpg" && ext != ".jpeg" && ext != ".png" {
+			return nil
+		}
+		seen[rel] = true
+		if fi, err := d.Info(); err == nil {
+			mu.Lock()
+			skip := done[rel] == stamp(fi)
+			mu.Unlock()
+			if skip {
+				return nil // compressed before, unchanged since
+			}
 		}
 		name := d.Name()
 		kind := ""
 		if len(name) > 1 && name[1] == '-' {
 			kind = name[:1]
 		}
-		n, err := CompressFile(filepath.Join(dir, filepath.FromSlash(rel)), kind)
-		if err == nil && n > 0 {
-			files++
-			saved += n
-		}
-		if progress != nil {
-			progress(files, saved)
+		select {
+		case jobs <- job{rel, kind}:
+		case <-ctx.Done():
+			return fs.SkipAll
 		}
 		return nil
 	})
-	return files, saved
+	close(jobs)
+	wg.Wait()
+	// forget pictures that are gone (only after a full walk)
+	if ctx.Err() == nil {
+		for k := range done {
+			if !seen[k] {
+				delete(done, k)
+			}
+		}
+	}
+	if b, err := json.Marshal(done); err == nil {
+		_ = root.WriteFile(compressedIndex, b, 0o600)
+	}
+	return int(nFiles.Load()), nSaved.Load()
 }
 
 func init() {

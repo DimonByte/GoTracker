@@ -199,9 +199,10 @@ func (s *Store) EntryIDsWithTag(userID int64, tag string) map[int64]bool {
 }
 
 // StudioCounts lists the studios of the titles you track, most titles first.
-// With tag set, only titles that tag or genre filter shows are counted.
-func (s *Store) StudioCounts(userID int64, showAdult bool, tag string) []StudioCount {
-	q := `SELECT m.studios, m.type, CASE WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END, e.status, COALESCE(e.score, -1), e.updated_at FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.studios<>'[]' AND m.studios<>'' AND e.visibility<>'hidden'`
+// With tag set, only titles that tag or genre filter shows are counted; role
+// "dev" or "pub" keeps the developers or publishers of games.
+func (s *Store) StudioCounts(userID int64, showAdult bool, tag, role string) []StudioCount {
+	q := `SELECT m.studios, m.creators, m.type, CASE WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END, e.status, COALESCE(e.score, -1), e.updated_at FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND (m.studios NOT IN ('[]','') OR m.type IN ('game','vn','mod')) AND e.visibility<>'hidden'`
 	if !showAdult {
 		q += ` AND m.is_adult=0`
 	}
@@ -218,22 +219,20 @@ func (s *Store) StudioCounts(userID int64, showAdult bool, tag string) []StudioC
 	defer rows.Close()
 	by := map[string]*StudioCount{}
 	for rows.Next() {
-		var raw, cover, updated string
+		var raw, made, cover, updated string
 		var t MediaType
 		var st Status
 		var score float64
-		if rows.Scan(&raw, &t, &cover, &st, &score, &updated) != nil {
+		if rows.Scan(&raw, &made, &t, &cover, &st, &score, &updated) != nil {
 			continue
 		}
 		var names []string
-		if json.Unmarshal([]byte(raw), &names) != nil {
-			continue
+		var creators []Person
+		_ = json.Unmarshal([]byte(raw), &names)
+		if GameType(t) {
+			_ = json.Unmarshal([]byte(made), &creators)
 		}
-		for _, n := range names {
-			n = strings.TrimSpace(n)
-			if n == "" {
-				continue
-			}
+		for _, n := range makersOf(t, names, creators, role) {
 			k := strings.ToLower(n)
 			c := by[k]
 			if c == nil {

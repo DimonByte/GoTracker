@@ -401,6 +401,7 @@ func (s *Server) webhook(w http.ResponseWriter, r *http.Request) {
 				ParentIndex      int    `json:"parentIndex"`
 				Index            int    `json:"index"`
 				Year             int    `json:"year"`
+				PlexID           string `json:"guid"` // Plex sends "guid" (text) and "Guid" (a list)
 				Guid             []struct {
 					ID string `json:"id"`
 				} `json:"Guid"`
@@ -565,6 +566,7 @@ func (s *Server) RunScheduler(ctx context.Context) {
 	tick := time.NewTicker(20 * time.Minute)
 	defer tick.Stop()
 	time.Sleep(15 * time.Second)
+	s.startFolderWatch() // with "Watch the media folders" on
 	for {
 		s.schedulerPass(ctx)
 		select {
@@ -595,6 +597,7 @@ func (s *Server) schedulerPass(ctx context.Context) {
 			}
 		}
 	}
+	s.expirePass()      // once a day: cached pictures past the time the admin keeps them
 	s.cleanupPass()     // once a day: unused titles, images and cached pictures
 	s.dataCheckPass()   // once a week: damaged pictures, garbled text, database problems
 	s.compressPass(ctx) // scheduled image compression (Admin → Storage → Images)
@@ -624,7 +627,13 @@ func (s *Server) schedulerPass(ctx context.Context) {
 			s.startOnlineJob(u.ID, a.Provider, a.Username, a.Token, imports.Options{UserID: u.ID, Mode: "merge", FetchMeta: true, ImagesDir: s.Store.ImagesDir()}, false)
 		}
 	}
-	// refresh airing titles (next episode dates, episode counts)
+	s.refreshAiring(ctx)
+}
+
+// refreshAiring refreshes titles that are airing (next episode dates,
+// episode counts), 40 at a time; the scheduler runs it every 20 minutes.
+func (s *Server) refreshAiring(ctx context.Context) {
+	_ = s.Store.SetSetting("last_airing_refresh", core.Now())
 	ids := s.Store.MediaAiringIDs()
 	if len(ids) > 0 {
 		core.Logf("Refreshing %d airing titles (next episodes, episode counts)…", len(ids))

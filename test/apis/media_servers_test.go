@@ -42,11 +42,11 @@ func TestLocalServersAreRefusedWithoutPermission(t *testing.T) {
 func TestPlexPull(t *testing.T) {
 	srv := serve(t, map[string]any{
 		"/library/sections/1/all": map[string]any{"MediaContainer": map[string]any{"Metadata": []map[string]any{
-			{"title": "Arrival", "type": "movie", "year": 2016, "viewCount": 2, "lastViewedAt": 1700000000, "userRating": 9, "Guid": []map[string]string{{"id": "imdb://tt2543164"}}},
+			{"title": "Arrival", "type": "movie", "year": 2016, "viewCount": 2, "lastViewedAt": 1700000000, "userRating": 9, "guid": "plex://movie/5d776", "Guid": []map[string]string{{"id": "imdb://tt2543164"}}},
 			{"title": "Never Played", "type": "movie", "year": 2020},
 		}}},
 		"/library/sections/2/all": map[string]any{"MediaContainer": map[string]any{"Metadata": []map[string]any{
-			{"title": "Dark", "type": "show", "year": 2017, "leafCount": 26, "viewedLeafCount": 10, "Guid": []map[string]string{{"id": "tvdb://334824"}}},
+			{"title": "Dark", "type": "show", "year": 2017, "leafCount": 26, "viewedLeafCount": 10, "guid": "plex://show/5d9c0", "Guid": []map[string]string{{"id": "tvdb://334824"}}},
 		}}},
 		"/library/sections": map[string]any{"MediaContainer": map[string]any{"Directory": []map[string]string{{"key": "1", "type": "movie", "title": "Films"}, {"key": "2", "type": "show", "title": "TV"}}}},
 	})
@@ -83,7 +83,7 @@ func TestJellyfinPull(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 2 || items[0].EndDate != "2024-02-03" || items[0].ExtID("tmdb") != "329865" || items[1].Progress != 6 {
+	if len(items) != 2 || items[0].EndDate != "2024-02-03" || items[0].ExtID("tmdb") != "movie:329865" || items[1].Progress != 6 {
 		t.Fatalf("%+v", items)
 	}
 }
@@ -126,5 +126,37 @@ func TestAudiobookshelfPull(t *testing.T) {
 	}
 	if len(items) != 2 || items[0].Status != core.Current || items[0].Year != 1965 || items[0].Runtime != 600 || items[1].Status != core.Planned || items[0].OwnedFormat != "Audiobook" {
 		t.Fatalf("%+v", items)
+	}
+}
+
+// Plex's watchlist rows carry "guid" (text) and "Guid" (a list) side by side;
+// Go's JSON reader matches names in any case, so both must be named.
+func TestPlexGuidIsReadBesideItsOwnID(t *testing.T) {
+	srv := serve(t, map[string]any{
+		"/library/sections/1/all": map[string]any{"MediaContainer": map[string]any{"Metadata": []map[string]any{
+			{"title": "Arrival", "type": "movie", "year": 2016, "viewCount": 1, "Guid": []map[string]string{{"id": "tmdb://329865"}}, "guid": "plex://movie/5d776"},
+		}}},
+		"/library/sections": map[string]any{"MediaContainer": map[string]any{"Directory": []map[string]string{{"key": "1", "type": "movie", "title": "Films"}}}},
+	})
+	items, err := PlexPull(meta.AllowLocal(context.Background()), srv.URL, "tok", nil)
+	if err != nil || len(items) != 1 || items[0].ExtID("tmdb") != "movie:329865" {
+		t.Fatalf("%v %+v", err, items)
+	}
+}
+
+func TestTraktSignInIsRenewed(t *testing.T) {
+	srv := serve(t, map[string]any{"/oauth/token": map[string]string{"access_token": "new", "refresh_token": "next"}})
+	old := TraktBase
+	TraktBase = srv.URL
+	t.Cleanup(func() { TraktBase = old })
+	tok, next, err := TraktRefresh(meta.AllowLocal(context.Background()), "id", "secret", "r1")
+	if err != nil || tok != "new" || next != "next" {
+		t.Fatal(tok, next, err)
+	}
+	if _, _, err := TraktRefresh(context.Background(), "id", "secret", ""); err == nil {
+		t.Fatal("no refresh token should ask to sign in again")
+	}
+	if !SignInExpired(&meta.HTTPError{Status: 401}) || SignInExpired(&meta.HTTPError{Status: 500}) || SignInExpired(nil) {
+		t.Fatal("only a 401 means the sign-in ran out")
 	}
 }

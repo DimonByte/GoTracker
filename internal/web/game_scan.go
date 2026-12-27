@@ -18,12 +18,20 @@ type foundGame struct {
 	imports.InstalledGame
 	Key     string // "Steam:620"
 	EntryID int64  // already in the library
+	Other   string // the other store you already own it from
 	CanLink bool   // its folder may be linked under Local files
 }
 
-// gameDirs returns the user's Steam and Epic folders (or the usual places).
-func gameDirs(u *core.User) (steam, epic, gog string) {
-	steam, epic, gog = u.Settings.SteamDir, u.Settings.EpicDir, u.Settings.GOGDir
+// gameDirs returns the user's own Steam, Epic and GOG folders, else the ones in
+// the Media folders list, else the usual places.
+func (s *Server) gameDirs(u *core.User) (steam, epic, gog string) {
+	or := func(own, app string) string {
+		if own != "" {
+			return own
+		}
+		return s.appFolder(app)
+	}
+	steam, epic, gog = or(u.Settings.SteamDir, "steam"), or(u.Settings.EpicDir, "epic"), or(u.Settings.GOGDir, "gog")
 	if gog == "" {
 		gog = imports.DefaultGOGDir()
 	}
@@ -52,7 +60,7 @@ func (s *Server) usableDir(u *core.User, dir string) (string, error) {
 // gameScanPage shows the Steam / Epic folders and, after a scan, what is installed.
 func (s *Server) gameScanPage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
-	steam, epic, gog := gameDirs(u)
+	steam, epic, gog := s.gameDirs(u)
 	data := map[string]any{"Steam": steam, "Epic": epic, "GOG": gog, "Scanned": r.URL.Query().Get("scan") == "1", "Statuses": core.Statuses}
 	if r.URL.Query().Get("scan") == "1" {
 		found, errs := s.findInstalledGames(u)
@@ -71,6 +79,12 @@ func (s *Server) gameScanSave(w http.ResponseWriter, r *http.Request) {
 		st.GOGDir = strings.Trim(strings.TrimSpace(r.FormValue("gog_dir")), `"`)
 	}
 	_ = s.Store.SaveUserSettings(u.ID, st)
+	u.Settings = st
+	found, _ := s.findInstalledGames(u)
+	if n := s.linkInstalled(u, found); n > 0 {
+		redirectMsg(w, r, "/import/games?scan=1", fmt.Sprintf("%d %s you already had can now be started from GoTracker", n, plural(n, "game", "games")), "")
+		return
+	}
 	redirect(w, r, "/import/games?scan=1")
 }
 
@@ -85,7 +99,7 @@ func (s *Server) gameScanAdd(w http.ResponseWriter, r *http.Request) {
 	var picks []gamePick
 	for _, k := range r.Form["pick"] {
 		store, id, ok := strings.Cut(k, ":")
-		if !ok || (store != "Steam" && store != "Epic" && store != "GOG") {
+		if !ok || storeIDs[store] == "" {
 			continue
 		}
 		picks = append(picks, gamePick{store, id, r.FormValue("name_" + k), r.FormValue("dir_" + k)})
@@ -105,7 +119,7 @@ func (s *Server) gameScanAdd(w http.ResponseWriter, r *http.Request) {
 // findInstalledGames scans the user's Steam, Epic and GOG folders and marks
 // what is already in the library.
 func (s *Server) findInstalledGames(u *core.User) ([]foundGame, []string) {
-	steam, epic, gog := gameDirs(u)
+	steam, epic, gog := s.gameDirs(u)
 	var found []foundGame
 	var errs []string
 	scan := func(store, dir string, fn func(string) ([]imports.InstalledGame, error)) {
@@ -133,6 +147,22 @@ func (s *Server) findInstalledGames(u *core.User) ([]foundGame, []string) {
 	scan("Steam", steam, imports.ScanSteam)
 	scan("Epic", epic, imports.ScanEpic)
 	scan("GOG", gog, imports.ScanGOG)
+	// launchers that need no folder: GOG and Ubisoft (registry), Amazon, itch,
+	// Xbox. They read this computer's own records, so only for an admin.
+	if u.IsAdmin {
+		seen := map[string]bool{}
+		for _, g := range found {
+			seen[g.Key] = true
+		}
+		games, lerrs := imports.ScanLaunchers()
+		errs = append(errs, lerrs...)
+		for _, g := range games {
+			if k := g.Store + ":" + g.ID; !seen[k] {
+				seen[k] = true
+				found = append(found, foundGame{InstalledGame: g, Key: k, CanLink: g.InstallTo != ""})
+			}
+		}
+	}
 	// the Heroic Games Launcher's copy of your Epic and GOG libraries: owned
 	// games too, not only installed ones (each game once)
 	if hd := imports.DefaultHeroicDir(); hd != "" {
@@ -159,8 +189,8 @@ func (s *Server) findInstalledGames(u *core.User) ([]foundGame, []string) {
 		byTitle[core.NormTitle(e.Media.Title)] = e.ID
 	}
 	for i, g := range found {
-		if g.Store == "Steam" {
-			if m, err := s.Store.FindMediaByExternal("steam", g.ID); err == nil && m != nil {
+		if p := storeIDs[g.Store]; p != "xbox" {
+			if m, err := s.Store.FindMediaByExternal(p, g.ID); err == nil && m != nil {
 				if e, err := s.Store.GetEntryByMedia(u.ID, m.ID); err == nil && e != nil {
 					found[i].EntryID = e.ID
 					continue
@@ -169,7 +199,75 @@ func (s *Server) findInstalledGames(u *core.User) ([]foundGame, []string) {
 		}
 		found[i].EntryID = byTitle[core.NormTitle(g.Name)]
 	}
+	byID := map[int64]*core.Entry{}
+	for _, e := range entries {
+		byID[e.ID] = e
+	}
+	for i, g := range found {
+		if e := byID[g.EntryID]; e != nil {
+			if own := core.StoreOf(e); own != "" && own != storeIDs[g.Store] {
+				found[i].Other = core.GameStoreByKey(own).Name
+			}
+		}
+	}
 	return found, errs
+}
+
+// storeIDs: the outside id a store's games are saved with. Xbox games start
+// from their folder and keep none ("xbox" is a different number, from sync).
+var storeIDs = map[string]string{"Steam": "steam", "Epic": "epic", "GOG": "gog", "Ubisoft": "ubisoft", "Amazon": "amazon", "itch.io": "itch", "Xbox": "xbox"}
+
+// linkInstalled gives entries you already have what they need to start: the
+// launcher's id, the install folder and which store the copy is from. Only
+// gaps are filled. Returns how many entries changed.
+func (s *Server) linkInstalled(u *core.User, found []foundGame) int {
+	n := 0
+	for _, g := range found {
+		if g.EntryID == 0 {
+			continue
+		}
+		e, err := s.Store.GetEntry(u.ID, g.EntryID)
+		if err != nil || e.Media == nil {
+			continue
+		}
+		if own := core.StoreOf(e); own != "" && own != storeIDs[g.Store] {
+			s.Store.AddStoreCopy(e, g.Store)
+			continue // it starts from the store recorded first
+		}
+		changed := s.saveStoreID(e, g.Store, g.ID)
+		if g.CanLink && e.LocalPath == "" {
+			if dir, err := s.usableDir(u, g.InstallTo); err == nil {
+				if fi, err := os.Stat(dir); err == nil && fi.IsDir() { // #nosec G304 G703 -- passed usableDir above
+					e.LocalPath, changed = dir, true
+				}
+			}
+		}
+		if e.OwnedFormat == "" && changed {
+			e.Owned, e.OwnedFormat = true, g.Store
+		}
+		if changed && s.Store.UpdateEntry(e) == nil {
+			n++
+		}
+	}
+	return n
+}
+
+// saveStoreID records the launcher's id on a game that has none.
+func (s *Server) saveStoreID(e *core.Entry, store, id string) bool {
+	key := storeIDs[store]
+	if key == "" || key == "xbox" || id == "" || e.Media == nil || e.Media.ExtID(key) != "" {
+		return false
+	}
+	m, err := s.Store.GetMedia(e.MediaID)
+	if err != nil {
+		return false
+	}
+	m.AddID(key, id, "")
+	if s.Store.SaveMedia(m) != nil {
+		return false
+	}
+	e.Media = m
+	return true
 }
 
 // gamePick is an installed game to add.
@@ -189,14 +287,25 @@ func (s *Server) addInstalledGames(ctx context.Context, u *core.User, picks []ga
 		c, cancel := context.WithTimeout(ctx, 60*time.Second)
 		var e *core.Entry
 		var err error
-		if p.store == "Steam" {
+		if s.localOnlyPath(p.dir) {
+			// its media folder takes details from this computer only
+			it := imports.Item{Type: core.Game, Title: p.name, LocalPath: p.dir}
+			s.fillFromComputer(c, &it, j)
+			m := it.Media
+			if m == nil {
+				m = &core.Media{Type: core.Game, Title: p.name, Manual: true}
+			}
+			if err = s.Store.SaveMedia(m); err == nil {
+				e = &core.Entry{UserID: u.ID, MediaID: m.ID, Status: status, Media: m}
+			}
+		} else if p.store == "Steam" {
 			e, err = s.AddFromProvider(c, u, "steam", p.id, core.Game, status)
 		} else if res := s.Reg.BestMatch(c, p.name, 0, core.Game, adult); len(res) > 0 && meta.MatchScore(p.name, 0, res[0]) >= 70 {
 			e, err = s.AddFromProvider(c, u, res[0].Provider, res[0].ID, core.Game, status)
 		}
 		if e == nil && err == nil || err != nil && p.store != "Steam" { // no match online: add it by name
 			m := &core.Media{Type: core.Game, Title: p.name, Manual: true}
-			m.SetSource("title", map[string]string{"Epic": "Epic Games Launcher", "GOG": "GOG Galaxy"}[p.store], "")
+			m.SetSource("title", storeSource(p.store), "")
 			if err = s.Store.SaveMedia(m); err == nil {
 				e = &core.Entry{UserID: u.ID, MediaID: m.ID, Status: status, Media: m}
 			}
@@ -207,14 +316,7 @@ func (s *Server) addInstalledGames(ctx context.Context, u *core.User, picks []ga
 			continue
 		}
 		e.Owned, e.OwnedFormat = true, p.store
-		if p.store == "Epic" && p.id != "" && e.Media != nil && e.Media.ExtID("epic") == "" { // so "Play now" can start it
-			if m, merr := s.Store.GetMedia(e.MediaID); merr == nil {
-				m.AddID("epic", p.id, "")
-				if s.Store.SaveMedia(m) == nil {
-					e.Media = m
-				}
-			}
-		}
+		s.saveStoreID(e, p.store, p.id) // so "Play now" can start it
 		if dir, derr := s.usableDir(u, p.dir); derr == nil {
 			if _, serr := os.Stat(dir); serr == nil && e.LocalPath == "" {
 				e.LocalPath = dir
@@ -238,6 +340,9 @@ func (s *Server) autoAddGames(ctx context.Context, u *core.User, j *core.Job) in
 	for _, e := range errs {
 		j.Logf("%s", e)
 	}
+	if n := s.linkInstalled(u, found); n > 0 {
+		j.Logf("%d games you already had are now linked to their launcher or folder", n)
+	}
 	var picks []gamePick
 	for _, g := range found {
 		if g.EntryID == 0 {
@@ -250,4 +355,12 @@ func (s *Server) autoAddGames(ctx context.Context, u *core.User, j *core.Job) in
 	}
 	j.SetProgress(0, len(picks))
 	return s.addInstalledGames(ctx, u, picks, core.Planned, j)
+}
+
+// storeSource names where a game added by its name alone came from.
+func storeSource(store string) string {
+	if n, ok := map[string]string{"Epic": "Epic Games Launcher", "GOG": "GOG Galaxy", "Ubisoft": "Ubisoft Connect", "Amazon": "Amazon Games"}[store]; ok {
+		return n
+	}
+	return store
 }

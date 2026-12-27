@@ -2,9 +2,13 @@ package web
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"sort"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -132,6 +136,9 @@ func (s *Server) listenSeason(job seasonJob) {
 		}
 		// found before: a later listen (with a new or doubled episode) doesn't undo it
 		if old, had := s.Store.IntroMarkFor(f.Path, f.Size); had {
+			if old.Manual() {
+				continue // typed in by someone: kept as it is
+			}
 			if m.IntroStart < 0 && old.IntroStart >= 0 {
 				m.IntroStart, m.IntroEnd = old.IntroStart, old.IntroEnd
 			}
@@ -296,7 +303,7 @@ func (s *Server) introGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, had := s.Store.IntroMarkFor(cur.Path, cur.Size)
-	if had && m.IntroStart >= 0 && m.Credits >= 0 {
+	if had && ((m.IntroStart >= 0 && m.Credits >= 0) || m.Manual()) {
 		writeJSON(w, 200, map[string]any{"found": true, "intro_start": m.IntroStart, "intro_end": m.IntroEnd, "credits": m.Credits})
 		return
 	}
@@ -351,7 +358,7 @@ func (s *Server) queueForPlay(files []MediaFile, cur MediaFile) bool {
 func (s *Server) findIntrosNow(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	if u.Settings.IntroDetectOff || intro.FFmpeg() == "" {
-		redirectMsg(w, r, "/settings#playback", "", "Intro detection needs FFmpeg and “Find intros and end credits” turned on.")
+		redirectMsg(w, r, "/settings#player", "", "Intro detection needs FFmpeg and “Find intros and end credits” turned on.")
 		return
 	}
 	go func() {
@@ -365,7 +372,7 @@ func (s *Server) findIntrosNow(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}()
-	redirectMsg(w, r, "/settings#playback", "Looking for intros and credits in your linked videos. It runs in the background, one season at a time.", "")
+	redirectMsg(w, r, "/settings#player", "Looking for intros and credits in your linked videos. It runs in the background, one season at a time.", "")
 }
 
 // introState: GET /settings/intros.json — how far "Find intros now" has got.
@@ -380,3 +387,80 @@ func (s *Server) introState(w http.ResponseWriter, r *http.Request) {
 
 // debugf logs only in debug mode (Admin → Console).
 func debugf(format string, args ...any) { core.Debugf(format, args...) }
+
+// introSet: POST /play/{id}/intro (f=N in the form) — times typed in for a file's intro
+// (intro_start, intro_end) and end credits (credits), in seconds; an empty
+// value keeps what was there, "-" clears it. Typed-in times are kept and not
+// looked for again.
+func (s *Server) introSet(w http.ResponseWriter, r *http.Request) {
+	if q := r.URL.Query(); q.Get("f") == "" { // the file's number, sent in the form
+		q.Set("f", r.FormValue("f"))
+		r.URL.RawQuery = q.Encode()
+	}
+	_, _, files, ok := s.entryFiles(w, r)
+	if !ok {
+		return
+	}
+	cur, ok := fileAt(files, r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	m, had := s.Store.IntroMarkFor(cur.Path, cur.Size)
+	if !had {
+		m = core.IntroMark{IntroStart: -1, IntroEnd: -1, Credits: -1}
+	}
+	val := func(field string, old float64) (float64, error) {
+		v := strings.TrimSpace(r.FormValue(field))
+		switch v {
+		case "":
+			return old, nil
+		case "-":
+			return -1, nil
+		}
+		t, err := parseClock(v)
+		if err != nil {
+			return 0, fmt.Errorf("%q isn't a time (like 1:30 or 90)", v)
+		}
+		return t, nil
+	}
+	var err error
+	if m.IntroStart, err = val("intro_start", m.IntroStart); err == nil {
+		if m.IntroEnd, err = val("intro_end", m.IntroEnd); err == nil {
+			m.Credits, err = val("credits", m.Credits)
+		}
+	}
+	if err == nil && (m.IntroStart >= 0) != (m.IntroEnd >= 0) {
+		err = errors.New("the intro needs both a start and an end")
+	}
+	if err == nil && m.IntroStart >= 0 && m.IntroEnd <= m.IntroStart {
+		err = errors.New("the intro has to end after it starts")
+	}
+	if err != nil {
+		writeJSON(w, 400, map[string]any{"error": err.Error()})
+		return
+	}
+	m.Path, m.Size, m.Analysed = cur.Path, cur.Size, core.ManualIntro
+	if err := s.Store.SaveIntroMark(m); err != nil {
+		writeJSON(w, 500, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"found": true, "intro_start": m.IntroStart, "intro_end": m.IntroEnd, "credits": m.Credits, "manual": true})
+}
+
+// parseClock reads "1:02:03", "1:30" or "90" (seconds, decimals allowed).
+func parseClock(v string) (float64, error) {
+	parts := strings.Split(v, ":")
+	if len(parts) > 3 {
+		return 0, errors.New("too many parts")
+	}
+	t := 0.0
+	for i, p := range parts {
+		n, err := strconv.ParseFloat(strings.TrimSpace(p), 64)
+		if err != nil || n < 0 || (i > 0 && n >= 60) {
+			return 0, errors.New("not a time")
+		}
+		t = t*60 + n
+	}
+	return t, nil
+}

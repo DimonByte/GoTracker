@@ -44,6 +44,23 @@ func (s *Store) PlayPosFor(userID, entryID int64, file string) (PlayPos, bool) {
 	return p, err == nil
 }
 
+// PlayPositions is where every file of an entry stopped.
+func (s *Store) PlayPositions(userID, entryID int64) []PlayPos {
+	rows, err := s.DB.Query(`SELECT file, episode, pos, dur FROM play_positions WHERE user_id=? AND entry_id=?`, userID, entryID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []PlayPos
+	for rows.Next() {
+		p := PlayPos{EntryID: entryID}
+		if rows.Scan(&p.File, &p.Episode, &p.Pos, &p.Dur) == nil {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // LatestPlayPos is the file of an entry played last (on any device).
 func (s *Store) LatestPlayPos(userID, entryID int64) (PlayPos, bool) {
 	var p PlayPos
@@ -51,6 +68,27 @@ func (s *Store) LatestPlayPos(userID, entryID int64) (PlayPos, bool) {
 		WHERE user_id=? AND entry_id=? ORDER BY updated DESC LIMIT 1`, userID, entryID).
 		Scan(&p.EntryID, &p.File, &p.FileIndex, &p.Episode, &p.Pos, &p.Dur, &p.Device, &p.DeviceID, &p.Updated)
 	return p, err == nil
+}
+
+// LastPlayed is when each of your entries was last played (UTC): in one of
+// GoTracker's players, or a play recorded any other way.
+func (s *Store) LastPlayed(userID int64) map[int64]string {
+	out := map[int64]string{}
+	rows, err := s.DB.Query(`SELECT entry_id, max(at) FROM (
+		SELECT entry_id, substr(replace(updated,' ','T'),1,19) AS at FROM play_positions WHERE user_id=?1
+		UNION ALL SELECT entry_id, substr(replace(played_at,' ','T'),1,19) FROM plays WHERE user_id=?1) GROUP BY entry_id`, userID)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var at string
+		if rows.Scan(&id, &at) == nil {
+			out[id] = at
+		}
+	}
+	return out
 }
 
 // ---------- smart lists ----------
@@ -163,11 +201,8 @@ func (s *Store) DeleteGoal(userID, id int64) error {
 
 // GoalProgress works out how far a goal is.
 func (s *Store) GoalProgress(userID int64, g *Goal) {
-	typeSQL, args := "", []any{userID}
-	if g.Type != "" {
-		typeSQL = " AND m.type=?"
-		args = append(args, g.Type)
-	}
+	// one fixed query per goal: a blank type matches every library
+	args := []any{userID, g.Type, g.Type}
 	year := ""
 	if g.Year > 0 {
 		year = itoa(g.Year)
@@ -175,19 +210,15 @@ func (s *Store) GoalProgress(userID int64, g *Goal) {
 	var n int
 	switch g.Kind {
 	case GoalFinish:
-		_ = s.DB.QueryRow(`SELECT COUNT(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=?`+typeSQL+
-			` AND e.status='completed' AND substr(e.end_date,1,4)=?`, append(args, year)...).Scan(&n)
+		_ = s.DB.QueryRow(`SELECT COUNT(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND (?='' OR m.type=?) AND e.status='completed' AND substr(e.end_date,1,4)=?`, append(args, year)...).Scan(&n)
 	case GoalUnits:
-		_ = s.DB.QueryRow(`SELECT COUNT(*) FROM plays p JOIN entries e ON e.id=p.entry_id JOIN media m ON m.id=e.media_id WHERE e.user_id=?`+typeSQL+
-			` AND p.unit>0 AND substr(p.played_at,1,4)=?`, append(args, year)...).Scan(&n)
+		_ = s.DB.QueryRow(`SELECT COUNT(*) FROM plays p JOIN entries e ON e.id=p.entry_id JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND (?='' OR m.type=?) AND p.unit>0 AND substr(p.played_at,1,4)=?`, append(args, year)...).Scan(&n)
 	case GoalBacklog:
 		// finished since the goal was made, and already in the library before it
-		_ = s.DB.QueryRow(`SELECT COUNT(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=?`+typeSQL+
-			` AND e.status='completed' AND e.created_at<? AND e.end_date>=?`, append(args, g.Created, g.Created[:min(10, len(g.Created))])...).Scan(&n)
+		_ = s.DB.QueryRow(`SELECT COUNT(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND (?='' OR m.type=?) AND e.status='completed' AND e.created_at<? AND e.end_date>=?`, append(args, g.Created, g.Created[:min(10, len(g.Created))])...).Scan(&n)
 	case GoalPlanDown:
 		var planned int
-		_ = s.DB.QueryRow(`SELECT COUNT(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=?`+typeSQL+
-			` AND e.status='planned'`, args...).Scan(&planned)
+		_ = s.DB.QueryRow(`SELECT COUNT(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND (?='' OR m.type=?) AND e.status='planned'`, args...).Scan(&planned)
 		g.Done = planned
 		g.Note = itoa(planned) + " planned now"
 		if planned <= g.Target {
@@ -358,11 +389,22 @@ func (s *Store) IntroMarkFor(path string, size int64) (IntroMark, bool) {
 	return m, true
 }
 
+// ManualIntro starts the Analysed value of times someone typed in: they are
+// kept, and not looked for again.
+const ManualIntro = "manual "
+
+// Manual says whether these times were typed in rather than found.
+func (m IntroMark) Manual() bool { return strings.HasPrefix(m.Analysed, ManualIntro) }
+
 // SaveIntroMark keeps a file's intro / credits times.
 func (s *Store) SaveIntroMark(m IntroMark) error {
+	at := Now()
+	if m.Manual() {
+		at = ManualIntro + at
+	}
 	_, err := s.DB.Exec(`INSERT INTO intro_marks(path, size, intro_start, intro_end, credits, analysed) VALUES(?,?,?,?,?,?)
 		ON CONFLICT(path) DO UPDATE SET size=excluded.size, intro_start=excluded.intro_start, intro_end=excluded.intro_end,
-		credits=excluded.credits, analysed=excluded.analysed`, m.Path, m.Size, m.IntroStart, m.IntroEnd, m.Credits, Now())
+		credits=excluded.credits, analysed=excluded.analysed`, m.Path, m.Size, m.IntroStart, m.IntroEnd, m.Credits, at)
 	return err
 }
 

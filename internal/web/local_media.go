@@ -4,14 +4,13 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
-	"encoding/xml"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/fnv"
 	"io"
 	"io/fs"
 	"mime"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -23,9 +22,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"gotracker/internal/core"
+	"gotracker/internal/imports"
 	"gotracker/internal/intro"
 )
 
@@ -176,7 +177,61 @@ func naturalLess(a, b string) bool {
 }
 
 // listMediaFiles lists playable files under an entry's local path.
+// The files of a folder are kept for a few seconds: playing a video asks for
+// it many times (every part of the file, the pictures of the seek bar, the
+// intro times) and reading a big folder, on a network share above all, takes
+// a while each time. Renaming a file or a scan forgets them.
+var mediaLists struct {
+	mu sync.Mutex
+	m  map[string]mediaList
+}
+
+type mediaList struct {
+	files []MediaFile
+	at    time.Time
+}
+
+const mediaListTTL = 15 * time.Second
+
 func listMediaFiles(root string) ([]MediaFile, error) {
+	now := time.Now()
+	mediaLists.mu.Lock()
+	if c, ok := mediaLists.m[root]; ok && now.Sub(c.at) < mediaListTTL {
+		mediaLists.mu.Unlock()
+		return copyFiles(c.files), nil
+	}
+	mediaLists.mu.Unlock()
+	files, err := readMediaFiles(root)
+	if err != nil {
+		return nil, err
+	}
+	mediaLists.mu.Lock()
+	if mediaLists.m == nil || len(mediaLists.m) > 300 {
+		mediaLists.m = map[string]mediaList{}
+	}
+	mediaLists.m[root] = mediaList{files: copyFiles(files), at: now}
+	mediaLists.mu.Unlock()
+	return files, nil
+}
+
+// copyFiles is a copy callers may change (their own Subs lists included).
+func copyFiles(in []MediaFile) []MediaFile {
+	out := make([]MediaFile, len(in))
+	for i, f := range in {
+		f.Subs = append([]string(nil), f.Subs...)
+		out[i] = f
+	}
+	return out
+}
+
+// forgetMediaLists drops the kept folder listings (a file was renamed, a scan ran).
+func forgetMediaLists() {
+	mediaLists.mu.Lock()
+	mediaLists.m = nil
+	mediaLists.mu.Unlock()
+}
+
+func readMediaFiles(root string) ([]MediaFile, error) {
 	root, ok := localFile(root)
 	if !ok {
 		return nil, core.ErrUnsafePath
@@ -379,7 +434,7 @@ func (s *Server) entryLocalFind(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) serveMediaFile(w http.ResponseWriter, r *http.Request) {
-	_, _, files, ok := s.entryFiles(w, r)
+	u, e, files, ok := s.entryFiles(w, r)
 	if !ok {
 		return
 	}
@@ -415,7 +470,18 @@ func (s *Server) serveMediaFile(w http.ResponseWriter, r *http.Request) {
 	// (name, size, time) before using what it kept
 	w.Header().Set("Cache-Control", "private, no-cache")
 	w.Header().Set("ETag", fmt.Sprintf(`"%x-%x-%x"`, fnvString(f.Path), st.Size(), st.ModTime().UnixNano()))
-	http.ServeContent(w, r, f.Name, st.ModTime(), fh)
+	var out http.ResponseWriter = w
+	if f.Kind == "video" {
+		ip := clientIP(r)
+		if err := s.startStream(u, core.SessionID(s.sessionToken(r)), e, f.Name, f.EpLong(), ip); err != nil {
+			http.Error(w, err.Error(), http.StatusTooManyRequests)
+			return
+		}
+		if set := s.streaming(); set.Mbps > 0 && (!set.RemoteOnly || !localIP(ip)) {
+			out = &capped{ResponseWriter: w, rate: float64(set.Mbps) * 1e6 / 8, start: time.Now()}
+		}
+	}
+	http.ServeContent(out, r, f.Name, st.ModTime(), fh)
 }
 
 // serveSubtitle serves a sidecar subtitle as WebVTT (SRT is converted).
@@ -496,7 +562,10 @@ func (s *Server) playerData(u *core.User, e *core.Entry, files []MediaFile, r *h
 			}
 		}
 	}
-	data := map[string]any{"E": e, "M": e.Media, "Files": files, "Cur": cur, "Local": isLocalRequest(r), "Prev": -1, "Next": -1, "Set": u.Settings}
+	data := map[string]any{"E": e, "M": e.Media, "Files": files, "Cur": cur, "Local": isLocalRequest(r), "Prev": -1, "Next": -1, "Set": u.Settings, "Stream": s.streaming(), "Eps": episodesByAbs(s.Store.MediaEpisodes(e.MediaID))}
+	if u.Settings.EpisodeRatings && cur.Kind == "video" && cur.Episode > 0 {
+		data["EpRate"] = s.playerEpRate(u, e, cur.Episode)
+	}
 	// markers and screenshots of this file (jump to them; add more)
 	if shots, err := s.Store.ListShots(core.ShotFilter{UserID: u.ID, EntryID: e.ID, Sort: "time", Limit: 500}); err == nil {
 		rel := filepath.ToSlash(cur.Rel)
@@ -508,6 +577,7 @@ func (s *Server) playerData(u *core.User, e *core.Entry, files []MediaFile, r *h
 		}
 		data["Marks"] = here
 		data["FileRel"] = rel
+		data["Spot"], _ = s.Store.PlayPosFor(u.ID, e.ID, rel) // where it was left
 	}
 	if cur.Kind == "video" && !u.Settings.NoPreviouslyOn {
 		data["PrevOn"] = s.previouslyOn(u, e, time.Now())
@@ -516,6 +586,9 @@ func (s *Server) playerData(u *core.User, e *core.Entry, files []MediaFile, r *h
 	// staying in the group you're watching (Dubbed, Subbed…)
 	groups := fileGroups(files)
 	data["Prev"], data["Next"] = stepInGroup(files, groups, cur, -1, preferred), stepInGroup(files, groups, cur, 1, preferred)
+	if data["Next"] == -1 && cur.Kind == "video" {
+		data["NextOrder"] = s.nextInOrder(u, e) // the next title of its watch order
+	}
 	if pl := playlistGroups(files, groups, cur); len(pl) > 1 {
 		data["Groups"] = pl
 	}
@@ -534,10 +607,11 @@ func (s *Server) playerData(u *core.User, e *core.Entry, files []MediaFile, r *h
 		}
 	}
 	if cur.Kind == "epub" {
-		if ch, err := epubSpine(cur.Path); err == nil {
-			data["Chapters"] = ch
+		if ch, err := epubChapters(cur.Path); err == nil {
+			b, _ := json.Marshal(ch)
+			data["Chapters"] = string(b)
 		} else {
-			data["Error"] = "Could not open EPUB: " + err.Error()
+			data["Error"] = "This book can't be opened here: " + err.Error()
 		}
 	}
 	if cur.Kind == "comic" {
@@ -551,68 +625,6 @@ func (s *Server) playerData(u *core.User, e *core.Entry, files []MediaFile, r *h
 }
 
 // ---------- EPUB / comic archives ----------
-
-func epubSpine(file string) ([]string, error) {
-	zr, err := zip.OpenReader(file)
-	if err != nil {
-		return nil, err
-	}
-	defer zr.Close()
-	read := func(name string) ([]byte, error) {
-		for _, f := range zr.File {
-			if f.Name == name {
-				rc, err := f.Open()
-				if err != nil {
-					return nil, err
-				}
-				defer rc.Close()
-				return io.ReadAll(io.LimitReader(rc, 8<<20))
-			}
-		}
-		return nil, fs.ErrNotExist
-	}
-	data, err := read("META-INF/container.xml")
-	if err != nil {
-		return nil, err
-	}
-	var c struct {
-		Rootfiles []struct {
-			FullPath string `xml:"full-path,attr"`
-		} `xml:"rootfiles>rootfile"`
-	}
-	if err := xml.Unmarshal(data, &c); err != nil || len(c.Rootfiles) == 0 {
-		return nil, errors.New("no rootfile")
-	}
-	opfPath := c.Rootfiles[0].FullPath
-	data, err = read(opfPath)
-	if err != nil {
-		return nil, err
-	}
-	var opf struct {
-		Items []struct {
-			ID   string `xml:"id,attr"`
-			Href string `xml:"href,attr"`
-		} `xml:"manifest>item"`
-		Spine []struct {
-			IDRef string `xml:"idref,attr"`
-		} `xml:"spine>itemref"`
-	}
-	if err := xml.Unmarshal(data, &opf); err != nil {
-		return nil, err
-	}
-	hrefs := map[string]string{}
-	for _, it := range opf.Items {
-		hrefs[it.ID] = it.Href
-	}
-	base := path.Dir(opfPath)
-	var out []string
-	for _, sp := range opf.Spine {
-		if h := hrefs[sp.IDRef]; h != "" {
-			out = append(out, path.Clean(path.Join(base, h)))
-		}
-	}
-	return out, nil
-}
 
 func zipImages(file string) ([]string, error) {
 	zr, err := zip.OpenReader(file)
@@ -649,41 +661,45 @@ func (s *Server) serveArchiveFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer zr.Close()
-	for _, zf := range zr.File {
-		if zf.Name != inner {
-			continue
-		}
-		rc, err := zf.Open()
-		if err != nil {
-			break
-		}
-		defer rc.Close()
-		ct := mime.TypeByExtension(strings.ToLower(path.Ext(inner)))
-		if strings.HasSuffix(inner, ".xhtml") || strings.HasSuffix(inner, ".html") || strings.HasSuffix(inner, ".htm") {
-			ct = "text/html; charset=utf-8"
-		}
-		if ct != "" {
-			w.Header().Set("Content-Type", ct)
-		}
-		// book HTML runs sandboxed: no scripts, same-origin styles/images only
-		w.Header().Set("Content-Security-Policy", "default-src 'self' data:; style-src 'self' 'unsafe-inline' data:; img-src 'self' data:; script-src 'none'")
-		w.Header().Set("Cache-Control", "private, max-age=3600")
-		_, _ = io.Copy(w, io.LimitReader(rc, 64<<20))
+	zf := zipFind(&zr.Reader, inner)
+	if zf == nil {
+		http.NotFound(w, r)
 		return
 	}
-	http.NotFound(w, r)
+	rc, err := zf.Open()
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer rc.Close()
+	ct := bookTypes[strings.ToLower(path.Ext(inner))]
+	if ct == "" {
+		ct = mime.TypeByExtension(strings.ToLower(path.Ext(inner)))
+	}
+	// book HTML runs sandboxed: no scripts, same-origin styles/images only
+	w.Header().Set("Content-Security-Policy", "default-src 'self' data:; style-src 'self' 'unsafe-inline' data:; img-src 'self' data:; script-src 'none'")
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	var body io.Reader = io.LimitReader(rc, 64<<20)
+	if ext := strings.ToLower(path.Ext(inner)); f.Kind == "epub" && (ext == "" || ext == ".xml" || strings.HasPrefix(ext, ".xht") || strings.HasPrefix(ext, ".htm")) {
+		b, err := io.ReadAll(io.LimitReader(rc, epubPageLimit))
+		if err != nil {
+			http.Error(w, "this page of the book is damaged", 500)
+			return
+		}
+		if isBookPage(inner, b) {
+			page, charset := bookPage(b)
+			b, ct = page, "text/html; charset="+charset
+		}
+		body = bytes.NewReader(b)
+	}
+	if ct == "" {
+		ct = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", ct)
+	_, _ = io.Copy(w, body)
 }
 
 // ---------- open externally (only for the machine GoTracker runs on) ----------
-
-func isLocalRequest(r *http.Request) bool {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return false
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
-}
 
 func (s *Server) openExternally(w http.ResponseWriter, r *http.Request) {
 	u, e, files, ok := s.entryFiles(w, r)
@@ -691,7 +707,7 @@ func (s *Server) openExternally(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !isLocalRequest(r) {
-		writeJSON(w, 403, map[string]string{"error": "Open externally only works on the computer running GoTracker — copy the path instead."})
+		writeJSON(w, 403, map[string]string{"error": "Open externally only works on the computer running GoTracker, at its http://localhost address — copy the path instead."})
 		return
 	}
 	target := e.LocalPath
@@ -722,6 +738,18 @@ func (s *Server) openExternally(w http.ResponseWriter, r *http.Request) {
 	// Only the game's linked folder is used (never a path from the request),
 	// and the program must be a file inside it that passes the path guard.
 	if !reveal && isGame {
+		if dir, ok := localFile(e.LocalPath); ok && runtime.GOOS == "windows" && s.pathAllowed(u, dir) {
+			if x, ok := imports.ReadXboxGame(dir); ok { // Windows starts these by their app id
+				cmd := exec.Command("explorer", `shell:AppsFolder\`+x.AppID) // #nosec G204 -- fixed system opener; AppID is letters, digits and "._-!" only; local requests only
+				if err := cmd.Start(); err != nil {
+					writeJSON(w, 500, map[string]string{"error": err.Error()})
+					return
+				}
+				go cmd.Wait()
+				writeJSON(w, 200, map[string]string{"ok": "Started " + e.Media.Title})
+				return
+			}
+		}
 		exe := ""
 		if dir, ok := localFile(e.LocalPath); ok && s.pathAllowed(u, dir) {
 			if found := gameExecutable(dir, e.Media.Title); found != "" {
@@ -733,7 +761,7 @@ func (s *Server) openExternally(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if exe == "" {
-			writeJSON(w, 404, map[string]string{"error": "No program to start was found in the game's folder. Use Open folder location, or link the game to Steam, Playnite, Epic or GOG to start it through its launcher."})
+			writeJSON(w, 404, map[string]string{"error": "No program to start was found in the game's folder. Use Open folder location, or link the game to its launcher (Steam, Playnite, Epic…) to start it through its launcher."})
 			return
 		}
 		var cmd *exec.Cmd
@@ -743,7 +771,14 @@ func (s *Server) openExternally(w http.ResponseWriter, r *http.Request) {
 			cmd = exec.Command(exe) // #nosec G204 -- the game's own program inside its linked folder (an allowed media folder), no shell; local requests only
 			cmd.Dir = filepath.Dir(exe)
 		}
-		if err := cmd.Start(); err != nil {
+		err := cmd.Start()
+		if runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(740)) {
+			// it asks for administrator rights: Windows' own opener shows that question
+			cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", exe) // #nosec G204 -- fixed system opener; exe is inside the game's linked folder; local requests only
+			cmd.Dir = filepath.Dir(exe)
+			err = cmd.Start()
+		}
+		if err != nil {
 			writeJSON(w, 500, map[string]string{"error": err.Error()})
 			return
 		}
@@ -857,11 +892,15 @@ func (s *Server) localPage(w http.ResponseWriter, r *http.Request) {
 		Launch string
 		Rel    string // the path inside its media folder (the full one is in E.LocalPath)
 		Open   string // the Open button's words: "Play ep 19", "Read"…
+		Empty  bool   // the folder is there, with nothing in it GoTracker can open
 	}
 	roots := s.mediaRoots()
 	q := strings.ToLower(strings.TrimSpace(qv.Get("q")))
 	show := qv.Get("show")
 	var rows []row
+	unreachable, emptyN, files, size := 0, 0, 0, int64(0) // of every linked entry, before "show"
+	inRoot := map[string]int{}
+	warmMediaLists(entries, func(e *core.Entry) bool { return s.pathAllowed(u, e.LocalPath) })
 	for _, e := range entries {
 		if q != "" && !strings.Contains(strings.ToLower(e.Media.Title+" "+e.LocalPath), q) {
 			continue
@@ -902,12 +941,20 @@ func (s *Server) localPage(w http.ResponseWriter, r *http.Request) {
 		default:
 			rw.Open = "Open"
 		}
-		if id := e.Media.ExtID("playnite"); id != "" {
-			rw.Launch = "playnite://playnite/start/" + id
-		} else if id := e.Media.ExtID("steam"); id != "" && e.Media.Type == core.Game {
-			rw.Launch = "steam://rungameid/" + id
+		rw.Launch = gameLaunchURL(e)
+		empty := rw.OK && rw.Files == 0 && rw.Kind != "game"
+		rw.Empty = empty
+		switch {
+		case !rw.OK:
+			unreachable++
+		case empty:
+			emptyN++
 		}
-		empty := rw.OK && rw.Files == 0 && e.Media.Type != core.Game
+		if rw.Kind != "game" { // an installed game's files aren't media
+			files += rw.Files
+			size += rw.Size
+		}
+		inRoot[rootOf(e.LocalPath, roots)]++
 		switch show {
 		case "unreachable":
 			if rw.OK {
@@ -951,8 +998,31 @@ func (s *Server) localPage(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = rs.Close()
 	}
-	s.render(w, "local", s.page(r, "Local files", "local", map[string]any{"Rows": rows, "Roots": roots, "Admin": u.IsAdmin, "Counts": counts, "Total": total, "Moved": moved,
+	// the media folders, with the ones that aren't there (a drive that isn't
+	// plugged in, a network share that's off)
+	type folder struct {
+		Path, Name string
+		Gone       bool
+		N          int
+	}
+	var folders []folder
+	for _, root := range roots {
+		_, err := os.Stat(root)
+		folders = append(folders, folder{Path: root, Name: firstNonEmptyStr(strings.Trim(filepath.Base(root), `\/.`), root), Gone: err != nil, N: inRoot[root]})
+	}
+	s.render(w, "local", s.page(r, "Local files", "local", map[string]any{"Rows": rows, "Folders": folders, "Admin": u.IsAdmin, "Counts": counts, "Total": total, "Moved": moved,
+		"Unreachable": unreachable, "Empty": emptyN, "Files": files, "Size": size,
 		"Q": qv.Get("q"), "Sort": sortBy, "Show": show, "Type": string(f.Type)}))
+}
+
+// rootOf is the media folder that holds path, "" for none of them.
+func rootOf(p string, roots []string) string {
+	for _, root := range roots {
+		if rel, err := filepath.Rel(root, p); err == nil && !strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel) {
+			return root
+		}
+	}
+	return ""
 }
 
 // relToRoots is path inside the media folder that holds it ("Anime/Frieren"),
@@ -1094,4 +1164,60 @@ func fnvString(s string) uint32 {
 	h := fnv.New32a()
 	_, _ = h.Write([]byte(s))
 	return h.Sum32()
+}
+
+// warmMediaLists reads the folders of many entries, eight at a time, so a
+// page listing them (Local files) waits for the slowest drive, not for all of
+// them one after another.
+func warmMediaLists(entries []*core.Entry, ok func(*core.Entry) bool) {
+	slots := make(chan struct{}, 8)
+	var wg sync.WaitGroup
+	for _, e := range entries {
+		if e.LocalPath == "" || !ok(e) {
+			continue
+		}
+		wg.Add(1)
+		slots <- struct{}{}
+		go func(root string) {
+			defer func() { <-slots; wg.Done() }()
+			_, _ = listMediaFiles(root)
+		}(e.LocalPath)
+	}
+	wg.Wait()
+}
+
+// episodesByAbs is an episode list by absolute number (the player's lists).
+func episodesByAbs(eps []core.Episode) map[int]core.Episode {
+	out := make(map[int]core.Episode, len(eps))
+	for _, ep := range eps {
+		out[ep.Abs] = ep
+	}
+	return out
+}
+
+// epRate is the player's "Rate this episode": the score in the user's scale
+// (0 = not rated) and a few quick ones to pick from.
+type epRate struct {
+	Ep        int
+	Score     float64
+	Max, Step float64
+	Quick     []float64
+}
+
+func (s *Server) playerEpRate(u *core.User, e *core.Entry, ep int) epRate {
+	rs := core.GetRatingSystem(u.Settings.RatingSystem)
+	x := epRate{Ep: ep, Max: rs.Max, Step: rs.Step}
+	if r, ok := s.Store.EpisodeRatings(u.ID, e.ID)[ep]; ok && r.Score != nil {
+		x.Score = rs.ToUser(*r.Score)
+	}
+	if rs.Max <= 5 {
+		for v := 1.0; v <= rs.Max; v++ {
+			x.Quick = append(x.Quick, v)
+		}
+	} else {
+		for _, p := range []float64{.4, .5, .6, .7, .8, .9, 1} {
+			x.Quick = append(x.Quick, rs.Max*p)
+		}
+	}
+	return x
 }

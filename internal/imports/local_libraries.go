@@ -15,7 +15,7 @@ import (
 
 // openReadOnly opens an SQLite file without modifying it.
 func openReadOnly(path string) (*sql.DB, error) {
-	if _, err := os.Stat(path); err != nil {
+	if _, err := os.Stat(path); err != nil { // #nosec G703 -- a library folder an admin set, or one pathAllowed has checked
 		return nil, err
 	}
 	return sql.Open("sqlite", "file:"+filepath.ToSlash(path)+"?mode=ro&_pragma=busy_timeout(5000)")

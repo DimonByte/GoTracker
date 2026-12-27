@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gotracker/internal/core"
+	"gotracker/internal/meta"
 	"gotracker/internal/providers/openlibrary"
 )
 
@@ -100,6 +101,10 @@ func (s *Server) scanAdd(w http.ResponseWriter, r *http.Request) {
 			search += "&own=" + url.QueryEscape(format)
 		}
 		writeJSON(w, 200, map[string]any{"ok": false, "isbn": false, "message": msg + ".", "search": search})
+		return
+	}
+	if !meta.On(r.Context(), "openlibrary") {
+		writeJSON(w, 200, map[string]any{"ok": false, "isbn": true, "message": "Open Library is off, so an ISBN can't be looked up. Turn it on in Data Providers, or type the title to find it."})
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)

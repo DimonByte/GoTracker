@@ -97,6 +97,9 @@ type TvmShow struct {
 
 // TVMazeLookup finds the TVmaze id for an IMDb or TheTVDB id.
 func TVMazeLookup(ctx context.Context, kind, id string) (string, error) {
+	if !On(ctx, "tvmaze") {
+		return "", ErrOff
+	}
 	param := "imdb"
 	if kind == "tvdb" {
 		param = "thetvdb"
@@ -113,6 +116,9 @@ func TVMazeLookup(ctx context.Context, kind, id string) (string, error) {
 
 // TVMazeSearchSingle returns the best TVmaze match id for a title (used by importers).
 func TVMazeSearchSingle(ctx context.Context, title string) (string, error) {
+	if !On(ctx, "tvmaze") {
+		return "", ErrOff
+	}
 	var s TvmShow
 	if err := GetJSON(ctx, "https://api.tvmaze.com/singlesearch/shows?q="+Q(title), &s, nil); err != nil {
 		return "", err

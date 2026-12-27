@@ -179,7 +179,7 @@ func (s *Server) parseYamtrackUpload(files []imports.File, user string, j *core.
 
 func (s *Server) startOnlineJob(userID int64, provider, username, token string, opt imports.Options, verbose bool) *core.Job {
 	core.Logf("Syncing from %s…", provider)
-	if s.localMetaOnly(userID) {
+	if s.localMetaOnly(userID) || (provider == "calibre" || provider == "playnite") && s.localOnlyPath(username) {
 		opt.FetchMeta = false // "Use only this computer's metadata"
 	}
 	return s.Jobs.Start(userID, "Sync: "+imports.FormatName(provider), func(ctx context.Context, j *core.Job) error {
@@ -219,7 +219,16 @@ func (s *Server) startOnlineJob(userID int64, provider, username, token string, 
 				}
 				ctx = meta.AllowLocal(ctx)
 			}
-			items, err = apis.Online(ctx, provider, username, token, s.Store.GetSetting, j)
+			pull := func(tok string) error {
+				var e error
+				items, e = apis.Online(ctx, provider, username, tok, s.Store.GetSetting, j)
+				return e
+			}
+			if provider == "traktonline" {
+				err = s.withTrakt(ctx, core.SyncAccount{UserID: userID, Provider: provider, Token: token}, pull)
+			} else {
+				err = pull(token)
+			}
 		}
 		if err != nil {
 			s.Store.MarkSynced(userID, provider, "failed: "+err.Error())
@@ -236,16 +245,33 @@ func (s *Server) syncSave(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	a := &core.SyncAccount{UserID: u.ID, Provider: r.FormValue("provider"), Username: strings.TrimSpace(r.FormValue("username")),
 		Token: strings.TrimSpace(r.FormValue("token")), Push: r.FormValue("push") == "on"}
+	if !knownSync(a.Provider) {
+		http.NotFound(w, r)
+		return
+	}
 	if old, err := s.Store.GetSyncAccount(u.ID, a.Provider); err == nil && a.Token == "" && r.FormValue("clear_token") != "on" {
 		a.Token = old.Token
 	}
-	_ = s.Store.SaveSyncAccount(a)
+	if err := s.Store.SaveSyncAccount(a); err != nil {
+		redirectMsg(w, r, "/data#sync", "", "Could not save "+imports.FormatName(a.Provider)+": "+err.Error())
+		return
+	}
 	if r.FormValue("run") == "1" {
 		job := s.startOnlineJob(u.ID, a.Provider, a.Username, a.Token, syncOptions(r, u.ID, s.Store.ImagesDir()), r.FormValue("verbose") == "on")
 		redirect(w, r, "/jobs/"+job.ID)
 		return
 	}
 	redirectMsg(w, r, "/data#sync", "Linked "+imports.FormatName(a.Provider), "")
+}
+
+// knownSync reports whether a provider has a card under My sync & accounts.
+func knownSync(key string) bool {
+	for _, p := range syncProviders {
+		if p.Key == key {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) syncRun(w http.ResponseWriter, r *http.Request) {
@@ -322,6 +348,12 @@ func (s *Server) exportData(w http.ResponseWriter, r *http.Request) {
 		if _, err := imports.ExportLetterboxdCSV(s.Store, u, wl, w); err != nil {
 			log.Printf("Letterboxd export failed: %v", err)
 		}
+	case "letterboxd-diary":
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-letterboxd-diary-%s.csv"`, u.Username, stamp))
+		if _, err := imports.ExportLetterboxdDiaryCSV(s.Store, u, w); err != nil {
+			log.Printf("Letterboxd diary export failed: %v", err)
+		}
 	case "goodreads":
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-goodreads-%s.csv"`, u.Username, stamp))
@@ -375,12 +407,7 @@ func (s *Server) jobCancel(w http.ResponseWriter, r *http.Request) {
 // ---------- database maintenance (admin) ----------
 
 func (s *Server) dbBackup(w http.ResponseWriter, r *http.Request) {
-	p, err := s.Store.Backup("manual")
-	if err != nil {
-		redirectMsg(w, r, "/admin#database", "", err.Error())
-		return
-	}
-	redirectMsg(w, r, "/admin#database", "Backup created: "+filepath.Base(p), "")
+	s.runQuick(w, r, "Back up the database", "/admin#database", s.backupNow)
 }
 
 func (s *Server) dbDownload(w http.ResponseWriter, r *http.Request) {
@@ -445,13 +472,14 @@ func (s *Server) dbRestoreUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
-	tmp := filepath.Join(os.TempDir(), "gotracker-restore-"+core.RandomToken(6)+".db")
 	// only this user may read it: it holds every account's password hash
-	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) // #nosec G304 -- random temp name
+	// (os.CreateTemp makes it 0600 with a random name)
+	out, err := os.CreateTemp("", "gotracker-restore-*.db")
 	if err != nil {
 		redirectMsg(w, r, "/admin#database", "", err.Error())
 		return
 	}
+	tmp := out.Name()
 	defer os.Remove(tmp)
 	_, cerr := io.Copy(out, f)
 	if err := out.Close(); cerr == nil {
@@ -516,8 +544,8 @@ func urlq(s string) string {
 	return r.Replace(s)
 }
 
-// localMetaOnly reports whether the user wants new entries from syncs, scans
-// and imports filled only from what is on this computer (no online lookups).
+// localMetaOnly reports whether the user wants new entries from linked
+// accounts filled only from what is on this computer (no online lookups).
 func (s *Server) localMetaOnly(userID int64) bool {
 	u, err := s.Store.GetUser(userID)
 	return err == nil && u.Settings.SyncLocalMeta

@@ -256,8 +256,42 @@ age_ratings.category,age_ratings.rating,external_games.category,external_games.u
 	for _, f := range []string{"title", "description", "cover", "backdrop", "genres", "year"} {
 		md.SetSource(f, "IGDB", page)
 	}
+	if b, err := beatTimes(ctx, g.ID); err == nil && b.Any() {
+		md.Extra["beat_fast"], md.Extra["beat_main"], md.Extra["beat_full"] = strconv.Itoa(b.Fast), strconv.Itoa(b.Main), strconv.Itoa(b.Full)
+	}
 	md.SetRating("IGDB", g.TotalRating, g.TotalRatingCount, page)
 	return md, nil
 }
 
 func init() { meta.Register(&IGDB{}) }
+
+// beatTimes are how long players took to finish a game (IGDB counts seconds).
+func beatTimes(ctx context.Context, id int) (core.BeatTimes, error) {
+	var out []struct {
+		Hastily    int `json:"hastily"`
+		Normally   int `json:"normally"`
+		Completely int `json:"completely"`
+	}
+	if err := igdbQuery(ctx, "game_time_to_beats", "fields hastily,normally,completely; where game_id = "+strconv.Itoa(id)+"; limit 1;", &out); err != nil || len(out) == 0 {
+		return core.BeatTimes{}, err
+	}
+	return core.BeatTimes{Fast: out[0].Hastily / 60, Main: out[0].Normally / 60, Full: out[0].Completely / 60, Source: "IGDB"}, nil
+}
+
+// TimesToBeat looks a game's times up by its IGDB id, or by its exact title
+// when it isn't linked (the year must agree when both are known).
+func (p IGDB) TimesToBeat(ctx context.Context, id, title string, year int) (core.BeatTimes, error) {
+	if n := meta.Atoi(id); n > 0 {
+		return beatTimes(ctx, n)
+	}
+	res, err := p.Search(ctx, title, core.Game, true)
+	if err != nil {
+		return core.BeatTimes{}, err
+	}
+	for _, r := range res {
+		if core.NormTitle(r.Title) == core.NormTitle(title) && (year == 0 || r.Year == 0 || r.Year-year <= 1 && year-r.Year <= 1) {
+			return beatTimes(ctx, meta.Atoi(r.ID))
+		}
+	}
+	return core.BeatTimes{}, errors.New("no game with exactly this title on IGDB")
+}

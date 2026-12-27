@@ -218,12 +218,15 @@ func ApplyFields(dst, src *Media, fields []string) (imagesChanged bool) {
 			}
 		case "cast":
 			if len(src.Cast) > 0 {
-				dst.Cast = src.Cast
+				dst.Cast, dst.AllCast = src.Cast, src.AllCast
 				copySource(dst, src, "cast")
+			}
+			if src.Voices != nil {
+				dst.Voices = src.Voices
 			}
 		case "staff":
 			if len(src.Staff) > 0 {
-				dst.Staff = src.Staff
+				dst.Staff, dst.AllStaff = src.Staff, src.AllStaff
 				copySource(dst, src, "staff")
 				if v := src.Extra["staff_label"]; v != "" {
 					if dst.Extra == nil {

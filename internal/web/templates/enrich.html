@@ -10,7 +10,8 @@
   <input type="hidden" name="provider" value="{{$d.Prov}}"><input type="hidden" name="id" value="{{$d.CandID}}">{{with $d.CoverHint}}<input type="hidden" name="cover" value="{{.}}">{{end}}
   <div class="panel-head"><h2>Replace with data from {{(index $d.Cand.Sources "title").Provider}}: “{{$d.Cand.Title}}”{{if $d.Cand.Year}} ({{$d.Cand.Year}}){{end}}</h2>
     <div class="row gap"><button type="button" class="btn small" data-checkall="field">All</button><button type="button" class="btn small" data-checknone="field">None</button></div></div>
-  <p class="muted small">Missing fields are pre-selected. Nothing is changed until you press Apply.</p>
+  {{with $d.FieldMissing}}<div class="flash info">{{icon "info"}} {{if $d.FieldSame}}This source's {{lower .}} is the same as yours{{else}}No {{lower .}} data found here{{end}}, but possible updated data is available below. <a href="/entry/{{$e.ID}}/enrich?field={{$d.Field}}">Try another source</a> for the {{lower .}}.</div>
+  {{else}}<p class="muted small">Missing fields are pre-selected. Nothing is changed until you press Apply.</p>{{end}}
   <table class="table diff">
     <thead><tr><th></th><th>Field</th><th>Current</th><th>New</th></tr></thead>
     <tbody>{{range $d.Diff}}
