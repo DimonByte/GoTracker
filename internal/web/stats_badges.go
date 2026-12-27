@@ -57,6 +57,37 @@ type badge struct {
 	Kind             core.MediaType // for "finish N <type>" badges
 	Day              string         // when it was earned (YYYY-MM-DD)
 	Approx           bool           // Day is "by then" (earned before dates were kept)
+	Rarity           int            // 0 common … 4 legendary (see badgeRarity)
+}
+
+// RarityName and RarityKey name how hard a badge is to get, for people and for CSS.
+func (b badge) RarityName() string {
+	return [...]string{"Common", "Uncommon", "Rare", "Epic", "Legendary"}[clamp(b.Rarity, 0, 4)]
+}
+
+func (b badge) RarityKey() string { return strings.ToLower(b.RarityName()) }
+
+// rarityTop is the rarity of the last level of each group; its earlier levels
+// lead up to it. Groups that take years end at legendary, the ones a few
+// clicks can finish (lists, tags, plans…) stay lower. The rest end at epic.
+var rarityTop = map[string]int{
+	"Progress": 4, "Time": 4, "Active days": 4, "Streaks": 4, "Scores": 4, "Collection": 4, "Best year": 4, "Marathons": 4,
+	"Lists": 1, "Tags": 2, "Plans": 1, "Dropped": 1, "Notes": 2, "Local files": 2, "Multitasking": 1, "Favourites": 2,
+}
+
+// badgeRarity is the rarity of level i of n in a group.
+func badgeRarity(group string, kind core.MediaType, i, n int) int {
+	top, ok := rarityTop[group]
+	if !ok {
+		top = 3
+	}
+	if kind != "" { // "1000 anime watched"
+		top = 4
+	}
+	if n < 2 {
+		return 0
+	}
+	return i * top / (n - 1)
 }
 
 // badgeGroup is every level of one kind of badge, earned or not.
@@ -366,8 +397,8 @@ func buildBadges(t core.MediaType, c badgeCounts) (earned, next []badge, all []b
 		g := badgeGroup{Name: tr.group}
 		var best *badge
 		nextSet := false
-		for _, st := range tr.steps {
-			b := badge{Name: fmt.Sprintf(tr.name, st), Desc: fmt.Sprintf(tr.desc, st), Icon: tr.icon, Have: tr.have, Need: st, Kind: tr.kind}
+		for i, st := range tr.steps {
+			b := badge{Rarity: badgeRarity(tr.group, tr.kind, i, len(tr.steps)), Name: fmt.Sprintf(tr.name, st), Desc: fmt.Sprintf(tr.desc, st), Icon: tr.icon, Have: tr.have, Need: st, Kind: tr.kind}
 			if st == 1 && tr.one != "" {
 				b.Name = tr.one
 				b.Desc = strings.Replace(fmt.Sprintf(tr.desc, st), " 1 ", " your first ", 1)
@@ -390,6 +421,8 @@ func buildBadges(t core.MediaType, c badgeCounts) (earned, next []badge, all []b
 		}
 		all = append(all, g)
 	}
+	// the rarest first
+	sort.SliceStable(earned, func(i, j int) bool { return earned[i].Rarity > earned[j].Rarity })
 	sort.SliceStable(next, func(i, j int) bool { return next[i].Pct > next[j].Pct })
 	if len(next) > 6 {
 		next = next[:6]

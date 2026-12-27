@@ -1,66 +1,61 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$u := $p.User.Settings}}
 <div class="page-head">
   <div><h1>{{icon "folder"}} Local files</h1>
-  <p class="muted">Everything you've linked to local files or folders: videos, books, comics and installed games. Open any entry's <b>Files</b> tab to link more.</p></div>
-  {{if $d.Roots}}<form method="post" action="/local/scan" class="row gap" data-busy="Scanning your media folders…">{{template "csrf" $p}}
-    <label class="muted small" for="scanType">Scan for</label><select name="type" id="scanType" title="Only look for this kind of media">
-      <option value="">Everything</option>{{range types}}<option value="{{.Key}}" {{if eq ($p.Req.URL.Query.Get "type") (printf "%s" .Key)}}selected{{end}}>{{.Name}}</option>{{end}}</select>
-    <button class="btn primary" title="Look through the media folders for this kind of media">{{icon "scan"}} Scan media folders</button></form>{{end}}
+  <p class="muted">{{if $d.Total}}{{$d.Total}} title{{if ne $d.Total 1}}s{{end}} linked to files on this server{{if $d.Files}}, {{$d.Files}} file{{if ne $d.Files 1}}s{{end}} ({{bytes $d.Size}}){{if or $d.Type $d.Q}} in this list{{end}}{{end}}.{{else}}The videos, books, comics and games on this server that belong to your titles.{{end}}</p></div>
+  {{if $d.Folders}}<form method="post" action="/local/scan" class="row gap" data-busy="Looking through your media folders…">{{template "csrf" $p}}<input type="hidden" name="type" value="{{$d.Type}}">
+    <button class="btn primary" title="Look through the media folders for files that aren't linked yet">{{icon "scan"}} Find new files{{with $d.Type}} for {{(typeInfo .).Name}}{{end}}</button></form>{{end}}
 </div>
+{{with $d.Moved}}<div class="flash ok">{{icon "check"}} {{.}} title{{if gt . 1}}s{{end}} had moved to another media folder and {{if gt . 1}}were{{else}}was{{end}} relinked to the new location.</div>{{end}}
+<section class="lf-folders" aria-label="Media folders">
+  {{range $d.Folders}}<div class="lf-folder{{if .Gone}} gone{{end}}" title="{{.Path}}">{{if .Gone}}{{icon "alert"}}{{else}}{{icon "folder"}}{{end}}
+    <span><b>{{.Name}}</b><small>{{if .Gone}}Not connected. Is the drive plugged in, or the network share on?{{else}}{{.N}} title{{if ne .N 1}}s{{end}}{{end}}</small></span></div>{{end}}
+  {{if $d.Admin}}<a class="lf-folder add" href="/data#computer">{{if $d.Folders}}{{icon "settings"}}{{else}}{{icon "plus"}}{{end}}<span><b>{{if $d.Folders}}Change folders{{else}}Add a media folder{{end}}</b>{{if not $d.Folders}}<small>GoTracker then finds the files for your titles</small>{{end}}</span></a>
+  {{else if not $d.Folders}}<p class="muted">No media folders yet. An admin adds them under Data Providers → Media folders.</p>{{end}}
+</section>
+{{if not $d.Total}}<div class="empty">{{icon "folder" "big"}}<p>Nothing linked yet. {{if $d.Folders}}Press <b>Find new files</b>, or open{{else}}Open{{end}} a title and use its <b>Files</b> tab.</p></div>{{else}}
 <nav class="tabs">
-  <a href="/local" class="{{if not ($p.Req.URL.Query.Get "type")}}active{{end}}">{{icon "layers"}} All <em>{{$d.Total}}</em></a>
+  <a href="/local" class="{{if not $d.Type}}active{{end}}">{{icon "layers"}} All <em>{{$d.Total}}</em></a>
   {{range $p.Types}}{{$n := index $d.Counts (printf "%s" .Key)}}{{$on := eq $d.Type (printf "%s" .Key)}}{{if or $n $on}}<a href="/local?type={{.Key}}" class="{{if $on}}active{{end}}">{{icon .Icon}} {{.Name}} <em>{{$n}}</em></a>{{end}}{{end}}
 </nav>
-{{if not $d.Roots}}<div class="flash info">{{icon "info"}} {{if $d.Admin}}Add your media folders in <a href="/data#computer">Data Providers → Media folders</a> so “Find in media folders” can match titles automatically, and so other users can link files.{{else}}Ask an admin to add media folders so you can link files.{{end}}</div>
-{{else}}<p class="muted small media-roots">{{icon "folder"}} Media folders: {{range $i, $r := $d.Roots}}{{if $i}}, {{end}}<code>{{$r}}</code>{{end}}<br>
-  {{if $d.Admin}}<a href="/data#computer">{{icon "settings"}} Change media folders</a>{{else}}An admin can change them in Data Providers → Media folders.{{end}}</p>{{end}}
-{{with $d.GoneRoots}}<div class="flash err" role="alert">{{icon "alert"}} {{if eq (len .) 1}}This media folder can't be opened{{else}}These media folders can't be opened{{end}}: {{range $i, $r := .}}{{if $i}}, {{end}}<code>{{$r}}</code>{{end}}. Is the drive plugged in, or the network share on? Its titles stay linked and come back when it's there again.</div>{{end}}
-{{with $d.Unreachable}}<div class="flash warn" role="alert">{{icon "alert"}} The files of {{.}} title{{if gt . 1}}s{{end}} can't be reached: they were moved, renamed or deleted, their drive is missing, or this account may not open them. {{if ne $d.Show "unreachable"}}<a href="/local?show=unreachable{{with $d.Type}}&amp;type={{.}}{{end}}">Show {{if gt . 1}}them{{else}}it{{end}}</a>{{end}}</div>{{end}}
-{{with $d.Moved}}<div class="flash ok">{{icon "check"}} {{.}} title{{if gt . 1}}s{{end}} had moved to another media folder and {{if gt . 1}}were{{else}}was{{end}} relinked to the new location.</div>{{end}}
-{{if not $d.Total}}{{template "empty" "Nothing linked yet. Open an entry → Files → Link, or import Calibre / Playnite."}}{{else}}
+{{$bad := add $d.Unreachable $d.Empty}}
+{{if or $bad $d.Show}}<div class="lf-bad" role="status">{{icon "alert"}}
+  <span><b>{{if $bad}}{{$bad}} need{{if eq $bad 1}}s{{end}} a look{{else}}Nothing needs a look any more{{end}}</b>{{if $bad}}<small>{{if $d.Unreachable}}{{$d.Unreachable}} moved, renamed or on a drive that isn't connected{{end}}{{if and $d.Unreachable $d.Empty}}, {{end}}{{if $d.Empty}}{{$d.Empty}} with an empty folder{{end}}</small>{{end}}</span>
+  {{if $d.Show}}<a class="btn small" href="/local{{with $d.Type}}?type={{.}}{{end}}">{{icon "x"}} Show everything</a>{{else}}<a class="btn small" href="/local?{{with $d.Type}}type={{.}}&amp;{{end}}show=problems">Show {{if eq $bad 1}}it{{else}}them{{end}}</a>{{end}}</div>{{end}}
 <form class="toolbar" method="get" action="/local" data-autosubmit>
-  {{with $d.Type}}<input type="hidden" name="type" value="{{.}}">{{end}}
+  {{with $d.Type}}<input type="hidden" name="type" value="{{.}}">{{end}}{{with $d.Show}}<input type="hidden" name="show" value="{{.}}">{{end}}
   <input name="q" value="{{$d.Q}}" placeholder="Filter by title or path…" class="grow" aria-label="Filter by title or path" autocomplete="off">
   <select name="sort" aria-label="Sort">{{range $k, $v := dict "title" "Title" "recent" "Recently changed" "files" "Most files" "size" "Largest"}}<option value="{{$k}}" {{if eq $k $d.Sort}}selected{{end}}>{{$v}}</option>{{end}}</select>
-  <select name="show" aria-label="Show"><option value="">Everything</option>
-    <option value="problems" {{if eq $d.Show "problems"}}selected{{end}}>Needs attention</option>
-    <option value="unreachable" {{if eq $d.Show "unreachable"}}selected{{end}}>Can't be reached</option>
-    <option value="empty" {{if eq $d.Show "empty"}}selected{{end}}>Folder has no files</option></select>
-  <details class="pop lib-more"><summary class="btn ghost" title="Clear the list" aria-label="Clear the list">{{icon "more"}}</summary>
+  <details class="pop lib-more"><summary class="btn ghost" title="Unlink titles" aria-label="Unlink titles">{{icon "more"}}</summary>
     <div class="pop-body stack">
-      <p class="muted small">{{icon "info"}} Clearing only removes titles from this list (unlinks them). Your files stay where they are.</p>
-      <button class="btn small ghost wide" form="localClear" name="mode" value="unreachable" data-confirm="Remove every title whose files or folder can't be reached from the list? Your files aren't deleted.">{{icon "x"}} Clear unreachable</button>
-      <b class="danger-text">Danger zone</b>
-      <button class="btn small danger wide" form="localClear" name="mode" value="all" data-confirm="Remove every title{{if $d.Type}} in this library{{end}} from the local files list? Your files aren't deleted, but you'll need to link or scan them again.">{{icon "trash"}} Clear all{{if $d.Type}} in this library{{end}}</button>
+      <p class="muted small">{{icon "info"}} Unlinking takes titles off this page. Your files stay where they are.</p>
+      <button class="btn small ghost wide" form="localClear" name="mode" value="unreachable" data-confirm="Unlink every title whose files can't be reached? Your files aren't deleted.">{{icon "x"}} Unlink what can't be reached</button>
+      <button class="btn small danger wide" form="localClear" name="mode" value="all" data-confirm="Unlink every title{{if $d.Type}} in this library{{end}}? Your files aren't deleted, but you'll need to link or find them again.">{{icon "trash"}} Unlink all{{if $d.Type}} in this library{{end}}</button>
     </div>
   </details>
 </form>
 <form method="post" action="/local/clear" id="localClear">{{template "csrf" $p}}<input type="hidden" name="type" value="{{$d.Type}}"></form>
 <div class="bulkbar local-selbar" data-local-selbar hidden>
   <span><b data-sel-count>0</b> selected</span>
-  <button class="btn small" form="localClear" name="mode" value="selected" data-confirm="Remove the ticked titles from the local files list? Your files aren't deleted.">{{icon "x"}} Clear selected</button>
+  <button class="btn small" form="localClear" name="mode" value="selected" data-confirm="Unlink the ticked titles? Your files aren't deleted.">{{icon "x"}} Unlink</button>
   <span class="muted small">Your files stay where they are.</span>
 </div>
 {{if not $d.Rows}}<div class="empty"><p>Nothing matches. <a href="/local{{with $d.Type}}?type={{.}}{{end}}">Clear the filter</a></p></div>{{else}}
-<div class="table-wrap"><table class="table local-table">
-  <thead><tr><th><label class="cell-check"><input type="checkbox" data-check-all="#localRows" data-v="1" title="Tick all" aria-label="Tick all"></label></th><th></th><th>Title</th><th>Status</th><th>Files</th><th>Path</th><th></th></tr></thead>
-  <tbody id="localRows">{{range $d.Rows}}{{$e := .E}}{{$ti := typeInfo $e.Media.Type}}<tr>
-    <td><label class="cell-check"><input type="checkbox" name="ids" value="{{$e.ID}}" form="localClear" aria-label="Select {{titleOf $u $e.Media}}"></label></td>
-    <td class="thumb">{{if $e.Cover}}<img loading="lazy" decoding="async" src="{{img $e.Cover}}" alt="">{{end}}</td>
-    <td><a class="strong" href="/entry/{{$e.ID}}?tab=files">{{titleOf $u $e.Media}}</a><div class="muted small">{{$ti.Singular}}</div></td>
-    <td><span class="chip inline" style="color:{{statusColor $u $e.Status $e.CustomStatus}}">{{statusIcon $e.Status $e.CustomStatus}} {{statusText $u $e.Status $e.Media.Type $e.CustomStatus}}</span>
-      {{if and $ti.Unit (or $e.Progress $e.Media.TotalUnits)}}<div class="muted small">{{$e.Progress}}{{with $e.Media.TotalUnits}}/{{.}}{{end}} {{lower $ti.UnitShort}}</div>{{end}}</td>
-    <td>{{if not .OK}}<span class="warn small" title="The file or folder isn't there any more, or this account may not open it">{{icon "alert"}} Can't be reached</span>
-      <div class="small"><a href="/entry/{{$e.ID}}?tab=files">Fix the link</a></div>
-      {{else if and (eq .Files 0) (eq (print $e.Media.Type) "game")}}<span class="muted small" title="An installed game's folder: it holds the game, not videos or books, so there are no files to open here. It's still reachable.">{{icon "check"}} game folder</span>
-      {{else if eq .Files 0}}<span class="warn small" title="The folder is there, but has no videos, books or other files GoTracker can open">{{icon "alert"}} No files found in this folder</span>
-      <div class="small"><a href="/entry/{{$e.ID}}?tab=files">Link another folder</a></div>
-      {{else}}<span class="fk fk-{{.Kind}}">{{.Kind}}</span> {{.Files}}{{end}}</td>
-    <td><code class="path small" data-copy-text="{{$e.LocalPath}}" title="{{$e.LocalPath}} (click to copy)">{{.Rel}}</code></td>
-    <td class="nowrap">{{if and .OK (gt .Files 0)}}<a class="btn small{{if eq .Open "Play"}} play-now{{end}}" href="/play/{{$e.ID}}">{{if eq .Open "Play"}}{{icon "play"}}{{else}}{{icon "book"}}{{end}} {{.Open}}</a>{{end}}
-      {{with .Launch}}<a class="btn small" href="{{launchURL .}}">{{icon "rocket"}} Launch</a>{{end}}</td>
-  </tr>{{end}}</tbody>
-</table></div>
+<label class="check small lf-all"><input type="checkbox" data-check-all="#localRows" data-v="1"> Select all</label>
+<ul class="lf-list" id="localRows">{{range $d.Rows}}{{$e := .E}}{{$ti := typeInfo $e.Media.Type}}<li class="{{if or (not .OK) .Empty}}bad{{end}}">
+  <label class="cell-check"><input type="checkbox" name="ids" value="{{$e.ID}}" form="localClear" aria-label="Select {{titleOf $u $e.Media}}"></label>
+  <a class="lf-cover" href="/entry/{{$e.ID}}?tab=files" tabindex="-1" aria-hidden="true">{{if $e.Cover}}<img loading="lazy" decoding="async" src="{{img $e.Cover}}" alt="">{{else}}{{icon $ti.Icon}}{{end}}</a>
+  <div class="lf-main"><a class="strong" href="/entry/{{$e.ID}}?tab=files">{{titleOf $u $e.Media}}</a>
+    <code class="path" data-copy-text="{{$e.LocalPath}}" title="{{$e.LocalPath}} (click to copy)">{{.Rel}}</code></div>
+  <div class="lf-state"><span style="color:{{statusColor $u $e.Status $e.CustomStatus}}">{{statusIcon $e.Status $e.CustomStatus}} {{statusText $u $e.Status $e.Media.Type $e.CustomStatus}}</span>
+    {{if and $ti.Unit (or $e.Progress $e.Media.TotalUnits)}}<small>{{$e.Progress}}{{with $e.Media.TotalUnits}}/{{.}}{{end}} {{lower $ti.UnitShort}}</small>{{end}}</div>
+  <div class="lf-files">{{if not .OK}}<span class="warn" title="The file or folder isn't there any more, or this account may not open it">Can't be reached</span>
+    {{else if .Empty}}<span class="warn" title="The folder is there, but has no videos, books or other files GoTracker can open">Empty folder</span>
+    {{else if eq .Kind "game"}}<span title="A game folder: it holds the game, not videos or books">Game folder</span>
+    {{else}}<span>{{.Files}} {{if eq .Kind "video"}}video{{else if eq .Kind "audio"}}track{{else if eq .Kind "comic"}}comic{{else if or (eq .Kind "epub") (eq .Kind "pdf")}}book{{else}}file{{end}}{{if ne .Files 1}}s{{end}}</span><small>{{bytes .Size}}</small>{{end}}</div>
+  <div class="lf-do">{{if or (not .OK) .Empty}}<a class="btn small" href="/entry/{{$e.ID}}?tab=files">{{icon "link"}} Fix the link</a>
+    {{else if gt .Files 0}}<a class="btn small{{if eq .Open "Play"}} play-now{{end}}" href="/play/{{$e.ID}}">{{if or (eq .Kind "epub") (eq .Kind "pdf") (eq .Kind "comic")}}{{icon "book"}}{{else}}{{icon "play"}}{{end}} {{.Open}}</a>{{end}}
+    {{with .Launch}}<a class="btn small" href="{{launchURL .}}">{{icon "rocket"}} Launch</a>{{end}}</div>
+</li>{{end}}</ul>
 {{end}}
 {{end}}
 {{end}}

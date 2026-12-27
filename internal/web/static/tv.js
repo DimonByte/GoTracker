@@ -545,6 +545,15 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
       else v.currentTime = Math.min(v.duration - 1, v.currentTime + (+tvp.dataset.skip || 85));
       if (skipBtn) skipBtn.hidden = true;
     };
+    // every stretch that is loaded, where it is: after a jump there can be
+    // several, and the last of them may lie behind the one playing
+    const paintBuf = () => {
+      const d = v.duration;
+      if (!d || !isFinite(d)) return;
+      const st = [];
+      try { for (let i = 0; i < v.buffered.length; i++) { const a = v.buffered.start(i) / d * 100, b = Math.max(a + 0.4, v.buffered.end(i) / d * 100); st.push(`transparent ${a}%, var(--buf) ${a}%, var(--buf) ${b}%, transparent ${b}%`); } } catch (e) { /* not yet */ }
+      buf.style.background = st.length ? `linear-gradient(90deg, ${st.join(", ")})` : "none";
+    };
     const paint = () => {
       const d = v.duration || 0, pct = d ? (v.currentTime / d) * 100 : 0;
       done.style.width = pct + "%"; knob.style.left = pct + "%";
@@ -552,10 +561,11 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
       seek.setAttribute("aria-valuetext", `${clockOf(v.currentTime)} of ${clockOf(d)}`);
       $("#tvpCur").textContent = clockOf(v.currentTime);
       $("#tvpLeft").textContent = "−" + clockOf(d - v.currentTime);
-      try { if (v.buffered.length && d) buf.style.width = (v.buffered.end(v.buffered.length - 1) / d) * 100 + "%"; } catch (e) { /* not yet */ }
+      paintBuf();
       introTick();
     };
     v.addEventListener("timeupdate", paint);
+    ["progress", "seeking", "seeked", "loadeddata", "canplay", "canplaythrough", "suspend"].forEach((ev) => v.addEventListener(ev, paintBuf));
     v.addEventListener("progress", paint);
     v.addEventListener("loadedmetadata", paint);
     const paintPlay = () => { tvp.classList.toggle("paused", v.paused); if (v.paused) wake(); else armIdle(); };
@@ -668,7 +678,7 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
         // it goes by itself after 10 s: the seconds and a draining bar show when
         const secs = document.createElement("span"); secs.className = "vc-secs"; secs.setAttribute("aria-hidden", "true"); secs.textContent = "10 s";
         const bar = document.createElement("i"); bar.className = "vc-bar"; bar.setAttribute("aria-hidden", "true");
-        const b3 = document.createElement("button"); b3.type = "button"; b3.className = "tv-btn"; b3.textContent = "Don't ask again";
+        const b3 = document.createElement("button"); b3.type = "button"; b3.className = "tv-btn never"; b3.textContent = "Don't ask again";
         b3.addEventListener("click", async () => { done(); try { await post("/settings/player-auto-skip", { on: "", part: "ask" }); tvp.dataset.ask = ""; showFlash("Won't ask again"); } catch (e) { showFlash(e.message); } });
         acts.append(b1, b2, b3, secs); box.append(t, acts, bar); tvp.append(box);
         b1.focus({ preventScroll: true }); sound("tv-panel");

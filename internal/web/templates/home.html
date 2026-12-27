@@ -127,7 +127,7 @@
 {{end}}
 
 {{define "actItem"}}{{$a := .A}}
-<li>{{if $a.Cover}}<img decoding="async" loading="lazy" src="{{img $a.Cover}}" alt="">{{else}}<span class="ph"></span>{{end}}
+<li>{{if $a.Cover}}<img decoding="async" loading="lazy" src="{{img $a.Cover}}" alt="">{{else}}<span class="ph">{{icon (typeInfo $a.Type).Icon}}</span>{{end}}
   <div><a href="/entry/{{$a.EntryID}}" class="strong">{{$a.Title}}</a>
   <span class="muted">{{if eq $a.Kind "progress"}}+{{$a.Amount}} {{(typeInfo $a.Type).UnitShort}} ({{$a.Detail}}){{else if eq $a.Kind "status"}}→ {{statusLabel (printf "%s" $a.Detail | toStatus) $a.Type}}{{else if eq $a.Kind "add"}}added{{else if eq $a.Kind "playtime"}}+{{minutes $a.Minutes}} played{{else if eq $a.Kind "import"}}imported{{if $a.Amount}} ({{$a.Amount}}){{end}}{{else}}{{$a.Kind}} {{$a.Detail}}{{end}}</span></div>
   <time>{{date $a.Day}}</time></li>

@@ -1799,12 +1799,12 @@ html.gt-leaving .content { opacity: 0 !important; animation: none !important; }
 }
 @media (min-width: 861px) {
   body.side-top .nav-label, body.side-top .sidebar nav > a { white-space: nowrap; }
-  body.side-top.top-merged.top-icons .nav-label > span, body.side-top.top-merged.top-icons .brand-text { display: none; }
+  body.side-top.top-merged.top-icons .nav-label span, body.side-top.top-merged.top-icons .brand-text { display: none; }
   body.side-top.top-merged.top-icons .nav-label { padding: 7px 9px; }
 }
 @media (min-width: 861px) and (max-width: 1400px) {
   body.side-top.top-merged .sidebar > .topbar .hide-sm { display: none; }
-  body.side-top.top-merged .nav-label > span { display: none; }
+  body.side-top.top-merged .nav-label span { display: none; }
   body.side-top.top-merged .brand-text { display: none; }
 }
 
@@ -2111,7 +2111,7 @@ body.no-anim .nav-art-track{animation:none!important}
 .yt-sound:hover{background:rgba(0,0,0,.9)}
 
 /* Back / Forward: no page fade (see base.html) */
-html.gt-histnav .content, html.gt-histnav .grid .card, html.gt-histnav .shelf .card, html.gt-histnav .tabpane { animation: none !important; }
+html.gt-still .content, html.gt-histnav .content, html.gt-histnav .grid .card, html.gt-histnav .shelf .card, html.gt-histnav .tabpane { animation: none !important; }
 
 /* entry page: Trailer panel (the player loads on a click) */
 .trailer-panel .panel-head { align-items: center; }
@@ -2238,7 +2238,7 @@ html.gt-histnav .content, html.gt-histnav .grid .card, html.gt-histnav .shelf .c
 
 /* the sidebar's selection sliding to its new button */
 /* the same for a row of tabs: .tab-ink is the selection on its way to the new tab (gtTabMove in app.js) */
-.tab-ink{position:absolute;z-index:0;pointer-events:none;will-change:transform;margin:0!important}
+.tab-ink{position:absolute;z-index:0;transform-origin:0 0;pointer-events:none;will-change:transform;margin:0!important}
 .tab-moving > :is(a, button){position:relative;z-index:1}
 .tab-moving .tab-to{background:transparent!important;background-image:none!important;box-shadow:none!important;border-color:transparent!important;transition:none!important}
 .pane-in{animation:gtFadeUp .2s ease-out both}
@@ -2419,10 +2419,7 @@ body.pb-circle .quickbar .qb-bar{flex:0 0 auto}
 /* Local files: the selection bar sits above the table, not fixed to the screen */
 .local-selbar{position:static;display:flex;align-items:center;gap:12px;margin:0 0 10px;padding:8px 12px;transform:none}
 .local-selbar[hidden]{display:none}
-.local-table .path{cursor:copy;word-break:break-all}
-.local-table .cell-check{display:flex;align-items:center;justify-content:center;min-width:32px;min-height:32px;cursor:pointer}
 .media-roots code{word-break:break-all}
-label[for=scanType]{white-space:nowrap;align-self:center}
 
 /* Admin → Storage: the Images and Cached pictures groups side by side */
 .stor-groups{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin:22px 0 6px}
@@ -2502,7 +2499,7 @@ body.theater .vstage video{max-height:90vh}
 .vov-rail{position:relative;width:100%;height:4px;border-radius:4px;background:rgba(255,255,255,.25);overflow:hidden;transition:height .12s}
 .vov-seek:hover .vov-rail,.vov-seek:focus-visible .vov-rail,.vstage.seeking .vov-rail{height:7px}
 .vov-rail i{position:absolute;left:0;top:0;bottom:0;width:0}
-.vov-buf{background:rgba(255,255,255,.35)}
+.vov-rail .vov-buf{--buf:rgba(255,255,255,.38);width:100%;background:none}
 .vov-done{background:var(--vov-accent)}
 .vov-knob{position:absolute;top:50%;width:15px;height:15px;margin:-7.5px 0 0 -7.5px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.5);transform:scale(0);transition:transform .12s;pointer-events:none}
 .vov-seek:hover .vov-knob,.vov-seek:focus-visible .vov-knob,.vstage.seeking .vov-knob{transform:scale(1)}
@@ -3311,7 +3308,7 @@ html.tv-app body.tv-body { background: #070a12; color: var(--tv-ink); font: 1rem
 .tvp-seek { position: relative; padding: 1rem 0 .4rem; cursor: pointer; border-radius: .8rem; }
 .tvp-rail { position: relative; height: .4rem; border-radius: 999px; background: rgba(255,255,255,.22); transition: height .15s; }
 .tvp-rail i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; }
-.tvp-buf { background: rgba(255,255,255,.3); }
+.tvp-rail .tvp-buf { --buf: rgba(255,255,255,.34); width: 100%; background: none; }
 .tvp-done { background: var(--accent); }
 .tvp-knob { position: absolute; top: 50%; width: 1.1rem; height: 1.1rem; margin: -.55rem 0 0 -.55rem; border-radius: 50%; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.5); transform: scale(.7); transition: transform .15s; }
 .tvp-seek:focus .tvp-rail { height: .6rem; }
@@ -4419,7 +4416,7 @@ html.gt-rise .genre-tiles > .genre-tile.risen { animation: gtFadeUp .32s cubic-b
 .th-name { display: flex; flex-direction: column; min-width: 0; padding: 0 2px; }
 .th-name b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
 .th-name small { color: var(--muted); font-size: 12px; }
-.th-play { position: absolute; right: 10px; top: 10px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent, #fff); box-shadow: 0 6px 16px rgba(0,0,0,.4); opacity: 0; transform: scale(.9); transition: opacity .15s, transform .15s; }
+.th-play { position: absolute; right: 10px; top: 10px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink, #fff); box-shadow: 0 6px 16px rgba(0,0,0,.4); opacity: 0; transform: scale(.9); transition: opacity .15s, transform .15s; }
 .th-tile:hover .th-play, .th-play:focus-visible { opacity: 1; transform: none; }
 @media (hover: none) { .th-play { opacity: 1; transform: none; } }
 .seg a { display: inline-flex; align-items: center; gap: 6px; }
@@ -4497,6 +4494,25 @@ html.gt-rise .rise-quiet.risen { animation: none !important; opacity: 1; }
 /* another tab: what it shows fades in over what was there, and the rest stays still */
 html.gt-tabin::view-transition-new(root) { animation-duration: .2s; }
 html.gt-tabin .content { animation: none !important; }
+/* Back and Forward, the browser's own too: the page you leave slides out and the
+   other slides in; the bars around them stay where they are. gt-swap is there on
+   both pages only for that moment, so nothing else is taken for a moving part */
+html.gt-swap .sidebar { view-transition-name: gt-side; }
+html.gt-swap body:not(.top-merged) .topbar { view-transition-name: gt-top; }
+::view-transition-group(gt-side), ::view-transition-group(gt-top) { animation: none; z-index: 2; }
+::view-transition-old(gt-side), ::view-transition-old(gt-top) { display: none; }
+::view-transition-new(gt-side), ::view-transition-new(gt-top) { animation: none; }
+html.gt-navvt::view-transition-old(root) { animation: gtNavOut .18s ease-in both; --gt-to: 40px; mix-blend-mode: normal; }
+html.gt-navvt::view-transition-new(root) { animation: gtNavIn .3s cubic-bezier(.2,.7,.2,1) both; --gt-from: -40px; mix-blend-mode: normal; }
+html.gt-navvt.gt-navfwd::view-transition-old(root) { --gt-to: -40px; }
+html.gt-navvt.gt-navfwd::view-transition-new(root) { --gt-from: 40px; }
+@keyframes gtNavOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(var(--gt-to)); } }
+@keyframes gtNavIn { from { opacity: 0; transform: translateX(var(--gt-from)); } to { opacity: 1; transform: none; } }
+html.gt-histnav body.no-anim-back .content { animation: none !important; }
+/* a library's status tab: what was there steps back while the new titles are fetched */
+[data-lib-part="results"] { transition: opacity .16s ease; }
+[data-lib-part="results"].lib-going { opacity: .3; }
+body.no-anim [data-lib-part="results"].lib-going { opacity: 1; }
 
 /* ---------- smooth frames (30/60 fps floor) ----------
    Animations move only transform and opacity. Blurs behind small things on every
@@ -4717,7 +4733,7 @@ body.no-anim .seamless-status.loading, body.no-anim .seamless-status.loading::be
   body.side-pill.top-merged .sidebar > .topbar .net-label { display: none; }
 }
 /* below 1750px the menus show only their icons (the name is the tooltip), so search keeps its room */
-@media (min-width: 861px) and (max-width: 1750px) { body.side-pill .nav-label > span { display: none; } body.side-pill .nav-label { padding: 8px 11px; } }
+@media (min-width: 861px) and (max-width: 1750px) { body.side-pill .nav-label span { display: none; } body.side-pill .nav-label { padding: 8px 11px; } }
 @media (min-width: 861px) { body.side-pill.top-merged .sidebar nav { flex: none; } body.side-pill.top-merged .sidebar > .topbar .search { min-width: 120px; } }
 /* the search takes the free room in the pill (up to 520px) instead of leaving a gap beside it */
 /* the search takes all the free room in the pill, up to the buttons on the right (no gap beside it) */
@@ -5197,7 +5213,7 @@ html:not(.tv-view) .vplayer .vov-skips .vov-skip { zoom: 1; }
 .play-dlg:has(.pl-dlg) { width: min(640px, calc(100vw - 24px)); }
 .play-dlg .pl-dlg { position: static; max-height: min(70vh, 720px); overflow: auto; overscroll-behavior: contain; margin-top: 12px; padding: 0 4px 0 0; background: none; border: 0; box-shadow: none; width: auto; }
 .play-dlg .pl-dlg ol { list-style: none; margin: 0; padding: 0; }
-.play-dlg .pl-dlg .pl-item.on > a::after { content: "Up next"; margin-left: auto; align-self: center; font-size: 11.5px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+.pl-next { font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--accent); }
 
 /* pill layout: a background video runs up behind the pill like the background picture (same box) */
 @media (min-width: 861px) { body.side-pill .entry-video.replace { top: -110px; height: 466px; } }
@@ -5531,3 +5547,201 @@ button.ot-row { width: 100%; border: 0; background: none; text-align: left; font
 .prof-pic { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
 @media (max-width: 900px) { .prof-body { grid-template-columns: minmax(0, 1fr); } .prof-banner { height: 170px; } .prof-id .avatar-lg { width: 104px; height: 104px; font-size: 42px; } .prof-head.has-banner .prof-id { margin-top: -74px; } }
 @media (max-width: 520px) { .prof-stats dl { grid-template-columns: repeat(2, 1fr); } }
+
+/* ---------- scores and dates on an entry's header ----------
+   A plain row of label over value, no boxes: the numbers carry the colour. */
+.scoreline[hidden] { display: none !important; }
+.scoreline { display: flex; flex-wrap: wrap; gap: 8px 26px; margin: 2px 0 0; }
+.scoreline > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.scoreline dt { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text2); }
+.scoreline dt .icon { width: 12px; height: 12px; fill: currentColor; }
+.scoreline dt a { color: inherit; }
+.scoreline dt a:hover { color: var(--strong); text-decoration: underline; }
+.scoreline dd { margin: 0; font-size: 19px; line-height: 1.25; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--sc, var(--strong)); }
+.scoreline .sl-date dd { font-size: 15px; font-weight: 600; line-height: 1.65; color: var(--strong); }
+.scoreline dd small { font-size: 12.5px; font-weight: 400; color: var(--text2); }
+.scoreline .sl-mine { padding-right: 26px; border-right: 1px solid var(--line2); }
+.scoreline .sl-mine:last-child { padding-right: 0; border-right: 0; }
+.scoreline .sl-mine dt { color: var(--strong); font-weight: 600; }
+.scoreline .sl-mine dd { font-size: 24px; line-height: 1.1; }
+.detail-head .scoreline :is(dt, dd) { text-shadow: 0 1px 2px rgba(0,0,0,.55), 0 2px 12px rgba(0,0,0,.35); }
+:is([data-theme="light"], [data-theme="paper"], [data-theme="sepia"], [data-theme="classic"], [data-theme="aero"]) .detail-head .scoreline :is(dt, dd) { text-shadow: none; }
+
+/* ---------- badges: rarity ---------- */
+.ba-rar { font-size: 11.5px; color: var(--muted); }
+.prof-badges .ba-rar { display: block; }
+:is(.badge-award, .prof-badges li):is(.r-rare, .r-epic, .r-legendary):not(.locked) .ba-icon { position: relative; overflow: hidden; box-shadow: 0 0 0 2px var(--bg2), 0 0 0 3.5px color-mix(in srgb, var(--accent) 65%, transparent); }
+:is(.badge-award, .prof-badges li):is(.r-epic, .r-legendary):not(.locked) .ba-icon { box-shadow: 0 0 0 2px var(--bg2), 0 0 0 3.5px var(--accent), 0 0 14px color-mix(in srgb, var(--accent) 45%, transparent); }
+.badge-award.r-legendary:not(.locked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--bg2)); }
+:is(.r-epic, .r-legendary):not(.locked) .ba-rar { color: var(--text2); font-weight: 600; }
+/* a thin light passes over the icon now and then: seldom on rare ones, more often the rarer */
+:is(.badge-award, .prof-badges li):is(.r-rare, .r-epic, .r-legendary):not(.locked) .ba-icon::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 38%, rgba(255,255,255,.55) 50%, transparent 62%); transform: translateX(-110%); animation: gtGlint 9s ease-in-out infinite; }
+:is(.badge-award, .prof-badges li).r-epic:not(.locked) .ba-icon::after { animation-duration: 6s; }
+:is(.badge-award, .prof-badges li).r-legendary:not(.locked) .ba-icon::after { animation-duration: 4s; }
+@keyframes gtGlint { 0%, 80% { transform: translateX(-110%); } 100% { transform: translateX(110%); } }
+@media (prefers-reduced-motion: reduce) { body:not(.force-motion) .ba-icon::after { display: none; } }
+body.no-anim .ba-icon::after { display: none; }
+
+/* ---------- profile background ---------- */
+.prof-bg { display: grid; gap: 12px; }
+.prof-bg-view { height: 150px; border-radius: var(--radius); overflow: hidden; background: var(--panel2); }
+.prof-bg-view img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.prof-bg-view[hidden], .prof-bg-view img[hidden] { display: none; }
+
+/* ---------- the groups of a top bar: a link of their own, and what waits inside ---------- */
+.sidebar nav .nav-label a.nav-go { display: inline-flex; align-items: center; gap: 7px; margin: 0; padding: 0; background: none; box-shadow: none; color: inherit; font: inherit; border-radius: inherit; }
+.sidebar nav .nav-label a.nav-go::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.nav-label:has(.nav-go) { position: relative; }
+.nav-label:has(.nav-go) .nav-add { position: relative; z-index: 1; }
+.nav-label .nav-n { display: none; font-style: normal; font-size: 11px; font-weight: 700; line-height: 17px; min-width: 17px; padding: 0 5px; border-radius: 999px; text-align: center; background: var(--panel2); color: var(--text2); font-variant-numeric: tabular-nums; }
+.nav-label .nav-n.err { background: var(--err); color: #fff; }
+.nav-label .nav-n.warn { background: color-mix(in srgb, var(--warn) 24%, var(--panel2)); color: var(--strong); }
+.sidebar .nav-group.folded .nav-label .nav-n { display: inline-block; margin-left: 8px; }
+@media (min-width: 861px) { body.side-top .nav-label .nav-n { display: inline-block; } }
+
+/* ---------- a top bar that stays at the top of the page (Settings → Appearance) ---------- */
+body.bar-static:not(.side-top) .topbar { position: relative; }
+@media (min-width: 861px) {
+  body.bar-static.side-top .sidebar { position: absolute; }
+  body.bar-static.side-top:not(.top-merged) .topbar { position: relative; top: 0; }
+  body.bar-static.side-pill .stuck-tabs { margin-top: 10px; border-radius: 26px; border-top-color: color-mix(in srgb, var(--line2) 80%, transparent); }
+  body.bar-static.side-pill nav[data-section-tabs] { top: 10px; }
+}
+body.bar-static:not(.side-pill) nav[data-section-tabs] { top: 0; }
+body.bar-static .sticky-bar { top: 0; }
+body.bar-static .home-editbar, body.bar-static .me-preview { top: 12px; }
+body.bar-static [id] { scroll-margin-top: 24px; }
+
+/* the filter box beside the tabs that follow the page */
+.stuck-find { display: flex; cursor: text; align-items: center; gap: 6px; flex: 0 0 180px; margin: 0; padding: 0 10px; height: 32px; border: 1px solid var(--line2); border-radius: var(--radius); background: var(--panel2); color: var(--muted); }
+.stuck-find:focus-within { border-color: var(--accent); }
+.stuck-find .icon { width: 14px; height: 14px; flex: none; }
+.stuck-tabs .stuck-find input, .stuck-tabs .stuck-find input:focus, .stuck-tabs .stuck-find input:hover { flex: 1; min-width: 0; width: 100%; min-height: 0; height: 100%; padding: 0; border: 0 !important; background: none !important; box-shadow: none !important; outline: none; }
+body.side-pill .stuck-find { border-radius: 999px; }
+@media (max-width: 700px) { .stuck-find { display: none; } }
+
+/* ---------- small ones ---------- */
+.hp-from { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 12.5px; color: var(--text2); }
+.hp-from span { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.hp-from .icon { width: 13px; height: 13px; flex: none; color: var(--muted); }
+.ph:has(> .icon), .ev-nocover { display: inline-grid; place-items: center; color: var(--muted); }
+.ph > .icon, .ev-nocover > .icon { width: 16px; height: 16px; }
+.btn.never, .tv-btn.never { color: color-mix(in srgb, var(--err) 55%, #fff); border-color: color-mix(in srgb, var(--err) 45%, transparent); }
+.btn.never:hover { background: color-mix(in srgb, var(--err) 22%, transparent); color: #fff; }
+#modalBody { position: relative; }
+.modal-x { position: absolute; top: 14px; right: 14px; z-index: 1; }
+.inv-dlg { padding: 20px 22px; display: grid; gap: 14px; }
+.inv-dlg h2 { margin: 0; padding-right: 40px; }
+.play-cont { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 10px 14px; border-radius: var(--radius); background: var(--accent); color: var(--accent-ink, #fff); text-decoration: none; }
+.play-cont:hover { filter: brightness(1.08); color: var(--accent-ink, #fff); }
+.play-cont > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.play-cont small { font-size: 13px; opacity: .92; }
+.play-cont .pc-ic { display: grid; place-items: center; flex: none; }
+.play-cont .pc-ic .icon { width: 22px; height: 22px; fill: currentColor; }
+
+/* ---------- motion: what opens, closes and changes (design kit §8) ---------- */
+/* a menu's own animation starts when it opens. Tied to the menu alone it ran
+   while the menu was still closed, and nothing moved when it was opened */
+@keyframes gtOpen { from { opacity: 0; scale: .96; translate: 0 -6px; } }
+@keyframes gtRise { from { opacity: 0; translate: 0 10px; } }
+@keyframes gtIcon { from { opacity: 0; scale: .5; } }
+details > .pop-body, .usermenu .menu { animation: none; }
+details[open] > :is(.pop-body, .menu) { animation: gtOpen .17s cubic-bezier(.2,.8,.2,1); }
+/* and it fades out when it closes (browsers without ::details-content close at once) */
+details:has(> .pop-body, > .menu)::details-content { transition: content-visibility .13s allow-discrete; }
+details > :is(.pop-body, .menu) { transition: opacity .13s ease, scale .13s ease; }
+details:not([open]) > :is(.pop-body, .menu) { opacity: 0; scale: .97; pointer-events: none; }
+:is(.bell, .act-ind, .netmenu) .menu { transform-origin: top right; }
+:is(.find-results, .setting-find-results, .title-pick-list):not([hidden]), .card-list-menu, .tag-peek:not([hidden]) { animation: gtOpen .16s cubic-bezier(.2,.8,.2,1); }
+:is(.vov-panel, .vov-list, .vov-speedpop, .vov-audiopop, .v-continue):not([hidden]) { animation: gtRise .18s cubic-bezier(.2,.8,.2,1); }
+.bulkbar:not([hidden]) { animation: gtRise .2s cubic-bezier(.2,.8,.2,1); }
+.adv-backdrop:not([hidden]) { animation: gtVtIn .18s ease-out; }
+/* windows close as they open; the page behind clears with them */
+dialog.modal { transition: opacity .14s ease, scale .14s ease, display .14s allow-discrete, overlay .14s allow-discrete; }
+dialog.modal:not([open]) { opacity: 0; scale: .98; pointer-events: none; }
+dialog.modal::backdrop { transition: opacity .14s ease, display .14s allow-discrete, overlay .14s allow-discrete; animation: gtVtIn .18s ease-out; }
+dialog.modal:not([open])::backdrop { opacity: 0; }
+/* play and pause turn into each other */
+.vov-btn:has(> .i-play), .tvp .tv-round:has(> .i-play) { display: inline-grid; place-items: center; }
+.vov-btn > .i-play, .vov-btn > .i-pause, .tvp .tv-round > .i-play, .tvp .tv-round > .i-pause { display: inline-flex !important; grid-area: 1 / 1; transition: opacity .16s ease, scale .2s cubic-bezier(.3,1.4,.5,1), rotate .2s ease; }
+.vstage:not(.paused) .vov-btn > .i-play, .vstage.paused .vov-btn > .i-pause, .tvp:not(.paused) .tv-round > .i-play, .tvp.paused .tv-round > .i-pause { opacity: 0; scale: .4; }
+.vstage:not(.paused) .vov-btn > .i-play, .tvp:not(.paused) .tv-round > .i-play { rotate: 45deg; }
+.vstage.paused .vov-btn > .i-pause, .tvp.paused .tv-round > .i-pause { rotate: -45deg; }
+/* icons drawn anew (the music players) pop in the same way */
+:is(.nb-play, #mpPlay, .mm-btn) > svg { animation: gtIcon .18s cubic-bezier(.3,1.4,.5,1); }
+/* the "…" turns, hearts and stars answer a click */
+.ent-more > summary .icon, .lib-more > summary .icon { transition: rotate .18s ease; }
+:is(.ent-more, .lib-more)[open] > summary .icon { rotate: 90deg; }
+.usermenu > summary > .icon:last-child { transition: rotate .18s ease; }
+.usermenu[open] > summary > .icon:last-child { rotate: 180deg; }
+.fav-toggle .icon, .card-fav .icon { transition: scale .25s cubic-bezier(.3,1.8,.5,1), fill .15s ease; }
+:is(.fav-toggle, .card-fav):active .icon { scale: .7; }
+.bell[open] > summary .icon { animation: gtRing .5s ease-in-out; }
+@keyframes gtRing { 20% { rotate: 14deg; } 45% { rotate: -11deg; } 70% { rotate: 6deg; } }
+body.no-anim details::details-content { transition: none; }
+@media (prefers-reduced-motion: reduce) { body:not(.force-motion) details::details-content { transition: none; } }
+.sidebar nav .nav-label a.nav-go .icon { color: inherit; }
+
+/* ---------- Local files ---------- */
+.lf-folders { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 18px; }
+.lf-folder { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 340px; padding: 9px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--text); }
+.lf-folder > .icon { width: 18px; height: 18px; flex: none; color: var(--accent); }
+.lf-folder > span { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.lf-folder b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--strong); }
+.lf-folder small { font-size: 12.5px; color: var(--text2); }
+.lf-folder.gone { border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
+.lf-folder.gone > .icon { color: var(--warn); }
+.lf-folder.add { border-style: dashed; background: none; }
+.lf-folder.add:hover { border-color: var(--accent); }
+.lf-bad { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; padding: 10px 14px; border-radius: var(--radius); border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--line)); background: color-mix(in srgb, var(--warn) 7%, var(--panel)); }
+.lf-bad > .icon { width: 18px; height: 18px; flex: none; color: var(--warn); }
+.lf-bad > span { flex: 1; display: flex; flex-direction: column; }
+.lf-bad small { font-size: 13px; color: var(--text2); }
+.lf-all { margin: 0 0 8px 14px; }
+.lf-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.lf-list > li { display: grid; grid-template-columns: 24px 40px minmax(0, 1fr) 150px 120px auto; align-items: center; gap: 14px; padding: 9px 14px; content-visibility: auto; contain-intrinsic-size: auto 74px; }
+.lf-list > li + li { border-top: 1px solid var(--line); }
+.lf-list > li:hover { background: color-mix(in srgb, var(--panel2) 55%, transparent); }
+.lf-list .cell-check { display: grid; place-items: center; min-height: 32px; cursor: pointer; }
+.lf-cover { width: 40px; height: 56px; border-radius: 6px; overflow: hidden; display: grid; place-items: center; background: var(--panel2); color: var(--muted); }
+.lf-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lf-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.lf-main > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lf-main .path { font-size: 12.5px; color: var(--muted); background: none; padding: 0; cursor: copy; }
+.lf-state, .lf-files { display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; }
+.lf-state .icon { width: 13px; height: 13px; }
+.lf-state small, .lf-files small { font-size: 12.5px; color: var(--text2); font-variant-numeric: tabular-nums; }
+.lf-do { display: flex; gap: 8px; justify-content: flex-end; min-width: 130px; }
+@media (max-width: 900px) {
+  .lf-list > li { grid-template-columns: 24px 40px minmax(0, 1fr) auto; }
+  .lf-state { display: none; }
+  .lf-files { grid-column: 3; grid-row: 2; flex-direction: row; gap: 10px; margin-top: -8px; }
+  .lf-do { grid-column: 4; grid-row: 1 / 3; min-width: 0; }
+}
+
+/* ---------- options that can't work where GoTracker runs (Docker) ---------- */
+fieldset.off-wrap { border: 0; margin: 0; padding: 0; min-width: 0; opacity: .5; }
+fieldset.off-wrap a, fieldset.off-wrap summary { pointer-events: none; }
+
+/* ---------- 27 Dec 2026: the cast by language, characters beside your titles ---------- */
+.lang-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 12px; }
+.lang-tabs a { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 9px; color: var(--text2); font-size: 13px; font-weight: 550; text-decoration: none; }
+.lang-tabs a:hover { color: var(--strong); background: color-mix(in srgb, var(--strong) 7%, transparent); }
+.lang-tabs a.on { color: var(--strong); background: var(--accent-soft); }
+.lang-tabs em { font-style: normal; font-size: 11.5px; color: var(--muted); }
+.lang-tabs .icon { width: 15px; height: 15px; }
+.chip .flag, .voiced .flag { width: 18px; height: 12px; }
+.chip .flag { vertical-align: -1px; }
+.voiced { display: grid; gap: 3px; margin: 0; font-size: 13px; }
+.voiced > div { display: flex; gap: 10px; align-items: baseline; }
+.voiced dt { display: inline-flex; align-items: center; gap: 7px; min-width: 112px; color: var(--muted); }
+.voiced dt .icon { width: 14px; height: 14px; }
+.voiced dd { margin: 0; min-width: 0; }
+.pt-main { display: flex; gap: 10px; align-items: flex-start; flex: 1; min-width: 0; color: inherit; text-decoration: none; }
+.pt-main > span { flex: 1; }
+.pt-row > .pt-parts { display: flex; flex: none; flex-direction: row; gap: 4px; }
+.pt-parts a { display: block; border-radius: 6px; }
+.pt-parts img, .pt-parts .avatar { width: 40px; height: 56px; border-radius: 6px; object-fit: cover; object-position: center 20%; transition: filter .15s; }
+.pt-parts a:hover img, .pt-parts a:hover .avatar { filter: brightness(1.18); }
+.hp-from .kv-logo { width: 34px; height: 20px; padding: 2px; border-radius: 4px; }
+.hp-from .flag { width: 20px; height: 13px; }

@@ -61,6 +61,7 @@
         <input name="font_custom" value="{{$s.FontCustom}}" placeholder="e.g. Inter, Segoe UI" data-font-custom {{if ne $s.FontFamily "custom"}}hidden{{end}} autocomplete="off" spellcheck="false"></label>
       <label>Corners<select name="corners">{{range $k, $v := dict "sharp" "Sharp" "rounded" "Rounded" "round" "Extra round"}}<option value="{{$k}}" {{if eq $k $s.Corners}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
       <label>Sidebar position<select name="sidebar_pos">{{range $k, $v := dict "left" "Left" "right" "Right" "top" "Top bar (libraries in a hover menu)" "pill" "Pill bar at the top (default)"}}<option value="{{$k}}" {{if eq $k $s.SidePos}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+      <label class="check"><input type="checkbox" name="bar_follow" {{if not $s.BarStatic}}checked{{end}}> The top bar follows the page as you scroll<span class="hint">Off: it stays at the top of the page. A library's tabs and filter still follow</span></label>
       <label title="How progress shows on cards and entry pages">Progress bars<select name="progress_style"><option value="" {{if not $s.ProgressStyle}}selected{{end}}>Normal (gradient bar)</option><option value="stepped" {{if eq $s.ProgressStyle "stepped"}}selected{{end}}>Stepped (one step per episode, up to 100)</option><option value="circle" {{if eq $s.ProgressStyle "circle"}}selected{{end}}>Circular</option></select></label>
       <label title="The view GoTracker opens in when you start the app or open it in a new browser window">Start in<select name="start_view"><option value=""{{if not $s.StartView}} selected{{end}}>The view I used last</option><option value="pc"{{if eq $s.StartView "pc"}} selected{{end}}>PC view</option><option value="tv"{{if eq $s.StartView "tv"}} selected{{end}}>TV view (remote and controller)</option></select></label>
       <label>Card size<select name="card_size">{{range $k, $v := dict "s" "Small" "m" "Medium" "l" "Large"}}<option value="{{$k}}" {{if eq $k $s.CardSize}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
@@ -128,6 +129,7 @@
         <label class="check"><input form="appearanceForm" type="checkbox" name="anim_hover_prog" {{if not $s.NoAnimHoverProg}}checked{{end}}> Replay a cover's progress bar when you hover it</label>
         <label class="check"><input form="appearanceForm" type="checkbox" name="anim_shine" {{if not $s.NoAnimShine}}checked{{end}}> Light sweep across covers on hover</label>
         <label class="check"><input form="appearanceForm" type="checkbox" name="anim_nav_slide" {{if not $s.NoAnimNavSlide}}checked{{end}}> The sidebar's selection slides to the button you click (instead of jumping there)</label>
+        <label class="check"><input form="appearanceForm" type="checkbox" name="anim_back" {{if not $s.NoAnimBack}}checked{{end}}> Slide between pages with the browser's or mouse's Back and Forward buttons<span class="hint">The same movement as GoTracker's own Back button (Chrome, Edge and Safari; other browsers slide the new page in only)</span></label>
         <label class="check"><input form="appearanceForm" type="checkbox" name="nav_art" {{if $s.NavArt}}checked{{end}}> Moving art behind the open library in the sidebar<span class="hint">Blurred pictures of your titles, drifting slowly</span></label>
         <label class="check"><input form="appearanceForm" type="checkbox" name="anim_tilt" {{if $s.AnimTilt}}checked{{end}}> Tilt covers toward the mouse (3D)</label>
       </div>
@@ -421,6 +423,7 @@
 <section class="panel" id="apps">
   <div class="panel-head"><h2>{{icon "external"}} {{tx $p "External apps"}}</h2></div>
   <p class="muted">Used by “Open externally” and “Show in folder” for local files when you're on the computer running GoTracker. Leave a box empty to use the system's default app. Paste the full path to the program (quotes are removed).</p>
+  {{if inDocker}}{{template "dockerNote" "GoTracker can't start programs on your computer from inside a container. Play in the browser, or download the file."}}<fieldset class="off-wrap" disabled>{{end}}
   <form method="post" action="/settings/apps" class="form-grid">{{template "csrf" $p}}
     {{if $d.DiscMay}}<input type="hidden" name="discs_set" value="1"><label class="check span2"><input type="checkbox" name="discs" {{if not $s.DiscsOff}}checked{{end}}> {{icon "disc"}} Use the disc drive: the Disc page, and a note when a DVD, Blu-ray or CD is put in</label>{{end}}
     <label>Video player<input name="player_app" data-pick="file" data-ext=".*" value="{{$s.PlayerApp}}" placeholder="C:\Program Files\VideoLAN\VLC\vlc.exe"></label>
@@ -432,7 +435,7 @@
     <label>Comic and manga viewer<span class="hint">Empty = the book reader</span><input name="comic_app" data-pick="file" data-ext=".*" value="{{$s.ComicApp}}" placeholder="C:\Program Files\CDisplayEx\CDisplayEx.exe"></label>
     <label>File manager for “Show in folder”<span class="hint">Empty = the system's</span><input name="file_manager_app" data-pick="file" data-ext=".*" value="{{$s.FileManagerApp}}" placeholder="C:\Program Files\Files\Files.exe"></label>
     <div class="span2"><button class="btn primary">Save</button></div>
-  </form>
+  </form>{{if inDocker}}</fieldset>{{end}}
 </section>
 
 <section class="panel" id="api">

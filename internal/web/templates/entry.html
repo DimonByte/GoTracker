@@ -54,21 +54,20 @@
         {{with $d.Disk}}<span class="disk-chip" {{if not (or .Known .Gone)}}data-disk="{{$e.ID}}"{{end}} title="What its folder takes, on the computer GoTracker runs on">{{icon "db"}} <span>{{if .Gone}}Not installed any more{{else if .Known}}{{bytes .Bytes}} on disk{{else}}Measuring…{{end}}</span></span>{{end}}
         {{with $d.Beat}}{{if .Main}}<a href="#beat" title="How long it takes to finish">{{icon "clock"}} {{minutes .Main}} to beat</a>{{end}}{{end}}
         {{with $m.Extra.players}}<span>{{icon "user"}} {{.}} players</span>{{end}}
-      {{if $d.Ratings}}
-      <div class="ratings in-facts">
-        {{if $d.X.AllAvg}}<span class="rating all-avg" title="The average of the {{$d.X.AllAvgN}} sites' scores (turn this off in Settings → Scoring)" style="--sc:{{scoreColorF $d.X.AllAvg}}"><b>{{avg10 $d.X.AllAvg}}</b><span>Average score</span></span>{{end}}
-        {{range $d.Ratings}}<a class="rating" {{if .URL}}href="{{safeURL .URL}}" target="_blank" rel="noopener"{{end}} title="Average rating on {{.Provider}}{{if .Count}} ({{.Count}} votes){{end}}" style="--sc:{{scoreColorF .Score}}"><b>{{avg10 .Score}}</b><span>{{.Provider}}</span></a>{{end}}
       </div>
-      {{end}}
-      </div>
+      <dl class="scoreline"{{if not (or $sc $d.Ratings $d.X.AllAvg $e.StartDate)}} hidden{{end}}>
+        {{if $sc}}<div class="sl-mine" data-sl="mine" style="--sc:{{scoreColor $e.Score}}" title="Your score"><dt>{{icon "star"}} Your score</dt><dd>{{$sc}}</dd></div>{{end}}
+        {{if $d.X.AllAvg}}<div style="--sc:{{scoreColorF $d.X.AllAvg}}" title="The average of the {{$d.X.AllAvgN}} sites' scores (turn this off in Settings → Scoring)"><dt>Average</dt><dd>{{avg10 $d.X.AllAvg}}</dd></div>{{end}}
+        {{range $d.Ratings}}<div style="--sc:{{scoreColorF .Score}}" title="Average rating on {{.Provider}}{{if .Count}} ({{.Count}} votes){{end}}"><dt>{{if .URL}}<a href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}}</a>{{else}}{{.Provider}}{{end}}</dt><dd>{{avg10 .Score}}</dd></div>{{end}}
+        {{if $e.StartDate}}<div class="sl-date" data-sl="start" title="Set automatically when the status changes, or under Notes, review &amp; dates"><dt>Started</dt><dd>{{date $e.StartDate}}</dd></div>
+        {{if $e.EndDate}}<div class="sl-date" data-sl="end"><dt>Finished</dt><dd>{{date $e.EndDate}}{{with took $e.StartDate $e.EndDate $ti.ConsumeWord}} <small>{{.}}</small>{{end}}</dd></div>{{end}}{{end}}
+      </dl>
       <div class="summary-chips">
         <span class="top-tags">{{$tt := topTags $e}}{{range $tt.Show}}{{if .Mine}}<a class="tag" style="{{tagCol $p.User.Settings .Name}}" href="/library/{{$m.Type}}?tag={{.Name}}" title="Your tag: see your other titles with it">{{icon "tag"}} {{.Name}}</a>{{else}}<a class="tag subtle" href="/library/{{$m.Type}}?genre={{.Name}}" title="Genre: see your other titles with it">{{.Name}}</a>{{end}}{{end}}{{with $tt.More}}<a class="tag-more" href="#overview" data-goto="entry-details" title="{{range $i, $t := .}}{{if $i}}, {{end}}{{$t.Name}}{{end}}">{{icon "plus"}} {{len .}} more tag{{if ne (len .) 1}}s{{end}}</a>{{end}}
           {{if not (encrypted $e.Notes)}}<a class="tag-add" href="/entry/{{$e.ID}}?edit=1#tags" data-add-tags title="Add your own tags to this entry">{{icon "plus"}} {{if $e.Tags}}Edit tags{{else}}Add tags{{end}}</a>{{end}}</span>
         {{if gt $e.Priority 0}}<span class="chip inline big prio-text p{{$e.Priority}}" title="The priority you gave it (sort and filter your library by it)">{{icon "flag"}} {{priority $e.Priority}} priority</span>{{end}}
         {{with $d.ManyStores}}<a class="chip inline big warn-chip" href="/entry/{{$e.ID}}?tab=owned" title="See your copies">{{icon "info"}} You own this on {{.}}</a>{{end}}
         {{if $e.HasStrayEndDate}}<span class="chip inline big warn-chip stray-end-chip" title="The finish date is meant for completed entries — this one is {{statusText $u $e.Status $m.Type $e.CustomStatus}}">{{icon "info"}} Finished {{date $e.EndDate}}, but not completed <button type="button" class="link-btn" data-clear-end="{{$e.ID}}">Clear finish date</button></span>{{end}}
-        {{if $e.StartDate}}<span class="chip inline big date-chip" title="Started {{dateText $e.StartDate}}{{if $e.EndDate}}, finished {{dateText $e.EndDate}}{{else}} (not finished yet){{end}} — set automatically when the status changes, or under Notes, review &amp; dates">{{icon "play"}} {{date $e.StartDate}}{{if $e.EndDate}} → {{date $e.EndDate}}{{end}}</span>{{end}}
-        {{if and $e.StartDate $e.EndDate}}{{with took $e.StartDate $e.EndDate $ti.ConsumeWord}}<span class="chip inline big took-chip" title="From the start date to the finish date">{{icon "clock"}} {{.}}</span>{{end}}{{end}}
       </div>
       <span id="qbHome" hidden></span>
       {{template "linkDlg" (dict "P" $p "E" $e "M" $m "X" $d.X "Link" $d.Link)}}
@@ -269,33 +268,7 @@
           {{with .Beside}}<div class="fran-beside"><span class="fran-h">Beside it</span><div class="fran-row">{{range .}}{{template "franNode" (dict "N" . "P" $p)}}{{end}}</div></div>{{end}}
           {{template "franEdit" (dict "D" . "P" $p "ID" $e.ID)}}
         </section>{{end}}
-        {{if $m.Cast}}
-        <section class="panel">
-          <div class="panel-head"><h2>{{if or (eq $m.Type "anime") (eq $m.Type "manga") (eq $m.Type "vn")}}{{tx $p "Characters & voice actors"}}{{else}}{{tx $p "Cast"}}{{end}}</h2>{{with srcOf $m "cast"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{end}}{{end}}</div>
-          <div class="people">{{range $m.Cast}}
-            {{$drawn := or (eq $m.Type "anime") (eq $m.Type "manga") (eq $m.Type "vn")}}
-            {{$charImg := ""}}{{$personImg := .Image}}{{if .ActorImage}}{{$charImg = .Image}}{{$personImg = .ActorImage}}{{else if and $drawn .Character}}{{$charImg = .Image}}{{$personImg = ""}}{{end}}
-            <div class="person-cell">
-            <div class="person{{if .ActorImage}} with-char{{end}}">
-              <span class="faces">
-                {{if $personImg}}<a href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}"><img decoding="async" loading="lazy" src="{{img $personImg}}" alt="{{.Name}}"></a>{{end}}
-                {{if and .Character $charImg}}<a href="/people/view?kind=character&amp;name={{.Character}}&amp;from={{$e.ID}}" title="About {{.Character}} (the character)"><img decoding="async" class="{{if $personImg}}char-img{{end}}" loading="lazy" src="{{img $charImg}}" alt="{{.Character}}"></a>{{end}}
-                {{if not (or $personImg (and .Character $charImg))}}<a href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}"><span class="avatar">{{icon "user"}}</span></a>{{end}}
-              </span>
-              <span class="pc-names">
-                <span class="pc-name"><a class="pc-link strong" href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}{{if .Character}} ({{if $drawn}}voice actor{{else}}actor{{end}}){{end}}">{{personName $u .}}</a><a class="pc-find" href="/people/view?kind=person&amp;name={{.Name}}" data-find-name="{{.Name}}" title="Open {{.Name}}'s page in Characters &amp; People" aria-label="Open {{.Name}}'s page">{{icon "search"}}</a></span>
-                {{with .Character}}<span class="pc-name pc-char"><span class="muted">as</span> <a class="pc-link" href="/people/view?kind=character&amp;name={{.}}&amp;from={{$e.ID}}" title="About {{.}} (the character)">{{.}}</a><a class="pc-find" href="/people/view?kind=character&amp;name={{.}}" data-find-name="{{.}}" title="Open {{.}}'s page in Characters &amp; People" aria-label="Open {{.}}'s page">{{icon "search"}}</a></span>{{end}}
-                {{with .Role}}<small class="muted">{{.}}</small>{{end}}
-              </span>
-            </div>
-              <div class="fav-stars">
-                {{with .Character}}<span class="pc-acts"><button type="button" class="fav-star{{if index $d.FavPeople (favKey "character" . $m.ID)}} on{{end}}" data-fav-person data-kind="character" data-name="{{.}}" data-media="{{$m.ID}}" data-image="{{$charImg}}" title="Favourite character: {{.}}" aria-label="Favourite character {{.}}">{{icon "star"}}<small>Character</small></button>{{$n := index $d.SeenIn (print "character|" (lower .))}}<button type="button" class="fav-star other-titles{{if not $n}} none{{end}}" data-other-titles data-kind="character" data-name="{{.}}" data-from="{{$e.ID}}" title="{{if $n}}{{$n}} more of your titles with {{.}}{{else}}None of your other titles have {{.}}{{end}}">{{icon "layers"}}<small>Other titles{{with $n}} {{.}}{{end}}</small></button></span>{{end}}
-                <span class="pc-acts"><button type="button" class="fav-star{{if index $d.FavPeople (favKey "person" .Name 0)}} on{{end}}" data-fav-person data-kind="person" data-name="{{.Name}}" data-native="{{.Native}}" data-role="{{if .Character}}{{if $drawn}}Voice actor{{else}}Actor{{end}}{{else}}{{.Role}}{{end}}" data-image="{{$personImg}}" data-url="{{.URL}}" data-media="{{$m.ID}}" title="Favourite: {{.Name}}" aria-label="Favourite {{.Name}}">{{icon "star"}}<small>{{if .Character}}{{if $drawn}}Voice{{else}}Actor{{end}}{{else}}Favourite{{end}}</small></button>{{$n := index $d.SeenIn (print "person|" (lower .Name))}}<button type="button" class="fav-star other-titles{{if not $n}} none{{end}}" data-other-titles data-kind="person" data-name="{{.Name}}" data-from="{{$e.ID}}" title="{{if $n}}{{$n}} more of your titles with {{.Name}}{{else}}None of your other titles have {{.Name}}{{end}}">{{icon "layers"}}<small>Other titles{{with $n}} {{.}}{{end}}</small></button></span>
-              </div>
-            </div>{{end}}
-          </div>
-        </section>
-        {{end}}
+        {{if $m.Cast}}<section class="panel cast-panel" data-cast="{{$e.ID}}"{{if $d.Cast.Pending}} data-cast-wait{{end}}>{{template "castpanel" $p}}</section>{{end}}
         {{if $m.Staff}}
         <section class="panel">
           <div class="panel-head"><h2>{{with $m.Extra.staff_label}}{{.}}{{else}}{{tx $p "Staff & crew"}}{{end}}</h2>{{with srcOf $m "staff"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{end}}{{end}}</div>
@@ -396,7 +369,7 @@
               <span class="muted small">{{with .Location}}{{icon "pin"}} {{if encrypted .}}<span title="Encrypted" aria-label="Encrypted">{{icon "lock"}}</span>{{else}}{{.}}{{end}}{{end}} {{with money .Price .Currency}}· {{.}}{{end}} {{with .PurchasedAt}}· bought {{date .}}{{end}}</span></summary>
             {{if .Photos}}<div class="photos">{{range .Photos}}<figure><img decoding="async" src="/img/{{.File}}" alt="{{.Caption}}" data-zoom><figcaption>{{.Caption}}<form method="post" action="/attachment/{{.ID}}/delete" data-confirm="Delete this photo?">{{template "csrf" $p}}<button class="mini" title="Delete photo">{{icon "trash"}}</button></form></figcaption></figure>{{end}}</div>{{end}}
             {{template "invform" (dict "P" $p "E" $e "I" . "K" $d.InvKit)}}
-            <form method="post" action="/inventory/{{.ID}}/delete" data-confirm="Remove this copy from your inventory?">{{template "csrf" $p}}<button class="btn small danger">{{icon "trash"}} Remove copy</button></form>
+            <form method="post" action="/inventory/{{.ID}}/delete" data-confirm="Remove this copy from your inventory?">{{template "csrf" $p}}<input type="hidden" name="back" value="/entry/{{$e.ID}}?tab=owned"><button class="btn small danger">{{icon "trash"}} Remove copy</button></form>
           </details>
           {{else}}<p class="muted">No copies recorded yet. Add one below — Blu-ray, Steam, hardcover, vinyl…</p>{{end}}
           <details class="inv add" {{if not $d.Inventory}}open{{end}}><summary>{{icon "plus"}} Add a copy</summary>{{template "invform" (dict "P" $p "E" $e "I" nil "K" $d.InvKit)}}</details>
@@ -672,7 +645,7 @@ Darling in the FranXX E08.mp4</pre>
 {{end}}
 
 {{define "invform"}}{{$p := .P}}{{$e := .E}}{{$i := .I}}{{$k := .K}}{{$last := $k.Last}}{{$sg := $k.Suggest}}
-<form method="post" action="/entry/{{$e.ID}}/inventory" enctype="multipart/form-data" class="form-grid inv-form" data-inv-form>{{template "csrf" $p}}
+<form method="post" action="/entry/{{$e.ID}}/inventory" enctype="multipart/form-data" class="form-grid inv-form" data-inv-form>{{template "csrf" $p}}{{with .Back}}<input type="hidden" name="back" value="{{.}}">{{end}}
   {{if $i}}<input type="hidden" name="inv_id" value="{{$i.ID}}">{{else if $k.Templates}}
   <label class="span2">{{icon "copy"}} Use a template<select data-inv-template aria-label="Template"><option value="">— none —</option>{{range $k.Templates}}<option value="{{jsonAttr .}}">{{.Name}}</option>{{end}}</select></label>{{end}}
   <label>Format<input name="format" value="{{if $i}}{{$i.Format}}{{else}}{{index $last "format"}}{{end}}" placeholder="Blu-ray, Steam, Hardcover, Vinyl…" list="formats"></label>
@@ -695,6 +668,11 @@ Darling in the FranXX E08.mp4</pre>
 <datalist id="inv-store">{{range index $sg "store"}}<option>{{.}}</option>{{end}}</datalist>
 <datalist id="inv-edition">{{range index $sg "edition"}}<option>{{.}}</option>{{end}}</datalist>
 {{end}}
+
+{{/* one copy's form on its own, for the dialog on Owned & Inventory */}}
+{{define "invdlg"}}<div class="inv-dlg"><h2>{{icon "owned"}} {{titleOf .P.User.Settings .E.Media}}</h2>
+{{template "invform" .}}
+{{if .I}}<form method="post" action="/inventory/{{.I.ID}}/delete" data-confirm="Remove this copy from your inventory?">{{template "csrf" .P}}<input type="hidden" name="back" value="{{.Back}}"><button class="btn small danger">{{icon "trash"}} Remove copy</button></form>{{end}}</div>{{end}}
 
 {{define "quickedit"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$ti := typeInfo $m.Type}}{{$u := $p.User.Settings}}
 <form class="quickedit" method="post" action="/entry/{{$e.ID}}" data-quickedit data-seasons="{{jsonAttr $m.Seasons}}">
@@ -812,3 +790,29 @@ Darling in the FranXX E08.mp4</pre>
 </form></dialog>{{end}}
 
 {{define "linkPreset"}}{{$b := brand .L.Site}}<button type="button" class="fchip" data-link-url="{{.L.URL}}" data-link-site="{{.L.Site}}"{{if .Direct}} data-link-direct="1"{{end}}><span class="brand-mark" aria-hidden="true"{{with $b.Color}} style="--brand:{{.}}"{{end}}>{{$b.Mark}}</span> {{.L.Site}}</button>{{end}}
+{{define "castpanel"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$u := $p.User.Settings}}
+          <div class="panel-head"><h2>{{if or (eq $m.Type "anime") (eq $m.Type "manga") (eq $m.Type "vn")}}{{tx $p "Characters & voice actors"}}{{else}}{{tx $p "Cast"}}{{end}}</h2>{{with srcOf $m "cast"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{end}}{{end}}</div>
+          {{with $d.Cast.Tabs}}<nav class="lang-tabs" aria-label="{{tx $p "Language"}}">{{range .}}<a href="/entry/{{$e.ID}}?cast={{.Lang}}" data-cast-lang="{{.Lang}}" class="{{if .On}}on{{end}}"{{if .On}} aria-current="true"{{end}}>{{if .Flag}}{{.Flag}}{{else}}{{icon "globe"}}{{end}} {{tx $p .Lang}} <em>{{.N}}</em></a>{{end}}</nav>{{end}}
+          <div class="people">{{range $d.Cast.List}}
+            {{$drawn := or (eq $m.Type "anime") (eq $m.Type "manga") (eq $m.Type "vn")}}
+            {{$charImg := ""}}{{$personImg := .Image}}{{if .ActorImage}}{{$charImg = .Image}}{{$personImg = .ActorImage}}{{else if and $drawn .Character}}{{$charImg = .Image}}{{$personImg = ""}}{{end}}
+            <div class="person-cell">
+            <div class="person{{if .ActorImage}} with-char{{end}}">
+              <span class="faces">
+                {{if $personImg}}<a href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}"><img decoding="async" loading="lazy" src="{{img $personImg}}" alt="{{.Name}}"></a>{{end}}
+                {{if and .Character $charImg}}<a href="/people/view?kind=character&amp;name={{.Character}}&amp;from={{$e.ID}}" title="About {{.Character}} (the character)"><img decoding="async" class="{{if $personImg}}char-img{{end}}" loading="lazy" src="{{img $charImg}}" alt="{{.Character}}"></a>{{end}}
+                {{if not (or $personImg (and .Character $charImg))}}<a href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}"><span class="avatar">{{icon "user"}}</span></a>{{end}}
+              </span>
+              <span class="pc-names">
+                <span class="pc-name"><a class="pc-link strong" href="/people/view?kind=person&amp;name={{.Name}}" title="About {{.Name}}{{if .Character}} ({{if $drawn}}voice actor{{else}}actor{{end}}){{end}}">{{personName $u .}}</a><a class="pc-find" href="/people/view?kind=person&amp;name={{.Name}}" data-find-name="{{.Name}}" title="Open {{.Name}}'s page in Characters &amp; People" aria-label="Open {{.Name}}'s page">{{icon "search"}}</a></span>
+                {{with .Character}}<span class="pc-name pc-char"><span class="muted">as</span> <a class="pc-link" href="/people/view?kind=character&amp;name={{.}}&amp;from={{$e.ID}}" title="About {{.}} (the character)">{{.}}</a><a class="pc-find" href="/people/view?kind=character&amp;name={{.}}" data-find-name="{{.}}" title="Open {{.}}'s page in Characters &amp; People" aria-label="Open {{.}}'s page">{{icon "search"}}</a></span>{{end}}
+                {{with .Role}}<small class="muted">{{.}}</small>{{end}}
+              </span>
+            </div>
+              <div class="fav-stars">
+                {{with .Character}}<span class="pc-acts"><button type="button" class="fav-star{{if index $d.FavPeople (favKey "character" . $m.ID)}} on{{end}}" data-fav-person data-kind="character" data-name="{{.}}" data-media="{{$m.ID}}" data-image="{{$charImg}}" title="Favourite character: {{.}}" aria-label="Favourite character {{.}}">{{icon "star"}}<small>Character</small></button>{{$n := index $d.SeenIn (print "character|" (lower .))}}<button type="button" class="fav-star other-titles{{if not $n}} none{{end}}" data-other-titles data-kind="character" data-name="{{.}}" data-from="{{$e.ID}}" title="{{if $n}}{{$n}} more of your titles with {{.}}{{else}}None of your other titles have {{.}}{{end}}">{{icon "layers"}}<small>Other titles{{with $n}} {{.}}{{end}}</small></button></span>{{end}}
+                <span class="pc-acts"><button type="button" class="fav-star{{if index $d.FavPeople (favKey "person" .Name 0)}} on{{end}}" data-fav-person data-kind="person" data-name="{{.Name}}" data-native="{{.Native}}" data-role="{{if .Character}}{{if $drawn}}Voice actor{{else}}Actor{{end}}{{else}}{{.Role}}{{end}}" data-image="{{$personImg}}" data-url="{{.URL}}" data-media="{{$m.ID}}" title="Favourite: {{.Name}}" aria-label="Favourite {{.Name}}">{{icon "star"}}<small>{{if .Character}}{{if $drawn}}Voice{{else}}Actor{{end}}{{else}}Favourite{{end}}</small></button>{{$n := index $d.SeenIn (print "person|" (lower .Name))}}<button type="button" class="fav-star other-titles{{if not $n}} none{{end}}" data-other-titles data-kind="person" data-name="{{.Name}}" data-from="{{$e.ID}}" title="{{if $n}}{{$n}} more of your titles with {{.Name}}{{else}}None of your other titles have {{.Name}}{{end}}">{{icon "layers"}}<small>Other titles{{with $n}} {{.}}{{end}}</small></button></span>
+              </div>
+            </div>{{end}}
+          </div>
+{{end}}

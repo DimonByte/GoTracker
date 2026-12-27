@@ -24,6 +24,7 @@ Everything GoTracker does, grouped by area.
 - **Accept the sure ones** (Watch order page): a suggested order marked *Sure* is one name numbered 1, 2, 3… from one library, with none missing, that came out in that order. One button accepts them all; the rest stay for you to look at.
 - **Quick inventory entry**: places, stores and editions you've used before are suggested as you type (plus common ones like *Bedroom* or *Storage room*), the last values are remembered, *Bought on* starts at today, and you can save presets such as *Game · Bedroom* or *Blu-ray · Living room*. A copy's page links to price searches on Amazon, eBay (incl. sold listings), PriceCharting, BookFinder, Discogs or Blu-ray.com — opened by you, nothing is scraped.
 - **Inventory** for what you own: format, edition, where it's kept, price, purchase date, store, condition, quantity and notes, plus **photos** (the Blu-ray box, the signed copy…). The Owned page totals what you've spent.
+- **Edit** on every row of the Owned page opens that copy's details right there.
 - **Your own images**: upload a cover or background for any entry. Click any cover, background or photo to view it full screen.
 - **Dates fill themselves in**: switching to *Watching* sets the start date and *Completed* sets the finish date, both right away in the form.
 - **Rating systems**: 5 stars (half or whole), 5-point decimal, 10-point (whole or decimal), 100-point, or 3 smileys. Scores are stored at 0–100 precision, so switching systems loses nothing.
@@ -42,17 +43,19 @@ Everything GoTracker does, grouped by area.
 - The view you choose (covers, list, classic) **sticks** when you switch status tabs, per library.
 - **Show all providers** in search and Find metadata: also search sources made for other types — e.g. look up a mod on VNDB from the Game Mods tab; the result is added where you searched.
 - Edit **tags and genres as chips**: add, remove, rename and drag to reorder.
-- The sidebar shows how many entries are in Owned, Local files, Favorites, Lists and Upcoming.
+- The sidebar shows how many entries are in Owned, Local files, Favorites, Lists and Upcoming. In a top bar, *Coming up* and *Tools* show a number when something inside needs a look: titles out soon, radar finds, new errors, duplicates or an update.
 - **Views**: covers, large covers, cover wall, detailed list, compact list, or the **classic MyAnimeList list** (#, image, title, score, type, progress, tags, priority), grouped by status in its colours.
 - **Find similar** (an entry's *More* menu): every title in your libraries that shares its genres, tags or studio, ranked by how much they share. Drag the tags to say which count most, untick the ones to ignore, and leave out titles with tags you don't want.
 - **Playable first**: a library button that puts what you can play on this computer at the top, under its own heading.
 - **Hide library tabs** you never use (Settings → Libraries); empty libraries fold into *Show N empty* in the sidebar.
-- **Characters & People**: everyone in the cast and crew of what you track, filtered by name, title or age, with their picture and description.
+- **Characters & People**: everyone in the cast and crew of what you track, filtered by name, title or age, with their picture and description. A tab per language shows the voice actors heard in it. On a person's page, *In your titles* has a small picture of each character they play, which opens that character's page.
+- **Voice actors in every language**: an anime's *Characters & voice actors* has a tab for each language AniList knows (Japanese, English, French…), with the language it was made in first. Titles you already had get theirs the first time you open them.
 - Titles in **Romaji (Western order), Romaji or Native** script, and cast and staff names the same way.
 - Statistics: click a day on the heatmap to see exactly what you did that day, and browse the heatmap **year by year**.
 
 - **Comments, markers and screenshots** (*Comments* in the sidebar): every title with what was said about it, and your own markers and screenshots. Everyone on the server who has the title can reply, and you get a notification when someone answers you.
 - **Average score**: a title rated by two or more sites shows the average of them beside each site's own.
+- **Filter while you scroll**: a library's *Filter by title* box is also in the bar that follows you down the page. It changes the list in place; the search box in the top bar still searches everything.
 
 ## Plan and discover
 - **Tier list** (a library's *Tools* menu): drag covers into S, A, B, C and D rows (or pick one and press the letter), saved as you go, then **Save as a picture** to share it.
@@ -88,6 +91,9 @@ Everything GoTracker does, grouped by area.
 - **Translatable**: the interface reads its text from language files — see [Translating GoTracker](translating.md).
 - A faint **random banner** from your library behind the library header, with opacity and blur sliders. 18+ titles are left out unless you turned blur-18+ off.
 - A **profile** in the user menu at the top right: your picture, details, badges and favourite genres on the left; what you're on, favourites, what you finished last and recent activity on the right. *Edit profile* is a page of its own.
+- **Your profile's background**: a picture of your own, one from your favourites, or none, and which part of it shows (*Background* on the profile page).
+- **Badge rarity**: Common, Uncommon, Rare, Epic and Legendary, by how far along its group a badge is. Rare ones and up have a ring and catch the light now and then.
+- **A top bar that stays put** (Settings → Appearance): switch off *The top bar follows the page* and it scrolls away with the page. A library's tabs and filter still follow you.
 - **Status icons** everywhere (Planning, Watching, Completed, Paused, Dropped, Rewatching) and a **collapsible sidebar** (icons only).
 - **Where the menu sits** (Settings → Appearance → Sidebar position): on the left, on the right, as a **top bar**, or as a **Pill** (the default): one rounded, frosted bar floating at the top with every library and collection in its menus, and search, the bell and your profile on the right. Big pictures at the top of a page run up behind it. In the top bar and the Pill, Add, the network button, the bell and your profile sit together on the right; when the menus' names don't fit, the menus show only their icons.
 - **Entry tabs as pills** (on by default; Settings → Appearance): an entry page's tabs (Overview, Episodes, Seasons…) sit in one floating rounded bar with the open tab filled, to match the Pill; it works with any menu position.

@@ -260,7 +260,7 @@
       {{if $pa.LastSync}}<p class="muted small">Last sync {{ago $pa.LastSync}}: {{$pa.LastResult}}</p>{{end}}
     </form>
   </details>
-  <div class="mf-fold mf-line">{{icon "game"}} <b>Installed games</b><span class="muted small">Steam, Epic, GOG, Ubisoft Connect, Amazon, itch.io and Xbox{{if $d.S.AutoScanGames}}. New ones are added by themselves{{end}}</span><a class="btn small" href="/import/games">{{icon "scan"}} Scan installed games</a></div>
+  <div class="mf-fold mf-line">{{icon "game"}} <b>Installed games</b><span class="muted small">Steam, Epic, GOG, Ubisoft Connect, Amazon, itch.io and Xbox{{if $d.S.AutoScanGames}}. New ones are added by themselves{{end}}</span>{{if inDocker}}<button type="button" class="btn small" disabled title="A container can't see the games installed on your computer">{{icon "scan"}} Not available in Docker</button>{{else}}<a class="btn small" href="/import/games">{{icon "scan"}} Scan installed games</a>{{end}}</div>
 </section>
 
 <section class="panel" id="export">

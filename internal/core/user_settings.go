@@ -173,6 +173,7 @@ type UserSettings struct {
 	TVShowAll       bool              `json:"tv_show_all,omitempty"`        // TV view: also titles without files on this computer (after the playable ones)
 	StartView       string            `json:"start_view,omitempty"`         // view a new browser session opens in: "" last used, "pc", "tv"
 	ForceMotion     bool              `json:"force_motion,omitempty"`       // animate even when the system asks for reduced motion
+	PlayFirst       map[string]bool   `json:"play_first,omitempty"`         // library pages with "Playable first" on, by their path
 	PerPage         string            `json:"per_page,omitempty"`           // library entries per page: 25, 50, 100 or all ("" = 50)
 	ProviderKeys    map[string]string `json:"provider_keys,omitempty"`      // the user's own API keys (override the server's)
 	ProviderOff     map[string]bool   `json:"provider_off,omitempty"`       // metadata providers this user switched off
@@ -215,6 +216,8 @@ type UserSettings struct {
 	NoAnimHover     bool              `json:"no_anim_hover,omitempty"`     // no card hover / lift animations
 	NoAnimProgress  bool              `json:"no_anim_progress,omitempty"`  // progress bars don't animate
 	NoAnimPage      bool              `json:"no_anim_page,omitempty"`      // pages and cards don't fade in
+	BarStatic       bool              `json:"bar_static,omitempty"`        // the top bar scrolls away with the page instead of following it
+	NoAnimBack      bool              `json:"no_anim_back,omitempty"`      // the browser's Back and Forward switch at once instead of sliding
 	HighContrast    bool              `json:"high_contrast,omitempty"`     // stronger text, borders and focus rings
 	LargeText       bool              `json:"large_text,omitempty"`        // accessibility: everything a size bigger
 	BigTargets      bool              `json:"big_targets,omitempty"`       // accessibility: taller buttons, rows and steppers

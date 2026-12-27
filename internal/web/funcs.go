@@ -189,17 +189,9 @@ var funcs = template.FuncMap{
 	"webSearch":     webSearchURL,
 	"detailCrew":    detailCrew,
 	"topTags":       topTags,
-	"countries": func(c string) string {
-		var out []string
-		for _, p := range strings.Split(c, ",") {
-			if n := core.CountryName(p); n != "" {
-				out = append(out, n)
-			}
-		}
-		return strings.Join(out, ", ")
-	},
-	"statuses": func() []core.Status { return core.Statuses },
-	"types":    func() []core.TypeInfo { return core.AllTypes() },
+	"countries":     countryNames,
+	"statuses":      func() []core.Status { return core.Statuses },
+	"types":         func() []core.TypeInfo { return core.AllTypes() },
 	"score": func(rs core.RatingSystem, v *float64) string {
 		if v == nil {
 			return ""
@@ -820,6 +812,7 @@ var funcs = template.FuncMap{
 		}
 		return n
 	},
+	"inDocker":  func() bool { return InContainer },
 	"addrFixed": func() bool { return AddrFromFlag },
 	"fsize": func(n int64) string {
 		f := float64(n)
@@ -834,6 +827,14 @@ var funcs = template.FuncMap{
 	// pageQuery is the current query string with another page number. It is
 	// returned as template.URL: as a plain string html/template escaped its "="
 	// ("?page%3d2"), so every page link opened page 1 again.
+	"withQuery": func(r *http.Request, key, value string) template.URL {
+		q := r.URL.Query()
+		q.Del("page")
+		if q.Set(key, value); value == "" {
+			q.Del(key)
+		}
+		return template.URL(q.Encode()) // #nosec G203 -- as pageQuery below
+	},
 	"pageQuery": func(r *http.Request, page int) template.URL {
 		q := r.URL.Query()
 		q.Set("page", fmt.Sprint(page))
@@ -873,4 +874,15 @@ func metaDesc(s string) string {
 		s += "…"
 	}
 	return s
+}
+
+// countryNames spells out a title's countries ("JP,US" → "Japan, United States").
+func countryNames(c string) string {
+	var out []string
+	for _, p := range strings.Split(c, ",") {
+		if n := core.CountryName(p); n != "" {
+			out = append(out, n)
+		}
+	}
+	return strings.Join(out, ", ")
 }

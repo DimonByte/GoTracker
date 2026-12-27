@@ -891,12 +891,14 @@ func (s *Server) localPage(w http.ResponseWriter, r *http.Request) {
 		Launch string
 		Rel    string // the path inside its media folder (the full one is in E.LocalPath)
 		Open   string // the Open button's words: "Play ep 19", "Read"…
+		Empty  bool   // the folder is there, with nothing in it GoTracker can open
 	}
 	roots := s.mediaRoots()
 	q := strings.ToLower(strings.TrimSpace(qv.Get("q")))
 	show := qv.Get("show")
 	var rows []row
-	unreachable := 0 // of every linked entry, before the filter
+	unreachable, emptyN, files, size := 0, 0, 0, int64(0) // of every linked entry, before "show"
+	inRoot := map[string]int{}
 	warmMediaLists(entries, func(e *core.Entry) bool { return s.pathAllowed(u, e.LocalPath) })
 	for _, e := range entries {
 		if q != "" && !strings.Contains(strings.ToLower(e.Media.Title+" "+e.LocalPath), q) {
@@ -939,10 +941,19 @@ func (s *Server) localPage(w http.ResponseWriter, r *http.Request) {
 			rw.Open = "Open"
 		}
 		rw.Launch = gameLaunchURL(e)
-		empty := rw.OK && rw.Files == 0 && e.Media.Type != core.Game
-		if !rw.OK {
+		empty := rw.OK && rw.Files == 0 && rw.Kind != "game"
+		rw.Empty = empty
+		switch {
+		case !rw.OK:
 			unreachable++
+		case empty:
+			emptyN++
 		}
+		if rw.Kind != "game" { // an installed game's files aren't media
+			files += rw.Files
+			size += rw.Size
+		}
+		inRoot[rootOf(e.LocalPath, roots)]++
 		switch show {
 		case "unreachable":
 			if rw.OK {
@@ -986,16 +997,31 @@ func (s *Server) localPage(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = rs.Close()
 	}
-	// media folders that aren't there (a drive that isn't plugged in, a network share that's off)
-	var gone []string
+	// the media folders, with the ones that aren't there (a drive that isn't
+	// plugged in, a network share that's off)
+	type folder struct {
+		Path, Name string
+		Gone       bool
+		N          int
+	}
+	var folders []folder
 	for _, root := range roots {
-		if _, err := os.Stat(root); err != nil {
-			gone = append(gone, root)
+		_, err := os.Stat(root)
+		folders = append(folders, folder{Path: root, Name: firstNonEmptyStr(strings.Trim(filepath.Base(root), `\/.`), root), Gone: err != nil, N: inRoot[root]})
+	}
+	s.render(w, "local", s.page(r, "Local files", "local", map[string]any{"Rows": rows, "Folders": folders, "Admin": u.IsAdmin, "Counts": counts, "Total": total, "Moved": moved,
+		"Unreachable": unreachable, "Empty": emptyN, "Files": files, "Size": size,
+		"Q": qv.Get("q"), "Sort": sortBy, "Show": show, "Type": string(f.Type)}))
+}
+
+// rootOf is the media folder that holds path, "" for none of them.
+func rootOf(p string, roots []string) string {
+	for _, root := range roots {
+		if rel, err := filepath.Rel(root, p); err == nil && !strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel) {
+			return root
 		}
 	}
-	s.render(w, "local", s.page(r, "Local files", "local", map[string]any{"Rows": rows, "Roots": roots, "Admin": u.IsAdmin, "Counts": counts, "Total": total, "Moved": moved,
-		"Unreachable": unreachable, "GoneRoots": gone,
-		"Q": qv.Get("q"), "Sort": sortBy, "Show": show, "Type": string(f.Type)}))
+	return ""
 }
 
 // relToRoots is path inside the media folder that holds it ("Anime/Frieren"),

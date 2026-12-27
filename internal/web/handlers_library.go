@@ -565,11 +565,34 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	f.Favorite = f.Favorite || d.Adv["fav"] == "1"
 	if d.View == "mal" || d.View == "theatre" { // grouped by status, or in rows: show everything, not one page
 		f.Limit, f.Offset = 0, 0
-	} else if q.Get("playable") == "1" {
+	} else if s.playableFirst(u, viewKey, q) {
 		// the "Playable first" switch: what plays from this computer first, then the rest under "Not playable"
 		f.LocalFirst, d.Playable = true, true
 	}
 	return f, d
+}
+
+// playableFirst reads the "Playable first" switch and remembers it for this
+// page, as the view and the sort are.
+func (s *Server) playableFirst(u *core.User, page string, q url.Values) bool {
+	on := u.Settings.PlayFirst[page]
+	if v := q.Get("playable"); (v == "1" || v == "0") && (v == "1") != on {
+		on = v == "1"
+		st := u.Settings
+		m := map[string]bool{}
+		for k := range st.PlayFirst {
+			m[k] = true
+		}
+		if on {
+			m[page] = true
+		} else {
+			delete(m, page)
+		}
+		st.PlayFirst = m
+		_ = s.Store.SaveUserSettings(u.ID, st)
+		u.Settings = st
+	}
+	return on
 }
 
 func (s *Server) finishLib(d *libData, f core.EntryFilter) {
@@ -1559,13 +1582,11 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 		"Rewatches": s.Store.Rewatches(u.ID, e.ID), "Comments": s.commentThreads(u, comments), "CommentCount": len(comments), "Reminders": s.Store.Reminders(u.ID, e.ID, false), "ReminderPresets": reminderPresets, "E": e, "M": e.Media, "Acts": acts, "FavPeople": s.Store.FavPeopleKeys(u.ID), "Calendar": buildEntryCalendar(allActs, e.Media, u.Settings.WeekStart), "Lists": s.Store.Lists(u.ID), "InLists": inLists, "Sources": srcs, "Ratings": ratings,
 		"Missing": e.Media.MissingFields(), "Watched": e.WatchedMinutes(),
 		"MetaHave": metaHave, "MetaTotal": metaTotal,
-		"Inventory": s.Store.Inventory(u.ID, e.ID), "InvKit": map[string]any{"Suggest": s.Store.InventorySuggestions(u.ID), "Last": u.Settings.InvLast,
-			"Templates": u.Settings.InvTemplates, "Today": core.Today()}, "Prices": priceLinks(e.Media, ""), "Photos": s.Store.Attachments(u.ID, e.ID, 0), "Tab": r.URL.Query().Get("tab"),
+		"Inventory": s.Store.Inventory(u.ID, e.ID), "InvKit": s.invKit(u), "Prices": priceLinks(e.Media, ""), "Photos": s.Store.Attachments(u.ID, e.ID, 0), "Tab": r.URL.Query().Get("tab"),
 		"Seasons": e.Media.SeasonsProgress(e.Progress), "Providers": s.Reg.ForType(r.Context(), e.Media.Type), "EditMode": r.URL.Query().Get("edit") == "1"}
 	data["WatchOrder"] = s.watchOrderView(u, e)
 	if data["WatchOrder"] == (*watchOrderView)(nil) {
 		data["WOSuggest"] = s.watchOrderSuggest(u, e)
-		data["SeenIn"] = s.seenInFor(u, e)
 		data["Fran"] = s.franchiseMapFor(u, e)
 		data["Where"] = s.whereAmIFor(u, e, time.Now())
 	}
@@ -1624,7 +1645,10 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 		logos[n] = s.studioLogo(n)
 	}
 	data["Logos"] = logos
-	s.fillVoiceActors(e.Media)
+	voices, pending := s.voicesFor(e.Media)
+	cast := castFor(e.Media, voices, r.URL.Query().Get("cast"))
+	cast.Pending = pending
+	data["Cast"], data["SeenIn"] = cast, s.seenInFor(u, e, cast.List)
 	data["Local"] = isLocalRequest(r)
 	if shots, err := s.Store.ListShots(core.ShotFilter{UserID: u.ID, EntryID: e.ID, Sort: "time", Limit: 1000}); err == nil {
 		data["Shots"] = s.shotViews(u, shots)
@@ -1877,6 +1901,7 @@ func (s *Server) entryQuick(w http.ResponseWriter, r *http.Request) {
 		out["start_text"] = fmtDate(e.StartDate)
 	}
 	if e.EndDate != "" {
+		out["took_text"] = tookText(e.StartDate, e.EndDate, e.Media.Type.Info().ConsumeWord)
 		out["end_text"] = fmtDate(e.EndDate)
 	}
 	writeJSON(w, 200, out)
@@ -2363,10 +2388,10 @@ func (s *Server) favTabs(u *core.User, d *libData, tab string) {
 		return out
 	}
 	studios := count(func(e *core.Entry) []string { return e.Media.Studios }, func(n string, _ *core.Entry) string {
-		return "/library/all?studio=" + url.QueryEscape(n) + "&favorite=1"
+		return "/library/all?fav=1&studio=" + url.QueryEscape(n)
 	})
-	tags := count(func(e *core.Entry) []string { return append(append([]string{}, e.Tags...), e.Media.Tags...) }, func(n string, _ *core.Entry) string { return "/library/all?tag=" + url.QueryEscape(n) })
-	genres := count(func(e *core.Entry) []string { return e.Media.Genres }, func(n string, _ *core.Entry) string { return "/library/all?genre=" + url.QueryEscape(n) })
+	tags := count(func(e *core.Entry) []string { return append(append([]string{}, e.Tags...), e.Media.Tags...) }, func(n string, _ *core.Entry) string { return "/library/all?fav=1&tag=" + url.QueryEscape(n) })
+	genres := count(func(e *core.Entry) []string { return e.Media.Genres }, func(n string, _ *core.Entry) string { return "/library/all?fav=1&genre=" + url.QueryEscape(n) })
 	byType := map[core.MediaType]int{}
 	for _, e := range all {
 		byType[e.Media.Type]++
@@ -2389,17 +2414,17 @@ func (s *Server) favTabs(u *core.User, d *libData, tab string) {
 			add(string(ti.Key), ti.Name, ti.Icon, n)
 		}
 	}
-	switch tab {
+	switch tab { // the people belong to "Everything" and to their own two tabs only
 	case "characters":
 		d.FavPane, d.People = tab, chars
 	case "staff":
 		d.FavPane, d.People = tab, staff
 	case "studios":
-		d.FavPane, d.FavCount = tab, studios
+		d.FavPane, d.FavCount, d.People = tab, studios, nil
 	case "tags":
-		d.FavPane, d.FavCount = tab, tags
+		d.FavPane, d.FavCount, d.People = tab, tags, nil
 	case "genres":
-		d.FavPane, d.FavCount = tab, genres
+		d.FavPane, d.FavCount, d.People = tab, genres, nil
 	default:
 		if core.MediaType(tab).Valid() {
 			d.People = nil // a library's tab: its titles only

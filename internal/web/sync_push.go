@@ -22,6 +22,7 @@ func (s *Server) pushChange(old, e *core.Entry) {
 	if e == nil || e.Media == nil {
 		return
 	}
+	s.bumpRev(e.UserID)
 	c := apis.PushChange{}
 	cp := *e
 	c.Entry = &cp

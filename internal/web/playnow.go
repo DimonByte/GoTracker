@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"net/http"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -126,7 +127,13 @@ func (s *Server) playNowPage(w http.ResponseWriter, r *http.Request) {
 		}
 		tiles = append(tiles, t)
 	}
-	if qv.Get("sort") == "title" {
+	order := qv.Get("sort")
+	if order != "title" && order != "changed" {
+		order = "played"
+		at := s.Store.LastPlayed(u.ID)
+		sort.SliceStable(tiles, func(i, j int) bool { return at[tiles[i].E.ID] > at[tiles[j].E.ID] })
+	}
+	if order == "title" {
 		sort.SliceStable(tiles, func(i, j int) bool {
 			return strings.ToLower(tiles[i].E.Media.Title) < strings.ToLower(tiles[j].E.Media.Title)
 		})
@@ -142,7 +149,7 @@ func (s *Server) playNowPage(w http.ResponseWriter, r *http.Request) {
 		view = s.Store.GetSetting(vk)
 	}
 	data := map[string]any{
-		"Tiles": tiles, "Counts": counts, "Total": total, "Type": string(want), "Q": qv.Get("q"), "Sort": qv.Get("sort"), "View": view,
+		"Tiles": tiles, "Counts": counts, "Total": total, "Type": string(want), "Q": qv.Get("q"), "Sort": order, "View": view,
 	}
 	if want == core.MediaType("music") && view != "theatre" {
 		data["Artists"] = musicByArtist(tiles, tracksOf)
@@ -171,6 +178,9 @@ func (s *Server) playNowFiles(w http.ResponseWriter, r *http.Request) {
 			Seen: f.Episode > 0 && f.Episode <= e.Progress, Next: f.Index == next, Subs: len(f.Subs)})
 	}
 	res := map[string]any{"title": e.Media.Title, "id": strconv.FormatInt(e.ID, 10), "files": out}
+	if c := s.playContinue(u, e, files, next); c != nil {
+		res["cont"] = c
+	}
 	// ?html=1: the list as the video player draws it (pictures, names,
 	// lengths, and groups when an episode has more than one file)
 	if r.URL.Query().Get("html") == "1" && len(files) > 1 {
@@ -192,6 +202,33 @@ func (s *Server) playNowFiles(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, 200, res)
+}
+
+// playContinue is the button at the top of a title's episode window: the file
+// played last at the time it stopped, or the next episode when that one was
+// seen to the end. nil before anything was played or watched.
+func (s *Server) playContinue(u *core.User, e *core.Entry, files []MediaFile, next int) map[string]any {
+	name := func(f MediaFile) string {
+		if f.Episode > 0 {
+			return f.EpLong()
+		}
+		return f.ListLabel()
+	}
+	if p, ok := s.Store.LatestPlayPos(u.ID, e.ID); ok && p.Pos >= 5 && (p.Dur <= 0 || p.Pos < p.Dur*0.95) && (p.Episode == 0 || p.Episode > e.Progress) {
+		for _, f := range files {
+			if filepath.ToSlash(f.Rel) == p.File {
+				return map[string]any{"title": "Continue where you left off?", "text": name(f) + " at " + clockTime(p.Pos), "url": fmt.Sprintf("/play/%d?f=%d&t=%d", e.ID, f.Index, int(p.Pos))}
+			}
+		}
+	}
+	if e.Progress > 0 {
+		for _, f := range files {
+			if f.Index == next && f.Episode == e.Progress+1 {
+				return map[string]any{"title": "Continue where you left off?", "text": name(f), "url": fmt.Sprintf("/play/%d?f=%d", e.ID, f.Index)}
+			}
+		}
+	}
+	return nil
 }
 
 // musicByArtist groups albums by artist (A to Z), each artist's albums by

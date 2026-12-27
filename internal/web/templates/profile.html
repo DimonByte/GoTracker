@@ -1,10 +1,11 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$s := $d.S}}{{$pr := $d.P}}{{$u := .User.Settings}}
 <div class="prof">
 <header class="prof-head{{if $d.Banner}} has-banner{{end}}">
-  {{with $d.Banner}}<div class="prof-banner" aria-hidden="true"><img src="{{img .}}" alt=""></div>{{end}}
+  {{with $d.Banner}}<div class="prof-banner" aria-hidden="true"><img src="{{img .}}" alt="" style="object-position:center {{$d.BannerY}}%"></div>{{end}}
   <div class="prof-id">
     {{if $pr.Avatar}}<img decoding="async" class="avatar-lg" src="/img/{{$pr.Avatar}}" alt="">{{else}}<span class="avatar-lg initials" aria-hidden="true">{{firstLetter $p.User.DisplayName}}</span>{{end}}
     <div class="grow"><h1>{{$p.User.DisplayName}}</h1><p class="muted">@{{$p.User.Username}}</p></div>
+    <a class="btn ghost" href="/profile/edit#background">{{icon "photo"}} Background</a>
     <a class="btn" href="/profile/edit">{{icon "edit"}} Edit profile</a>
   </div>
 </header>
@@ -19,7 +20,7 @@
         {{if $s.LongestStreak}}<li>{{icon "chart"}} Longest streak: {{$s.LongestStreak}} {{if eq $s.LongestStreak 1}}day{{else}}days{{end}}</li>{{end}}
       </ul></section>
     {{if or $d.X.Badges $d.X.NextBadges}}<section class="panel" id="badges"><h2>Badges</h2>
-      {{with $d.X.Badges}}<ul class="prof-badges">{{range .}}<li title="{{.Desc}}{{if .Day}}, {{if .Approx}}by{{else}}on{{end}} {{date .Day}}{{end}}"><span class="ba-icon">{{icon .Icon}}</span><span>{{.Name}}</span></li>{{end}}</ul>{{else}}<p class="muted small">No badges yet. The first ones come quickly.</p>{{end}}
+      {{with $d.X.Badges}}<ul class="prof-badges">{{range .}}<li class="r-{{.RarityKey}}" title="{{.Desc}}{{if .Day}}, {{if .Approx}}by{{else}}on{{end}} {{date .Day}}{{end}}"><span class="ba-icon">{{icon .Icon}}</span><span>{{.Name}} <small class="ba-rar">{{tx $p .RarityName}}</small></span></li>{{end}}</ul>{{else}}<p class="muted small">No badges yet. The first ones come quickly.</p>{{end}}
       {{with $d.X.NextBadges}}<h3>Next up</h3><ul class="prof-next">{{range .}}<li title="{{.Desc}}"><span>{{.Name}}</span><small class="muted">{{.Have}} of {{.Need}}</small><span class="ba-prog"><i style="width:{{.Pct}}%"></i></span></li>{{end}}</ul>{{end}}
     </section>{{end}}
     {{with $s.TopGenres}}<section class="panel"><h2>Favourite genres</h2><div class="prof-genres">{{range $i, $g := .}}{{if lt $i 8}}<a class="tag" href="/library/all?genre={{$g.Key}}">{{$g.Key}} <em>{{$g.Value}}</em></a>{{end}}{{end}}</div></section>{{end}}
@@ -43,10 +44,10 @@
     {{if not $s.TotalEntries}}<div class="empty"><p>Nothing tracked yet. <a href="/search">Search for something</a> to add your first title.</p></div>{{end}}
     <section class="panel"><div class="panel-head"><h2>This year</h2><a class="more" href="/wrapped">Year in review</a></div>{{template "heatmap" $d.Weeks}}</section>
     {{with $d.Acts}}<section class="panel"><div class="panel-head"><h2>Recent activity</h2><a class="more" href="/history">History</a></div>
-      <ul class="feed">{{range .}}{{$ti := typeInfo .Type}}<li>{{if .Cover}}<img decoding="async" loading="lazy" src="{{img .Cover}}" alt="">{{else}}<span class="ph"></span>{{end}}
+      <ul class="feed">{{range .}}{{$ti := typeInfo .Type}}<li>{{if .Cover}}<img decoding="async" loading="lazy" src="{{img .Cover}}" alt="">{{else}}<span class="ph">{{icon $ti.Icon}}</span>{{end}}
         <div><a href="/entry/{{.EntryID}}" class="strong">{{.Title}}</a> <span class="muted">{{if eq .Kind "progress"}}{{.Amount}} more {{$ti.UnitShort}}{{else if eq .Kind "status"}}now {{statusLabel (toStatus .Detail) .Type | lower}}{{else if eq .Kind "add"}}added{{else if eq .Kind "playtime"}}played{{else}}{{.Kind}}{{end}}{{if .Minutes}}, {{minutes .Minutes}}{{end}}</span><small class="muted">{{date .Day}}</small></div></li>{{end}}</ul></section>{{end}}
     {{if $d.X.AllBadges}}<section class="panel">{{with $d.X.AllBadges}}<details class="all-badges" id="all-badges"><summary class="btn small ghost">{{icon "star"}} All badges — {{$d.X.EarnedCount}} of {{$d.X.TotalCount}} earned</summary>
-    {{range .}}<div class="badge-group"><h3>{{.Name}}</h3><div class="badges mini">{{range .Badges}}<div class="badge-award{{if not .Earned}} locked{{end}}" title="{{.Desc}}{{if not .Earned}} — {{.Have}} of {{.Need}}{{else}} — earned{{end}}"><span class="ba-icon">{{if .Earned}}{{icon .Icon}}{{else}}{{icon "lock"}}{{end}}</span><b>{{.Name}}</b>{{if .Day}}<small class="muted ba-date">{{if .Approx}}{{tx $p "Achieved by"}}{{else}}{{tx $p "Achieved"}}{{end}} {{date .Day}}</small>{{end}}{{if not .Earned}}<small class="muted">{{.Desc}}</small><span class="ba-prog"><i style="width:{{.Pct}}%"></i></span>{{end}}</div>{{end}}</div></div>{{end}}
+    {{range .}}<div class="badge-group"><h3>{{.Name}}</h3><div class="badges mini">{{range .Badges}}<div class="badge-award r-{{.RarityKey}}{{if not .Earned}} locked{{end}}" title="{{.RarityName}}. {{.Desc}}{{if not .Earned}} — {{.Have}} of {{.Need}}{{else}} — earned{{end}}"><span class="ba-icon">{{if .Earned}}{{icon .Icon}}{{else}}{{icon "lock"}}{{end}}</span><b>{{.Name}}</b><small class="ba-rar">{{tx $p .RarityName}}</small>{{if .Day}}<small class="muted ba-date">{{if .Approx}}{{tx $p "Achieved by"}}{{else}}{{tx $p "Achieved"}}{{end}} {{date .Day}}</small>{{end}}{{if not .Earned}}<small class="muted">{{.Desc}}</small><span class="ba-prog"><i style="width:{{.Pct}}%"></i></span>{{end}}</div>{{end}}</div></div>{{end}}
   </details>{{end}}</section>{{end}}
   </div>
 </div>

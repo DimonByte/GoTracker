@@ -256,7 +256,8 @@ func (s *Store) DeleteUser(userID int64, keepComments, keepFiles bool) (int, err
 func (s *Store) userFiles(userID int64) []string {
 	rows, err := s.DB.Query(`SELECT image FROM shots WHERE user_id=?1 UNION SELECT file FROM attachments WHERE user_id=?1
 		UNION SELECT custom_cover FROM entries WHERE user_id=?1 UNION SELECT custom_backdrop FROM entries WHERE user_id=?1
-		UNION SELECT coalesce(json_extract(profile,'$.avatar'),'') FROM users WHERE id=?1`, userID)
+		UNION SELECT coalesce(json_extract(profile,'$.avatar'),'') FROM users WHERE id=?1
+		UNION SELECT coalesce(json_extract(profile,'$.banner'),'') FROM users WHERE id=?1`, userID)
 	if err != nil {
 		return nil
 	}
@@ -289,7 +290,7 @@ func (s *Store) removeUnused(files []string) int {
 		var used int
 		err := s.DB.QueryRow(`SELECT (SELECT count(*) FROM shots WHERE image=?1)+(SELECT count(*) FROM attachments WHERE file=?1)
 			+(SELECT count(*) FROM entries WHERE custom_cover=?1 OR custom_backdrop=?1)+(SELECT count(*) FROM media WHERE cover_local=?1 OR backdrop_local=?1)
-			+(SELECT count(*) FROM users WHERE json_extract(profile,'$.avatar')=?1)
+			+(SELECT count(*) FROM users WHERE json_extract(profile,'$.avatar')=?1 OR json_extract(profile,'$.banner')=?1)
 			+(SELECT count(*) FROM settings WHERE key LIKE 'person:%' AND json_valid(value) AND json_extract(value,'$.file')=?1)`, f).Scan(&used)
 		if err != nil || used > 0 {
 			continue

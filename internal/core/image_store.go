@@ -109,7 +109,7 @@ func (s *Store) CleanImages() int {
 	add(`SELECT custom_cover, custom_backdrop FROM entries`)
 	add(`SELECT file, file FROM attachments`)
 	add(`SELECT image, image FROM shots`)
-	add(`SELECT json_extract(profile,'$.avatar'), '' FROM users`)
+	add(`SELECT coalesce(json_extract(profile,'$.avatar'),''), coalesce(json_extract(profile,'$.banner'),'') FROM users`)
 	add(`SELECT coalesce(json_extract(value,'$.file'),''), '' FROM settings WHERE key LIKE 'person:%' AND json_valid(value)`) // people's pictures
 	n := 0
 	root, err := os.OpenRoot(s.ImagesDir())

@@ -46,7 +46,7 @@ Your data stays in the volume, and the database is backed up before it is upgrad
 
 ## What doesn't work in a container
 
-Whatever needs the computer's own screen or drives: the tray icon, *Open externally*, starting games, the disc drive, and finding installed games. The addresses shown in Admin → Server hosting are the container's, not the server's.
+Whatever needs the computer's own screen or drives: the tray icon, *Open externally*, starting games, the disc drive, and finding installed games. Those settings are greyed out, with the reason beside them. GoTracker knows it is in a container from `GOTRACKER_DOCKER=1` (set in this image) or the file Docker and Podman put in every container; `GOTRACKER_DOCKER=0` turns that off. Admin → Server hosting can't show the server's address, because the container only knows its own.
 
 The image runs without root, and the compose file also takes away write access outside `/data` and every special permission. Its builds carry a signed record you can check:
 

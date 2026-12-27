@@ -11,7 +11,7 @@
         <button class="btn small ghost{{if $d.Following}} on{{end}}" aria-pressed="{{if $d.Following}}true{{else}}false{{end}}" title="Release radar: hear about {{.}}'s new titles">{{icon "radar"}} {{if $d.Following}}Following {{.}}{{else}}Follow {{.}}{{end}}</button></form>{{end}}
       {{with $d.List}}{{if .Description}}<p class="muted">{{.Description}}</p>{{end}}{{end}}
       {{if $d.Hidden}}{{with $d.HiddenTabs}}<nav class="tabs hidden-tabs" aria-label="Libraries"><a href="/library/all?hidden=1"{{if not $p.Type}} class="active"{{end}}>{{icon "layers"}} All <em>{{$d.HiddenAll}}</em></a>{{range .}}<a href="/library/{{.Key}}?hidden=1"{{if eq (print $p.Type) .Key}} class="active"{{end}}>{{icon .Icon}} {{.Name}} <em>{{.N}}</em></a>{{end}}</nav>{{end}}<p class="muted">Entries you've hidden (or blurred) one by one, and titles that would be hidden or blurred if “Hide 18+” were on, e.g. adult games. Hidden entries stay out of your libraries, home and search; change one from its page (the eye button next to the title).</p>{{end}}
-      <p class="muted small">{{$d.Total}} {{if eq $d.Total 1}}entry{{else}}entries{{end}}{{if $d.MeanN}} · <span class="mean" title="Average of your {{$d.MeanN}} scored entries">{{icon "star"}} Mean score <b style="color:{{scoreColorF $d.Mean}}">{{scoreF $p.RS $d.Mean}}</b>{{with $d.Grade}} <span class="grade" title="Based on your mean score (turn this off in Settings → Preferences)">({{.}})</span>{{end}}</span>{{end}}
+      <p class="muted small" data-lib-part="count">{{$d.Total}} {{if eq $d.Total 1}}entry{{else}}entries{{end}}{{if $d.MeanN}} · <span class="mean" title="Average of your {{$d.MeanN}} scored entries">{{icon "star"}} Mean score <b style="color:{{scoreColorF $d.Mean}}">{{scoreF $p.RS $d.Mean}}</b>{{with $d.Grade}} <span class="grade" title="Based on your mean score (turn this off in Settings → Preferences)">({{.}})</span>{{end}}</span>{{end}}
         {{if .Type}} · <a class="small" href="/stats?type={{.Type}}" title="Statistics for this library">{{icon "chart"}} Stats</a>{{end}}</p>
       {{if and .Type (ne $p.Nav "owned")}}<p class="muted small lib-storage" data-lib-storage="{{.Type}}" title="Metadata in the database, downloaded covers and backgrounds, cached pictures, and the local files linked to entries">{{icon "db"}} <span>Working out storage…</span> <a class="lib-storage-link" href="/storage/{{.Type}}" title="Open this library's storage: what each title takes" aria-label="Open this library's storage">{{icon "external"}}</a></p>{{end}}
     </div>
@@ -55,7 +55,7 @@
         </div></details>
       {{end}}
       {{if eq (printf "%s" .Type) "music"}}<form method="post" action="/local/scan" data-busy="Looking for music files…">{{template "csrf" $p}}<input type="hidden" name="type" value="music"><button class="btn ghost" title="Find albums in the media folders and read their tags and covers">{{icon "scan"}} Scan music files</button></form>{{end}}
-      {{if .Type}}<a class="btn ghost" data-pin="3" href="/library/{{.Type}}/random?status={{$d.Status}}{{$d.Keep}}" title="Open a random entry from this tab (Planning when on All)">{{icon "shuffle"}} Pick one for me</a>{{end}}
+      {{if .Type}}<a class="btn ghost" data-pin="3" data-lib-part="pick" href="/library/{{.Type}}/random?status={{$d.Status}}{{$d.Keep}}" title="Open a random entry from this tab (Planning when on All)">{{icon "shuffle"}} Pick one for me</a>{{end}}
       {{if eq $p.Nav "favorites"}}<a class="btn ghost{{if $d.Grouped}} on{{end}}" href="?group={{if $d.Grouped}}0{{else}}1{{end}}" title="{{if $d.Grouped}}Show favourites as one list{{else}}Group favourites: Movies, Anime, Manga… and Characters, Actors, Musicians, Staff{{end}}">{{icon "layers"}} {{if $d.Grouped}}Ungroup{{else}}Group by type{{end}}</a>{{end}}
       {{$st := printf "%s" .Type}}{{if or (eq $p.Nav "owned") (and (ne $p.Nav "favorites") (or (eq $st "book") (eq $st "comic") (eq $st "manga") (eq $st "movie") (eq $st "tv") (eq $st "anime") (eq $st "game") (eq $st "music") (eq $st "boardgame") (eq $st "vn")))}}<a class="btn ghost" data-pin="2" href="/scan" title="Scan a book's ISBN, a Blu-ray's or a game's barcode to add it to Owned">{{icon "barcode"}} Scan a barcode</a>{{end}}
       <button type="button" class="btn ghost" id="selectMode" data-pin="1">{{icon "select"}} Select</button>
@@ -128,12 +128,12 @@
 </section>{{end}}  {{with $d.TypeTabs}}<nav class="tabs type-tabs" aria-label="Library">{{range .}}<a href="{{.Href}}" class="{{if .Active}}active{{end}}"{{if .Active}} aria-current="page"{{end}}>{{icon .Icon}} {{.Label}} <em{{if not .Count}} class="zero"{{end}}>{{.Count}}</em></a>{{end}}</nav>{{end}}
   {{if .Type}}
   <nav class="tabs status-tabs">
-    {{range $d.Tabs}}<a href="{{.Href}}" {{if .Drop}}data-drop="{{if ne .Key "all"}}{{.Key}}{{end}}"{{end}} class="{{if .Active}}active{{end}}{{if .Warn}} warn-tab{{end}}{{if .Empty}} empty-tab{{end}}"{{if .Active}} aria-current="page"{{end}}{{with .Tip}} title="{{.}}"{{end}}>{{if eq .Kind "status"}}<span class="st-tab" style="color:{{.Color}}">{{statusIcon (toStatus .Key)}}</span>{{else if eq .Kind "custom"}}<i class="dotc" style="background:{{.Color}}"></i>{{else}}{{icon .Icon}}{{end}}{{.Label}}{{if ne .Kind "unrated"}} <em>{{.Count}}</em>{{end}}</a>{{end}}
+    {{range $d.Tabs}}<a href="{{.Href}}" data-tab-key="{{.Key}}" {{if .Drop}}data-drop="{{if ne .Key "all"}}{{.Key}}{{end}}"{{end}} class="{{if .Active}}active{{end}}{{if .Warn}} warn-tab{{end}}{{if .Empty}} empty-tab{{end}}"{{if .Active}} aria-current="page"{{end}}{{with .Tip}} title="{{.}}"{{end}}>{{if eq .Kind "status"}}<span class="st-tab" style="color:{{.Color}}">{{statusIcon (toStatus .Key)}}</span>{{else if eq .Kind "custom"}}<i class="dotc" style="background:{{.Color}}"></i>{{else}}{{icon .Icon}}{{end}}{{.Label}}{{if ne .Kind "unrated"}} <em>{{.Count}}</em>{{end}}</a>{{end}}
     {{$isDef := eq $d.Status $d.DefaultTab}}<button type="button" class="tab-edit tab-pin{{if $isDef}} on{{end}}" data-default-tab="{{if $isDef}}all{{else if $d.Status}}{{$d.Status}}{{else}}all{{end}}" data-path="{{$d.Path}}" aria-pressed="{{if $isDef}}true{{else}}false{{end}}" title="{{if and $isDef $d.DefaultTab}}This library opens on this tab — press to open on All again{{else if $isDef}}This library opens on All — pick another tab and press this to open there instead{{else}}Open this library on this tab every time{{end}}">{{icon "pin"}}</button>
     <a class="tab-edit" href="/settings#statuses" title="Rename, recolour or reorder these tabs">{{icon "sliders"}}</a>
   </nav>
-  {{if eq $d.Status "strayend"}}<div class="flash warn stray-end">{{icon "calendar"}} <span>{{if eq $d.StrayEnd 1}}This entry has{{else}}These {{$d.StrayEnd}} entries have{{end}} a <b>finish date</b> but {{if eq $d.StrayEnd 1}}isn't{{else}}aren't{{end}} completed. The finish date is meant for completed entries — it may be left over from an import or an earlier watch.</span>
-    <form method="post" action="/library/{{.Type}}/clear-stray-ends" data-confirm="Clear the finish date of these {{$d.StrayEnd}} entries? Their start dates, status and progress stay as they are.">{{template "csrf" $p}}<button class="btn small">{{icon "x"}} Clear these finish dates</button></form></div>{{end}}
+  <div data-lib-part="note">{{if eq $d.Status "strayend"}}<div class="flash warn stray-end">{{icon "calendar"}} <span>{{if eq $d.StrayEnd 1}}This entry has{{else}}These {{$d.StrayEnd}} entries have{{end}} a <b>finish date</b> but {{if eq $d.StrayEnd 1}}isn't{{else}}aren't{{end}} completed. The finish date is meant for completed entries — it may be left over from an import or an earlier watch.</span>
+    <form method="post" action="/library/{{.Type}}/clear-stray-ends" data-confirm="Clear the finish date of these {{$d.StrayEnd}} entries? Their start dates, status and progress stay as they are.">{{template "csrf" $p}}<button class="btn small">{{icon "x"}} Clear these finish dates</button></form></div>{{end}}</div>
   <p class="muted small drag-hint">{{icon "info"}} Drag a cover onto a tab to change its status, onto a category in the sidebar to move it, or press its edit button to edit.</p>
   {{end}}
 </div>
@@ -172,23 +172,23 @@
 </form>{{end}}
 {{if .Bare}}<p class="muted small owned-bare-note">{{icon "info"}} {{.Bare}} {{if eq .Bare 1}}title is{{else}}titles are{{end}} marked owned without a copy yet. Add its details (format, where it's kept, price) to sort it properly.</p>{{end}}
 {{if $d.Inventory}}<div class="table-wrap panel owned-copies"><table class="table">
-    <thead><tr><th class="selcell"><span class="sr-only">Select</span></th><th></th><th>Title</th><th>Format</th><th>Edition</th><th>Location</th><th>Bought</th><th>Store</th><th class="num">Price</th></tr></thead>
+    <thead><tr><th class="selcell"><span class="sr-only">Select</span></th><th></th><th>Title</th><th>Format</th><th>Edition</th><th>Location</th><th>Bought</th><th>Store</th><th class="num">Price</th><th><span class="sr-only">Edit</span></th></tr></thead>
     <tbody>{{range $d.Inventory}}<tr data-id="{{.EntryID}}"{{if .Bare}} class="bare"{{end}}>
       <td class="selcell"><input type="checkbox" class="sel" value="{{.EntryID}}" aria-label="Select {{.Title}}"></td>
       <td class="thumb">{{if .Cover}}<img loading="lazy" decoding="async" src="{{img .Cover}}" alt="">{{end}}</td>
       <td><a class="strong" href="/entry/{{.EntryID}}?tab=owned">{{.Title}}</a><div class="muted small">{{(typeInfo .Type).Singular}}{{if gt .Quantity 1}} · ×{{.Quantity}}{{end}}</div></td>
-      {{if .Bare}}<td colspan="6"><span class="muted small">{{with .Format}}{{.}} · {{end}}Marked owned, no copy details yet</span> <a class="btn small ghost" href="/entry/{{.EntryID}}?tab=owned">{{icon "plus"}} Add details</a></td>
+      {{if .Bare}}<td colspan="6"><span class="muted small">{{with .Format}}{{.}} · {{end}}Marked owned, no copy details yet</span> </td><td class="nowrap"><a class="btn small ghost" href="/entry/{{.EntryID}}?tab=owned" data-inv-edit="{{.EntryID}}" title="Add this copy's details">{{icon "plus"}} Add details</a></td>
       {{else}}<td>{{.Format}}{{if .Auto}} <span class="chip inline auto-chip" title="Added automatically: the local files are the whole thing">{{icon "folder"}} auto</span>{{end}}</td><td>{{.Edition}}</td><td>{{if encrypted .Location}}<span title="Encrypted" aria-label="Encrypted">{{icon "lock"}}</span>{{else}}{{.Location}}{{end}}</td><td class="small">{{date .PurchasedAt}}</td>
-      <td>{{if encrypted .Store}}<span title="Encrypted" aria-label="Encrypted">{{icon "lock"}}</span>{{else}}{{.Store}}{{end}}</td><td class="num">{{money .Price .Currency}}</td>{{end}}</tr>{{end}}</tbody>
+      <td>{{if encrypted .Store}}<span title="Encrypted" aria-label="Encrypted">{{icon "lock"}}</span>{{else}}{{.Store}}{{end}}</td><td class="num">{{money .Price .Currency}}</td><td class="nowrap"><a class="btn small ghost" href="/entry/{{.EntryID}}?tab=owned" data-inv-edit="{{.EntryID}}" data-inv="{{.ID}}" title="Edit this copy">{{icon "edit"}} Edit</a></td>{{end}}</tr>{{end}}</tbody>
   </table></div>
 {{else}}{{template "empty" "No copies here yet — use Add to record one (format, where it's kept, what it cost)."}}{{end}}
 {{end}}
 
 {{if and (not $d.Owned) (not $d.FavPane)}}
-{{with $d.Chips}}<nav class="filter-chips" aria-label="Saved filters"><span class="muted small">{{icon "filter"}} Saved</span>{{range .}}<a class="fchip{{if .Active}} on{{end}}" href="{{if .Active}}{{$d.BaseURL}}{{else}}{{.URL}}{{end}}" title="{{if .Active}}Clear this filter{{else}}Filter: {{.Name}}{{end}}"{{if .Active}} aria-current="true"{{end}}>{{.Name}}{{if .Active}} {{icon "x"}}{{end}}</a>{{end}}
-  <button type="button" class="fchip add" data-smart-open title="Save the filters you have now">{{icon "plus"}} Save filter</button></nav>{{end}}
+<div data-lib-part="chips">{{with $d.Chips}}<nav class="filter-chips" aria-label="Saved filters"><span class="muted small">{{icon "filter"}} Saved</span>{{range .}}<a class="fchip{{if .Active}} on{{end}}" href="{{if .Active}}{{$d.BaseURL}}{{else}}{{.URL}}{{end}}" title="{{if .Active}}Clear this filter{{else}}Filter: {{.Name}}{{end}}"{{if .Active}} aria-current="true"{{end}}>{{.Name}}{{if .Active}} {{icon "x"}}{{end}}</a>{{end}}
+  <button type="button" class="fchip add" data-smart-open title="Save the filters you have now">{{icon "plus"}} Save filter</button></nav>{{end}}</div>
 <form class="toolbar" method="get" id="libFilters" data-autosubmit>{{if $d.Hidden}}<input type="hidden" name="hidden" value="1">{{end}}{{with $p.Req.URL.Query.Get "similar"}}<input type="hidden" name="similar" value="{{.}}">{{end}}{{if eq $p.Nav "favorites"}}{{with $p.Req.URL.Query.Get "tab"}}<input type="hidden" name="tab" value="{{.}}">{{end}}{{end}}
-  {{if $d.Status}}<input type="hidden" name="status" value="{{$d.Status}}">{{end}}
+  <span data-lib-part="status" hidden>{{if $d.Status}}<input type="hidden" name="status" value="{{$d.Status}}">{{end}}</span>
   <input name="q" value="{{$d.Query}}" placeholder="Filter by title, creator, notes…" class="grow" aria-label="Filter">
   {{if $d.Genres}}<select name="genre" aria-label="Genre" data-genre-select><option value="">All genres</option><option value="__search">Search genres…</option>{{range $d.Genres}}<option {{if eq . $d.Genre}}selected{{end}}>{{.}}</option>{{end}}</select>
   <datalist id="genreList">{{range $d.Genres}}<option value="{{.}}">{{end}}</datalist>{{end}}
@@ -202,7 +202,7 @@
   </select>
   <input type="hidden" name="dir" value="{{if $d.Desc}}desc{{else}}asc{{end}}"><button type="button" class="btn ghost icon-only" data-dir-toggle aria-label="{{if $d.Desc}}Descending, press for ascending{{else}}Ascending, press for descending{{end}}" title="{{if $d.Desc}}Descending (press for ascending){{else}}Ascending (press for descending){{end}}">{{if $d.Desc}}{{icon "arrow-down"}}{{else}}{{icon "arrow-up"}}{{end}}</button>
   <input type="hidden" name="view" value="{{$d.View}}"><input type="hidden" name="playable" value="{{if $d.Playable}}1{{end}}">
-  {{if ne $d.View "mal"}}<button type="button" class="btn ghost{{if $d.Playable}} on{{end}}" data-playable-toggle aria-pressed="{{if $d.Playable}}true{{else}}false{{end}}" title="Titles you can play from local files first, then the rest under “Not playable”">{{icon "play"}} Playable first</button>{{end}}
+  {{if and (ne $d.View "mal") (ne $d.View "theatre")}}<button type="button" class="btn ghost{{if $d.Playable}} on{{end}}" data-playable-toggle aria-pressed="{{if $d.Playable}}true{{else}}false{{end}}" title="Titles you can play from local files first, then the rest under “Not playable”">{{icon "play"}} Playable first</button>{{end}}
   <button type="button" class="btn ghost{{if $d.AdvOn}} on{{end}}" data-toggle="advFilters" data-pin="-1" aria-pressed="{{if $d.AdvOn}}true{{else}}false{{end}}">{{icon "filter"}} Filters</button>
   <div class="seg" role="group" aria-label="View">
     <button type="button" data-view="grid" class="{{if or (eq $d.View "grid") (eq $d.View "")}}on{{end}}" title="Covers" aria-label="Covers">{{icon "grid"}}</button>
@@ -244,13 +244,13 @@
       <label class="check"><input type="checkbox" name="fav" value="1" {{if eq $d.Adv.fav "1"}}checked{{end}}> Favourite</label>
       <label class="check"><input type="checkbox" name="local" value="1" {{if eq $d.Adv.local "1"}}checked{{end}}> Has local files</label>
     </div>
-    <div class="adv-foot span-all"><a class="btn ghost small" href="{{$d.BaseURL}}{{if $d.Status}}?status={{$d.Status}}{{end}}">{{icon "x"}} Clear filters</a>
+    <div class="adv-foot span-all"><a class="btn ghost small" data-lib-part="clear" href="{{$d.BaseURL}}{{if $d.Status}}?status={{$d.Status}}{{end}}">{{icon "x"}} Clear filters</a>
       <button type="button" class="btn ghost small" data-smart-open title="Save these filters as a list that updates itself, and pin it to the home page">{{icon "plus"}} Save as smart list</button>
       <button class="btn primary">{{icon "check"}} Apply filters</button></div>
   </div>
 </form>
 <dialog class="modal smart-dlg" id="smartDlg" aria-labelledby="smartDlgTitle">
-  <form method="post" action="/smart">{{template "csrf" $p}}<input type="hidden" name="url" value="{{$p.Req.URL.RequestURI}}"><input type="hidden" name="back" value="{{$p.Req.URL.RequestURI}}">
+  <form method="post" action="/smart">{{template "csrf" $p}}<span data-lib-part="save" hidden><input type="hidden" name="url" value="{{$p.Req.URL.RequestURI}}"><input type="hidden" name="back" value="{{$p.Req.URL.RequestURI}}"></span>
     <h2 id="smartDlgTitle">{{icon "filter"}} Save as smart list</h2>
     <p class="muted small">Saves this page's search (tab, sort and filters), not the titles: it updates as your library changes.</p>
     <label>Name<input name="name" required maxlength="120" placeholder="Unwatched anime under 13 episodes rated above 8"></label>
@@ -259,6 +259,7 @@
   </form>
 </dialog>
 
+<div data-lib-part="results">
 {{if $d.Grouped}}
   {{range $d.FavGroups}}
   <section class="fav-group">
@@ -336,6 +337,7 @@
   {{if lt $d.Page $d.Pages}}<a class="btn" href="?{{pageQuery $p.Req (add $d.Page 1)}}" data-next>Next {{icon "arrow-right"}}</a>{{end}}
 </div>
 {{end}}
+</div>
 {{end}}
 {{end}}
 

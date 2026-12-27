@@ -9,6 +9,7 @@
 {{end}}</pre>
   <div class="row gap">
     {{if eq $j.Status "running"}}<form method="post" action="/jobs/{{$j.ID}}/cancel" class="job-cancel">{{template "csrf" $p}}<button class="btn danger small">Cancel</button></form>{{end}}
+    {{with $j.Next}}<a class="btn small primary" href="{{.}}">{{icon "check"}} See what it found</a>{{end}}
     <a class="btn small job-done" href="/" {{if eq $j.Status "running"}}hidden{{end}}>Go to library</a>
   </div>
 </div>

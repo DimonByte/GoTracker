@@ -204,17 +204,15 @@ func (s *Server) adminCleanup(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = s.Store.SetSetting("auto_cleanup", v)
 	}
-	dry := r.FormValue("dry") == "1"
-	res, err := s.Cleanup(dry)
-	if err != nil {
-		redirectMsg(w, r, "/admin#cleanup", "", "Cleanup stopped: "+err.Error())
+	if r.FormValue("dry") != "1" {
+		s.runQuick(w, r, "Clean up unused data", "/admin#cleanup", s.cleanupNow)
 		return
 	}
-	if dry {
-		redirectMsg(w, r, "/admin#cleanup", fmt.Sprintf("Would remove %d images (%s) and %d cached pictures (%s); unused titles and leftover rows are removed too.", res.Images, humanBytes(res.ImageBytes), res.Cache, humanBytes(res.CacheBys)), "")
-		return
-	}
-	_ = s.Store.SetSetting("last_cleanup", time.Now().UTC().Format(time.RFC3339))
-	_ = s.Store.SetSetting("last_cleanup_result", res.String())
-	redirectMsg(w, r, "/admin#cleanup", "Cleanup done: "+res.String(), "")
+	s.runQuick(w, r, "Look for unused data", "/admin#cleanup", func(context.Context) (string, error) {
+		res, err := s.Cleanup(true)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("Would remove %d images (%s) and %d cached pictures (%s); unused titles and leftover rows are removed too.", res.Images, humanBytes(res.ImageBytes), res.Cache, humanBytes(res.CacheBys)), nil
+	})
 }

@@ -53,6 +53,27 @@ func (s *Store) LatestPlayPos(userID, entryID int64) (PlayPos, bool) {
 	return p, err == nil
 }
 
+// LastPlayed is when each of your entries was last played (UTC): in one of
+// GoTracker's players, or a play recorded any other way.
+func (s *Store) LastPlayed(userID int64) map[int64]string {
+	out := map[int64]string{}
+	rows, err := s.DB.Query(`SELECT entry_id, max(at) FROM (
+		SELECT entry_id, substr(replace(updated,' ','T'),1,19) AS at FROM play_positions WHERE user_id=?1
+		UNION ALL SELECT entry_id, substr(replace(played_at,' ','T'),1,19) FROM plays WHERE user_id=?1) GROUP BY entry_id`, userID)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var at string
+		if rows.Scan(&id, &at) == nil {
+			out[id] = at
+		}
+	}
+	return out
+}
+
 // ---------- smart lists ----------
 
 // SmartList is a saved library search that updates itself.

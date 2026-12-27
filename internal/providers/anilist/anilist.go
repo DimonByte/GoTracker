@@ -112,9 +112,10 @@ type alMedia struct {
 				SiteURL string `json:"siteUrl"`
 			}
 			VoiceActors []struct {
-				Name    alName
-				Image   struct{ Medium string }
-				SiteURL string `json:"siteUrl"`
+				Name     alName
+				Language string `json:"languageV2"`
+				Image    struct{ Medium string }
+				SiteURL  string `json:"siteUrl"`
 			} `json:"voiceActors"`
 		}
 	}
@@ -192,7 +193,7 @@ startDate{year month day} endDate{year month day} season seasonYear episodes dur
 coverImage{extraLarge large} bannerImage genres tags{name rank isMediaSpoiler isAdult} averageScore meanScore popularity isAdult countryOfOrigin siteUrl trailer{id site}
 studios{edges{isMain node{name}}}
 staff(perPage:16,sort:RELEVANCE){edges{role node{name{full native first last} image{medium} siteUrl}}}
-characters(perPage:18,sort:[ROLE,RELEVANCE]){edges{role node{name{full native first last} image{medium} siteUrl} voiceActors(language:JAPANESE,sort:RELEVANCE){name{full native first last} image{medium} siteUrl}}}
+characters(perPage:18,sort:[ROLE,RELEVANCE]){edges{role node{name{full native first last} image{medium} siteUrl} voiceActors(sort:RELEVANCE){languageV2 name{full native first last} image{medium} siteUrl}}}
 nextAiringEpisode{airingAt episode}
 externalLinks{site url type}
 stats{scoreDistribution{score amount}}
@@ -262,6 +263,18 @@ func Batch(ctx context.Context, t core.MediaType, anilistIDs, malIDs []int) (map
 	return out, run("idMal_in", malIDs)
 }
 
+// hasLanguage says whether anyone voices this title in a language.
+func hasLanguage(m alMedia, lang string) bool {
+	for _, c := range m.Characters.Edges {
+		for _, va := range c.VoiceActors {
+			if lang != "" && va.Language == lang {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func alToMedia(m alMedia) *core.Media {
 	t := core.Anime
 	if m.Type == "MANGA" {
@@ -322,13 +335,29 @@ func alToMedia(m alMedia) *core.Media {
 			}
 		}
 	}
+	orig := core.CountryLanguage(m.CountryOfOrigin)
+	if !hasLanguage(m, orig) {
+		orig = "Japanese"
+	}
+	md.Voices = []core.Voice{}
 	for _, c := range m.Characters.Edges {
 		p := core.Person{Character: c.Node.Name.Full, Role: strings.Title(strings.ToLower(c.Role)), Image: c.Node.Image.Medium, URL: c.Node.SiteURL}
-		if len(c.VoiceActors) > 0 {
-			va := c.VoiceActors[0].Name
-			p.Name, p.Native, p.First, p.Last = va.Full, va.Native, va.First, va.Last
-			p.URL = c.VoiceActors[0].SiteURL
-			p.ActorImage = c.VoiceActors[0].Image.Medium
+		// the actor in the language it was made in is the cast; the others go to Voices
+		perLang, main := map[string]int{}, -1
+		for i, va := range c.VoiceActors {
+			if va.Name.Full == "" || va.Language == "" || perLang[va.Language] == 3 {
+				continue
+			}
+			if perLang[va.Language]++; main < 0 && va.Language == orig {
+				main = i
+			}
+			md.Voices = append(md.Voices, core.Voice{Character: c.Node.Name.Full, Lang: va.Language, Name: va.Name.Full, Native: va.Name.Native, First: va.Name.First, Last: va.Name.Last, Image: va.Image.Medium, URL: va.SiteURL})
+		}
+		if main >= 0 {
+			va := c.VoiceActors[main]
+			p.Name, p.Native, p.First, p.Last = va.Name.Full, va.Name.Native, va.Name.First, va.Name.Last
+			p.URL = va.SiteURL
+			p.ActorImage = va.Image.Medium
 		} else {
 			p.Name, p.Native, p.First, p.Last = c.Node.Name.Full, c.Node.Name.Native, c.Node.Name.First, c.Node.Name.Last
 			p.Character = ""

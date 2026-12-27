@@ -696,6 +696,8 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	st.NoAnimHover = r.FormValue("no_anim_hover") == "on"
 	st.NoAnimProgress = r.FormValue("no_anim_progress") == "on"
 	st.NoAnimPage = r.FormValue("no_anim_page") == "on"
+	st.NoAnimBack = r.FormValue("anim_back") != "on"
+	st.BarStatic = r.FormValue("bar_follow") != "on"
 	st.AnimTilt = r.FormValue("anim_tilt") == "on"
 	st.NoAnimHoverProg = r.FormValue("anim_hover_prog") != "on"
 	st.NoAnimShine = r.FormValue("anim_shine") != "on"

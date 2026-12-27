@@ -206,6 +206,11 @@ sources,extra,manual,meta_updated_at,age_rating,age_min,seasons,updated_at`
 			return err
 		}
 	}
+	if m.Voices != nil {
+		if _, err := tx.Exec(setVoicesSQL, m.ID, js(m.Voices)); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
 }
 

@@ -33,6 +33,9 @@ func (s *Store) ClearMetadata(userID int64, mediaIDs []int64, allShared bool) (i
 			if _, err := tx.Exec(`DELETE FROM media_episodes WHERE media_id=?`, id); err != nil {
 				return n, err
 			}
+			if _, err := tx.Exec(`DELETE FROM media_voices WHERE media_id=?`, id); err != nil {
+				return n, err
+			}
 		}
 	}
 	return n, tx.Commit()

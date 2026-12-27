@@ -69,6 +69,7 @@ proxy_set_header X-Forwarded-Proto $scheme;
 | `GOTRACKER_DATA` | same as `-data` |
 | `GOTRACKER_NO_BROWSER` | same as `-no-browser` |
 | `GOTRACKER_SERVER` | same as `-server` |
+| `GOTRACKER_DOCKER` | `1` or `0`: GoTracker runs in a container or not, instead of finding out itself ([what that changes](docker.md#what-doesnt-work-in-a-container)) |
 | `GOTRACKER_NO_TRAY` | same as `-no-tray` |
 | `GOTRACKER_HTTPS=1` | same as `-https` |
 | `GOTRACKER_HTTPS_NAMES` | more names and addresses that certificate is for, separated by commas |

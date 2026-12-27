@@ -221,6 +221,9 @@ func ApplyFields(dst, src *Media, fields []string) (imagesChanged bool) {
 				dst.Cast = src.Cast
 				copySource(dst, src, "cast")
 			}
+			if src.Voices != nil {
+				dst.Voices = src.Voices
+			}
 		case "staff":
 			if len(src.Staff) > 0 {
 				dst.Staff = src.Staff

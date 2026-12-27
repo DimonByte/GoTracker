@@ -19,7 +19,7 @@
         <label class="check"><input type="checkbox" name="auto_scan_catch_up" {{if $d.S.AutoScanCatchUp}}checked{{end}}> Run if a scheduled scan was missed<span class="hint">When GoTracker wasn't running at the time, the scan runs as soon as it starts; otherwise the next one is a whole interval later</span></label>
       </fieldset>
       <fieldset><legend>What to scan</legend>
-        <label class="check"><input type="checkbox" name="auto_scan_games" {{if $d.S.AutoScanGames}}checked{{end}}> {{icon "game"}} Installed games: add new ones from Steam, the Epic Games Launcher and GOG Galaxy</label>
+        <label class="check"><input type="checkbox" name="auto_scan_games" {{if inDocker}}disabled{{else if $d.S.AutoScanGames}}checked{{end}}> {{icon "game"}} Installed games: add new ones from Steam, the Epic Games Launcher and GOG Galaxy{{if inDocker}}<span class="hint">Not available in Docker: a container can't see them</span>{{end}}</label>
         <input type="hidden" name="roots_form" value="1">
         {{if $d.Folders}}<div class="stack tight-stack">{{icon "folder"}} New items in these media folders:
           {{range $d.Folders}}<label class="check"><input type="checkbox" name="auto_scan_roots" value="{{.Path}}" {{if .On}}checked{{end}}> <code class="path">{{.Path}}</code>{{with .Type}} <span class="chip inline">{{(typeInfo .).Name}}</span>{{end}}</label>{{end}}</div>

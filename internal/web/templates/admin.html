@@ -13,7 +13,7 @@
         <form method="post" action="/admin/users/{{.ID}}" class="row gap">{{template "csrf" $p}}<input type="hidden" name="action" value="password"><input type="password" name="password" placeholder="New password" minlength="8" required autocomplete="new-password"><button class="btn small">Set</button></form>
         {{if ne .ID $p.User.ID}}
         <form method="post" action="/admin/users/{{.ID}}" data-confirm="Turn off two-factor login for {{.Username}}? (Use this if they lost their phone and recovery codes.)">{{template "csrf" $p}}<input type="hidden" name="action" value="reset2fa"><button class="btn small ghost" title="Turn off this user's two-factor login">Reset 2FA</button></form>
-        {{if not .IsAdmin}}<form method="post" action="/admin/users/{{.ID}}">{{template "csrf" $p}}<input type="hidden" name="action" value="disc"><button class="btn small ghost" title="{{if index $d.DiscUsers .ID}}They can see and play what is in this computer's disc drive{{else}}Let them see and play what is in this computer's disc drive{{end}}">{{icon "disc"}} {{if index $d.DiscUsers .ID}}Stop discs{{else}}Allow discs{{end}}</button></form>{{end}}
+        {{if not .IsAdmin}}<form method="post" action="/admin/users/{{.ID}}">{{template "csrf" $p}}<input type="hidden" name="action" value="disc"><button class="btn small ghost"{{if inDocker}} disabled{{end}} title="{{if inDocker}}Not available in Docker: a container has no disc drive. {{end}}{{if index $d.DiscUsers .ID}}They can see and play what is in this computer's disc drive{{else}}Let them see and play what is in this computer's disc drive{{end}}">{{icon "disc"}} {{if index $d.DiscUsers .ID}}Stop discs{{else}}Allow discs{{end}}</button></form>{{end}}
         <form method="post" action="/admin/users/{{.ID}}"{{if not .IsAdmin}} data-confirm="Make {{.Username}} an admin? Admins can open any file on this computer and change every setting, so only do this for someone you would let use the computer itself."{{end}}>{{template "csrf" $p}}<input type="hidden" name="action" value="admin"><button class="btn small">{{if .IsAdmin}}Revoke admin{{else}}Make admin{{end}}</button></form>
         <button type="button" class="btn small danger" data-dlg-open="delUser{{.ID}}">Delete…</button>
         {{end}}</div></td></tr>{{end}}</tbody>
@@ -71,6 +71,7 @@
   <div class="panel-head"><h2>{{icon "share"}} Discord activity</h2><span class="muted small">"Watching" with the title and episode on a Discord profile while a video plays</span></div>
   <p class="flash small">{{icon "info"}}<span>It works only when the Discord app runs on the same computer as GoTracker, and it shows <b>one person</b>: a Discord app has one activity, so one GoTracker server can't show what several people watch. Pick whose playback it shows below.</span></p>
   <p class="muted small">Rich Presence: no sign-in here and no keys. GoTracker talks to the Discord app you're already signed in to on this computer, and Discord shares the card under its own terms. Turn off <i>Share my activity</i> in Discord to hide it there.</p>
+  {{if inDocker}}{{template "dockerNote" "The Discord app has to run beside GoTracker, and a container can't reach it."}}<fieldset class="off-wrap" disabled>{{end}}
   <form method="post" action="/admin/discord" class="form-grid">{{template "csrf" $p}}
     <label class="check span2"><input type="checkbox" name="discord_rpc" {{if $d.DiscordOn}}checked{{end}}> Show what's playing as a Discord activity<span class="hint">Off unless you turn it on. Paused while GoTracker is offline</span></label>
     <label>Whose playback it shows<select name="discord_user"><option value="0">Whoever starts playing first</option>{{range $d.Users}}<option value="{{.ID}}" {{if eq .ID $d.Discord.User}}selected{{end}}>{{.Username}}</option>{{end}}</select></label>
@@ -79,7 +80,7 @@
     </details>
     {{with $d.DiscordStatus}}<p class="muted small span2">{{icon "info"}} {{.}}</p>{{end}}
     <div class="span2"><button class="btn primary">{{icon "check"}} Save</button></div>
-  </form>
+  </form>{{if inDocker}}</fieldset>{{end}}
 </section>
 
 <section class="panel" id="libraries">
@@ -314,7 +315,7 @@
   <div class="panel-head"><h2>{{icon "globe"}} Server hosting</h2><span class="muted small">Use GoTracker from your phone or another computer at home</span></div>
   {{if $n.OnNetwork}}
   <p class="flash ok">{{icon "check"}} GoTracker is listening on your network (<code>{{$n.Addr}}</code>). On a phone or tablet connected to the <b>same Wi-Fi</b>, open:</p>
-  <div class="dev-urls">{{range $n.URLs}}<code class="big-url" data-copy>{{.}}</code>{{else}}<p class="muted">No network address found — is this computer connected to Wi-Fi or Ethernet?</p>{{end}}</div>
+{{if inDocker}}<p class="muted">Use the address of the computer Docker runs on and the port you published, such as <code>http://192.168.1.20:8085</code>. The container only knows its own address, which other devices can't open.</p>{{else}}  <div class="dev-urls">{{range $n.URLs}}<code class="big-url" data-copy>{{.}}</code>{{else}}<p class="muted">No network address found — is this computer connected to Wi-Fi or Ethernet?</p>{{end}}</div>{{end}}
   {{else}}
   <p>Right now only <b>this computer</b> can open GoTracker (it listens on <code>{{$n.Addr}}</code>).</p>
   {{end}}
@@ -416,13 +417,15 @@
   <div class="panel-head"><h2>{{icon "refresh"}} Updates</h2></div>
   <p>You're running <b>GoTracker {{$d.Version}}</b>. Releases come from <a href="https://github.com/{{$d.Repo}}/releases" target="_blank" rel="noopener">github.com/{{$d.Repo}}</a>.</p>
   {{with $d.Update}}{{if .Latest}}<p>Latest release: <b>{{.Latest}}</b>{{if .Newer}} — <span class="accent">update available</span>{{else}} — you're up to date{{end}}. <span class="muted small">Checked {{.Checked.Format "Jan 2 15:04"}}</span></p>
-    {{if .Newer}}<div class="row gap wrap">{{range .Assets}}<a class="btn small" href="{{safeURL .URL}}" rel="noopener">{{icon "import"}} {{.Name}}</a>{{end}}</div>
+    {{if and .Newer inDocker}}<p>To update, run this where your compose file is: <code data-copy>docker compose pull &amp;&amp; docker compose up -d</code></p>
+    <p class="muted small">Your data stays in its volume, and the database upgrades itself with a backup first.</p>
+    {{else if .Newer}}<div class="row gap wrap">{{range .Assets}}<a class="btn small" href="{{safeURL .URL}}" rel="noopener">{{icon "import"}} {{.Name}}</a>{{end}}</div>
     <p class="muted small">Download the file for your system, close GoTracker, replace the old executable and start it again. Your data folder is untouched and the database upgrades itself (with a backup first).</p>{{end}}
   {{else if .Err}}<p class="muted">{{.Err}}</p>{{end}}{{end}}
   <p class="muted small">{{icon "clock"}} Checking for new versions automatically: <a href="/schedule">Scheduled jobs</a>.</p>
   <div class="row gap"><form method="post" action="/admin/update-check">{{template "csrf" $p}}<button class="btn">{{icon "refresh"}} Check now</button></form>
     <form method="post" action="/admin/restart" data-confirm="Restart GoTracker now?">{{template "csrf" $p}}<button class="btn ghost">Restart GoTracker</button></form>
-    <form method="post" action="/admin/shutdown" data-confirm="Shut GoTracker down? Everyone using it is disconnected until it's started again on this computer.">{{template "csrf" $p}}<button class="btn ghost danger-text">{{icon "x"}} Shut down GoTracker</button></form></div>
+    <form method="post" action="/admin/shutdown" data-confirm="Shut GoTracker down? Everyone using it is disconnected until it's started again on this computer.">{{template "csrf" $p}}<button class="btn ghost danger-text"{{if inDocker}} disabled title="Not available in Docker, which would start it again. Use: docker compose stop"{{end}}>{{icon "x"}} Shut down GoTracker</button></form></div>
 </section>
 
 <section class="panel danger-zone" id="reset">

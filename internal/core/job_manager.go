@@ -24,6 +24,7 @@ type Job struct {
 	Started  time.Time
 	Finished time.Time
 	Result   any
+	Next     string // the page with what it found, opened when it's done
 	cancel   context.CancelFunc
 	mu       sync.Mutex
 }
@@ -50,6 +51,20 @@ func (j *Job) SetCurrent(s string) {
 	if v && s != "" {
 		j.Logf("· %s", s)
 	}
+}
+
+// Finish keeps what a job found and the page that shows it.
+func (j *Job) Finish(result any, next string) {
+	j.mu.Lock()
+	j.Result, j.Next = result, next
+	j.mu.Unlock()
+}
+
+// Found is what a finished job kept with Finish.
+func (j *Job) Found() any {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.Result
 }
 
 // SetVerbose turns step-by-step logging on or off.
@@ -84,6 +99,7 @@ type JobSnapshot struct {
 	Current  string   `json:"current"`
 	Started  string   `json:"started"`
 	Finished string   `json:"finished,omitempty"`
+	Next     string   `json:"next,omitempty"`
 }
 
 // Snapshot copies job state.
@@ -91,6 +107,9 @@ func (j *Job) Snapshot() JobSnapshot {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	s := JobSnapshot{ID: j.ID, Name: j.Name, Status: j.Status, Done: j.Done, Total: j.Total, Current: j.Current, Log: append([]string(nil), j.Log...), Started: j.Started.Format(time.RFC3339)}
+	if j.Status == "done" {
+		s.Next = j.Next
+	}
 	if !j.Finished.IsZero() {
 		s.Finished = j.Finished.Format(time.RFC3339)
 	}

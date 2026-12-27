@@ -5,7 +5,7 @@
 </div>
 {{if $d.Items}}<ul class="backlog" id="backlog">{{range $d.Items}}{{$e := .E}}{{$m := $e.Media}}
   <li data-id="{{$e.ID}}">
-    <a href="/entry/{{$e.ID}}" class="bl-cover">{{with $e.Cover}}<img decoding="async" loading="lazy" src="{{img .}}" alt="">{{else}}<span class="ph"></span>{{end}}</a>
+    <a href="/entry/{{$e.ID}}" class="bl-cover">{{with $e.Cover}}<img decoding="async" loading="lazy" src="{{img .}}" alt="">{{else}}<span class="ph">{{icon (typeInfo $e.Media.Type).Icon}}</span>{{end}}</a>
     <div class="bl-main"><a href="/entry/{{$e.ID}}" class="strong">{{$u.DisplayTitle $m}}</a>
       <span class="muted small">{{(typeInfo $m.Type).Singular}}{{with $m.Year}} · {{.}}{{end}}{{if .Age}} · planned for {{.Age}}{{end}}{{if $m.AvgRating}} · rated {{avg10 $m.AvgRating}}{{end}}</span>
       {{with $m.Description}}<p class="muted small clamp2">{{.}}</p>{{end}}</div>

@@ -559,4 +559,26 @@ CREATE INDEX comments_media ON comments(media_id, season, episode, id);
 CREATE INDEX comments_parent ON comments(parent_id);
 CREATE INDEX comments_user ON comments(user_id);
 `,
+	// Lookups that went through a whole table: who else tracks a title, the lists
+	// and the history of an entry, and the rows that go when an entry or a title
+	// is deleted (SQLite looks for them in every table that points at it).
+	`
+CREATE INDEX IF NOT EXISTS entries_media ON entries(media_id);
+CREATE INDEX IF NOT EXISTS history_entry ON history(user_id, entry_id, ts);
+CREATE INDEX IF NOT EXISTS list_items_entry ON list_items(entry_id);
+CREATE INDEX IF NOT EXISTS shots_entry ON shots(entry_id);
+CREATE INDEX IF NOT EXISTS reminders_entry ON reminders(entry_id);
+CREATE INDEX IF NOT EXISTS play_positions_entry ON play_positions(entry_id);
+CREATE INDEX IF NOT EXISTS tiers_entry ON tiers(entry_id);
+CREATE INDEX IF NOT EXISTS backlog_keep_entry ON backlog_keep(entry_id);
+CREATE INDEX IF NOT EXISTS attachments_inventory ON attachments(inventory_id);
+CREATE INDEX IF NOT EXISTS favorite_people_media ON favorite_people(media_id);
+`,
+	// Voice actors in every language, apart from the title: only two pages read them.
+	`
+CREATE TABLE IF NOT EXISTS media_voices(
+	media_id INTEGER PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE,
+	voices TEXT NOT NULL DEFAULT '[]'
+);
+`,
 }

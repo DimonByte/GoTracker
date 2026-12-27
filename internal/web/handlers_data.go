@@ -407,12 +407,7 @@ func (s *Server) jobCancel(w http.ResponseWriter, r *http.Request) {
 // ---------- database maintenance (admin) ----------
 
 func (s *Server) dbBackup(w http.ResponseWriter, r *http.Request) {
-	p, err := s.Store.Backup("manual")
-	if err != nil {
-		redirectMsg(w, r, "/admin#database", "", err.Error())
-		return
-	}
-	redirectMsg(w, r, "/admin#database", "Backup created: "+filepath.Base(p), "")
+	s.runQuick(w, r, "Back up the database", "/admin#database", s.backupNow)
 }
 
 func (s *Server) dbDownload(w http.ResponseWriter, r *http.Request) {

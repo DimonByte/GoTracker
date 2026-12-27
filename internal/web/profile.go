@@ -21,14 +21,13 @@ func (s *Server) profilePage(w http.ResponseWriter, r *http.Request) {
 	favs := list(core.EntryFilter{Favorite: true, Limit: 24, Sort: "score"})
 	now := list(core.EntryFilter{Status: core.Current, Limit: 12, Sort: "updated"})
 	done := list(core.EntryFilter{Status: core.Completed, Limit: 12, Sort: "finished"})
-	// the wide picture: a favourite's, else what you're on or finished last
+	// the wide picture: your own, a favourite's, else what you're on or finished last
 	banner := ""
-	for _, es := range [][]*core.Entry{favs, now, done} {
-		for _, e := range es {
-			if banner == "" && e.Media != nil && !e.Media.IsAdult && e.Visibility != "blur" {
-				banner = e.Media.Backdrop()
-			}
-		}
+	switch {
+	case u.Profile.Banner != "":
+		banner = "/img/" + u.Profile.Banner
+	case !u.Profile.BannerOff:
+		banner = autoBanner(favs, now, done)
 	}
 	// the latest activity, without titles that are hidden from your lists
 	shown := map[int64]bool{}
@@ -41,16 +40,44 @@ func (s *Server) profilePage(w http.ResponseWriter, r *http.Request) {
 			acts = append(acts, a)
 		}
 	}
-	p := s.page(r, u.DisplayName(), "profile", map[string]any{"P": u.Profile, "S": st, "Favs": favs, "Now": now, "Done": done, "Acts": acts, "Banner": banner,
+	p := s.page(r, u.DisplayName(), "profile", map[string]any{"P": u.Profile, "S": st, "Favs": favs, "Now": now, "Done": done, "Acts": acts, "Banner": banner, "BannerY": bannerY(u.Profile),
 		"X": s.moreStats(u, "", st.LongestStreak), "Weeks": s.Store.HeatmapYear(u.ID, "", time.Now().Year(), u.Settings.WeekStart)})
 	p.OG = true
 	p.Desc = fmt.Sprintf("%s on GoTracker: %d titles, %d completed.", u.DisplayName(), st.TotalEntries, st.TotalCompleted)
 	s.render(w, "profile", p)
 }
 
+// autoBanner is the first background among these titles that suits a profile.
+func autoBanner(lists ...[]*core.Entry) string {
+	for _, es := range lists {
+		for _, e := range es {
+			if e.Media != nil && !e.Media.IsAdult && e.Visibility != "blur" && e.Media.Backdrop() != "" {
+				return e.Media.Backdrop()
+			}
+		}
+	}
+	return ""
+}
+
+// bannerY is which part of the background shows, from the top (0) to the bottom (100).
+func bannerY(p core.Profile) int {
+	if p.BannerY <= 0 {
+		return 25
+	}
+	return min(p.BannerY, 100)
+}
+
 // profileEditPage: GET /profile/edit
 func (s *Server) profileEditPage(w http.ResponseWriter, r *http.Request) {
-	s.render(w, "profileedit", s.page(r, "Edit profile", "profile", map[string]any{"P": s.currentUser(r).Profile}))
+	u := s.currentUser(r)
+	list := func(f core.EntryFilter) []*core.Entry {
+		f.UserID, f.NoAdult, f.NoHidden, f.Desc = u.ID, !u.Settings.ShowAdult, true, true
+		es, _, _ := s.Store.ListEntries(f)
+		return es
+	}
+	auto := autoBanner(list(core.EntryFilter{Favorite: true, Limit: 24, Sort: "score"}), list(core.EntryFilter{Status: core.Current, Limit: 12, Sort: "updated"}),
+		list(core.EntryFilter{Status: core.Completed, Limit: 12, Sort: "finished"}))
+	s.render(w, "profileedit", s.page(r, "Edit profile", "profile", map[string]any{"P": u.Profile, "BannerY": bannerY(u.Profile), "Auto": auto}))
 }
 
 func (s *Server) profileSave(w http.ResponseWriter, r *http.Request) {
@@ -76,6 +103,25 @@ func (s *Server) profileSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.FormValue("remove_avatar") == "on" {
 		p.Avatar = ""
+	}
+	if f, hdr, err := r.FormFile("banner"); err == nil {
+		defer f.Close()
+		rel, err := saveUpload(s.Store.ImagesDir(), u.ID, f, hdr.Filename)
+		if err != nil {
+			redirectMsg(w, r, "/profile/edit", "", err.Error())
+			return
+		}
+		p.Banner, p.BannerOff = rel, false
+	} else {
+		switch r.FormValue("background") {
+		case "auto":
+			p.Banner, p.BannerOff = "", false
+		case "none":
+			p.Banner, p.BannerOff = "", true
+		}
+	}
+	if v := r.FormValue("banner_y"); v != "" {
+		p.BannerY = clamp(formInt(r, "banner_y"), 1, 100)
 	}
 	if err := s.Store.SaveProfile(u.ID, p); err != nil {
 		redirectMsg(w, r, "/profile/edit", "", err.Error())

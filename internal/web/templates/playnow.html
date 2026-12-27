@@ -12,7 +12,7 @@
 <form class="toolbar" method="get" action="/playnow" data-autosubmit>
   {{with $d.Type}}<input type="hidden" name="type" value="{{.}}">{{end}}
   <input name="q" value="{{$d.Q}}" placeholder="Filter by title…" class="grow" aria-label="Filter by title" autocomplete="off">
-  <select name="sort" aria-label="Sort"><option value="">Recently changed</option><option value="title" {{if eq $d.Sort "title"}}selected{{end}}>Title</option></select>
+  <select name="sort" aria-label="Sort"><option value="">Recently played</option><option value="changed" {{if eq $d.Sort "changed"}}selected{{end}}>Recently changed</option><option value="title" {{if eq $d.Sort "title"}}selected{{end}}>Title</option></select>
   <input type="hidden" name="view" value="{{if eq $d.View "theatre"}}theatre{{else}}basic{{end}}">
   <div class="seg" role="group" aria-label="View">
     <a href="?view=basic{{with $d.Type}}&amp;type={{.}}{{end}}" class="{{if ne $d.View "theatre"}}on{{end}}" title="Every title as a cover" aria-label="Basic view" {{if ne $d.View "theatre"}}aria-current="true"{{end}}>{{icon "grid"}} Basic</a>

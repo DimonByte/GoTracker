@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"io/fs"
 	"math/rand/v2"
@@ -292,11 +293,49 @@ func (s *Server) localScan(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, "/local", "", "No media folders are set up yet (Admin → Media folders).")
 		return
 	}
-	started := time.Now()
 	want := core.MediaType(r.FormValue("type"))
 	if !want.Valid() {
 		want = ""
 	}
+	// big folders and slow drives take a while: the scan is a job, and only
+	// one that isn't done in a moment shows its progress page
+	j := s.Jobs.Start(u.ID, "Look for new files", func(_ context.Context, j *core.Job) error {
+		j.SetCurrent("Looking through your media folders")
+		res := s.findLocal(u, want, j.SetCurrent)
+		j.Logf("Looked through %v files and folders in %v.", res["Scanned"], res["Took"])
+		j.Finish(res, "/local/scan/"+j.ID)
+		return nil
+	})
+	if jobSoon(r.Context(), j, 2*time.Second) {
+		s.showLocalScan(w, r, j)
+		return
+	}
+	redirect(w, r, "/jobs/"+j.ID)
+}
+
+// localScanResult shows what a finished scan found (GET /local/scan/{id}).
+func (s *Server) localScanResult(w http.ResponseWriter, r *http.Request) {
+	j := s.Jobs.Get(s.currentUser(r).ID, r.PathValue("id"))
+	if j == nil {
+		redirectMsg(w, r, "/local", "", "That scan is no longer kept. Scan again to see what's new.")
+		return
+	}
+	s.showLocalScan(w, r, j)
+}
+
+func (s *Server) showLocalScan(w http.ResponseWriter, r *http.Request, j *core.Job) {
+	res, ok := j.Found().(map[string]any)
+	if !ok {
+		redirect(w, r, "/jobs/"+j.ID)
+		return
+	}
+	s.render(w, "localscan", s.page(r, "Scan local files", "local", res))
+}
+
+// findLocal looks through the media folders for what isn't linked to an entry
+// yet, and pairs it with the entries it fits.
+func (s *Server) findLocal(u *core.User, want core.MediaType, say func(string)) map[string]any {
+	started := time.Now()
 	cands := s.scanMediaFolders(u, 60*time.Second)
 	if want != "" { // only what fits the chosen library
 		kept := cands[:0]
@@ -358,6 +397,7 @@ func (s *Server) localScan(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	cands = kept
+	say("Matching what was found with your library")
 	matches, unmatched := matchCandidates(cands, entries)
 	if len(unmatched) > 3000 {
 		unmatched = unmatched[:3000]
@@ -370,9 +410,8 @@ func (s *Server) localScan(w http.ResponseWriter, r *http.Request) {
 		suggestLibraries(unmatched, all, want)
 	}
 	// every entry, for "Link to": a folder can go to any of them
-	data := map[string]any{"Matches": matches, "Unmatched": unmatched, "Scanned": len(cands), "Took": time.Since(started).Round(100 * time.Millisecond).String(),
+	return map[string]any{"Matches": matches, "Unmatched": unmatched, "Scanned": len(cands), "Took": time.Since(started).Round(100 * time.Millisecond).String(),
 		"Want": want, "Entries": all}
-	s.render(w, "localscan", s.page(r, "Scan local files", "local", data))
 }
 
 // reLinkTo is the entry picked in a "Link to" box: "Title (2018) #123".

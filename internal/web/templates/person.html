@@ -42,11 +42,13 @@
     <p class="row gap wrap">
       <span class="chip inline">{{if eq $x.Kind "character"}}{{icon "mask"}} Character{{else}}{{icon "user"}} Person{{end}}</span>
       {{range $x.Roles}}{{if ne . "Character"}}<span class="chip inline">{{.}}</span>{{end}}{{end}}
+      {{if ne $x.Kind "character"}}{{range $d.Langs}}<span class="chip inline">{{if .Flag}}{{.Flag}}{{else}}{{icon "globe"}}{{end}} {{tx $p .Lang}}</span>{{end}}{{end}}
       <span class="muted small">In {{len $d.Titles}} of your titles{{with $d.DoneN}} · {{.}} finished{{end}}</span>
       {{if $d.Hidden}}<span class="chip inline warn">{{icon "eye-off"}} Hidden from your list</span>{{end}}
     </p>
-    {{with $x.Others}}<p class="small">{{if eq $x.Kind "character"}}Played / voiced by{{else}}Plays{{end}}:
-      {{range $i, $o := .}}{{if lt $i 12}}{{if $i}}, {{end}}<a href="/people/view?kind={{$d.Other}}&amp;name={{$o}}">{{$o}}</a>{{end}}{{end}}{{if gt (len .) 12}} and {{len .}} in all{{end}}</p>{{end}}
+    {{if and $d.Langs (eq $x.Kind "character")}}<dl class="voiced">{{range $d.Langs}}<div><dt>{{if .Flag}}{{.Flag}}{{else}}{{icon "globe"}}{{end}} {{tx $p .Lang}}</dt><dd>{{range $i, $o := .Names}}{{if $i}}, {{end}}<a href="/people/view?kind=person&amp;name={{$o}}">{{$o}}</a>{{end}}</dd></div>{{end}}</dl>
+    {{else}}{{with $x.Others}}<p class="small">{{if eq $x.Kind "character"}}Played / voiced by{{else}}Plays{{end}}:
+      {{range $i, $o := .}}{{if lt $i 12}}{{if $i}}, {{end}}<a href="/people/view?kind={{$d.Other}}&amp;name={{$o}}">{{$o}}</a>{{end}}{{end}}{{if gt (len .) 12}} and {{len .}} in all{{end}}</p>{{end}}{{end}}
     {{with $x.About}}<div class="person-about">{{.}}</div>{{else}}<p class="muted small">No description yet: metadata sites send only names, pictures and roles with each title. Add one with Edit, or look them up with the links below.</p>{{end}}
     <div class="row gap wrap">
       <a class="btn small primary" href="/search?q={{$x.Name}}" title="Search your library and the metadata sites inside GoTracker">{{icon "search"}} Search in GoTracker</a>
@@ -66,9 +68,10 @@
 </section>{{end}}
 <section class="panel"><div class="panel-head"><h2>{{icon "layers"}} In your titles</h2></div>
   {{if $d.Titles}}<div class="person-titles">{{range $d.Titles}}
-    <a class="pt-row" href="/entry/{{.EntryID}}">{{if .Cover}}<img decoding="async" loading="lazy" src="{{img .Cover}}" alt="" width="46" height="66">{{else}}<span class="avatar">{{icon (typeInfo .Type).Icon}}</span>{{end}}
+    {{$t := .}}<div class="pt-row"><a class="pt-main" href="/entry/{{.EntryID}}">{{if .Cover}}<img decoding="async" loading="lazy" src="{{img .Cover}}" alt="" width="46" height="66">{{else}}<span class="avatar">{{icon (typeInfo .Type).Icon}}</span>{{end}}
       <span><b>{{.Title}}</b><small class="muted">{{icon (typeInfo .Type).Icon}} {{(typeInfo .Type).Name}}{{with .Year}} · {{.}}{{end}}</small>
-      <small>{{.Role}}{{with .Other}} · {{if eq $x.Kind "character"}}{{.}}{{else}}as {{.}}{{end}}{{end}}</small>{{template "statusLine" (dict "T" . "U" $p.User.Settings)}}</span></a>{{end}}</div>
+      <small>{{.Role}}{{if .Parts}} · {{if ne $x.Kind "character"}}as {{end}}{{range $i, $o := .Parts}}{{if $i}}, {{end}}{{$o.Name}}{{end}}{{end}}</small>{{template "statusLine" (dict "T" . "U" $p.User.Settings)}}</span></a>
+      {{if .Parts}}<span class="pt-parts">{{range $i, $o := .Parts}}{{if lt $i 3}}<a href="/people/view?kind={{$d.Other}}&amp;name={{$o.Name}}&amp;from={{$t.EntryID}}" title="About {{$o.Name}}" aria-label="About {{$o.Name}}">{{if $o.Image}}<img decoding="async" loading="lazy" src="{{img $o.Image}}" alt="" width="40" height="56">{{else}}<span class="avatar">{{if eq $d.Other "character"}}{{icon "mask"}}{{else}}{{icon "user"}}{{end}}</span>{{end}}</a>{{end}}{{end}}</span>{{end}}</div>{{end}}</div>
   {{else}}<p class="muted">Not in any of your titles. Use the searches above to find them.</p>{{end}}
 </section>
 {{end}}

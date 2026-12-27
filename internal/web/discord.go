@@ -53,7 +53,7 @@ func (s *Server) discord() discordSettings {
 		d.App = DiscordAppDefault
 	}
 	d.User, _ = strconv.ParseInt(s.Store.GetSetting("discord_user"), 10, 64)
-	if !discordAppID.MatchString(d.App) {
+	if InContainer || !discordAppID.MatchString(d.App) {
 		d.On = false
 	}
 	return d

@@ -190,9 +190,9 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 		args = append(args, l, l, l)
 	}
 	if p := strings.TrimSpace(f.Person); p != "" {
-		where = append(where, "(m.cast_json LIKE ? OR m.staff LIKE ? OR m.creators LIKE ?)")
+		where = append(where, "(m.cast_json LIKE ? OR m.staff LIKE ? OR m.creators LIKE ? OR EXISTS (SELECT 1 FROM media_voices v WHERE v.media_id=m.id AND v.voices LIKE ?))")
 		l := `%"` + strings.ReplaceAll(p, `"`, ``) + `"%`
-		args = append(args, l, l, l)
+		args = append(args, l, l, l, l)
 	}
 	if st := strings.TrimSpace(f.Studio); st != "" {
 		// studios are stored as JSON, where "&", "<" and ">" are written &…

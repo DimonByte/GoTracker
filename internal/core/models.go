@@ -81,6 +81,7 @@ type Media struct {
 	Creators      []Person             `json:"creators,omitempty"`
 	Cast          []Person             `json:"cast,omitempty"`
 	Staff         []Person             `json:"staff,omitempty"`
+	Voices        []Voice              `json:"-"` // filled by a site; nil = it wasn't asked. Read them with Store.MediaVoices
 	Platforms     []string             `json:"platforms,omitempty"`
 	Country       string               `json:"country,omitempty"`
 	Language      string               `json:"language,omitempty"`
@@ -463,7 +464,10 @@ func (m *Media) SetAge(raw, provider, url string) {
 type Profile struct {
 	DisplayName string `json:"display_name,omitempty"`
 	Bio         string `json:"bio,omitempty"`
-	Avatar      string `json:"avatar,omitempty"` // file under images/
+	Avatar      string `json:"avatar,omitempty"`     // file under images/
+	Banner      string `json:"banner,omitempty"`     // your own background picture, under images/ ("" = from your titles)
+	BannerOff   bool   `json:"banner_off,omitempty"` // no background at all
+	BannerY     int    `json:"banner_y,omitempty"`   // the part shown: 1 (top) to 100 (bottom), 0 = the usual 25
 	Location    string `json:"location,omitempty"`
 	Website     string `json:"website,omitempty"`
 }

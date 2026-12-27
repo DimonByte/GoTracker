@@ -52,6 +52,7 @@ type Server struct {
 	logos       logoBook               // studio logos (see studio_logos.go)
 	tinyPics    sync.Map               // cached file → its averaged colours (samePicture)
 	upCache     map[int64]upCount      // the sidebar's Upcoming number (see upcomingCount)
+	voicesBusy  sync.Map               // titles whose voice actors are being looked up
 	peopleCache map[int64]*peopleIndex // each user's people list, kept for a minute
 	sessions    sessionCache           // recently checked sessions, for image requests
 	Store       *core.Store
@@ -60,6 +61,7 @@ type Server struct {
 	pages       map[string]*template.Template
 	secret      []byte
 	mux         *http.ServeMux
+	revs        sync.Map // user id → *atomic.Int64 (page_rev.go)
 	loginMu     sync.Mutex
 	loginFails  map[string][]time.Time
 	scanMu      sync.Mutex
@@ -159,6 +161,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}()
 	}
 	s.mux.ServeHTTP(sw, r)
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		if u := s.currentUser(r); u != nil {
+			s.bumpRev(u.ID)
+		}
+	}
 	if sw.code >= 500 { // server-side failures show up on the Errors page
 		core.RecordError(fmt.Sprintf("%d %s %s failed", sw.code, core.LogSafe(r.Method), core.LogSafe(r.URL.Path)))
 	}
@@ -196,6 +203,7 @@ func (s *Server) routes() {
 	m.Handle("GET /static/", http.StripPrefix("/static/", staticFiles(http.FileServer(http.FS(static)))))
 	m.HandleFunc("GET /gotracker-ca.crt", s.caDownload)
 	m.Handle("GET /sounds/{name}", s.requireUser(s.soundFile)) // your own sound files too: only once signed in
+	m.Handle("GET /rev", s.requireUser(s.revJSON))
 	m.HandleFunc("GET /manifest.webmanifest", s.manifest)
 	m.HandleFunc("GET /sw.js", s.serviceWorker)
 	m.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
@@ -412,6 +420,7 @@ func (s *Server) routes() {
 	a("GET /storage/{type}", s.libraryStoragePage)
 	a("POST /library/{type}/clear-stray-ends", s.clearStrayEndDates)
 	a("POST /local/scan", s.localScan)
+	a("GET /local/scan/{id}", s.localScanResult)
 	a("POST /local/link", s.localLink)
 	a("POST /local/add", s.localAdd)
 	a("POST /local/clear", s.localClear)
@@ -421,6 +430,8 @@ func (s *Server) routes() {
 	a("GET /scanner", s.metadataManager)
 	a("GET /metadata", s.metadataManager)
 	a("POST /metadata/ignore", s.issueIgnore)
+	a("GET /entry/{id}/inventory/form", s.inventoryForm)
+	a("GET /entry/{id}/cast", s.entryCast)
 	a("POST /entry/{id}/inventory", s.inventorySave)
 	a("POST /inventory/{id}/delete", s.inventoryDelete)
 	a("POST /entry/{id}/upload", s.entryUpload)
@@ -806,6 +817,7 @@ func (s *Server) setSessionFor(w http.ResponseWriter, r *http.Request, u *core.U
 
 // Page is the data passed to every template.
 type Page struct {
+	Rev         string // changes when anything of the user's does (page_rev.go)
 	Title       string
 	Desc        string // the page's meta description ("" = one made from the title)
 	OG          bool   // also give Open Graph tags (pages meant to be shared: lists, profiles)
@@ -840,6 +852,7 @@ type Page struct {
 func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
 	p := &Page{Title: title, Nav: nav, Data: data, Version: Version, AssetV: assetVersion(), Req: r, Nonce: nonceOf(r), CSRF: s.csrfFor(r), Offline: meta.Offline(), Purge: s.purgeAllowed()}
 	p.User = s.currentUser(r)
+	p.Rev = s.revOf(p.User)
 	p.Incognito = incognito(r)
 	p.PrivSearch = privateSearch(r, p.User)
 	if p.User != nil {

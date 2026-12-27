@@ -36,6 +36,7 @@ var flagArt = map[string]string{
 	"New Zealand":    `<path fill="#00247d" d="M0 0h30v20H0z"/>` + ukFlag(15, 10) + `<g fill="#cc142b" stroke="#fff" stroke-width=".5"><circle cx="22.5" cy="4" r="1.2"/><circle cx="22.5" cy="16" r="1.2"/><circle cx="19" cy="9" r="1.2"/><circle cx="26" cy="8" r="1.2"/></g>`,
 	"Canada":         `<path fill="#fff" d="M0 0h30v20H0z"/><path fill="#f00" d="M0 0h7.5v20H0zM22.5 0H30v20h-7.5zM15 3.5l1.5 2.8 1.5-.6-.5 3.3 2-1.5.5 1.3 2 .2-2.2 2.7.5 1-4.7.7V16.5h-1.2v-3.1l-4.7-.7.5-1L8 9l2-.2.5-1.3 2 1.5-.5-3.3 1.5.6z"/>`,
 	"Sweden":         nordic("#006aa7", "#fecc00", ""), "Denmark": nordic("#c60c30", "#fff", ""), "Finland": nordic("#fff", "#003580", ""), "Norway": nordic("#ba0c2f", "#fff", "#00205b"),
+	"Israel":      `<path fill="#fff" d="M0 0h30v20H0z"/><path fill="#0038b8" d="M0 2h30v3H0zM0 15h30v3H0z"/><path fill="none" stroke="#0038b8" d="m15 6.4 3 5.2h-6zM15 13.6l-3-5.2h6z"/>`,
 	"Switzerland": `<path fill="#d52b1e" d="M0 0h30v20H0z"/><path fill="#fff" d="M13 4h4v4h4v4h-4v4h-4v-4H9V8h4z"/>`,
 	"Czechia":     `<path fill="#fff" d="M0 0h30v10H0z"/><path fill="#d7141a" d="M0 10h30v10H0z"/><path fill="#11457e" d="m0 0 15 10L0 20z"/>`,
 	"Philippines": `<path fill="#0038a8" d="M0 0h30v10H0z"/><path fill="#ce1126" d="M0 10h30v10H0z"/><path fill="#fff" d="m0 0 16 10L0 20z"/><circle cx="5.5" cy="10" r="2.3" fill="#fcd116"/>`,

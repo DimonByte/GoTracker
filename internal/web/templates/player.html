@@ -266,7 +266,7 @@
 {{define "plItem"}}{{$f := .F}}{{$e := .E}}{{$ep := .Ep}}<li class="pl-item{{if eq $f.Index .Cur}} on{{end}}{{if and $f.Episode (le $f.Episode $e.Progress)}} seen{{end}}">
   <a href="/play/{{$e.ID}}?f={{$f.Index}}" title="{{$f.Rel}}">
     <span class="pl-thumb ep-thumb" data-num="{{or $f.EpShort "•"}}">{{if eq $f.Kind "video"}}{{if $ep.Thumb}}<img class="ep-img" loading="lazy" decoding="async" src="{{imgStrict $ep.Thumb}}" data-alt="/media/{{$e.ID}}/{{$f.Index}}/thumb?frame=1" alt="">{{else}}<img class="ep-img" loading="lazy" decoding="async" src="/media/{{$e.ID}}/{{$f.Index}}/thumb" alt="">{{end}}{{else}}<span class="ep-num">{{or $f.EpShort "•"}}</span>{{end}}{{if and $f.Episode (le $f.Episode $e.Progress)}}<i class="pl-seen" title="Watched">{{icon "check"}}</i>{{end}}</span>
-    <span class="pl-text"><span class="pl-name">{{with $f.EpShort}}<b>{{.}}</b> {{end}}{{or $ep.Title $f.ListLabel}}</span>
+    <span class="pl-text">{{if .Next}}<em class="pl-next">Up next</em>{{end}}<span class="pl-name">{{with $f.EpShort}}<b>{{.}}</b> {{end}}{{or $ep.Title $f.ListLabel}}</span>
       <small>{{with $ep.Runtime}}{{.}} min{{end}}{{if and $ep.Runtime $ep.Aired}} · {{end}}{{with $ep.Aired}}{{date .}}{{end}}{{if $f.Subs}} · {{icon "subtitles"}}{{end}}</small>
       {{if .Rich}}{{with $ep.Synopsis}}<span class="pl-syn">{{truncate . 220}}</span>{{end}}{{end}}</span>
   </a></li>{{end}}
@@ -275,6 +275,6 @@
 {{define "playDlgList"}}{{$d := .}}{{$e := .E}}<div class="playlist pl-dlg">
   {{if $d.Groups}}<p class="muted small pl-note">Episodes with more than one file are split into groups.</p>
   {{range $d.Groups}}<details class="pl-group"{{if .On}} open{{end}}><summary>{{icon "layers"}} <b>{{.Label}}</b> <em>{{len .Files}}</em>{{if .On}} <span class="chip inline">Up next</span>{{end}}</summary>
-  <ol>{{range .Files}}{{template "plItem" (dict "F" . "E" $e "Ep" (index $d.Eps .Episode) "Cur" $d.Cur "Rich" false)}}{{end}}</ol></details>{{end}}
-  {{else}}<ol>{{range $d.Files}}{{if not .Hidden}}{{template "plItem" (dict "F" . "E" $e "Ep" (index $d.Eps .Episode) "Cur" $d.Cur "Rich" false)}}{{end}}{{end}}</ol>{{end}}
+  <ol>{{range .Files}}{{template "plItem" (dict "F" . "E" $e "Ep" (index $d.Eps .Episode) "Cur" $d.Cur "Rich" false "Next" (eq .Index $d.Cur))}}{{end}}</ol></details>{{end}}
+  {{else}}<ol>{{range $d.Files}}{{if not .Hidden}}{{template "plItem" (dict "F" . "E" $e "Ep" (index $d.Eps .Episode) "Cur" $d.Cur "Rich" false "Next" (eq .Index $d.Cur))}}{{end}}{{end}}</ol>{{end}}
 </div>{{end}}

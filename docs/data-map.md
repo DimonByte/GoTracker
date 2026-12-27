@@ -11,7 +11,7 @@ Tables are in `gotracker.db`. *Vault* means the optional per-account encryption 
 | What | Where | Vault | Who can see it |
 |---|---|---|---|
 | Username, password (bcrypt hash), two-factor secret | `users` | no | You; admins see names |
-| Profile: display name, bio, location, website, picture | `users`, `images/uploads/<id>/` | no | You; name and picture are shown beside your comments |
+| Profile: display name, bio, location, website, picture, background | `users`, `images/uploads/<id>/` | no | You; name and picture are shown beside your comments |
 | Settings, API keys you enter | `users`, `sync_accounts` | keys only | You |
 | Server settings, provider keys | `settings` | no | Admins |
 | Sign-ins: time, address, browser (last 200) | `sign_ins`, `sessions` | no | You |
@@ -25,7 +25,7 @@ Tables are in `gotracker.db`. *Vault* means the optional per-account encryption 
 | Where you stopped in a file | `play_positions` | no | You |
 | Linked accounts: names and sign-in tokens | `sync_accounts` | **yes** (tokens) | You |
 | Local files: folders, linked paths, game sizes | `settings`, `entries`, `disk_sizes` | no | You and admins |
-| Titles, covers, cast, ratings | `media`, `media_ids`, `images/`, `cache/` | no | Shared by every account: it is public information |
+| Titles, covers, cast, voice actors, ratings | `media`, `media_ids`, `media_voices`, `images/`, `cache/` | no | Shared by every account: it is public information |
 | HTTPS choice, certificate and its private key | `tls/` | no | Admins see the choice; the key never leaves the folder |
 | Error log | `err.log` | no | Admins |
 | Backups | `backups/`, and a second place if set | as the database | Whoever can open the folder |
@@ -40,7 +40,7 @@ Everything goes through one HTTP client, which unticking **Use online services**
 
 | To | What | When |
 |---|---|---|
-| Metadata sites that are on | The words searched for, or a title's id; the server's internet address; a User-Agent naming GoTracker | Searching, adding, refreshing, scanning |
+| Metadata sites that are on | The words searched for, or a title's id; the server's internet address; a User-Agent naming GoTracker | Searching, adding, refreshing, scanning. The first time an anime or manga is opened, its AniList id, for its voice actors. The first time a studio is shown, on a page or a hover card, its name, for its logo |
 | Picture hosts | The picture's address | The first time it's shown; then it comes from the cache |
 | Accounts you link | Your list changes, with that account's token | On sync |
 | GitHub | A request for the latest release | Every few hours (Admin → Updates turns it off) |

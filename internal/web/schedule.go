@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -193,20 +194,9 @@ func (s *Server) scheduleRun(w http.ResponseWriter, r *http.Request) {
 		}
 		redirectMsg(w, r, back, "Syncing "+strconv.Itoa(n)+" "+plural(n, "account", "accounts")+": see What GoTracker is doing in the top bar", "")
 	case "backup":
-		p, err := s.Store.Backup("manual")
-		if err != nil {
-			redirectMsg(w, r, back, "", err.Error())
-			return
-		}
-		redirectMsg(w, r, back, "Backup made: "+filepath.Base(p), "")
+		s.runQuick(w, r, "Back up the database", back, s.backupNow)
 	case "cleanup":
-		res, err := s.Cleanup(false)
-		if err != nil {
-			redirectMsg(w, r, back, "", "Clean-up stopped: "+err.Error())
-			return
-		}
-		_ = s.Store.SetSetting("last_cleanup", time.Now().UTC().Format(time.RFC3339))
-		redirectMsg(w, r, back, "Clean-up done: "+res.String(), "")
+		s.runQuick(w, r, "Clean up unused data", back, s.cleanupNow)
 	case "datacheck":
 		_ = s.Store.SetSetting("last_data_check", time.Now().UTC().Format(time.RFC3339))
 		redirect(w, r, "/jobs/"+s.runDataCheck(u.ID, "run by hand").ID)
@@ -241,4 +231,24 @@ func (s *Server) scheduleRun(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// backupNow makes a backup and says where it went, for runQuick.
+func (s *Server) backupNow(context.Context) (string, error) {
+	p, err := s.Store.Backup("manual")
+	if err != nil {
+		return "", err
+	}
+	return "Backup made: " + filepath.Base(p), nil
+}
+
+// cleanupNow cleans up and says what went, for runQuick.
+func (s *Server) cleanupNow(context.Context) (string, error) {
+	res, err := s.Cleanup(false)
+	if err != nil {
+		return "", fmt.Errorf("the clean-up stopped: %w", err)
+	}
+	_ = s.Store.SetSetting("last_cleanup", time.Now().UTC().Format(time.RFC3339))
+	_ = s.Store.SetSetting("last_cleanup_result", res.String())
+	return "Clean-up done: " + res.String(), nil
 }
