@@ -8,11 +8,20 @@ releases (Admin → Updates) so you can see when you're behind.
 ## Reporting a vulnerability
 
 Please **don't open a public issue** for security problems. Use GitHub's private
-reporting instead: **Security → Report a vulnerability** on this repository.
+reporting instead: **[Report a vulnerability](https://github.com/DimonByte/GoTracker/security/advisories/new)**.
+Only the maintainer sees it.
 
 Include what you found, how to reproduce it, and which version you're running.
-You'll get a reply as soon as possible; fixes are released as a new version and
-credited in the release notes unless you'd rather stay anonymous.
+
+GoTracker is looked after by one person in their spare time, so these are aims, not
+guarantees:
+
+- an answer within 7 days, saying whether it could be reproduced;
+- a fix, or a plan for one, within 30 days for serious problems;
+- public disclosure once a fixed version is out, or after 90 days, agreed with you first.
+
+Fixes are released as a new version and credited in the release notes unless you'd
+rather stay anonymous.
 
 ## What's checked automatically
 
@@ -25,6 +34,7 @@ Every push and pull request (and a weekly scheduled run) goes through
 | **govulncheck** | Known CVEs in Go modules and the standard library that GoTracker actually calls |
 | **gosec** | Go-specific security smells (weak crypto, file permissions, unchecked input in SQL/paths) |
 | **go vet + tests** | Includes a test that renders every page, so template mistakes can't ship |
+| **Fuzz tests** | Random, broken input for the code that reads books, subtitles, paths and e-reader positions; their starting examples run with every test |
 | **Workflow files** | actionlint and zizmor check the workflows themselves; every action is pinned to one exact commit |
 | **Docker image** | Builds the [optional image](docs/docker.md), starts it without root or write access, and scans it for known vulnerabilities |
 | **OpenSSF Scorecard** | How the repository is run: branch protection, token permissions, pinned dependencies |
@@ -49,6 +59,7 @@ gh attestation verify gotracker-v2.4.0-linux-amd64 --repo DimonByte/GoTracker
 ```sh
 go vet ./...
 go test ./...
+go test ./internal/web -run '^$' -fuzz FuzzBookPage -fuzztime 30s   # one fuzz test
 go install github.com/securego/gosec/v2/cmd/gosec@latest && gosec -quiet ./...
 go install golang.org/x/vuln/cmd/govulncheck@latest && govulncheck ./...
 ```

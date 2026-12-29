@@ -1,83 +1,144 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$i := $d.Info}}
 <div class="page-head"><div><h1>{{icon "shield"}} {{t $p "admin.title"}}</h1></div><div class="setting-find" role="search"><input type="search" data-setting-find placeholder="Find a setting… (e.g. trailer)" aria-label="Find a setting" autocomplete="off"><div class="setting-find-results" hidden></div></div></div>
-<nav class="tabs anchors" data-section-tabs><a href="#users">{{icon "user"}} {{t $p "admin.tab.users"}}</a><a href="#libraries">{{icon "layers"}} Libraries</a><a href="#media">{{icon "sliders"}} {{tx $p "Metadata options"}}</a><a href="#streaming">{{icon "play"}} Streaming</a><a href="#discord">{{icon "share"}} Discord</a><a href="#storage">{{icon "layers"}} {{tx $p "Storage"}}</a><a href="#database">{{icon "db"}} {{t $p "admin.tab.database"}}</a><a href="#encryption">{{icon "lock"}} {{tx $p "Encryption"}}</a><a href="#devices">{{icon "globe"}} Server hosting</a><a href="#features">{{icon "sliders"}} Features</a><a href="#console">{{icon "list"}} Console</a><a href="#updates">{{icon "download"}} {{t $p "admin.tab.updates"}}</a><span class="tab-sep" aria-hidden="true"></span></nav>
+<div class="set-layout">
+<nav class="set-nav" data-section-tabs aria-label="{{t $p "admin.title"}}">
+  <div class="set-group"><b>People and libraries</b>
+    <a href="#users">{{icon "user"}} {{t $p "admin.tab.users"}}</a>
+    <a href="#libraries">{{icon "layers"}} Libraries</a></div>
+  <div class="set-group"><b>Server</b>
+    <a href="#devices">{{icon "globe"}} Server hosting</a>
+    <a href="#streaming">{{icon "play"}} Streaming</a>
+    <a href="#updates">{{icon "download"}} {{t $p "admin.tab.updates"}}</a>
+    <a href="#console">{{icon "list"}} Console</a></div>
+  <div class="set-group"><b>Data</b>
+    <a href="#storage">{{icon "layers"}} {{tx $p "Storage"}}</a>
+    <a href="#database">{{icon "db"}} {{t $p "admin.tab.database"}}</a>
+    <a href="#encryption">{{icon "lock"}} {{tx $p "Encryption"}}</a></div>
+  <div class="set-group"><b>Elsewhere</b>
+    <a class="tab-out" href="/data#globalmeta">{{icon "key"}} Metadata sites</a>
+    <a class="tab-out" href="/data#lookups">{{icon "search"}} Other lookups</a>
+    <a class="tab-out" href="/data#computer">{{icon "folder"}} Media folders</a>
+    <a class="tab-out" href="/schedule">{{icon "clock"}} Scheduled jobs</a>
+    <a class="tab-out" href="/settings">{{icon "settings"}} My settings</a></div>
+</nav>
+<div class="set-main">
 
 <section class="panel" id="users">
-  <div class="panel-head"><h2>{{icon "user"}} Users</h2></div>
-  <div class="table-wrap"><table class="table">
-    <thead><tr><th>User</th><th>Role</th><th>Created</th><th>Actions</th></tr></thead>
-    <tbody>{{range $d.Users}}<tr>
-      <td class="strong">{{.Username}}{{if eq .ID $p.User.ID}} <span class="muted small">(you)</span>{{end}}</td>
-      <td>{{if .IsAdmin}}Admin{{else}}User{{end}}</td><td class="small">{{date .CreatedAt}}</td>
-      <td><div class="row gap wrap">
-        <form method="post" action="/admin/users/{{.ID}}" class="row gap">{{template "csrf" $p}}<input type="hidden" name="action" value="password"><input type="password" name="password" placeholder="New password" minlength="8" required autocomplete="new-password"><button class="btn small">Set</button></form>
-        {{if ne .ID $p.User.ID}}
-        <form method="post" action="/admin/users/{{.ID}}" data-confirm="Turn off two-factor login for {{.Username}}? (Use this if they lost their phone and recovery codes.)">{{template "csrf" $p}}<input type="hidden" name="action" value="reset2fa"><button class="btn small ghost" title="Turn off this user's two-factor login">Reset 2FA</button></form>
-        {{if not .IsAdmin}}<form method="post" action="/admin/users/{{.ID}}">{{template "csrf" $p}}<input type="hidden" name="action" value="disc"><button class="btn small ghost"{{if inDocker}} disabled{{end}} title="{{if inDocker}}Not available in Docker: a container has no disc drive. {{end}}{{if index $d.DiscUsers .ID}}They can see and play what is in this computer's disc drive{{else}}Let them see and play what is in this computer's disc drive{{end}}">{{icon "disc"}} {{if index $d.DiscUsers .ID}}Stop discs{{else}}Allow discs{{end}}</button></form>{{end}}
-        <form method="post" action="/admin/users/{{.ID}}"{{if not .IsAdmin}} data-confirm="Make {{.Username}} an admin? Admins can open any file on this computer and change every setting, so only do this for someone you would let use the computer itself."{{end}}>{{template "csrf" $p}}<input type="hidden" name="action" value="admin"><button class="btn small">{{if .IsAdmin}}Revoke admin{{else}}Make admin{{end}}</button></form>
-        <button type="button" class="btn small danger" data-dlg-open="delUser{{.ID}}">Delete…</button>
-        {{end}}</div></td></tr>{{end}}</tbody>
-  </table></div>
-  {{range $d.Users}}{{if ne .ID $p.User.ID}}{{$l := index $d.Leaving .ID}}<dialog class="modal del-user" id="delUser{{.ID}}" aria-labelledby="delUserT{{.ID}}"><form method="post" action="/admin/users/{{.ID}}" class="stack">{{template "csrf" $p}}<input type="hidden" name="action" value="delete">
+  <div class="panel-head"><h2>{{icon "user"}} Users</h2><button type="button" class="btn primary" data-dlg-open="addUser">{{icon "plus"}} Add a user</button></div>
+  <ul class="people-list">{{range $d.Users}}<li>
+    <span class="pl-face" aria-hidden="true">{{initial .Username}}</span>
+    <div class="pl-who"><b>{{.Username}}</b>{{if eq .ID $p.User.ID}} <span class="muted small">(you)</span>{{end}}
+      <div class="muted small">{{if .IsAdmin}}Admin{{else}}User{{end}}, since {{date .CreatedAt}}{{with limitText .Limits}}<span class="chip inline">{{icon "lock"}} {{.}}</span>{{end}}{{if index $d.DiscUsers .ID}}{{if not .IsAdmin}}<span class="chip inline">{{icon "disc"}} Disc drive</span>{{end}}{{end}}</div></div>
+    <div class="row gap">
+      {{if not .IsAdmin}}<button type="button" class="btn small" data-dlg-open="lim{{.ID}}">{{icon "lock"}} Limits…</button>{{end}}
+      <button type="button" class="btn small" data-dlg-open="user{{.ID}}">{{icon "edit"}} Manage…</button></div></li>{{end}}</ul>
+  <p class="muted small">{{icon "lock"}} Only admins make accounts: there's no sign-up on the sign-in page.</p>
+
+  <dialog class="modal set-dlg" id="addUser" aria-labelledby="addUserT"><form method="post" action="/admin/users" class="stack">{{template "csrf" $p}}
+    <h3 id="addUserT">Add a user</h3>
+    <label><span class="lbl">Username</span><input name="username" required autocomplete="off"></label>
+    <label><span class="lbl">Password<span class="hint">8 or more characters. They can change it under Settings → Account</span></span><input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
+    <label class="check"><input type="checkbox" name="limit"><span class="lbl">Set limits next<span class="hint">An age limit, or features they can't use. For a child's account, say</span></span></label>
+    <label class="check"><input type="checkbox" name="admin"><span class="lbl">Make them an admin<span class="hint">Admins can open any file this computer's GoTracker can, and can't be limited. Only for someone you would let use the computer itself</span></span></label>
+    <div class="row gap end"><button type="button" class="btn ghost" data-dlg-x>Cancel</button><button class="btn primary">{{icon "plus"}} Add user</button></div>
+  </form></dialog>
+
+  {{range $d.Users}}{{$u := .}}
+  <dialog class="modal set-dlg" id="user{{.ID}}" aria-labelledby="userT{{.ID}}"><div class="stack">
+    <div class="row between"><h3 id="userT{{.ID}}">{{.Username}}</h3><button type="button" class="icon-btn" data-dlg-x aria-label="Close" title="Close">{{icon "x"}}</button></div>
+    <form method="post" action="/admin/users/{{.ID}}" class="dlg-act">{{template "csrf" $p}}<input type="hidden" name="action" value="password">
+      <div><b>Set a new password</b><span class="hint">Signs them out everywhere. If their private data is encrypted with the vault, it's erased</span></div>
+      <div class="row gap"><input type="password" name="password" placeholder="New password" aria-label="New password for {{.Username}}" minlength="8" required autocomplete="new-password"><button class="btn small">Set</button></div></form>
+    {{if ne .ID $p.User.ID}}
+    <form method="post" action="/admin/users/{{.ID}}" class="dlg-act" data-confirm="Turn off two-factor login for {{.Username}}?">{{template "csrf" $p}}<input type="hidden" name="action" value="reset2fa">
+      <div><b>Turn off two-factor login</b><span class="hint">When they've lost their phone and recovery codes</span></div><button class="btn small">Turn off</button></form>
+    {{if not .IsAdmin}}<form method="post" action="/admin/users/{{.ID}}" class="dlg-act">{{template "csrf" $p}}<input type="hidden" name="action" value="disc">
+      <div><b>Disc drive</b><span class="hint">{{if inDocker}}Not available in Docker: a container has no disc drive{{else if index $d.DiscUsers .ID}}They can see and play what is in this computer's disc drive{{else}}Let them see and play what is in this computer's disc drive{{end}}</span></div><button class="btn small"{{if inDocker}} disabled{{end}}>{{if index $d.DiscUsers .ID}}Stop{{else}}Allow{{end}}</button></form>{{end}}
+    <form method="post" action="/admin/users/{{.ID}}" class="dlg-act"{{if not .IsAdmin}} data-confirm="Make {{.Username}} an admin? Admins can open any file on this computer and change every setting, so only do this for someone you would let use the computer itself.{{if .Limits.Any}} Their limits are removed.{{end}}"{{end}}>{{template "csrf" $p}}<input type="hidden" name="action" value="admin">
+      <div><b>{{if .IsAdmin}}Admin{{else}}Make them an admin{{end}}</b><span class="hint">{{if .IsAdmin}}They can open any file and change every setting{{else}}For someone you would let use the computer itself{{end}}</span></div><button class="btn small">{{if .IsAdmin}}Take away{{else}}Make admin{{end}}</button></form>
+    <div class="dlg-act"><div><b>Delete the account</b><span class="hint">With their library, scores and history</span></div><button type="button" class="btn small danger" data-dlg-x data-dlg-open="delUser{{.ID}}">Delete…</button></div>
+    {{end}}</div></dialog>
+
+  {{if not .IsAdmin}}<dialog class="modal set-dlg wide" id="lim{{.ID}}" aria-labelledby="limT{{.ID}}"{{if eq $d.LimitsOpen .ID}} data-dlg-now{{end}}><form method="post" action="/admin/users/{{.ID}}" class="stack">{{template "csrf" $p}}<input type="hidden" name="action" value="limits">
+    <h3 id="limT{{.ID}}">Limits for {{.Username}}</h3>
+    <fieldset><legend>Age</legend>
+      <label class="lim-age"><span class="lbl">Show titles rated up to</span><select name="max_age"><option value="">Every age (no limit)</option>{{range ageSteps}}<option value="{{.}}"{{if eq . $u.Limits.MaxAge}} selected{{end}}>{{if .}}{{.}}{{else}}All ages only{{end}}</option>{{end}}</select></label>
+      <label class="check"><input type="checkbox" name="hide_unrated"{{if or .Limits.HideUnrated (lt .Limits.MaxAge 0)}} checked{{end}}><span class="lbl">Also hide titles without an age rating<span class="hint">Safer: many titles, and most added by hand, have none</span></span></label>
+      <p class="muted small">Hidden titles stay in their library, unseen, and come back when the limit is raised. Ratings come from the metadata sites and can be wrong or missing, so this helps but doesn't replace looking.</p>
+    </fieldset>
+    {{$g := ""}}<div class="lim-feats">{{range features}}{{if ne .Group $g}}{{if $g}}</fieldset>{{end}}{{$g = .Group}}<fieldset><legend>{{.Group}}</legend>{{end}}<label class="check"><input type="checkbox" name="can" value="{{.Key}}"{{if not (index $u.Limits.Off .Key)}} checked{{end}}><span class="lbl">{{.Name}}<span class="hint">{{.Hint}}</span></span></label>{{end}}</fieldset></div>
+    <label><span class="lbl">Message to {{.Username}}<span class="hint">Optional, shown with the notice. Why this is set, or whom to ask</span></span><textarea name="limit_note" rows="2" maxlength="500">{{.Limits.Note}}</textarea></label>
+    <div class="warn-box stack small">
+      <b>{{icon "alert"}} Tell them, and check the law where you live</b>
+      <ul>
+        <li>{{.Username}} sees a notice of every limit on their next page, and can read it again under Settings → Account. This can't be turned off.</li>
+        <li>GoTracker stores the age limit, never a date of birth. An age limit still says something about a person, so it may count as personal data.</li>
+        <li>You run this server, so you're the one responsible for the data on it. Privacy laws such as the GDPR, UK GDPR and COPPA ask you to tell people what is kept and why, and may ask for a parent's or guardian's consent for a child. Household use is often exempt. This isn't legal advice.</li>
+      </ul>
+      <label class="check"><input type="checkbox" name="told"><span class="lbl">I'll tell {{.Username}} (and a parent or guardian, for a child) what is limited and why</span></label>
+    </div>
+    <div class="row gap end"><button type="button" class="btn ghost" data-dlg-x>Cancel</button><button class="btn primary">{{icon "check"}} Save limits</button></div>
+  </form></dialog>{{end}}
+  {{if ne .ID $p.User.ID}}{{$l := index $d.Leaving .ID}}<dialog class="modal del-user" id="delUser{{.ID}}" aria-labelledby="delUserT{{.ID}}"><form method="post" action="/admin/users/{{.ID}}" class="stack">{{template "csrf" $p}}<input type="hidden" name="action" value="delete">
     <h3 id="delUserT{{.ID}}">Delete {{.Username}}?</h3>
     <p>Their account, library, scores, history and settings are deleted. Only a backup can bring them back.</p>
     {{if $l.Comments}}<fieldset><legend>{{.Username}} has posted {{$l.Comments}} comment{{if ne $l.Comments 1}}s{{end}}</legend>
-      <label class="check"><input type="radio" name="comments" value="keep" checked> <span>Keep them, by “Deleted user”<span class="hint">Others who have the title can still read and answer them</span></span></label>
-      <label class="check"><input type="radio" name="comments" value="delete"> <span>Delete them<span class="hint">Replies other people wrote to them go too</span></span></label></fieldset>{{end}}
+      <label class="check"><input type="radio" name="comments" value="keep" checked><span class="lbl">Keep them, by “Deleted user”<span class="hint">Others who have the title can still read and answer them</span></span></label>
+      <label class="check"><input type="radio" name="comments" value="delete"><span class="lbl">Delete them<span class="hint">Replies other people wrote to them go too</span></span></label></fieldset>{{end}}
     {{if $l.Files}}<fieldset><legend>{{.Username}} has {{$l.Files}} screenshot{{if ne $l.Files 1}}s{{end}} and other picture{{if ne $l.Files 1}}s{{end}} on the server</legend>
-      <label class="check"><input type="radio" name="files" value="delete" checked> <span>Delete the files</span></label>
-      <label class="check"><input type="radio" name="files" value="keep"> <span>Leave the files in the data folder<span class="hint">Only {{.Username}} could see them, so nothing in GoTracker will show them any more. Take what you need from the folder yourself; “Clean up unused pictures” deletes some of them later</span></span></label></fieldset>{{end}}
+      <label class="check"><input type="radio" name="files" value="delete" checked><span class="lbl">Delete the files</span></label>
+      <label class="check"><input type="radio" name="files" value="keep"><span class="lbl">Leave the files in the data folder<span class="hint">Only {{.Username}} could see them, so nothing in GoTracker will show them any more. Take what you need from the folder yourself; “Clean up unused pictures” deletes some of them later</span></span></label></fieldset>{{end}}
     <div class="row gap end"><button type="button" class="btn ghost" data-dlg-x>Cancel</button><button class="btn danger">{{icon "trash"}} Delete {{.Username}}</button></div>
   </form></dialog>{{end}}{{end}}
-  <h3 class="sub-head">{{icon "plus"}} Add a user</h3>
-  <form method="post" action="/admin/users" class="add-user">{{template "csrf" $p}}
-    <label>Username<input name="username" required autocomplete="off"></label>
-    <label><span class="lbl">Password<span class="hint">8 or more characters</span></span><input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
-    <label class="check"><input type="checkbox" name="admin"> Admin</label>
-    <button class="btn primary">{{icon "plus"}} Add user</button>
-  </form>
-  <p class="muted small">{{icon "lock"}} Only admins make accounts: there's no sign-up on the sign-in page. An admin can open any file this computer's GoTracker can, so make someone an admin only if you would let them use the computer itself. The disc drive is closed to everyone else until you allow it here.</p>
-</section>
-
-
-<section class="panel" id="media">
-  <div class="panel-head"><h2>{{icon "sliders"}} Metadata options</h2></div>
-    <p class="muted small">{{icon "folder"}} Media folders: <a href="/data#computer">Data Providers → Media folders</a>, with the other local sources (Calibre, Playnite, installed games…).</p>
-    <p class="muted small">{{icon "key"}} Which sites each library uses, and their keys: <a href="/data#globalmeta">Data Providers → Global metadata</a>; the order per library: <a href="#libraries">Libraries</a>.</p>
-    <p class="muted small">{{icon "search"}} Ratings from several sites, theme songs, studio logos and the rest that is looked up by itself: <a href="/data#lookups">Data Providers → Other lookups</a>.</p>
 </section>
 
 <section class="panel" id="streaming">{{$st := $d.Stream}}
   <div class="panel-head"><h2>{{icon "play"}} Streaming</h2><span class="muted small">Playing videos from this server, for everyone</span></div>
   {{with $d.Playing}}<p class="small"><b>Playing now:</b> {{range $i, $x := .}}{{if $i}}; {{end}}{{$x.User}} — {{$x.Title}} <span class="muted mono">({{$x.IP}})</span>{{end}}</p>{{else}}<p class="muted small">Nothing is playing right now.</p>{{end}}
-  <form method="post" action="/admin/streaming" class="form-grid">{{template "csrf" $p}}
-    <label>Videos at once<span class="hint">On this server, for everyone together. Empty or 0: no limit</span><input type="number" name="stream_limit" min="0" max="100" value="{{if $st.Limit}}{{$st.Limit}}{{end}}" placeholder="No limit"></label>
-    <label>Videos at once per person<span class="hint">Each browser or TV counts once, so the next episode never counts twice</span><input type="number" name="stream_user_limit" min="0" max="100" value="{{if $st.UserLimit}}{{$st.UserLimit}}{{end}}" placeholder="No limit"></label>
-    <label>Speed cap per video (Mbit/s)<span class="hint">Keeps one video from using all of your upload. A video needing more than this will pause to load; pick a smaller version of it in the player</span><input type="number" name="stream_mbps" min="0" max="10000" value="{{if $st.Mbps}}{{$st.Mbps}}{{end}}" placeholder="No cap"></label>
-    <label class="check"><input type="checkbox" name="stream_mbps_remote" {{if $st.RemoteOnly}}checked{{end}}> Only for devices outside this network<span class="hint">Devices at home play at full speed</span></label>
-    <label>Continue from where you stopped after (%)<span class="hint">Stopping earlier than this starts the video from the beginning next time</span><input type="number" name="resume_min" min="0" max="50" value="{{$st.ResumeMin}}"></label>
-    <label>Start over after (%)<span class="hint">Stopping later than this (the credits, say) starts it from the beginning next time</span><input type="number" name="resume_max" min="50" max="100" value="{{$st.ResumeMax}}"></label>
-    <label>Counts as watched at (%)<span class="hint">Playing this far marks the episode or film as watched</span><input type="number" name="watched_at" min="50" max="100" value="{{$st.WatchedAt}}"></label>
-    <label>Hardware decoding<span class="hint">For the pictures FFmpeg takes (episode pictures, scrubbing previews). Videos themselves play as they are, without being converted, so they don't need it. If a method fails, the processor is used instead</span><select name="hwaccel">{{range $d.HWMethods}}<option value="{{.Key}}"{{if eq .Key $st.HWAccel}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-    <label class="check"><input type="checkbox" name="scrub_strips" {{if $st.Strips}}checked{{end}}> Scrubbing previews made ahead of time<span class="hint">Strips of small pictures for each video, made in the background (and the first time it's played), so hovering or dragging along the bar shows a picture straight away. Needs FFmpeg; kept in the cache folder</span></label>
-    <div class="span2"><button class="btn primary">{{icon "check"}} Save</button></div>
+  <form method="post" action="/admin/streaming" class="stack">{{template "csrf" $p}}
+    <fieldset><legend>{{icon "sliders"}} Limits</legend>
+    <label><span class="lbl">Videos at once<span class="hint">On this server, for everyone together. Empty or 0: no limit</span></span><input type="number" name="stream_limit" min="0" max="100" value="{{if $st.Limit}}{{$st.Limit}}{{end}}" placeholder="No limit"></label>
+    <label><span class="lbl">Videos at once per person<span class="hint">Each browser or TV counts once, so the next episode never counts twice</span></span><input type="number" name="stream_user_limit" min="0" max="100" value="{{if $st.UserLimit}}{{$st.UserLimit}}{{end}}" placeholder="No limit"></label>
+    <label><span class="lbl">Speed cap per video (Mbit/s)<span class="hint">Keeps one video from using all of your upload. A video needing more than this will pause to load; pick a smaller version of it in the player</span></span><input type="number" name="stream_mbps" min="0" max="10000" value="{{if $st.Mbps}}{{$st.Mbps}}{{end}}" placeholder="No cap"></label>
+    <label class="check"><input type="checkbox" name="stream_mbps_remote" {{if $st.RemoteOnly}}checked{{end}}><span class="lbl">Only for devices outside this network<span class="hint">Devices at home play at full speed</span></span></label>
+    </fieldset>
+    <fieldset><legend>{{icon "clock"}} Continuing and finishing</legend>
+    <label><span class="lbl">Continue from where you stopped after (%)<span class="hint">Stopping earlier than this starts the video from the beginning next time</span></span><input type="number" name="resume_min" min="0" max="50" value="{{$st.ResumeMin}}"></label>
+    <label><span class="lbl">Start over after (%)<span class="hint">Stopping later than this (the credits, say) starts it from the beginning next time</span></span><input type="number" name="resume_max" min="50" max="100" value="{{$st.ResumeMax}}"></label>
+    <label><span class="lbl">Counts as watched at (%)<span class="hint">Playing this far marks the episode or film as watched</span></span><input type="number" name="watched_at" min="50" max="100" value="{{$st.WatchedAt}}"></label>
+    </fieldset>
+    <fieldset><legend>{{icon "photo"}} Pictures from videos</legend>
+    <label><span class="lbl">Hardware decoding<span class="hint">For the pictures FFmpeg takes (episode pictures, scrubbing previews). Videos themselves play as they are, without being converted, so they don't need it. If a method fails, the processor is used instead</span></span><select name="hwaccel">{{range $d.HWMethods}}<option value="{{.Key}}"{{if eq .Key $st.HWAccel}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <label class="check"><input type="checkbox" name="scrub_strips" {{if $st.Strips}}checked{{end}}><span class="lbl">Scrubbing previews made ahead of time<span class="hint">Strips of small pictures for each video, made in the background (and the first time it's played), so hovering or dragging along the bar shows a picture straight away. Needs FFmpeg; kept in the cache folder</span></span></label>
+    </fieldset>
+    <div class="form-actions"><button class="btn primary">{{icon "check"}} Save</button></div>
   </form>
 </section>
 
-<section class="panel" id="discord">
+<section class="panel" id="discord" data-tab-group="streaming">
   <div class="panel-head"><h2>{{icon "share"}} Discord activity</h2><span class="muted small">"Watching" with the title and episode on a Discord profile while a video plays</span></div>
   <p class="flash small">{{icon "info"}}<span>It works only when the Discord app runs on the same computer as GoTracker, and it shows <b>one person</b>: a Discord app has one activity, so one GoTracker server can't show what several people watch. Pick whose playback it shows below.</span></p>
   <p class="muted small">Rich Presence: no sign-in here and no keys. GoTracker talks to the Discord app you're already signed in to on this computer, and Discord shares the card under its own terms. Turn off <i>Share my activity</i> in Discord to hide it there.</p>
   {{if inDocker}}{{template "dockerNote" "The Discord app has to run beside GoTracker, and a container can't reach it."}}<fieldset class="off-wrap" disabled>{{end}}
-  <form method="post" action="/admin/discord" class="form-grid">{{template "csrf" $p}}
-    <label class="check span2"><input type="checkbox" name="discord_rpc" {{if $d.DiscordOn}}checked{{end}}> Show what's playing as a Discord activity<span class="hint">Off unless you turn it on. Paused while GoTracker is offline</span></label>
-    <label>Whose playback it shows<select name="discord_user"><option value="0">Whoever starts playing first</option>{{range $d.Users}}<option value="{{.ID}}" {{if eq .ID $d.Discord.User}}selected{{end}}>{{.Username}}</option>{{end}}</select></label>
-    <details class="span2 panel-sub"{{if or $d.DiscordAppSet (not $d.DiscordBuiltIn)}} open{{end}}><summary class="small">Advanced: your own Discord application{{if not $d.DiscordBuiltIn}} (needed: this copy has none built in){{end}}</summary>
-      <label>Discord application ID<span class="hint">{{if $d.DiscordBuiltIn}}Leave blank to use GoTracker's. {{end}}Your own changes the name the card shows: make an application in the Discord Developer Portal and copy its Application ID</span><input name="discord_app" value="{{$d.DiscordAppSet}}" inputmode="numeric" pattern="[0-9]{15,22}" placeholder="{{if $d.DiscordBuiltIn}}GoTracker's own{{else}}e.g. 1234567890123456789{{end}}" autocomplete="off"></label>
+  <form method="post" action="/admin/discord" class="stack">{{template "csrf" $p}}
+    <fieldset><label class="check"><input type="checkbox" name="discord_rpc" {{if $d.DiscordOn}}checked{{end}}><span class="lbl">Show what's playing as a Discord activity<span class="hint">Off unless you turn it on. Paused while GoTracker is offline</span></span></label>
+    <label><span class="lbl">Whose playback it shows</span><select name="discord_user"><option value="0">Whoever starts playing first</option>{{range $d.Users}}<option value="{{.ID}}" {{if eq .ID $d.Discord.User}}selected{{end}}>{{.Username}}</option>{{end}}</select></label>
+    </fieldset>
+    <details class="panel-sub"{{if or $d.DiscordAppSet (not $d.DiscordBuiltIn)}} open{{end}}><summary class="small">Advanced: your own Discord application{{if not $d.DiscordBuiltIn}} (needed: this copy has none built in){{end}}</summary>
+      <label><span class="lbl">Discord application ID<span class="hint">{{if $d.DiscordBuiltIn}}Leave blank to use GoTracker's. {{end}}Your own changes the name the card shows: make an application in the Discord Developer Portal and copy its Application ID</span></span><input name="discord_app" value="{{$d.DiscordAppSet}}" inputmode="numeric" pattern="[0-9]{15,22}" placeholder="{{if $d.DiscordBuiltIn}}GoTracker's own{{else}}e.g. 1234567890123456789{{end}}" autocomplete="off"></label>
     </details>
-    {{with $d.DiscordStatus}}<p class="muted small span2">{{icon "info"}} {{.}}</p>{{end}}
-    <div class="span2"><button class="btn primary">{{icon "check"}} Save</button></div>
+    {{with $d.DiscordStatus}}<p class="muted small">{{icon "info"}} {{.}}</p>{{end}}
+    <div class="form-actions"><button class="btn primary">{{icon "check"}} Save</button></div>
   </form>{{if inDocker}}</fieldset>{{end}}
+</section>
+
+
+<section class="panel" id="features" data-tab-group="users">
+  <div class="panel-head"><h2>{{icon "sliders"}} Features</h2><span class="muted small">For everyone on this server</span></div>
+  <form method="post" action="/admin/features" class="stack">{{template "csrf" $p}}
+    <fieldset><label class="check"><input type="checkbox" name="allow_purge" {{if $d.AllowPurge}}checked{{end}}><span class="lbl">Let people purge entries<span class="hint">Remove an entry with no history line, its activity, and its metadata and pictures when nobody else tracks it</span></span></label></fieldset>
+    <div class="form-actions"><button class="btn primary">{{icon "check"}} Save</button></div>
+  </form>
 </section>
 
 <section class="panel" id="libraries">
@@ -95,25 +156,25 @@
         <td>{{if .Builtin}}<span class="muted small">—</span>{{else}}{{$l := printf "%s" .Like}}<select name="like_{{$k}}" aria-label="Search like"><option value="">nothing (add manually)</option>{{range $d.Builtins}}{{if not .Custom}}<option value="{{.Key}}" {{if eq (printf "%s" .Key) $l}}selected{{end}}>{{.Name}}</option>{{end}}{{end}}</select>
           {{$src := .Saved.Sources}}<details class="pop lib-sources"><summary class="link-btn small">{{if $src}}{{len $src}} chosen source{{if gt (len $src) 1}}s{{end}}{{else}}Choose sources…{{end}}</summary>
             <div class="pop-body stack"><p class="muted small">Only these metadata sites, in this order of preference. None ticked = the sites of “search like”.</p>
-            {{range $d.ProviderChoices}}<label class="check small"><input type="checkbox" name="sources_{{$k}}" value="{{.Key}}" {{if has $src .Key}}checked{{end}}> <span>{{.Name}} <span class="muted">· {{.Types}}</span></span></label>{{end}}</div></details>{{end}}</td>
+            {{range $d.ProviderChoices}}<label class="check small"><input type="checkbox" name="sources_{{$k}}" value="{{.Key}}" {{if has $src .Key}}checked{{end}}><span class="lbl">{{.Name}} <span class="muted">· {{.Types}}</span></span></label>{{end}}</div></details>{{end}}</td>
         <td class="num">{{.Count}}</td>
-        <td class="nowrap">{{if .Builtin}}<label class="check small"><input type="checkbox" name="hidden_{{$k}}" {{if .Hidden}}checked{{end}}> Hide</label>{{else}}<button class="btn small danger" formaction="/admin/libraries/delete" name="delete_key" value="{{$k}}" data-confirm="Delete the {{.Name}} library? It must be empty.">{{icon "trash"}}</button>{{end}}</td>
+        <td class="nowrap">{{if .Builtin}}<label class="check small"><input type="checkbox" name="hidden_{{$k}}" {{if .Hidden}}checked{{end}}><span class="lbl">Hide</span></label>{{else}}<button class="btn small danger" formaction="/admin/libraries/delete" name="delete_key" value="{{$k}}" data-confirm="Delete the {{.Name}} library? It must be empty.">{{icon "trash"}}</button>{{end}}</td>
       </tr>{{end}}</tbody>
     </table></div>
     <fieldset id="addLibrary"><legend>{{icon "plus"}} Add a library</legend>
       <div class="form-grid">
-        <label>Name<input name="new_name" placeholder="e.g. Light Novels"></label>
-        <label>One entry is a…<input name="new_singular" placeholder="e.g. Light Novel"></label>
-        <label>Counts<input name="new_unit" placeholder="e.g. Volumes (blank = none)"></label>
-        <label>Wording<select name="new_consume"><option value="read">Read / Reading</option><option value="watch">Watch / Watching</option><option value="play">Play / Playing</option><option value="listen">Listen / Listening</option></select></label>
-        <label>Search like<select name="new_like"><option value="">nothing (add manually)</option>{{range $d.Builtins}}{{if not .Custom}}<option value="{{.Key}}">{{.Name}}</option>{{end}}{{end}}</select></label>
+        <label><span class="lbl">Name</span><input name="new_name" placeholder="e.g. Light Novels"></label>
+        <label><span class="lbl">One entry is a…</span><input name="new_singular" placeholder="e.g. Light Novel"></label>
+        <label><span class="lbl">Counts</span><input name="new_unit" placeholder="e.g. Volumes (blank = none)"></label>
+        <label><span class="lbl">Wording</span><select name="new_consume"><option value="read">Read / Reading</option><option value="watch">Watch / Watching</option><option value="play">Play / Playing</option><option value="listen">Listen / Listening</option></select></label>
+        <label><span class="lbl">Search like</span><select name="new_like"><option value="">nothing (add manually)</option>{{range $d.Builtins}}{{if not .Custom}}<option value="{{.Key}}">{{.Name}}</option>{{end}}{{end}}</select></label>
         <details class="pop lib-sources"><summary class="btn small ghost">Metadata sources… <span class="muted small">(optional)</span></summary>
           <div class="pop-body stack"><p class="muted small">E.g. an “All Books” library that only uses Google Books. None ticked = the sites of “search like”.</p>
-          {{range $d.ProviderChoices}}<label class="check small"><input type="checkbox" name="new_sources" value="{{.Key}}"> <span>{{.Name}} <span class="muted">· {{.Types}}</span></span></label>{{end}}</div></details>
-        <label>Icon<select name="new_icon">{{range $d.Icons}}<option {{if eq . "box"}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+          {{range $d.ProviderChoices}}<label class="check small"><input type="checkbox" name="new_sources" value="{{.Key}}"><span class="lbl">{{.Name}} <span class="muted">· {{.Types}}</span></span></label>{{end}}</div></details>
+        <label><span class="lbl">Icon</span><select name="new_icon">{{range $d.Icons}}<option {{if eq . "box"}}selected{{end}}>{{.}}</option>{{end}}</select></label>
       </div>
     </fieldset>
-    <div><button class="btn primary">{{icon "check"}} Save libraries</button></div>
+    <div class="form-actions"><button class="btn primary">{{icon "check"}} Save libraries</button></div>
   </form>
 </section>
 
@@ -127,7 +188,7 @@
       <div class="table-wrap"><table class="table stor-table"><thead><tr><th scope="col" class="stor-tick"><span class="sr-only">Clear</span></th><th scope="col">What</th><th scope="col" class="num">Size</th><th scope="col" class="num">Files</th><th scope="col">About</th><th scope="col" class="stor-eye"><span class="sr-only">In the bar</span></th></tr></thead>
         <tbody data-storage-rows></tbody>
         <tfoot><tr><th></th><th>GoTracker's own data</th><th class="num" data-storage-gt>…</th><th></th><th class="muted small">Everything above but your local files</th><th></th></tr></tfoot></table></div>
-      <label class="check small"><input type="checkbox" name="vacuum"> Compact the database afterwards (gives the space freed inside it back to the disk; takes a moment on big libraries)</label>
+      <label class="check small"><input type="checkbox" name="vacuum"><span class="lbl">Compact the database afterwards (gives the space freed inside it back to the disk; takes a moment on big libraries)</span></label>
       <div class="row gap wrap"><button class="btn danger">{{icon "trash"}} Clear</button><span class="muted small">Only what you tick is cleared. Covers, cast and episode lists come back when the metadata is refreshed or the pictures are shown again; nothing of your tracking is touched.</span></div>
     </form>
   </div>
@@ -136,11 +197,12 @@
   <div class="sub-panel stor-group">
     <h3 class="sub-head" id="images">{{icon "photo"}} Images</h3>
     <form method="post" action="/admin/images" class="stack">{{template "csrf" $p}}
-      <label class="check"><input type="checkbox" name="image_compress" {{if $d.ImgCompress}}checked{{end}}> <span><b>Compress new images automatically</b> <span class="muted small">Each picture is compressed as it is downloaded: covers and backgrounds, and cast, character and episode pictures the moment an entry shows them. Covers up to 700 px wide, backgrounds 1920 px, cached pictures 500 px, saved as JPEG/PNG at the quality below. Only kept when smaller; WebP/GIF/AVIF are left as they are.</span></span></label>
+      <fieldset><label class="check"><input type="checkbox" name="image_compress" {{if $d.ImgCompress}}checked{{end}}><span class="lbl">Compress new images automatically<span class="hint">Each picture is compressed as it is downloaded: covers and backgrounds, and cast, character and episode pictures the moment an entry shows them. Covers up to 700 px wide, backgrounds 1920 px, cached pictures 500 px, saved as JPEG/PNG at the quality below. Only kept when smaller; WebP/GIF/AVIF are left as they are.</span></span></label>
+      <label><span class="lbl">JPEG quality<span class="hint">82 looks the same as the original for covers</span></span><span class="range-out"><input type="range" name="image_quality" min="40" max="95" value="{{$d.ImgQuality}}" data-show="iq"><output data-out="iq">{{$d.ImgQuality}}</output></span></label></fieldset>
       <p class="muted small">{{icon "clock"}} Compressing existing images on a schedule: <a href="/schedule">Scheduled jobs</a>.</p>
       {{with $d.ImgLast}}<p class="muted small">Last compression: {{.}}</p>{{end}}
-      <label>JPEG quality <span class="muted small">(<span data-out="iq">{{$d.ImgQuality}}</span>; 82 is visually lossless for covers)</span><input type="range" name="image_quality" min="40" max="95" value="{{$d.ImgQuality}}" data-show="iq"></label>
-      <div><button class="btn primary">{{icon "check"}} Save</button></div>
+      
+      <div class="form-actions"><button class="btn primary">{{icon "check"}} Save</button></div>
     </form>
     <form method="post" action="/admin/images/compress" class="stor-action" data-confirm="Compress all existing covers, backgrounds and cached images now? Files are only replaced when the result is smaller.">{{template "csrf" $p}}
       <button class="btn">{{icon "layers"}} Compress existing images</button><span class="muted small">Runs in the background; you can watch its progress.</span>
@@ -151,17 +213,17 @@
     <h3 class="sub-head" id="cache">{{icon "download"}} Cached pictures</h3>
     <div class="stor-cols"><div class="stor-group">
     <form method="post" action="/admin/cache" class="stack">{{template "csrf" $p}}
-      <label class="check"><input type="checkbox" name="image_cache" {{if $d.ImgCache}}checked{{end}}> <span><b>Keep an offline copy of every image</b> <span class="muted small">Cast, characters, search results, episode thumbnails. Off saves space, but the browser then loads them from the sites (which see the request) and they won't show offline. Covers and backgrounds of your titles are always stored.</span></span></label>
-      <label class="check"><input type="checkbox" name="cache_keep_library" {{if $d.CacheKeep}}checked{{end}}> <span><b>Keep the pictures of titles in a library</b> <span class="muted small">Clearing the cache then only removes pictures of things nobody added (searches, browsing); those of titles in anyone's library (any status) stay.</span></span></label>
-      <div><button class="btn primary">{{icon "check"}} Save</button></div>
+      <fieldset><label class="check"><input type="checkbox" name="image_cache" {{if $d.ImgCache}}checked{{end}}><span class="lbl">Keep an offline copy of every image<span class="hint">Cast, characters, search results, episode thumbnails. Off saves space, but the browser then loads them from the sites (which see the request) and they won't show offline. Covers and backgrounds of your titles are always stored.</span></span></label>
+      <label class="check"><input type="checkbox" name="cache_keep_library" {{if $d.CacheKeep}}checked{{end}}><span class="lbl">Keep the pictures of titles in a library<span class="hint">Clearing the cache then only removes pictures of things nobody added (searches, browsing); those of titles in anyone's library (any status) stay.</span></span></label></fieldset>
+      <div class="form-actions"><button class="btn primary">{{icon "check"}} Save</button></div>
     </form>
     </div>
     <form method="post" action="/admin/cache/life" class="stack life-form">{{template "csrf" $p}}
       <b>How long to keep them</b>
       <p class="muted small" style="margin:0">Counted from the last time a picture was shown. Checked once a day, and when you save.</p>
-      {{range $l := $d.CacheLives}}<label class="life-row"><span><b>{{$l.Label}}</b><span class="muted small">{{$l.Hint}}</span></span>
-        <select name="{{$l.Key}}">{{$known := false}}{{range $d.LifeDays}}{{if eq . $l.Days}}{{$known = true}}{{end}}<option value="{{.}}" {{if eq . $l.Days}}selected{{end}}>{{lifeLabel .}}{{if eq . $l.Def}} (default){{end}}</option>{{end}}{{if not $known}}<option value="{{$l.Days}}" selected>{{lifeLabel $l.Days}}</option>{{end}}</select></label>{{end}}
-      <div><button class="btn primary">{{icon "check"}} Save</button></div>
+      <fieldset>{{range $l := $d.CacheLives}}<label><span class="lbl">{{$l.Label}}<span class="hint">{{$l.Hint}}</span></span>
+        <select name="{{$l.Key}}">{{$known := false}}{{range $d.LifeDays}}{{if eq . $l.Days}}{{$known = true}}{{end}}<option value="{{.}}" {{if eq . $l.Days}}selected{{end}}>{{lifeLabel .}}{{if eq . $l.Def}} (default){{end}}</option>{{end}}{{if not $known}}<option value="{{$l.Days}}" selected>{{lifeLabel $l.Days}}</option>{{end}}</select></label>{{end}}</fieldset>
+      <div class="form-actions"><button class="btn primary">{{icon "check"}} Save</button></div>
     </form>
     </div><div class="stor-cols">
     <form method="post" action="/admin/cache/refresh" class="stor-action">{{template "csrf" $p}}
@@ -197,10 +259,8 @@
   <h3 class="sub-head" id="folders">{{icon "folder"}} Where files are kept</h3>
   <p class="muted small">Everything is in the data folder (<span class="mono">{{$d.DataDir}}</span>) unless you pick another place here, such as a bigger drive. Changing a folder moves its files there; the new folder must be empty or not exist yet.</p>
   <form method="post" action="/admin/folders" class="stack">{{template "csrf" $p}}
-    <label>Metadata pictures<span class="hint">Covers, backgrounds and photos GoTracker downloaded · now in <span class="mono">{{$d.ImagesDir}}</span></span>
-      <input name="images_dir" value="{{$d.ImagesAt}}" data-pick="folder" class="mono" placeholder="In the data folder (images)"></label>
-    <label>Cache<span class="hint">Cached pictures, video frames and previews, which are made again when missing · now in <span class="mono">{{$d.CacheDir}}</span></span>
-      <input name="cache_dir" value="{{$d.CacheAt}}" data-pick="folder" class="mono" placeholder="In the data folder (cache)"></label>
+    <label><span class="lbl">Metadata pictures<span class="hint">Covers, backgrounds and photos GoTracker downloaded · now in <span class="mono">{{$d.ImagesDir}}</span></span></span><input name="images_dir" value="{{$d.ImagesAt}}" data-pick="folder" class="mono" placeholder="In the data folder (images)"></label>
+    <label><span class="lbl">Cache<span class="hint">Cached pictures, video frames and previews, which are made again when missing · now in <span class="mono">{{$d.CacheDir}}</span></span></span><input name="cache_dir" value="{{$d.CacheAt}}" data-pick="folder" class="mono" placeholder="In the data folder (cache)"></label>
     <p class="muted small">Leave a box empty to keep (or bring back) that folder in the data folder.</p>
     <div class="form-actions"><button class="btn primary">{{icon "check"}} Save and move</button></div>
   </form>
@@ -244,12 +304,12 @@
     <h3 class="sub-head">{{icon "cloud"}} Secondary backup <span class="hint">External drive or cloud folder</span></h3>
   {{$b := $d.Backup2}}
   <form method="post" action="/admin/backup2" class="stack">{{template "csrf" $p}}
-    <label class="check"><input type="checkbox" name="backup2_enabled" {{if eq (index $b "enabled") "1"}}checked{{end}}> Also copy every backup to a second location</label>
+    <label class="check"><input type="checkbox" name="backup2_enabled" {{if eq (index $b "enabled") "1"}}checked{{end}}><span class="lbl">Also copy every backup to a second location</span></label>
     <div class="form-grid">
-      <label>Folder<span class="hint">A USB drive, NAS share, or a folder synced by OneDrive / Dropbox / Google Drive / Syncthing</span><input name="backup2_dir" value="{{index $b "dir"}}" placeholder="E:/Backups  or  C:/Users/you/OneDrive/Backups"></label>
-      <label>Keep the newest<input type="number" name="backup2_keep" min="1" value="{{with index $b "keep"}}{{.}}{{else}}10{{end}}"></label>
+      <label><span class="lbl">Folder<span class="hint">A USB drive, NAS share, or a folder synced by OneDrive / Dropbox / Google Drive / Syncthing</span></span><input name="backup2_dir" value="{{index $b "dir"}}" placeholder="E:/Backups  or  C:/Users/you/OneDrive/Backups"></label>
+      <label><span class="lbl">Keep the newest</span><input type="number" name="backup2_keep" min="1" value="{{with index $b "keep"}}{{.}}{{else}}10{{end}}"></label>
     </div>
-    <label class="check"><input type="checkbox" name="backup2_images" {{if eq (index $b "images") "1"}}checked{{end}}> Also mirror the images folder (covers, uploads)</label>
+    <label class="check"><input type="checkbox" name="backup2_images" {{if eq (index $b "images") "1"}}checked{{end}}><span class="lbl">Also mirror the images folder (covers, uploads)</span></label>
     <p class="muted small">{{with index $b "last"}}Last copy: {{.}}{{else}}No secondary copy yet.{{end}}{{with index $b "error"}} <span class="warn">Last error: {{.}}</span>{{end}} If the drive is unplugged, the normal backup still works and the copy is retried next time.</p>
     <div class="row gap"><button class="btn">{{icon "check"}} Save</button><button class="btn primary" name="now" value="1">{{icon "cloud"}} Save &amp; back up now</button></div>
   </form>
@@ -260,7 +320,7 @@
   {{if $d.FromFlag}}<br><span class="warn">GoTracker was started with <code>-data</code> / <code>GOTRACKER_DATA</code>, which overrides a folder chosen here.</span>{{end}}</p>
   <form method="post" action="/admin/datadir" class="row gap wrap" data-confirm="Copy all data to the new folder, verify it, switch to it and restart GoTracker?">{{template "csrf" $p}}
     <input name="path" data-pick="folder" placeholder="New folder, e.g. D:\GoTracker" class="grow" required>
-    <label class="check small"><input type="checkbox" name="delete_old"> Delete the old copy after a successful move</label>
+    <label class="check small"><input type="checkbox" name="delete_old"><span class="lbl">Delete the old copy after a successful move</span></label>
     <button class="btn">{{icon "export"}} Move data &amp; restart</button>
   </form>
   <p class="muted small">File: <code>{{$i.Path}}</code> · journal: {{$i.JournalMode}} · <a href="/admin/errlog" target="_blank" rel="noopener" title="Errors and crashes are recorded in err.log in the data folder">{{icon "info"}} Error log (err.log)</a></p>
@@ -275,7 +335,7 @@
       <form method="post" action="/admin/db/backups/{{.Name}}/delete" data-confirm="Delete this backup file?">{{template "csrf" $p}}<button class="btn small danger">Delete</button></form></div></td></tr>{{end}}</tbody></table></div>
   {{else}}<p class="muted">No backups yet.</p>{{end}}
   <form method="post" action="/admin/db/restore" enctype="multipart/form-data" class="row gap wrap" data-confirm="Restore from this file? The current database is backed up first.">{{template "csrf" $p}}
-    <label>Restore from a .db file<input type="file" name="file" accept=".db,.sqlite,.sqlite3" required></label><button class="btn">{{icon "import"}} Upload &amp; restore</button>
+    <label><span class="lbl">Restore from a .db file</span><input type="file" name="file" accept=".db,.sqlite,.sqlite3" required></label><button class="btn">{{icon "import"}} Upload &amp; restore</button>
   </form>
   </div>
   </div>
@@ -310,11 +370,11 @@
   </ul></div>
   <form method="post" action="/admin/db/encrypt" class="stack sub-panel" autocomplete="off" data-confirm="Encrypt the whole database now? GoTracker restarts afterwards.">{{template "csrf" $p}}
     <div class="form-grid">
-      <label>Passphrase<span class="hint">10+ characters; a few random words work well</span><input type="password" name="passphrase" required minlength="10" autocomplete="new-password"></label>
-      <label>Passphrase again<input type="password" name="passphrase2" required minlength="10" autocomplete="new-password"></label>
+      <label><span class="lbl">Passphrase<span class="hint">10+ characters; a few random words work well</span></span><input type="password" name="passphrase" required minlength="10" autocomplete="new-password"></label>
+      <label><span class="lbl">Passphrase again</span><input type="password" name="passphrase2" required minlength="10" autocomplete="new-password"></label>
     </div>
-    <label class="check"><input type="checkbox" name="delete_old" checked> Also delete the existing unencrypted backups (they would still contain your data)</label>
-    <label class="check"><input type="checkbox" name="understand" required> I understand that a lost passphrase means the data is gone</label>
+    <label class="check"><input type="checkbox" name="delete_old" checked><span class="lbl">Also delete the existing unencrypted backups (they would still contain your data)</span></label>
+    <label class="check"><input type="checkbox" name="understand" required><span class="lbl">I understand that a lost passphrase means the data is gone</span></label>
     <div><button class="btn primary">{{icon "lock"}} Encrypt &amp; restart</button></div>
   </form>
   {{end}}
@@ -333,20 +393,20 @@
   {{else}}
   <form method="post" action="/admin/network" class="stack">{{template "csrf" $p}}
     {{if $n.OnNetwork}}<input type="hidden" name="mode" value="local">
-      <div class="row gap wrap"><label>Port <input type="number" name="port" value="{{$n.Port}}" min="1024" max="65535" class="tiny"></label>
+      <div class="row gap wrap"><label><span class="lbl">Port</span><input type="number" name="port" value="{{$n.Port}}" min="1024" max="65535" class="tiny"></label>
       <button class="btn">{{icon "lock"}} Only this computer again (restarts GoTracker)</button></div>
     {{else}}<input type="hidden" name="mode" value="network">
       <div class="warn small stack">
         <b>{{icon "info"}} Before you turn this on</b>
         <ul>
           <li>Anyone on the same network can reach the login page — only do this on a network you trust (your home Wi-Fi, not a café, hotel or school network).</li>
-          {{if $n.HTTPS.On}}<li>HTTPS is on, so what devices send and get is encrypted. Still use strong passwords, and consider two-factor login (Settings → Security).</li>{{else}}<li>The connection is plain <b>HTTP</b>, not encrypted: someone on the same network could read what's sent, passwords included. Turn on <b>HTTPS</b> below to encrypt it, use strong passwords, and consider two-factor login (Settings → Security).</li>{{end}}
+          {{if $n.HTTPS.On}}<li>HTTPS is on, so what devices send and get is encrypted. Still use strong passwords, and consider two-factor login (Settings → Account).</li>{{else}}<li>The connection is plain <b>HTTP</b>, not encrypted: someone on the same network could read what's sent, passwords included. Turn on <b>HTTPS</b> below to encrypt it, use strong passwords, and consider two-factor login (Settings → Account).</li>{{end}}
           <li><b>Don't</b> forward the port on your router to reach GoTracker from outside your home. For that, use a private VPN such as Tailscale or WireGuard instead.</li>
           <li>Your firewall may ask (or need a rule) to let GoTracker accept connections — see the steps below.</li>
         </ul>
-        <label class="check"><input type="checkbox" name="understood" required> I understand — let devices on my network connect</label>
+        <label class="check"><input type="checkbox" name="understood" required><span class="lbl">I understand — let devices on my network connect</span></label>
       </div>
-      <div class="row gap wrap"><label>Port <input type="number" name="port" value="{{$n.Port}}" min="1024" max="65535" class="tiny"></label>
+      <div class="row gap wrap"><label><span class="lbl">Port</span><input type="number" name="port" value="{{$n.Port}}" min="1024" max="65535" class="tiny"></label>
       <button class="btn primary">{{icon "globe"}} Host as a server: let other devices on your network connect (restarts GoTracker)</button></div>
     {{end}}
   </form>
@@ -356,12 +416,12 @@
   {{with $h.Err}}<p class="flash warn">{{icon "alert"}} {{.}}</p>{{end}}
   {{if $h.FromFlag}}<p class="muted small">{{icon "info"}} Set with a start option or an environment variable, so it's changed there, not here.</p>
   {{else}}<form method="post" action="/admin/https" class="stack https-form" data-no-savebar>{{template "csrf" $p}}
-    <label class="check"><input type="radio" name="https" value="" {{if not $h.Mode}}checked{{end}}> <span>Off: plain HTTP</span></label>
-    <label class="check"><input type="radio" name="https" value="made" {{if eq $h.Mode "made"}}checked{{end}}> <span>On, with a certificate GoTracker makes<span class="hint">For your home network. Browsers warn about it until you tell each device to trust it (steps below)</span></span></label>
-    <label class="https-more" data-for="made">Other names or addresses you open GoTracker with<span class="hint">Optional, separated by commas, such as a Tailscale address. This computer's name and its network addresses are always included</span><input name="names" value="{{$h.Names}}" placeholder="tracker.home, 100.101.102.103" autocomplete="off"></label>
-    <label class="check"><input type="radio" name="https" value="own" {{if eq $h.Mode "own"}}checked{{end}}> <span>On, with my own certificate<span class="hint">From Let's Encrypt, <code>tailscale cert</code> or mkcert, for example. When a tool renews the files, GoTracker picks them up by itself</span></span></label>
-    <label class="https-more" data-for="own">Certificate file<span class="hint">Full path, PEM, with its chain</span><input name="cert" value="{{$h.Cert}}" placeholder="C:\certs\fullchain.pem" autocomplete="off"></label>
-    <label class="https-more" data-for="own">Private key file<input name="key" value="{{$h.Key}}" placeholder="C:\certs\privkey.pem" autocomplete="off"></label>
+    <label class="check"><input type="radio" name="https" value="" {{if not $h.Mode}}checked{{end}}><span class="lbl">Off: plain HTTP</span></label>
+    <label class="check"><input type="radio" name="https" value="made" {{if eq $h.Mode "made"}}checked{{end}}><span class="lbl">On, with a certificate GoTracker makes<span class="hint">For your home network. Browsers warn about it until you tell each device to trust it (steps below)</span></span></label>
+    <label class="https-more" data-for="made"><span class="lbl">Other names or addresses you open GoTracker with<span class="hint">Optional, separated by commas, such as a Tailscale address. This computer's name and its network addresses are always included</span></span><input name="names" value="{{$h.Names}}" placeholder="tracker.home, 100.101.102.103" autocomplete="off"></label>
+    <label class="check"><input type="radio" name="https" value="own" {{if eq $h.Mode "own"}}checked{{end}}><span class="lbl">On, with my own certificate<span class="hint">From Let's Encrypt, <code>tailscale cert</code> or mkcert, for example. When a tool renews the files, GoTracker picks them up by itself</span></span></label>
+    <label class="https-more" data-for="own"><span class="lbl">Certificate file<span class="hint">Full path, PEM, with its chain</span></span><input name="cert" value="{{$h.Cert}}" placeholder="C:\certs\fullchain.pem" autocomplete="off"></label>
+    <label class="https-more" data-for="own"><span class="lbl">Private key file</span><input name="key" value="{{$h.Key}}" placeholder="C:\certs\privkey.pem" autocomplete="off"></label>
     <div class="row gap wrap"><button class="btn primary">{{icon "check"}} Save</button>{{if eq $h.Mode "made"}}<button class="btn ghost" name="renew" value="1" data-confirm="Make a new certificate? Devices that trust the one in use have to be told to trust the new one.">{{icon "refresh"}} Make a new certificate</button>{{end}}</div>
   </form>{{end}}
   {{if $h.On}}<p class="muted small">The certificate is for {{join $h.For ", "}} and runs until {{$h.Until.Format "2 January 2006"}}.</p>
@@ -400,14 +460,6 @@
   </details>
 </section>
 
-<section class="panel" id="features">
-  <div class="panel-head"><h2>{{icon "sliders"}} Features</h2><span class="muted small">Server-wide switches</span></div>
-  <form method="post" action="/admin/features" class="stack">{{template "csrf" $p}}
-    <label class="check"><input type="checkbox" name="allow_purge" {{if $d.AllowPurge}}checked{{end}}> Let users <b>purge</b> entries (remove an entry with no history line, its activity, and its metadata and pictures when nobody else tracks it)</label>
-    <p class="muted small">{{icon "film"}} The YouTube key for trailer look-ups is under <a href="/data#globalmeta">Data Providers → Global metadata</a>.</p>
-    <div><button class="btn primary">{{icon "check"}} Save</button></div>
-  </form>
-</section>
 
 <section class="panel" id="console">
   <div class="panel-head"><h2>{{icon "list"}} Console</h2><span class="muted small">What GoTracker prints in its terminal window, as it happens</span></div>
@@ -416,8 +468,8 @@
     <a class="btn small" href="/admin/console?download=1">{{icon "download"}} Save as a text file</a>
     <form method="post" action="/admin/console">{{template "csrf" $p}}<input type="hidden" name="clear" value="1"><button class="btn small ghost">{{icon "x"}} Clear</button></form>
     <form method="post" action="/admin/console" class="row gap">{{template "csrf" $p}}
-      <label class="check small"><input type="checkbox" name="verbose" {{if $d.Verbose}}checked{{end}} data-submit-on-change> Step-by-step messages (getting metadata, saving to the database, backups, exports, syncs, scans…)</label>
-      <label class="check small" title="Also GOTRACKER_DEBUG=1 when starting GoTracker"><input type="checkbox" name="debug" {{if $d.Debug}}checked{{end}} data-submit-on-change> Debug mode: log everything (every page and request with its time, every request to a website, background work such as intro detection and scans). Makes the console busy; turn it off when done</label></form>
+      <label class="check small"><input type="checkbox" name="verbose" {{if $d.Verbose}}checked{{end}} data-submit-on-change><span class="lbl">Step-by-step messages (getting metadata, saving to the database, backups, exports, syncs, scans…)</span></label>
+      <label class="check small" title="Also GOTRACKER_DEBUG=1 when starting GoTracker"><input type="checkbox" name="debug" {{if $d.Debug}}checked{{end}} data-submit-on-change><span class="lbl">Debug mode: log everything (every page and request with its time, every request to a website, background work such as intro detection and scans). Makes the console busy; turn it off when done</span></label></form>
   </div>
   <p class="muted small">Attach the saved file when reporting a problem — check it first: it can contain titles and usernames.</p>
 </section>
@@ -437,14 +489,15 @@
     <form method="post" action="/admin/shutdown" data-confirm="Shut GoTracker down? Everyone using it is disconnected until it's started again on this computer.">{{template "csrf" $p}}<button class="btn ghost danger-text"{{if inDocker}} disabled title="Not available in Docker, which would start it again. Use: docker compose stop"{{end}}>{{icon "x"}} Shut down GoTracker</button></form></div>
 </section>
 
-<section class="panel danger-zone" id="reset">
+<section class="panel danger-zone" id="reset" data-tab-group="updates">
   <div class="panel-head"><h2>{{icon "trash"}} Factory reset</h2></div>
   <p>Start again as if GoTracker had just been installed: every account, entry, list, setting, saved login to other sites and intro mark is removed, and the next visit opens first-time setup.</p>
   <p class="muted small">Before anything is removed, the database is backed up to <code>backups/</code> (as <i>before-factory-reset</i>), and <code>images/</code> is moved to a <code>before-reset-…</code> folder in the data folder, so it can be restored from <a href="#database">Backups</a> above or deleted by hand. Your media files are never touched.</p>
   <form method="post" action="/admin/factory-reset" class="row gap wrap" autocomplete="off" data-confirm="Reset GoTracker to how it was when installed? Every account and everything in it is removed (a backup is kept in the backups folder).">{{template "csrf" $p}}
-    <label>Your password<input type="password" name="password" required autocomplete="current-password"></label>
-    <label>Type RESET<input name="confirm" required pattern="RESET" title="Type RESET in capitals" autocomplete="off" spellcheck="false"></label>
+    <label><span class="lbl">Your password</span><input type="password" name="password" required autocomplete="current-password"></label>
+    <label><span class="lbl">Type RESET</span><input name="confirm" required pattern="RESET" title="Type RESET in capitals" autocomplete="off" spellcheck="false"></label>
     <button class="btn danger">{{icon "trash"}} Reset everything</button>
   </form>
 </section>
+</div></div>
 {{end}}

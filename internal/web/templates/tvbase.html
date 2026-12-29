@@ -12,7 +12,7 @@
 <style>:root{--accent:{{$s.Accent}}}</style>
 <script nonce="{{.Nonce}}">try{ {{if eq $s.StartView "pc"}}if(!sessionStorage.getItem("gt-started")){sessionStorage.setItem("gt-started","1");localStorage.setItem("gt-view","pc");location.replace("/")}else {{end}}{sessionStorage.setItem("gt-started","1");localStorage.setItem("gt-view","tv")}}catch(e){}</script>
 </head>
-<body data-nav="{{.Nav}}" class="tv-body{{if eq .Nav "tv-player"}} tv-playing{{end}}{{if $s.ReduceMotion}} no-anim{{else if $s.ForceMotion}} force-motion{{end}}{{if $s.LargeText}} a11y-text{{end}}" data-csrf="{{.CSRF}}"{{if $s.Sounds}} data-sounds="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}"{{end}}>
+<body data-nav="{{.Nav}}" class="tv-body{{.User.LimitClass}}{{if eq .Nav "tv-player"}} tv-playing{{end}}{{if $s.ReduceMotion}} no-anim{{else if $s.ForceMotion}} force-motion{{end}}{{if $s.LargeText}} a11y-text{{end}}" data-csrf="{{.CSRF}}"{{if $s.Sounds}} data-sounds="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}"{{end}}>
 {{if ne .Nav "tv-player"}}<header class="tv-top">
   <button type="button" class="tv-menu-btn" data-tv-menu aria-label="Menu (Home button)" title="Menu · Home button on a controller, M on a keyboard">{{icon "menu"}}</button>
   <nav class="tv-nav" aria-label="TV">
@@ -25,7 +25,7 @@
   </nav>
   <span class="tv-side"><time class="tv-clock" id="tvClock"></time></span>
 </header>{{end}}
-<dialog class="tv-sidemenu" id="tvMenu" aria-label="Menu">
+{{template "limitsNotice" .}}<dialog class="tv-sidemenu" id="tvMenu" aria-label="Menu">
   <div class="tv-sm-head">
     {{if .User.Profile.Avatar}}<img loading="lazy" decoding="async" src="/img/{{.User.Profile.Avatar}}" alt="" class="tv-sm-avatar">{{else}}<span class="tv-sm-avatar">{{slice .User.Username 0 1 | upper}}</span>{{end}}
     <span><b>{{.User.DisplayName}}</b><time class="tv-clock" data-clock></time></span>

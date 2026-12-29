@@ -102,7 +102,7 @@ func TestEpubReader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ch) != 2 || ch[0] != (epubChapter{"OEBPS/Text/Chapter 1.xhtml", "The Lighthouse"}) || ch[1] != (epubChapter{"OEBPS/Text/100%.XHTML", "100%"}) {
+	if len(ch) != 2 || ch[0].Path != "OEBPS/Text/Chapter 1.xhtml" || ch[0].Title != "The Lighthouse" || ch[1].Path != "OEBPS/Text/100%.XHTML" || ch[1].Title != "100%" {
 		t.Fatalf("%+v", ch)
 	}
 	zr, _ := zip.OpenReader(file)

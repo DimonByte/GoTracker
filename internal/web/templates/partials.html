@@ -177,12 +177,14 @@
       <p class="muted small">Everything stays in GoTracker's data folder on the computer it runs on. Nothing is kept anywhere else.</p>
       <ul class="checklist">
         <li><b>Accounts:</b> usernames, passwords (only as a bcrypt hash, never the password itself), two-factor secrets and sign-in sessions</li>
+        <li><b>Limits</b> an admin sets on an account: an age limit (never a date of birth), what is turned off, their message and when it was read. The account is told, and can read it under Settings → Account</li>
         <li><b>Your library:</b> entries, statuses, progress, scores, notes, tags, lists, favourites, history and reminders</li>
-        <li><b>Owned copies:</b> format, edition, where each is kept, store, price and purchase date</li>
+        <li><b>Owned copies:</b> format, edition, where each is kept, store, price and purchase date, and who has it if you lent it: the name, since when and due back</li>
         <li><b>Comments and replies:</b> everyone on this server who has the same title sees them, with your name and picture. The vault doesn't cover them</li>
         <li><b>Settings</b> and the provider keys you or an admin enter</li>
         <li><b>Linked accounts:</b> the sign-in tokens of the services you connect for import or sync (AniList, MyAnimeList, Trakt and others)</li>
         <li><b>Local files:</b> the folders you point it at, what it found there and where you stopped watching</li>
+        <li><b>Books:</b> how far you are, your highlights and their notes, and the name of the device you last read on. An e-reader signs in with a key of its own, kept only as a hash</li>
         <li><b>A cache</b> of details and pictures fetched from online services, and your backups</li>
       </ul>
       <p class="muted small">{{icon "lock"}} The encrypted vault (per account) and whole-database encryption can lock this away with a password. GoTracker has <b>no telemetry, analytics or ads</b>.</p>
@@ -193,7 +195,7 @@
         <li><b>Look-ups:</b> what you search for, and the titles' ids, go to the online services that are on, when you search, add, refresh or scan, and the first time you open a title (everyone in it, and an anime's voice actors and theme songs) or see a studio (its logo). Each of these lookups can be turned off under Data Providers → Other lookups. They see this computer's internet address, as any website does, and a User-Agent that names GoTracker. Your library, notes and scores aren't sent.</li>
         <li><b>Pictures</b> are downloaded by GoTracker and kept in its cache, so your browser doesn't contact the services for them (unless an admin turns the image cache off). None are fetched from a site that is off.</li>
         <li><b>Videos</b> (trailers, anime openings) play from YouTube, Niconico or AnimeThemes only when you press play; those sites then see your browser. YouTube's player is loaded from youtube-nocookie.com and collects data as <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google's Privacy Policy</a> describes. GoTracker uses the YouTube API Services for trailer look-ups when an admin adds a key.</li>
-        <li><b>Sync and import</b> send your list changes to the accounts you connect, and only those.</li>
+        <li><b>Sync and import</b> send your list changes to the accounts you connect, and only those. From Komga and Kavita, GoTracker only reads.</li>
         <li><b>Update check:</b> asks GitHub every few hours whether there's a newer version (Tools → Scheduled jobs turns it off).</li>
         <li>Unticking <b>Use online services</b> (the network menu in the top bar) stops all of it.</li>
       </ul>
@@ -323,3 +325,138 @@
 {{define "statusLine"}}{{$t := .T}}{{$ti := typeInfo $t.Type}}<span class="st-line" style="--st:{{statusColor .U $t.Status $t.Custom}}"><span class="st-word"><b>{{statusText .U $t.Status $t.Type $t.Custom}}</b>{{if and $t.Progress (or $t.Total $ti.Unit) (ne $t.Type "movie")}}<span class="muted">{{$t.Progress}}{{if $t.Total}} / {{$t.Total}}{{else}} {{$ti.Unit}}{{end}}</span>{{end}}</span>
   {{if and $t.Total (or $t.Progress $t.Done) (ne $t.Type "movie")}}{{$n := $t.Progress}}{{if $t.Done}}{{$n = $t.Total}}{{end}}<span class="st-bar" role="img" aria-label="{{pct $n $t.Total}}% done"><i style="width:{{pct $n $t.Total}}%"></i></span>{{end}}</span>{{end}}
 {{define "dockerNote"}}<p class="flash small docker-note">{{icon "box"}}<span><b>Not available in Docker.</b> {{.}}</span></p>{{end}}
+{{/* what an admin has limited on an account, and what is kept about it: the notice, Settings → Account and /limits */}}
+{{define "limitsBody"}}{{$l := .U.Limits}}
+{{if $l.Any}}
+  <p>An admin of this GoTracker has set these limits. Only an admin can change them.</p>
+  <ul class="checklist no">
+    {{if ge $l.MaxAge 0}}<li>Titles rated {{if $l.MaxAge}}above {{$l.MaxAge}}{{else}}for any age above “All ages”{{end}}{{if $l.HideUnrated}}, and titles without an age rating,{{end}} are hidden{{with .Hidden}}: {{.}} in your library now{{end}}. Nothing is deleted. They come back when the limit is lifted</li>{{end}}
+    {{range $l.OffList}}<li>You can't {{.Off}}</li>{{end}}
+  </ul>
+  {{with $l.Note}}<blockquote class="lim-note"><b>From the admin</b><p>{{.}}</p></blockquote>{{end}}
+  <details class="lim-data"><summary>What is kept about this</summary>
+    <p class="small">These limits, the message, when they were set and when you read this notice. Your date of birth isn't asked for or stored. It all stays on this server, is seen by its admins, and is sent to nobody. It's removed when the limits are lifted or your account is deleted.</p>
+    <p class="small">The admin runs this server and is responsible for your data on it. Ask them to see it, correct it or delete it, or if you think a limit is wrong. Your export (Data Providers → Export data) leaves hidden titles out; an admin can give you a full copy. If you're under age, talk to a parent or guardian too.</p></details>
+{{else}}<p>Nothing is limited on your account.</p>{{end}}{{end}}
+{{define "limitsCard"}}{{if .User.Limits.Any}}<h3 id="limits">{{icon "lock"}} Limits on this account</h3>
+  <div class="sub-panel">{{template "limitsBody" dict "U" .User "Hidden" .Data.Hidden}}</div>{{end}}{{end}}
+{{define "limitsNotice"}}{{if .User.Limits.New}}<dialog class="modal set-dlg" id="limitsNotice" data-dlg-now aria-labelledby="limitsNoticeT"><form method="post" action="/limits" class="stack">{{template "csrf" .}}<input type="hidden" name="back" value="{{.Path}}">
+  <h3 id="limitsNoticeT">{{icon "lock"}} Your account has limits</h3>{{template "limitsBody" dict "U" .User "Hidden" 0}}
+  <div class="row gap end"><span class="muted small grow">You can read this again under Settings → Account</span><button class="btn primary">OK</button></div></form></dialog>{{end}}{{end}}
+
+{{/* the automatic tag rules, on every design of the tags page */}}
+{{define "autotags"}}{{$p := .}}{{$d := .Data}}<section class="panel" id="autotags">
+  <div class="panel-head"><h2>{{icon "wand"}} Automatic tags</h2><span class="muted small">Given to titles that match when they're added (search, import, folder scans)</span>
+    {{if $d.Rules}}<form method="post" action="/tags/manage" class="inline">{{template "csrf" $p}}<input type="hidden" name="action" value="autotag-run"><button class="btn small" title="Tag the titles already in your library">{{icon "refresh"}} Run on my library</button></form>{{end}}</div>
+  {{if $d.Rules}}<ul class="autotag-list">{{range $i, $r := $d.Rules}}<li><span>{{$r.Describe}}</span><span class="muted">→</span><span class="tag" style="{{tagCol $p.User.Settings $r.Tag}}">{{icon "tag"}} {{$r.Tag}}</span>
+    <form method="post" action="/tags/manage" class="inline">{{template "csrf" $p}}<input type="hidden" name="action" value="autotag-del"><input type="hidden" name="i" value="{{$i}}"><button class="mini" title="Remove this rule">{{icon "x"}}</button></form></li>{{end}}</ul>{{end}}
+  <form method="post" action="/tags/manage" class="row gap wrap autotag-add">{{template "csrf" $p}}<input type="hidden" name="action" value="autotag-add">
+    <label class="small">When<select name="field">{{range $d.RuleFields}}<option value="{{index . 0}}">{{index . 1}}</option>{{end}}</select></label>
+    <label class="small">is<select name="op"><option value="lt">under</option><option value="gt">over</option><option value="eq">exactly</option><option value="has">contains (words)</option></select></label>
+    <label class="small">Value<input name="value" maxlength="100" placeholder="15, or Romance" required class="w10"></label>
+    <label class="small">Give the tag<input name="tag" maxlength="60" placeholder="Short" list="myTagList" required class="w10"></label>
+    <button class="btn small primary">{{icon "plus"}} Add rule</button></form>
+  <p class="muted small">Numbers (length, episodes, year) use under / over / exactly; words (genre, studio, format…) use exactly or contains. Titles with an unknown length or year don't match.</p>
+</section>{{end}}
+
+{{/* one filter with its count (library Workbench, Owned & inventory) */}}
+{{define "deskFacet"}}<a class="lw-f{{if .On}} on{{end}}" href="{{.Href}}" data-lib-go{{if .On}} aria-current="true" title="Stop filtering by {{.Name}}"{{end}}>{{with .Color}}<i class="dotc" style="background:{{.}}"></i>{{end}}<span>{{.Name}}</span><em>{{.N}}</em></a>{{end}}
+
+{{/* parts every design of Characters & people shares: the list, then one person */}}
+{{define "peopleBar"}}{{$p := .}}{{$d := .Data}}<form class="toolbar" method="get" action="/people" id="libFilters" data-autosubmit>
+  {{if $d.ByTitle}}<input type="hidden" name="by" value="title">{{else}}<input type="hidden" name="kind" value="{{$d.Kind}}">{{end}}
+  {{with $d.Lang}}<input type="hidden" name="lang" value="{{.}}">{{end}}
+  {{if $d.ShowHidden}}<input type="hidden" name="hidden" value="1">{{end}}
+  <input name="q" value="{{$d.Q}}" placeholder="Search people, characters or titles" title="You can also search a tag: #tag" class="grow" aria-label="Search people, characters or titles" autocomplete="off">
+  <span class="title-pick" data-title-pick>
+    <input type="hidden" name="title" value="{{if $d.Title}}{{$d.Title}}{{end}}">
+    <input type="search" class="title-pick-q" value="{{$d.TitleName}}" placeholder="Filter by title…" aria-label="Only people and characters in this title" autocomplete="off">
+    <span class="title-pick-list" hidden></span>
+  </span>
+  {{if $d.ByTitle}}<select name="sort" aria-label="Sort"><option value="recent">Newest titles</option><option value="name"{{if eq $d.Sort "name"}} selected{{end}}>Title</option></select>{{else}}<select name="sort" aria-label="Sort">
+    {{range $k, $v := dict "titles" "Most titles" "name" "Name" "recent" "Latest title" "score" "Your average"}}<option value="{{$k}}" {{if eq $k $d.Sort}}selected{{end}}>{{$v}}</option>{{end}}
+  </select>
+  <select name="dir" aria-label="Direction"><option value="desc" {{if $d.Desc}}selected{{end}}>Descending</option><option value="asc" {{if not $d.Desc}}selected{{end}}>Ascending</option></select>
+  <select name="per" aria-label="Per page">{{range (list "24" "48" "96" "192")}}<option value="{{.}}" {{if eq . (printf "%d" $d.Per)}}selected{{end}}>{{.}} per page</option>{{end}}</select>{{end}}
+  <button type="button" class="btn ghost{{if $d.Adv}} on{{end}}" data-toggle="advFilters">{{icon "filter"}} Filters{{if $d.Adv}} • {{$d.Adv}}{{end}}</button>
+  <div class="adv-filters" id="advFilters" hidden role="dialog" aria-modal="true" aria-label="Filters">
+    <div class="adv-head span-all"><h2>{{icon "filter"}} Filters</h2><button type="button" class="icon-btn" data-adv-close aria-label="Close filters">{{icon "x"}}</button></div>
+    <label>{{icon "layers"}} In a library<select name="type"><option value="">Any library</option>{{range $d.Libs}}<option value="{{.Key}}" {{if eq (printf "%s" .Key) $d.Lib}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+    {{if ne $d.Kind "character"}}<label>{{icon "user"}} Role<select name="role"><option value="">Any role</option>{{range $d.Roles}}<option value="{{.Name}}" {{if eq $d.Role .Name}}selected{{end}}>{{.Name}} ({{.N}})</option>{{end}}</select></label>{{end}}
+    <label>{{icon "shield"}} Age rating<select name="age"><option value="">Any age rating</option><option value="0" {{if eq $d.Age 0}}selected{{end}}>All ages only</option><option value="7" {{if eq $d.Age 7}}selected{{end}}>7+ or younger</option><option value="13" {{if eq $d.Age 13}}selected{{end}}>13+ or younger</option><option value="16" {{if eq $d.Age 16}}selected{{end}}>16+ or younger</option><option value="17" {{if eq $d.Age 17}}selected{{end}}>17+ or younger</option><option value="18" {{if eq $d.Age 18}}selected{{end}}>18+ or younger</option></select></label>
+    <label>{{icon "photo"}} Picture<select name="pic"><option value="">With or without</option><option value="yes" {{if eq $d.Pic "yes"}}selected{{end}}>Only with a picture</option><option value="no" {{if eq $d.Pic "no"}}selected{{end}}>Only without one</option></select></label>
+    <label>{{icon "tag"}} Tag or genre of their titles<input name="tag" value="{{$d.Tag}}" placeholder="e.g. Comfort, Fantasy" list="sg-ptags" autocomplete="off"><datalist id="sg-ptags">{{range suggest $p.User.ID "tags"}}<option value="{{.}}">{{end}}</datalist></label>
+    <label>{{icon "layers"}} In at least<select name="min"><option value="">any number of titles</option>{{range (list "2" "3" "5" "10")}}<option value="{{.}}" {{if eq . (printf "%d" $d.Min)}}selected{{end}}>{{.}} titles</option>{{end}}</select></label>
+    <label class="check"><input type="checkbox" name="fav" value="1" {{if $d.Fav}}checked{{end}}> {{icon "star"}} Only my favourites</label>
+    <div class="adv-foot span-all"><a class="btn ghost small" href="/people?kind={{$d.Kind}}{{if $d.ShowHidden}}&amp;hidden=1{{end}}">{{icon "x"}} Clear filters</a>
+      <button class="btn primary">{{icon "check"}} Apply filters</button></div>
+  </div>
+</form>{{end}}
+{{define "peoplePager"}}{{$p := .}}{{$d := .Data}}{{if gt $d.Pages 1}}<div class="pager">
+  {{if gt $d.Page 1}}<a class="btn" href="?{{pageQuery $p.Req (sub $d.Page 1)}}">{{icon "arrow-left"}} Previous</a>{{end}}
+  <span class="muted">Page {{$d.Page}} of {{$d.Pages}}</span>
+  {{if lt $d.Page $d.Pages}}<a class="btn" href="?{{pageQuery $p.Req (add $d.Page 1)}}" data-next>Next {{icon "arrow-right"}}</a>{{end}}
+</div>{{end}}{{end}}
+{{define "personPic"}}{{$p := .}}{{$d := .Data}}{{$x := $d.P}}<div class="person-pic-wrap">
+    {{if $x.Image}}<img decoding="async" class="person-pic" src="{{img $x.Image}}" alt="{{$x.Name}}" width="150" height="210" data-zoom title="Click to view it full size">
+    <button type="button" class="btn small ghost person-zoom" data-zoom-src="{{img $x.Image}}" title="View the picture full size" aria-label="View the picture full size">{{icon "zoom"}}</button>
+    {{else}}<span class="person-pic avatar">{{if eq $x.Kind "character"}}{{icon "mask"}}{{else}}{{icon "user"}}{{end}}</span>{{end}}
+    <details class="pop person-img-pop"><summary class="btn small ghost wide" title="Choose another picture">{{icon "photo"}} Change picture</summary>
+      <div class="pop-body stack">
+        <form method="post" action="/people/edit" enctype="multipart/form-data" class="stack">{{template "csrf" $p}}
+          <input type="hidden" name="kind" value="{{$x.Kind}}"><input type="hidden" name="name" value="{{$x.Name}}"><input type="hidden" name="action" value="image">
+          <label>Upload a picture<input type="file" name="file" accept="image/*"></label>
+          <label>…or paste a link to one<input name="image" placeholder="https://…" autocomplete="off" spellcheck="false"></label>
+          <button class="btn primary small">{{icon "check"}} Use this picture</button></form>
+        {{if or $d.Edit.Image $d.Edit.ImageFile}}<form method="post" action="/people/edit">{{template "csrf" $p}}<input type="hidden" name="kind" value="{{$x.Kind}}"><input type="hidden" name="name" value="{{$x.Name}}"><button class="btn small ghost wide" name="action" value="clear_image">{{icon "refresh"}} Back to the metadata site's picture</button></form>{{end}}
+        <p class="muted small">Shared with everyone on this GoTracker, like a title's metadata.</p>
+      </div></details>
+  </div>{{end}}
+{{define "personActs"}}{{$p := .}}{{$d := .Data}}{{$x := $d.P}}<div class="row gap wrap person-actions">
+        {{if $d.CanFollow}}<form method="post" action="/follow" class="inline">{{template "csrf" $p}}<input type="hidden" name="kind" value="person"><input type="hidden" name="name" value="{{$x.Name}}"><input type="hidden" name="on" value="{{if $d.Following}}0{{else}}1{{end}}"><input type="hidden" name="back" value="{{$p.Req.URL.RequestURI}}">
+          <button class="btn small ghost{{if $d.Following}} on{{end}}" aria-pressed="{{if $d.Following}}true{{else}}false{{end}}" title="Release radar: hear about their new work">{{icon "radar"}} {{if $d.Following}}Following{{else}}Follow{{end}}</button></form>{{end}}
+        <button type="button" class="btn small ghost fav-star-btn{{if $d.Fav}} on{{end}}" data-fav-person data-kind="{{$x.Kind}}" data-name="{{$x.Name}}" data-native="{{$x.Native}}" data-image="{{$x.Image}}" data-url="{{$x.URL}}" data-media="{{$d.FavMedia}}"{{with $x.MainRole}} data-role="{{.}}"{{end}} title="Favourite (on your Favourites page)">{{icon "star"}} Favourite</button>
+        <details class="pop"><summary class="btn small ghost" title="Change their name in the original script or add a description">{{icon "edit"}} Edit</summary>
+          <div class="pop-body stack person-edit-pop">
+            <form method="post" action="/people/edit" class="stack">{{template "csrf" $p}}
+              <input type="hidden" name="kind" value="{{$x.Kind}}"><input type="hidden" name="name" value="{{$x.Name}}">
+              <label>Name in the original script<input name="native" value="{{$d.Edit.Native}}" placeholder="{{$x.Native}}" autocomplete="off"></label>
+              <label>Description<textarea name="about" rows="6" maxlength="8000" placeholder="Who they are, what they're known for…">{{$d.Edit.About}}</textarea></label>
+              <button class="btn primary small">{{icon "check"}} Save</button></form>
+            <p class="muted small">Shared with everyone on this GoTracker. The picture is changed under it.</p>
+          </div></details>
+        <form method="post" action="/people/hide" class="inline" {{if not $d.Hidden}}data-confirm="Hide {{$x.Name}} from your Characters &amp; People list? Their titles aren't touched, and you can bring them back from the list's Hidden filter."{{end}}>{{template "csrf" $p}}
+          <input type="hidden" name="kind" value="{{$x.Kind}}"><input type="hidden" name="name" value="{{$x.Name}}">
+          {{if $d.Hidden}}<button class="btn small ghost" name="action" value="show" title="Show them in Characters &amp; People again">{{icon "eye"}} Show again</button>
+          {{else}}<button class="btn small ghost" name="action" value="hide" title="Remove them from your Characters &amp; People list (only for you; nothing else changes)">{{icon "trash"}} Remove from list</button>{{end}}
+        </form>
+      </div>{{end}}
+{{define "personChips"}}{{$p := .}}{{$d := .Data}}{{$x := $d.P}}<p class="row gap wrap">
+      <span class="chip inline">{{if eq $x.Kind "character"}}{{icon "mask"}} Character{{else}}{{icon "user"}} Person{{end}}</span>
+      {{range $x.Roles}}{{if ne . "Character"}}<span class="chip inline">{{.}}</span>{{end}}{{end}}
+      {{if ne $x.Kind "character"}}{{range $d.Langs}}<span class="chip inline">{{if .Flag}}{{.Flag}}{{else}}{{icon "globe"}}{{end}} {{tx $p .Lang}}</span>{{end}}{{end}}
+      <span class="muted small">In {{len $d.Titles}} of your titles{{with $d.DoneN}} · {{.}} finished{{end}}</span>
+      {{if $d.Hidden}}<span class="chip inline warn">{{icon "eye-off"}} Hidden from your list</span>{{end}}
+    </p>{{end}}
+{{define "personAbout"}}{{$p := .}}{{$d := .Data}}{{$x := $d.P}}{{with $x.About}}<div class="person-about">{{.}}</div>{{else}}<p class="muted small">No description yet: metadata sites send only names, pictures and roles with each title. Add one with Edit, or look them up with the search links.</p>{{end}}{{end}}
+{{define "personLinks"}}{{$p := .}}{{$d := .Data}}{{$x := $d.P}}<div class="row gap wrap">
+      <a class="btn small primary" href="/search?q={{$x.Name}}" title="Search your library and the metadata sites inside GoTracker">{{icon "search"}} Search in GoTracker</a>
+      {{if $x.Titles}}<a class="btn small" href="/library/all?person={{$x.Name}}">{{icon "layers"}} Their titles in your library</a>{{end}}
+      {{with $x.URL}}<a class="btn small" href="{{safeURL .}}" target="_blank" rel="noopener" title="Their page on the metadata site they came from">{{icon "external"}} Open externally</a>{{end}}
+      <details class="pop"><summary class="btn small ghost">{{icon "globe"}} Where to search</summary>
+        <div class="pop-body stack">{{range $d.Web}}<a href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Name}} {{icon "external"}}</a>{{end}}</div></details>
+    </div>{{end}}
+{{define "personCommon"}}{{$p := .}}{{$d := .Data}}{{$x := $d.P}}{{if $d.Common}}
+<section class="panel"><div class="panel-head"><h2>{{icon "tag"}} What their titles have in common</h2></div>
+  <div class="genre-tiles compact">{{range $d.Common}}
+    <a class="genre-tile k-{{.Kind}}" href="{{.URL}}" title="{{.Name}}: {{.Count}} of their titles">
+      <span class="gt-covers{{if not .Covers}} none{{end}}" aria-hidden="true">{{range .Covers}}<img loading="lazy" decoding="async" src="{{img .}}" alt="" width="80" height="120">{{end}}</span>
+      <span class="gt-label">{{if .Icon}}{{icon .Icon}}{{else}}{{icon "tag"}}{{end}}<b>{{.Name}}</b><small>{{.Count}} {{if eq .Count 1}}title{{else}}titles{{end}}</small></span></a>{{end}}</div>
+</section>{{end}}{{end}}
+{{/* a portrait, or a mask or a figure where there is none (Kind title: a cover) */}}
+{{define "facePic"}}<span class="fp k-{{.Kind}}">{{if .Image}}<img src="{{img .Image}}" alt="" loading="lazy" decoding="async">{{else}}{{if eq .Kind "character"}}{{icon "mask"}}{{else if eq .Kind "title"}}{{icon "layers"}}{{else}}{{icon "user"}}{{end}}{{end}}</span>{{end}}
+{{define "avgPill"}}{{if .V}}<span class="scorepill" style="--sc:{{scoreColor .V}}">{{score .RS .V}}</span>{{else}}<span class="muted">–</span>{{end}}{{end}}
+{{define "castPair"}}<div class="cp{{if not .Side}} one{{end}}">
+  <a class="cp-a" href="{{.URL}}">{{template "facePic" .}}<b>{{.Name}}</b></a>
+  {{if .Side}}<a class="cp-b" href="{{.SideURL}}">{{template "facePic" (dict "Kind" .SideKind "Image" .SideImage)}}<span>{{.Side}}</span></a>{{end}}
+  {{with .Note}}<small>{{.}}</small>{{end}}</div>{{end}}

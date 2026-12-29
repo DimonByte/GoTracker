@@ -94,7 +94,7 @@ func (s *Store) RemoveMediaTag(userID int64, kind, name string, allShared bool) 
 		return 0, nil
 	}
 	name = strings.TrimSpace(name)
-	q := `SELECT DISTINCT m.id, m.` + col + ` FROM entries e JOIN media m ON m.id=e.media_id, json_each(m.` + col + `) j WHERE e.user_id=? AND json_valid(m.` + col + `) AND lower(trim(j.value))=lower(?)` // #nosec G202 -- col is one of two constants
+	q := `SELECT DISTINCT m.id, m.` + col + ` FROM entries e JOIN media m ON m.id=e.media_id AND` + AgeOK + `, json_each(m.` + col + `) j WHERE e.user_id=? AND json_valid(m.` + col + `) AND lower(trim(j.value))=lower(?)` // #nosec G202 -- col is one of two constants
 	rows, err := s.DB.Query(q, userID, name)
 	if err != nil {
 		return 0, err
@@ -184,7 +184,7 @@ const tagWhere = ` AND (e.tags LIKE ? OR m.tags LIKE ? OR m.genres LIKE ?)`
 func (s *Store) EntryIDsWithTag(userID int64, tag string) map[int64]bool {
 	out := map[int64]bool{}
 	l := tagLike(tag)
-	rows, err := s.DB.Query(`SELECT e.id FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=?`+tagWhere, userID, l, l, l)
+	rows, err := s.DB.Query(`SELECT e.id FROM entries e JOIN media m ON m.id=e.media_id AND`+AgeOK+` WHERE e.user_id=?`+tagWhere, userID, l, l, l)
 	if err != nil {
 		return out
 	}
@@ -202,7 +202,7 @@ func (s *Store) EntryIDsWithTag(userID int64, tag string) map[int64]bool {
 // With tag set, only titles that tag or genre filter shows are counted; role
 // "dev" or "pub" keeps the developers or publishers of games.
 func (s *Store) StudioCounts(userID int64, showAdult bool, tag, role string) []StudioCount {
-	q := `SELECT m.studios, m.creators, m.type, CASE WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END, e.status, COALESCE(e.score, -1), e.updated_at FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND (m.studios NOT IN ('[]','') OR m.type IN ('game','vn','mod')) AND e.visibility<>'hidden'`
+	q := `SELECT m.studios, m.creators, m.type, CASE WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END, e.status, COALESCE(e.score, -1), e.updated_at FROM entries e JOIN media m ON m.id=e.media_id AND` + AgeOK + ` WHERE e.user_id=? AND (m.studios NOT IN ('[]','') OR m.type IN ('game','vn','mod')) AND e.visibility<>'hidden'`
 	if !showAdult {
 		q += ` AND m.is_adult=0`
 	}

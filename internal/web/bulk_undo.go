@@ -33,6 +33,11 @@ type bulkUndoSet struct {
 	snaps []bulkSnap
 	until time.Time
 	what  string
+	// Owned & inventory (inventoryBulk): copies as they were, the ones it
+	// made, and the entries that stopped being marked owned, with their format
+	inv   []*core.InventoryItem
+	made  []int64
+	owned map[int64]string
 }
 
 var (
@@ -44,7 +49,7 @@ const bulkUndoFor = 10 * time.Minute
 
 // snapBulk notes how the entries are now, before a bulk change.
 func (s *Server) snapBulk(u *core.User, ids []int64, list int64, what string) string {
-	set := &bulkUndoSet{user: u.ID, list: list, until: time.Now().Add(bulkUndoFor), what: what}
+	set := &bulkUndoSet{user: u.ID, list: list, what: what}
 	for _, id := range ids {
 		e, err := s.Store.GetEntry(u.ID, id)
 		if err != nil || e.Media == nil {
@@ -64,6 +69,12 @@ func (s *Server) snapBulk(u *core.User, ids []int64, list int64, what string) st
 	if len(set.snaps) == 0 {
 		return ""
 	}
+	return keepUndo(set)
+}
+
+// keepUndo remembers a change for a while and returns the token that undoes it.
+func keepUndo(set *bulkUndoSet) string {
+	set.until = time.Now().Add(bulkUndoFor)
 	b := make([]byte, 12)
 	if _, err := rand.Read(b); err != nil {
 		return ""
@@ -93,6 +104,11 @@ func (s *Server) entriesBulkUndo(w http.ResponseWriter, r *http.Request) {
 	bulkUndoMu.Unlock()
 	if set == nil || set.user != u.ID || time.Now().After(set.until) {
 		writeJSON(w, 400, map[string]string{"error": "That change can't be undone any more"})
+		return
+	}
+	if set.what == "inventory" && len(set.snaps) == 0 {
+		n := s.undoInventory(u, set)
+		writeJSON(w, 200, map[string]any{"ok": fmt.Sprintf("Undone: %d %s", n, plural(n, "copy", "copies"))})
 		return
 	}
 	n := 0

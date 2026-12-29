@@ -115,7 +115,7 @@ func (s *Server) wrappedPage(w http.ResponseWriter, r *http.Request) {
 	wr := s.Store.ComputeWrapped(u.ID, year, typ)
 	// the libraries with activity this year, for the filter
 	var libs []core.TypeInfo
-	if lr, err := s.Store.DB.Query(`SELECT DISTINCT m.type FROM activity a JOIN media m ON m.id=a.media_id WHERE a.user_id=? AND substr(a.day,1,4)=?`, u.ID, strconv.Itoa(year)); err == nil {
+	if lr, err := s.Store.DB.Query(`SELECT DISTINCT m.type FROM activity a JOIN media m ON m.id=a.media_id WHERE`+core.AgeOKActivity+`AND a.user_id=? AND substr(a.day,1,4)=?`, u.ID, strconv.Itoa(year)); err == nil {
 		for lr.Next() {
 			var t core.MediaType
 			if lr.Scan(&t) == nil && t.Valid() {

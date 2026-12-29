@@ -59,7 +59,7 @@ type HistoryFilter struct {
 
 // ListHistory returns events newest first plus the total count.
 func (s *Store) ListHistory(f HistoryFilter) ([]HistoryEvent, int) {
-	where := []string{"user_id=?"}
+	where := []string{ageOKHistory, "user_id=?"}
 	args := []any{f.UserID}
 	if f.Action != "" {
 		where = append(where, "action=?")

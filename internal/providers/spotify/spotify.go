@@ -29,7 +29,7 @@ func (Spotify) Types() []core.MediaType { return []core.MediaType{core.Music} }
 func (Spotify) KeySetting() string      { return "spotify_client_id" }
 func (Spotify) KeyRequired() bool       { return true }
 
-// ExtraKeys lists additional settings shown in Admin → Providers.
+// ExtraKeys lists additional settings shown in Data Providers → Global metadata.
 func (Spotify) ExtraKeys() []string { return []string{"spotify_client_secret"} }
 
 var spotifyToken meta.CachedToken

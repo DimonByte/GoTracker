@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -23,6 +24,9 @@ type InventoryItem struct {
 	Condition   string   `json:"condition"`
 	Quantity    int      `json:"quantity"`
 	Notes       string   `json:"notes"`
+	LentTo      string   `json:"lent_to,omitempty"` // who has it ("" = here)
+	LentAt      string   `json:"lent_at,omitempty"` // YYYY-MM-DD
+	DueAt       string   `json:"due_at,omitempty"`  // YYYY-MM-DD, "" = no date agreed
 	CreatedAt   string   `json:"created_at"`
 	UpdatedAt   string   `json:"updated_at"`
 	Photos      []Attachment
@@ -50,7 +54,9 @@ func CopyKind(format string) string {
 		return false
 	}
 	switch {
-	case has("digital", "steam", "gog", "epic", "ebook", "e-book", "kindle", "kobo", "audiobook", "audible", "itunes", "apple tv", "download", "stream", "mp3", "flac", "eshop", "e-shop", "store", "game pass", "humble", "itch", "local file", "file", "pdf", "epub", "code", "key", "online", "web", "ubisoft", "ea app", "origin", "battle.net", "amazon video", "prime video", "google play", "bandcamp"):
+	case f == "itch":
+		return "digital"
+	case has("digital", "steam", "gog", "epic", "ebook", "e-book", "kindle", "kobo", "audiobook", "audible", "itunes", "apple tv", "download", "stream", "mp3", "flac", "eshop", "e-shop", "store", "game pass", "humble", "itch.io", "local file", "file", "pdf", "epub", "code", "key", "online", "web", "ubisoft", "ea app", "origin", "battle.net", "amazon video", "prime video", "google play", "bandcamp"):
 		return "digital"
 	case has("xbox", "playstation", "nintendo", "switch", "ps5", "ps4", "ps3", "wii"):
 		return "other" // a console name alone: a disc or a download
@@ -84,12 +90,12 @@ type Attachment struct {
 	CreatedAt   string
 }
 
-const invCols = `i.id,i.user_id,i.entry_id,i.format,i.edition,i.location,i.price,i.currency,i.purchased_at,i.store,i.condition,i.quantity,i.notes,i.created_at,i.updated_at`
+const invCols = `i.id,i.user_id,i.entry_id,i.format,i.edition,i.location,i.price,i.currency,i.purchased_at,i.store,i.condition,i.quantity,i.notes,i.created_at,i.updated_at,i.lent_to,i.lent_at,i.due_at`
 
 func scanInv(row interface{ Scan(...any) error }, extra ...any) (*InventoryItem, error) {
 	it := &InventoryItem{}
 	var price sql.NullFloat64
-	dest := []any{&it.ID, &it.UserID, &it.EntryID, &it.Format, &it.Edition, &it.Location, &price, &it.Currency, &it.PurchasedAt, &it.Store, &it.Condition, &it.Quantity, &it.Notes, &it.CreatedAt, &it.UpdatedAt}
+	dest := []any{&it.ID, &it.UserID, &it.EntryID, &it.Format, &it.Edition, &it.Location, &price, &it.Currency, &it.PurchasedAt, &it.Store, &it.Condition, &it.Quantity, &it.Notes, &it.CreatedAt, &it.UpdatedAt, &it.LentTo, &it.LentAt, &it.DueAt}
 	if err := row.Scan(append(dest, extra...)...); err != nil {
 		return nil, err
 	}
@@ -100,6 +106,7 @@ func scanInv(row interface{ Scan(...any) error }, extra ...any) (*InventoryItem,
 	it.Location = decField(it.UserID, it.Location)
 	it.Store = decField(it.UserID, it.Store)
 	it.Notes = decField(it.UserID, it.Notes)
+	it.LentTo = decField(it.UserID, it.LentTo)
 	return it, nil
 }
 
@@ -125,7 +132,7 @@ func (s *Store) Inventory(userID, entryID int64) []*InventoryItem {
 // AllInventory lists every copy a user owns (for the Owned page / totals).
 func (s *Store) AllInventory(userID int64) []*InventoryItem {
 	rows, err := s.DB.Query(`SELECT `+invCols+`, m.title, m.type, CASE WHEN e.custom_cover<>'' THEN '/img/'||e.custom_cover WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END
-		FROM inventory i JOIN entries e ON e.id=i.entry_id JOIN media m ON m.id=e.media_id WHERE i.user_id=? ORDER BY m.title COLLATE NOCASE`, userID)
+		FROM inventory i JOIN entries e ON e.id=i.entry_id JOIN media m ON m.id=e.media_id AND`+AgeOK+` WHERE i.user_id=? ORDER BY m.title COLLATE NOCASE`, userID)
 	if err != nil {
 		return nil
 	}
@@ -175,9 +182,13 @@ func (s *Store) SaveInventory(it *InventoryItem) error {
 		price = *it.Price
 	}
 	loc, store, notes := encField(it.UserID, it.Location), encField(it.UserID, it.Store), encField(it.UserID, it.Notes)
+	if it.LentTo == "" {
+		it.LentAt, it.DueAt = "", ""
+	}
+	lent := encField(it.UserID, it.LentTo)
 	if it.ID == 0 {
-		res, err := s.DB.Exec(`INSERT INTO inventory(user_id,entry_id,format,edition,location,price,currency,purchased_at,store,condition,quantity,notes,created_at,updated_at)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, it.UserID, it.EntryID, it.Format, it.Edition, loc, price, it.Currency, it.PurchasedAt, store, it.Condition, it.Quantity, notes, now, now)
+		res, err := s.DB.Exec(`INSERT INTO inventory(user_id,entry_id,format,edition,location,price,currency,purchased_at,store,condition,quantity,notes,created_at,updated_at,lent_to,lent_at,due_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, it.UserID, it.EntryID, it.Format, it.Edition, loc, price, it.Currency, it.PurchasedAt, store, it.Condition, it.Quantity, notes, now, now, lent, it.LentAt, it.DueAt)
 		if err != nil {
 			return err
 		}
@@ -186,8 +197,8 @@ func (s *Store) SaveInventory(it *InventoryItem) error {
 		_, _ = s.DB.Exec(`UPDATE entries SET owned=1, owned_format=CASE WHEN owned_format='' THEN ? ELSE owned_format END WHERE id=?`, it.Format, it.EntryID)
 		return nil
 	}
-	_, err := s.DB.Exec(`UPDATE inventory SET format=?,edition=?,location=?,price=?,currency=?,purchased_at=?,store=?,condition=?,quantity=?,notes=?,updated_at=? WHERE id=? AND user_id=?`,
-		it.Format, it.Edition, loc, price, it.Currency, it.PurchasedAt, store, it.Condition, it.Quantity, notes, now, it.ID, it.UserID)
+	_, err := s.DB.Exec(`UPDATE inventory SET format=?,edition=?,location=?,price=?,currency=?,purchased_at=?,store=?,condition=?,quantity=?,notes=?,updated_at=?,lent_to=?,lent_at=?,due_at=? WHERE id=? AND user_id=?`,
+		it.Format, it.Edition, loc, price, it.Currency, it.PurchasedAt, store, it.Condition, it.Quantity, notes, now, lent, it.LentAt, it.DueAt, it.ID, it.UserID)
 	return err
 }
 
@@ -330,6 +341,7 @@ type BulkChange struct {
 	Favorite     *bool
 	MoveType     MediaType
 	AddTag       string
+	RemoveTag    string
 	AddToList    int64
 	Delete       bool
 	Score        *float64
@@ -385,6 +397,9 @@ func (s *Store) BulkApply(userID int64, ids []int64, ch BulkChange) (int, error)
 			if !have {
 				e.Tags = append(e.Tags, t)
 			}
+		}
+		if t := strings.TrimSpace(ch.RemoveTag); t != "" && !IsEncrypted(e.Notes) {
+			e.Tags = slices.DeleteFunc(e.Tags, func(x string) bool { return strings.EqualFold(x, t) })
 		}
 		e.Source = "bulk"
 		if err := s.UpdateEntry(e); err != nil {

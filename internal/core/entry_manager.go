@@ -45,8 +45,18 @@ func scanEntryWithMedia(row interface{ Scan(...any) error }) (*Entry, error) {
 }
 
 // GetEntry loads one of the user's entries with media and ids.
+// A title above the account's age limit isn't found.
 func (s *Store) GetEntry(userID, id int64) (*Entry, error) {
-	e, err := scanEntryWithMedia(s.DB.QueryRow(`SELECT `+entryCols+`,`+mediaCols+` FROM entries e JOIN media m ON m.id=e.media_id WHERE e.id=? AND e.user_id=?`, id, userID))
+	return s.loadEntry(scanEntryWithMedia(s.DB.QueryRow(`SELECT `+entryCols+`,`+mediaCols+` FROM entries e JOIN media m ON m.id=e.media_id AND`+AgeOK+`WHERE e.id=? AND e.user_id=?`, id, userID)))
+}
+
+// GetEntryAny is GetEntry whatever the account's age limit: for saving, imports
+// and syncing, where a hidden title must still be recognised. Never show it.
+func (s *Store) GetEntryAny(userID, id int64) (*Entry, error) {
+	return s.loadEntry(scanEntryWithMedia(s.DB.QueryRow(`SELECT `+entryCols+`,`+mediaCols+` FROM entries e JOIN media m ON m.id=e.media_id WHERE e.id=? AND e.user_id=?`, id, userID)))
+}
+
+func (s *Store) loadEntry(e *Entry, err error) (*Entry, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -54,13 +64,14 @@ func (s *Store) GetEntry(userID, id int64) (*Entry, error) {
 	return e, nil
 }
 
-// GetEntryByMedia loads the user's entry for media.
+// GetEntryByMedia loads the user's entry for media, also one above their age
+// limit: before showing it, ask User.Limits.Hides.
 func (s *Store) GetEntryByMedia(userID, mediaID int64) (*Entry, error) {
 	var id int64
 	if err := s.DB.QueryRow(`SELECT id FROM entries WHERE user_id=? AND media_id=?`, userID, mediaID).Scan(&id); err != nil {
 		return nil, ErrNotFound
 	}
-	return s.GetEntry(userID, id)
+	return s.GetEntryAny(userID, id)
 }
 
 // EntryFilter selects entries for library pages.
@@ -153,7 +164,7 @@ func andKind(kind string) string {
 
 // AnimeKindCounts is how many of a user's anime are shows and films.
 func (s *Store) AnimeKindCounts(userID int64) (shows, movies int) {
-	_ = s.DB.QueryRow(`SELECT coalesce(sum(`+KindSQL(AnimeShows)+`),0), coalesce(sum(`+KindSQL(AnimeMovies)+`),0) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.type='anime'`, userID).Scan(&shows, &movies) // #nosec G202 -- constant conditions
+	_ = s.DB.QueryRow(`SELECT coalesce(sum(`+KindSQL(AnimeShows)+`),0), coalesce(sum(`+KindSQL(AnimeMovies)+`),0) FROM entries e JOIN media m ON m.id=e.media_id AND`+AgeOK+` WHERE e.user_id=? AND m.type='anime'`, userID).Scan(&shows, &movies) // #nosec G202 -- constant conditions
 	return shows, movies
 }
 
@@ -369,7 +380,7 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 	}
 	w := strings.Join(where, " AND ")
 	var total int
-	if err := s.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE `+w, args...).Scan(&total); err != nil { // #nosec G202 -- w joins only fixed conditions; values are ? arguments
+	if err := s.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id AND`+AgeOK+` WHERE `+w, args...).Scan(&total); err != nil { // #nosec G202 -- w joins only fixed conditions; values are ? arguments
 		return nil, 0, err
 	}
 	order := map[string]string{
@@ -410,7 +421,7 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 	if f.LocalFirst {
 		order = "(e.local_path<>'') DESC, " + order
 	}
-	q := `SELECT ` + entryCols + `,` + mediaCols + ` FROM entries e JOIN media m ON m.id=e.media_id WHERE ` + w + ` ORDER BY ` + order + dir + `, m.title COLLATE NOCASE` // #nosec G202 -- WHERE parts use ? placeholders; ORDER BY comes from a fixed whitelist
+	q := `SELECT ` + entryCols + `,` + mediaCols + ` FROM entries e JOIN media m ON m.id=e.media_id AND` + AgeOK + ` WHERE ` + w + ` ORDER BY ` + order + dir + `, m.title COLLATE NOCASE` // #nosec G202 -- WHERE parts use ? placeholders; ORDER BY comes from a fixed whitelist
 	if f.Limit > 0 {
 		q += fmt.Sprintf(" LIMIT %d OFFSET %d", f.Limit, f.Offset)
 	}
@@ -433,7 +444,7 @@ func (s *Store) ListEntries(f EntryFilter) ([]*Entry, int, error) {
 // StatusCounts returns counts per status (and "all", "owned") for a type.
 func (s *Store) StatusCounts(userID int64, t MediaType, kind string) map[string]int {
 	out := map[string]int{}
-	q := `SELECT e.status, count(*), sum(e.owned) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=?`
+	q := `SELECT e.status, count(*), sum(e.owned) FROM entries e JOIN media m ON m.id=e.media_id AND` + AgeOK + ` WHERE e.user_id=?`
 	args := []any{userID}
 	if t != "" {
 		q += ` AND m.type=?`
@@ -462,7 +473,7 @@ func (s *Store) StatusCounts(userID int64, t MediaType, kind string) map[string]
 // (keyed "base:key", like the library tabs).
 func (s *Store) CustomStatusCounts(userID int64) map[MediaType]map[string]int {
 	out := map[MediaType]map[string]int{}
-	rows, err := s.DB.Query(`SELECT m.type, e.status, e.custom_status, COUNT(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND e.custom_status<>'' GROUP BY m.type, e.status, e.custom_status`, userID)
+	rows, err := s.DB.Query(`SELECT m.type, e.status, e.custom_status, COUNT(*) FROM entries e JOIN media m ON m.id=e.media_id AND`+AgeOK+` WHERE e.user_id=? AND e.custom_status<>'' GROUP BY m.type, e.status, e.custom_status`, userID)
 	if err != nil {
 		return out
 	}
@@ -483,7 +494,7 @@ func (s *Store) CustomStatusCounts(userID int64) map[MediaType]map[string]int {
 // RepeatTotals is how many rewatches / rereads / replays each library has.
 func (s *Store) RepeatTotals(userID int64) map[MediaType]int {
 	out := map[MediaType]int{}
-	rows, err := s.DB.Query(`SELECT m.type, COALESCE(SUM(e.repeats),0) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? GROUP BY m.type`, userID)
+	rows, err := s.DB.Query(`SELECT m.type, COALESCE(SUM(e.repeats),0) FROM entries e JOIN media m ON m.id=e.media_id AND`+AgeOK+` WHERE e.user_id=? GROUP BY m.type`, userID)
 	if err != nil {
 		return out
 	}
@@ -500,7 +511,7 @@ func (s *Store) RepeatTotals(userID int64) map[MediaType]int {
 
 func (s *Store) TypeCounts(userID int64) map[MediaType]int {
 	out := map[MediaType]int{}
-	rows, err := s.DB.Query(`SELECT m.type, count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? GROUP BY m.type`, userID)
+	rows, err := s.DB.Query(`SELECT m.type, count(*) FROM entries e JOIN media m ON m.id=e.media_id AND`+AgeOK+` WHERE e.user_id=? GROUP BY m.type`, userID)
 	if err != nil {
 		return out
 	}
@@ -667,7 +678,7 @@ func ApplyRules(old, e *Entry) []Activity {
 func (s *Store) UpdateEntry(e *Entry) error {
 	var old *Entry
 	if e.ID != 0 {
-		o, err := s.GetEntry(e.UserID, e.ID)
+		o, err := s.GetEntryAny(e.UserID, e.ID)
 		if err != nil {
 			return err
 		}
@@ -736,7 +747,7 @@ func (s *Store) AddActivity(a Activity) {
 // ListActivity returns recent activity (optionally for one entry).
 func (s *Store) ListActivity(userID, entryID int64, limit int) []Activity {
 	q := `SELECT a.id,a.entry_id,a.media_id,a.day,a.kind,a.amount,a.minutes,a.detail,a.created_at,coalesce(m.title,''),coalesce(m.type,''),coalesce(m.cover_local,''),coalesce(m.cover_url,'')
-		FROM activity a LEFT JOIN media m ON m.id=a.media_id WHERE a.user_id=?`
+		FROM activity a LEFT JOIN media m ON m.id=a.media_id WHERE` + ageOKActivity + `AND a.user_id=?`
 	args := []any{userID}
 	if entryID > 0 {
 		q += ` AND a.entry_id=?`
@@ -1012,7 +1023,7 @@ func (s *Store) DeleteSyncAccount(userID int64, provider string) {
 
 // UpcomingEntries returns tracked titles with a known next airing time in the future.
 func (s *Store) UpcomingEntries(userID int64, limit int) []*Entry {
-	rows, err := s.DB.Query(`SELECT `+entryCols+`,`+mediaCols+` FROM entries e JOIN media m ON m.id=e.media_id
+	rows, err := s.DB.Query(`SELECT `+entryCols+`,`+mediaCols+` FROM entries e JOIN media m ON m.id=e.media_id AND`+AgeOK+`
 		WHERE e.user_id=? AND m.next_air_at<>'' AND m.next_air_at > ? AND e.status IN ('current','planned','paused','repeating')
 		ORDER BY m.next_air_at LIMIT ?`, userID, time.Now().UTC().Add(-6*time.Hour).Format(time.RFC3339), limit)
 	if err != nil {
@@ -1031,7 +1042,7 @@ func (s *Store) UpcomingEntries(userID int64, limit int) []*Entry {
 // MeanScore returns the average score (0-100) of the user's scored entries of a type
 // ("" = every type) and how many are scored.
 func (s *Store) MeanScore(userID int64, t MediaType, kind string) (float64, int) {
-	q, args := `SELECT coalesce(avg(e.score),0), count(e.score) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND e.score > 0`, []any{userID}
+	q, args := `SELECT coalesce(avg(e.score),0), count(e.score) FROM entries e JOIN media m ON m.id=e.media_id AND`+AgeOK+` WHERE e.user_id=? AND e.score > 0`, []any{userID}
 	if t != "" {
 		q += ` AND m.type=?`
 		args = append(args, t)
@@ -1044,7 +1055,7 @@ func (s *Store) MeanScore(userID int64, t MediaType, kind string) (float64, int)
 
 // Genres returns the genres used in a user's library for a type (for filters).
 func (s *Store) Genres(userID int64, t MediaType) []string {
-	q, args := `SELECT m.genres FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=?`, []any{userID}
+	q, args := `SELECT m.genres FROM entries e JOIN media m ON m.id=e.media_id AND`+AgeOK+` WHERE e.user_id=?`, []any{userID}
 	if t != "" {
 		q += ` AND m.type=?`
 		args = append(args, t)
@@ -1186,7 +1197,7 @@ func (s *Store) SharedList(viewer, id int64) (*List, []SharedListItem, error) {
 	}
 	rows, err := s.DB.Query(`SELECT m.title, CASE WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END, m.type, m.year, m.id, e.status,
 		coalesce((SELECT x.id FROM entries x WHERE x.user_id=? AND x.media_id=m.id LIMIT 1),0)
-		FROM list_items i JOIN entries e ON e.id=i.entry_id JOIN media m ON m.id=e.media_id WHERE i.list_id=? AND m.is_adult=0 ORDER BY i.added_at DESC`, viewer, id)
+		FROM list_items i JOIN entries e ON e.id=i.entry_id JOIN media m ON m.id=e.media_id WHERE i.list_id=? AND m.is_adult=0 AND`+ageOKViewer+`ORDER BY i.added_at DESC`, viewer, id, viewer)
 	if err != nil {
 		return l, nil, err
 	}

@@ -52,7 +52,7 @@ func (s *Server) usableDir(u *core.User, dir string) (string, error) {
 		return "", fmt.Errorf("enter a full folder path")
 	}
 	if !s.pathAllowed(u, abs) {
-		return "", fmt.Errorf("%s is outside the media folders an admin allowed (Admin → Media)", abs)
+		return "", fmt.Errorf("%s is outside the media folders an admin allowed (Data Providers → Media folders)", abs)
 	}
 	return abs, nil
 }

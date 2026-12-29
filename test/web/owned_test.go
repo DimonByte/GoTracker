@@ -9,7 +9,7 @@ import (
 	"gotracker/internal/core"
 )
 
-// Owned & inventory lists copies in three tabs by format (Physical first);
+// Owned & inventory lists copies with a filter for each kind of format;
 // an entry marked owned without a copy is listed under its format with a
 // link to add details, and copies added from local files can be hidden.
 func TestOwnedCopyTabs(t *testing.T) {
@@ -49,9 +49,15 @@ func TestOwnedCopyTabs(t *testing.T) {
 		return b
 	}
 
-	body := page("/owned") // Physical by default
+	body := page("/owned") // every copy, of any kind
+	for _, want := range []string{"Has A Paperback", "An Ebook", "Only On My Disk", "Marked Owned Only"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page should list %q", want)
+		}
+	}
+	body = page("/owned?show=physical")
 	if !strings.Contains(body, "Has A Paperback") || strings.Contains(body, "An Ebook") || strings.Contains(body, "Marked Owned Only") {
-		t.Error("the default tab should list only physical copies")
+		t.Error("the physical filter should list only physical copies")
 	}
 	for _, want := range []string{"Physical copies", "Digital copies", "Other copies"} {
 		if !strings.Contains(body, want) {

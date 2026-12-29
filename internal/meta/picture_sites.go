@@ -18,6 +18,7 @@ var pictureSites = map[string][]string{
 	"media-amazon.com":            {"audible"},
 	"ssl-images-amazon.com":       {"audible"},
 	"images-amazon.com":           {"audible"},
+	"bgm.tv":                      {"bangumi"},
 	"geekdo-images.com":           {"bgg"},
 	"boardgamegeek.com":           {"bgg"},
 	"gamespot.com":                {"comicvine", "giantbomb"},

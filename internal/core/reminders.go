@@ -47,7 +47,7 @@ func (s *Store) AddReminder(userID, entryID int64, text string, due time.Time) (
 // entryID set, only that entry's.
 func (s *Store) Reminders(userID, entryID int64, withDone bool) []Reminder {
 	q := `SELECT r.id, coalesce(r.entry_id,0), r.text, r.due, r.done, r.created_at, coalesce(m.title,'')
-		FROM reminders r LEFT JOIN entries e ON e.id=r.entry_id LEFT JOIN media m ON m.id=e.media_id WHERE r.user_id=?`
+		FROM reminders r LEFT JOIN entries e ON e.id=r.entry_id LEFT JOIN media m ON m.id=e.media_id WHERE` + ageOKReminder + `AND r.user_id=?`
 	args := []any{userID}
 	if entryID > 0 {
 		q += ` AND r.entry_id=?`
@@ -78,7 +78,7 @@ func (s *Store) DueReminders(userID int64) []Reminder {
 	now := time.Now().UTC().Format(time.RFC3339)
 	rows, err := s.DB.Query(`SELECT r.id, coalesce(r.entry_id,0), r.text, r.due, coalesce(m.title,'')
 		FROM reminders r LEFT JOIN entries e ON e.id=r.entry_id LEFT JOIN media m ON m.id=e.media_id
-		WHERE r.user_id=? AND r.done=0 AND r.announced=0 AND r.due<=? ORDER BY r.due LIMIT 50`, userID, now)
+		WHERE`+ageOKReminder+`AND r.user_id=? AND r.done=0 AND r.announced=0 AND r.due<=? ORDER BY r.due LIMIT 50`, userID, now)
 	if err != nil {
 		return nil
 	}

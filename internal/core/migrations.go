@@ -591,4 +591,68 @@ CREATE TABLE IF NOT EXISTS media_lookups(
 	PRIMARY KEY(media_id, kind)
 );
 `,
+	// What an admin has limited for an account. Only an age limit is kept, no date of birth.
+	`
+CREATE TABLE IF NOT EXISTS user_limits(
+	user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+	max_age INTEGER NOT NULL DEFAULT -1,
+	hide_unrated INTEGER NOT NULL DEFAULT 0,
+	off TEXT NOT NULL DEFAULT '',
+	note TEXT NOT NULL DEFAULT '',
+	set_at TEXT NOT NULL DEFAULT '',
+	seen_at TEXT NOT NULL DEFAULT ''
+);
+`,
+	// Reading: where each book was left (doc is KOReader's own fingerprint of the
+	// file, so e-readers and the browser share it), what was highlighted, and the
+	// key an account's e-readers sign in with.
+	`
+CREATE TABLE IF NOT EXISTS book_positions(
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	doc TEXT NOT NULL,
+	entry_id INTEGER REFERENCES entries(id) ON DELETE CASCADE,
+	pct REAL NOT NULL DEFAULT 0,
+	loc TEXT NOT NULL DEFAULT '',
+	title TEXT NOT NULL DEFAULT '',
+	device TEXT NOT NULL DEFAULT '',
+	device_id TEXT NOT NULL DEFAULT '',
+	updated INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY(user_id, doc)
+);
+CREATE INDEX IF NOT EXISTS book_positions_entry ON book_positions(entry_id);
+CREATE TABLE IF NOT EXISTS book_marks(
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+	doc TEXT NOT NULL,
+	chapter INTEGER NOT NULL DEFAULT 0,
+	loc TEXT NOT NULL DEFAULT '',
+	loc_end TEXT NOT NULL DEFAULT '',
+	body TEXT NOT NULL DEFAULT '',
+	note TEXT NOT NULL DEFAULT '',
+	colour TEXT NOT NULL DEFAULT '',
+	created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS book_marks_entry ON book_marks(entry_id);
+CREATE INDEX IF NOT EXISTS book_marks_user ON book_marks(user_id, doc);
+CREATE TABLE IF NOT EXISTS book_files(
+	path TEXT PRIMARY KEY,
+	stamp TEXT NOT NULL,
+	doc TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS book_files_doc ON book_files(doc);
+CREATE TABLE IF NOT EXISTS reader_keys(
+	user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+	hash TEXT NOT NULL,
+	created_at TEXT NOT NULL,
+	last_used TEXT NOT NULL DEFAULT '',
+	device TEXT NOT NULL DEFAULT ''
+);
+`,
+	// a copy that is with somebody: who, since when, and when it is due back
+	`
+ALTER TABLE inventory ADD COLUMN lent_to TEXT NOT NULL DEFAULT '';
+ALTER TABLE inventory ADD COLUMN lent_at TEXT NOT NULL DEFAULT '';
+ALTER TABLE inventory ADD COLUMN due_at TEXT NOT NULL DEFAULT '';
+`,
 }

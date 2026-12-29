@@ -73,7 +73,7 @@ func (s *Store) ComputeWrapped(userID int64, year int, typ ...MediaType) Wrapped
 	from, to := time.Date(year, 1, 1, 0, 0, 0, 0, time.Local).Format("2006-01-02"), time.Date(year, 12, 31, 0, 0, 0, 0, time.Local).Format("2006-01-02")
 	rows, err := s.DB.Query(`SELECT a.entry_id, a.day, a.kind, a.amount, a.minutes, coalesce(m.title,''), coalesce(m.type,''),
 		coalesce(CASE WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END,''), coalesce(m.genres,'[]'), coalesce(m.creators,'[]')
-		FROM activity a LEFT JOIN media m ON m.id=a.media_id WHERE a.user_id=? AND a.day BETWEEN ? AND ? AND (?='' OR m.type=?) ORDER BY a.day, a.id`, userID, from, to, t, t)
+		FROM activity a LEFT JOIN media m ON m.id=a.media_id WHERE`+ageOKActivity+`AND a.user_id=? AND a.day BETWEEN ? AND ? AND (?='' OR m.type=?) ORDER BY a.day, a.id`, userID, from, to, t, t)
 	if err != nil {
 		return w
 	}
@@ -218,7 +218,7 @@ func (s *Store) ComputeWrapped(userID int64, year int, typ ...MediaType) Wrapped
 	}
 	// finished this year, best rated
 	erows, err := s.DB.Query(`SELECT e.id, m.title, m.type, CASE WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END, e.score, e.end_date
-		FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND e.status='completed' AND e.end_date BETWEEN ? AND ? AND (?='' OR m.type=?)
+		FROM entries e JOIN media m ON m.id=e.media_id AND`+AgeOK+` WHERE e.user_id=? AND e.status='completed' AND e.end_date BETWEEN ? AND ? AND (?='' OR m.type=?)
 		ORDER BY e.score IS NULL, e.score DESC LIMIT 5`, userID, from, to, t, t)
 	if err == nil {
 		for erows.Next() {
@@ -232,8 +232,8 @@ func (s *Store) ComputeWrapped(userID int64, year int, typ ...MediaType) Wrapped
 		}
 		_ = erows.Close()
 	}
-	_ = s.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND e.status='completed' AND e.end_date BETWEEN ? AND ? AND (?='' OR m.type=?)`, userID, from, to, t, t).Scan(&w.Completed)
-	_ = s.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND e.start_date BETWEEN ? AND ? AND (?='' OR m.type=?)`, userID, from, to, t, t).Scan(&w.Started)
+	_ = s.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id AND`+AgeOK+` WHERE e.user_id=? AND e.status='completed' AND e.end_date BETWEEN ? AND ? AND (?='' OR m.type=?)`, userID, from, to, t, t).Scan(&w.Completed)
+	_ = s.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id AND`+AgeOK+` WHERE e.user_id=? AND e.start_date BETWEEN ? AND ? AND (?='' OR m.type=?)`, userID, from, to, t, t).Scan(&w.Started)
 	s.wrappedExtras(&w, userID, t, from, to, days, genres)
 	w.Persona, w.PersonaBlurb = persona(w)
 	return w
@@ -245,7 +245,7 @@ func (s *Store) wrappedExtras(w *Wrapped, userID int64, t MediaType, from, to st
 	pf, pt := time.Date(w.Year-1, 1, 1, 0, 0, 0, 0, time.Local).Format("2006-01-02"), time.Date(w.Year-1, 12, 31, 0, 0, 0, 0, time.Local).Format("2006-01-02")
 	var n int
 	_ = s.DB.QueryRow(`SELECT count(*), coalesce(sum(a.minutes),0), count(DISTINCT a.entry_id) FROM activity a LEFT JOIN media m ON m.id=a.media_id
-		WHERE a.user_id=? AND a.day BETWEEN ? AND ? AND (?='' OR m.type=?)`, userID, pf, pt, t, t).Scan(&n, &w.PrevMinutes, &w.PrevTitles)
+		WHERE`+ageOKActivity+`AND a.user_id=? AND a.day BETWEEN ? AND ? AND (?='' OR m.type=?)`, userID, pf, pt, t, t).Scan(&n, &w.PrevMinutes, &w.PrevTitles)
 	w.HasPrev = n > 0
 	if w.PrevMinutes > 0 {
 		w.DeltaPct = (w.Minutes - w.PrevMinutes) * 100 / w.PrevMinutes
@@ -254,7 +254,7 @@ func (s *Store) wrappedExtras(w *Wrapped, userID int64, t MediaType, from, to st
 		}
 	}
 	if w.HasPrev {
-		_ = s.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND e.status='completed' AND e.end_date BETWEEN ? AND ? AND (?='' OR m.type=?)`, userID, pf, pt, t, t).Scan(&w.PrevCompleted)
+		_ = s.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id AND`+AgeOK+` WHERE e.user_id=? AND e.status='completed' AND e.end_date BETWEEN ? AND ? AND (?='' OR m.type=?)`, userID, pf, pt, t, t).Scan(&w.PrevCompleted)
 	}
 	// weekdays
 	var wd [7]int
@@ -276,14 +276,14 @@ func (s *Store) wrappedExtras(w *Wrapped, userID int64, t MediaType, from, to st
 	}
 	// the mean score of what you finished
 	var mean *float64
-	_ = s.DB.QueryRow(`SELECT avg(e.score), count(e.score) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND e.status='completed' AND e.score IS NOT NULL AND e.end_date BETWEEN ? AND ? AND (?='' OR m.type=?)`, userID, from, to, t, t).Scan(&mean, &w.Scored)
+	_ = s.DB.QueryRow(`SELECT avg(e.score), count(e.score) FROM entries e JOIN media m ON m.id=e.media_id AND`+AgeOK+` WHERE e.user_id=? AND e.status='completed' AND e.score IS NOT NULL AND e.end_date BETWEEN ? AND ? AND (?='' OR m.type=?)`, userID, from, to, t, t).Scan(&mean, &w.Scored)
 	if mean != nil {
 		w.MeanScore = float64(int(*mean*10+0.5)) / 10
 	}
 	// genres new this year: not in anything you tracked before it
 	if len(genres) > 0 {
 		before := map[string]bool{}
-		if rows, err := s.DB.Query(`SELECT DISTINCT coalesce(m.genres,'[]') FROM activity a JOIN media m ON m.id=a.media_id WHERE a.user_id=? AND a.day < ? AND (?='' OR m.type=?)`, userID, from, t, t); err == nil {
+		if rows, err := s.DB.Query(`SELECT DISTINCT coalesce(m.genres,'[]') FROM activity a JOIN media m ON m.id=a.media_id WHERE`+ageOKActivity+`AND a.user_id=? AND a.day < ? AND (?='' OR m.type=?)`, userID, from, t, t); err == nil {
 			for rows.Next() {
 				var js string
 				if rows.Scan(&js) == nil {
@@ -306,7 +306,7 @@ func (s *Store) wrappedExtras(w *Wrapped, userID int64, t MediaType, from, to st
 	}
 	// went back to: rewatching / rereading this year
 	if rows, err := s.DB.Query(`SELECT e.id, m.title, m.type, coalesce(CASE WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END,'')
-		FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND e.status='repeating' AND (?='' OR m.type=?)
+		FROM entries e JOIN media m ON m.id=e.media_id AND`+AgeOK+` WHERE e.user_id=? AND e.status='repeating' AND (?='' OR m.type=?)
 		AND EXISTS (SELECT 1 FROM activity a WHERE a.entry_id=e.id AND a.day BETWEEN ? AND ?) LIMIT 5`, userID, t, t, from, to); err == nil {
 		for rows.Next() {
 			var x WrappedTitle

@@ -29,6 +29,15 @@ type Info struct {
 	Channels      string  `json:"channels,omitempty"`
 	AudioTracks   int     `json:"audio_tracks,omitempty"`
 	SubtitleCount int     `json:"subtitle_tracks,omitempty"`
+
+	Chapters []Chapter `json:"chapters,omitempty"`
+}
+
+// Chapter is a named part of a video, as its maker marked it.
+type Chapter struct {
+	Start float64 `json:"start"`
+	End   float64 `json:"end"`
+	Title string  `json:"title"`
 }
 
 var (
@@ -39,6 +48,11 @@ var (
 	reFPS    = regexp.MustCompile(`([\d.]+) fps`)
 	reKbps   = regexp.MustCompile(`(\d+) kb/s`)
 	reHz     = regexp.MustCompile(`(\d+) Hz`)
+
+	reChapter      = regexp.MustCompile(`^\s*Chapter #\d+:\d+: start (-?[\d.]+), end (-?[\d.]+)`)
+	reChapterTitle = regexp.MustCompile(`^\s*title\s*: (.*)$`)
+	reOpening      = regexp.MustCompile(`(?i)^(?:(?:the )?(?:intro|opening|op)(?:\s*(?:credits|theme|song|titles?|\d+))*|title sequence|main titles?)$`)
+	reEnding       = regexp.MustCompile(`(?i)^(?:(?:the )?(?:end|ending|closing|ed|outro|credits)(?:\s*(?:credits|theme|song|\d+))*)$`)
 )
 
 // Probe asks ffmpeg about a file's streams. ffmpeg only reads the file's
@@ -73,6 +87,7 @@ func parseProbe(out string) Info {
 		in.Duration = float64(h*3600+mi*60) + sec
 		in.TotalKbps, _ = strconv.Atoi(m[4])
 	}
+	in.Chapters = parseChapters(out)
 	for _, m := range reStream.FindAllStringSubmatch(out, -1) {
 		kind, desc := m[1], m[2]
 		codec := strings.TrimSpace(strings.SplitN(strings.SplitN(desc, ",", 2)[0], " (", 2)[0])
@@ -114,4 +129,49 @@ func parseProbe(out string) Info {
 		}
 	}
 	return in
+}
+
+// parseChapters reads the chapter list ffmpeg prints. A file with only one has
+// none worth showing.
+func parseChapters(out string) []Chapter {
+	var chs []Chapter
+	open := false // the lines after a chapter's own, up to its title
+	for _, l := range strings.Split(out, "\n") {
+		l = strings.TrimRight(l, "\r")
+		if m := reChapter.FindStringSubmatch(l); m != nil {
+			a, _ := strconv.ParseFloat(m[1], 64)
+			b, _ := strconv.ParseFloat(m[2], 64)
+			open = b > a && len(chs) < 500
+			if open {
+				chs = append(chs, Chapter{Start: max(0, a), End: b})
+			}
+			continue
+		}
+		if strings.Contains(l, "Stream #") {
+			open = false
+		}
+		if m := reChapterTitle.FindStringSubmatch(l); open && m != nil {
+			chs[len(chs)-1].Title, open = strings.TrimSpace(m[1]), false
+		}
+	}
+	if len(chs) < 2 {
+		return nil
+	}
+	return chs
+}
+
+// NamedParts finds the intro and the end credits by what their chapters are
+// called ("Opening", "OP", "Credits"). -1 where there is none.
+func NamedParts(chs []Chapter) (start, end, credits float64) {
+	start, end, credits = -1, -1, -1
+	for i, c := range chs {
+		long := c.End - c.Start
+		if start < 0 && long >= 10 && long <= 300 && i < len(chs)-1 && reOpening.MatchString(c.Title) {
+			start, end = c.Start, c.End
+		}
+		if i > 0 && long >= 10 && long <= 900 && c.Start > chs[len(chs)-1].End/2 && reEnding.MatchString(c.Title) {
+			credits = c.Start
+		}
+	}
+	return start, end, credits
 }

@@ -29,7 +29,7 @@ func (IGDB) Types() []core.MediaType { return []core.MediaType{core.Game, core.V
 func (IGDB) KeySetting() string      { return "igdb_client_id" }
 func (IGDB) KeyRequired() bool       { return true }
 
-// ExtraKeys lists additional settings shown in Admin → Providers.
+// ExtraKeys lists additional settings shown in Data Providers → Global metadata.
 func (IGDB) ExtraKeys() []string { return []string{"igdb_client_secret"} }
 
 var igdbToken meta.CachedToken

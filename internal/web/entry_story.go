@@ -444,7 +444,10 @@ func (s *Server) franchiseMapFor(u *core.User, e *core.Entry) *franchiseMap {
 			}
 			seenExt[n.Provider+":"+n.ExtID] = true
 			if m, err := s.Store.FindMediaByExternal(n.Provider, n.ExtID); err == nil && m != nil {
-				if o, err := s.Store.GetEntryByMedia(u.ID, m.ID); err == nil && o != nil && o.Media != nil {
+				if u.Limits.Hides(m) {
+					continue
+				}
+				if o, err := s.entryOf(u, m.ID); err == nil && o != nil && o.Media != nil {
 					if seen[o.ID] {
 						continue
 					}

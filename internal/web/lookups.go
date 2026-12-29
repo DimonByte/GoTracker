@@ -24,7 +24,7 @@ type lookup struct {
 // makes by itself means adding it here (and to docs/data-map.md).
 var lookups = []lookup{
 	{Key: "ratings", Name: "Ratings from other sites", Does: "Scores and age ratings side by side, recommendations and theme song names",
-		When: "When a title is added, refreshed or scanned", Sites: []string{"anilist", "mal", "kitsu", "anidb", "tvmaze", "tmdb", "wikidata", "openlibrary", "googlebooks"}},
+		When: "When a title is added, refreshed or scanned", Sites: []string{"anilist", "mal", "kitsu", "anidb", "tvmaze", "tmdb", "omdb", "wikidata", "openlibrary", "googlebooks"}},
 	{Key: "shikimori", Name: "Shikimori ratings", Does: "Its scores and age ratings, with the ratings above", When: "With ratings from other sites", Site: true},
 	{Key: "arm", Name: "ID matching (ARM)", Does: "Matches an anime's MyAnimeList id to its AniDB, TMDB, Kitsu and IMDb ids, so those can add their ratings", When: "With ratings from other sites", Site: true},
 	{Key: "animethemes", Name: "Theme songs (AnimeThemes)", Does: "Opening and ending songs, with links to their videos", When: "When you open an anime", Site: true},

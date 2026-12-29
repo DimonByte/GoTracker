@@ -53,6 +53,8 @@ var Formats = []Format{
 	{"emby", "Emby", "online", "Your server's address (add a space and a user name to pick a user) and an API key.", "Movies, TV"},
 	{"kodi", "Kodi", "online", "Kodi's web interface address (Settings → Services → Control) and user:password if set.", "Movies, TV"},
 	{"audiobookshelf", "Audiobookshelf", "online", "Your server's address and an API token. Imports audiobooks with your listening progress.", "Books"},
+	{"komga", "Komga", "online", "Your server's address and an API key. Imports every series with how much of it you've read.", "Comics, Manga, Books"},
+	{"kavita", "Kavita", "online", "Your server's address and an API key. Imports every series with how much of it you've read and your ratings.", "Comics, Manga, Books"},
 	{"lastfm", "Last.fm (username)", "online", "Your scrobbled albums. Needs a free Last.fm API key (admin, or paste your own).", "Music"},
 	{"listenbrainz", "ListenBrainz (username)", "online", "Your listened albums from a public ListenBrainz profile.", "Music"},
 }

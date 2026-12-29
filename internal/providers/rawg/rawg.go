@@ -51,7 +51,7 @@ type game struct {
 func key(ctx context.Context) (string, error) {
 	k := meta.Setting(ctx, "rawg_key")
 	if k == "" {
-		return "", errors.New("RAWG needs an API key (Settings → Metadata)")
+		return "", errors.New("RAWG needs an API key (Data Providers → My metadata)")
 	}
 	return k, nil
 }

@@ -169,7 +169,7 @@ func subLabel(p, video string) string {
 }
 
 // pickSub chooses the subtitle track a hover preview or entry-page clip shows:
-// none when subtitles are off (Settings → Playback), else the one in the
+// none when subtitles are off (Settings → Video player), else the one in the
 // preferred language, else the first.
 func pickSub(st core.UserSettings, f MediaFile) *int {
 	if st.PlayerSubs == "off" || len(f.Subs) == 0 {

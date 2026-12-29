@@ -32,7 +32,7 @@ import (
 
 // Local media: entries can point at a file or folder on the machine running
 // GoTracker. Admins may link anything; other users only paths inside the
-// "media folders" an admin configured (Admin → Media), so nobody can read
+// "media folders" an admin configured (Data Providers → Media folders), so nobody can read
 // arbitrary files off the server.
 
 func (s *Server) mediaRoots() []string {
@@ -554,7 +554,7 @@ func (s *Server) playerData(u *core.User, e *core.Entry, files []MediaFile, r *h
 		}
 		cur = preferVariant(files, cur, preferred)
 	}
-	// Settings → Playback: open the largest (highest-quality) version of an episode
+	// Settings → Video player: open the largest (highest-quality) version of an episode
 	if !ok && u.Settings.PlayerBest && cur.Kind == "video" && cur.Episode > 0 {
 		for _, f := range files {
 			if f.Kind == "video" && f.Episode == cur.Episode && f.Size > cur.Size {
@@ -607,9 +607,11 @@ func (s *Server) playerData(u *core.User, e *core.Entry, files []MediaFile, r *h
 		}
 	}
 	if cur.Kind == "epub" {
-		if ch, err := epubChapters(cur.Path); err == nil {
-			b, _ := json.Marshal(ch)
+		if book, err := openEpub(cur.Path); err == nil {
+			b, _ := json.Marshal(book.Chapters)
 			data["Chapters"] = string(b)
+			b, _ = json.Marshal(book.Contents)
+			data["Contents"] = string(b)
 		} else {
 			data["Error"] = "This book can't be opened here: " + err.Error()
 		}
@@ -987,7 +989,7 @@ func (s *Server) localPage(w http.ResponseWriter, r *http.Request) {
 	// how many entries with local files each library has (for the tabs)
 	counts := map[string]int{}
 	total := 0
-	if rs, err := s.Store.DB.Query(`SELECT m.type, count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND e.local_path<>'' GROUP BY m.type`, u.ID); err == nil {
+	if rs, err := s.Store.DB.Query(`SELECT m.type, count(*) FROM entries e JOIN media m ON m.id=e.media_id AND`+core.AgeOK+` WHERE e.user_id=? AND e.local_path<>'' GROUP BY m.type`, u.ID); err == nil {
 		for rs.Next() {
 			var t string
 			var n int
@@ -1039,6 +1041,22 @@ func relToRoots(p string, roots []string) string {
 // probeCache keeps what ffmpeg said about a file, by path, size and time.
 var probeCache sync.Map
 
+// probeFile reads a video's streams and chapters, once for as long as the file
+// stays the same.
+func probeFile(ctx context.Context, p string, st os.FileInfo) (intro.Info, error) {
+	ck := p + "|" + strconv.FormatInt(st.Size(), 10) + "|" + st.ModTime().String()
+	if v, ok := probeCache.Load(ck); ok {
+		return v.(intro.Info), nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	in, err := intro.Probe(ctx, p)
+	if err == nil {
+		probeCache.Store(ck, in)
+	}
+	return in, err
+}
+
 // serveMediaInfo is a video file's streams, for the player's details label
 // (GET /media/{id}/{n}/info). Needs ffmpeg; without it the label shows what
 // the browser knows.
@@ -1063,19 +1081,10 @@ func (s *Server) serveMediaInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := map[string]any{"name": filepath.Base(p), "size": st.Size(), "container_ext": strings.TrimPrefix(strings.ToLower(filepath.Ext(p)), ".")}
-	ck := p + "|" + strconv.FormatInt(st.Size(), 10) + "|" + st.ModTime().String()
-	if v, ok := probeCache.Load(ck); ok {
-		out["probe"] = v
+	if in, err := probeFile(r.Context(), p, st); err != nil {
+		out["probe_error"] = err.Error()
 	} else {
-		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
-		in, err := intro.Probe(ctx, p)
-		cancel()
-		if err != nil {
-			out["probe_error"] = err.Error()
-		} else {
-			probeCache.Store(ck, in)
-			out["probe"] = in
-		}
+		out["probe"] = in
 	}
 	writeJSON(w, http.StatusOK, out)
 }

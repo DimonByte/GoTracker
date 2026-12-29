@@ -24,7 +24,7 @@ import (
 // LocalServer reports whether a provider talks to a server the user runs.
 func LocalServer(provider string) bool {
 	switch provider {
-	case "plex", "jellyfin", "emby", "kodi", "audiobookshelf", "plex2", "jellyfin2":
+	case "plex", "jellyfin", "emby", "kodi", "audiobookshelf", "komga", "kavita", "plex2", "jellyfin2":
 		return true
 	}
 	return false

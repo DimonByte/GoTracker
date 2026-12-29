@@ -12,7 +12,7 @@
     <input name="epic_dir" data-pick="folder" value="{{$d.Epic}}" placeholder="C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests"></label>
   <label>{{icon "folder"}} GOG Galaxy games folder<span class="hint">Where GOG installs games; leave empty to skip GOG</span>
     <input name="gog_dir" data-pick="folder" value="{{$d.GOG}}" placeholder="C:\Program Files (x86)\GOG Galaxy\Games"></label>
-  {{if not $p.User.IsAdmin}}<p class="muted small span2">{{icon "info"}} These folders must be inside a media folder an admin allowed (Admin → Media).</p>{{end}}
+  {{if not $p.User.IsAdmin}}<p class="muted small span2">{{icon "info"}} These folders must be inside a media folder an admin allowed (Data Providers → Media folders).</p>{{end}}
   <div class="span2"><button class="btn primary">{{icon "scan"}} Save folders &amp; scan</button></div>
 </form>
 

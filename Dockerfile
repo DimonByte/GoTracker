@@ -3,7 +3,9 @@
 #
 #   docker build -t gotracker .
 #   docker compose up -d
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
+#
+# The base images are named by their exact content (sha256); Dependabot moves them.
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download && go mod verify
@@ -15,7 +17,7 @@ ARG VERSION=
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /out/gotracker .
 
-FROM alpine:3.25
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 # security fixes made since the base image was published come first;
 # ffmpeg finds intros and credits; tzdata makes TZ work
 RUN apk upgrade --no-cache \

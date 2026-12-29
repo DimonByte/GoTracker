@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -306,6 +307,26 @@ func (s *Server) introGet(w http.ResponseWriter, r *http.Request) {
 	if had && ((m.IntroStart >= 0 && m.Credits >= 0) || m.Manual()) {
 		writeJSON(w, 200, map[string]any{"found": true, "intro_start": m.IntroStart, "intro_end": m.IntroEnd, "credits": m.Credits})
 		return
+	}
+	// chapters called "Opening" or "Credits" say it exactly, with no listening
+	if !u.Settings.IntroDetectOff && intro.FFmpeg() != "" {
+		if fp, ok := localFile(cur.Path); ok {
+			if st, err := os.Stat(fp); err == nil {
+				if in, err := probeFile(r.Context(), fp, st); err == nil {
+					a, b, c := intro.NamedParts(in.Chapters)
+					if had && a < 0 {
+						a, b = m.IntroStart, m.IntroEnd
+					}
+					if had && c < 0 {
+						c = m.Credits
+					}
+					if a >= 0 && c >= 0 || !had && (a >= 0 || c >= 0) {
+						writeJSON(w, 200, map[string]any{"found": true, "intro_start": a, "intro_end": b, "credits": c, "chapters": true})
+						return
+					}
+				}
+			}
+		}
 	}
 	// the intro or the credits weren't found: playing it looks again (at most
 	// once an hour, so replaying doesn't keep FFmpeg busy)

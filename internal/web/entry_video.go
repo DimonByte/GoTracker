@@ -2,13 +2,14 @@ package web
 
 import (
 	"fmt"
+	"gotracker/internal/core"
 	"net/http"
 	"path/filepath"
 	"strings"
 )
 
 // entryVideo: GET /entry/{id}/video.json — the video shown on the entry page
-// (Settings → Playback & sound → "On entry pages"): one of your own files
+// (Settings → Previews & sounds → "On entry pages"): one of your own files
 // first, otherwise the title's trailer, otherwise one looked up as for hover
 // previews. "link" is where the "Go to video" button leads.
 func (s *Server) entryVideo(w http.ResponseWriter, r *http.Request) {
@@ -21,7 +22,7 @@ func (s *Server) entryVideo(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"mode": "side", "volume": set.TrailerVolume}
 	load := r.URL.Query().Get("load") == "1"
 	// your own file: instead of the background unless you chose otherwise
-	if lm := set.LocalVideoMode(); (lm != "" || load) && e.LocalPath != "" && s.pathAllowed(u, e.LocalPath) {
+	if lm := set.LocalVideoMode(); (lm != "" || load) && u.Can(core.FeatPlay) && e.LocalPath != "" && s.pathAllowed(u, e.LocalPath) {
 		if lm == "" {
 			lm = "side"
 		}

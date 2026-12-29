@@ -33,6 +33,8 @@ type personTitle struct {
 	Status           core.Status
 	Custom           string // your own status, inside Status
 	Progress, Total  int
+	Score            *float64 // yours
+	Minutes          int      // time you spent on it
 	Genres, TagNames []string
 	Parts            []titlePart // who they play there (a character: who plays them)
 }
@@ -96,9 +98,9 @@ func (s *Server) peopleOf(u *core.User) *peopleIndex {
 	}
 	s.peopleMu.Unlock()
 	x := &peopleIndex{at: time.Now(), by: map[string]*personAgg{}}
-	q := `SELECT e.status, e.custom_status, e.progress, m.total_units, e.id, m.id, m.title, CASE WHEN e.custom_cover<>'' THEN '/img/'||e.custom_cover WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END,
+	q := `SELECT e.score, e.repeats, e.playtime_minutes, m.runtime, e.status, e.custom_status, e.progress, m.total_units, e.id, m.id, m.title, CASE WHEN e.custom_cover<>'' THEN '/img/'||e.custom_cover WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END,
 		m.type, m.year, m.age_min, m.is_adult, m.cast_json, m.staff, m.genres, m.tags
-		FROM entries e JOIN media m ON m.id=e.media_id
+		FROM entries e JOIN media m ON m.id=e.media_id AND` + core.AgeOK + `
 		WHERE e.user_id=? AND e.visibility<>'hidden' AND ((m.cast_json<>'' AND m.cast_json<>'[]') OR (m.staff<>'' AND m.staff<>'[]'))`
 	if !u.Settings.ShowAdult {
 		q += ` AND m.is_adult=0`
@@ -111,11 +113,14 @@ func (s *Server) peopleOf(u *core.User) *peopleIndex {
 			var t personTitle
 			var castJ, staffJ, genresJ, tagsJ string
 			var typ string
-			if rows.Scan(&t.Status, &t.Custom, &t.Progress, &t.Total, &t.EntryID, &t.MediaID, &t.Title, &t.Cover, &typ, &t.Year, &t.AgeMin, &t.Adult, &castJ, &staffJ, &genresJ, &tagsJ) != nil {
+			var repeats, played, runtime int
+			if rows.Scan(&t.Score, &repeats, &played, &runtime, &t.Status, &t.Custom, &t.Progress, &t.Total, &t.EntryID, &t.MediaID, &t.Title, &t.Cover, &typ, &t.Year, &t.AgeMin, &t.Adult, &castJ, &staffJ, &genresJ, &tagsJ) != nil {
 				continue
 			}
 			t.Type = core.MediaType(typ)
 			t.Done = t.Status == core.Completed
+			t.Minutes = (&core.Entry{Status: t.Status, Progress: t.Progress, Repeats: repeats, PlaytimeMin: played,
+				Media: &core.Media{Type: t.Type, Runtime: runtime, TotalUnits: t.Total}}).WatchedMinutes()
 			_ = json.Unmarshal([]byte(genresJ), &t.Genres)
 			_ = json.Unmarshal([]byte(tagsJ), &t.TagNames)
 			var cast, staff []core.Person
@@ -286,6 +291,11 @@ func langTabs(count map[string]int, on string) []langTab {
 	return out
 }
 
+// named: is q (lower case) in their name, or in one they play or are played by?
+func (p *personAgg) named(q string) bool {
+	return strings.Contains(strings.ToLower(p.Name+" "+p.Native+" "+strings.Join(p.Others, " ")), q)
+}
+
 // inTitle: is q (lower case) in the name of one of their titles?
 func (p *personAgg) inTitle(q string) bool {
 	for _, t := range p.Titles {
@@ -312,9 +322,15 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 	q := strings.ToLower(strings.TrimSpace(qv.Get("q")))
 	// characters first: that's what most people look for
 	kind := qv.Get("kind")
+	design := u.Settings.PeopleDesign
+	// the Casting board starts with a sheet for each title
+	byTitle := design == "c" && qv.Get("hidden") != "1" && (qv.Get("by") == "title" || kind == "")
 	switch kind {
 	case "person", "character", "all":
 	default:
+		kind = "character"
+	}
+	if byTitle {
 		kind = "character"
 	}
 	role := strings.TrimSpace(qv.Get("role"))
@@ -329,7 +345,7 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 	minTitles, _ := strconv.Atoi(qv.Get("min"))
 	sortBy := qv.Get("sort")
 	switch sortBy {
-	case "name", "recent", "titles":
+	case "name", "recent", "titles", "score":
 	default:
 		sortBy = "titles"
 	}
@@ -381,6 +397,7 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 	nPeople, nChars := 0, 0
 	roles := map[string]int{}
 	libs := map[core.MediaType]int{}
+	counts := &peopleCounts{roles: map[string]int{}, langs: langs, libs: map[core.MediaType]int{}}
 	for _, p := range x.list {
 		if hidden[p.Key()] != showHidden {
 			continue
@@ -395,6 +412,9 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 		}
 		for l := range p.Langs {
 			langs[l]++
+		}
+		if design == "b" {
+			counts.add(p, isFav(p))
 		}
 		if _, ok := p.Langs[lang]; lang != "" && !ok {
 			continue
@@ -432,7 +452,7 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		// names, who they play / are played by, and their titles
-		if q != "" && !strings.Contains(strings.ToLower(p.Name+" "+p.Native+" "+strings.Join(p.Others, " ")), q) && !p.inTitle(q) {
+		if q != "" && !p.named(q) && !p.inTitle(q) {
 			continue
 		}
 		out = append(out, p)
@@ -445,6 +465,14 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		return y
+	}
+	means := map[*personAgg]float64{}
+	if sortBy == "score" {
+		for _, p := range out {
+			if m := p.Mean(); m != nil {
+				means[p] = *m
+			}
+		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		a, b := out[i], out[j]
@@ -461,6 +489,12 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 				return len(a.Titles) > len(b.Titles)
 			}
 			less = ya < yb
+		case "score":
+			ma, mb := means[a], means[b]
+			if ma == mb {
+				return len(a.Titles) > len(b.Titles)
+			}
+			less = ma < mb
 		default:
 			if len(a.Titles) == len(b.Titles) {
 				return strings.ToLower(a.Name) < strings.ToLower(b.Name)
@@ -472,7 +506,15 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 		}
 		return less
 	})
+	var sheets []*castSheet
 	total := len(out)
+	if byTitle {
+		sheets = x.castSheets(out, titleID > 0, sortBy == "name", func(p *personAgg, t personTitle) bool {
+			return (lib == "" || t.Type == lib) && (titleID == 0 || t.EntryID == titleID) && (tagged == nil || tagged[t.EntryID]) && (ageMax < 0 || t.AgeMin <= ageMax) &&
+				(q == "" || p.named(q) || strings.Contains(strings.ToLower(t.Title), q))
+		})
+		total, per = len(sheets), sheetsPerPage
+	}
 	pages := (total + per - 1) / per
 	if pages < 1 {
 		pages = 1
@@ -480,7 +522,9 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 	if page > pages {
 		page = pages
 	}
-	if from := (page - 1) * per; from < total {
+	if from := (page - 1) * per; byTitle {
+		sheets = sheets[min(from, total):min(total, from+per)]
+	} else if from < total {
 		out = out[from:min(total, from+per)]
 	} else {
 		out = nil
@@ -507,13 +551,34 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request) {
 			adv++
 		}
 	}
-	s.render(w, "people", s.page(r, "Characters & people", "people", map[string]any{
+	data := map[string]any{
 		"List": out, "Total": total, "Q": qv.Get("q"), "Kind": kind, "Role": role, "Roles": roleList, "Lib": string(lib), "Libs": libList,
 		"Pic": pic, "Fav": favOnly, "Min": minTitles, "Sort": sortBy, "Desc": desc, "Per": per, "Page": page, "Pages": pages, "Adv": adv,
 		"Tag": strings.TrimSpace(qv.Get("tag")), "NPeople": nPeople, "NChars": nChars, "Hidden": len(hidden), "ShowHidden": showHidden,
 		"Title": titleID, "TitleName": s.entryTitle(u, titleID), "Age": ageMax,
-		"Lang": lang, "Langs": langTabs(langs, lang),
-	}))
+		"Lang": lang, "Langs": langTabs(langs, lang), "Design": design, "ByTitle": byTitle,
+	}
+	page1 := "people"
+	switch design {
+	case "b":
+		page1 = "peopledesk"
+		data["SortURL"] = peopleSort(r, sortBy, desc)
+		data["Groups"] = peopleFacets(r, kind, counts, langTabs(langs, lang), nChars, nPeople, len(hidden))
+		if len(out) > 0 {
+			data["Pick"] = s.personPeek(u, out[0], r.URL.RequestURI())
+		}
+	case "c":
+		page1 = "peopledesk"
+		data["Sheets"] = sheets
+		if !byTitle {
+			var pairs []castPair
+			for _, p := range out {
+				pairs = append(pairs, x.pairOf(p))
+			}
+			data["Pairs"] = pairs
+		}
+	}
+	s.render(w, page1, s.page(r, "Characters & people", "people", data))
 }
 
 // inAgeLimit: is one of their titles rated for this age or younger (unknown counts as fine)?
@@ -625,12 +690,18 @@ func (s *Server) personPage(w http.ResponseWriter, r *http.Request) {
 	if kind == "character" && len(p.Titles) > 0 {
 		favMedia = p.Titles[0].MediaID
 	}
-	s.render(w, "person", s.page(r, p.Name, "people", map[string]any{
+	data := map[string]any{
 		"P": p, "Titles": titles, "DoneN": doneCount(titles), "Common": commonTiles(titles, top(genres, 12), top(tags, 16)), "Web": web, "Other": other, "Langs": heard,
 		"Edit": pe, "Hidden": s.peopleHidden(u)[p.Key()], "FavMedia": favMedia,
 		"Fav":       s.Store.FavPeopleKeys(u.ID)[core.FavKey(kind, p.Name, favMedia)],
-		"Following": kind != "character" && s.Store.IsFollowing(u.ID, "person", p.Name), "CanFollow": kind != "character",
-	}))
+		"Following": kind != "character" && s.Store.IsFollowing(u.ID, "person", p.Name), "CanFollow": kind != "character", "Design": "",
+	}
+	view := "person"
+	if u.Settings.PeopleDesign != "" {
+		view = "persondesk"
+		s.personDesk(u, x, p, titles, heard, data)
+	}
+	s.render(w, view, s.page(r, p.Name, "people", data))
 }
 
 // hashTag reads a search for "#tag" (the tag, and true).
@@ -764,7 +835,7 @@ func (s *Server) freshStatus(u *core.User, ts []personTitle) {
 	for i, t := range ts {
 		at[t.EntryID] = append(at[t.EntryID], i)
 	}
-	rows, err := s.Store.DB.Query(`SELECT id, status, custom_status, progress FROM entries WHERE user_id=?`, u.ID)
+	rows, err := s.Store.DB.Query(`SELECT id, status, custom_status, progress, score FROM entries WHERE user_id=?`, u.ID)
 	if err != nil {
 		return
 	}
@@ -774,11 +845,12 @@ func (s *Server) freshStatus(u *core.User, ts []personTitle) {
 		var st core.Status
 		var custom string
 		var n int
-		if rows.Scan(&id, &st, &custom, &n) != nil {
+		var score *float64
+		if rows.Scan(&id, &st, &custom, &n, &score) != nil {
 			continue
 		}
 		for _, i := range at[id] {
-			ts[i].Status, ts[i].Custom, ts[i].Progress, ts[i].Done = st, custom, n, st == core.Completed
+			ts[i].Status, ts[i].Custom, ts[i].Progress, ts[i].Done, ts[i].Score = st, custom, n, st == core.Completed, score
 		}
 	}
 }

@@ -24,7 +24,7 @@ func (s *Store) CalendarEvents(userID int64, from, to string) []CalendarEvent {
 	cover := `CASE WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END`
 	// episodes
 	rows, err := s.DB.Query(`SELECT substr(x.aired,1,10), e.id, m.title, m.type, `+cover+`, e.status, e.progress, x.abs, x.season, x.number, x.title
-		FROM media_episodes x JOIN entries e ON e.media_id=x.media_id JOIN media m ON m.id=e.media_id
+		FROM media_episodes x JOIN entries e ON e.media_id=x.media_id JOIN media m ON m.id=e.media_id AND`+AgeOK+`
 		WHERE e.user_id=? AND e.status NOT IN ('paused','dropped') AND x.aired>=? AND x.aired<? ORDER BY x.aired, m.title`, userID, from, to)
 	if err == nil {
 		for rows.Next() {
@@ -49,7 +49,7 @@ func (s *Store) CalendarEvents(userID int64, from, to string) []CalendarEvent {
 	// releases (films, books, games…) and the next episode of shows without an episode list
 	rows, err = s.DB.Query(`SELECT e.id, m.title, m.type, `+cover+`, e.status, m.release_date, m.next_air_at, m.next_episode,
 		(SELECT count(*) FROM media_episodes x WHERE x.media_id=m.id)
-		FROM entries e JOIN media m ON m.id=e.media_id
+		FROM entries e JOIN media m ON m.id=e.media_id AND`+AgeOK+`
 		WHERE e.user_id=? AND e.status NOT IN ('paused','dropped') AND ((m.release_date>=? AND m.release_date<?) OR (m.next_air_at>=? AND m.next_air_at<?))`,
 		userID, from, to, from, to)
 	if err == nil {
@@ -104,9 +104,9 @@ func (s *Store) TagCounts(userID int64, t MediaType) []TagCount {
 		args = append(args, t)
 	}
 	q := `SELECT name, kind, count(*) FROM (
-		SELECT DISTINCT e.id, trim(j.value) AS name, 'genre' AS kind FROM entries e JOIN media m ON m.id=e.media_id, json_each(m.genres) j WHERE e.user_id=? AND json_valid(m.genres)` + typ + `
-		UNION ALL SELECT DISTINCT e.id, trim(j.value), 'tag' FROM entries e JOIN media m ON m.id=e.media_id, json_each(m.tags) j WHERE e.user_id=? AND json_valid(m.tags)` + typ + `
-		UNION ALL SELECT DISTINCT e.id, trim(j.value), 'mine' FROM entries e JOIN media m ON m.id=e.media_id, json_each(e.tags) j WHERE e.user_id=? AND json_valid(e.tags)` + typ + `
+		SELECT DISTINCT e.id, trim(j.value) AS name, 'genre' AS kind FROM entries e JOIN media m ON m.id=e.media_id AND` + AgeOK + `, json_each(m.genres) j WHERE e.user_id=? AND json_valid(m.genres)` + typ + `
+		UNION ALL SELECT DISTINCT e.id, trim(j.value), 'tag' FROM entries e JOIN media m ON m.id=e.media_id AND` + AgeOK + `, json_each(m.tags) j WHERE e.user_id=? AND json_valid(m.tags)` + typ + `
+		UNION ALL SELECT DISTINCT e.id, trim(j.value), 'mine' FROM entries e JOIN media m ON m.id=e.media_id AND` + AgeOK + `, json_each(e.tags) j WHERE e.user_id=? AND json_valid(e.tags)` + typ + `
 	) WHERE name<>'' GROUP BY name, kind ORDER BY count(*) DESC, name COLLATE NOCASE` // #nosec G202 -- only constant fragments are joined
 	all := append(append(append([]any{}, args...), args...), args...)
 	rows, err := s.DB.Query(q, all...)

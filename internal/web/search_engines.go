@@ -6,7 +6,7 @@ import (
 	"gotracker/internal/core"
 )
 
-// The search engine for web searches (Settings → General → Language & region):
+// The search engine for web searches (Settings → General):
 // the title menu's search icons, the searches on entries and people, and "The
 // web" in the search box. GoTracker only makes the link; the browser opens it.
 

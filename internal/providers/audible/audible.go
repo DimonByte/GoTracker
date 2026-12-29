@@ -29,7 +29,7 @@ func (Audible) KeyRequired() bool       { return false }
 // ExtraKeys: the Audible store region (com, co.uk, de, fr, ca, com.au, co.jp, in, it, es).
 func (Audible) ExtraKeys() []string { return []string{"audible_region"} }
 
-// Notice explains the terms situation in Admin → Providers.
+// Notice explains the terms situation in Data Providers → Global metadata.
 func (Audible) Notice() string {
 	return "Audible's catalogue API is public but not officially documented. It is the same API Ryot, MediaTracker and Audiobookshelf use; GoTracker only reads catalogue data, slowly."
 }

@@ -40,6 +40,7 @@ type partyMember struct {
 }
 
 type partyRoom struct {
+	media    *core.Media // for the age limits of those who join
 	Code     string
 	HostID   int64
 	EntryID  int64
@@ -184,7 +185,7 @@ func (s *Server) partyStart(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 429, map[string]any{"error": "Too many watch parties are open; end one first"})
 		return
 	}
-	p := &partyRoom{Code: partyCode(), HostID: u.ID, EntryID: e.ID, Title: e.Media.Title, File: f, FileName: files[f].Name,
+	p := &partyRoom{Code: partyCode(), HostID: u.ID, EntryID: e.ID, Title: e.Media.Title, media: e.Media, File: f, FileName: files[f].Name,
 		Pos: 0, At: time.Now(), members: map[string]*partyMember{}, empty: time.Now()}
 	partyRooms[p.Code] = p
 	core.Logf("Watch party %s started by %s for %q", p.Code, u.Username, e.Media.Title)
@@ -313,7 +314,7 @@ func (s *Server) partyEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	partyMu.Lock()
 	p := getParty(r.PathValue("code"))
-	if p == nil {
+	if p == nil || u.Limits.Hides(p.media) {
 		partyMu.Unlock()
 		http.Error(w, "That watch party has ended", http.StatusNotFound)
 		return
@@ -402,7 +403,7 @@ func (s *Server) partyMedia(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	partyMu.Lock()
 	p := getParty(r.PathValue("code"))
-	in := p != nil && p.hasUser(u.ID)
+	in := p != nil && p.hasUser(u.ID) && !u.Limits.Hides(p.media)
 	partyMu.Unlock()
 	if !in {
 		http.NotFound(w, r)
@@ -450,6 +451,9 @@ func (s *Server) partyPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	p := getParty(code)
+	if p != nil && u.Limits.Hides(p.media) {
+		p = nil // like one that has ended: its title isn't shown
+	}
 	if p != nil {
 		data["Room"] = map[string]any{"Code": p.Code, "Title": p.Title, "FileName": p.FileName, "Host": p.HostID == u.ID, "EntryID": p.EntryID, "File": p.File}
 	}

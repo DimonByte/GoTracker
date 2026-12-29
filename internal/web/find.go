@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"html/template"
 	"net/http"
 	"net/url"
 	"sort"
@@ -47,7 +48,7 @@ func (s *Server) findAll(w http.ResponseWriter, r *http.Request) {
 	}
 	// people and characters, from the titles you track
 	like := "%" + strings.NewReplacer("%", "", "_", "").Replace(q) + "%"
-	rows, err := s.Store.DB.Query(`SELECT m.cast_json, m.staff, m.creators FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND (m.cast_json LIKE ? OR m.staff LIKE ? OR m.creators LIKE ?) LIMIT 300`, u.ID, like, like, like)
+	rows, err := s.Store.DB.Query(`SELECT m.cast_json, m.staff, m.creators FROM entries e JOIN media m ON m.id=e.media_id AND`+core.AgeOK+` WHERE e.user_id=? AND (m.cast_json LIKE ? OR m.staff LIKE ? OR m.creators LIKE ?) LIMIT 300`, u.ID, like, like, like)
 	if err == nil {
 		type pc struct {
 			name, sub, img string
@@ -135,7 +136,7 @@ func (s *Server) findAll(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		if strings.Contains(strings.ToLower(st.Name), lq) {
-			out["studios"] = append(out["studios"], findHit{st.Name, fmt.Sprintf("Studio · %d %s", st.Count, plural(st.Count, "title", "titles")), "/library/all?studio=" + url.QueryEscape(st.Name), "", false})
+			out["studios"] = append(out["studios"], findHit{st.Name, fmt.Sprintf("Studio · %d %s", st.Count, plural(st.Count, "title", "titles")), tagURL("studio", st.Name), "", false})
 		}
 	}
 	// genres and tags
@@ -157,6 +158,19 @@ func (s *Server) findAll(w http.ResponseWriter, r *http.Request) {
 func (s *Server) studiosPage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	qv := r.URL.Query()
+	picked, design := strings.TrimSpace(qv.Get("name")), u.Settings.TagDesign
+	if picked != "" && design != "" { // one studio: a page of its own (Stage), or the library filtered to it
+		lib := core.MediaType(qv.Get("type"))
+		if !lib.Valid() {
+			lib = ""
+		}
+		if design == "a" {
+			s.tagStage(w, r, u, lib, "studio", picked)
+			return
+		}
+		http.Redirect(w, r, "/library/all?studio="+url.QueryEscape(picked), http.StatusSeeOther)
+		return
+	}
 	tag := strings.TrimSpace(qv.Get("tag"))
 	q := strings.ToLower(strings.TrimSpace(qv.Get("q")))
 	if t, ok := hashTag(q); ok { // "#comfort" in the search box
@@ -252,6 +266,12 @@ func (s *Server) studiosPage(w http.ResponseWriter, r *http.Request) {
 		if tag != "" {
 			v.Link += "&tag=" + url.QueryEscape(tag)
 		}
+		if design == "a" && status == "" && tag == "" {
+			v.Link = "/studios?name=" + name
+			if lib != "" {
+				v.Link += "&type=" + string(lib)
+			}
+		}
 		if m := c.MeanScore(); m > 0 {
 			v.Mean = rs.FormatShort(m)
 		}
@@ -279,6 +299,40 @@ func (s *Server) studiosPage(w http.ResponseWriter, r *http.Request) {
 		}
 		return an < bn // ties: A to Z
 	})
+	adv := 0
+	if minN > 1 {
+		adv++
+	}
+	if status != "" {
+		adv++
+	}
+	if qv.Get("tag") != "" {
+		adv++
+	}
+	if design == "" {
+		rows := make([]deskRow, 0, len(list))
+		for _, x := range list {
+			v := url.Values{"name": {x.Name}}
+			for _, k := range []string{"q", "sort", "dir", "type", "status", "min", "tag", "role"} {
+				if y := qv.Get(k); y != "" {
+					v.Set(k, y)
+				}
+			}
+			rows = append(rows, deskRow{Name: x.Name, Leaf: x.Name, Kind: "studio", N: x.N, URL: template.URL("/studios?" + v.Encode())}) // #nosec G203 -- produced by url.Values.Encode, so every value is escaped
+		}
+		tags, n := s.Store.TagCounts(u.ID, ""), map[string]int{}
+		for _, c := range tags {
+			n[c.Kind]++
+		}
+		every := all
+		if tag != "" {
+			every = s.Store.StudioCounts(u.ID, u.Settings.ShowAdult, "", "")
+		}
+		s.tagDesk(w, r, u, map[string]any{"Show": "studio", "Query": qv.Get("q"), "Sort": sortBy, "Libs": libs, "Lib": lib, "Role": role, "Games": core.GameType(lib),
+			"Min": minN, "Status": string(status), "Statuses": core.Statuses, "Adv": adv, "Tag": strings.TrimSpace(qv.Get("tag")),
+			"Kinds": deskKinds("studio", len(tags), n, len(s.myTags(u)), len(every))}, rows, lib, "studio", picked)
+		return
+	}
 	total := len(list)
 	page, _ := strconv.Atoi(qv.Get("page"))
 	pages := 1
@@ -301,16 +355,6 @@ func (s *Server) studiosPage(w http.ResponseWriter, r *http.Request) {
 		}
 		s.wantLogo(r, list[i].Name, t)
 		list[i].Logo, list[i].Init = s.studioLogo(list[i].Name), initials(list[i].Name)
-	}
-	adv := 0
-	if minN > 1 {
-		adv++
-	}
-	if status != "" {
-		adv++
-	}
-	if qv.Get("tag") != "" {
-		adv++
 	}
 	s.render(w, "studios", s.page(r, "Studios", "studios", map[string]any{
 		"Studios": list, "Total": total, "All": len(all), "Libs": libs, "Lib": lib, "Role": role, "Games": core.GameType(lib), "Q": qv.Get("q"),

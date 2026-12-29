@@ -15,7 +15,7 @@ import (
 	"gotracker/internal/meta"
 )
 
-// Trailer lookup for hover previews (Settings → Playback & sound).
+// Trailer lookup for hover previews (Settings → Previews & sounds).
 //
 // When a title has no trailer and no local files, GoTracker can look up a video
 // for it: "<title> <words for that library>" ("Violet Evergarden: The Movie

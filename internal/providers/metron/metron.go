@@ -26,7 +26,7 @@ func (Metron) Types() []core.MediaType { return []core.MediaType{core.Comic} }
 func (Metron) KeySetting() string      { return "metron_username" }
 func (Metron) KeyRequired() bool       { return true }
 
-// ExtraKeys lists additional settings shown in Admin → Providers.
+// ExtraKeys lists additional settings shown in Data Providers → Global metadata.
 func (Metron) ExtraKeys() []string { return []string{"metron_password"} }
 
 func metronHeaders(ctx context.Context) (map[string]string, error) {

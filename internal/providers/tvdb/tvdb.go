@@ -26,7 +26,7 @@ func (TVDB) Types() []core.MediaType { return []core.MediaType{core.TV, core.Mov
 func (TVDB) KeySetting() string      { return "tvdb_api_key" }
 func (TVDB) KeyRequired() bool       { return true }
 
-// ExtraKeys lists additional settings shown in Admin → Providers.
+// ExtraKeys lists additional settings shown in Data Providers → Global metadata.
 func (TVDB) ExtraKeys() []string { return []string{"tvdb_pin"} }
 
 func (TVDB) Search(ctx context.Context, q string, t core.MediaType, adult bool) ([]meta.Result, error) {

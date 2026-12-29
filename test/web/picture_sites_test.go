@@ -42,14 +42,14 @@ func servePictures(t *testing.T) *pictures {
 // be asked for them while it is off.
 func TestEverySiteHasItsPictureServers(t *testing.T) {
 	_, st, _ := newClient(t)
-	known := map[string]bool{"ao3": true} // has no pictures
+	known := map[string]bool{"ao3": true, "omdb": true} // no pictures come from these
 	for _, u := range []string{"https://cdn.anidb.net/x", "https://s4.anilist.co/x", "https://m.media-amazon.com/x", "https://cf.geekdo-images.com/x",
 		"https://comicvine.gamespot.com/x", "https://www.giantbomb.com/x", "https://books.google.com/x", "https://assets.hardcover.app/x", "https://images.igdb.com/x",
 		"https://is1-ssl.mzstatic.com/x", "https://cdn.myanimelist.net/x", "https://media.kitsu.app/x", "https://cdn-images-1.listennotes.com/x", "https://cdn.mangabaka.org/x",
 		"https://uploads.mangadex.org/x", "https://cdn.mangaupdates.com/x", "https://static.metron.cloud/x", "https://cdn.modrinth.com/x", "https://coverartarchive.org/x",
 		"https://covers.openlibrary.org/x", "https://images.pcgamingwiki.com/x", "https://media.rawg.io/x", "https://i.scdn.co/x", "https://shared.akamai.steamstatic.com/x",
 		"https://cdn2.steamgriddb.com/x", "https://image.tmdb.org/x", "https://media.trakt.tv/x", "https://artworks.thetvdb.com/x", "https://static.tvmaze.com/x", "https://t.vndb.org/x",
-		"https://upload.wikimedia.org/x"} {
+		"https://upload.wikimedia.org/x", "https://lain.bgm.tv/x"} {
 		keys := meta.PictureSites(u)
 		if len(keys) == 0 {
 			t.Errorf("%s belongs to no site", u)

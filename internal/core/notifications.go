@@ -86,7 +86,7 @@ type UpcomingRelease struct {
 func (s *Store) PlannedReleasingSoon(userID int64, days int) []UpcomingRelease {
 	now := time.Now()
 	from, to := now.Format("2006-01-02"), now.AddDate(0, 0, days).Format("2006-01-02")
-	rows, err := s.DB.Query(`SELECT e.id, m.id, m.title, m.type, m.release_date, m.next_air_at, m.next_episode FROM entries e JOIN media m ON m.id=e.media_id
+	rows, err := s.DB.Query(`SELECT e.id, m.id, m.title, m.type, m.release_date, m.next_air_at, m.next_episode FROM entries e JOIN media m ON m.id=e.media_id AND`+AgeOK+`
 		WHERE e.user_id=? AND e.status IN ('planned','current','paused')
 		AND ((m.release_date>=? AND m.release_date<=?) OR (m.next_air_at<>'' AND substr(m.next_air_at,1,10)>=? AND substr(m.next_air_at,1,10)<=?))
 		ORDER BY m.title LIMIT 100`, userID, from, to, from, to)

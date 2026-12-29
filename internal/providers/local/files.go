@@ -92,7 +92,7 @@ func mediaFiles(ctx context.Context, dirs string, exts ...string) ([]string, err
 		roots = strings.TrimSpace(meta.ServerSetting("media_roots"))
 	}
 	if roots == "" {
-		return nil, errors.New("no media folders are set up (Admin → Media folders), and no folder is set for this provider")
+		return nil, errors.New("no media folders are set up (Data Providers → Media folders), and no folder is set for this provider")
 	}
 	walkMu.Lock()
 	defer walkMu.Unlock()

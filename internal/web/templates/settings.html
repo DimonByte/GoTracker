@@ -1,116 +1,152 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$s := $d.S}}
 <div class="page-head"><div><h1>{{icon "settings"}} {{t $p "settings.title"}}</h1></div><div class="setting-find" role="search"><input type="search" data-setting-find placeholder="Find a setting… (e.g. trailer)" aria-label="Find a setting" autocomplete="off"><div class="setting-find-results" hidden></div></div></div>
-<nav class="tabs anchors" data-section-tabs><a href="#prefs">{{icon "sliders"}} {{t $p "settings.tab.prefs"}}</a><a href="#scoring">{{icon "star"}} {{tx $p "Scoring"}}</a><a href="#appearance">{{icon "palette"}} {{t $p "settings.tab.appearance"}}</a><a href="#accessibility">{{icon "eye"}} {{tx $p "Accessibility"}}</a><a href="#player">{{icon "play"}} {{tx $p "Video player"}}</a><a href="#playback">{{icon "film"}} {{tx $p "Previews & sounds"}}</a><a href="#statuses">{{icon "flag"}} {{t $p "settings.tab.statuses"}}</a><a href="#home">{{icon "home"}} {{t $p "settings.tab.home"}}</a><a href="#invtemplates">{{icon "owned"}} {{t $p "settings.tab.inventory"}}</a><a href="#privacy">{{icon "lock"}} {{t $p "settings.tab.privacy"}}</a><a href="#apps">{{icon "external"}} {{t $p "settings.tab.apps"}}</a><a href="#api">{{icon "api"}} {{t $p "settings.tab.api"}}</a><a href="#account">{{icon "user"}} {{t $p "settings.tab.account"}}</a><span class="tab-sep" aria-hidden="true"></span><a class="tab-out" href="/welcome">{{icon "wand"}} {{tx $p "First-time setup"}}</a>{{if $p.User.IsAdmin}}<a class="tab-out" href="/admin#storage">{{icon "layers"}} {{tx $p "Storage"}}</a>{{end}}</nav>
+<div class="set-layout">
+<nav class="set-nav" data-section-tabs aria-label="{{tx $p "Settings"}}">
+  <div class="set-group"><b>General</b>
+    <a href="#prefs">{{icon "sliders"}} {{t $p "settings.tab.prefs"}}</a>
+    <a href="#account">{{icon "user"}} {{t $p "settings.tab.account"}}</a>
+    <a href="#privacy">{{icon "lock"}} {{t $p "settings.tab.privacy"}}</a></div>
+  <div class="set-group"><b>Look and feel</b>
+    <a href="#appearance">{{icon "palette"}} {{t $p "settings.tab.appearance"}}</a>
+    <a href="#home">{{icon "home"}} {{t $p "settings.tab.home"}}</a>
+    <a href="#accessibility">{{icon "eye"}} {{tx $p "Accessibility"}}</a></div>
+  <div class="set-group"><b>Tracking</b>
+    <a href="#scoring">{{icon "star"}} {{tx $p "Scoring"}}</a>
+    <a href="#statuses">{{icon "flag"}} {{t $p "settings.tab.statuses"}}</a>
+    <a href="#invtemplates">{{icon "owned"}} {{t $p "settings.tab.inventory"}}</a></div>
+  <div class="set-group"><b>Playing and reading</b>
+    <a href="#player">{{icon "play"}} {{tx $p "Video player"}}</a>
+    <a href="#playback">{{icon "film"}} {{tx $p "Previews & sounds"}}</a>
+    <a href="#reading">{{icon "book"}} {{tx $p "Books & e-readers"}}</a>
+    <a href="#apps">{{icon "external"}} {{tx $p "External apps"}}</a>
+    <a href="#api">{{icon "api"}} {{tx $p "API tokens"}}</a></div>
+  <div class="set-group"><b>Elsewhere</b>
+    <a class="tab-out" href="/data">{{icon "db"}} Data Providers</a>
+    {{if $p.User.IsAdmin}}<a class="tab-out" href="/admin#storage">{{icon "layers"}} Storage</a>{{end}}
+    {{if $p.User.IsAdmin}}<a class="tab-out" href="/admin">{{icon "shield"}} Admin</a>{{end}}
+    <a class="tab-out" href="/welcome">{{icon "wand"}} First-time setup</a></div>
+</nav>
+<div class="set-main">
+
 
 <section class="panel" id="prefs">
   <div class="panel-head"><h2>{{tx $p "Preferences"}}</h2></div>
-  <form method="post" action="/settings" class="form-grid">{{template "csrf" $p}}<input type="hidden" name="part" value="prefs">
-    <fieldset class="span2 form-grid"><legend>{{icon "globe"}} {{tx $p "Language & region"}}</legend>
-    <label><span class="lbl">{{icon "globe"}} {{t $p "settings.language"}}</span><select name="ui_language">{{range languages}}<option value="{{.Code}}" {{if or (eq .Code $s.Language) (and (eq .Code "en") (not $s.Language))}}selected{{end}}>{{.Name}}</option>{{end}}</select>
-      <span class="muted small">Want GoTracker in your language? See “Translating” in the README.</span></label>
-    <label><span class="lbl">{{icon "globe"}} Metadata language<span class="hint">Titles and descriptions from TMDB and others, where they have it</span></span><select name="meta_language">{{range $k, $v := dict "" "English" "de" "Deutsch" "fr" "Français" "es" "Español" "it" "Italiano" "pt" "Português" "nl" "Nederlands" "sv" "Svenska" "pl" "Polski" "ru" "Русский" "ja" "日本語" "ko" "한국어" "zh" "中文" "tr" "Türkçe"}}<option value="{{$k}}" {{if eq $k $s.MetaLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
-    <label><span class="lbl">{{icon "globe"}} Title language<span class="hint">Anime &amp; manga</span></span><select name="title_language">{{range $k, $v := dict "english" "English (when available)" "romaji" "Romaji" "native" "Native (日本語…)"}}<option value="{{$k}}" {{if eq $k $s.TitleLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
-    <label><span class="lbl">{{icon "user"}} Staff &amp; character names</span><select name="name_language">{{range $k, $v := dict "western" "Romaji, Western order (Given Family)" "romaji" "Romaji (Family Given)" "native" "Native (日本語…)"}}<option value="{{$k}}" {{if eq $k $s.NameLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
-    <label><span class="lbl">{{icon "pin"}} Region<span class="hint">Age ratings, stores, “Where to watch”</span></span><select name="region">{{range $k, $v := dict "" "United States" "GB" "United Kingdom" "CA" "Canada" "AU" "Australia" "NZ" "New Zealand" "IE" "Ireland" "DE" "Germany" "AT" "Austria" "CH" "Switzerland" "FR" "France" "IT" "Italy" "ES" "Spain" "PT" "Portugal" "NL" "Netherlands" "BE" "Belgium" "SE" "Sweden" "NO" "Norway" "DK" "Denmark" "FI" "Finland" "PL" "Poland" "BR" "Brazil" "MX" "Mexico" "IN" "India" "JP" "Japan" "KR" "South Korea" "SG" "Singapore" "PH" "Philippines" "ZA" "South Africa"}}<option value="{{$k}}" {{if eq $k $s.Region}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
-    <label><span class="lbl">{{icon "search"}} Search engine<span class="hint">For web searches: the search icons on titles, “Search the web” on people, and the search box</span></span><select name="search_engine">{{$eng := (engineOf $s).Key}}{{range searchEngines}}<option value="{{.Key}}" {{if eq .Key $eng}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
-    <label><span class="lbl">{{icon "calendar"}} Date format</span><select name="date_format">{{range $k, $v := dict "" "May 24, 2026" "dmy" "24 May 2026" "iso" "2026-05-24" "dmy-num" "24/05/2026" "mdy-num" "05/24/2026" "dmy-dot" "24.05.2026"}}<option value="{{$k}}" {{if eq $k $s.DateFormat}}selected{{end}}>{{$v}}</option>{{end}}</select>
-      <label class="check small"><input type="checkbox" name="clock24" {{if $s.Clock24}}checked{{end}}> 24-hour clock (18:30 instead of 6:30 PM)</label></label>
-    <label>Week starts on<select name="week_start"><option value="1" {{if eq $s.WeekStart 1}}selected{{end}}>Monday</option><option value="0" {{if eq $s.WeekStart 0}}selected{{end}}>Sunday</option><option value="6" {{if eq $s.WeekStart 6}}selected{{end}}>Saturday</option></select></label>
-    <label><span class="lbl">{{icon "money"}} Currency for prices</span><input name="currency" value="{{$s.Currency}}" maxlength="3" placeholder="USD"></label>
-    <input type="hidden" name="date_format_sent" value="1">
+  <form method="post" action="/settings" class="stack">{{template "csrf" $p}}<input type="hidden" name="part" value="prefs">
+    <fieldset><legend>{{icon "globe"}} {{tx $p "Language & region"}}</legend>
+    <label><span class="lbl">{{t $p "settings.language"}}<span class="hint">Want GoTracker in yours? See “Translating” in the README</span></span><select name="ui_language">{{range languages}}<option value="{{.Code}}" {{if or (eq .Code $s.Language) (and (eq .Code "en") (not $s.Language))}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+    <label><span class="lbl">Metadata language<span class="hint">Titles and descriptions from TMDB and others, where they have it</span></span><select name="meta_language">{{range $k, $v := dict "" "English" "de" "Deutsch" "fr" "Français" "es" "Español" "it" "Italiano" "pt" "Português" "nl" "Nederlands" "sv" "Svenska" "pl" "Polski" "ru" "Русский" "ja" "日本語" "ko" "한국어" "zh" "中文" "tr" "Türkçe"}}<option value="{{$k}}" {{if eq $k $s.MetaLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+    <label><span class="lbl">Title language<span class="hint">Anime &amp; manga</span></span><select name="title_language">{{range $k, $v := dict "english" "English (when available)" "romaji" "Romaji" "native" "Native (日本語…)"}}<option value="{{$k}}" {{if eq $k $s.TitleLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+    <label><span class="lbl">Staff &amp; character names</span><select name="name_language">{{range $k, $v := dict "western" "Romaji, Western order (Given Family)" "romaji" "Romaji (Family Given)" "native" "Native (日本語…)"}}<option value="{{$k}}" {{if eq $k $s.NameLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+    <label><span class="lbl">Region<span class="hint">Age ratings, stores, “Where to watch”</span></span><select name="region">{{range $k, $v := dict "" "United States" "GB" "United Kingdom" "CA" "Canada" "AU" "Australia" "NZ" "New Zealand" "IE" "Ireland" "DE" "Germany" "AT" "Austria" "CH" "Switzerland" "FR" "France" "IT" "Italy" "ES" "Spain" "PT" "Portugal" "NL" "Netherlands" "BE" "Belgium" "SE" "Sweden" "NO" "Norway" "DK" "Denmark" "FI" "Finland" "PL" "Poland" "BR" "Brazil" "MX" "Mexico" "IN" "India" "JP" "Japan" "KR" "South Korea" "SG" "Singapore" "PH" "Philippines" "ZA" "South Africa"}}<option value="{{$k}}" {{if eq $k $s.Region}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+    <label><span class="lbl">Search engine<span class="hint">For web searches: the search icons on titles, “Search the web” on people, and the search box</span></span><select name="search_engine">{{$eng := (engineOf $s).Key}}{{range searchEngines}}<option value="{{.Key}}" {{if eq .Key $eng}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+    <label><span class="lbl">Date format</span><select name="date_format">{{range $k, $v := dict "" "May 24, 2026" "dmy" "24 May 2026" "iso" "2026-05-24" "dmy-num" "24/05/2026" "mdy-num" "05/24/2026" "dmy-dot" "24.05.2026"}}<option value="{{$k}}" {{if eq $k $s.DateFormat}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+    <label class="check"><input type="checkbox" name="clock24" {{if $s.Clock24}}checked{{end}}><span class="lbl">24-hour clock<span class="hint">18:30 instead of 6:30 PM</span></span></label>
+    <label><span class="lbl">Week starts on</span><select name="week_start"><option value="1" {{if eq $s.WeekStart 1}}selected{{end}}>Monday</option><option value="0" {{if eq $s.WeekStart 0}}selected{{end}}>Sunday</option><option value="6" {{if eq $s.WeekStart 6}}selected{{end}}>Saturday</option></select></label>
+    <label><span class="lbl">Currency for prices</span><input name="currency" value="{{$s.Currency}}" maxlength="3" placeholder="USD"></label>
     </fieldset>
-    <label>Default library view<select name="default_view"><option value="grid" {{if eq $s.DefaultView "grid"}}selected{{end}}>Covers</option><option value="large" {{if eq $s.DefaultView "large"}}selected{{end}}>Large covers</option><option value="wall" {{if eq $s.DefaultView "wall"}}selected{{end}}>Cover wall</option><option value="detail" {{if eq $s.DefaultView "detail"}}selected{{end}}>Detailed list</option><option value="list" {{if eq $s.DefaultView "list"}}selected{{end}}>Compact list</option><option value="mal" {{if eq $s.DefaultView "mal"}}selected{{end}}>Classic list (MyAnimeList style)</option><option value="theatre" {{if eq $s.DefaultView "theatre"}}selected{{end}}>Theatre (rows)</option></select></label>
-    <fieldset class="span2" id="notifications"><legend>{{icon "bell"}} {{tx $p "Notifications"}}</legend>
-      <label class="check"><input type="checkbox" name="notify" {{if not $s.NotifyOff}}checked{{end}}> Show notifications (the bell at the top right, and a pop-up when something new arrives)</label>
+    <fieldset id="notifications"><legend>{{icon "bell"}} {{tx $p "Notifications"}}</legend>
+      <label class="check"><input type="checkbox" name="notify" {{if not $s.NotifyOff}}checked{{end}}><span class="lbl">Show notifications<span class="hint">The bell at the top right, and a pop-up when something new arrives</span></span></label>
       <div class="notify-kinds">
-        {{if .User.IsAdmin}}<label class="check"><input type="checkbox" name="notify_error" {{if not (index $s.NotifyMute "error")}}checked{{end}}> Errors GoTracker runs into</label>{{else}}<input type="hidden" name="notify_error" value="on">{{end}}
-        <label class="check"><input type="checkbox" name="notify_sync" {{if not (index $s.NotifyMute "sync")}}checked{{end}}> A sync with another site (AniList, Trakt, Steam…) finished</label>
-        <label class="check"><input type="checkbox" name="notify_import" {{if not (index $s.NotifyMute "import")}}checked{{end}}> An import or scan finished</label>
-        <label class="check"><input type="checkbox" name="notify_release" {{if not (index $s.NotifyMute "release")}}checked{{end}}> Something I plan to watch, read or play (or am following) comes out within
-          <input type="number" name="notify_days" min="1" max="60" value="{{if $s.NotifyDays}}{{$s.NotifyDays}}{{else}}3{{end}}" class="num-sm" aria-label="Days ahead"> days</label>
-        <label class="check"><input type="checkbox" name="notify_reminder" {{if not (index $s.NotifyMute "reminder")}}checked{{end}}> A reminder I set is due (<a href="/reminders">Reminders</a>)</label>
-        <label class="check"><input type="checkbox" name="notify_reply" {{if not (index $s.NotifyMute "reply")}}checked{{end}}> Someone replies to a comment of mine (<a href="/comments">Comments</a>)</label>
+        {{if .User.IsAdmin}}<label class="check"><input type="checkbox" name="notify_error" {{if not (index $s.NotifyMute "error")}}checked{{end}}><span class="lbl">Errors GoTracker runs into</span></label>{{else}}<input type="hidden" name="notify_error" value="on">{{end}}
+        <label class="check"><input type="checkbox" name="notify_sync" {{if not (index $s.NotifyMute "sync")}}checked{{end}}><span class="lbl">A sync with another site finished<span class="hint">AniList, Trakt, Steam…</span></span></label>
+        <label class="check"><input type="checkbox" name="notify_import" {{if not (index $s.NotifyMute "import")}}checked{{end}}><span class="lbl">An import or scan finished</span></label>
+        <label class="check"><input type="checkbox" name="notify_release" {{if not (index $s.NotifyMute "release")}}checked{{end}}><span class="lbl">Something I plan or follow comes out<span class="hint">Within the number of days below</span></span></label>
+        <label><span class="lbl">Days ahead for releases</span><input type="number" name="notify_days" min="1" max="60" value="{{if $s.NotifyDays}}{{$s.NotifyDays}}{{else}}3{{end}}" class="num-sm" aria-label="Days ahead"></label>
+        <label class="check"><input type="checkbox" name="notify_reminder" {{if not (index $s.NotifyMute "reminder")}}checked{{end}}><span class="lbl">A reminder I set is due<span class="hint">See <a href="/reminders">Reminders</a></span></span></label>
+        <label class="check"><input type="checkbox" name="notify_reply" {{if not (index $s.NotifyMute "reply")}}checked{{end}}><span class="lbl">Someone replies to a comment of mine<span class="hint">See <a href="/comments">Comments</a></span></span></label>
       </div>
     </fieldset>
-    <label class="span2 inline-row">{{icon "calendar"}} <a href="/upcoming">Upcoming</a> looks ahead
-      <input type="number" name="upcoming_days" min="1" max="730" value="{{if $s.UpcomingDays}}{{$s.UpcomingDays}}{{else}}30{{end}}" class="num-sm" aria-label="Days ahead"> days
-     <span class="hint">The number on the sidebar's Upcoming button counts the titles coming out within this many days</span></label>
-    <fieldset class="span2"><legend>{{icon "edit"}} {{tx $p "Tracking"}}</legend>
-      <label class="check" id="episode_ratings"><input type="checkbox" name="episode_ratings" {{if $s.EpisodeRatings}}checked{{end}}> Rate every episode / chapter (adds an Episodes tab with a ratings graph)</label>
-      <label class="check"><input type="checkbox" name="always_tracker" {{if $s.AlwaysShowTracker}}checked{{end}}> Always show the status / score / progress editor on entry pages</label>
-      <label class="check"><input type="checkbox" name="search_library" {{if $s.SearchLibrary}}checked{{end}}> The search box searches <b>my library</b> by default (instead of the online sites for the library I'm in). In offline mode it always does.</label>
-      <label>When something moves to Watching or Completed and already has a start / finish date
-        <select name="date_on_status">
-          <option value="" {{if eq $s.DateOnStatus ""}}selected{{end}}>ask whether to keep it or use today</option>
-          <option value="keep" {{if eq $s.DateOnStatus "keep"}}selected{{end}}>keep the date that's there</option>
-          <option value="today" {{if eq $s.DateOnStatus "today"}}selected{{end}}>replace it with today</option>
+    <fieldset><legend>{{icon "edit"}} {{tx $p "Tracking"}}</legend>
+      <label><span class="lbl">Default library view</span><select name="default_view"><option value="grid" {{if eq $s.DefaultView "grid"}}selected{{end}}>Covers</option><option value="large" {{if eq $s.DefaultView "large"}}selected{{end}}>Large covers</option><option value="wall" {{if eq $s.DefaultView "wall"}}selected{{end}}>Cover wall</option><option value="detail" {{if eq $s.DefaultView "detail"}}selected{{end}}>Detailed list</option><option value="list" {{if eq $s.DefaultView "list"}}selected{{end}}>Compact list</option><option value="mal" {{if eq $s.DefaultView "mal"}}selected{{end}}>Classic list (MyAnimeList style)</option><option value="theatre" {{if eq $s.DefaultView "theatre"}}selected{{end}}>Theatre (rows)</option></select></label>
+      <label><span class="lbl">Upcoming looks ahead<span class="hint">The number on the sidebar’s <a href="/upcoming">Upcoming</a> button counts what comes out within this time</span></span><span class="inline-num"><input type="number" name="upcoming_days" min="1" max="730" value="{{if $s.UpcomingDays}}{{$s.UpcomingDays}}{{else}}30{{end}}" class="num-sm" aria-label="Days ahead"> days</span></label>
+      <label class="check" id="episode_ratings"><input type="checkbox" name="episode_ratings" {{if $s.EpisodeRatings}}checked{{end}}><span class="lbl">Rate every episode or chapter<span class="hint">Adds an Episodes tab with a ratings graph</span></span></label>
+      <label class="check"><input type="checkbox" name="always_tracker" {{if $s.AlwaysShowTracker}}checked{{end}}><span class="lbl">Always show the status, score and progress editor<span class="hint">On entry pages</span></span></label>
+      <label class="check"><input type="checkbox" name="search_library" {{if $s.SearchLibrary}}checked{{end}}><span class="lbl">The search box searches my library<span class="hint">Instead of the online sites for the library I’m in. Offline, it always does</span></span></label>
+      <label><span class="lbl">Dates when a status changes<span class="hint">When something moves to Watching or Completed and already has a start or finish date</span></span><select name="date_on_status">
+          <option value="" {{if eq $s.DateOnStatus ""}}selected{{end}}>Ask whether to keep it or use today</option>
+          <option value="keep" {{if eq $s.DateOnStatus "keep"}}selected{{end}}>Keep the date that's there</option>
+          <option value="today" {{if eq $s.DateOnStatus "today"}}selected{{end}}>Replace it with today</option>
         </select></label>
     </fieldset>
-    <div class="span2"><button class="btn primary">{{icon "check"}} Save preferences</button></div>
+    <div class="form-actions"><button class="btn primary">{{icon "check"}} Save preferences</button></div>
   </form>
 </section>
 
 <section class="panel" id="appearance">
   <div class="panel-head"><h2>{{tx $p "Appearance"}}</h2><a class="btn small" href="/styleguide">{{icon "palette"}} Style guide</a></div>
   <form method="post" action="/settings/appearance" class="stack" id="appearanceForm">{{template "csrf" $p}}
-    <div class="theme-grid">{{range themes}}<label class="theme-opt"><input type="radio" name="theme" value="{{.Key}}" {{if eq .Key $s.Theme}}checked{{end}}><span class="sw" data-theme-preview="{{.Key}}" style="background:{{.Swatch}}"></span>{{.Name}}</label>{{end}}</div>
-    <div class="form-grid appear-grid">
-      <label>Accent colour<input type="color" name="accent" value="{{$s.Accent}}"></label>
-      <label>Text size<select name="font_size">{{range $k, $v := dict "s" "Small" "m" "Medium" "l" "Large"}}<option value="{{$k}}" {{if eq $k $s.FontSize}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
-      <label title="The fonts the whole app uses (each falls back to the next one your computer has)">Fonts<select name="font_family" data-font-pick>{{range fontGroups}}<option value="{{.Key}}" {{if eq .Key $s.FontFamily}}selected{{end}} style="font-family:{{.CSS}}">{{.Name}}</option>{{end}}<option value="custom" {{if eq $s.FontFamily "custom"}}selected{{end}}>Your own…</option></select>
-        <input name="font_custom" value="{{$s.FontCustom}}" placeholder="e.g. Inter, Segoe UI" data-font-custom {{if ne $s.FontFamily "custom"}}hidden{{end}} autocomplete="off" spellcheck="false"></label>
-      <label>Corners<select name="corners">{{range $k, $v := dict "sharp" "Sharp" "rounded" "Rounded" "round" "Extra round"}}<option value="{{$k}}" {{if eq $k $s.Corners}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
-      <label>Sidebar position<select name="sidebar_pos">{{range $k, $v := dict "left" "Left" "right" "Right" "top" "Top bar (libraries in a hover menu)" "pill" "Pill bar at the top (default)"}}<option value="{{$k}}" {{if eq $k $s.SidePos}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
-      <label class="check"><input type="checkbox" name="bar_follow" {{if not $s.BarStatic}}checked{{end}}> The top bar follows the page as you scroll<span class="hint">Off: it stays at the top of the page. A library's tabs and filter still follow</span></label>
-      <label title="How progress shows on cards and entry pages">Progress bars<select name="progress_style"><option value="" {{if not $s.ProgressStyle}}selected{{end}}>Normal (gradient bar)</option><option value="stepped" {{if eq $s.ProgressStyle "stepped"}}selected{{end}}>Stepped (one step per episode, up to 100)</option><option value="circle" {{if eq $s.ProgressStyle "circle"}}selected{{end}}>Circular</option></select></label>
-      <label title="The view GoTracker opens in when you start the app or open it in a new browser window">Start in<select name="start_view"><option value=""{{if not $s.StartView}} selected{{end}}>The view I used last</option><option value="pc"{{if eq $s.StartView "pc"}} selected{{end}}>PC view</option><option value="tv"{{if eq $s.StartView "tv"}} selected{{end}}>TV view (remote and controller)</option></select></label>
-      <label>Card size<select name="card_size">{{range $k, $v := dict "s" "Small" "m" "Medium" "l" "Large"}}<option value="{{$k}}" {{if eq $k $s.CardSize}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
-    </div>
-    <fieldset><legend>{{tx $p "On covers show"}}</legend><div class="row gap wrap">
-      <label class="check"><input type="checkbox" name="show_status" {{if not $s.HideStatusChip}}checked{{end}}> Status</label>
-      <label class="check"><input type="checkbox" name="show_age" {{if not $s.HideAgeBadge}}checked{{end}}> Age rating</label>
-      <label class="check"><input type="checkbox" name="show_score" {{if not $s.HideScoreBadge}}checked{{end}}> My score</label>
-    </div></fieldset>
-    <label class="check"><input type="checkbox" name="compact" {{if $s.Compact}}checked{{end}}> Compact layout (tighter spacing)</label>
-    <label class="check" title="The TV view shows what you can play from local files: your own films, shows, music and games. Tick this to also list the rest, under “Not playable”."><input type="checkbox" name="tv_show_all" {{if $s.TVShowAll}}checked{{end}}> TV view: also show titles without files on this computer</label>
+    <fieldset><legend>{{icon "palette"}} {{tx $p "Theme"}}</legend>
+      <div class="theme-grid">{{range themes}}<label class="theme-opt"><input type="radio" name="theme" value="{{.Key}}" {{if eq .Key $s.Theme}}checked{{end}}><span class="sw" data-theme-preview="{{.Key}}" style="background:{{.Swatch}}"></span>{{.Name}}</label>{{end}}</div>
+      <label><span class="lbl">Accent colour<span class="hint">Links, the open tab and the main button</span></span><input type="color" name="accent" value="{{$s.Accent}}"></label>
+    </fieldset>
     <fieldset><legend>{{icon "palette"}} {{tx $p "Icons & style"}}</legend>
       <div class="theme-grid">{{range $k, $v := dict "mono" "Mono — single colour" "colour" "Colourful — every section its own colour" "retro" "Retro — chunky pixel vibes" "corporate" "Corporate 2005 — glossy, blue, very professional" "thin" "Thin — fine lines" "bold" "Bold — thick lines" "duotone" "Duotone — lines with a soft fill"}}<label class="theme-opt"><input type="radio" name="icon_set" value="{{$k}}" {{if eq $k $s.IconSet}}checked{{end}}><span class="sw iconset-{{$k}}"></span>{{$v}}</label>{{end}}</div>
     </fieldset>
-    <fieldset><legend>{{tx $p "Media types shown in the sidebar"}}</legend>
-      <input type="hidden" name="types_sent" value="1"><div class="row gap wrap">{{range types}}<label class="check"><input type="checkbox" name="types" value="{{.Key}}" {{if not ($s.TypeHidden .Key)}}checked{{end}}> {{.Name}}</label>{{end}}</div>
-      <label class="check"><input type="checkbox" name="seasons_lib" {{if not $s.SeasonsLibOff}}checked{{end}}> Seasons library: every season of your shows and anime in one list, with your score for each</label>
-      <label class="check"><input type="checkbox" name="anime_split" {{if $s.AnimeSplit}}checked{{end}}> Shows and Movies under Anime: shows are anime with more than one episode. Anime itself still lists everything</label>
-      <label class="check"><input type="checkbox" name="show_empty_types" {{if $s.ShowEmptyTypes}}checked{{end}}> Show libraries with no entries in the sidebar (otherwise they sit behind “Show empty”)</label>
-      <label class="check"><input type="checkbox" name="hide_hidden_nav" {{if $s.HideHiddenNav}}checked{{end}}> Hide the “Hidden” button in the sidebar (your hidden entries stay hidden)</label>
+    <fieldset id="designs"><legend>{{icon "v-detail"}} {{tx $p "Page designs"}}</legend>
+      <div class="design-row"><span class="lbl">Entry page</span><div class="design-opts">
+        {{template "designOpt" (dict "N" "entry_design" "V" "" "On" (eq $s.EntryDesign "") "T" "Classic" "H" "The usual page" "Art" "ec")}}
+        {{template "designOpt" (dict "N" "entry_design" "V" "a" "On" (eq $s.EntryDesign "a") "T" "Stage" "H" "Artwork first, your part in one card" "Art" "ea")}}
+        {{template "designOpt" (dict "N" "entry_design" "V" "b" "On" (eq $s.EntryDesign "b") "T" "Workbench" "H" "Your controls stay beside you, episodes in a table" "Art" "eb")}}</div></div>
+      <div class="design-row"><span class="lbl">Library</span><div class="design-opts">
+        {{template "designOpt" (dict "N" "library_design" "V" "" "On" (eq $s.LibraryDesign "") "T" "Classic" "H" "The usual page" "Art" "lc")}}
+        {{template "designOpt" (dict "N" "library_design" "V" "b" "On" (eq $s.LibraryDesign "b") "T" "Workbench" "H" "Filters with counts, and the picked title beside the list" "Art" "lb")}}</div></div>
+      <div class="design-row"><span class="lbl">Tags and studios</span><div class="design-opts">
+        {{template "designOpt" (dict "N" "tag_design" "V" "" "On" (eq $s.TagDesign "") "T" "Workbench" "H" "All of them in a list, the picked one beside it" "Art" "tb")}}
+        {{template "designOpt" (dict "N" "tag_design" "V" "a" "On" (eq $s.TagDesign "a") "T" "Stage" "H" "A wall of covers and your favourites first" "Art" "ta")}}
+        {{template "designOpt" (dict "N" "tag_design" "V" "classic" "On" (eq $s.TagDesign "classic") "T" "Classic" "H" "The pages as they were before" "Art" "tc")}}</div></div>
+      <div class="design-row"><span class="lbl">Characters and people</span><div class="design-opts">
+        {{template "designOpt" (dict "N" "people_design" "V" "" "On" (eq $s.PeopleDesign "") "T" "Classic" "H" "The usual pages" "Art" "pc")}}
+        {{template "designOpt" (dict "N" "people_design" "V" "b" "On" (eq $s.PeopleDesign "b") "T" "Workbench" "H" "Filters with counts, a table, and the picked one beside it" "Art" "pb")}}
+        {{template "designOpt" (dict "N" "people_design" "V" "c" "On" (eq $s.PeopleDesign "c") "T" "Casting board" "H" "Characters next to whoever plays them, title by title" "Art" "pd")}}</div></div>
+    </fieldset>
+    <fieldset><legend>{{icon "edit"}} {{tx $p "Text & shapes"}}</legend>
+      <label><span class="lbl">Text size</span><select name="font_size">{{range $k, $v := dict "s" "Small" "m" "Medium" "l" "Large"}}<option value="{{$k}}" {{if eq $k $s.FontSize}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+      <label><span class="lbl">Fonts<span class="hint">Each falls back to the next one your computer has</span></span><select name="font_family" data-font-pick>{{range fontGroups}}<option value="{{.Key}}" {{if eq .Key $s.FontFamily}}selected{{end}} style="font-family:{{.CSS}}">{{.Name}}</option>{{end}}<option value="custom" {{if eq $s.FontFamily "custom"}}selected{{end}}>Your own…</option></select>
+        <input name="font_custom" value="{{$s.FontCustom}}" placeholder="e.g. Inter, Segoe UI" data-font-custom {{if ne $s.FontFamily "custom"}}hidden{{end}} autocomplete="off" spellcheck="false"></label>
+      <label><span class="lbl">Corners</span><select name="corners">{{range $k, $v := dict "sharp" "Sharp" "rounded" "Rounded" "round" "Extra round"}}<option value="{{$k}}" {{if eq $k $s.Corners}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+      <label class="check"><input type="checkbox" name="compact" {{if $s.Compact}}checked{{end}}><span class="lbl">Compact layout<span class="hint">Tighter spacing</span></span></label>
+    </fieldset>
+    <fieldset><legend>{{icon "layers"}} {{tx $p "Layout"}}</legend>
+      <label><span class="lbl">Sidebar position</span><select name="sidebar_pos">{{range $k, $v := dict "left" "Left" "right" "Right" "top" "Top bar (libraries in a hover menu)" "pill" "Pill bar at the top (default)"}}<option value="{{$k}}" {{if eq $k $s.SidePos}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+      <label class="check"><input type="checkbox" name="bar_follow" {{if not $s.BarStatic}}checked{{end}}><span class="lbl">The top bar follows the page<span class="hint">Off: it stays at the top of the page. A library’s tabs and filter still follow</span></span></label>
+      <label><span class="lbl">Start in<span class="hint">When you start the app or open a new browser window</span></span><select name="start_view"><option value=""{{if not $s.StartView}} selected{{end}}>The view I used last</option><option value="pc"{{if eq $s.StartView "pc"}} selected{{end}}>PC view</option><option value="tv"{{if eq $s.StartView "tv"}} selected{{end}}>TV view (remote and controller)</option></select></label>
+      <label class="check"><input type="checkbox" name="tv_show_all" {{if $s.TVShowAll}}checked{{end}}><span class="lbl">TV view: show titles without files too<span class="hint">Otherwise it lists only what can play from this computer</span></span></label>
+    </fieldset>
+    <fieldset><legend>{{icon "photo"}} {{tx $p "Covers"}}</legend>
+      <label><span class="lbl">Card size</span><select name="card_size">{{range $k, $v := dict "s" "Small" "m" "Medium" "l" "Large"}}<option value="{{$k}}" {{if eq $k $s.CardSize}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+      <label><span class="lbl">Progress bars<span class="hint">On cards and entry pages</span></span><select name="progress_style"><option value="" {{if not $s.ProgressStyle}}selected{{end}}>Normal (gradient bar)</option><option value="stepped" {{if eq $s.ProgressStyle "stepped"}}selected{{end}}>Stepped (one step per episode, up to 100)</option><option value="circle" {{if eq $s.ProgressStyle "circle"}}selected{{end}}>Circular</option></select></label>
+      <label class="check"><input type="checkbox" name="show_status" {{if not $s.HideStatusChip}}checked{{end}}><span class="lbl">Show the status</span></label>
+      <label class="check"><input type="checkbox" name="show_age" {{if not $s.HideAgeBadge}}checked{{end}}><span class="lbl">Show the age rating</span></label>
+      <label class="check"><input type="checkbox" name="show_score" {{if not $s.HideScoreBadge}}checked{{end}}><span class="lbl">Show my score</span></label>
+    </fieldset>
+    <fieldset><legend>{{icon "list"}} {{tx $p "Media types shown in the sidebar"}}</legend>
+      <input type="hidden" name="types_sent" value="1"><div class="tick-grid">{{range types}}<label class="check"><input type="checkbox" name="types" value="{{.Key}}" {{if not ($s.TypeHidden .Key)}}checked{{end}}><span class="lbl">{{.Name}}</span></label>{{end}}</div>
+      <label class="check"><input type="checkbox" name="seasons_lib" {{if not $s.SeasonsLibOff}}checked{{end}}><span class="lbl">Seasons library<span class="hint">Every season of your shows and anime in one list, with your score for each</span></span></label>
+      <label class="check"><input type="checkbox" name="anime_split" {{if $s.AnimeSplit}}checked{{end}}><span class="lbl">Shows and Movies under Anime<span class="hint">Shows are anime with more than one episode. Anime itself still lists everything</span></span></label>
+      <label class="check"><input type="checkbox" name="show_empty_types" {{if $s.ShowEmptyTypes}}checked{{end}}><span class="lbl">Show libraries with no entries<span class="hint">Otherwise they sit behind “Show empty”</span></span></label>
+      <label class="check"><input type="checkbox" name="hide_hidden_nav" {{if $s.HideHiddenNav}}checked{{end}}><span class="lbl">Hide the “Hidden” button<span class="hint">Your hidden entries stay hidden</span></span></label>
     </fieldset>
     <fieldset><legend>{{icon "photo"}} {{tx $p "Library banner"}}</legend>
-      <label class="check"><input type="checkbox" name="banner" {{if $s.Banner}}checked{{end}}> Show a faint, random background from your library behind library headers (changes every visit; 18+ titles only when you show adult content and don't blur it)</label>
-      <label class="check"><input type="checkbox" name="banner_featured" {{if $s.BannerFeatured}}checked{{end}}> Show the home page's <b>Featured</b> banner at the top of each library page instead (titles from that library, sliding to the next every few seconds; it uses the Featured choices from Customize home)</label>
-      <div class="form-grid">
-        <label>Opacity <span class="muted small" data-out="bop">{{$s.BannerOpacity}}%</span><input type="range" name="banner_opacity" min="5" max="100" value="{{$s.BannerOpacity}}" data-show="bop" data-suffix="%"></label>
-        <label>Blur <span class="muted small" data-out="bbl">{{$s.BannerBlur}}px</span><input type="range" name="banner_blur" min="0" max="30" value="{{$s.BannerBlur}}" data-show="bbl" data-suffix="px"></label>
+      <label class="check"><input type="checkbox" name="banner" {{if $s.Banner}}checked{{end}}><span class="lbl">A background picture behind library headers<span class="hint">Faint, from your library, and different on every visit. 18+ titles only when you show adult content and don’t blur it</span></span></label>
+      <label class="check"><input type="checkbox" name="banner_featured" {{if $s.BannerFeatured}}checked{{end}}><span class="lbl">The Featured banner instead<span class="hint">Home’s sliding banner, with titles from that library. It uses the Featured choices from Customize home</span></span></label>
+      <label><span class="lbl">Opacity</span><span class="range-out"><input type="range" name="banner_opacity" min="5" max="100" value="{{$s.BannerOpacity}}" data-show="bop" data-suffix="%"><output data-out="bop">{{$s.BannerOpacity}}%</output></span></label>
+        <label><span class="lbl">Blur</span><span class="range-out"><input type="range" name="banner_blur" min="0" max="30" value="{{$s.BannerBlur}}" data-show="bbl" data-suffix="px"><output data-out="bbl">{{$s.BannerBlur}}px</output></span></label>
         {{$rm := and $s.BannerRotate (eq (mod $s.BannerRotate 60) 0)}}
-        <label>Fade to another background every<span class="hint">0 = never switch</span>
+        <label><span class="lbl">Change the background every<span class="hint">0 = never</span></span>
           <span class="row gap"><input type="number" name="banner_rotate" min="0" step="any" value="{{if $rm}}{{div $s.BannerRotate 60}}{{else}}{{$s.BannerRotate}}{{end}}" class="w7">
           <select name="banner_rotate_unit" aria-label="Unit"><option value="sec" {{if not $rm}}selected{{end}}>seconds</option><option value="min" {{if $rm}}selected{{end}}>minutes</option></select></span></label>
-      </div>
     </fieldset>
     <fieldset><legend>{{icon "sliders"}} {{tx $p "Behaviour"}}</legend>
-      <label class="check"><input type="checkbox" name="lib_quick" {{if not $s.LibQuickOff}}checked{{end}}> Library pages: quick links to the other libraries<span class="hint">The row of libraries over the top of a library's background (pill bar layout)</span></label>
-      <label class="check"><input type="checkbox" name="entry_tabs_pill" {{if $s.TabsPill}}checked{{end}}> Entry pages: show the tabs (Overview, Episodes, Seasons…) as pills<span class="hint">Rounded buttons in a floating bar, to match the Pill layout; works with any sidebar position</span></label>
-      <div class="row gap wrap">
-        <label>Entry pages: characters shown at first<input type="number" name="cast_shown" min="1" max="1000" value="{{$s.CastFirst}}" class="w7"></label>
-        <label>Staff shown at first<input type="number" name="staff_shown" min="1" max="1000" value="{{$s.StaffFirst}}" class="w7"></label>
-      </div>
-      <p class="muted small">A button under each list loads more, and says how many are left.</p>
-      <label class="check"><input type="checkbox" name="hover_preview" {{if not $s.HoverPreviewOff}}checked{{end}}> Show a preview (background, description, ratings) when you rest the mouse on a cover or row</label>
-      <label class="check"><input type="checkbox" name="now_playing" {{if not $s.NowPlayingOff}}checked{{end}}> Show a “Now playing” bar when a video plays in another tab (play, pause and skip from here)</label>
-      <label class="check"><input type="checkbox" name="spoiler_guard" {{if $s.SpoilerGuard}}checked{{end}}> Spoiler protection: blur the titles, descriptions, pictures, runtimes and ratings of episodes you haven't watched yet (click one to show it)</label>
-      <label class="check"><input type="checkbox" name="one_click_watched" {{if $s.OneClickWatched}}checked{{end}}> One-click watched: a tick button on covers marks a film (or book, game…) finished, or a show's next episode watched, in one click</label>
-      <p class="muted small">Videos and sounds in that preview: <a href="#playback">Previews &amp; sounds</a>.</p>
+      <label class="check"><input type="checkbox" name="lib_quick" {{if not $s.LibQuickOff}}checked{{end}}><span class="lbl">Quick links to the other libraries<span class="hint">The row of libraries over the top of a library’s background (pill bar layout)</span></span></label>
+      <label class="check"><input type="checkbox" name="entry_tabs_pill" {{if $s.TabsPill}}checked{{end}}><span class="lbl">Tabs on entry pages as pills<span class="hint">Overview, Episodes, Seasons… in a floating bar, to match the pill layout</span></span></label>
+      <label><span class="lbl">Characters shown at first<span class="hint">On entry pages. A button under the list loads more</span></span><input type="number" name="cast_shown" min="1" max="1000" value="{{$s.CastFirst}}" class="w7"></label>
+      <label><span class="lbl">Staff shown at first</span><input type="number" name="staff_shown" min="1" max="1000" value="{{$s.StaffFirst}}" class="w7"></label>
+      <label class="check"><input type="checkbox" name="hover_preview" {{if not $s.HoverPreviewOff}}checked{{end}}><span class="lbl">Preview a title when the mouse rests on it<span class="hint">Background, description and ratings. Videos and sounds in it: <a href="#playback">Previews &amp; sounds</a></span></span></label>
+      <label class="check"><input type="checkbox" name="now_playing" {{if not $s.NowPlayingOff}}checked{{end}}><span class="lbl">“Now playing” bar<span class="hint">When a video plays in another tab: play, pause and skip from here</span></span></label>
+      <label class="check"><input type="checkbox" name="spoiler_guard" {{if $s.SpoilerGuard}}checked{{end}}><span class="lbl">Spoiler protection<span class="hint">Blurs the titles, pictures, descriptions and ratings of episodes you haven’t watched. Click one to show it</span></span></label>
+      <label class="check"><input type="checkbox" name="one_click_watched" {{if $s.OneClickWatched}}checked{{end}}><span class="lbl">One-click watched<span class="hint">A tick on covers marks a film, book or game finished, or a show’s next episode watched</span></span></label>
     </fieldset>
-    <p class="muted small">{{icon "eye"}} Animations, contrast, text size and focus outlines: <a href="#accessibility">Accessibility</a>.</p>
-    <div><button class="btn primary">{{icon "check"}} Save appearance</button></div>
+    <div class="form-actions"><button class="btn primary">{{icon "check"}} Save appearance</button></div>
   </form>
 </section>
 
@@ -118,31 +154,26 @@
   <div class="panel-head"><h2>{{icon "eye"}} {{tx $p "Accessibility"}}</h2><span class="muted small">Contrast, text size, focus and animations</span></div>
   <div class="stack">
     <fieldset><legend>{{icon "eye"}} {{tx $p "Seeing and using"}}</legend>
-      <label class="check"><input form="appearanceForm" type="checkbox" name="high_contrast" {{if $s.HighContrast}}checked{{end}}> High contrast (stronger text, borders and focus outlines)</label>
-      <label class="check"><input form="appearanceForm" type="checkbox" name="large_text" {{if $s.LargeText}}checked{{end}}> Larger text (everything a size bigger, the TV view too)</label>
-      <label class="check"><input form="appearanceForm" type="checkbox" name="big_targets" {{if $s.BigTargets}}checked{{end}}> Bigger click targets (taller buttons, rows and steppers; good on touch screens)</label>
-      <label class="check"><input form="appearanceForm" type="checkbox" name="always_focus" {{if $s.AlwaysFocus}}checked{{end}}> Always show the focus outline (also when using the mouse)</label>
-      <label class="check"><input form="appearanceForm" type="checkbox" name="readable_hover" {{if $s.ReadableHover}}checked{{end}}> Entry pages: when the mouse is over the title, ratings and details, blur and dim the background picture more so the text is easier to read</label>
+      <label class="check"><input form="appearanceForm" type="checkbox" name="high_contrast" {{if $s.HighContrast}}checked{{end}}><span class="lbl">High contrast<span class="hint">Stronger text, borders and focus outlines</span></span></label>
+      <label class="check"><input form="appearanceForm" type="checkbox" name="large_text" {{if $s.LargeText}}checked{{end}}><span class="lbl">Larger text<span class="hint">Everything a size bigger, the TV view too</span></span></label>
+      <label class="check"><input form="appearanceForm" type="checkbox" name="big_targets" {{if $s.BigTargets}}checked{{end}}><span class="lbl">Bigger click targets<span class="hint">Taller buttons, rows and steppers. Good on touch screens</span></span></label>
+      <label class="check"><input form="appearanceForm" type="checkbox" name="always_focus" {{if $s.AlwaysFocus}}checked{{end}}><span class="lbl">Always show the focus outline<span class="hint">Also when using the mouse</span></span></label>
+      <label class="check"><input form="appearanceForm" type="checkbox" name="readable_hover" {{if $s.ReadableHover}}checked{{end}}><span class="lbl">Easier reading on entry pages<span class="hint">Blurs and dims the background picture more while the mouse is over the title and details</span></span></label>
     </fieldset>
     <fieldset><legend>{{icon "sliders"}} {{tx $p "Motion and animations"}}</legend>
-      <label class="check"><input form="appearanceForm" type="checkbox" name="reduce_motion" {{if $s.ReduceMotion}}checked{{end}}> Disable all animations</label>
-      <div class="row gap wrap sub-checks">
-        <label class="check"><input form="appearanceForm" type="checkbox" name="no_anim_hover" {{if $s.NoAnimHover}}checked{{end}}> Disable card hover animations</label>
-        <label class="check"><input form="appearanceForm" type="checkbox" name="no_anim_progress" {{if $s.NoAnimProgress}}checked{{end}}> Disable progress bar animations</label>
-        <label class="check"><input form="appearanceForm" type="checkbox" name="no_anim_page" {{if $s.NoAnimPage}}checked{{end}}> Disable page &amp; card fade-ins</label>
-      </div>
-      <div class="row gap wrap sub-checks">
-        <label class="check"><input form="appearanceForm" type="checkbox" name="anim_hover_prog" {{if not $s.NoAnimHoverProg}}checked{{end}}> Replay a cover's progress bar when you hover it</label>
-        <label class="check"><input form="appearanceForm" type="checkbox" name="anim_shine" {{if not $s.NoAnimShine}}checked{{end}}> Light sweep across covers on hover</label>
-        <label class="check"><input form="appearanceForm" type="checkbox" name="anim_nav_slide" {{if not $s.NoAnimNavSlide}}checked{{end}}> The sidebar's selection slides to the button you click (instead of jumping there)</label>
-        <label class="check"><input form="appearanceForm" type="checkbox" name="anim_back" {{if not $s.NoAnimBack}}checked{{end}}> Slide between pages with the browser's or mouse's Back and Forward buttons<span class="hint">The same movement as GoTracker's own Back button (Chrome, Edge and Safari; other browsers slide the new page in only)</span></label>
-        <label class="check"><input form="appearanceForm" type="checkbox" name="nav_art" {{if $s.NavArt}}checked{{end}}> Moving art behind the open library in the sidebar<span class="hint">Blurred pictures of your titles, drifting slowly</span></label>
-        <label class="check"><input form="appearanceForm" type="checkbox" name="anim_tilt" {{if $s.AnimTilt}}checked{{end}}> Tilt covers toward the mouse (3D)</label>
-      </div>
-      <label class="check"><input form="appearanceForm" type="checkbox" name="force_motion" {{if $s.ForceMotion}}checked{{end}}> Show animations even when my system's “reduce motion” setting is on</label>
-      <p class="muted small">By default your system's “reduce motion” setting is respected; the options above still turn animations off.</p>
+      <label class="check"><input form="appearanceForm" type="checkbox" name="reduce_motion" {{if $s.ReduceMotion}}checked{{end}}><span class="lbl">Disable all animations</span></label>
+      <label class="check"><input form="appearanceForm" type="checkbox" name="no_anim_hover" {{if $s.NoAnimHover}}checked{{end}}><span class="lbl">Disable card hover animations</span></label>
+        <label class="check"><input form="appearanceForm" type="checkbox" name="no_anim_progress" {{if $s.NoAnimProgress}}checked{{end}}><span class="lbl">Disable progress bar animations</span></label>
+        <label class="check"><input form="appearanceForm" type="checkbox" name="no_anim_page" {{if $s.NoAnimPage}}checked{{end}}><span class="lbl">Disable page and card fade-ins</span></label>
+      <label class="check"><input form="appearanceForm" type="checkbox" name="anim_hover_prog" {{if not $s.NoAnimHoverProg}}checked{{end}}><span class="lbl">Replay a cover’s progress bar on hover</span></label>
+        <label class="check"><input form="appearanceForm" type="checkbox" name="anim_shine" {{if not $s.NoAnimShine}}checked{{end}}><span class="lbl">Light sweep across covers on hover</span></label>
+        <label class="check"><input form="appearanceForm" type="checkbox" name="anim_nav_slide" {{if not $s.NoAnimNavSlide}}checked{{end}}><span class="lbl">Slide the sidebar’s selection<span class="hint">It moves to the button you click instead of jumping there</span></span></label>
+        <label class="check"><input form="appearanceForm" type="checkbox" name="anim_back" {{if not $s.NoAnimBack}}checked{{end}}><span class="lbl">Slide between pages with Back and Forward<span class="hint">The same movement as GoTracker’s own Back button. Some browsers only slide the new page in</span></span></label>
+        <label class="check"><input form="appearanceForm" type="checkbox" name="nav_art" {{if $s.NavArt}}checked{{end}}><span class="lbl">Moving art behind the open library in the sidebar<span class="hint">Blurred pictures of your titles, drifting slowly</span></span></label>
+        <label class="check"><input form="appearanceForm" type="checkbox" name="anim_tilt" {{if $s.AnimTilt}}checked{{end}}><span class="lbl">Tilt covers toward the mouse</span></label>
+      <label class="check"><input form="appearanceForm" type="checkbox" name="force_motion" {{if $s.ForceMotion}}checked{{end}}><span class="lbl">Ignore my system’s “reduce motion”<span class="hint">Animations normally stay off when your system asks for that</span></span></label>
     </fieldset>
-    <div><button class="btn primary" form="appearanceForm" name="back" value="accessibility">{{icon "check"}} Save accessibility</button></div>
+    <div class="form-actions"><button class="btn primary" form="appearanceForm" name="back" value="accessibility">{{icon "check"}} Save accessibility</button></div>
   </div>
 </section>
 
@@ -150,39 +181,39 @@
   <div class="panel-head"><h2>{{icon "play"}} {{tx $p "Video player"}}</h2><span class="muted small">Playing your own video files, here and in the TV view</span></div>
   <form method="post" action="/settings/playback" class="stack">{{template "csrf" $p}}<input type="hidden" name="part" value="player">
     <fieldset><legend>{{icon "play"}} {{tx $p "Starting and watching"}}</legend>
-      <label class="check"><input type="checkbox" name="player_resume" {{if $s.PlayerResume}}checked{{end}}> Continue where I stopped when I play something again (otherwise it starts from the beginning)</label>
-      <label class="check" title="The box over the video that offers to go on from where you stopped"><input type="checkbox" name="resume_ask" {{if not $s.NoResumeAsk}}checked{{end}}> Ask to continue when I stopped partway, here or somewhere else on another device</label>
-      <label class="check" title="Thin amber marks over the parts you jumped past"><input type="checkbox" name="mark_skips" {{if $s.MarkSkips}}checked{{end}}> Mark the parts I skipped on the seek bar</label>
-      <label class="check"><input type="checkbox" name="player_fullscreen" {{if $s.PlayerFullscreen}}checked{{end}}> Go fullscreen when I start playing</label>
-      <label class="check" title="Back to a show after two weeks or more: your score and notes for the last episode, in the corner for a few seconds"><input type="checkbox" name="previously_on" {{if not $s.NoPreviouslyOn}}checked{{end}}> Show "Previously on" when I come back to a show</label>
-      <label class="check"><input type="checkbox" name="player_best" {{if $s.PlayerBest}}checked{{end}}> When an episode has several versions (1080p and 720p…), open the largest — usually the best quality</label>
+      <label class="check"><input type="checkbox" name="player_resume" {{if $s.PlayerResume}}checked{{end}}><span class="lbl">Continue where I stopped<span class="hint">Otherwise a video starts from the beginning</span></span></label>
+      <label class="check"><input type="checkbox" name="resume_ask" {{if not $s.NoResumeAsk}}checked{{end}}><span class="lbl">Ask before continuing<span class="hint">When you stopped partway, here or on another device</span></span></label>
+      <label class="check"><input type="checkbox" name="mark_skips" {{if $s.MarkSkips}}checked{{end}}><span class="lbl">Mark the parts I skipped on the seek bar<span class="hint">Thin amber marks over what you jumped past</span></span></label>
+      <label class="check"><input type="checkbox" name="player_fullscreen" {{if $s.PlayerFullscreen}}checked{{end}}><span class="lbl">Start in full screen</span></label>
+      <label class="check"><input type="checkbox" name="previously_on" {{if not $s.NoPreviouslyOn}}checked{{end}}><span class="lbl">Show “Previously on”<span class="hint">When you come back to a show after two weeks: your score and notes for the last episode</span></span></label>
+      <label class="check"><input type="checkbox" name="player_best" {{if $s.PlayerBest}}checked{{end}}><span class="lbl">Open the largest version<span class="hint">When an episode has several, such as 1080p and 720p</span></span></label>
     </fieldset>
     <fieldset><legend>{{icon "photo"}} {{tx $p "Picture"}}</legend>
-      <label class="check"><input type="checkbox" name="player_ambient" {{if $s.PlayerAmbient}}checked{{end}}> Ambient light: a soft glow of the picture around the video</label>
-      <label>Picture fit<select name="player_fit">
-          <option value="" {{if eq $s.PlayerFit ""}}selected{{end}}>whole picture (black bars where needed)</option>
-          <option value="cover" {{if eq $s.PlayerFit "cover"}}selected{{end}}>fill the player (crops the edges)</option>
-          <option value="fill" {{if eq $s.PlayerFit "fill"}}selected{{end}}>stretch</option></select></label>
+      <label class="check"><input type="checkbox" name="player_ambient" {{if $s.PlayerAmbient}}checked{{end}}><span class="lbl">Ambient light<span class="hint">A soft glow of the picture around the video</span></span></label>
+      <label><span class="lbl">Picture fit</span><select name="player_fit">
+          <option value="" {{if eq $s.PlayerFit ""}}selected{{end}}>Whole picture (black bars where needed)</option>
+          <option value="cover" {{if eq $s.PlayerFit "cover"}}selected{{end}}>Fill the player (crops the edges)</option>
+          <option value="fill" {{if eq $s.PlayerFit "fill"}}selected{{end}}>Stretch</option></select></label>
     </fieldset>
     <fieldset><legend>{{icon "subtitles"}} {{tx $p "Subtitles"}}</legend>
-      <label>Subtitles<select name="player_subs">
-          <option value="" {{if eq $s.PlayerSubs ""}}selected{{end}}>as the file says</option>
-          <option value="on" {{if eq $s.PlayerSubs "on"}}selected{{end}}>always on</option>
-          <option value="off" {{if eq $s.PlayerSubs "off"}}selected{{end}}>always off</option></select></label>
-      <label>Preferred subtitle language <input name="player_sub_lang" value="{{$s.PlayerSubLang}}" placeholder="e.g. en or English" maxlength="40"></label>
+      <label><span class="lbl">Show subtitles</span><select name="player_subs">
+          <option value="" {{if eq $s.PlayerSubs ""}}selected{{end}}>As the file says</option>
+          <option value="on" {{if eq $s.PlayerSubs "on"}}selected{{end}}>Always on</option>
+          <option value="off" {{if eq $s.PlayerSubs "off"}}selected{{end}}>Always off</option></select></label>
+      <label><span class="lbl">Preferred subtitle language<span class="hint">A code or a name</span></span><input name="player_sub_lang" value="{{$s.PlayerSubLang}}" placeholder="e.g. en or English" maxlength="40"></label>
     </fieldset>
     <fieldset><legend>{{icon "skip-next"}} {{tx $p "Intros, credits and the next episode"}}</legend>
-      <label>“Skip intro” button jumps <input type="number" name="player_skip" min="0" max="600" value="{{$s.PlayerSkip}}" class="tiny"> seconds<span class="hint">0 hides the button; S on the keyboard</span></label>
-      <label class="check"><input type="checkbox" name="intro_detect" {{if not $s.IntroDetectOff}}checked{{end}}> Find intros and end credits by listening for what repeats across a season's episodes <span class="muted small">({{if ffmpeg}}FFmpeg found{{else}}needs <a href="https://ffmpeg.org/download.html" target="_blank" rel="noopener">FFmpeg</a> installed; until then the fixed jump above is used{{end}})</span></label>
+      <label><span class="lbl">“Skip intro” button jumps<span class="hint">0 hides the button. S on the keyboard</span></span><span class="inline-num"><input type="number" name="player_skip" min="0" max="600" value="{{$s.PlayerSkip}}" class="tiny"> seconds</span></label>
+      <label class="check"><input type="checkbox" name="intro_detect" {{if not $s.IntroDetectOff}}checked{{end}}><span class="lbl">Find intros and end credits<span class="hint">By listening for what repeats across a season’s episodes. {{if ffmpeg}}FFmpeg was found{{else}}Needs <a href="https://ffmpeg.org/download.html" target="_blank" rel="noopener">FFmpeg</a>; until then the fixed jump above is used{{end}}</span></span></label>
       {{with ffmpegError}}<p class="flash err small" role="alert">Intro detection stopped: ffmpeg failed 3 times in a row, so it won't be tried again until GoTracker restarts. Last error: {{.}}</p>{{end}}
-      <label class="check"><input type="checkbox" name="intro_auto" {{if $s.IntroAutoSkip}}checked{{end}}> Skip a found intro without asking <span class="muted small">(after a 5-second countdown on the button)</span></label>
-      <label>Skip starts <span class="inline-num"><input type="number" name="skip_lead" min="0" max="30" value="{{$s.SkipLeadSecs}}" class="tiny"> seconds early</span><span class="hint">The Skip intro / Skip credits button shows this long before a found intro or end credits, and an automatic skip counts down from then, so the intro can be skipped before it plays</span></label>
-      <label class="check"><input type="checkbox" name="credits_auto" {{if $s.CreditsAutoSkip}}checked{{end}}> Skip found end credits without asking <span class="muted small">(goes to the next episode, after a 5-second countdown)</span></label>
-      <label class="check"><input type="checkbox" name="player_auto_next" {{if not $s.PlayerNoAutoNext}}checked{{end}}> Play the next episode on its own: when an episode ends, and at its end credits when they were found (with a few seconds to stay)</label>
+      <label class="check"><input type="checkbox" name="intro_auto" {{if $s.IntroAutoSkip}}checked{{end}}><span class="lbl">Skip found intros by itself<span class="hint">After a 5-second countdown on the button</span></span></label>
+      <label><span class="lbl">Show the skip button early<span class="hint">The Skip intro / Skip credits button shows this long before a found intro or end credits, and an automatic skip counts down from then, so the intro can be skipped before it plays</span></span><span class="inline-num"><input type="number" name="skip_lead" min="0" max="30" value="{{$s.SkipLeadSecs}}" class="tiny"> seconds early</span></label>
+      <label class="check"><input type="checkbox" name="credits_auto" {{if $s.CreditsAutoSkip}}checked{{end}}><span class="lbl">Skip found end credits by itself<span class="hint">Goes to the next episode, after a 5-second countdown</span></span></label>
+      <label class="check"><input type="checkbox" name="player_auto_next" {{if not $s.PlayerNoAutoNext}}checked{{end}}><span class="lbl">Play the next episode by itself<span class="hint">When an episode ends, or at its end credits when they were found, with a few seconds to stay</span></span></label>
       {{if and ffmpeg (not $s.IntroDetectOff)}}<div class="row gap wrap"><button class="btn small" form="findIntrosForm">{{icon "search"}} Find intros now</button><span class="muted small" data-intro-state>Intros and credits are found once per season and saved: when files are linked, when an episode is first played, or with this button for all your linked videos (also seasons where nothing was found before, in case episodes were added).</span></div>{{end}}
       <p class="muted small">Brightness, contrast, colour and fit can also be changed while watching (<b>Picture</b> under the video) and are remembered on that device. HDR videos play in HDR when your screen, browser and the video's format support it — there's nothing to turn on. Quality is whatever the file is: GoTracker plays your files as they are, without re-encoding.</p>
     </fieldset>
-    <div class="row gap wrap"><button class="btn primary">{{icon "check"}} Save</button><span class="muted small">Streaming limits, hardware decoding and scrubbing previews for everyone: Admin → Streaming (admins).</span></div>
+    <div class="form-actions"><span class="muted small grow">Streaming limits, hardware decoding and scrubbing previews for everyone: Admin → Streaming (admins).</span><button class="btn primary">{{icon "check"}} Save</button></div>
   </form>
 </section>
 
@@ -190,68 +221,63 @@
   <div class="panel-head"><h2>{{icon "film"}} {{tx $p "Previews & sounds"}}</h2><span class="muted small">Videos on hover and on entry pages, trailers, and sound effects</span></div>
   <form method="post" action="/settings/playback" class="stack">{{template "csrf" $p}}<input type="hidden" name="part" value="previews">
     <fieldset><legend>{{icon "film"}} {{tx $p "Hover previews"}}</legend>
-      <label class="check"><input type="checkbox" name="hover_trailer" {{if $s.HoverTrailer}}checked{{end}}> Play a video when hovering a cover: your own video file if you have one, otherwise the trailer</label>
-      <label>With your own files, play
-        <select name="hover_start">
-          <option value="" {{if eq $s.HoverStart ""}}selected{{end}}>the first file, a fifth of the way in</option>
-          <option value="random" {{if eq $s.HoverStart "random"}}selected{{end}}>a random file, at a random moment</option>
-          <option value="resume" {{if eq $s.HoverStart "resume"}}selected{{end}}>where you left off (the next episode, at the spot you stopped)</option>
+      <label class="check"><input type="checkbox" name="hover_trailer" {{if $s.HoverTrailer}}checked{{end}}><span class="lbl">Play a video when hovering a cover<span class="hint">Your own video file if you have one, otherwise the trailer</span></span></label>
+      <label><span class="lbl">With your own files, play</span><select name="hover_start">
+          <option value="" {{if eq $s.HoverStart ""}}selected{{end}}>The first file, a fifth of the way in</option>
+          <option value="random" {{if eq $s.HoverStart "random"}}selected{{end}}>A random file, at a random moment</option>
+          <option value="resume" {{if eq $s.HoverStart "resume"}}selected{{end}}>Where you left off (the next episode, at the spot you stopped)</option>
         </select></label>
-      <label>Preview sound <span class="muted small" data-out="tvol">{{if $s.TrailerVolume}}{{$s.TrailerVolume}}%{{else}}muted{{end}}</span><input type="range" name="trailer_volume" min="0" max="100" value="{{$s.TrailerVolume}}" data-show="tvol" data-suffix="%"></label>
-      <p class="muted small">Browsers only allow sound after you've clicked somewhere on the page; until then previews play muted. Trailers use YouTube's own player, shown as YouTube requires.</p>
+      <label><span class="lbl">Preview sound<span class="hint">Browsers play previews muted until you’ve clicked somewhere on the page</span></span><span class="range-out"><input type="range" name="trailer_volume" min="0" max="100" value="{{$s.TrailerVolume}}" data-show="tvol" data-suffix="%"><output data-out="tvol">{{if $s.TrailerVolume}}{{$s.TrailerVolume}}%{{else}}muted{{end}}</output></span></label>
+      
     </fieldset>
     <fieldset><legend>{{icon "film"}} {{tx $p "Videos on entry pages"}}</legend>
-      <label>On entry pages, play your own video file
-        <select name="entry_video_local">
-          <option value="" {{if eq $s.EntryVideoLocal ""}}selected{{end}}>instead of the background picture</option>
-          <option value="side" {{if eq $s.EntryVideoLocal "side"}}selected{{end}}>on the right of the background picture</option>
-          <option value="off" {{if eq $s.EntryVideoLocal "off"}}selected{{end}}>nowhere (off)</option>
+      <label><span class="lbl">Play your own video file</span><select name="entry_video_local">
+          <option value="" {{if eq $s.EntryVideoLocal ""}}selected{{end}}>Instead of the background picture</option>
+          <option value="side" {{if eq $s.EntryVideoLocal "side"}}selected{{end}}>On the right of the background picture</option>
+          <option value="off" {{if eq $s.EntryVideoLocal "off"}}selected{{end}}>Nowhere (off)</option>
         </select></label>
       <div class="trailer-consent{{if $s.TrailersOn}} on{{end}}">
         <p><b>{{icon "film"}} Trailers from YouTube and Niconico</b> {{if $s.TrailersOn}}<span class="chip inline st-completed">On</span>{{else}}<span class="chip inline">Off</span>{{end}}</p>
         <p class="muted small">They play in YouTube's or Niconico's own player, which those sites load into your browser. YouTube's player collects data as <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google's Privacy Policy</a> describes, under <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube's Terms of Service</a>. Until you agree, nothing is loaded from either site: no hover-card trailers, no player on entry pages.</p>
         {{if $s.TrailersOn}}<p class="muted small">You agreed on {{date $s.TrailersAgreed}}.</p>
-        <label>On entry pages, show the trailer
-          <select name="entry_video">
-            <option value="" {{if eq $s.EntryVideo ""}}selected{{end}}>nowhere (off)</option>
-            <option value="side" {{if or (eq $s.EntryVideo "side") (eq $s.EntryVideo "replace")}}selected{{end}}>on the right of the background picture</option>
+        <label><span class="lbl">Show the trailer on entry pages</span><select name="entry_video">
+            <option value="" {{if eq $s.EntryVideo ""}}selected{{end}}>Nowhere (off)</option>
+            <option value="side" {{if or (eq $s.EntryVideo "side") (eq $s.EntryVideo "replace")}}selected{{end}}>On the right of the background picture</option>
           </select></label>
         <button type="button" class="btn small ghost" data-trailers="withdraw">{{icon "x"}} Turn trailers off (withdraw)</button>
         {{else}}<input type="hidden" name="entry_video" value="{{$s.EntryVideo}}">
         <button type="button" class="btn small" data-trailers="agree">{{icon "check"}} Turn trailers on…</button>{{end}}
       </div>
-      {{$vs := $s.EntryVideoStartMode}}<label>How it starts
-        <select name="entry_video_starts">
-          <option value="" {{if eq $vs ""}}selected{{end}}>by itself (muted, as browsers require)</option>
-          <option value="local" {{if eq $vs "local"}}selected{{end}}>your own files by themselves; YouTube / Niconico load, and wait for you to press play</option>
-          <option value="click" {{if eq $vs "click"}}selected{{end}}>not at all: a Load video button loads it, then press play</option>
+      {{$vs := $s.EntryVideoStartMode}}<label><span class="lbl">How videos start</span><select name="entry_video_starts">
+          <option value="" {{if eq $vs ""}}selected{{end}}>By itself (muted, as browsers require)</option>
+          <option value="local" {{if eq $vs "local"}}selected{{end}}>Your own files by themselves; YouTube / Niconico load, and wait for you to press play</option>
+          <option value="click" {{if eq $vs "click"}}selected{{end}}>Not at all: a Load video button loads it, then press play</option>
         </select></label>
       <p class="muted small">"Instead of the background" is used for your own files only: YouTube and Niconico videos must be shown in their own player, unhidden, so they always play on the right. A "Watch on YouTube" (or "Open in the player") button appears at the top right of the background.</p>
-      <label>Your own file starts at <span class="inline-num"><input type="number" name="entry_video_start" value="{{$s.EntryVideoStartMin}}" min="0" max="360" step="0.5" class="tiny" aria-label="Minutes into the file"> minutes in</span><span class="hint">0 = the beginning; past the opening by default</span></label>
+      <label><span class="lbl">Your own file starts at<span class="hint">0 = the beginning; past the opening by default</span></span><span class="inline-num"><input type="number" name="entry_video_start" value="{{$s.EntryVideoStartMin}}" min="0" max="360" step="0.5" class="tiny" aria-label="Minutes into the file"> minutes in</span></label>
     </fieldset>
     <fieldset><legend>{{icon "search"}} {{tx $p "No trailer? Look one up"}}</legend>
-      <label>When a title has no trailer and no files of yours, look up a video on
-        <select name="trailer_search">
-          <option value="" {{if eq $s.TrailerSearch ""}}selected{{end}}>nowhere (off)</option>
+      <label><span class="lbl">Look up a video on<span class="hint">When a title has no trailer and no files of yours</span></span><select name="trailer_search">
+          <option value="" {{if eq $s.TrailerSearch ""}}selected{{end}}>Nowhere (off)</option>
           <option value="youtube" {{if eq $s.TrailerSearch "youtube"}}selected{{end}}{{if not $d.YouTubeKey}} disabled{{end}}>YouTube{{if not $d.YouTubeKey}} (an admin needs to add a YouTube API key first){{end}}</option>
-          <option value="sites" {{if eq $s.TrailerSearch "sites"}}selected{{end}}>the official trailer from AniList, Kitsu or TMDB only (no YouTube key needed)</option>
+          <option value="sites" {{if eq $s.TrailerSearch "sites"}}selected{{end}}>The official trailer from AniList, Kitsu or TMDB only (no YouTube key needed)</option>
           <option value="niconico" {{if eq $s.TrailerSearch "niconico"}}selected{{end}}>Niconico</option>
         </select></label>
-      <p class="muted small">It searches for the title plus the words below, once a month per title, and plays the top result in the site's own player. YouTube is searched only through its official API with a key an admin adds in Admin → Features (YouTube doesn't allow other ways); by using it you agree to the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a> and the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a>. Niconico is searched through its <a href="https://site.nicovideo.jp/search-api-docs/snapshot" target="_blank" rel="noopener">Snapshot Search API</a>, which is for non-commercial use: one search at a time, with a pause between them, naming GoTracker, and none for 5 minutes when niconico is busy. Videos play in niconico's own embedded player, and by using it you agree to the <a href="https://account.nicovideo.jp/rules/account" target="_blank" rel="noopener">niconico Terms of Use</a>. The search results GoTracker shows are GoTracker's responsibility, not niconico's. Most videos there have Japanese titles, so words like <b>PV</b> find more than “Trailer”.</p>
+      <p class="muted small">It searches for the title plus the words below, once a month per title, and plays the top result in the site's own player. YouTube is searched only through its official API with a key an admin adds in Data Providers → Global metadata (YouTube doesn't allow other ways); by using it you agree to the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a> and the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a>. Niconico is searched through its <a href="https://site.nicovideo.jp/search-api-docs/snapshot" target="_blank" rel="noopener">Snapshot Search API</a>, which is for non-commercial use: one search at a time, with a pause between them, naming GoTracker, and none for 5 minutes when niconico is busy. Videos play in niconico's own embedded player, and by using it you agree to the <a href="https://account.nicovideo.jp/rules/account" target="_blank" rel="noopener">niconico Terms of Use</a>. The search results GoTracker shows are GoTracker's responsibility, not niconico's. Most videos there have Japanese titles, so words like <b>PV</b> find more than “Trailer”.</p>
       <details><summary class="muted small">Words added to the title, per library</summary>
         <div class="table-wrap"><table class="table compact"><tbody>{{range $d.TrailerRows}}<tr><td>{{icon .Icon}} {{.Name}}</td><td><input name="suffix_{{.Key}}" value="{{.Value}}" placeholder="{{.Default}}" maxlength="60" aria-label="Words for {{.Name}}"></td></tr>{{end}}</tbody></table></div>
         <p class="muted small">Leave blank for the suggestion shown; type <b>-</b> to search for the title alone.</p></details>
     </fieldset>
     <fieldset><legend>{{icon "music"}} {{tx $p "Sound effects"}}</legend>
-      <label class="check"><input type="checkbox" name="sounds" {{if $s.Sounds}}checked{{end}}> Sound effects (finishing something, scoring, opening a title, the sidebar)</label>
-      <label class="check"><input type="checkbox" name="sounds_tv_only" {{if $s.SoundsTVOnly}}checked{{end}}> Only in the TV view (the PC view stays quiet)</label>
-      <label>Sound effects volume <span class="muted small" data-out="svol">{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}%</span><input type="range" name="sound_volume" min="1" max="100" value="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}" data-show="svol" data-suffix="%"></label>
+      <label class="check"><input type="checkbox" name="sounds" {{if $s.Sounds}}checked{{end}}><span class="lbl">Sound effects<span class="hint">Finishing something, scoring, opening a title, the sidebar</span></span></label>
+      <label class="check"><input type="checkbox" name="sounds_tv_only" {{if $s.SoundsTVOnly}}checked{{end}}><span class="lbl">Only in the TV view<span class="hint">The PC view stays quiet</span></span></label>
+      <label><span class="lbl">Sound effects volume</span><span class="range-out"><input type="range" name="sound_volume" min="1" max="100" value="{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}" data-show="svol" data-suffix="%"><output data-out="svol">{{if $s.SoundVolume}}{{$s.SoundVolume}}{{else}}40{{end}}%</output></span></label>
       <details class="sound-files"><summary class="small">Use your own sounds (also the TV view's)</summary>
         <p class="small muted">Each sound is a file. Put a <code>.wav</code>, <code>.mp3</code> or <code>.ogg</code> with one of these names in the <code>sounds</code> folder inside your data folder and it's used instead, with no restart. To build your own sounds into the program, replace the files in <code>internal/web/static/sounds</code> and run the build script. Sound effects must be on for any of them to play.</p>
         <table class="table compact sound-table"><tbody>{{$g := ""}}{{range soundNames}}{{if ne .Group $g}}{{$g = .Group}}<tr class="sound-group"><th colspan="3">{{.Group}}</th></tr>{{end}}<tr><td><code>{{.Name}}</code></td><td class="small">{{.When}}</td><td><button type="button" class="btn small ghost" data-sound-try="{{.Name}}" title="Play it">{{icon "play"}}</button></td></tr>{{end}}</tbody></table>
       </details>
     </fieldset>
-    <div><button class="btn primary">{{icon "check"}} Save</button></div>
+    <div class="form-actions"><button class="btn primary">{{icon "check"}} Save</button></div>
   </form>
 </section>
 <form method="post" action="/settings/find-intros" id="findIntrosForm" hidden>{{template "csrf" $p}}</form>
@@ -265,7 +291,7 @@
         <td><input name="label_{{.}}" value="{{index $s.StatusLabels (printf "%s" .)}}" placeholder="{{statusLabel . "anime"}}"></td>
         <td><input type="color" name="color_{{.}}" value="{{statusColor $s . ""}}"></td></tr>{{end}}</tbody>
     </table></div>
-    <label class="check"><input type="checkbox" name="quickbar_tint" {{if $s.QuickbarTint}}checked{{end}}> Colour progress by status<span class="hint">The quick status bar on entry pages and the progress bars on covers take the colour above for their status (e.g. Dropped red, Completed green)</span></label>
+    <fieldset><label class="check"><input type="checkbox" name="quickbar_tint" {{if $s.QuickbarTint}}checked{{end}}><span class="lbl">Colour progress by status<span class="hint">The quick status bar on entry pages and the progress bars on covers take the colour above for their status (e.g. Dropped red, Completed green)</span></span></label></fieldset>
     <h3>Custom statuses</h3>
     <p class="muted small">A custom status lives inside one of the built-in ones, so the automatic rules keep working. For example, <i>Might Continue</i> inside <i>Paused</i>. Custom statuses get their own tab in each library.</p>
     <div class="custom-statuses" id="customStatuses">
@@ -276,22 +302,23 @@
     <template id="csTemplate"><div class="row gap wrap cs-row"><input name="cs_label" placeholder="e.g. Might Continue"><input type="hidden" name="cs_key" value="">
       <select name="cs_base">{{range statuses}}<option value="{{.}}" {{if eq . "paused"}}selected{{end}}>inside {{statusLabel . "anime"}}</option>{{end}}</select>
       <input type="color" name="cs_color" value="#ff8800"><button type="button" class="mini" data-remove-row title="Remove">{{icon "x"}}</button></div></template>
-    <h3>Library tab order</h3>
+    <div><button type="button" class="btn small" id="addCustomStatus">{{icon "plus"}} Add a custom status</button></div>
+    <details class="set-fold"><summary>Library tab order</summary>
     <p class="muted small">Drag (or use the arrows) to change the order of the status tabs above every library. Custom statuses stay next to the status they live in.</p>
     <ul class="sortable" id="tabSort">{{range $d.TabOrder}}<li draggable="true"><input type="hidden" name="tab_order" value="{{.Key}}"><span>{{.Label}}</span>
-      <span class="row gap"><button type="button" class="mini" data-move="-1" aria-label="Move up" title="Move up">{{icon "arrow-up"}}</button><button type="button" class="mini" data-move="1" aria-label="Move down" title="Move down">{{icon "arrow-down"}}</button><span class="grip">⋮⋮</span></span></li>{{end}}</ul>
-    <h3>Status bars order</h3>
+      <span class="row gap"><button type="button" class="mini" data-move="-1" aria-label="Move up" title="Move up">{{icon "arrow-up"}}</button><button type="button" class="mini" data-move="1" aria-label="Move down" title="Move down">{{icon "arrow-down"}}</button><span class="grip">⋮⋮</span></span></li>{{end}}</ul></details>
+    <details class="set-fold"><summary>Status bars order</summary>
     <p class="muted small">The order of the statuses in Home → Status bars (as on MyAnimeList unless you change it). Drag (or use the arrows); a new custom status goes after the status it lives in.</p>
     <ul class="sortable" id="barSort">{{range $d.BarOrder}}<li draggable="true"><input type="hidden" name="sbar_order" value="{{.Key}}"><span>{{.Label}}</span>
-      <span class="row gap"><button type="button" class="mini" data-move="-1" aria-label="Move up" title="Move up">{{icon "arrow-up"}}</button><button type="button" class="mini" data-move="1" aria-label="Move down" title="Move down">{{icon "arrow-down"}}</button></span></li>{{end}}</ul>
-    <div class="row gap"><button type="button" class="btn small" id="addCustomStatus">{{icon "plus"}} Add a custom status</button><button class="btn primary">{{icon "check"}} Save statuses</button></div>
+      <span class="row gap"><button type="button" class="mini" data-move="-1" aria-label="Move up" title="Move up">{{icon "arrow-up"}}</button><button type="button" class="mini" data-move="1" aria-label="Move down" title="Move down">{{icon "arrow-down"}}</button></span></li>{{end}}</ul></details>
+    <div class="form-actions"><button class="btn primary">{{icon "check"}} Save statuses</button></div>
   </form>
 </section>
 
 <section class="panel" id="invprefs" data-tab-group="invtemplates">
   <div class="panel-head"><h2>{{icon "owned"}} {{tx $p "Owned copies"}}</h2></div>
   <form method="post" action="/settings" class="stack">{{template "csrf" $p}}<input type="hidden" name="part" value="inventory">
-    <label class="check"><input type="checkbox" name="auto_digital_copy" {{if $s.AutoDigitalCopy}}checked{{end}}> Add a <b>Digital</b> copy to Owned &amp; Inventory when my local files are the whole thing (every episode of a show, the book's file…)<br><span class="muted small">Not for games: an installed game doesn't mean you own it (a subscription, a demo). Add those with a template from Owned &amp; Inventory → Add. Copies added this way are marked “auto” and can be hidden there.</span></label>
+    <fieldset><label class="check"><input type="checkbox" name="auto_digital_copy" {{if $s.AutoDigitalCopy}}checked{{end}}><span class="lbl">Add a Digital copy by itself<span class="hint">When my local files are the whole thing: every episode of a show, the book’s file… Not for games: an installed game doesn't mean you own it (a subscription, a demo). Add those with a template from Owned &amp; Inventory → Add. Copies added this way are marked “auto” and can be hidden there.</span></span></label></fieldset>
     <div class="form-actions"><button class="btn primary">{{icon "check"}} {{tx $p "Save"}}</button></div>
   </form>
 </section>
@@ -306,20 +333,20 @@
 
 <section class="panel" id="scoring">
   <div class="panel-head"><h2>{{icon "star"}} {{tx $p "Scoring"}}</h2><span class="muted small">How you score, and what GoTracker says about your scores</span></div>
-  <form method="post" action="/settings" class="form-grid">{{template "csrf" $p}}<input type="hidden" name="part" value="scoring">
-    <label>Rating system
-      <select name="rating_system" data-rating-warn>{{range $d.RatingSystems}}<option value="{{.Key}}" data-levels="{{divf .Max .Step}}" {{if eq .Key $s.RatingSystem}}selected{{end}}>{{.Name}}</option>{{end}}</select>
-      <span class="muted small">Scores are stored precisely (0–100), so switching never loses data.</span></label>
-    <div class="span2 stack">
-      <label class="check"><input type="checkbox" name="advanced_scoring" {{if $s.AdvancedScoring}}checked{{end}}> Advanced scoring: also score separate categories (like AniList)</label>
-      <label class="check"><input type="checkbox" name="auto_overall" {{if $s.AutoOverall}}checked{{end}}> Set the overall score to the average of the categories</label>
-      <label class="check"><input type="checkbox" name="rating_compare" {{if not $s.NoRatingCompare}}checked{{end}}> Show the average of all the sites' scores on entry pages, before each site's own</label>
-      <label class="check"><input type="checkbox" name="mean_grade" {{if not $s.NoMeanGrade}}checked{{end}}> Describe my mean score in libraries (e.g. “Balanced scorer”)</label>
-      <label class="check"><input type="checkbox" name="badges" {{if not $s.NoBadges}}checked{{end}}> Show achievement badges (100 anime completed, 1,000 episodes…) on Statistics and my profile</label>
-      <label>Categories<span class="hint">One per line, up to 10</span><textarea name="score_categories" rows="5">{{range $s.Categories}}{{.}}
+  <form method="post" action="/settings" class="stack">{{template "csrf" $p}}<input type="hidden" name="part" value="scoring">
+    <fieldset><legend>{{icon "star"}} {{tx $p "How you score"}}</legend>
+    <label><span class="lbl">Rating system<span class="hint">Scores are stored precisely (0–100), so switching never loses data</span></span><select name="rating_system" data-rating-warn>{{range $d.RatingSystems}}<option value="{{.Key}}" data-levels="{{divf .Max .Step}}" {{if eq .Key $s.RatingSystem}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+      <label class="check"><input type="checkbox" name="advanced_scoring" {{if $s.AdvancedScoring}}checked{{end}}><span class="lbl">Advanced scoring<span class="hint">Also score separate categories, like AniList</span></span></label>
+      <label class="check"><input type="checkbox" name="auto_overall" {{if $s.AutoOverall}}checked{{end}}><span class="lbl">Work out the overall score<span class="hint">As the average of the categories</span></span></label>
+      <label class="tall"><span class="lbl">Categories<span class="hint">One per line, up to 10</span></span><textarea name="score_categories" rows="5">{{range $s.Categories}}{{.}}
 {{end}}</textarea></label>
-    </div>
-    <div class="span2 form-actions"><button class="btn primary">{{icon "check"}} {{tx $p "Save"}}</button></div>
+    </fieldset>
+    <fieldset><legend>{{icon "info"}} {{tx $p "What GoTracker says about scores"}}</legend>
+      <label class="check"><input type="checkbox" name="rating_compare" {{if not $s.NoRatingCompare}}checked{{end}}><span class="lbl">Average of all the sites’ scores<span class="hint">On entry pages, before each site’s own</span></span></label>
+      <label class="check"><input type="checkbox" name="mean_grade" {{if not $s.NoMeanGrade}}checked{{end}}><span class="lbl">Describe my mean score<span class="hint">In libraries, such as “Balanced scorer”</span></span></label>
+      <label class="check"><input type="checkbox" name="badges" {{if not $s.NoBadges}}checked{{end}}><span class="lbl">Achievement badges<span class="hint">100 anime completed, 1,000 episodes… on Statistics and your profile</span></span></label>
+    </fieldset>
+    <div class="form-actions"><button class="btn primary">{{icon "check"}} {{tx $p "Save"}}</button></div>
   </form>
 </section>
 
@@ -328,7 +355,7 @@
   <form method="post" action="/settings/guide" class="stack">{{template "csrf" $p}}
     <p class="muted small">Describe what each score means to you in your rating system ({{$p.RS.Name}}). Leave a score blank to skip it. Example: <i>“10 — Masterpiece: absolutely amazing, unforgettable and hugely impactful.”</i></p>
     <div class="guide-grid">{{range $p.RS.GuideKeys}}<label><span class="guide-key">{{.}}</span><textarea name="g_{{.}}" rows="2" placeholder="What does a {{.}} mean to you?">{{index $s.ScoreGuide .}}</textarea></label>{{end}}</div>
-    <div><button class="btn primary">{{icon "check"}} Save rating guide</button></div>
+    <div class="form-actions"><button class="btn primary">{{icon "check"}} Save rating guide</button></div>
   </form>
 </section>
 
@@ -337,7 +364,7 @@
   <form method="post" action="/settings/home">{{template "csrf" $p}}
     <ul class="sortable" id="homeSort">
       {{range $s.Home}}<li draggable="true"><input type="hidden" name="order" value="{{.Key}}">
-        <label class="check"><input type="checkbox" name="enabled" value="{{.Key}}" {{if .Enabled}}checked{{end}}> {{homeName .Key}}</label>
+        <label class="check"><input type="checkbox" name="enabled" value="{{.Key}}" {{if .Enabled}}checked{{end}}><span class="lbl">{{homeName .Key}}</span></label>
         <span class="row gap"><button type="button" class="mini" data-move="-1" aria-label="Move up" title="Move up">{{icon "arrow-up"}}</button><button type="button" class="mini" data-move="1" aria-label="Move down" title="Move down">{{icon "arrow-down"}}</button><span class="grip">⋮⋮</span></span></li>{{end}}
     </ul>
     <div class="row gap"><button class="btn primary">Save layout</button><button class="btn" name="reset" value="1">Reset to default</button></div>
@@ -347,29 +374,29 @@
 <section class="panel" id="homebg" data-tab-group="home">{{$hb := $s.HomeBg}}
   <div class="panel-head"><h2>{{icon "photo"}} {{tx $p "Home background"}}</h2><span class="muted small">A picture behind your home page</span></div>
   <form method="post" action="/settings/homebg" enctype="multipart/form-data" class="stack">{{template "csrf" $p}}
-    <div class="form-grid appear-grid">
-      <label>Show<select name="home_bg" data-hb-mode>
+    <fieldset>
+      <label><span class="lbl">Show</span><select name="home_bg" data-hb-mode>
         <option value="" {{if eq $hb ""}}selected{{end}}>Nothing (the theme's own background)</option>
         <option value="image" {{if eq $hb "image"}}selected{{end}}>A picture I upload</option>
         <option value="library" {{if eq $hb "library"}}selected{{end}}>A random background from a library</option>
         <option value="shots" {{if eq $hb "shots"}}selected{{end}}>A random screenshot of mine</option></select></label>
-      <label data-hb-for="library">Library<select name="home_bg_lib"><option value="">Every library</option>{{range $p.Types}}<option value="{{.Key}}" {{if eq $s.HomeBgLib .Key}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
-      <label data-hb-for="image">Picture<input type="file" name="home_bg_file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif">{{if $s.HomeBgImage}}<span class="muted small">A picture is saved. <label class="check inline"><input type="checkbox" name="remove_image" value="1"> Remove it</label></span>{{end}}</label>
-      <label>Fill<select name="home_bg_size">{{$sz := or $s.HomeBgSize "cover"}}
+      <label data-hb-for="library"><span class="lbl">Library</span><select name="home_bg_lib"><option value="">Every library</option>{{range $p.Types}}<option value="{{.Key}}" {{if eq $s.HomeBgLib .Key}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+      <label data-hb-for="image"><span class="lbl">Picture</span><input type="file" name="home_bg_file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif">{{if $s.HomeBgImage}}<span class="muted small">A picture is saved. <label class="check inline"><input type="checkbox" name="remove_image" value="1"><span class="lbl">Remove it</span></label></span>{{end}}</label>
+      <label><span class="lbl">Fill</span><select name="home_bg_size">{{$sz := or $s.HomeBgSize "cover"}}
         <option value="cover" {{if eq $sz "cover"}}selected{{end}}>Cover the page (crop)</option>
         <option value="contain" {{if eq $sz "contain"}}selected{{end}}>Whole picture (fit)</option>
         <option value="fill" {{if eq $sz "fill"}}selected{{end}}>Stretch to the page</option>
         <option value="tile" {{if eq $sz "tile"}}selected{{end}}>Tile (repeat)</option></select></label>
-      <label>Fade<select name="home_bg_fade">{{$fd := or $s.HomeBgFade "bottom"}}
+      <label><span class="lbl">Fade</span><select name="home_bg_fade">{{$fd := or $s.HomeBgFade "bottom"}}
         <option value="bottom" {{if eq $fd "bottom"}}selected{{end}}>Into the page at the bottom</option>
         <option value="top" {{if eq $fd "top"}}selected{{end}}>Into the page at the top</option>
         <option value="both" {{if eq $fd "both"}}selected{{end}}>Top and bottom</option>
         <option value="left" {{if eq $fd "left"}}selected{{end}}>From the left (for text)</option>
         <option value="none" {{if eq $fd "none"}}selected{{end}}>No fade</option></select></label>
-      <label>Tint colour<span class="row gap"><input type="color" name="home_bg_tint" value="{{or $s.HomeBgTint "#000000"}}"><input type="range" name="home_bg_tint_amt" min="0" max="100" value="{{$s.HomeBgTintAmt}}" aria-label="How strong the tint is" data-out="hbTintOut"><output id="hbTintOut" class="muted small">{{$s.HomeBgTintAmt}}%</output></span></label>
-      <label>Opacity<span class="row gap"><input type="range" name="home_bg_opacity" min="5" max="100" value="{{or $s.HomeBgOpacity 35}}" data-out="hbOpOut"><output id="hbOpOut" class="muted small">{{or $s.HomeBgOpacity 35}}%</output></span></label>
-      <label>Blur<span class="row gap"><input type="range" name="home_bg_blur" min="0" max="40" value="{{$s.HomeBgBlur}}" data-out="hbBlurOut" data-unit="px"><output id="hbBlurOut" class="muted small">{{$s.HomeBgBlur}}px</output></span></label>
-    </div>
+      <label><span class="lbl">Tint colour</span><span class="row gap"><input type="color" name="home_bg_tint" value="{{or $s.HomeBgTint "#000000"}}"><input type="range" name="home_bg_tint_amt" min="0" max="100" value="{{$s.HomeBgTintAmt}}" aria-label="How strong the tint is" data-out="hbTintOut"><output id="hbTintOut" class="muted small">{{$s.HomeBgTintAmt}}%</output></span></label>
+      <label><span class="lbl">Opacity</span><span class="row gap"><input type="range" name="home_bg_opacity" min="5" max="100" value="{{or $s.HomeBgOpacity 35}}" data-out="hbOpOut"><output id="hbOpOut" class="muted small">{{or $s.HomeBgOpacity 35}}%</output></span></label>
+      <label><span class="lbl">Blur</span><span class="row gap"><input type="range" name="home_bg_blur" min="0" max="40" value="{{$s.HomeBgBlur}}" data-out="hbBlurOut" data-unit="px"><output id="hbBlurOut" class="muted small">{{$s.HomeBgBlur}}px</output></span></label>
+    </fieldset>
     <p class="muted small">A random picture changes each time you open Home. 18+ titles are left out unless you show adult content and don't blur it.</p>
     <div class="form-actions"><button class="btn primary">{{icon "check"}} {{tx $p "Save"}}</button></div>
   </form>
@@ -383,10 +410,10 @@
 <section class="panel" id="privacyprefs" data-tab-group="privacy">
   <div class="panel-head"><h2>{{icon "eye-off"}} {{tx $p "Searching & 18+ content"}}</h2></div>
   <form method="post" action="/settings" class="stack">{{template "csrf" $p}}<input type="hidden" name="part" value="content">
-    <label class="check"><input type="checkbox" name="private_search" {{if $s.PrivateSearch}}checked{{end}}> <span><b>Private searching</b>: send searches from the top bar as a form, so what you search for isn't kept in the address bar or the browser's history (always on in incognito — the {{icon "eye-off"}} button in the top bar)</span></label>
+    <fieldset><label class="check"><input type="checkbox" name="private_search" {{if $s.PrivateSearch}}checked{{end}}><span class="lbl">Private searching<span class="hint">Sends searches from the top bar as a form, so what you search for isn’t kept in the address bar or the browser’s history. Always on in incognito mode</span></span></label></fieldset>
     <fieldset><legend>{{tx $p "18+ content"}}</legend>
-      <label class="check"><input type="checkbox" name="show_adult" {{if $s.ShowAdult}}checked{{end}}> Show adult titles in my library and include them in searches by default</label>
-      <label class="check"><input type="checkbox" name="blur_adult" {{if $s.BlurAdult}}checked{{end}}> Blur 18+ covers until hovered (in libraries, search and on Home)</label>
+      <label class="check"><input type="checkbox" name="show_adult" {{if $s.ShowAdult}}checked{{end}}><span class="lbl">Show adult titles<span class="hint">In your library, and in searches by default</span></span></label>
+      <label class="check"><input type="checkbox" name="blur_adult" {{if $s.BlurAdult}}checked{{end}}><span class="lbl">Blur 18+ covers until hovered<span class="hint">In libraries, search and on Home</span></span></label>
     </fieldset>
     <div class="form-actions"><button class="btn primary">{{icon "check"}} {{tx $p "Save"}}</button></div>
   </form>
@@ -411,7 +438,7 @@
   <form method="post" action="/settings/vault" class="row gap wrap">{{template "csrf" $p}}
     {{if not $d.VaultOn}}
       <input type="password" name="password" placeholder="Your password" required autocomplete="current-password">
-      <label class="check"><input type="checkbox" name="understand"> I understand this can't be undone without my password</label>
+      <label class="check"><input type="checkbox" name="understand"><span class="lbl">I understand this can't be undone without my password</span></label>
       <button class="btn primary" name="action" value="enable">Turn on encryption</button>
     {{else if not $d.VaultUnlocked}}
       <input type="password" name="password" placeholder="Your password" required autocomplete="current-password">
@@ -426,21 +453,67 @@
 </section>
 
 
+<section class="panel" id="reading">{{$rd := $d.Reading}}
+  <div class="panel-head"><h2>{{icon "book"}} {{tx $p "Books & e-readers"}}</h2></div>
+  <form method="post" action="/settings" class="stack">{{template "csrf" $p}}<input type="hidden" name="part" value="reading">
+    <fieldset><legend>{{icon "eye"}} {{tx $p "Reading"}}</legend>
+    <label class="check"><input type="checkbox" name="read_progress" {{if not $s.NoReadProgress}}checked{{end}}><span class="lbl">Reading a book moves its progress<span class="hint">A planned book becomes current, its pages follow, and reading to the end finishes it. For reading here and on an e-reader. Progress never goes back</span></span></label>
+    <p class="muted small">Text size, colours and turning pages are set in the reader itself, for each browser.</p>
+    </fieldset>
+    <div class="form-actions"><button class="btn primary">{{icon "check"}} Save</button></div>
+  </form>
+  {{if $p.User.Can "apps"}}
+  <h3 id="ereader">{{icon "key"}} Your e-reader key</h3>
+  <p class="muted">E-readers sign in with your user name and this key instead of your password. It can sync your place in books and download them, nothing else.</p>
+  {{with $rd.New}}<div class="flash ok">Your key (write it down now, it won't be shown again):<br><code class="token reader-key" data-copy>{{.}}</code></div>{{end}}
+  <div class="row gap wrap">
+  {{if $rd.On}}<span class="muted small">Made {{ago $rd.Key.Created}}{{if $rd.Key.LastUsed}}, last used {{ago $rd.Key.LastUsed}}{{with $rd.Key.Device}} by {{.}}{{end}}{{else}}, not used yet{{end}}</span>
+    <form method="post" action="/settings/reader-key" data-confirm="Make a new key? The old one stops working, so every e-reader needs the new one.">{{template "csrf" $p}}<button class="btn small">{{icon "refresh"}} New key</button></form>
+    <form method="post" action="/settings/reader-key" data-confirm="Delete the key? Your e-readers stop syncing.">{{template "csrf" $p}}<input type="hidden" name="delete" value="1"><button class="btn small ghost">{{icon "trash"}} Delete</button></form>
+  {{else}}<form method="post" action="/settings/reader-key">{{template "csrf" $p}}<button class="btn primary">{{icon "key"}} Make a key</button></form>{{end}}
+  </div>
+  {{if not $rd.Net.OnNetwork}}<p class="warn">{{icon "alert"}} GoTracker only answers on this computer right now, so an e-reader can't reach it. {{if $p.User.IsAdmin}}Turn on <a href="/admin#devices">Admin → Server hosting</a>{{else}}Ask an admin to turn on network access{{end}} first.</p>{{end}}
+  {{$addr := $rd.Here}}{{with $rd.Net.URLs}}{{$addr = index . 0}}{{end}}
+  <details class="set-fold"><summary>{{icon "sync"}} Sync your place with KOReader</summary>
+    <ol class="steps">
+      <li>Open a book in KOReader, then the tools menu, <b>Progress sync</b>.</li>
+      <li>Choose <b>Custom sync server</b> and type <code data-copy>{{$addr}}/koreader</code></li>
+      <li>Choose <b>Register / Login</b>, type your user name (<b>{{$p.User.Username}}</b>) and the key, then <b>Login</b>.</li>
+      <li>Turn on <b>Automatically keep documents in sync</b>, or use <b>Push progress</b> yourself. Leave the document matching method on <b>Binary</b>.</li>
+    </ol>
+    <p class="muted small">A book is recognised when it's the same file as the one linked to your title. If Calibre changed it while sending, download it from the catalogue below instead.</p>
+  </details>
+  <details class="set-fold"><summary>{{icon "download"}} Browse and download your books on an e-reader (OPDS)</summary>
+    <p>In KOReader, Moon+ Reader, Librera, Thorium and others, add this catalogue with your user name and the key:</p>
+    <p><code data-copy>{{$addr}}/opds</code></p>
+    <p class="muted small">It lists books, comics, manga and fanfiction with linked files. For one file on a device without such an app, use “Send to a device” next to the book.</p>
+  </details>
+  {{end}}
+  {{with $rd.Books}}<h3>{{icon "clock"}} Books being read</h3>
+  <div class="table-wrap"><table class="table compact"><thead><tr><th>Book</th><th>Read</th><th>Last on</th><th>When</th><th></th></tr></thead><tbody>
+  {{range .}}<tr><td>{{if .EntryID}}<a href="/entry/{{.EntryID}}">{{.Name}}</a>{{else}}{{or .Name "Unknown book"}} <span class="muted small">No title has this file</span>{{end}}</td><td class="num">{{percent .Pct}}</td><td>{{or .Device "—"}}</td><td class="nowrap">{{ago .When}}</td>
+    <td><form method="post" action="/settings/reader-key" data-confirm="Forget where this book was left?">{{template "csrf" $p}}<input type="hidden" name="forget" value="{{.Doc}}"><button class="btn small ghost" title="Forget where it was left" aria-label="Forget">{{icon "trash"}}</button></form></td></tr>{{end}}
+  </tbody></table></div>{{end}}
+</section>
+
 <section class="panel" id="apps">
   <div class="panel-head"><h2>{{icon "external"}} {{tx $p "External apps"}}</h2></div>
   <p class="muted">Used by “Open externally” and “Show in folder” for local files when you're on the computer running GoTracker. Leave a box empty to use the system's default app. Paste the full path to the program (quotes are removed).</p>
   {{if inDocker}}{{template "dockerNote" "GoTracker can't start programs on your computer from inside a container. Play in the browser, or download the file."}}<fieldset class="off-wrap" disabled>{{end}}
-  <form method="post" action="/settings/apps" class="form-grid">{{template "csrf" $p}}
-    {{if $d.DiscMay}}<input type="hidden" name="discs_set" value="1"><label class="check span2"><input type="checkbox" name="discs" {{if not $s.DiscsOff}}checked{{end}}> {{icon "disc"}} Use the disc drive: the Disc page, and a note when a DVD, Blu-ray or CD is put in</label>{{end}}
-    <label>Video player<input name="player_app" data-pick="file" data-ext=".*" value="{{$s.PlayerApp}}" placeholder="C:\Program Files\VideoLAN\VLC\vlc.exe"></label>
-    <label>Extra arguments for the video player<input name="player_args" value="{{$s.PlayerArgs}}" placeholder="e.g. --fullscreen" title="Added before the file name. Use quotes for an argument with spaces."></label>
-    <label>Music player<span class="hint">Empty = the video player</span><input name="music_app" data-pick="file" data-ext=".*" value="{{$s.MusicApp}}" placeholder="C:\Program Files\foobar2000\foobar2000.exe"></label>
-    <span></span>
-    <label>Book reader<input name="reader_app" data-pick="file" data-ext=".*" value="{{$s.ReaderApp}}" placeholder="C:\Program Files\Calibre2\ebook-viewer.exe"></label>
-    <label>Extra arguments for the reader<input name="reader_args" value="{{$s.ReaderArgs}}" placeholder="e.g. --continue"></label>
-    <label>Comic and manga viewer<span class="hint">Empty = the book reader</span><input name="comic_app" data-pick="file" data-ext=".*" value="{{$s.ComicApp}}" placeholder="C:\Program Files\CDisplayEx\CDisplayEx.exe"></label>
-    <label>File manager for “Show in folder”<span class="hint">Empty = the system's</span><input name="file_manager_app" data-pick="file" data-ext=".*" value="{{$s.FileManagerApp}}" placeholder="C:\Program Files\Files\Files.exe"></label>
-    <div class="span2"><button class="btn primary">Save</button></div>
+  <form method="post" action="/settings/apps" class="stack">{{template "csrf" $p}}
+    {{if $d.DiscMay}}<input type="hidden" name="discs_set" value="1"><fieldset><label class="check"><input type="checkbox" name="discs" {{if not $s.DiscsOff}}checked{{end}}><span class="lbl">Use the disc drive<span class="hint">The Disc page, and a note when a DVD, Blu-ray or CD is put in</span></span></label></fieldset>{{end}}
+    <fieldset><legend>{{icon "play"}} Video and music</legend>
+    <label><span class="lbl">Video player</span><input name="player_app" data-pick="file" data-ext=".*" value="{{$s.PlayerApp}}" placeholder="C:\Program Files\VideoLAN\VLC\vlc.exe"></label>
+    <label><span class="lbl">Extra arguments for the video player</span><input name="player_args" value="{{$s.PlayerArgs}}" placeholder="e.g. --fullscreen" title="Added before the file name. Use quotes for an argument with spaces."></label>
+    <label><span class="lbl">Music player<span class="hint">Empty = the video player</span></span><input name="music_app" data-pick="file" data-ext=".*" value="{{$s.MusicApp}}" placeholder="C:\Program Files\foobar2000\foobar2000.exe"></label>
+    </fieldset>
+    <fieldset><legend>{{icon "book"}} Books, comics and folders</legend>
+    <label><span class="lbl">Book reader</span><input name="reader_app" data-pick="file" data-ext=".*" value="{{$s.ReaderApp}}" placeholder="C:\Program Files\Calibre2\ebook-viewer.exe"></label>
+    <label><span class="lbl">Extra arguments for the reader</span><input name="reader_args" value="{{$s.ReaderArgs}}" placeholder="e.g. --continue"></label>
+    <label><span class="lbl">Comic and manga viewer<span class="hint">Empty = the book reader</span></span><input name="comic_app" data-pick="file" data-ext=".*" value="{{$s.ComicApp}}" placeholder="C:\Program Files\CDisplayEx\CDisplayEx.exe"></label>
+    <label><span class="lbl">File manager for “Show in folder”<span class="hint">Empty = the system's</span></span><input name="file_manager_app" data-pick="file" data-ext=".*" value="{{$s.FileManagerApp}}" placeholder="C:\Program Files\Files\Files.exe"></label>
+    </fieldset>
+    <div class="form-actions"><button class="btn primary">Save</button></div>
   </form>{{if inDocker}}</fieldset>{{end}}
 </section>
 
@@ -457,12 +530,15 @@
 
 <section class="panel" id="account">
   <div class="panel-head"><h2>{{tx $p "Account"}}</h2></div>
-  <form method="post" action="/settings/password" class="form-grid">{{template "csrf" $p}}
-    <label>Current password<input type="password" name="current" required autocomplete="current-password"></label><span></span>
-    <label>New password<input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
-    <label>Repeat new password<input type="password" name="password2" required minlength="8" autocomplete="new-password"></label>
-    <div class="span2"><button class="btn primary">Change password</button></div>
+  <form method="post" action="/settings/password" class="stack">{{template "csrf" $p}}
+    <fieldset><legend>{{icon "key"}} Password</legend>
+    <label><span class="lbl">Current password</span><input type="password" name="current" required autocomplete="current-password"></label>
+    <label><span class="lbl">New password</span><input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
+    <label><span class="lbl">Repeat new password</span><input type="password" name="password2" required minlength="8" autocomplete="new-password"></label>
+    </fieldset>
+    <div class="form-actions"><button class="btn primary">Change password</button></div>
   </form>
+{{template "limitsCard" $p}}
   <h3 id="devices">{{icon "monitor"}} Signed-in devices</h3>
   <p class="muted small">Every browser and app signed in to your account. Sign out the ones you don't use or don't know; changing your password signs out all of them.</p>
   <div class="table-wrap"><table class="table compact devices">
@@ -506,4 +582,20 @@
     <form method="post" action="/settings/2fa/start">{{template "csrf" $p}}<button class="btn">{{icon "shield"}} Set up two-factor login</button></form>
   {{end}}
 </section>
+</div></div>
 {{end}}
+
+{{/* one page design to pick, with a small drawing of it */}}
+{{define "designOpt"}}<label class="design-opt"><input type="radio" name="{{.N}}" value="{{.V}}"{{if .On}} checked{{end}}>
+<svg viewBox="0 0 96 60" aria-hidden="true">{{if eq .Art "ec"}}<rect class="p" x="4" y="8" width="18" height="27" rx="2"/><rect class="l" x="27" y="16" width="36" height="5" rx="2"/><rect class="l" x="27" y="25" width="48" height="3" rx="1.5"/><rect class="a" x="4" y="40" width="88" height="4" rx="2"/><rect class="l" x="4" y="48" width="58" height="9" rx="2"/><rect class="l" x="66" y="48" width="26" height="9" rx="2"/>
+{{else if eq .Art "ea"}}<rect class="p" width="96" height="34"/><rect class="q" x="6" y="16" width="14" height="21" rx="2"/><rect class="w" x="24" y="24" width="30" height="5" rx="2"/><rect class="c" x="66" y="12" width="24" height="25" rx="3"/><rect class="a" x="69" y="15" width="18" height="5" rx="2.5"/><rect class="l" x="6" y="44" width="52" height="12" rx="2"/><rect class="l" x="66" y="44" width="24" height="12" rx="2"/>
+{{else if eq .Art "eb"}}<rect class="p" x="4" y="4" width="22" height="28" rx="2"/><rect class="a" x="4" y="35" width="22" height="5" rx="2.5"/><rect class="l" x="4" y="43" width="22" height="3"/><rect class="l" x="4" y="49" width="22" height="3"/><rect class="l" x="32" y="6" width="30" height="5" rx="2"/><rect class="l" x="32" y="16" width="60" height="7" rx="2"/><path class="s" d="M32 31H92M32 38H92M32 45H92M32 52H92"/>
+{{else if eq .Art "lc"}}<rect class="l" x="4" y="5" width="24" height="5" rx="2"/><rect class="a" x="4" y="14" width="88" height="4" rx="2"/>{{range (list "4" "22" "40" "58" "76")}}<rect class="p" x="{{.}}" y="24" width="16" height="24" rx="2"/>{{end}}
+{{else if eq .Art "lb"}}<path class="s" d="M4 10H20M4 17H20M4 24H20M4 34H20M4 41H20M4 48H20"/><path class="s" d="M26 10H62M26 19H62M26 28H62M26 37H62M26 46H62M26 55H62"/><rect class="c" x="68" y="4" width="24" height="52" rx="3"/><rect class="p" x="68" y="4" width="24" height="16" rx="3"/><rect class="a" x="71" y="30" width="18" height="5" rx="2.5"/>
+{{else if eq .Art "tb"}}<rect class="l" x="4" y="6" width="24" height="6"/><rect class="a" x="4" y="15" width="19" height="6"/><rect class="l" x="4" y="24" width="15" height="6"/><rect class="l" x="4" y="33" width="11" height="6"/><rect class="l" x="4" y="42" width="7" height="6"/><rect class="l" x="34" y="6" width="28" height="5" rx="2"/>{{range (list "34" "46" "58" "70" "82")}}<rect class="p" x="{{.}}" y="20" width="10" height="15" rx="1.5"/><rect class="p" x="{{.}}" y="38" width="10" height="15" rx="1.5"/>{{end}}
+{{else if eq .Art "ta"}}<path class="p" d="M0 0H20L24 32H0ZM22 0H44L48 32H26ZM46 0H68L72 32H50ZM70 0H96V32H74Z"/><rect class="w" x="6" y="22" width="34" height="6" rx="2"/>{{range (list "6" "36" "66")}}<rect class="c" x="{{.}}" y="38" width="25" height="18" rx="2"/>{{end}}
+{{else if eq .Art "pc"}}<rect class="a" x="4" y="5" width="52" height="4" rx="2"/>{{range (list "4" "35" "66")}}{{$x := .}}{{range (list "15" "31" "47")}}<rect class="p" x="{{$x}}" y="{{.}}" width="9" height="11" rx="2"/>{{end}}{{end}}<path class="s" d="M16 18H30M16 23H25M47 18H61M47 23H56M78 18H92M78 23H87M16 34H30M16 39H25M47 34H61M47 39H56M78 34H92M78 39H87M16 50H30M47 50H61M78 50H92"/>
+{{else if eq .Art "pb"}}<path class="s" d="M4 10H18M4 17H18M4 24H18M4 34H18M4 41H18"/>{{range (list "5" "19" "33" "47")}}<rect class="p" x="24" y="{{.}}" width="8" height="10" rx="2"/>{{end}}<path class="s" d="M36 10H62M36 24H58M36 38H62M36 52H56"/><rect class="c" x="68" y="4" width="24" height="52" rx="3"/><rect class="p" x="71" y="8" width="10" height="14" rx="2"/><rect class="a" x="71" y="27" width="18" height="5" rx="2.5"/>
+{{else if eq .Art "pd"}}{{range (list "5" "33")}}{{$y := .}}<rect class="q" x="4" y="{{$y}}" width="14" height="21" rx="2"/>{{range (list "24" "48" "72")}}<rect class="p" x="{{.}}" y="{{$y}}" width="12" height="17" rx="2"/>{{end}}{{range (list "37" "61" "85")}}<rect class="c" x="{{.}}" y="{{$y}}" width="7" height="17" rx="1.5"/>{{end}}{{end}}
+{{else}}{{range (list "4" "28" "52" "76")}}<rect class="p" x="{{.}}" y="8" width="16" height="12" rx="2"/><rect class="l" x="{{.}}" y="22" width="16" height="3"/><rect class="p" x="{{.}}" y="32" width="16" height="12" rx="2"/><rect class="l" x="{{.}}" y="46" width="16" height="3"/>{{end}}{{end}}</svg>
+<b>{{.T}}</b><small class="muted">{{.H}}</small></label>{{end}}

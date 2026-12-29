@@ -3,6 +3,7 @@ package web
 import (
 	"math"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -200,6 +201,7 @@ func (s *Server) comparePage(w http.ResponseWriter, r *http.Request) {
 		noAdult := !u.Settings.ShowAdult
 		mine, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: t, NoAdult: noAdult, Limit: 20000})
 		theirs, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: them.ID, Type: t, NoAdult: noAdult, NoHidden: true, Limit: 20000})
+		theirs = slices.DeleteFunc(theirs, func(e *core.Entry) bool { return u.Limits.Hides(e.Media) })
 		// the same title: the same media row, the same id on a site, or the
 		// same name, type and year
 		keys := func(e *core.Entry) []string {

@@ -126,7 +126,7 @@ func (s *Store) GameFacets(userID int64, t MediaType, adult bool) (stores, platf
 	if !adult {
 		ad = " AND m.is_adult=0"
 	}
-	const from = ` FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.type=? AND e.visibility<>'hidden'`
+	const from = ` FROM entries e JOIN media m ON m.id=e.media_id AND` + AgeOK + ` WHERE e.user_id=? AND m.type=? AND e.visibility<>'hidden'`
 	var cols []string
 	var args []any
 	for _, g := range GameStores {

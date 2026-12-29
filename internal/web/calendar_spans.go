@@ -35,7 +35,7 @@ const maxLanes = 3
 func (s *Server) calendarSpans(userID int64, from, to string, t core.MediaType) []calSpan {
 	today := time.Now().Format("2006-01-02")
 	q := `SELECT e.id, m.title, m.type, e.status, substr(e.start_date,1,10), substr(e.end_date,1,10)
-		FROM entries e JOIN media m ON m.id=e.media_id
+		FROM entries e JOIN media m ON m.id=e.media_id AND` + core.AgeOK + `
 		WHERE e.user_id=? AND e.start_date<>'' AND substr(e.start_date,1,10) < ?`
 	args := []any{userID, to}
 	if t != "" {

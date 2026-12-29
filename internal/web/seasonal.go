@@ -95,7 +95,10 @@ func (s *Server) seasonalPage(w http.ResponseWriter, r *http.Request) {
 		}
 		c := chartCard{SeasonShow: sh}
 		if m, err := s.Store.FindMediaByExternal("anilist", sh.ID); err == nil {
-			if e, err := s.Store.GetEntryByMedia(u.ID, m.ID); err == nil {
+			if u.Limits.Hides(m) {
+				continue
+			}
+			if e, err := s.entryOf(u, m.ID); err == nil {
 				c.EntryID, c.Status = e.ID, e.Status.Label(core.Anime)
 			}
 		}

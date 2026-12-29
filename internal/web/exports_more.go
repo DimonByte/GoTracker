@@ -140,7 +140,7 @@ func (s *Server) exportMore(w http.ResponseWriter, r *http.Request, u *core.User
 	case "inventory":
 		attach("text/csv; charset=utf-8", "csv")
 		cw := csv.NewWriter(w)
-		_ = cw.Write([]string{"Title", "Type", "Format", "Edition", "Location", "Price", "Currency", "Purchased", "Store", "Condition", "Quantity", "Notes"})
+		_ = cw.Write([]string{"Title", "Type", "Format", "Edition", "Location", "Price", "Currency", "Purchased", "Store", "Condition", "Quantity", "Notes", "Number", "Lent to", "Lent on", "Due back"})
 		for _, it := range s.Store.AllInventory(u.ID) {
 			if t != "" && it.Type != t {
 				continue
@@ -149,7 +149,7 @@ func (s *Server) exportMore(w http.ResponseWriter, r *http.Request, u *core.User
 			if it.Price != nil {
 				price = strconv.FormatFloat(*it.Price, 'f', 2, 64)
 			}
-			_ = cw.Write([]string{it.Title, string(it.Type), it.Format, it.Edition, it.Location, price, it.Currency, it.PurchasedAt, it.Store, it.Condition, strconv.Itoa(it.Quantity), it.Notes})
+			_ = cw.Write([]string{it.Title, string(it.Type), it.Format, it.Edition, it.Location, price, it.Currency, it.PurchasedAt, it.Store, it.Condition, strconv.Itoa(it.Quantity), it.Notes, strconv.FormatInt(it.ID, 10), it.LentTo, it.LentAt, it.DueAt})
 		}
 		cw.Flush()
 	case "ics":

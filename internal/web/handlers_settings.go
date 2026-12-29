@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -15,7 +16,7 @@ import (
 	"gotracker/internal/meta"
 )
 
-// userProvider is one row of Settings → Metadata providers.
+// userProvider is one row of Data Providers → My metadata.
 type userProvider struct {
 	Key, Name, Notice string
 	KeyURL            string // where to get a key
@@ -118,10 +119,10 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	newTok := takeOnce("token|" + sessionKey(r))
 	vOn, vUnlocked := s.Store.VaultState(u.ID)
-	data := map[string]any{"TwoFA": s.settings2FAData(u, r), "VaultOn": vOn, "VaultUnlocked": vUnlocked, "S": u.Settings, "RatingSystems": core.RatingSystems, "Tokens": s.Store.ListAPITokens(u.ID), "NewToken": newTok,
+	data := map[string]any{"TwoFA": s.settings2FAData(u, r), "VaultOn": vOn, "VaultUnlocked": vUnlocked, "Hidden": s.hiddenFor(r), "S": u.Settings, "RatingSystems": core.RatingSystems, "Tokens": s.Store.ListAPITokens(u.ID), "NewToken": newTok,
 		"Sections": core.HomeSectionNames, "Providers": s.userProviders(u), "TabOrder": tabOrderRows(u.Settings), "BarOrder": statusBarRows(u.Settings),
 		"TrailerRows": trailerRows(u.Settings), "YouTubeKey": s.Store.GetSetting("youtube_api_key") != "", "Services": dataServices,
-		"Devices": s.Store.ListSessions(u.ID), "ThisDevice": core.SessionID(s.sessionToken(r)), "SignIns": s.Store.SignIns(u.ID, 15)}
+		"Devices": s.Store.ListSessions(u.ID), "Reading": s.readingData(u, r), "ThisDevice": core.SessionID(s.sessionToken(r)), "SignIns": s.Store.SignIns(u.ID, 15)}
 	s.render(w, "settings", s.page(r, "Settings", "settings", data))
 }
 
@@ -192,6 +193,9 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+	}
+	if parts["reading"] || all {
+		st.NoReadProgress = r.FormValue("read_progress") != "on"
 	}
 	if parts["scoring"] || all {
 		st.RatingSystem = r.FormValue("rating_system")
@@ -618,6 +622,7 @@ var providerKeyURL = map[string]string{
 	"hardcover":   "https://hardcover.app/account/api",
 	"giantbomb":   "https://www.giantbomb.com/api/",
 	"rawg":        "https://rawg.io/apidocs",
+	"omdb":        "https://www.omdbapi.com/apikey.aspx",
 	"listennotes": "https://www.listennotes.com/api/",
 	"metron":      "https://metron.cloud/accounts/signup/",
 	"spotify":     "https://developer.spotify.com/dashboard",
@@ -671,7 +676,18 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	st.HideAgeBadge = r.FormValue("show_age") != "on"
 	st.HideScoreBadge = r.FormValue("show_score") != "on"
 	st.HideStatusChip = r.FormValue("show_status") != "on"
-	st.ShowBackdrops = r.FormValue("backdrops") == "on"
+	pick := func(field string, dst *string, ok ...string) { // a page design: one of ok, or the usual one
+		if r.Form.Has(field) {
+			*dst = ""
+			if v := r.FormValue(field); slices.Contains(ok, v) {
+				*dst = v
+			}
+		}
+	}
+	pick("entry_design", &st.EntryDesign, "a", "b")
+	pick("library_design", &st.LibraryDesign, "b")
+	pick("people_design", &st.PeopleDesign, "b", "c")
+	pick("tag_design", &st.TagDesign, "a", "classic")
 	if r.Form.Has("types_sent") { // Media types shown in the sidebar
 		setVisibleTypes(&st, r.Form["types"])
 		st.HideHiddenNav = r.FormValue("hide_hidden_nav") == "on"
@@ -712,7 +728,6 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 	st.HoverPreviewOff = r.FormValue("hover_preview") != "on"
 	st.EntryTabsFlat = r.FormValue("entry_tabs_pill") != "on"
 	st.LibQuickOff = r.FormValue("lib_quick") != "on"
-	st.EntryTabsPill = false
 	if v := formInt(r, "cast_shown"); v > 0 {
 		st.CastShown = min(v, core.MaxPeople)
 	}
@@ -786,7 +801,7 @@ func (s *Server) settingsApps(w http.ResponseWriter, r *http.Request) {
 	redirectMsg(w, r, "/settings#apps", "Saved", "")
 }
 
-// settingsPlayback saves Settings → Playback & sound: videos in hover
+// settingsPlayback saves Settings → Previews & sounds: videos in hover
 // previews and sound effects.
 func (s *Server) settingsPlayback(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)

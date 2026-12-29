@@ -630,7 +630,7 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
     ["keydown", "pointerdown"].forEach((ev) => document.addEventListener(ev, soundOn, true));
     if (v.readyState >= 1) autoStart(); else v.addEventListener("loadedmetadata", autoStart, { once: true });
 
-    // where you were (Settings → Playback → continue where I stopped), or ?t=
+    // where you were (Settings → Video player → continue where I stopped), or ?t=
     const q = new URLSearchParams(location.search), startAt = parseFloat(q.get("t") || "0");
     // (kept under the file's name; its number changes when files are added)
     const spotKey = `pos-${tvp.dataset.entry}-${tvp.dataset.fileRel}`;
@@ -750,7 +750,7 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
     }
     const stay = () => { clearInterval(countT); countT = 0; stayed = true; if (upNext) upNext.hidden = true; wake(playBtn); };
 
-    // subtitles: the setting's choice first (Settings → Playback)
+    // subtitles: the setting's choice first (Settings → Video player)
     const tracks = Array.from(v.textTracks || []);
     const subsList = $("#tvpSubsList");
     tracks.forEach((t, i) => { const b = document.createElement("button"); b.type = "button"; b.dataset.sub = i; b.textContent = t.label || `Track ${i + 1}`; subsList.append(b); });

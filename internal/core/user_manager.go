@@ -90,6 +90,7 @@ func (s *Store) CreateUser(username, password string, admin bool) (*User, error)
 		return nil, err
 	}
 	id, _ := res.LastInsertId()
+	forgetVault(id) // a deleted account's number can be given out again
 	return s.GetUser(id)
 }
 
@@ -110,14 +111,36 @@ func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 
 const userCols = `id,username,password_hash,is_admin,settings,created_at,profile`
 
+// withLimits adds what an admin has limited. An age limit also keeps the
+// person's own "show adult titles" choice off.
+func (s *Store) withLimits(u *User, err error) (*User, error) {
+	if err != nil {
+		return u, err
+	}
+	u.Limits = Limits{MaxAge: -1}
+	if !u.IsAdmin {
+		u.Limits = s.limitsOf(u.ID)
+	}
+	if u.Limits.MaxAge >= 0 {
+		u.Settings.ShowAdult = false
+	}
+	if u.Limits.Off[FeatTrailer] { // as if they never agreed to the players, and aren't asked
+		u.Settings.TrailersAgreed, u.Settings.TrailerAskHidden = "", true
+	}
+	if u.Limits.Off[FeatOnline] {
+		u.Settings.SearchLibrary = true
+	}
+	return u, nil
+}
+
 // GetUser loads a user by id.
 func (s *Store) GetUser(id int64) (*User, error) {
-	return scanUser(s.DB.QueryRow(`SELECT `+userCols+` FROM users WHERE id=?`, id))
+	return s.withLimits(scanUser(s.DB.QueryRow(`SELECT `+userCols+` FROM users WHERE id=?`, id)))
 }
 
 // GetUserByName loads a user by username.
 func (s *Store) GetUserByName(name string) (*User, error) {
-	return scanUser(s.DB.QueryRow(`SELECT `+userCols+` FROM users WHERE username=?`, name))
+	return s.withLimits(scanUser(s.DB.QueryRow(`SELECT `+userCols+` FROM users WHERE username=?`, name)))
 }
 
 // ListUsers returns all users.
@@ -134,6 +157,10 @@ func (s *Store) ListUsers() ([]*User, error) {
 			return nil, err
 		}
 		out = append(out, u)
+	}
+	_ = rows.Close()
+	for _, u := range out {
+		_, _ = s.withLimits(u, nil)
 	}
 	return out, nil
 }
@@ -182,6 +209,11 @@ func (s *Store) SetPassword(userID int64, password string) error {
 
 // SetAdmin toggles admin rights.
 func (s *Store) SetAdmin(userID int64, admin bool) error {
+	if admin { // an admin has no limits
+		if err := s.SetLimits(userID, Limits{MaxAge: -1}); err != nil {
+			return err
+		}
+	}
 	_, err := s.DB.Exec(`UPDATE users SET is_admin=? WHERE id=?`, admin, userID)
 	return err
 }

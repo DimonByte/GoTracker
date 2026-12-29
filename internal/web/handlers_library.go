@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -331,6 +332,7 @@ type hiddenTab struct {
 }
 
 type libData struct {
+	Desk *libDesk // the Workbench design's left column (library_desk.go), nil on the usual page
 	// the filters a link on an entry's Details opened this page with, each
 	// with the address without it
 	Picked []filterChip
@@ -382,9 +384,6 @@ type libData struct {
 	Custom       string     // custom status filter
 	Lists        []core.List
 	Chips        []filterChip // smart lists of this library, as quick filters
-	Inventory    []*core.InventoryItem
-	Totals       map[string]float64
-	Owned        *ownedView // Owned & inventory: titles or copies, and the local-files filter
 	People       []core.FavPerson
 	Keep         template.URL // "&view=…&sort=…" carried over by the status tabs
 	Kind         string       // Anime only: "shows" or "movies" (Settings → Appearance puts both in the menu)
@@ -392,6 +391,7 @@ type libData struct {
 	Similar      *simPage     // "Find similar": the options and why each matched
 	Mean         float64      // mean score 0-100 (0 = nothing scored)
 	MeanN        int
+	Done         core.LibraryTotals // episodes, time and rewatches in this library
 	TypeTabs     []libTab   // Owned & inventory: one tab per library
 	StrayEnd     int        // entries with a finish date that aren't completed
 	DefaultTab   string     // the tab this page opens on when no tab is chosen ("" = All)
@@ -424,23 +424,27 @@ func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter,
 	// the view sticks: remember the last one chosen for this page, and carry
 	// view/sort/filters over when switching status tabs
 	viewKey := r.URL.Path
+	viewPage, viewStart := viewKey, u.Settings.DefaultView
+	if u.Settings.LibraryDesign == "b" && strings.HasPrefix(viewKey, "/library/") { // Workbench keeps a view of its own, a list to begin with
+		viewPage, viewStart = viewKey+"|b", "list"
+	}
 	if d.View != "" {
-		if u.Settings.ViewByType[viewKey] != d.View {
+		if u.Settings.ViewByType[viewPage] != d.View {
 			st := u.Settings
 			m := map[string]string{}
 			for k, v := range st.ViewByType {
 				m[k] = v
 			}
-			m[viewKey] = d.View
+			m[viewPage] = d.View
 			st.ViewByType = m
 			_ = s.Store.SaveUserSettings(u.ID, st)
 			u.Settings = st
 		}
-	} else if v := u.Settings.ViewByType[viewKey]; v != "" {
+	} else if v := u.Settings.ViewByType[viewPage]; v != "" {
 		d.View = v
 	}
 	if d.View == "" {
-		d.View = u.Settings.DefaultView
+		d.View = viewStart
 	}
 	// the sort sticks the same way
 	dir := q.Get("dir")
@@ -638,6 +642,7 @@ func (s *Server) libraryPage(w http.ResponseWriter, r *http.Request) {
 	f, d := s.libraryFilter(r, u)
 	f.Type = t
 	d.Mean, d.MeanN = s.Store.MeanScore(u.ID, t, d.Kind)
+	d.Done = s.Store.LibraryTotals(u.ID, t, d.Kind)
 	if core.GameType(t) {
 		if f.Installed != "" {
 			s.checkInstalled(u)
@@ -685,15 +690,18 @@ func (s *Server) libraryPage(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, c := range u.Settings.CustomStatuses {
 		var n int
-		_ = s.Store.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.type=? AND e.custom_status=?`+kind, u.ID, t, c.Key).Scan(&n)
+		_ = s.Store.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id AND`+core.AgeOK+` WHERE e.user_id=? AND m.type=? AND e.custom_status=?`+kind, u.ID, t, c.Key).Scan(&n)
 		d.Counts[string(c.Base)+":"+c.Key] = n
 	}
 	var noScore int
-	_ = s.Store.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.type=? AND e.status='completed' AND e.score IS NULL`+kind, u.ID, t).Scan(&noScore)
+	_ = s.Store.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id AND`+core.AgeOK+` WHERE e.user_id=? AND m.type=? AND e.status='completed' AND e.score IS NULL`+kind, u.ID, t).Scan(&noScore)
 	var strayEnd int
-	_ = s.Store.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.type=? AND `+core.StrayEndDateSQL+kind, u.ID, t).Scan(&strayEnd) // #nosec G202 -- a constant condition
+	_ = s.Store.DB.QueryRow(`SELECT count(*) FROM entries e JOIN media m ON m.id=e.media_id AND`+core.AgeOK+` WHERE e.user_id=? AND m.type=? AND `+core.StrayEndDateSQL+kind, u.ID, t).Scan(&strayEnd) // #nosec G202 -- a constant condition
 	d.StrayEnd = strayEnd
 	d.Tabs = buildTabs(u.Settings, t, d, noScore, strayEnd)
+	if u.Settings.LibraryDesign == "b" {
+		d.Desk = s.libraryDesk(u, r, t, d)
+	}
 	d.Chips = s.filterChips(u, d.BaseURL, r.URL.RequestURI())
 	if !u.Settings.NoMeanGrade {
 		d.Grade = meanGrade(d.Mean)
@@ -752,7 +760,11 @@ func (s *Server) allLibrariesPage(w http.ResponseWriter, r *http.Request) {
 	d.Counts = s.Store.StatusCounts(u.ID, "", "")
 	d.Genres = s.Store.Genres(u.ID, "")
 	d.Mean, d.MeanN = s.Store.MeanScore(u.ID, "", "")
+	d.Done = s.Store.LibraryTotals(u.ID, "", "")
 	d.BaseURL, d.Heading, d.ShowType = "/library/all", "All libraries", true
+	if u.Settings.LibraryDesign == "b" && similarTo == nil && !d.Hidden {
+		d.Desk = s.libraryDesk(u, r, f.Type, d)
+	}
 	d.Chips = s.filterChips(u, d.BaseURL, r.URL.RequestURI())
 	if d.Query != "" {
 		d.Heading = "“" + d.Query + "” in your libraries"
@@ -773,135 +785,6 @@ func (s *Server) allLibrariesPage(w http.ResponseWriter, r *http.Request) {
 		d.Physical = s.Store.PhysicalEntries(u.ID)
 	}
 	s.render(w, "library", p)
-}
-
-// ownedView: Owned & inventory lists your copies in three tabs by their
-// format — Physical, Digital and Other — Physical first. An entry marked
-// owned without a copy yet is listed too, under its format (Other when it
-// has none), with a link to add the details. Digital copies GoTracker added
-// by itself from local files can be left out.
-type ownedView struct {
-	Kind       string        // "physical", "digital" or "other"
-	Kinds      []ownedTab    // the three tabs
-	HideAuto   bool          // leave out copies that only come from local files
-	N          int           // copies listed
-	Bare       int           // of them, entries marked owned without a copy
-	Auto       int           // copies added from local files (in this library tab)
-	PerEntry   map[int64]int // copies per entry, for the covers
-	ToggleAuto template.URL
-	Gone       []goneCopy // copies from local files whose files have gone
-}
-
-type ownedTab struct {
-	Key, Label, Icon string
-	N                int
-	Href             template.URL
-	On               bool
-}
-
-func (s *Server) ownedPage(w http.ResponseWriter, r *http.Request) {
-	u := s.currentUser(r)
-	q := r.URL.Query()
-	f, d := s.libraryFilter(r, u)
-	f.Owned = true
-	if t := core.MediaType(q.Get("type")); t.Valid() {
-		f.Type = t
-	}
-	ov := &ownedView{Kind: q.Get("show"), HideAuto: q.Get("auto") == "hide", PerEntry: map[int64]int{}}
-	switch ov.Kind {
-	case "physical", "digital", "other":
-	default:
-		ov.Kind = "physical"
-	}
-	f.NoAutoOnly = ov.HideAuto
-	s.finishLib(d, f)
-	d.Counts = map[string]int{}
-	d.BaseURL, d.Heading, d.ShowType = "/owned", "Owned & inventory", true
-	// links keep the library tab, the copy tab and the local-files choice
-	link := func(t core.MediaType, kind string, hide bool) template.URL {
-		v := url.Values{}
-		if t != "" {
-			v.Set("type", string(t))
-		}
-		if kind != "physical" {
-			v.Set("show", kind)
-		}
-		if hide {
-			v.Set("auto", "hide")
-		}
-		if len(v) == 0 {
-			return "/owned"
-		}
-		return template.URL("/owned?" + v.Encode()) // #nosec G203 -- built from fixed keys and a built-in type
-	}
-	// every copy, and the entries marked owned that have none yet
-	rows := s.Store.AllInventory(u.ID)
-	hasCopy := map[int64]bool{}
-	for _, i := range rows {
-		hasCopy[i.EntryID] = true
-	}
-	all, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Owned: true, Limit: 100000})
-	for _, e := range all {
-		if e.Owned && !hasCopy[e.ID] {
-			rows = append(rows, &core.InventoryItem{UserID: u.ID, EntryID: e.ID, Format: e.OwnedFormat, Quantity: 1,
-				Title: e.Media.Title, Type: e.Media.Type, Cover: e.Cover(), Bare: true})
-		}
-	}
-	sort.SliceStable(rows, func(i, j int) bool { return strings.ToLower(rows[i].Title) < strings.ToLower(rows[j].Title) })
-	ov.Gone = s.goneAutoCopies(u, rows)
-	kindN := map[string]int{}
-	typeN := map[core.MediaType]int{}
-	var keep []*core.InventoryItem
-	for _, i := range rows {
-		if i.Auto() {
-			if f.Type == "" || i.Type == f.Type {
-				ov.Auto++
-			}
-			if ov.HideAuto {
-				continue
-			}
-		}
-		k := core.CopyKind(i.Format)
-		if k == ov.Kind {
-			typeN[i.Type]++
-		}
-		if f.Type != "" && i.Type != f.Type {
-			continue
-		}
-		kindN[k]++
-		if k != ov.Kind {
-			continue
-		}
-		keep = append(keep, i)
-		if i.Bare {
-			ov.Bare++
-		}
-	}
-	for _, t := range []ownedTab{{Key: "physical", Label: "Physical copies", Icon: "box"}, {Key: "digital", Label: "Digital copies", Icon: "download"}, {Key: "other", Label: "Other copies", Icon: "layers"}} {
-		t.N, t.Href, t.On = kindN[t.Key], link(f.Type, t.Key, ov.HideAuto), t.Key == ov.Kind
-		ov.Kinds = append(ov.Kinds, t)
-	}
-	// library tabs: copies of this kind per library
-	total := 0
-	for _, n := range typeN {
-		total += n
-	}
-	d.TypeTabs = append(d.TypeTabs, libTab{Label: "All", Href: link("", ov.Kind, ov.HideAuto), Icon: "layers", Active: f.Type == "", Count: total})
-	for _, ti := range core.AllTypes() {
-		if n, ok := typeN[ti.Key]; ok {
-			d.TypeTabs = append(d.TypeTabs, libTab{Label: ti.Name, Href: link(ti.Key, ov.Kind, ov.HideAuto), Icon: ti.Icon, Active: f.Type == ti.Key, Count: n})
-		}
-	}
-	if len(d.TypeTabs) < 3 { // "All" and one library show the same thing: no tab row (kit §12: no filler)
-		d.TypeTabs = nil
-	}
-	d.Inventory = keep
-	d.Totals = core.InventoryTotals(keep)
-	ov.N = len(keep)
-	ov.ToggleAuto = link(f.Type, ov.Kind, !ov.HideAuto)
-	d.Owned = ov
-	d.Physical = s.Store.PhysicalEntries(u.ID)
-	s.render(w, "library", s.page(r, "Owned & inventory", "owned", d))
 }
 
 func (s *Server) favoritesPage(w http.ResponseWriter, r *http.Request) {
@@ -1080,6 +963,10 @@ func (s *Server) searchPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/library/all?q="+url.QueryEscape(q), http.StatusSeeOther)
 		return
 	}
+	if !u.Can(core.FeatOnline) {
+		s.refuse(w, r, core.FeatOnline)
+		return
+	}
 	t := s.searchType(r)
 	adult := u.Settings.ShowAdult
 	if v := r.URL.Query().Get("adult"); v != "" {
@@ -1098,7 +985,11 @@ func (s *Server) searchPage(w http.ResponseWriter, r *http.Request) {
 		}
 		online = append(online, p.Name())
 	}
-	data := map[string]any{"Query": q, "Adult": adult, "Provider": r.URL.Query().Get("provider"), "Providers": provs, "Online": online, "All": all}
+	only := r.URL.Query().Get("provider")
+	if !slices.ContainsFunc(provs, func(p meta.Provider) bool { return p.Key() == only }) {
+		only = "" // the site chosen for another library
+	}
+	data := map[string]any{"Query": q, "Adult": adult, "AdultSet": adult != u.Settings.ShowAdult, "Provider": only, "Providers": provs, "Online": online, "All": all}
 	if q != "" {
 		local, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: t, Query: q, Limit: 12, Sort: "title"})
 		data["Local"] = local
@@ -1132,7 +1023,7 @@ func (s *Server) searchResults(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	t := s.searchType(r)
-	adult := r.URL.Query().Get("adult") == "1"
+	adult := r.URL.Query().Get("adult") == "1" && u.Limits.MaxAge < 0
 	prov := s.Reg.Get(r.URL.Query().Get("provider"))
 	if prov == nil || q == "" {
 		http.NotFound(w, r)
@@ -1162,6 +1053,13 @@ func (s *Server) searchResults(w http.ResponseWriter, r *http.Request) {
 		}
 		g.Results = append([]meta.Result(nil), g.Results...)
 	}
+	g.Results = slices.DeleteFunc(g.Results, func(x meta.Result) bool {
+		if u.Limits.MaxAge < 0 {
+			return false
+		}
+		m, err := s.Store.FindMediaByExternal(providerIDKey(x.Provider), x.ID)
+		return x.IsAdult || err == nil && u.Limits.Hides(m)
+	})
 	for i := range g.Results {
 		res := &g.Results[i]
 		if m, err := s.Store.FindMediaByExternal(providerIDKey(res.Provider), res.ID); err == nil {
@@ -1207,6 +1105,9 @@ func (s *Server) AddFromProvider(ctx context.Context, u *core.User, provider, id
 			}
 			m = fm
 		}
+		if u.Limits.Hides(m) {
+			return nil, errTooOld
+		}
 		localPath = takeLocalPath(m)
 		if found, err2 := s.Store.FindMediaAny(m); err2 == nil {
 			media = found
@@ -1218,6 +1119,9 @@ func (s *Server) AddFromProvider(ctx context.Context, u *core.User, provider, id
 			}
 			media = m
 		}
+	}
+	if u.Limits.Hides(media) {
+		return nil, errTooOld
 	}
 	if e, err := s.Store.GetEntryByMedia(u.ID, media.ID); err == nil {
 		return e, nil
@@ -1320,7 +1224,7 @@ func mediaFromForm(r *http.Request, m *core.Media) {
 		ageIn = strings.TrimSpace(r.FormValue("age_rating_custom"))
 	}
 	wasAdult, ageChanged := m.AgeMin >= 18 || m.AgeRating == "18+", false
-	if v := ageIn; v != m.AgeRating {
+	if v := ageIn; v != m.AgeRating && !ageLimited(r) { // someone with an age limit can't change ratings
 		ageChanged = true
 		if v == "" {
 			m.AgeRating, m.AgeMin = "", -1
@@ -1489,6 +1393,10 @@ func (s *Server) manualPost(w http.ResponseWriter, r *http.Request) {
 	mediaFromForm(r, m)
 	if !m.Type.Valid() || m.Title == "" {
 		redirectMsg(w, r, "/manual?type="+string(m.Type), "", "Type and title are required")
+		return
+	}
+	if u.Limits.Hides(m) {
+		redirectMsg(w, r, "/manual?type="+string(m.Type), "", "Your account only shows titles with an age rating up to its limit, so this one can't be added by hand")
 		return
 	}
 	if v := strings.TrimSpace(r.FormValue("source_url")); v != "" {
@@ -1670,7 +1578,7 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if e.LocalPath != "" {
 		if !s.pathAllowed(u, e.LocalPath) {
-			data["FilesErr"] = "This path is outside the media folders an admin allowed (Admin → Media)."
+			data["FilesErr"] = "This path is outside the media folders an admin allowed (Data Providers → Media folders)."
 		} else if files, groups, err := s.entryMediaFiles(e); err != nil {
 			data["FilesErr"] = "Cannot read it right now: " + err.Error()
 		} else {

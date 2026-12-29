@@ -128,7 +128,10 @@ func (s *Server) buildExtras(u *core.User, e *core.Entry) entryExtras {
 			prov, _ := r["p"].(string)
 			id, _ := r["id"].(string)
 			if rm, err := s.Store.FindMediaByExternal(prov, id); err == nil && rm != nil {
-				if re, err := s.Store.GetEntryByMedia(u.ID, rm.ID); err == nil && re != nil {
+				if u.Limits.Hides(rm) {
+					continue
+				}
+				if re, err := s.entryOf(u, rm.ID); err == nil && re != nil {
 					c.InLibrary, c.URL = true, fmt.Sprintf("/entry/%d", re.ID)
 					c.Status = u.Settings.StatusLabelFor(re.Status, rm.Type, re.CustomStatus)
 				}

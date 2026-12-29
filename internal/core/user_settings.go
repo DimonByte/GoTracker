@@ -226,7 +226,6 @@ type UserSettings struct {
 	HoverPreviewOff bool              `json:"hover_preview_off,omitempty"` // no preview when hovering a card
 	CastShown       int               `json:"cast_shown,omitempty"`        // people in the cast on an entry page before "Load more" (0 = 18)
 	StaffShown      int               `json:"staff_shown,omitempty"`       // the same for the staff (0 = 16)
-	EntryTabsPill   bool              `json:"entry_tabs_pill,omitempty"`   // no longer used: pills are the default now (see EntryTabsFlat)
 	EntryTabsFlat   bool              `json:"entry_tabs_flat,omitempty"`   // entry page tabs as plain tabs instead of pills
 	// Home page background: "" none, "image" (HomeBgImage), "library" (a random
 	// background picture from HomeBgLib, "" = every library) or "shots" (a random
@@ -245,7 +244,6 @@ type UserSettings struct {
 	HideAgeBadge      bool              `json:"hide_age"`                  // hide age rating on covers
 	HideScoreBadge    bool              `json:"hide_score"`                // hide my score on covers
 	HideStatusChip    bool              `json:"hide_status"`               // hide status on covers
-	ShowBackdrops     bool              `json:"backdrops"`                 // blurred backdrop behind library pages
 	Language          string            `json:"ui_language,omitempty"`     // interface language (locale code, "" = English)
 	NameLanguage      string            `json:"name_language"`             // western (first last), romaji (family first), native
 	IconSet           string            `json:"icon_set"`                  // mono, colour, retro, corporate
@@ -308,10 +306,17 @@ type UserSettings struct {
 	PlayerBest       bool              `json:"player_best,omitempty"`         // open the largest (highest-quality) version of a file
 	PlayerResume     bool              `json:"player_resume,omitempty"`       // pick up where you stopped (otherwise start at the beginning)
 	NoResumeAsk      bool              `json:"no_resume_ask,omitempty"`       // no "Continue from…?" box when a title was left on another device
+	NoReadProgress   bool              `json:"no_read_progress,omitempty"`    // reading a book here or on an e-reader doesn't move its progress
 	MarkSkips        bool              `json:"mark_skips,omitempty"`          // mark the parts you skipped on the seek bar
 	SavedTags        []string          `json:"saved_tags,omitempty"`          // tags made in the tag manager (kept even before any entry has them)
 	AutoPruneTags    bool              `json:"auto_prune_tags,omitempty"`     // drop saved tags no entry uses
-	TagsView         string            `json:"tags_view,omitempty"`           // Tags & genres page: "" (picture tiles) or "basic" (pills only)
+	// Page designs (Settings → Appearance): "" is the usual page. The tag and
+	// studio pages start on Workbench, so there the usual one is "classic".
+	EntryDesign   string `json:"entry_design,omitempty"`   // "a" Stage, "b" Workbench
+	LibraryDesign string `json:"library_design,omitempty"` // "b" Workbench
+	PeopleDesign  string `json:"people_design,omitempty"`  // Characters & people: "b" Workbench, "c" Casting board
+	TagDesign     string `json:"tag_design,omitempty"`     // "" Workbench, "a" Stage, "classic"
+	TagsView      string `json:"tags_view,omitempty"`      // Tags & genres page: "" (picture tiles) or "basic" (pills only)
 	// AllowCompare lets other people on this server who also allow it compare
 	// their scores with yours (Compare page); off unless you turn it on.
 	AllowCompare     bool            `json:"allow_compare,omitempty"`

@@ -59,7 +59,7 @@ func (s *Server) libraryStorage(ctx context.Context, u *core.User, t core.MediaT
 		FROM media m WHERE m.type=? AND m.id IN (SELECT media_id FROM entries WHERE user_id=?)`, t, u.ID).Scan(&st.Metadata)
 	var eps int64
 	_ = db.QueryRowContext(ctx, `SELECT coalesce(sum(length(x.title)+length(x.synopsis)+length(x.thumb)+length(x.thumb_alt)),0)
-		FROM media_episodes x WHERE x.media_id IN (SELECT e.media_id FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND m.type=?)`, u.ID, t).Scan(&eps)
+		FROM media_episodes x WHERE x.media_id IN (SELECT e.media_id FROM entries e JOIN media m ON m.id=e.media_id AND`+core.AgeOK+` WHERE e.user_id=? AND m.type=?)`, u.ID, t).Scan(&eps)
 	st.Metadata += eps
 	// images and cached pictures
 	rows, err := db.QueryContext(ctx, `SELECT m.id, m.cover_local, m.backdrop_local, m.cover_url, m.backdrop_url, m.cast_json, m.staff, m.extra

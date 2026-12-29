@@ -1,0 +1,43 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}{{$x := $d.P}}{{$f := $d.Facts}}
+<p class="muted small"><a href="/people">{{icon "arrow-left"}} Characters &amp; people</a></p>
+<div class="pp pp-{{$d.Design}}">
+<aside class="pp-me">{{template "personPic" .}}
+  {{if eq $d.Design "c"}}{{template "personName" .}}{{end}}
+  {{template "personActs" .}}
+  {{if eq $d.Design "b"}}<dl class="pp-dl">{{if $x.Roles}}<div><dt>{{if eq $x.Kind "character"}}Part{{else}}Roles{{end}}</dt><dd>{{range $i, $r := $x.Roles}}{{if lt $i 8}}{{if $i}}, {{end}}{{$r}}{{end}}{{end}}</dd></div>{{end}}
+    {{if and $d.Langs (ne $x.Kind "character")}}<div><dt>Heard in</dt><dd>{{range $i, $l := $d.Langs}}{{if $i}}, {{end}}{{tx $p .Lang}}{{end}}</dd></div>{{end}}
+    {{with $d.Titles}}<div><dt>From</dt><dd>{{(index . 0).Title}}</dd></div>{{end}}</dl>{{end}}
+  {{if $d.Hidden}}<span class="chip inline warn">{{icon "eye-off"}} Hidden from your list</span>{{end}}
+  {{if eq $d.Design "c"}}{{template "personAbout" .}}{{end}}
+  {{template "personLinks" .}}</aside>
+<div class="pp-main">
+  {{if eq $d.Design "b"}}{{template "personName" .}}
+  {{if $d.Titles}}<dl class="td-facts"><div><dt>In your titles</dt><dd>{{$f.Titles}}</dd></div><div><dt>Finished</dt><dd>{{$f.Done}}</dd></div>{{with $f.Avg}}<div><dt>Your average</dt><dd>{{.}}{{with $f.Versus}} <small>{{.}}</small>{{end}}</dd></div>{{end}}{{if $f.Minutes}}<div><dt>Time with them</dt><dd>{{minutes $f.Minutes}}</dd></div>{{end}}</dl>{{end}}
+  {{template "personAbout" .}}{{end}}
+
+  {{if eq $x.Kind "character"}}{{template "castCharacter" .}}{{else}}{{template "castPerson" .}}{{end}}
+  {{if not $d.Titles}}<p class="muted">Not in any of your titles. Use the searches here to find them.</p>{{end}}
+  {{template "personCommon" .}}
+</div></div>{{end}}
+
+{{define "personName"}}{{$x := .Data.P}}{{$f := .Data.Facts}}<div class="pp-name"><h1>{{$x.Name}}</h1>{{with $x.Native}}<p class="muted">{{.}}</p>{{end}}
+  {{if eq .Data.Design "c"}}<p>{{if eq $x.Kind "character"}}{{with .Data.Titles}}From <a href="/entry/{{(index . 0).EntryID}}">{{(index . 0).Title}}</a>{{if gt $f.Titles 1}} and {{sub $f.Titles 1}} more{{end}}.{{end}}{{else}}{{range $i, $r := $x.Roles}}{{if lt $i 3}}{{if $i}}, {{end}}{{$r}}{{end}}{{end}}{{if $x.Roles}}. {{end}}{{if .Data.NFaces}}{{.Data.NFaces}} {{if eq .Data.NFaces 1}}face{{else}}faces{{end}} in {{end}}{{$f.Titles}} of your titles.{{end}}{{with $f.Avg}} You give them <b>{{.}}</b>{{with $f.Versus}}, {{.}}{{end}}.{{end}}</p>{{end}}</div>{{end}}
+
+{{define "castPerson"}}{{$p := .}}{{$d := .Data}}
+{{if eq $d.Design "c"}}{{if $d.Faces}}<section class="pp-sec"><h2>The faces they've been</h2><div class="faces{{if lt (len $d.Faces) 3}} few{{end}}">{{range $d.Faces}}<a class="face" href="{{.URL}}">{{template "facePic" (dict "Kind" "character" "Image" .Image)}}<span class="face-x">{{template "facePic" (dict "Kind" "title" "Image" .Cover)}}<span><b>{{.Name}}</b><small>{{.Title}}{{if gt .N 1}} and {{sub .N 1}} more{{end}}</small></span>{{if .Score}}{{template "avgPill" (dict "V" .Score "RS" $p.RS)}}{{end}}</span></a>{{end}}</div>
+  {{if gt $d.NFaces (len $d.Faces)}}<p class="muted small">{{len $d.Faces}} of {{$d.NFaces}}. The rest are in the table.</p>{{end}}</section>{{end}}{{end}}
+{{if $d.Titles}}<section class="pp-sec"><h2>{{if eq $d.Design "c"}}All their work{{else}}Your titles with them{{end}}</h2>{{template "castTitles" .}}</section>{{end}}
+{{with $d.Together}}<section class="pp-sec"><h2>Often works with</h2><div class="voices">{{range .}}<a href="{{.URL}}">{{template "facePic" .}}<span><b>{{.Name}}</b><small class="muted">{{.Note}}</small></span></a>{{end}}</div></section>{{end}}{{end}}
+
+{{define "castCharacter"}}{{$p := .}}{{$d := .Data}}
+{{with $d.Voices}}<section class="pp-sec"><h2>{{if eq $d.Design "c"}}The people behind them{{else}}Played by{{end}}</h2>
+{{if eq $d.Design "b"}}<table class="inv-table"><thead><tr><th>Person</th><th>Language</th><th class="h-price">In your titles</th><th class="h-price">Your average</th></tr></thead><tbody>{{range .}}<tr><td><a class="pw-who" href="{{.URL}}">{{template "facePic" (dict "Kind" "person" "Image" .Image)}}<b>{{.Name}}</b></a></td><td>{{if .Lang}}{{.Flag}} {{tx $p .Lang}}{{else}}<span class="muted">–</span>{{end}}</td><td class="h-price">{{.N}}</td><td class="h-price">{{template "avgPill" (dict "V" .Mean "RS" $p.RS)}}</td></tr>{{end}}</tbody></table>
+{{else}}<div class="voices">{{range .}}<a href="{{.URL}}">{{template "facePic" (dict "Kind" "person" "Image" .Image)}}<span><b>{{.Name}}</b><small class="muted">{{if .Lang}}{{tx $p .Lang}}, in{{else}}In{{end}} {{.N}} of your titles</small></span></a>{{end}}</div>{{end}}</section>{{end}}
+{{if eq $d.Design "c"}}{{if $d.AlsoAs}}<section class="pp-sec"><h2>You also know {{$d.Actor}} as</h2><div class="cb-pairs">{{range $d.AlsoAs}}{{template "castPair" .}}{{end}}</div></section>{{end}}
+{{with $d.Together}}<section class="pp-sec"><h2>Shares the screen with</h2><div class="cb-pairs">{{range .}}{{template "castPair" .}}{{end}}</div></section>{{end}}{{end}}
+{{if $d.Titles}}<section class="pp-sec"><h2>Appears in</h2>{{template "castTitles" .}}</section>{{end}}{{end}}
+
+{{define "castTitles"}}{{$p := .}}{{$d := .Data}}{{$x := $d.P}}<table class="inv-table pp-titles"><thead><tr><th>Title</th><th>{{if eq $x.Kind "character"}}Played by{{else}}Role{{end}}</th><th class="pw-for">Kind</th><th class="pw-for">Year</th><th>Status</th><th class="h-price">Your score</th></tr></thead><tbody>
+{{range $t := $d.Titles}}<tr><td><a class="pw-who" href="/entry/{{.EntryID}}">{{template "facePic" (dict "Kind" "title" "Image" .Cover)}}<b>{{.Title}}</b></a></td>
+  <td>{{range $i, $o := .Parts}}{{if lt $i 3}}<a class="pw-who sm" href="/people/view?kind={{$d.Other}}&amp;name={{$o.Name}}&amp;from={{$t.EntryID}}">{{template "facePic" (dict "Kind" $d.Other "Image" $o.Image)}}<span>{{$o.Name}}</span></a>{{end}}{{end}}{{if gt (len .Parts) 3}}<small>and {{sub (len .Parts) 3}} more</small>{{end}}{{if not .Parts}}{{.Role}}{{end}}</td>
+  <td class="pw-for">{{(typeInfo .Type).Singular}}</td><td class="pw-for">{{with .Year}}{{.}}{{end}}</td><td>{{template "statusLine" (dict "T" . "U" $p.User.Settings)}}</td><td class="h-price">{{template "avgPill" (dict "V" .Score "RS" $p.RS)}}</td></tr>{{end}}</tbody></table>{{end}}

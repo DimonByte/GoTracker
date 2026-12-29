@@ -290,7 +290,7 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 	provs := s.adminProviderRows()
 	cacheBytes, cacheFiles := s.CacheSize()
 	data := map[string]any{
-		"Users": users, "DiscUsers": s.discAllowed(), "Leaving": s.Store.LeavingCounts(),
+		"Users": users, "LimitsOpen": int64(formInt(r, "limits")), "DiscUsers": s.discAllowed(), "Leaving": s.Store.LeavingCounts(),
 		"Info": s.Store.Info(), "Backups": s.Store.ListBackups(), "Providers": provs, "Encrypted": s.Store.Encrypted(), "ImgCompress": s.Store.GetSetting("image_compress") == "1", "ImgSched": s.compressDays() > 0, "ImgSchedDays": s.compressDaysShown(), "ImgLast": s.Store.GetSetting("last_image_compress_result"), "ImgCache": s.Store.GetSetting("image_cache") != "0", "CacheKeep": s.keepLibraryCache(), "CacheLives": s.cacheLifeView(), "LifeDays": lifeDays, "ImgQuality": imageQuality(s.Store.GetSetting("image_quality")), "EncSaved": encSaved(s.Store), "EncErr": encErr(s.Store),
 		"SteamKey": s.Store.GetSetting("steam_api_key"), "LastFMKey": s.Store.GetSetting("lastfm_api_key"), "MediaServersUsers": s.Store.GetSetting("media_servers_users") == "1",
 		"AutoBackup":      s.Store.GetSetting("auto_backup_hours"),
@@ -317,12 +317,17 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) adminUserCreate(w http.ResponseWriter, r *http.Request) {
-	_, err := s.Store.CreateUser(r.FormValue("username"), r.FormValue("password"), r.FormValue("admin") == "on")
+	admin := r.FormValue("admin") == "on"
+	u, err := s.Store.CreateUser(r.FormValue("username"), r.FormValue("password"), admin)
 	if err != nil {
 		redirectMsg(w, r, "/admin#users", "", err.Error())
 		return
 	}
-	redirectMsg(w, r, "/admin#users", "User created", "")
+	if !admin && r.FormValue("limit") == "on" {
+		redirectMsg(w, r, "/admin?limits="+itoa(u.ID)+"#users", u.Username+" was added. Now choose the limits", "")
+		return
+	}
+	redirectMsg(w, r, "/admin#users", u.Username+" was added", "")
 }
 
 func (s *Server) adminUserUpdate(w http.ResponseWriter, r *http.Request) {
@@ -372,6 +377,17 @@ func (s *Server) adminUserUpdate(w http.ResponseWriter, r *http.Request) {
 		_ = s.Store.DisableTOTP(id)
 		s.Store.LogHistory(core.HistoryEvent{UserID: me.ID, Action: "settings", Source: "admin", Detail: "reset two-factor login for user " + itoa(id)})
 		redirectMsg(w, r, "/admin#users", "Two-factor login turned off for that user. They can set it up again in Settings.", "")
+	case "limits":
+		u, err := s.Store.GetUser(id)
+		msg := ""
+		if err == nil {
+			msg, err = s.setLimits(me, u, r)
+		}
+		if err != nil {
+			redirectMsg(w, r, "/admin?limits="+itoa(id)+"#users", "", sentence(err))
+			return
+		}
+		redirectMsg(w, r, "/admin#users", msg, "")
 	case "disc":
 		u, err := s.Store.GetUser(id)
 		if err != nil {
@@ -574,7 +590,7 @@ func (s *Server) adminMedia(w http.ResponseWriter, r *http.Request) {
 		if part == "updates" { // the switch itself is on Scheduled jobs now
 			_ = s.Store.SetSetting("update_check", boolSetting(r.FormValue("update_check") == "on"))
 		}
-		back := "/admin#media"
+		back := "/data#computer"
 		if part == "updates" {
 			back = "/admin#updates"
 		}
@@ -597,7 +613,7 @@ func (s *Server) adminMedia(w http.ResponseWriter, r *http.Request) {
 	if n := s.relocateMoved(0); n > 0 {
 		msg += fmt.Sprintf(". Found %d titles in the new media folders and relinked them", n)
 	}
-	redirectMsg(w, r, "/admin#media", msg, "")
+	redirectMsg(w, r, "/data#computer", msg, "")
 }
 
 func imageQuality(v string) int {

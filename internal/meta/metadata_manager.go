@@ -101,7 +101,7 @@ var providerOrder = []string{
 	"itunes", "musicbrainz", "podcasts", "mangaupdates",
 	"igdb", "tvdb", "hardcover",
 	"audible", "giantbomb", "listennotes", "metron", "spotify", "anidb",
-	"jikan", "rawg",
+	"jikan", "rawg", "omdb", "bangumi",
 }
 
 func inOrder(key string) bool {
@@ -292,7 +292,7 @@ var idProviders = map[string]string{
 	"itunes": "itunes", "musicbrainz": "musicbrainz", "podcast": "podcasts", "mangaupdates": "mangaupdates",
 	"igdb": "igdb", "tvdb": "tvdb", "hardcover": "hardcover",
 	"audible": "audible", "giantbomb": "giantbomb", "listennotes": "listennotes", "metron": "metron", "spotify": "spotify", "anidb": "anidb",
-	"jikan": "jikan", "rawg": "rawg",
+	"jikan": "jikan", "rawg": "rawg", "bangumi": "bangumi",
 }
 
 // FetchByIDs tries to fetch metadata using any external id on m (exact matches only).

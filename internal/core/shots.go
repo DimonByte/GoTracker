@@ -182,7 +182,7 @@ func (s *Store) listShots(where string, args []any, order string, limit int) ([]
 		order = "s.id DESC"
 	}
 	q := `SELECT s.id,s.user_id,COALESCE(s.entry_id,0),s.file,s.at,s.marker,s.title,s.description,s.image,s.created_at,COALESCE(m.title,''),COALESCE(m.type,'')
-		FROM shots s LEFT JOIN entries e ON e.id=s.entry_id LEFT JOIN media m ON m.id=e.media_id WHERE ` + where + ` ORDER BY ` + order // #nosec G202 -- where and order are built from constants above
+		FROM shots s LEFT JOIN entries e ON e.id=s.entry_id LEFT JOIN media m ON m.id=e.media_id WHERE` + ageOKShot + `AND ` + where + ` ORDER BY ` + order // #nosec G202 -- where and order are built from constants above
 	if limit > 0 {
 		q += ` LIMIT ?`
 		args = append(args, limit)

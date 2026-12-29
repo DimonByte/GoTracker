@@ -52,43 +52,52 @@ func (s *Server) welcomePage(w http.ResponseWriter, r *http.Request) {
 	}))
 }
 
-// welcomePost: POST /welcome — step = prefs | keys | done.
+// welcomePost: POST /welcome — step = prefs | look | providers | keys | done.
 func (s *Server) welcomePost(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	_ = r.ParseForm()
 	switch r.FormValue("step") {
-	case "prefs":
+	case "prefs", "look":
 		st := u.Settings
-		st.RatingSystem = r.FormValue("rating_system")
-		if v := r.FormValue("ui_language"); v == "" || T(v, "_name") != "_name" {
-			st.Language = v
+		if r.Form.Has("rating_system") {
+			st.RatingSystem = r.FormValue("rating_system")
+			if v := r.FormValue("ui_language"); v == "" || T(v, "_name") != "_name" {
+				st.Language = v
+			}
+			st.TitleLanguage = r.FormValue("title_language")
+			st.MetaLanguage = strings.ToLower(strings.TrimSpace(r.FormValue("meta_language")))
+			st.Region = strings.ToUpper(strings.TrimSpace(r.FormValue("region")))
+			if len(st.Region) != 2 {
+				st.Region = ""
+			}
+			st.DateFormat = r.FormValue("date_format")
 		}
-		st.TitleLanguage = r.FormValue("title_language")
-		st.MetaLanguage = strings.ToLower(strings.TrimSpace(r.FormValue("meta_language")))
-		st.Region = strings.ToUpper(strings.TrimSpace(r.FormValue("region")))
-		if len(st.Region) != 2 {
-			st.Region = ""
-		}
-		st.DateFormat = r.FormValue("date_format")
-		st.ShowAdult = r.FormValue("show_adult") == "on"
 		if t := r.FormValue("theme"); t != "" {
 			st.Theme = t
 		}
-		visible := map[string]bool{}
-		for _, v := range r.Form["types"] {
-			visible[v] = true
-		}
-		st.HiddenTypes = nil
-		for _, t := range core.AllTypes() {
-			if !visible[string(t.Key)] {
-				st.HiddenTypes = append(st.HiddenTypes, string(t.Key))
+		next := "/welcome#step-look"
+		if r.FormValue("step") == "look" || r.Form.Has("types") {
+			st.ShowAdult = r.FormValue("show_adult") == "on"
+			visible := map[string]bool{}
+			for _, v := range r.Form["types"] {
+				visible[v] = true
+			}
+			st.HiddenTypes = nil
+			for _, t := range core.AllTypes() {
+				if !visible[string(t.Key)] {
+					st.HiddenTypes = append(st.HiddenTypes, string(t.Key))
+				}
+			}
+			if len(st.HiddenTypes) == len(core.AllTypes()) {
+				st.HiddenTypes = nil
+			}
+			next = "/welcome#step-import"
+			if u.IsAdmin {
+				next = "/welcome#step-meta"
 			}
 		}
-		if len(st.HiddenTypes) == len(core.AllTypes()) {
-			st.HiddenTypes = nil
-		}
 		_ = s.Store.SaveUserSettings(u.ID, st)
-		redirectMsg(w, r, "/welcome#step-meta", "Saved — next: where the details come from", "")
+		redirectMsg(w, r, next, "Saved", "")
 	case "providers":
 		if !u.IsAdmin {
 			redirect(w, r, "/welcome#step-import")
@@ -168,7 +177,7 @@ func (s *Server) welcomePost(w http.ResponseWriter, r *http.Request) {
 			redirectMsg(w, r, "/welcome#step-keys", "Keys saved", "Still off until you agree to their terms: "+strings.Join(waiting, ", ")+". Tick “I agree” and save again.")
 			return
 		}
-		redirectMsg(w, r, "/welcome#step-import", "Saved — next: bring in what you already track", "")
+		redirectMsg(w, r, "/welcome#step-import", "Saved", "")
 	default:
 		_ = s.Store.SetSetting("welcome_done:"+itoa(u.ID), "1")
 		redirectMsg(w, r, "/", "All set. Search for something to add, or open a library from the sidebar.", "")

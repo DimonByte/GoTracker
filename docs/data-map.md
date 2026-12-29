@@ -18,11 +18,13 @@ Tables are in `gotracker.db`. *Vault* means the optional per-account encryption 
 | API tokens (hash, first characters) | `api_tokens` | no | You |
 | Library: status, score, progress, dates, playtime | `entries`, `activity`, `history`, `plays`, `rewatches`, `episode_ratings`, `season_ratings` | no | You |
 | Notes, reviews, your tags | `entries` | **yes** | You |
-| Owned copies: format, price, date | `inventory` | place, shop and notes | You |
+| Owned copies: format, price, date; if lent, since when and due back | `inventory` | place, shop, notes and who has it | You |
 | Lists, goals, reminders, follows, tiers | `lists` and tables of those names | no | You, and people you share a list link with |
 | **Comments and replies** | `comments` | no | **Every account that has the same title**; admins can delete them. They can stay, by “Deleted user”, when their writer's account is deleted |
 | Markers and screenshots | `shots`, `users/<name>/screenshots/` | no | You |
 | Where you stopped in a file | `play_positions` | no | You |
+| Books: how far, highlights and their notes, the device last read on, and a hash of the e-reader key | `book_positions`, `book_marks`, `reader_keys` | no | You |
+| Limits on an account: age limit (no date of birth), features off, the admin's message, when it was read | `user_limits` | no | That account and admins |
 | Linked accounts: names and sign-in tokens | `sync_accounts` | **yes** (tokens) | You |
 | Local files: folders, linked paths, game sizes | `settings`, `entries`, `disk_sizes` | no | You and admins |
 | Titles, covers, cast, voice actors, ratings | `media`, `media_ids`, `media_voices`, `media_lookups`, `images/`, `cache/` | no | Shared by every account: it is public information |
@@ -45,6 +47,7 @@ Everything goes through one HTTP client, which unticking **Use online services**
 | Metadata sites that are on | The words searched for, or a title's id; the server's internet address; a User-Agent naming GoTracker | Searching, adding, refreshing, scanning, and by itself in the cases below |
 | Picture hosts | The picture's address | The first time it's shown, while the site it belongs to is on; then it comes from the cache. A site that was turned off isn't asked again: copies already here are still shown, a missing one stays a placeholder |
 | Accounts you link | Your list changes, with that account's token | On sync |
+| Komga, Kavita (your own servers) | Your key; nothing is written to them | On sync |
 | GitHub | A request for the latest release | Every few hours (Tools → Scheduled jobs turns it off) |
 | YouTube, Niconico, AnimeThemes | Your *browser* contacts them | Only when you press play |
 | MusicBrainz | An audio CD's track lengths | When a CD is put in |

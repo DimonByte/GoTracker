@@ -1,0 +1,7 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head"><div><h1>{{icon "lock"}} {{if $d.Refused}}Turned off for your account{{else}}Limits on your account{{end}}</h1></div></div>
+{{with $d.Refused}}<p class="flash warn">{{icon "lock"}}<span>{{.}}.</span></p>{{end}}
+<section class="panel narrow">{{template "limitsBody" dict "U" $p.User "Hidden" $d.Hidden}}
+  <div class="row gap"><a class="btn primary" href="/">{{icon "home"}} Home</a><a class="btn ghost" href="/settings#account">Settings → Account</a></div>
+</section>
+{{end}}

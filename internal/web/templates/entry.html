@@ -1,5 +1,5 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$ti := typeInfo $m.Type}}{{$u := $p.User.Settings}}
-<div class="detail{{if $m.IsAdult}} adult{{end}}{{if eq $e.Visibility "blur"}} ent-blur{{end}}" data-entry-video="{{$e.ID}}" data-ev-mode="1"{{with $u.EntryVideoStartMode}} data-ev-start="{{.}}"{{end}}>
+<div class="detail{{with $u.EntryDesign}} ent-new ent-{{.}}{{end}}{{if $e.Backdrop}} has-bg{{end}}{{if $m.IsAdult}} adult{{end}}{{if eq $e.Visibility "blur"}} ent-blur{{end}}" data-entry-video="{{$e.ID}}" data-ev-mode="1"{{with $u.EntryVideoStartMode}} data-ev-start="{{.}}"{{end}}>
   <a class="btn small ghost ent-back" href="/library/{{$m.Type}}" data-back title="{{t $p "entry.back_title"}}">{{icon "chevron"}} {{t $p "entry.back"}}</a>
   <div class="backdrop" {{if $e.Backdrop}}data-late-bg="{{img $e.Backdrop}}"{{end}}></div>
   <div class="bd-tools">
@@ -21,16 +21,9 @@
     {{if $e.Backdrop}}<button type="button" class="btn small ghost" data-zoom-src="{{img $e.Backdrop}}" title="Show the background image full size">{{icon "zoom"}} {{tx $p "Background"}}</button>{{end}}
   </div>
   {{with $p.Req.URL.Query.Get "picked"}}{{if hasPrefix . "/library/"}}<div class="picked-bar">{{icon "dice"}} Picked at random from your list <a class="btn small" href="{{.}}">{{icon "dice"}} Pick another</a></div>{{end}}{{end}}
+  {{$des := $u.EntryDesign}}{{if eq $des "b"}}<div class="ent-cols"><aside class="ent-rail" aria-label="Your status">{{template "entCover" $p}}{{template "entYours" $p}}</aside><div class="ent-body">{{end}}
   <div class="detail-top">
-    <div class="detail-cover">
-      {{if $e.Cover}}<img decoding="sync" fetchpriority="high" src="{{img $e.Cover}}" alt="Cover of {{$m.Title}}" data-zoom title="Click to enlarge">{{else}}<div class="noimg tall">{{icon $ti.Icon}}</div>{{end}}
-      <details class="pop img-pop cover-pop"><summary class="btn small ghost wide" title="Change the cover image">{{icon "photo"}} {{tx $p "Cover image"}}</summary>
-        <div class="pop-body stack">{{template "imgForm" (dict "P" $p "E" $e "Kind" "cover" "Label" "cover")}}
-          {{if $e.CustomCover}}<form method="post" action="/entry/{{$e.ID}}/image/clear">{{template "csrf" $p}}<input type="hidden" name="kind" value="cover"><button class="btn small wide">Use the default cover</button></form>{{end}}
-          {{if $e.Cover}}<button type="button" class="btn small wide" data-zoom-src="{{img $e.Cover}}">{{icon "zoom"}} View the cover full size</button>{{end}}
-        </div></details>
-      {{if $e.CustomCover}}<span class="src">Your own image</span>{{else}}{{with srcOf $m "cover"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">Image: {{.Provider}}</a>{{else}}<span class="src">Image: {{.Provider}}</span>{{end}}{{end}}{{end}}
-    </div>
+    {{if ne $des "b"}}{{template "entCover" $p}}{{end}}
     <div class="detail-head">
       <div class="muted small upper">{{$ti.Singular}}{{with $m.Format}} · {{.}}{{end}}{{with $m.AirStatus}} · {{.}}{{end}}</div>
       <h1>{{titleOf $u $m}}<details class="pop copy-pop"><summary class="icon-btn small" title="Copy or search the title" aria-label="Copy or search the title">{{icon "copy-search"}}</summary>
@@ -69,71 +62,11 @@
         {{with $d.ManyStores}}<a class="chip inline big warn-chip" href="/entry/{{$e.ID}}?tab=owned" title="See your copies">{{icon "info"}} You own this on {{.}}</a>{{end}}
         {{if $e.HasStrayEndDate}}<span class="chip inline big warn-chip stray-end-chip" title="The finish date is meant for completed entries — this one is {{statusText $u $e.Status $m.Type $e.CustomStatus}}">{{icon "info"}} Finished {{date $e.EndDate}}, but not completed <button type="button" class="link-btn" data-clear-end="{{$e.ID}}">Clear finish date</button></span>{{end}}
       </div>
-      <span id="qbHome" hidden></span>
-      {{template "linkDlg" (dict "P" $p "E" $e "M" $m "X" $d.X "Link" $d.Link)}}
-      {{if gt (or $d.FileCount 0) 1}}{{template "playDlg"}}{{end}}
-      {{template "quickbar" (dict "P" $p "E" $e "M" $m "SeasonTab" $d.SeasonTab "SeasonInfo" $d.SeasonInfo "SeasonRated" $d.SeasonRated "ID" "quickbar")}}
-      {{if $m.NextAirAt}}<div class="next-air">{{icon "calendar"}} Episode {{$m.NextEpisode}}{{with $m.Extra.next_episode_label}} ({{.}}){{end}} airs {{localTime $m.NextAirAt}} · <b>{{until $m.NextAirAt}}</b></div>{{end}}
-      <div class="row gap wrap actions">
-        {{/* the Play slot is always here and always the same width, so the buttons after it never move */}}
-        <span class="play-slot">{{if and (eq $m.Type "music") $e.LocalPath}}<a class="btn small play-now" href="/music?album={{$e.ID}}&amp;play=1" data-play-album="{{$e.ID}}" title="Play it here (the small player keeps going on every page). Ctrl+click opens the music player">{{icon "play"}} <span>Play</span></a>{{else if $d.PlayNow}}{{with $d.PlayNow}}{{if .URL}}<a class="btn small play-now" href="{{launchURL .URL}}" title="{{.Label}}">{{icon .Icon}} <span>{{.Label}}</span></a>{{else}}<button type="button" class="btn small play-now" data-open="{{$e.ID}}" title="{{.Label}}">{{icon .Icon}} <span>{{.Label}}</span></button>{{end}}{{end}}{{if gt (or $d.FileCount 0) 1}}<button type="button" class="btn small play-now play-list" data-playnow="{{$e.ID}}" data-next="/entry/{{$e.ID}}#files" title="Pick which of the {{$d.FileCount}} files to play" aria-haspopup="dialog">{{icon "list"}} <span>List</span></button>{{end}}{{else if $d.Link}}{{template "linkBtn" (dict "L" $d.Link "Full" true)}}{{else}}<button type="button" class="btn small play-now is-empty" data-link-edit title="No files to play yet. Add a link to where you watch it, or link your files under Edit metadata" aria-haspopup="dialog">{{icon "link"}} <span>Add a link</span></button>{{end}}</span>{{if and $d.Link (or $d.PlayNow (and (eq $m.Type "music") $e.LocalPath))}}<span class="play-slot link-slot">{{template "linkBtn" (dict "L" $d.Link "Full" false)}}</span>{{end}}{{if $d.Link}}<form method="post" action="/entry/{{$e.ID}}/watch-link" id="linkRemove" hidden data-confirm="Remove the {{$d.Link.Site}} link from this entry?">{{template "csrf" $p}}<input type="hidden" name="remove" value="1"></form>{{end}}
-        <button type="button" class="btn small" data-toggle="tracker">{{icon "edit"}} Notes &amp; review</button>
-        <a class="btn small" href="/entry/{{$e.ID}}/edit">{{icon "sliders"}} Edit metadata</a>
-        <button type="button" class="btn small ghost fav-toggle{{if $e.Favorite}} on{{end}}" data-entry-fav="{{$e.ID}}" aria-pressed="{{if $e.Favorite}}true{{else}}false{{end}}" title="{{if $e.Favorite}}Remove from favourites{{else}}Add to favourites{{end}}">{{icon "heart"}} <span>{{if $e.Favorite}}Favourited{{else}}Favourite{{end}}</span></button>
-        <details class="pop" id="lists"><summary class="btn small ghost" title="Add it to your lists">{{icon "list"}} Lists{{with $d.InLists}} <em>{{len .}}</em>{{end}}</summary>
-          <form method="post" action="/entry/{{$e.ID}}/lists" class="pop-body stack">{{template "csrf" $p}}
-            {{range $d.Lists}}<label class="check"><input type="checkbox" name="list" value="{{.ID}}" {{if index $d.InLists .ID}}checked{{end}}> {{.Name}}</label>{{else}}<p class="muted small">No lists yet — name one below.</p>{{end}}
-            <input name="new_list" placeholder="New list…" aria-label="New list name">
-            <button class="btn small primary">{{icon "check"}} Save lists</button>
-          </form></details>
-        {{with $d.Launch}}<a class="btn small ghost" href="{{launchURL .}}">{{icon "rocket"}} Launch</a>{{end}}
-        <details class="pop ent-more"><summary class="btn small ghost" title="{{tx $p "More actions"}}" aria-label="{{tx $p "More actions"}}">{{icon "more"}}<span class="sr-only">{{tx $p "More"}}</span></summary>
-          <div class="pop-body stack more-menu">
-            {{if and $e.LocalPath $d.Local}}<button type="button" class="more-item" data-open="{{$e.ID}}" data-reveal="1" title="Show the files in your file manager">{{icon "folder"}} Open folder location</button>{{end}}
-            {{if or $d.Link $d.PlayNow (and (eq $m.Type "music") $e.LocalPath)}}<button type="button" class="more-item" data-link-edit title="Another place to {{$ti.ConsumeWord}} it, beside the Play button">{{icon "link"}} {{if $d.Link}}Change the {{$d.Link.Site}} link{{else}}Add a link beside Play{{end}}</button>{{end}}
-            {{with $m.Extra.homepage}}<a class="more-item" href="{{safeURL .}}" target="_blank" rel="noopener">{{icon "globe"}} Website</a>{{end}}
-            <button type="button" class="more-item" data-share="{{json (dict "kind" "entry" "title" (titleOf $u $m) "sub" (printf "%s%s" $ti.Singular (or (and $m.Year (printf " · %d" $m.Year)) "")) "status" (statusText $u $e.Status $m.Type $e.CustomStatus) "statusColor" (statusColor $u $e.Status $e.CustomStatus) "progress" $e.Progress "total" $m.TotalUnits "unit" $ti.Unit "score" $sc "scoreColor" (scoreColor $e.Score) "cover" (img $e.Cover) "repeats" $e.Repeats)}}" title="Make a picture of your progress to share">{{icon "export"}} {{tx $p "Share"}}</button>
-            <a class="more-item" href="/library/all?similar={{$e.ID}}" title="Titles in your libraries with the same genres, tags, studios…">{{icon "layers"}} {{tx $p "Find similar"}}</a>
-            {{if and (eq $m.Type "music") $e.LocalPath}}{{with $d.PlayNow}}{{if .URL}}<a class="more-item" href="{{launchURL .URL}}">{{icon .Icon}} {{.Label}}</a>{{end}}{{end}}{{end}}
-            {{if and $e.LocalPath $d.Local}}{{if or (not $d.PlayNow) $d.PlayNow.URL}}<button type="button" class="more-item" data-open="{{$e.ID}}" title="{{if or (eq $m.Type "game") (eq $m.Type "vn") (eq $m.Type "mod")}}Start the game's own program from its folder (instead of its launcher){{else}}Open it in VLC, or the player / reader set in Settings → External apps{{end}}">{{icon "external"}} {{if or (eq $m.Type "game") (eq $m.Type "vn") (eq $m.Type "mod")}}Run from folder{{else}}{{tx $p "Open file externally"}}{{end}}</button>{{end}}{{end}}
-            <a class="more-item" href="/entry/{{$e.ID}}/enrich">{{icon "wand"}} Find / replace metadata</a>
-    <details class="more-sub"><summary class="more-item" title="Change the background image">{{icon "photo"}} {{tx $p "Background image"}}</summary>
-      <div class="more-body stack">{{template "imgForm" (dict "P" $p "E" $e "Kind" "backdrop" "Label" "background")}}
-        {{if $e.CustomBackdrop}}<form method="post" action="/entry/{{$e.ID}}/image/clear">{{template "csrf" $p}}<input type="hidden" name="kind" value="backdrop"><button class="btn small wide">Use the default background</button></form>{{end}}
-      </div></details>
-            {{if not $remindTop}}<details class="more-sub"><summary class="more-item" title="Set a reminder about this title">{{icon "bell"}} {{tx $p "Remind me"}}{{with $d.Reminders}} <em>{{len .}}</em>{{end}}</summary>
-      <div class="more-body stack">{{template "reminderForm" (dict "P" $p "Entry" $e.ID "Presets" $d.ReminderPresets "Back" (printf "/entry/%d" $e.ID))}}
-        {{with $d.Reminders}}<div class="reminder-list compact">{{range .}}{{template "reminderRow" (dict "P" $p "R" .)}}{{end}}</div>{{end}}
-        <a class="small" href="/reminders">All reminders</a></div></details>{{end}}
-            <form method="post" action="/entry/{{$e.ID}}/refresh">{{template "csrf" $p}}<button class="more-item" title="Re-fetch ratings, episode counts and anything missing from linked sources">{{icon "refresh"}} Refresh</button></form>
-        <details class="more-sub"><summary class="more-item" title="Move it to another library">{{icon "move"}} Category</summary>
-          <form class="more-body stack" data-move-form="{{$e.ID}}">
-            <label>Move to another library<select name="type" aria-label="Category">{{range types}}<option value="{{.Key}}" {{if eq .Key $m.Type}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
-            <button class="btn small primary">{{icon "move"}} Move</button>
-          </form></details>
-        <details class="more-sub"><summary class="more-item" title="Make a copy of this entry">{{icon "copy"}} Duplicate</summary>
-          <form method="post" action="/entry/{{$e.ID}}/duplicate" class="more-body stack">{{template "csrf" $p}}
-            <label>Title of the copy<input name="title" value="{{$m.Title}} (copy)"></label>
-            <label class="check small"><input type="checkbox" name="tracking" checked> Copy my status, score, progress and dates</label>
-            <button class="btn small primary">{{icon "copy"}} Duplicate</button>
-            <p class="muted small">For another edition or a separate run. The copy keeps the details but isn't linked to online sources.</p>
-          </form></details>
-        <details class="more-sub danger-sub"><summary class="more-item danger-text" title="Remove it from your library">{{icon "trash"}} Remove</summary>
-          <div class="more-body stack">
-            <form method="post" action="/entry/{{$e.ID}}/delete" class="stack" data-confirm="Remove “{{$m.Title}}” and its history from your library? (Local media files are not affected.)">{{template "csrf" $p}}
-              {{if $d.AniListPush}}<label class="check small"><input type="checkbox" name="remote"> Also remove from AniList</label>{{end}}
-              <button class="btn danger wide">{{icon "trash"}} Remove from library</button>
-            </form>
-            {{if $p.Purge}}<details class="purge"><summary class="muted small">{{icon "flame"}} Purge — remove every trace</summary>
-              <form method="post" action="/entry/{{$e.ID}}/purge" class="stack" data-confirm="Purge “{{$m.Title}}”? It is removed as if it was never added: no history line, its activity and history go, and its metadata and pictures too unless someone else tracks it. This can't be undone.">{{template "csrf" $p}}
-                <p class="warn small">{{icon "info"}} Unlike <b>Remove</b>, nothing is written to your history: its activity, history lines, scores, owned copies and photos go, and so do its metadata, downloaded pictures and cached images (unless someone else on this server tracks it). It can't be undone, except by restoring a backup.</p>
-                <button class="btn danger wide">{{icon "flame"}} Purge “{{$m.Title}}”</button>
-              </form></details>{{end}}
-          </div></details>
-          </div></details>
-      </div>
+      {{if not $des}}{{template "entYours" $p}}{{end}}
     </div>
+    {{if eq $des "a"}}<div class="ent-card"><div class="ent-vid"></div>{{template "entYours" $p}}</div>{{else if eq $des "b"}}<div class="ent-vid"></div>{{end}}
   </div>
+  {{if and (eq $des "b") $m.Description}}<div class="ent-about"><div class="prose clamp-lines" id="desc">{{paragraphs $m.Description}}</div><button type="button" class="link-btn" data-expand="desc">Show more</button></div>{{end}}
 
   <form class="panel tracker editor{{if not (or $u.AlwaysShowTracker $d.EditMode)}} collapsed{{end}}" id="tracker" method="post" action="/entry/{{$e.ID}}" data-seasons="{{jsonAttr $m.Seasons}}">{{template "csrf" $p}}
     <div class="ed-head"><h2>{{icon "edit"}} Notes, review &amp; dates</h2><button type="button" class="icon-btn" data-toggle="tracker" aria-label="Close" title="Close">{{icon "x"}}</button></div>
@@ -204,7 +137,7 @@
   </form>
 
   <div class="tabs-row" id="tabsRow">
-  <nav class="tabs entry-tabs" data-tabs>
+  <nav class="tabs entry-tabs" data-tabs{{if eq $des "b"}} data-first="episodes"{{end}}>
     <a href="#overview" data-tab="overview">{{icon "info"}} {{tx $p "Overview"}}</a>
     {{if or $ti.Unit $d.Seasons}}<a href="#episodes" data-tab="episodes">{{icon "layers"}} {{if eq $ti.ConsumeWord "read"}}{{tx $p "Chapters"}}{{else}}{{tx $p "Episodes"}}{{end}}{{with $d.EpTotal}} <em>{{.}}</em>{{else}}{{with $m.TotalUnits}} <em>{{.}}</em>{{end}}{{end}}</a>{{end}}
     {{if $d.SeasonTab}}<a href="#seasons" data-tab="seasons">{{icon "layers"}} {{tx $p "Seasons"}}{{with $d.SeasonInfo}} <em>{{len .}}</em>{{end}}</a>{{end}}
@@ -227,7 +160,7 @@
           {{if $e.SubScores}}<div class="hbars sub-bars">{{range $c := $u.Categories}}{{with index $e.SubScores $c}}<div class="hbar"><span class="hbar-label">{{$c}}</span><span class="hbar-track"><i style="width:{{round .}}%;background:{{scoreColorF .}}"></i></span><span class="hbar-val">{{scoreF $p.RS .}}</span></div>{{end}}{{end}}</div>{{end}}
           {{with index $u.ScoreGuide (scoreInput $p.RS $e.Score)}}<p class="muted small guide-quote">{{icon "info"}} Your guide for this score: {{.}}</p>{{end}}
         </section>{{end}}{{end}}
-        {{if $m.Description}}
+        {{if and $m.Description (ne $des "b")}}
         <section class="panel">
           <div class="panel-head"><h2>{{tx $p "Description"}}</h2>{{with srcOf $m "description"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">{{.Provider}} {{icon "external"}}</a>{{else}}<span class="src">{{.Provider}}</span>{{end}}{{end}}</div>
           <div class="prose clamp-lines" id="desc">{{paragraphs $m.Description}}</div>
@@ -355,7 +288,7 @@
           {{range $d.Inventory}}
           <details class="inv">
             <summary><b>{{with .Format}}{{.}}{{else}}Copy{{end}}</b>{{with .Edition}} · {{.}}{{end}}{{if gt .Quantity 1}} ×{{.Quantity}}{{end}}
-              <span class="muted small">{{with .Location}}{{icon "pin"}} {{if encrypted .}}<span title="Encrypted" aria-label="Encrypted">{{icon "lock"}}</span>{{else}}{{.}}{{end}}{{end}} {{with money .Price .Currency}}· {{.}}{{end}} {{with .PurchasedAt}}· bought {{date .}}{{end}}</span></summary>
+              <span class="muted small">{{with .Location}}{{icon "pin"}} {{if encrypted .}}<span title="Encrypted" aria-label="Encrypted">{{icon "lock"}}</span>{{else}}{{.}}{{end}}{{end}} {{with money .Price .Currency}}· {{.}}{{end}} {{with .PurchasedAt}}· bought {{date .}}{{end}}{{if .LentOut}} · {{if encrypted .LentTo}}lent out{{else}}with {{.LentTo}}{{end}}{{with .DueAt}}, back {{date .}}{{end}}{{end}}</span></summary>
             {{if .Photos}}<div class="photos">{{range .Photos}}<figure><img decoding="async" src="/img/{{.File}}" alt="{{.Caption}}" data-zoom><figcaption>{{.Caption}}<form method="post" action="/attachment/{{.ID}}/delete" data-confirm="Delete this photo?">{{template "csrf" $p}}<button class="mini" title="Delete photo">{{icon "trash"}}</button></form></figcaption></figure>{{end}}</div>{{end}}
             {{template "invform" (dict "P" $p "E" $e "I" . "K" $d.InvKit)}}
             <form method="post" action="/inventory/{{.ID}}/delete" data-confirm="Remove this copy from your inventory?">{{template "csrf" $p}}<input type="hidden" name="back" value="/entry/{{$e.ID}}?tab=owned"><button class="btn small danger">{{icon "trash"}} Remove copy</button></form>
@@ -583,7 +516,7 @@ Darling in the FranXX E08.mp4</pre>
       <section class="panel" id="entry-details">
         <h3>Details</h3>
         <dl class="kv">
-          {{with $m.Studios}}<dt>{{if or (eq $m.Type "book") (eq $m.Type "comic") (eq $m.Type "manga")}}Publisher{{else if eq $m.Type "tv"}}Network{{else if or (eq $m.Type "game") (eq $m.Type "vn")}}Developer{{else if eq $m.Type "music"}}Label{{else}}Studio{{end}}</dt><dd>{{range $st := .}}<a class="kv-pic" href="/library/all?studio={{$st}}" title="Everything you track from {{$st}}">{{with index $d.Logos $st}}<img class="kv-logo" src="{{img .}}" alt="" loading="lazy" decoding="async">{{else}}<span class="kv-logo none" data-studio-logo="{{$st}}">{{icon "building"}}</span>{{end}}{{$st}}</a>{{end}}</dd>{{end}}
+          {{with $m.Studios}}<dt>{{if or (eq $m.Type "book") (eq $m.Type "comic") (eq $m.Type "manga")}}Publisher{{else if eq $m.Type "tv"}}Network{{else if or (eq $m.Type "game") (eq $m.Type "vn")}}Developer{{else if eq $m.Type "music"}}Label{{else}}Studio{{end}}</dt><dd>{{range $st := .}}<a class="kv-pic" href="/studios?name={{$st}}" title="Everything you track from {{$st}}">{{with index $d.Logos $st}}<img class="kv-logo" src="{{img .}}" alt="" loading="lazy" decoding="async">{{else}}<span class="kv-logo none" data-studio-logo="{{$st}}">{{icon "building"}}</span>{{end}}{{$st}}</a>{{end}}</dd>{{end}}
           {{range detailCrew $m}}<dt>{{.Role}}</dt><dd>{{$face := .Photo}}{{if .P.URL}}<a class="kv-pic" href="{{safeURL .P.URL}}" target="_blank" rel="noopener">{{else}}<a class="kv-pic" href="/people/view?kind=person&amp;name={{.P.Name}}">{{end}}{{if $face}}<img class="kv-face" src="{{img $face}}" alt="" loading="lazy" decoding="async">{{else}}<span class="kv-face none">{{icon "user"}}</span>{{end}}{{personName $u .P}}</a></dd>{{end}}
           {{with $m.Platforms}}<dt>Platforms</dt><dd>{{join . ", "}}</dd>{{end}}
           {{with roleNames $m.Staff "Publisher"}}<dt>Publisher</dt><dd>{{.}}</dd>{{end}}
@@ -630,6 +563,7 @@ Darling in the FranXX E08.mp4</pre>
 
     </aside>
   </div>
+  {{if eq $des "b"}}</div></div>{{end}}
 </div>
 {{end}}
 
@@ -650,7 +584,9 @@ Darling in the FranXX E08.mp4</pre>
   <label>{{icon "photo"}} Photo of this copy<input type="file" name="photo" accept="image/*"></label>
   <label>Caption<input name="caption"></label>
   {{if not $i}}<div class="span2 row gap wrap inv-save-tpl"><label class="check"><input type="checkbox" name="save_template"> Save these values as a template</label><input name="template_name" placeholder="e.g. Game · Bedroom" class="grow"></div>{{end}}
-  <div class="span2"><button class="btn primary small">{{icon "check"}} {{if $i}}Save copy{{else}}Add copy{{end}}</button>{{if not $i}} <span class="muted small">Format, place, store and condition are remembered for next time.</span>{{end}}</div>
+  <details class="span2 inv-lend"{{if and $i $i.LentTo}} open{{end}}><summary>{{icon "user"}} Lent to somebody{{if and $i $i.LentTo}}{{if encrypted $i.LentTo}} (locked){{end}}{{end}}</summary><div class="form-grid">
+    <label>Who has it?<input name="lent_to" maxlength="200" value="{{if $i}}{{if not (encrypted $i.LentTo)}}{{$i.LentTo}}{{end}}{{end}}" autocomplete="off"></label><label>Since<input type="date" name="lent_at" value="{{if $i}}{{$i.LentAt}}{{end}}"></label><label>Back by<input type="date" name="due_at" value="{{if $i}}{{$i.DueAt}}{{end}}"></label></div></details>
+  <div class="span2"><button class="btn primary small">{{icon "check"}} {{if $i}}Save copy{{else}}Add copy{{end}}</button>{{if and (not $i) .Back}} <button class="btn small" name="another" value="1">Save and add another</button>{{end}}{{if not $i}} <span class="muted small">Format, place, store and condition are remembered for next time.</span>{{end}}</div>
 </form>
 <datalist id="formats"><option>Blu-ray</option><option>4K UHD</option><option>DVD</option><option>Digital</option><option>Steam</option><option>GOG</option><option>Epic</option><option>PlayStation</option><option>Xbox</option><option>Nintendo Switch</option><option>Hardcover</option><option>Paperback</option><option>eBook</option><option>Audiobook</option><option>Vinyl</option><option>CD</option>{{range index $sg "format"}}<option>{{.}}</option>{{end}}</datalist>
 <datalist id="inv-location">{{range index $sg "location"}}<option>{{.}}</option>{{end}}</datalist>
@@ -841,3 +777,84 @@ Darling in the FranXX E08.mp4</pre>
   <button type="button" class="btn small" data-n="{{.Next}}">Load {{.Next}} more</button>
   {{if gt .Left 10}}<button type="button" class="btn small ghost" data-n="{{.Left}}">Show all</button>{{end}}</div>
 {{else if .Pending}}<p class="people-more muted small">Looking for the rest of the list…</p>{{end}}{{end}}
+
+{{/* the parts of an entry's top that each page design (Settings → Appearance) puts somewhere else */}}
+{{define "entCover"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$ti := typeInfo $m.Type}}{{$u := $p.User.Settings}}
+    <div class="detail-cover">
+      {{if $e.Cover}}<img decoding="sync" fetchpriority="high" src="{{img $e.Cover}}" alt="Cover of {{$m.Title}}" data-zoom title="Click to enlarge">{{else}}<div class="noimg tall">{{icon $ti.Icon}}</div>{{end}}
+      <details class="pop img-pop cover-pop"><summary class="btn small ghost wide" title="Change the cover image">{{icon "photo"}} {{tx $p "Cover image"}}</summary>
+        <div class="pop-body stack">{{template "imgForm" (dict "P" $p "E" $e "Kind" "cover" "Label" "cover")}}
+          {{if $e.CustomCover}}<form method="post" action="/entry/{{$e.ID}}/image/clear">{{template "csrf" $p}}<input type="hidden" name="kind" value="cover"><button class="btn small wide">Use the default cover</button></form>{{end}}
+          {{if $e.Cover}}<button type="button" class="btn small wide" data-zoom-src="{{img $e.Cover}}">{{icon "zoom"}} View the cover full size</button>{{end}}
+        </div></details>
+      {{if $e.CustomCover}}<span class="src">Your own image</span>{{else}}{{with srcOf $m "cover"}}{{if .URL}}<a class="src" href="{{safeURL .URL}}" target="_blank" rel="noopener">Image: {{.Provider}}</a>{{else}}<span class="src">Image: {{.Provider}}</span>{{end}}{{end}}{{end}}
+    </div>
+{{end}}
+{{define "entPlay"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$ti := typeInfo $m.Type}}{{$u := $p.User.Settings}}
+        <span class="play-slot">{{if and (eq $m.Type "music") $e.LocalPath}}<a class="btn small play-now" href="/music?album={{$e.ID}}&amp;play=1" data-play-album="{{$e.ID}}" title="Play it here (the small player keeps going on every page). Ctrl+click opens the music player">{{icon "play"}} <span>Play</span></a>{{else if $d.PlayNow}}{{with $d.PlayNow}}{{if .URL}}<a class="btn small play-now" href="{{launchURL .URL}}" title="{{.Label}}">{{icon .Icon}} <span>{{.Label}}</span></a>{{else}}<button type="button" class="btn small play-now" data-open="{{$e.ID}}" title="{{.Label}}">{{icon .Icon}} <span>{{.Label}}</span></button>{{end}}{{end}}{{if gt (or $d.FileCount 0) 1}}<button type="button" class="btn small play-now play-list" data-playnow="{{$e.ID}}" data-next="/entry/{{$e.ID}}#files" title="Pick which of the {{$d.FileCount}} files to play" aria-haspopup="dialog">{{icon "list"}} <span>List</span></button>{{end}}{{else if $d.Link}}{{template "linkBtn" (dict "L" $d.Link "Full" true)}}{{else}}<button type="button" class="btn small play-now is-empty" data-link-edit title="No files to play yet. Add a link to where you watch it, or link your files under Edit metadata" aria-haspopup="dialog">{{icon "link"}} <span>Add a link</span></button>{{end}}</span>{{if and $d.Link (or $d.PlayNow (and (eq $m.Type "music") $e.LocalPath))}}<span class="play-slot link-slot">{{template "linkBtn" (dict "L" $d.Link "Full" false)}}</span>{{end}}{{if $d.Link}}<form method="post" action="/entry/{{$e.ID}}/watch-link" id="linkRemove" hidden data-confirm="Remove the {{$d.Link.Site}} link from this entry?">{{template "csrf" $p}}<input type="hidden" name="remove" value="1"></form>{{end}}
+{{end}}
+{{define "entYours"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$ti := typeInfo $m.Type}}{{$u := $p.User.Settings}}{{$remindTop := or $d.Reminders $m.NextAirAt (and (ne $e.Status "completed") (ne $e.Status "dropped"))}}{{$sc := ""}}{{if $e.Score}}{{$sc = score $p.RS $e.Score}}{{end}}
+      {{if $u.EntryDesign}}{{template "entPlay" $p}}{{end}}
+      <span id="qbHome" hidden></span>
+      {{template "linkDlg" (dict "P" $p "E" $e "M" $m "X" $d.X "Link" $d.Link)}}
+      {{if gt (or $d.FileCount 0) 1}}{{template "playDlg"}}{{end}}
+      {{template "quickbar" (dict "P" $p "E" $e "M" $m "SeasonTab" $d.SeasonTab "SeasonInfo" $d.SeasonInfo "SeasonRated" $d.SeasonRated "ID" "quickbar")}}
+      {{if $m.NextAirAt}}<div class="next-air">{{icon "calendar"}} Episode {{$m.NextEpisode}}{{with $m.Extra.next_episode_label}} ({{.}}){{end}} airs {{localTime $m.NextAirAt}} · <b>{{until $m.NextAirAt}}</b></div>{{end}}
+      <div class="row gap wrap actions">
+        {{if not $u.EntryDesign}}{{template "entPlay" $p}}{{end}}
+        <button type="button" class="btn small" data-toggle="tracker">{{icon "edit"}} Notes &amp; review</button>
+        <a class="btn small" href="/entry/{{$e.ID}}/edit">{{icon "sliders"}} Edit metadata</a>
+        <button type="button" class="btn small ghost fav-toggle{{if $e.Favorite}} on{{end}}" data-entry-fav="{{$e.ID}}" aria-pressed="{{if $e.Favorite}}true{{else}}false{{end}}" title="{{if $e.Favorite}}Remove from favourites{{else}}Add to favourites{{end}}">{{icon "heart"}} <span>{{if $e.Favorite}}Favourited{{else}}Favourite{{end}}</span></button>
+        <details class="pop" id="lists"><summary class="btn small ghost" title="Add it to your lists">{{icon "list"}} Lists{{with $d.InLists}} <em>{{len .}}</em>{{end}}</summary>
+          <form method="post" action="/entry/{{$e.ID}}/lists" class="pop-body stack">{{template "csrf" $p}}
+            {{range $d.Lists}}<label class="check"><input type="checkbox" name="list" value="{{.ID}}" {{if index $d.InLists .ID}}checked{{end}}> {{.Name}}</label>{{else}}<p class="muted small">No lists yet — name one below.</p>{{end}}
+            <input name="new_list" placeholder="New list…" aria-label="New list name">
+            <button class="btn small primary">{{icon "check"}} Save lists</button>
+          </form></details>
+        {{with $d.Launch}}<a class="btn small ghost" href="{{launchURL .}}">{{icon "rocket"}} Launch</a>{{end}}
+        <details class="pop ent-more"><summary class="btn small ghost" title="{{tx $p "More actions"}}" aria-label="{{tx $p "More actions"}}">{{icon "more"}}<span class="sr-only">{{tx $p "More"}}</span></summary>
+          <div class="pop-body stack more-menu">
+            {{if and $e.LocalPath $d.Local}}<button type="button" class="more-item" data-open="{{$e.ID}}" data-reveal="1" title="Show the files in your file manager">{{icon "folder"}} Open folder location</button>{{end}}
+            {{if or $d.Link $d.PlayNow (and (eq $m.Type "music") $e.LocalPath)}}<button type="button" class="more-item" data-link-edit title="Another place to {{$ti.ConsumeWord}} it, beside the Play button">{{icon "link"}} {{if $d.Link}}Change the {{$d.Link.Site}} link{{else}}Add a link beside Play{{end}}</button>{{end}}
+            {{with $m.Extra.homepage}}<a class="more-item" href="{{safeURL .}}" target="_blank" rel="noopener">{{icon "globe"}} Website</a>{{end}}
+            <button type="button" class="more-item" data-share="{{json (dict "kind" "entry" "title" (titleOf $u $m) "sub" (printf "%s%s" $ti.Singular (or (and $m.Year (printf " · %d" $m.Year)) "")) "status" (statusText $u $e.Status $m.Type $e.CustomStatus) "statusColor" (statusColor $u $e.Status $e.CustomStatus) "progress" $e.Progress "total" $m.TotalUnits "unit" $ti.Unit "score" $sc "scoreColor" (scoreColor $e.Score) "cover" (img $e.Cover) "repeats" $e.Repeats)}}" title="Make a picture of your progress to share">{{icon "export"}} {{tx $p "Share"}}</button>
+            <a class="more-item" href="/library/all?similar={{$e.ID}}" title="Titles in your libraries with the same genres, tags, studios…">{{icon "layers"}} {{tx $p "Find similar"}}</a>
+            {{if and (eq $m.Type "music") $e.LocalPath}}{{with $d.PlayNow}}{{if .URL}}<a class="more-item" href="{{launchURL .URL}}">{{icon .Icon}} {{.Label}}</a>{{end}}{{end}}{{end}}
+            {{if and $e.LocalPath $d.Local}}{{if or (not $d.PlayNow) $d.PlayNow.URL}}<button type="button" class="more-item" data-open="{{$e.ID}}" title="{{if or (eq $m.Type "game") (eq $m.Type "vn") (eq $m.Type "mod")}}Start the game's own program from its folder (instead of its launcher){{else}}Open it in VLC, or the player / reader set in Settings → External apps{{end}}">{{icon "external"}} {{if or (eq $m.Type "game") (eq $m.Type "vn") (eq $m.Type "mod")}}Run from folder{{else}}{{tx $p "Open file externally"}}{{end}}</button>{{end}}{{end}}
+            <a class="more-item" href="/entry/{{$e.ID}}/enrich">{{icon "wand"}} Find / replace metadata</a>
+    <details class="more-sub"><summary class="more-item" title="Change the background image">{{icon "photo"}} {{tx $p "Background image"}}</summary>
+      <div class="more-body stack">{{template "imgForm" (dict "P" $p "E" $e "Kind" "backdrop" "Label" "background")}}
+        {{if $e.CustomBackdrop}}<form method="post" action="/entry/{{$e.ID}}/image/clear">{{template "csrf" $p}}<input type="hidden" name="kind" value="backdrop"><button class="btn small wide">Use the default background</button></form>{{end}}
+      </div></details>
+            {{if not $remindTop}}<details class="more-sub"><summary class="more-item" title="Set a reminder about this title">{{icon "bell"}} {{tx $p "Remind me"}}{{with $d.Reminders}} <em>{{len .}}</em>{{end}}</summary>
+      <div class="more-body stack">{{template "reminderForm" (dict "P" $p "Entry" $e.ID "Presets" $d.ReminderPresets "Back" (printf "/entry/%d" $e.ID))}}
+        {{with $d.Reminders}}<div class="reminder-list compact">{{range .}}{{template "reminderRow" (dict "P" $p "R" .)}}{{end}}</div>{{end}}
+        <a class="small" href="/reminders">All reminders</a></div></details>{{end}}
+            <form method="post" action="/entry/{{$e.ID}}/refresh">{{template "csrf" $p}}<button class="more-item" title="Re-fetch ratings, episode counts and anything missing from linked sources">{{icon "refresh"}} Refresh</button></form>
+        <details class="more-sub"><summary class="more-item" title="Move it to another library">{{icon "move"}} Category</summary>
+          <form class="more-body stack" data-move-form="{{$e.ID}}">
+            <label>Move to another library<select name="type" aria-label="Category">{{range types}}<option value="{{.Key}}" {{if eq .Key $m.Type}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+            <button class="btn small primary">{{icon "move"}} Move</button>
+          </form></details>
+        <details class="more-sub"><summary class="more-item" title="Make a copy of this entry">{{icon "copy"}} Duplicate</summary>
+          <form method="post" action="/entry/{{$e.ID}}/duplicate" class="more-body stack">{{template "csrf" $p}}
+            <label>Title of the copy<input name="title" value="{{$m.Title}} (copy)"></label>
+            <label class="check small"><input type="checkbox" name="tracking" checked> Copy my status, score, progress and dates</label>
+            <button class="btn small primary">{{icon "copy"}} Duplicate</button>
+            <p class="muted small">For another edition or a separate run. The copy keeps the details but isn't linked to online sources.</p>
+          </form></details>
+        <details class="more-sub danger-sub"><summary class="more-item danger-text" title="Remove it from your library">{{icon "trash"}} Remove</summary>
+          <div class="more-body stack">
+            <form method="post" action="/entry/{{$e.ID}}/delete" class="stack" data-confirm="Remove “{{$m.Title}}” and its history from your library? (Local media files are not affected.)">{{template "csrf" $p}}
+              {{if $d.AniListPush}}<label class="check small"><input type="checkbox" name="remote"> Also remove from AniList</label>{{end}}
+              <button class="btn danger wide">{{icon "trash"}} Remove from library</button>
+            </form>
+            {{if $p.Purge}}<details class="purge"><summary class="muted small">{{icon "flame"}} Purge — remove every trace</summary>
+              <form method="post" action="/entry/{{$e.ID}}/purge" class="stack" data-confirm="Purge “{{$m.Title}}”? It is removed as if it was never added: no history line, its activity and history go, and its metadata and pictures too unless someone else tracks it. This can't be undone.">{{template "csrf" $p}}
+                <p class="warn small">{{icon "info"}} Unlike <b>Remove</b>, nothing is written to your history: its activity, history lines, scores, owned copies and photos go, and so do its metadata, downloaded pictures and cached images (unless someone else on this server tracks it). It can't be undone, except by restoring a backup.</p>
+                <button class="btn danger wide">{{icon "flame"}} Purge “{{$m.Title}}”</button>
+              </form></details>{{end}}
+          </div></details>
+          </div></details>
+      </div>
+{{end}}

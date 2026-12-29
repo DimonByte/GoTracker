@@ -222,11 +222,28 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /register", s.registerPage)
 	m.HandleFunc("POST /logout", s.logout)
 
+	// e-readers: KOReader's sync, the book catalogue and one-file codes, each
+	// with its own sign-in (see koreader.go and opds.go)
+	m.HandleFunc("GET /koreader/healthcheck", s.koHealth)
+	m.HandleFunc("POST /koreader/users/create", s.koRegister)
+	m.HandleFunc("GET /koreader/users/auth", s.koreader(s.koAuth))
+	m.HandleFunc("PUT /koreader/syncs/progress", s.koreader(s.koPut))
+	m.HandleFunc("GET /koreader/syncs/progress/{document}", s.koreader(s.koGet))
+	m.HandleFunc("GET /opds", s.opds(s.opdsHome))
+	m.HandleFunc("GET /opds/books", s.opds(s.opdsBooks))
+	m.HandleFunc("GET /opds/search.xml", s.opds(s.opdsSearch))
+	m.HandleFunc("GET /opds/file/{id}/{n}/{name}", s.opds(s.opdsFile))
+	m.HandleFunc("GET /opds/cover/{id}", s.opds(s.opdsCover))
+	m.HandleFunc("GET /get", s.bookGet)
+	m.HandleFunc("GET /get/{code}", s.bookGet)
+
 	// app (session auth)
-	a := func(pattern string, h http.HandlerFunc) { m.Handle(pattern, s.requireUser(h)) }
+	a := func(pattern string, h http.HandlerFunc) { m.Handle(pattern, s.requireUser(s.limited(pattern, h))) }
 	ad := func(pattern string, h http.HandlerFunc) { m.Handle(pattern, s.requireUser(s.requireAdmin(h))) }
 
 	a("GET /{$}", s.homePage)
+	a("GET /limits", s.limitsPage)
+	a("POST /limits", s.limitsSeen)
 	a("GET /img/{name...}", s.serveImage)
 	a("GET /cache", s.serveCache)
 	a("GET /library/{type}", s.libraryPage)
@@ -287,6 +304,7 @@ func (s *Server) routes() {
 	a("POST /welcome", s.welcomePost)
 	a("GET /activity.json", s.activityJSON)
 	a("GET /people/view", s.personPage)
+	a("GET /people/peek", s.peoplePeek)
 	a("GET /people/titles", s.peopleTitles)
 	a("POST /people/edit", s.personEditSave)
 	a("POST /people/hide", s.personHide)
@@ -377,6 +395,13 @@ func (s *Server) routes() {
 	a("GET /media/{id}/{n}/strips/{i}", s.serveStripSheet)
 	a("POST /entry/{id}/files/rename", s.renameLocalFile)
 	a("GET /media/{id}/{n}/zip/{path...}", s.serveArchiveFile)
+	a("GET /media/{id}/{n}/book", s.bookState)
+	a("POST /media/{id}/{n}/book", s.bookPosSave)
+	a("POST /media/{id}/{n}/book/marks", s.bookMarkAdd)
+	a("POST /book/marks/{mid}", s.bookMarkEdit)
+	a("GET /media/{id}/{n}/search", s.bookSearch)
+	a("POST /book/send", s.bookSend)
+	a("POST /settings/reader-key", s.readerKeyPost)
 	a("POST /entry/{id}/open", s.openExternally)
 	a("GET /entry/{id}/launch", s.entryLaunch)
 	a("GET /lists", s.listsPage)
@@ -411,11 +436,13 @@ func (s *Server) routes() {
 	a("GET /entry/{id}/episodes", s.entryEpisodes)
 	a("GET /entry/{id}/seasons", s.entrySeasons)
 	a("GET /entry/{id}/preview", s.entryPreview)
+	a("GET /entry/{id}/peek", s.entryPeek)
 	a("GET /entry/{id}/video.json", s.entryVideo)
 	a("GET /entry/{id}/trailer.json", s.entryTrailer)
 	a("POST /entry/{id}/visibility", s.entryVisibility)
 	a("POST /entry/{id}/trailer", s.entryTrailerSet)
 	a("GET /library/{type}/random", s.libraryRandom)
+	a("GET /library/{type}/share", s.librarySharePage)
 	a("GET /library/{type}/art.json", s.libraryArt)
 	a("GET /library/{type}/storage", s.libraryStorageJSON)
 	a("GET /storage/{type}", s.libraryStoragePage)
@@ -436,6 +463,7 @@ func (s *Server) routes() {
 	a("GET /entry/{id}/staff", s.entryStaff)
 	a("POST /entry/{id}/inventory", s.inventorySave)
 	a("POST /inventory/{id}/delete", s.inventoryDelete)
+	a("POST /inventory/bulk", s.inventoryBulk)
 	a("POST /entry/{id}/upload", s.entryUpload)
 	a("POST /entry/{id}/image/clear", s.entryImageClear)
 	a("POST /attachment/{id}/delete", s.attachmentDelete)
@@ -568,7 +596,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /ping", s.ping)
 
 	// JSON API (bearer token)
-	api := func(pattern string, h http.HandlerFunc) { m.Handle(pattern, s.requireAPI(h)) }
+	api := func(pattern string, h http.HandlerFunc) { m.Handle(pattern, s.requireAPI(s.limited(pattern, h))) }
 	api("GET /api/v1/me", s.apiMe)
 	api("GET /api/v1/entries", s.apiEntries)
 	api("POST /api/v1/entries", s.apiCreate)
@@ -769,6 +797,10 @@ func (s *Server) requireAPI(next http.HandlerFunc) http.Handler {
 			writeJSON(w, 401, map[string]string{"error": "missing or invalid API token (Authorization: Bearer gt_...)"})
 			return
 		}
+		if !u.Can(core.FeatApps) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": offText(core.FeatApps)})
+			return
+		}
 		next(w, r.WithContext(userCtx(r.Context(), u)))
 	})
 }
@@ -827,6 +859,7 @@ type Page struct {
 	OG          bool   // also give Open Graph tags (pages meant to be shared: lists, profiles)
 	ErrNew      int    // problems an admin hasn't seen yet (sidebar)
 	User        *core.User
+	Path        string // where this page is, for a form that comes back to it
 	CSRF        string
 	Nav         string
 	Type        core.MediaType
@@ -855,7 +888,7 @@ type Page struct {
 }
 
 func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
-	p := &Page{Title: title, Nav: nav, Data: data, Version: Version, AssetV: assetVersion(), Req: r, Nonce: nonceOf(r), CSRF: s.csrfFor(r), Offline: meta.Offline(), Purge: s.purgeAllowed()}
+	p := &Page{Path: r.URL.RequestURI(), Title: title, Nav: nav, Data: data, Version: Version, AssetV: assetVersion(), Req: r, Nonce: nonceOf(r), CSRF: s.csrfFor(r), Offline: meta.Offline(), Purge: s.purgeAllowed()}
 	p.User = s.currentUser(r)
 	p.Rev = s.revOf(p.User)
 	p.Incognito = incognito(r)

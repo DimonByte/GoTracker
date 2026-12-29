@@ -290,7 +290,7 @@ func (s *Server) localScan(w http.ResponseWriter, r *http.Request) {
 	core.Logf("Scanning the media folders (%s)…", firstNonEmptyStr(r.FormValue("type"), "every library"))
 	u := s.currentUser(r)
 	if len(s.mediaRoots()) == 0 {
-		redirectMsg(w, r, "/local", "", "No media folders are set up yet (Admin → Media folders).")
+		redirectMsg(w, r, "/local", "", "No media folders are set up yet (Data Providers → Media folders).")
 		return
 	}
 	want := core.MediaType(r.FormValue("type"))

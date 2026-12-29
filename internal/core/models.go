@@ -385,6 +385,7 @@ type User struct {
 	CreatedAt    string
 	Settings     UserSettings
 	Profile      Profile
+	Limits       Limits // set by an admin (user_limits.go)
 }
 
 // DisplayName is the profile name or the username.

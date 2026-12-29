@@ -123,7 +123,7 @@ type PlayFilter struct {
 func (s *Store) Plays(f PlayFilter) []Play {
 	q := `SELECT p.id,p.entry_id,p.played_at,p.unit,p.cycle,p.source,m.title,m.type,
 		CASE WHEN e.custom_cover<>'' THEN '/img/'||e.custom_cover WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END
-		FROM plays p JOIN entries e ON e.id=p.entry_id JOIN media m ON m.id=e.media_id WHERE p.user_id=?`
+		FROM plays p JOIN entries e ON e.id=p.entry_id JOIN media m ON m.id=e.media_id AND` + AgeOK + ` WHERE p.user_id=?`
 	args := []any{f.UserID}
 	if f.EntryID > 0 {
 		q += ` AND p.entry_id=?`
@@ -325,7 +325,7 @@ func (s *Store) Comments(mediaID int64) []Comment {
 
 // LibraryComments lists everyone's comments on the titles a user has.
 func (s *Store) LibraryComments(userID int64) []Comment {
-	return s.listComments(`WHERE c.media_id IN (SELECT media_id FROM entries WHERE user_id=?) ORDER BY c.id`, userID)
+	return s.listComments(`WHERE c.media_id IN (SELECT e.media_id FROM entries e JOIN media m ON m.id=e.media_id AND`+AgeOK+`WHERE e.user_id=?) ORDER BY c.id`, userID)
 }
 
 // GetComment returns one comment.

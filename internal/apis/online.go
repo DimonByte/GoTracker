@@ -55,6 +55,10 @@ func Online(ctx context.Context, provider, username, token string, setting func(
 		return KodiPull(ctx, username, token, job)
 	case "audiobookshelf":
 		return AudiobookshelfPull(ctx, username, token, job)
+	case "komga":
+		return KomgaPull(ctx, username, token, job)
+	case "kavita":
+		return KavitaPull(ctx, username, token, job)
 	case "lastfm":
 		return LastFMPull(ctx, username, firstNonEmpty(token, setting("lastfm_api_key")), job)
 	case "listenbrainz":

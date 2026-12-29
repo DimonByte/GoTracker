@@ -124,6 +124,14 @@ func (s *Server) tagsPage(w http.ResponseWriter, r *http.Request) {
 	all := s.Store.TagCounts(u.ID, t)
 	search := strings.ToLower(strings.TrimSpace(q.Get("q")))
 	kind := q.Get("kind")
+	if u.Settings.TagDesign == "" {
+		s.tagsDesk(w, r, u, t, all)
+		return
+	}
+	if name := strings.TrimSpace(q.Get("name")); name != "" && u.Settings.TagDesign == "a" {
+		s.tagStage(w, r, u, t, kind, name)
+		return
+	}
 	var shown []core.TagCount
 	for _, c := range all {
 		if kind != "" && c.Kind != kind {

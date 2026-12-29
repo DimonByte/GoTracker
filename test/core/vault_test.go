@@ -126,3 +126,72 @@ func TestVaultEncryptsWhatWasSavedWhileLocked(t *testing.T) {
 		t.Fatalf("notes after unlock: %q %v", got.Notes, err)
 	}
 }
+
+// Who has a lent copy is encrypted with the vault, and goes when it is wiped.
+func TestVaultCoversLentCopies(t *testing.T) {
+	st, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	u, _ := st.CreateUser("alice", "alice-pass-1", false)
+	m := &Media{Type: Anime, Title: "Shared Show"}
+	st.SaveMedia(m)
+	e := &Entry{UserID: u.ID, MediaID: m.ID, Status: Planned}
+	if err := st.SaveEntry(e); err != nil {
+		t.Fatal(err)
+	}
+	it := &InventoryItem{UserID: u.ID, EntryID: e.ID, Format: "DVD", LentTo: "Sam", LentAt: "2026-01-02"}
+	if err := st.SaveInventory(it); err != nil {
+		t.Fatal(err)
+	}
+	raw := func() (s string) {
+		if err := st.DB.QueryRow(`SELECT lent_to FROM inventory WHERE id=?`, it.ID).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	if err := st.EnableVault(u.ID, "alice-pass-1"); err != nil {
+		t.Fatal(err)
+	}
+	if !IsEncrypted(raw()) {
+		t.Error("the name isn't encrypted")
+	}
+	if x, err := st.InventoryByID(u.ID, it.ID); err != nil || x.LentTo != "Sam" {
+		t.Errorf("open vault: %+v %v", x, err)
+	}
+	st.WipeVault(u.ID)
+	if raw() != "" {
+		t.Error("wiping the vault left the name")
+	}
+}
+
+// A new account can get the number of a deleted one, never its vault key.
+func TestNewAccountHasNoOldVaultKey(t *testing.T) {
+	st, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	st.CreateUser("admin", "admin-pass-1", true)
+	old, _ := st.CreateUser("alice", "alice-pass-1", false)
+	if err := st.EnableVault(old.ID, "alice-pass-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DeleteUser(old.ID, false, false); err != nil {
+		t.Fatal(err)
+	}
+	u, _ := st.CreateUser("bob", "bob-pass-12", false)
+	if u.ID != old.ID {
+		t.Skip("numbers aren't given out again")
+	}
+	m := &Media{Type: Anime, Title: "Shared Show"}
+	st.SaveMedia(m)
+	e := &Entry{UserID: u.ID, MediaID: m.ID, Status: Planned, Notes: "plain"}
+	if err := st.SaveEntry(e); err != nil {
+		t.Fatal(err)
+	}
+	if n := rawNotes(t, st, e.ID); n != "plain" {
+		t.Errorf("notes of an account without a vault stored as %q", n)
+	}
+}

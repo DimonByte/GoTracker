@@ -214,7 +214,7 @@ func (s *Store) KeepBacklog(userID, entryID int64, until time.Time) error {
 func (s *Store) ActivityOnThisDay(userID int64, today time.Time) []Activity {
 	rows, err := s.DB.Query(`SELECT a.id,a.entry_id,a.media_id,a.day,a.kind,a.amount,a.minutes,a.detail,a.created_at,coalesce(m.title,''),coalesce(m.type,''),coalesce(m.cover_local,''),coalesce(m.cover_url,'')
 		FROM activity a LEFT JOIN media m ON m.id=a.media_id
-		WHERE a.user_id=? AND substr(a.day,5,6)=? AND a.day<? AND a.kind<>'score'
+		WHERE`+ageOKActivity+`AND a.user_id=? AND substr(a.day,5,6)=? AND a.day<? AND a.kind<>'score'
 		ORDER BY a.day DESC, a.id DESC LIMIT 200`, userID, today.Format("-01-02"), today.Format("2006")+"-01-01")
 	if err != nil {
 		return nil

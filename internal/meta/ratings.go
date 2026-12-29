@@ -231,6 +231,23 @@ func (r *Registry) Enrich(ctx context.Context, m *core.Media) {
 				}
 			})
 		}
+		// OMDb: the IMDb, Rotten Tomatoes and Metacritic scores in one request
+		if !has("IMDb") && On(ctx, "omdb") && settingCtx(ctx, "omdb_api_key") != "" {
+			run(func(c context.Context) {
+				if o, err := r.getFrom(c, "omdb", imdb, m.Type); err == nil {
+					set(func() {
+						for k, rt := range o.Ratings {
+							if _, ok := m.Ratings[k]; !ok {
+								m.SetRating(k, rt.Score, rt.Count, rt.URL)
+							}
+						}
+						if o.AgeRating != "" && m.AgeRating == "" {
+							m.SetAge(o.AgeRating, "OMDb", "")
+						}
+					})
+				}
+			})
+		}
 	case core.Book, core.Comic:
 		isbn := m.ExtID("isbn")
 		if isbn == "" {

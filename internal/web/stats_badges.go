@@ -462,7 +462,7 @@ func (s *Server) badgeDays(u *core.User, all []badgeGroup, record bool) map[stri
 	nth := func(t core.MediaType, n int) string {
 		if ends == nil {
 			ends = map[core.MediaType][]string{}
-			rows, err := s.Store.DB.Query(`SELECT m.type, e.end_date FROM entries e JOIN media m ON m.id=e.media_id
+			rows, err := s.Store.DB.Query(`SELECT m.type, e.end_date FROM entries e JOIN media m ON m.id=e.media_id AND`+core.AgeOK+`
 				WHERE e.user_id=? AND e.status='completed' AND e.end_date<>'' ORDER BY e.end_date`, u.ID)
 			if err == nil {
 				for rows.Next() {

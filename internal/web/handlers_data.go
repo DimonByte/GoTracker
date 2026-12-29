@@ -55,6 +55,8 @@ var syncProviders = []syncProvider{
 	{"emby", "Emby", "Server address, then optionally a user name (http://host:8096 Alice)", "API key", "Create one under Settings → Advanced → API Keys.", false},
 	{"kodi", "Kodi", "Web interface address (http://host:8080)", "user:password (if Kodi asks for one)", "Turn on Settings → Services → Control → Allow remote control via HTTP.", false},
 	{"audiobookshelf", "Audiobookshelf", "Server address (http://host:13378)", "API token", "Audiobookshelf → Settings → Users → your user → API token.", false},
+	{"komga", "Komga", "Server address (http://host:25600)", "API key", "Komga → My account → API keys (version 1.15 or newer; on an older one, type your email:password). Each series comes in with how many of its books you've read. A library is taken as manga or books when its name says so, else as comics.", false},
+	{"kavita", "Kavita", "Server address (http://host:5000)", "API key", "Kavita → your name → Settings → API key. Each series comes in with how much of it you've read, and your ratings.", false},
 	{"lastfm", "Last.fm", "Username", "API key (optional if the admin set one)", "Imports the albums you scrobbled.", false},
 	{"listenbrainz", "ListenBrainz", "Username", "User token (optional)", "Public listening history.", false},
 }
@@ -195,7 +197,7 @@ func (s *Server) startOnlineJob(userID int64, provider, username, token string, 
 			u, uerr := s.Store.GetUser(userID)
 			file, perr := core.CleanAbs(username)
 			if uerr != nil || perr != nil || strings.Contains(file, "..") || !s.pathAllowed(u, file) {
-				return fmt.Errorf("that file is outside the media folders an admin allowed (Admin → Media)")
+				return fmt.Errorf("that file is outside the media folders an admin allowed (Data Providers → Media folders)")
 			}
 			data, rerr := os.ReadFile(file) // #nosec G304 G703 -- checked by pathAllowed above
 			if rerr != nil {
@@ -207,7 +209,7 @@ func (s *Server) startOnlineJob(userID int64, provider, username, token string, 
 			u, uerr := s.Store.GetUser(userID)
 			lib, perr := core.CleanAbs(username)
 			if uerr != nil || perr != nil || strings.Contains(lib, "..") || !s.pathAllowed(u, lib) {
-				return fmt.Errorf("that folder is outside the media folders an admin allowed (Admin → Media)")
+				return fmt.Errorf("that folder is outside the media folders an admin allowed (Data Providers → Media folders)")
 			}
 			items, err = imports.ParseCalibre(lib)
 			j.Logf("Calibre: %d books", len(items))

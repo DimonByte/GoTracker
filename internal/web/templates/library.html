@@ -11,9 +11,11 @@
         <button class="btn small ghost{{if $d.Following}} on{{end}}" aria-pressed="{{if $d.Following}}true{{else}}false{{end}}" title="Release radar: hear about {{.}}'s new titles">{{icon "radar"}} {{if $d.Following}}Following {{.}}{{else}}Follow {{.}}{{end}}</button></form>{{end}}
       {{with $d.List}}{{if .Description}}<p class="muted">{{.Description}}</p>{{end}}{{end}}
       {{if $d.Hidden}}{{with $d.HiddenTabs}}<nav class="tabs hidden-tabs" aria-label="Libraries"><a href="/library/all?hidden=1"{{if not $p.Type}} class="active"{{end}}>{{icon "layers"}} All <em>{{$d.HiddenAll}}</em></a>{{range .}}<a href="/library/{{.Key}}?hidden=1"{{if eq (print $p.Type) .Key}} class="active"{{end}}>{{icon .Icon}} {{.Name}} <em>{{.N}}</em></a>{{end}}</nav>{{end}}<p class="muted">Entries you've hidden (or blurred) one by one, and titles that would be hidden or blurred if “Hide 18+” were on, e.g. adult games. Hidden entries stay out of your libraries, home and search; change one from its page (the eye button next to the title).</p>{{end}}
-      <p class="muted small" data-lib-part="count">{{$d.Total}} {{if eq $d.Total 1}}entry{{else}}entries{{end}}{{if $d.MeanN}} · <span class="mean" title="Average of your {{$d.MeanN}} scored entries">{{icon "star"}} Mean score <b style="color:{{scoreColorF $d.Mean}}">{{scoreF $p.RS $d.Mean}}</b>{{with $d.Grade}} <span class="grade" title="Based on your mean score (turn this off in Settings → Preferences)">({{.}})</span>{{end}}</span>{{end}}
+      <p class="muted small lib-count" data-lib-part="count">{{$d.Total}} {{if eq $d.Total 1}}entry{{else}}entries{{end}}{{if $d.MeanN}} · <span class="mean" title="Average of your {{$d.MeanN}} scored entries">{{icon "star"}} Mean score <b style="color:{{scoreColorF $d.Mean}}">{{scoreF $p.RS $d.Mean}}</b>{{with $d.Grade}} <span class="grade" title="Based on your mean score (turn this off in Settings → Preferences)">({{.}})</span>{{end}}</span>{{end}}
+        {{- with $d.Done}}{{$ti := typeInfo $p.Type}}{{if or .Minutes .Units .Repeats}}{{if and $p.Type $ti.Unit}} · <span title="{{$ti.Unit}} you've got through in this library, repeats included">{{icon "list"}} <b>{{thousands .Units}}</b> {{if eq .Units 1}}{{lower (trimSuffix $ti.Unit "s")}}{{else}}{{lower $ti.Unit}}{{end}}</span>{{end}}
+         · <span title="Time spent, repeats included: {{minutes .Minutes}}">{{icon "clock"}} <b>{{days .Minutes}}</b> days</span> · <span title="{{thousands .Repeats}} extra {{if eq .Repeats 1}}time{{else}}times{{end}}, over {{.Repeated}} {{if eq .Repeated 1}}title{{else}}titles{{end}}">{{icon "refresh"}} <b>{{thousands .Repeats}}</b> {{$p.Type.RepeatedWord}}</span>{{end}}{{end}}
         {{if .Type}} · <a class="small" href="/stats?type={{.Type}}" title="Statistics for this library">{{icon "chart"}} Stats</a>{{end}}</p>
-      {{if and .Type (ne $p.Nav "owned")}}<p class="muted small lib-storage" data-lib-storage="{{.Type}}" title="Metadata in the database, downloaded covers and backgrounds, cached pictures, and the local files linked to entries">{{icon "db"}} <span>Working out storage…</span> <a class="lib-storage-link" href="/storage/{{.Type}}" title="Open this library's storage: what each title takes" aria-label="Open this library's storage">{{icon "external"}}</a></p>{{end}}
+      {{if .Type}}<p class="muted small lib-storage" data-lib-storage="{{.Type}}" title="Metadata in the database, downloaded covers and backgrounds, cached pictures, and the local files linked to entries">{{icon "db"}} <span>Working out storage…</span> <a class="lib-storage-link" href="/storage/{{.Type}}" title="Open this library's storage: what each title takes" aria-label="Open this library's storage">{{icon "external"}}</a></p>{{end}}
     </div>
     <div class="row gap wrap">
       {{if ne $p.Nav "owned"}}{{$q := ""}}{{if .Type}}{{$q = printf "?type=%s" .Type}}{{end}}
@@ -23,12 +25,14 @@
           <a class="btn small" href="/backlog{{$q}}">{{icon "broom"}} Clean up the backlog <span class="muted small">(planned over a year)</span></a>
           <a class="btn small" href="/rank{{$q}}">{{icon "compare"}} Rank by picking <span class="muted small">(which is better? then suggested scores)</span></a>
           <a class="btn small" href="/library/health">{{icon "check"}} Library health <span class="muted small">(missing files, filed twice, stuck at 0%)</span></a>
+          {{if hasPrefix $d.BaseURL "/library/all"}}<a class="btn small" href="/library/all/share?{{pageQuery $p.Req 1}}">{{icon "share"}} Share this list <span class="muted small">(web page, PDF or picture)</span></a>{{end}}
           <a class="btn small" href="/grid">{{icon "grid"}} 3×3 grid <span class="muted small">(favourite or worst, to share)</span></a>
           <a class="btn small" href="/compare{{$q}}">{{icon "compare"}} Compare with someone <span class="muted small">(on this server)</span></a>
         </div></details>{{end}}
-      {{if and .Type (ne $p.Nav "owned")}}{{$tn := (typeInfo .Type).Name}}
+      {{if .Type}}{{$tn := (typeInfo .Type).Name}}
       <details class="pop lib-data"><summary class="btn ghost" title="Export or import this library">{{icon "download"}} Export / Import</summary>
         <div class="pop-body stack">
+          <a class="btn small primary" href="/library/{{.Type}}/share?{{pageQuery $p.Req 1}}">{{icon "share"}} Share this list <span class="small">(web page, PDF or picture)</span></a>
           <b>Export {{$tn}}</b>
           <a class="btn small" href="/export/csv?type={{.Type}}">{{icon "download"}} GoTracker CSV <span class="muted small">(everything, re-importable)</span></a>
           <a class="btn small" href="/export/yamtrack?type={{.Type}}">{{icon "download"}} Yamtrack CSV</a>
@@ -57,22 +61,9 @@
       {{if eq (printf "%s" .Type) "music"}}<form method="post" action="/local/scan" data-busy="Looking for music files…">{{template "csrf" $p}}<input type="hidden" name="type" value="music"><button class="btn ghost" title="Find albums in the media folders and read their tags and covers">{{icon "scan"}} Scan music files</button></form>{{end}}
       {{if .Type}}<a class="btn ghost" data-pin="3" data-lib-part="pick" href="/library/{{.Type}}/random?status={{$d.Status}}{{$d.Keep}}" title="Open a random entry from this tab (Planning when on All)">{{icon "shuffle"}} Pick one for me</a>{{end}}
       {{if eq $p.Nav "favorites"}}<a class="btn ghost{{if $d.Grouped}} on{{end}}" href="?group={{if $d.Grouped}}0{{else}}1{{end}}" title="{{if $d.Grouped}}Show favourites as one list{{else}}Group favourites: Movies, Anime, Manga… and Characters, Actors, Musicians, Staff{{end}}">{{icon "layers"}} {{if $d.Grouped}}Ungroup{{else}}Group by type{{end}}</a>{{end}}
-      {{$st := printf "%s" .Type}}{{if or (eq $p.Nav "owned") (and (ne $p.Nav "favorites") (or (eq $st "book") (eq $st "comic") (eq $st "manga") (eq $st "movie") (eq $st "tv") (eq $st "anime") (eq $st "game") (eq $st "music") (eq $st "boardgame") (eq $st "vn")))}}<a class="btn ghost" data-pin="2" href="/scan" title="Scan a book's ISBN, a Blu-ray's or a game's barcode to add it to Owned">{{icon "barcode"}} Scan a barcode</a>{{end}}
+      {{$st := printf "%s" .Type}}{{if and (ne $p.Nav "favorites") (or (eq $st "book") (eq $st "comic") (eq $st "manga") (eq $st "movie") (eq $st "tv") (eq $st "anime") (eq $st "game") (eq $st "music") (eq $st "boardgame") (eq $st "vn"))}}<a class="btn ghost" data-pin="2" href="/scan" title="Scan a book's ISBN, a Blu-ray's or a game's barcode to add it to Owned">{{icon "barcode"}} Scan a barcode</a>{{end}}
       <button type="button" class="btn ghost" id="selectMode" data-pin="1">{{icon "select"}} Select</button>
       {{if .Type}}<a class="btn primary" data-pin="0" href="/search?type={{.Type}}">{{icon "search"}} Add {{(typeInfo .Type).Singular}}</a>{{end}}
-      {{if eq $p.Nav "owned"}}<details class="pop add-owned"><summary class="btn primary" data-pin="0">{{icon "plus"}} Add</summary>
-        <div class="pop-body stack">
-          <label>Add it as<select id="ownedTpl" aria-describedby="ownedTplHelp">
-            <option value="">A copy I fill in myself (opens its Owned tab)</option>
-            {{range $i, $t := $p.User.Settings.InvTemplates}}<option value="{{$i}}">Template: {{$t.Name}}{{with $t.Format}} · {{.}}{{end}}{{with $t.Location}} · {{.}}{{end}}</option>{{end}}
-            <option value="digital">A plain digital copy</option>
-          </select></label>
-          <label>Something already in your library<input type="search" id="ownedFind" placeholder="Type a title…" autocomplete="off"></label>
-          <div class="owned-results" id="ownedResults" role="listbox" aria-label="Matching entries"></div>
-          <p class="muted small" id="ownedTplHelp" data-manual="Pick it to add a copy (format, edition, where it's kept, price…) on its Owned tab." data-quick="Pick a title to add a copy right away — you stay here, so you can add several in a row.">Pick it to add a copy (format, edition, where it's kept, price…) on its <b>Owned</b> tab.</p>
-          {{if not $p.User.Settings.InvTemplates}}<p class="muted small">{{icon "info"}} Templates: tick “Save these values as a template” when you add a copy on an entry, then pick it here (<a href="/settings#invtemplates">Settings → Owned copies</a>).</p>{{end}}
-          <a class="btn wide" href="/search">{{icon "search"}} Something new — search online</a>
-        </div></details>{{end}}
       {{with $d.List}}
         <form method="post" action="/lists/{{.ID}}/public" class="inline">{{template "csrf" $p}}<input type="hidden" name="public" value="{{if .Public}}0{{else}}1{{end}}"><button class="btn ghost{{if .Public}} on{{end}}" title="{{if .Public}}Everyone on this GoTracker can see it — click to make it private{{else}}Let the other users on this GoTracker see this list{{end}}">{{icon "users"}} {{if .Public}}Shared{{else}}Share{{end}}</button></form>
         {{if .Public}}<a class="btn ghost" href="/shared/lists/{{.ID}}" title="How others see it">{{icon "eye"}}</a>{{end}}
@@ -127,14 +118,10 @@
       <td><button type="button" class="link-btn small" data-sim-exclude="{{.E.ID}}" title="Leave this one out">Exclude</button></td></tr>{{end}}</tbody></table></details>{{end}}
 </section>{{end}}  {{with $d.TypeTabs}}<nav class="tabs type-tabs" aria-label="Library">{{range .}}<a href="{{.Href}}" class="{{if .Active}}active{{end}}"{{if .Active}} aria-current="page"{{end}}>{{icon .Icon}} {{.Label}} <em{{if not .Count}} class="zero"{{end}}>{{.Count}}</em></a>{{end}}</nav>{{end}}
   {{if .Type}}
-  <nav class="tabs status-tabs">
-    {{range $d.Tabs}}<a href="{{.Href}}" data-tab-key="{{.Key}}" {{if .Drop}}data-drop="{{if ne .Key "all"}}{{.Key}}{{end}}"{{end}} class="{{if .Active}}active{{end}}{{if .Warn}} warn-tab{{end}}{{if .Empty}} empty-tab{{end}}"{{if .Active}} aria-current="page"{{end}}{{with .Tip}} title="{{.}}"{{end}}>{{if eq .Kind "status"}}<span class="st-tab" style="color:{{.Color}}">{{statusIcon (toStatus .Key)}}</span>{{else if eq .Kind "custom"}}<i class="dotc" style="background:{{.Color}}"></i>{{else}}{{icon .Icon}}{{end}}{{.Label}}{{if ne .Kind "unrated"}} <em>{{.Count}}</em>{{end}}</a>{{end}}
-    {{$isDef := eq $d.Status $d.DefaultTab}}<button type="button" class="tab-edit tab-pin{{if $isDef}} on{{end}}" data-default-tab="{{if $isDef}}all{{else if $d.Status}}{{$d.Status}}{{else}}all{{end}}" data-path="{{$d.Path}}" aria-pressed="{{if $isDef}}true{{else}}false{{end}}" title="{{if and $isDef $d.DefaultTab}}This library opens on this tab — press to open on All again{{else if $isDef}}This library opens on All — pick another tab and press this to open there instead{{else}}Open this library on this tab every time{{end}}">{{icon "pin"}}</button>
-    <a class="tab-edit" href="/settings#statuses" title="Rename, recolour or reorder these tabs">{{icon "sliders"}}</a>
-  </nav>
+  {{if not $d.Desk}}{{template "libTabs" $p}}{{end}}
   <div data-lib-part="note">{{if eq $d.Status "strayend"}}<div class="flash warn stray-end">{{icon "calendar"}} <span>{{if eq $d.StrayEnd 1}}This entry has{{else}}These {{$d.StrayEnd}} entries have{{end}} a <b>finish date</b> but {{if eq $d.StrayEnd 1}}isn't{{else}}aren't{{end}} completed. The finish date is meant for completed entries — it may be left over from an import or an earlier watch.</span>
     <form method="post" action="/library/{{.Type}}/clear-stray-ends" data-confirm="Clear the finish date of these {{$d.StrayEnd}} entries? Their start dates, status and progress stay as they are.">{{template "csrf" $p}}<button class="btn small">{{icon "x"}} Clear these finish dates</button></form></div>{{end}}</div>
-  <p class="muted small drag-hint">{{icon "info"}} Drag a cover onto a tab to change its status, onto a category in the sidebar to move it, or press its edit button to edit.</p>
+  {{if not $d.Desk}}<p class="muted small drag-hint">{{icon "info"}} Drag a cover onto a tab to change its status, onto a category in the sidebar to move it, or press its edit button to edit.</p>{{end}}
   {{end}}
 </div>
 
@@ -156,35 +143,8 @@
 </section>
 {{end}}
 
-{{with $d.Owned}}{{$o := .}}
-<div class="owned-bar">
-  <div class="seg owned-switch" role="tablist" aria-label="Copies">
-    {{range .Kinds}}<a href="{{.Href}}" role="tab" class="{{if .On}}on{{end}}" {{if .On}}aria-selected="true"{{end}}>{{icon .Icon}} {{.Label}} <em{{if not .N}} class="zero"{{end}}>{{.N}}</em></a>{{end}}
-  </div>
-  <div class="row gap wrap owned-totals">{{range $cur, $v := $d.Totals}}<span class="chip inline" title="What the copies shown cost">{{moneyF $v $cur}}</span>{{end}}</div>
-  {{if or .Auto .HideAuto}}<a class="btn ghost small{{if .HideAuto}} on{{end}}" href="{{.ToggleAuto}}" title="Digital copies GoTracker added by itself because the local files are the whole thing (Settings → Owned copies)">{{icon "folder"}} {{if .HideAuto}}Show{{else}}Hide{{end}} copies from local files{{if .Auto}} <em class="muted">{{.Auto}}</em>{{end}}</a>{{end}}
-</div>
-{{with .Gone}}<form method="post" action="/owned/gone-copies" class="panel owned-gone" role="alert">{{template "csrf" $p}}
-  <p><b>{{icon "folder"}} {{len .}} digital {{if eq (len .) 1}}copy was{{else}}copies were{{end}} added from local files that are gone or no longer the whole thing.</b> Remove {{if eq (len .) 1}}it{{else}}them{{end}} from Owned &amp; Inventory, or keep {{if eq (len .) 1}}it{{else}}them{{end}} (you might have the files elsewhere)?</p>
-  <ul class="owned-gone-list">{{range .}}<li><label class="check"><input type="checkbox" name="id" value="{{.ID}}" checked> <a href="/entry/{{.EntryID}}?tab=owned">{{.Title}}</a></label> <span class="muted small">— {{.Why}}</span></li>{{end}}</ul>
-  <div class="row gap wrap"><button class="btn small" name="do" value="remove">{{icon "trash"}} Remove the ticked copies</button><button class="btn small ghost" name="do" value="keep">{{icon "check"}} Keep them</button></div>
-  <p class="muted small">Kept copies become ordinary Digital copies: GoTracker won't ask about them again.</p>
-</form>{{end}}
-{{if .Bare}}<p class="muted small owned-bare-note">{{icon "info"}} {{.Bare}} {{if eq .Bare 1}}title is{{else}}titles are{{end}} marked owned without a copy yet. Add its details (format, where it's kept, price) to sort it properly.</p>{{end}}
-{{if $d.Inventory}}<div class="table-wrap panel owned-copies"><table class="table">
-    <thead><tr><th class="selcell"><span class="sr-only">Select</span></th><th></th><th>Title</th><th>Format</th><th>Edition</th><th>Location</th><th>Bought</th><th>Store</th><th class="num">Price</th><th><span class="sr-only">Edit</span></th></tr></thead>
-    <tbody>{{range $d.Inventory}}<tr data-id="{{.EntryID}}"{{if .Bare}} class="bare"{{end}}>
-      <td class="selcell"><input type="checkbox" class="sel" value="{{.EntryID}}" aria-label="Select {{.Title}}"></td>
-      <td class="thumb">{{if .Cover}}<img loading="lazy" decoding="async" src="{{img .Cover}}" alt="">{{end}}</td>
-      <td><a class="strong" href="/entry/{{.EntryID}}?tab=owned">{{.Title}}</a><div class="muted small">{{(typeInfo .Type).Singular}}{{if gt .Quantity 1}} · ×{{.Quantity}}{{end}}</div></td>
-      {{if .Bare}}<td colspan="6"><span class="muted small">{{with .Format}}{{.}} · {{end}}Marked owned, no copy details yet</span> </td><td class="nowrap"><a class="btn small ghost" href="/entry/{{.EntryID}}?tab=owned" data-inv-edit="{{.EntryID}}" title="Add this copy's details">{{icon "plus"}} Add details</a></td>
-      {{else}}<td>{{.Format}}{{if .Auto}} <span class="chip inline auto-chip" title="Added automatically: the local files are the whole thing">{{icon "folder"}} auto</span>{{end}}</td><td>{{.Edition}}</td><td>{{if encrypted .Location}}<span title="Encrypted" aria-label="Encrypted">{{icon "lock"}}</span>{{else}}{{.Location}}{{end}}</td><td class="small">{{date .PurchasedAt}}</td>
-      <td>{{if encrypted .Store}}<span title="Encrypted" aria-label="Encrypted">{{icon "lock"}}</span>{{else}}{{.Store}}{{end}}</td><td class="num">{{money .Price .Currency}}</td><td class="nowrap"><a class="btn small ghost" href="/entry/{{.EntryID}}?tab=owned" data-inv-edit="{{.EntryID}}" data-inv="{{.ID}}" title="Edit this copy">{{icon "edit"}} Edit</a></td>{{end}}</tr>{{end}}</tbody>
-  </table></div>
-{{else}}{{template "empty" "No copies here yet — use Add to record one (format, where it's kept, what it cost)."}}{{end}}
-{{end}}
-
-{{if and (not $d.Owned) (not $d.FavPane)}}
+{{if not $d.FavPane}}
+{{if $d.Desk}}<div class="lw">{{template "deskFacets" $p}}<div class="lw-mid">{{end}}
 <div data-lib-part="chips">{{with $d.Chips}}<nav class="filter-chips" aria-label="Saved filters"><span class="muted small">{{icon "filter"}} Saved</span>{{range .}}<a class="fchip{{if .Active}} on{{end}}" href="{{if .Active}}{{$d.BaseURL}}{{else}}{{.URL}}{{end}}" title="{{if .Active}}Clear this filter{{else}}Filter: {{.Name}}{{end}}"{{if .Active}} aria-current="true"{{end}}>{{.Name}}{{if .Active}} {{icon "x"}}{{end}}</a>{{end}}
   <button type="button" class="fchip add" data-smart-open title="Save the filters you have now">{{icon "plus"}} Save filter</button></nav>{{end}}</div>
 <form class="toolbar" method="get" id="libFilters" data-autosubmit>{{with $d.Kind}}<input type="hidden" name="kind" value="{{.}}">{{end}}{{if $d.Hidden}}<input type="hidden" name="hidden" value="1">{{end}}{{with $p.Req.URL.Query.Get "similar"}}<input type="hidden" name="similar" value="{{.}}">{{end}}{{if eq $p.Nav "favorites"}}{{with $p.Req.URL.Query.Get "tab"}}<input type="hidden" name="tab" value="{{.}}">{{end}}{{end}}
@@ -327,7 +287,7 @@
   </article>{{end}}
 </div>
 {{else}}
-<div class="grid{{if eq $d.View "large"}} grid-large{{else if eq $d.View "wall"}} grid-wall{{end}}" data-entries>{{if $d.LocalTop}}<h3 class="lib-split">{{icon "play"}} Playable</h3>{{end}}{{range $i, $e := $d.Entries}}{{if and $d.HasSplit (eq $i $d.LocalSplit)}}<h3 class="lib-split">Not playable</h3>{{end}}{{template "card" (dict "Disk" (index $d.Disk $e.ID) "U" $p.User.Settings "E" $e "RS" $p.RS "ShowType" $d.ShowType "Eager" (lt $i 18) "Copies" (copiesOf $d.Owned $e.ID) "Physical" (index $d.Physical $e.ID))}}{{end}}</div>
+<div class="grid{{if eq $d.View "large"}} grid-large{{else if eq $d.View "wall"}} grid-wall{{end}}" data-entries>{{if $d.LocalTop}}<h3 class="lib-split">{{icon "play"}} Playable</h3>{{end}}{{range $i, $e := $d.Entries}}{{if and $d.HasSplit (eq $i $d.LocalSplit)}}<h3 class="lib-split">Not playable</h3>{{end}}{{template "card" (dict "Disk" (index $d.Disk $e.ID) "U" $p.User.Settings "E" $e "RS" $p.RS "ShowType" $d.ShowType "Eager" (lt $i 18) "Physical" (index $d.Physical $e.ID))}}{{end}}</div>
 {{end}}
 
 {{if and (gt $d.Pages 1) (not $d.Grouped)}}
@@ -338,8 +298,39 @@
 </div>
 {{end}}
 </div>
+{{if $d.Desk}}</div><aside class="lw-peek" data-peek aria-label="The title you picked"></aside></div>{{end}}
 {{end}}
 {{end}}
+
+{{/* a library's status tabs: over the list, or down the side in the Workbench design */}}
+{{define "libTabs"}}{{$p := .}}{{$d := .Data}}
+  <nav class="tabs status-tabs">
+    {{range $d.Tabs}}<a href="{{.Href}}" data-tab-key="{{.Key}}" {{if .Drop}}data-drop="{{if ne .Key "all"}}{{.Key}}{{end}}"{{end}} class="{{if .Active}}active{{end}}{{if .Warn}} warn-tab{{end}}{{if .Empty}} empty-tab{{end}}"{{if .Active}} aria-current="page"{{end}}{{with .Tip}} title="{{.}}"{{end}}>{{if eq .Kind "status"}}<span class="st-tab" style="color:{{.Color}}">{{statusIcon (toStatus .Key)}}</span>{{else if eq .Kind "custom"}}<i class="dotc" style="background:{{.Color}}"></i>{{else}}{{icon .Icon}}{{end}}{{.Label}}{{if ne .Kind "unrated"}} <em>{{.Count}}</em>{{end}}</a>{{end}}
+    {{$isDef := eq $d.Status $d.DefaultTab}}<button type="button" class="tab-edit tab-pin{{if $isDef}} on{{end}}" data-default-tab="{{if $isDef}}all{{else if $d.Status}}{{$d.Status}}{{else}}all{{end}}" data-path="{{$d.Path}}" aria-pressed="{{if $isDef}}true{{else}}false{{end}}" title="{{if and $isDef $d.DefaultTab}}This library opens on this tab — press to open on All again{{else if $isDef}}This library opens on All — pick another tab and press this to open there instead{{else}}Open this library on this tab every time{{end}}">{{icon "pin"}}</button>
+    <a class="tab-edit" href="/settings#statuses" title="Rename, recolour or reorder these tabs">{{icon "sliders"}}</a>
+  </nav>
+{{end}}
+
+{{/* the Workbench design's filters, with how many titles each has */}}
+{{define "deskFacets"}}{{$d := .Data}}<aside class="lw-facets" aria-label="Filters">
+  {{if .Type}}{{template "libTabs" .}}{{end}}
+  <div data-lib-part="facets">{{range $d.Desk.Groups}}<section><h3>{{.Name}}</h3>{{range .Items}}{{template "deskFacet" .}}{{end}}
+    {{if .More}}<details{{if .MoreOpen}} open{{end}}><summary>{{len .More}} more</summary>{{range .More}}{{template "deskFacet" .}}{{end}}</details>{{end}}</section>{{end}}</div>
+</aside>{{end}}
+
+{{/* the picked title, beside the list */}}
+{{define "peek"}}{{$p := .}}{{$d := .Data}}{{$e := $d.E}}{{$m := $d.M}}{{$ti := typeInfo $m.Type}}{{$u := $p.User.Settings}}<div class="lw-card{{if $m.IsAdult}} adult{{end}}{{if eq $e.Visibility "blur"}} ent-blur{{end}}" data-peek-id="{{$e.ID}}">
+  <div class="lw-bg"{{if $e.Backdrop}} style="background-image:url('{{img $e.Backdrop}}')"{{end}}></div>
+  <div class="lw-in">
+    <a class="lw-cover poster" href="/entry/{{$e.ID}}">{{if $e.Cover}}<img src="{{img $e.Cover}}" alt="" decoding="async">{{else}}<div class="noimg">{{icon $ti.Icon}}</div>{{end}}</a>
+    <h2><a href="/entry/{{$e.ID}}">{{titleOf $u $m}}</a></h2>
+    <p class="muted small">{{$ti.Singular}}{{with $m.Year}}, {{.}}{{end}}{{if and $m.TotalUnits (ne $m.Type "movie")}}, {{units $m.TotalUnits $ti.Unit}}{{else if $m.Runtime}}, {{minutes $m.Runtime}}{{end}}{{with $m.AgeRating}}, {{.}}{{end}}</p>
+    {{with $d.Play}}<a class="btn play-now" href="{{.URL}}">{{icon .Icon}} {{.Label}}</a>{{end}}
+    {{template "quickbar" (dict "P" $p "E" $e "M" $m "ID" "peekbar")}}
+    {{with $m.Genres}}<p class="lw-tags">{{range .}}<a class="tag subtle" href="/library/{{$m.Type}}?genre={{.}}">{{.}}</a>{{end}}</p>{{end}}
+    {{with $m.Description}}<div class="prose small lw-desc">{{paragraphs .}}</div>{{end}}
+    <div class="row gap"><a class="btn small grow" href="/entry/{{$e.ID}}">{{icon "external"}} Open page</a><button type="button" class="btn small ghost" data-edit="{{$e.ID}}">{{icon "edit"}} Edit</button></div>
+  </div></div>{{end}}
 
 {{/* a column heading that sorts the list: click again to turn the order round */}}
 {{define "sortth"}}{{$on := eq .D.Sort .K}}<th class="th-sortable {{.C}}{{if $on}} sorted{{end}}"{{if $on}} aria-sort="{{if .D.Desc}}descending{{else}}ascending{{end}}"{{end}}><button type="button" class="th-sort" data-sort="{{.K}}" title="Sort by {{.L}}{{if $on}} (click to reverse){{end}}">{{.L}}<span class="th-arrow" aria-hidden="true">{{if $on}}{{if .D.Desc}}▼{{else}}▲{{end}}{{end}}</span></button></th>{{end}}

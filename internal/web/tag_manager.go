@@ -109,7 +109,7 @@ func (s *Server) tagsManage(w http.ResponseWriter, r *http.Request) {
 	st := u.Settings
 	name := strings.TrimSpace(r.FormValue("name"))
 	back := "/tags#manage"
-	msg := ""
+	msg, movedTo := "", ""
 	switch r.FormValue("action") {
 	case "add":
 		if name == "" || len(name) > 60 {
@@ -120,6 +120,24 @@ func (s *Server) tagsManage(w http.ResponseWriter, r *http.Request) {
 			st.SavedTags = append(st.SavedTags, name)
 		}
 		msg = fmt.Sprintf("Added the tag “%s”. Give it to entries from their Edit page or with Select → Add a tag.", name)
+	case "give": // one more title for a tag, from the tag's page
+		e, err := s.Store.GetEntry(u.ID, int64(formInt(r, "title")))
+		if err == nil && core.IsEncrypted(e.Notes) {
+			redirectMsg(w, r, back, "", "Unlock the vault first")
+			return
+		}
+		if err != nil || name == "" || len(name) > 60 {
+			redirectMsg(w, r, back, "", "Pick one of your titles")
+			return
+		}
+		if !hasFold(e.Tags, name) {
+			e.Tags, e.Source = append(e.Tags, name), "tags"
+			if err := s.Store.SaveEntry(e); err != nil {
+				redirectMsg(w, r, back, "", err.Error())
+				return
+			}
+		}
+		back, msg = tagURL("mine", name), fmt.Sprintf("Tagged %s", st.DisplayTitle(e.Media))
 	case "rename":
 		to := strings.TrimSpace(r.FormValue("to"))
 		if to == "" || len(to) > 60 {
@@ -198,6 +216,7 @@ func (s *Server) tagsManage(w http.ResponseWriter, r *http.Request) {
 			delete(st.TagColors, strings.ToLower(name))
 			st.TagColors[strings.ToLower(to)] = c
 		}
+		movedTo = to
 		msg = fmt.Sprintf("Moved “%s” to “%s” on %d entries", name, to, n)
 	case "autotag-add":
 		rule := core.AutoTagRule{Field: r.FormValue("field"), Op: r.FormValue("op"), Value: strings.TrimSpace(r.FormValue("value")), Tag: strings.TrimSpace(r.FormValue("tag"))}
@@ -266,6 +285,18 @@ func (s *Server) tagsManage(w http.ResponseWriter, r *http.Request) {
 	if err := s.Store.SaveUserSettings(u.ID, st); err != nil {
 		redirectMsg(w, r, back, "", err.Error())
 		return
+	}
+	if st.TagDesign != "classic" { // the tag has a page of its own to go back to
+		switch r.FormValue("action") {
+		case "add", "color":
+			back = tagURL("mine", name)
+		case "rename":
+			back = tagURL("mine", strings.TrimSpace(r.FormValue("to")))
+		case "parent":
+			back = tagURL("mine", movedTo)
+		case "delete":
+			back = "/tags?kind=mine"
+		}
 	}
 	if v := r.FormValue("back"); strings.HasPrefix(v, "/tags") {
 		if pu, err := url.Parse(v); err == nil && pu.Host == "" {

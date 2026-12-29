@@ -168,6 +168,7 @@ var funcs = template.FuncMap{
 		}
 		return ""
 	},
+	"percent":     func(f float64) string { return strconv.Itoa(int(f*100+0.5)) + "%" },
 	"imgStrict":   cacheImageURLStrict,
 	"localServer": apis.LocalServer,
 	"brand":       brandOf,
@@ -264,9 +265,10 @@ var funcs = template.FuncMap{
 	},
 	// localIcon: a play button for files that play (videos, games, music),
 	// a floppy disk for the rest (books, comics, documents…)
-	"keyLabel": keyLabel,
-	// copiesOf: how many copies an entry has, on the Owned page (0 elsewhere)
-	"hasPrefix": strings.HasPrefix,
+	"keyLabel":   keyLabel,
+	"hasPrefix":  strings.HasPrefix,
+	"thousands":  thousands,
+	"trimSuffix": strings.TrimSuffix,
 	// fileQuality: "HD 1080p · HDR10" from a file name ("" when it says nothing)
 	"fileQuality": func(name string) string {
 		q, d := videoQuality([]string{name})
@@ -295,12 +297,6 @@ var funcs = template.FuncMap{
 		return strconv.Itoa(n) + suf
 	},
 	"soundNames": func() []SoundInfo { return SoundNames },
-	"copiesOf": func(o *ownedView, id int64) int {
-		if o == nil {
-			return 0
-		}
-		return o.PerEntry[id]
-	},
 	// roleNames: the names of the people with this role ("Developer"), or
 	// with "!Developer" those without it, comma separated
 	"roleNames": func(people []core.Person, role string) string {
@@ -370,9 +366,10 @@ var funcs = template.FuncMap{
 		}
 		return m
 	},
-	"join":  strings.Join,
-	"lower": strings.ToLower,
-	"upper": strings.ToUpper,
+	"join":      strings.Join,
+	"lower":     strings.ToLower,
+	"normTitle": core.NormTitle,
+	"upper":     strings.ToUpper,
 	"title": func(s string) string {
 		if s == "" {
 			return s
@@ -413,6 +410,15 @@ var funcs = template.FuncMap{
 		}
 		return out
 	},
+	"initial": func(name string) string {
+		for _, r := range name {
+			return strings.ToUpper(string(r))
+		}
+		return "?"
+	},
+	"limitText": limitText,
+	"ageSteps":  func() []int { return core.AgeSteps },
+	"features":  func() []core.Feature { return core.Features },
 	"has": func(list []string, s string) bool {
 		for _, x := range list {
 			if x == s {
@@ -631,6 +637,8 @@ var funcs = template.FuncMap{
 		}
 		return fmt.Sprintf("%.2f %s", *v, cur)
 	},
+	"moneyN":     func(v float64) string { return fmt.Sprintf("%.2f", v) },
+	"copyKind":   core.CopyKind,
 	"moneyF":     func(v float64, cur string) string { return fmt.Sprintf("%.2f %s", v, cur) },
 	"issueLabel": func(k string) string { return core.IssueLabels[k] },
 	"notice":     meta.Notice,
@@ -848,7 +856,7 @@ var idLabels = map[string]string{
 	"openlibrary": "Open Library", "googlebooks": "Google Books", "comicvine": "Comic Vine", "steam": "Steam", "vndb": "VNDB", "modrinth": "Modrinth",
 	"bgg": "BoardGameGeek", "itunes": "Apple Music", "musicbrainz": "MusicBrainz", "podcast": "Apple Podcasts", "trakt": "Trakt", "simkl": "Simkl",
 	"letterboxd": "Letterboxd", "goodreads": "Goodreads", "isbn": "ISBN", "psn": "PlayStation", "xbox": "Xbox", "igdb": "IGDB", "hardcover": "Hardcover",
-	"mangaupdates": "MangaUpdates", "audible": "Audible", "giantbomb": "Giant Bomb", "jikan": "Jikan (MyAnimeList)", "rawg": "RAWG", "animethemes": "AnimeThemes", "listennotes": "Listen Notes", "metron": "Metron", "spotify": "Spotify", "epic": "Epic Games", "gog": "GOG", "ubisoft": "Ubisoft Connect", "amazon": "Amazon Games", "itch": "itch.io", "playnite": "Playnite", "anidb": "AniDB",
+	"mangaupdates": "MangaUpdates", "audible": "Audible", "giantbomb": "Giant Bomb", "jikan": "Jikan (MyAnimeList)", "rawg": "RAWG", "bangumi": "Bangumi", "animethemes": "AnimeThemes", "listennotes": "Listen Notes", "metron": "Metron", "spotify": "Spotify", "epic": "Epic Games", "gog": "GOG", "ubisoft": "Ubisoft Connect", "amazon": "Amazon Games", "itch": "itch.io", "playnite": "Playnite", "anidb": "AniDB",
 }
 
 var reColor = regexp.MustCompile(`^(#[0-9a-fA-F]{3,8}|(rgb|hsl)a?\([0-9., %]+\))$`)
@@ -886,4 +894,13 @@ func countryNames(c string) string {
 		}
 	}
 	return strings.Join(out, ", ")
+}
+
+// thousands writes 12480 as "12,480".
+func thousands(n int) string {
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0 && s[i-1] != '-'; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
 }

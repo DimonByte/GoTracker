@@ -590,7 +590,7 @@ func applyOne(ctx context.Context, st *core.Store, it Item, pre *core.Media, opt
 }
 
 // reCountNote matches the one-line notes syncs write with a count that grows.
-var reCountNote = regexp.MustCompile(`^(?:\d+ plays on (?:Last\.fm|ListenBrainz)|Listened \d+% in Audiobookshelf)$`)
+var reCountNote = regexp.MustCompile(`^(?:\d+ plays on (?:Last\.fm|ListenBrainz)|Listened \d+% in Audiobookshelf|Read \d+ of \d+ books in Komga|Read \d+% in Kavita)$`)
 
 // countNoteKey is such a note without its number (one per service).
 func countNoteKey(s string) string {

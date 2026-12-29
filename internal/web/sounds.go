@@ -18,7 +18,7 @@ var soundName = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
 var soundTypes = map[string]string{".wav": "audio/wav", ".mp3": "audio/mpeg", ".ogg": "audio/ogg"}
 
 // SoundInfo is one sound effect: its file name, the view it belongs to, and
-// when it plays (Settings → Playback & sound → Use your own sounds).
+// when it plays (Settings → Previews & sounds → Use your own sounds).
 type SoundInfo struct{ Name, Group, When string }
 
 // SoundNames: every sound the page plays.

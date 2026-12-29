@@ -17,6 +17,7 @@ import (
 	_ "gotracker/internal/providers/anilist"      // anime, manga
 	_ "gotracker/internal/providers/ao3"          // fanfiction
 	_ "gotracker/internal/providers/audible"      // audiobooks
+	_ "gotracker/internal/providers/bangumi"      // anime, manga, books, games (Chinese community; keyless)
 	_ "gotracker/internal/providers/bgg"          // board games
 	_ "gotracker/internal/providers/comicvine"    // comics
 	_ "gotracker/internal/providers/giantbomb"    // games
@@ -35,6 +36,7 @@ import (
 	_ "gotracker/internal/providers/metron"       // comics
 	_ "gotracker/internal/providers/modrinth"     // game mods
 	_ "gotracker/internal/providers/musicbrainz"  // music
+	_ "gotracker/internal/providers/omdb"         // movies, TV (IMDb, Rotten Tomatoes and Metacritic scores; free key)
 	_ "gotracker/internal/providers/openlibrary"  // books
 	_ "gotracker/internal/providers/pcgamingwiki" // games (engine, modes, save locations; keyless)
 	_ "gotracker/internal/providers/rawg"         // games (free key)

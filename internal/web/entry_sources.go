@@ -113,7 +113,10 @@ func (s *Server) entryExtraSources(w http.ResponseWriter, r *http.Request) {
 		for _, p := range parts {
 			x := row{Part: p}
 			if mm, err := s.Store.FindMediaByExternal("tmdb", p.ID); err == nil {
-				if en, err := s.Store.GetEntryByMedia(u.ID, mm.ID); err == nil {
+				if u.Limits.Hides(mm) {
+					continue
+				}
+				if en, err := s.entryOf(u, mm.ID); err == nil {
 					x.Entry, x.Status, x.Done = en.ID, en.Status.Label(core.Movie), en.Status == core.Completed
 					if x.Done {
 						done++
@@ -128,6 +131,10 @@ func (s *Server) entryExtraSources(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, 200, map[string]any{"name": out["name"], "parts": rows, "done": done})
 	case "themes":
+		if !u.Can(core.FeatTrailer) { // they play from animethemes.moe
+			writeJSON(w, 200, map[string]any{})
+			return
+		}
 		al, mal := m.ExtID("anilist"), m.ExtID("mal")
 		if al == "" && mal == "" || m.Type != core.Anime || !meta.On(ctx, "animethemes") {
 			writeJSON(w, 200, map[string]any{})

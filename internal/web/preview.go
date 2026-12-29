@@ -61,10 +61,14 @@ func (s *Server) previewPage(w http.ResponseWriter, r *http.Request) {
 	}
 	// already tracked: go straight to the entry
 	if m, err := s.Store.FindMediaByExternal(providerIDKey(provider), id); err == nil {
-		if e, err := s.Store.GetEntryByMedia(u.ID, m.ID); err == nil {
+		if e, err := s.entryOf(u, m.ID); err == nil {
 			redirect(w, r, fmt.Sprintf("/entry/%d", e.ID))
 			return
 		}
+	}
+	if m, err := s.Store.FindMediaByExternal(providerIDKey(provider), id); err == nil && u.Limits.Hides(m) {
+		redirectMsg(w, r, "/", "", sentence(errTooOld))
+		return
 	}
 	m := previewGet(provider, id)
 	name := provider
@@ -87,6 +91,9 @@ func (s *Server) previewPage(w http.ResponseWriter, r *http.Request) {
 				previewPut(provider, id, m)
 			}
 		}
+	}
+	if u.Limits.Hides(m) {
+		m, errMsg = nil, sentence(errTooOld)
 	}
 	data := map[string]any{"Media": m, "Provider": provider, "ID": id, "Err": errMsg}
 	if pr := s.Reg.Get(provider); pr != nil {

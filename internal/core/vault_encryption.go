@@ -179,6 +179,15 @@ func (s *Store) UnlockVault(userID int64, password string) error {
 	return nil
 }
 
+// forgetVault drops what memory holds about an account's vault, so a new
+// account never gets the key of a deleted one that had the same number.
+func forgetVault(userID int64) {
+	vault.mu.Lock()
+	delete(vault.enabled, userID)
+	delete(vault.keys, userID)
+	vault.mu.Unlock()
+}
+
 // LockVault forgets the key (on sign-out).
 func (s *Store) LockVault(userID int64) {
 	vault.mu.Lock()
@@ -268,7 +277,10 @@ func (s *Store) WipeVault(userID int64) int {
 	_, _ = s.DB.Exec(`UPDATE sync_accounts SET token='', refresh='' WHERE user_id=? AND (token LIKE 'enc:v1:%' OR refresh LIKE 'enc:v1:%')`, userID)
 	_, _ = s.DB.Exec(`UPDATE inventory SET location=CASE WHEN location LIKE 'enc:v1:%' THEN '' ELSE location END,
 		store=CASE WHEN store LIKE 'enc:v1:%' THEN '' ELSE store END,
-		notes=CASE WHEN notes LIKE 'enc:v1:%' THEN '' ELSE notes END WHERE user_id=?`, userID)
+		notes=CASE WHEN notes LIKE 'enc:v1:%' THEN '' ELSE notes END,
+		lent_to=CASE WHEN lent_to LIKE 'enc:v1:%' THEN '' ELSE lent_to END WHERE user_id=?`, userID)
+	_, _ = s.DB.Exec(`UPDATE book_marks SET note=CASE WHEN note LIKE 'enc:v1:%' THEN '' ELSE note END,
+		body=CASE WHEN body LIKE 'enc:v1:%' THEN '' ELSE body END WHERE user_id=?`, userID)
 	_, _ = s.DB.Exec(`UPDATE users SET vault='' WHERE id=?`, userID)
 	vault.mu.Lock()
 	vault.enabled[userID] = false
@@ -357,15 +369,15 @@ func (s *Store) recryptUser(userID int64, on bool) error {
 			return err
 		}
 	}
-	// inventory: where a copy is kept, where it was bought, private notes
-	rows, err = tx.Query(`SELECT id, location, store, notes FROM inventory WHERE user_id=?`, userID)
+	// inventory: where a copy is kept, where it was bought, private notes, who has it
+	rows, err = tx.Query(`SELECT id, location, store, notes, lent_to FROM inventory WHERE user_id=?`, userID)
 	if err != nil {
 		return err
 	}
-	var inv [][4]string
+	var inv [][5]string
 	for rows.Next() {
-		var r [4]string
-		if err := rows.Scan(&r[0], &r[1], &r[2], &r[3]); err != nil {
+		var r [5]string
+		if err := rows.Scan(&r[0], &r[1], &r[2], &r[3], &r[4]); err != nil {
 			continue
 		}
 		inv = append(inv, r)
@@ -375,10 +387,35 @@ func (s *Store) recryptUser(userID int64, on bool) error {
 		l, e1 := conv(r[1])
 		st, e2 := conv(r[2])
 		n, e3 := conv(r[3])
-		if e1 != nil || e2 != nil || e3 != nil {
+		who, e4 := conv(r[4])
+		if e1 != nil || e2 != nil || e3 != nil || e4 != nil {
 			return errors.New("could not convert an inventory item — nothing was changed")
 		}
-		if _, err := tx.Exec(`UPDATE inventory SET location=?, store=?, notes=? WHERE id=?`, l, st, n, r[0]); err != nil {
+		if _, err := tx.Exec(`UPDATE inventory SET location=?, store=?, notes=?, lent_to=? WHERE id=?`, l, st, n, who, r[0]); err != nil {
+			return err
+		}
+	}
+	// highlights and notes in books
+	rows, err = tx.Query(`SELECT id, body, note FROM book_marks WHERE user_id=?`, userID)
+	if err != nil {
+		return err
+	}
+	var marks [][3]string
+	for rows.Next() {
+		var r [3]string
+		if err := rows.Scan(&r[0], &r[1], &r[2]); err != nil {
+			continue
+		}
+		marks = append(marks, r)
+	}
+	_ = rows.Close()
+	for _, r := range marks {
+		b, e1 := conv(r[1])
+		n, e2 := conv(r[2])
+		if e1 != nil || e2 != nil {
+			return errors.New("could not convert a highlight — nothing was changed")
+		}
+		if _, err := tx.Exec(`UPDATE book_marks SET body=?, note=? WHERE id=?`, b, n, r[0]); err != nil {
 			return err
 		}
 	}

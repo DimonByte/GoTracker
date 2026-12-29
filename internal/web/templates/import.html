@@ -1,81 +1,96 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}
 <div class="page-head"><div><h1>{{icon "db"}} Data Providers</h1>
-<p class="muted">Every source GoTracker uses, in one place: metadata sites, your linked accounts and sync, imports and exports. Imports <b>merge</b>: running one again never creates duplicates, existing entries keep the furthest progress, and dated history fills your heatmap.</p></div><div class="setting-find" role="search"><input type="search" data-setting-find placeholder="Find a setting… (e.g. trailer)" aria-label="Find a setting" autocomplete="off"><div class="setting-find-results" hidden></div></div></div>
+<p class="muted">Where titles' details come from, and how your own lists and history get in and out.</p></div><div class="setting-find" role="search"><input type="search" data-setting-find placeholder="Find a setting… (e.g. trailer)" aria-label="Find a setting" autocomplete="off"><div class="setting-find-results" hidden></div></div></div>
 
-<nav class="tabs anchors" data-section-tabs>
-  <a href="#overview">{{icon "db"}} Overview</a>
-  <a href="#mymeta">{{icon "user"}} My metadata</a>
-  {{if $p.User.IsAdmin}}<a href="#globalmeta">{{icon "shield"}} Global metadata</a>{{end}}
-  <a href="#lookups">{{icon "search"}} Other lookups</a>
-  <a href="#computer">{{icon "folder"}} Media folders</a>
-  <a href="#sync">{{icon "sync"}} My sync &amp; accounts</a>
-  <a href="#import">{{icon "upload"}} Import data</a>
-  <a href="#export">{{icon "download"}} Export data</a>
-  <a href="#activity">{{icon "clock"}} Activity</a>
+<div class="set-layout">
+<nav class="set-nav" data-section-tabs aria-label="Data Providers">
+  <div class="set-group"><b>Metadata</b>
+    <a href="#overview">{{icon "db"}} Overview</a>
+    <a href="#mymeta">{{icon "user"}} My metadata</a>
+    {{if $p.User.IsAdmin}}<a href="#globalmeta">{{icon "shield"}} Global metadata</a>{{end}}
+    <a href="#lookups">{{icon "search"}} Other lookups</a></div>
+  <div class="set-group"><b>Your data</b>
+    <a href="#computer">{{icon "folder"}} Media folders</a>
+    <a href="#sync">{{icon "sync"}} My sync &amp; accounts</a>
+    <a href="#import">{{icon "upload"}} Import data</a>
+    <a href="#export">{{icon "download"}} Export data</a>
+    <a href="#activity">{{icon "clock"}} Activity</a></div>
+  <div class="set-group"><b>Elsewhere</b>
+    <a class="tab-out" href="/settings">{{icon "settings"}} Settings</a>
+    {{if $p.User.IsAdmin}}<a class="tab-out" href="/admin">{{icon "shield"}} Admin</a>{{end}}</div>
 </nav>
+<div class="set-pane data-pane">
 
-<section class="panel" id="overview">
-  <div class="panel-head"><h2>{{icon "db"}} All data providers</h2><span class="muted small">What each source can do, and which libraries it fills</span></div>
+
+<section class="panel" id="overview" data-prov-list>
+  <div class="panel-head"><h2>{{icon "db"}} Overview</h2><span class="muted small">{{with index $d.Count "On"}}{{.}} on{{else}}No site is on yet{{end}}{{with index $d.Count "Needs a key"}} · {{.}} need a key{{end}}{{with index $d.Count "Linked"}} · {{.}} linked{{end}}</span></div>
+  {{template "provFilter" (dict "Status" true)}}
   <div class="table-wrap"><table class="table catalog">
-    <thead><tr><th>Provider</th><th>Libraries</th><th>Can do</th><th title="Whether it is set up once for everyone on this server, or by each account">Applies to</th><th>Status</th></tr></thead>
-    <tbody>{{range $d.Catalog}}<tr>
-      <td class="strong"><a href="#{{.Anchor}}">{{.Name}}</a></td>
+    <thead><tr><th>Source</th><th>Libraries</th><th>Set up</th><th>Status</th></tr></thead>
+    <tbody>{{range $d.Catalog}}<tr data-prov-row data-libs="{{.Libraries}}" data-status="{{.Status}}">
+      <td><a class="strong" href="#{{.Anchor}}">{{.Name}}</a><span class="hint">{{range $i, $l := .Labels}}{{if $i}} · {{end}}{{$l}}{{end}}</span></td>
       <td class="small">{{.Libraries}}</td>
-      <td>{{range .Labels}}<span class="chip inline cap">{{.}}</span> {{end}}</td>
-      <td class="small">{{if and .Shared .PerUser}}<span title="Its metadata is set up by an administrator for everyone; each person links their own account to sync">Both: all users for metadata, per user for your account</span>{{else if .Shared}}<span title="Turned on, and any shared key set, by an administrator for everyone on this server (you can still choose not to use it under My metadata)">All users (Administrator added)</span>{{else}}<span title="Each person links and syncs their own account">Per user</span>{{end}}</td>
+      <td class="small">{{if and .Shared .PerUser}}<span title="Its details are set up by an admin for everyone; each person links their own account">By an admin, and your own account</span>{{else if .Shared}}<span title="You can still choose not to use it under My metadata">By an admin, for everyone</span>{{else}}By each person{{end}}</td>
       <td><span class="chip inline {{if .Linked}}st-completed{{else if eq .Status "On"}}st-current{{else if eq .Status "Needs a key"}}st-paused{{end}}">{{.Status}}</span></td></tr>{{end}}
     </tbody></table></div>
-  <p class="muted small">{{icon "info"}} <b>Metadata</b> sources fill in titles, covers, cast and ratings when you search, add or refresh. <b>Import</b> sources bring your lists and history in. <b>Unofficial</b> ones read public pages or an app API the site doesn't document.</p>
+  <p class="muted small" data-prov-none hidden>No source matches.</p>
+  <p class="muted small"><b>Metadata</b> sources fill in titles, covers, cast and scores. <b>Import</b> sources bring your lists and history in. <b>Unofficial</b> ones read public pages, or an app's own API the site doesn't document.</p>
 </section>
 
-<section class="panel" id="mymeta">
-  <div class="panel-head"><h2>{{icon "user"}} My metadata setup</h2><span class="chip inline">{{icon "user"}} Only for your account</span></div>
-  <p class="muted small lead-text">Choose which sites GoTracker asks when <b>you</b> search, add, refresh or scan. A few sites also take a key of your own, used instead of the one an admin set{{if $p.User.IsAdmin}} (the shared keys are under <a href="#globalmeta">Global metadata</a>){{end}}. Sites an admin turned off stay off.</p>
+<section class="panel" id="mymeta" data-prov-list>
+  <div class="panel-head"><h2>{{icon "user"}} My metadata</h2><span class="chip inline">{{icon "user"}} Only for your account</span></div>
+  <p class="muted small lead-text">The sites asked when <b>you</b> search, add, refresh or scan. A key of your own is used instead of the admin's.{{if $p.User.IsAdmin}} What everyone gets is under <a href="#globalmeta">Global metadata</a>.{{end}}</p>
+  {{template "provFilter" (dict)}}
   <form method="post" action="/settings/providers" class="stack" data-savebar>{{template "csrf" $p}}
-    <h3 class="sub-head">{{icon "key"}} Sites that take a key</h3>
-    <div class="table-wrap"><table class="table prov-table">
-      <thead><tr><th>Use</th><th>Site</th><th>For</th><th>Your key <span class="muted small">(optional)</span></th></tr></thead>
-      <tbody>{{range $d.UserProvs}}{{if .Keys}}<tr>
-        <td><label class="cell-check"><input type="checkbox" name="on_{{.Key}}" {{if .On}}checked{{end}} {{if .AdminOff}}disabled title="Off on this server: an admin can turn it on"{{end}} aria-label="Use {{.Name}}"{{if and .Terms (not .Agreed)}} data-terms="{{.Terms.Name}}" data-terms-url="{{.Terms.Terms}}" data-terms-licence="{{.Terms.Licence}}"{{if .Terms.SiteOnly}} data-terms-site{{end}}{{end}}></label></td>
-        <td class="strong">{{.Name}}{{if .AdminOff}}<span class="hint">Off on this server: an admin can turn it on</span>{{end}}{{with .Notice}}<div class="note-warn small">{{icon "info"}} {{.}}</div>{{end}}<div class="test-cell"><button type="button" class="btn small ghost" data-test-provider="{{.Key}}" data-test-url="/settings/providers/test" title="Check that this site answers (uses the saved keys)">{{icon "check"}} Test</button><span class="test-result small" aria-live="polite"></span></div></td>
-        <td class="small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}</td>
-        <td><div class="key-fields">{{range .Keys}}<label class="key-field"><span class="muted small">{{keyLabel .Name}}</span><input type="password" name="key_{{.Name}}" value="{{.Value}}" placeholder="{{if .ServerHasIt}}blank = the admin's key{{else}}not set{{end}}" autocomplete="off"></label>{{end}}
-          {{with .KeyURL}}<a class="small" href="{{.}}" target="_blank" rel="noopener">{{icon "external"}} Get a key</a>{{end}}</div></td></tr>{{end}}{{end}}
-      </tbody></table></div>
-    <h3 class="sub-head">{{icon "check"}} Sites that need no key</h3>
-    <div class="prov-grid">{{range $d.UserProvs}}{{if and (not .Keys) (not .Local)}}
-      <div class="prov-pill{{if .AdminOff}} off{{end}}"><label class="check"><input type="checkbox" name="on_{{.Key}}" {{if .On}}checked{{end}} {{if .AdminOff}}disabled title="Off on this server: an admin can turn it on"{{end}}{{if and .Terms (not .Agreed)}} data-terms="{{.Terms.Name}}" data-terms-url="{{.Terms.Terms}}" data-terms-licence="{{.Terms.Licence}}"{{if .Terms.SiteOnly}} data-terms-site{{end}}{{end}}> <b>{{.Name}}</b></label>
-        <span class="muted small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}{{if .AdminOff}} · off on this server: an admin can turn it on{{end}}</span>
-        {{with .Notice}}<details class="prov-note"><summary class="small">{{icon "info"}} Note</summary><p class="small">{{.}}</p></details>{{end}}
-        <button type="button" class="btn small ghost" data-test-provider="{{.Key}}" data-test-url="/settings/providers/test" title="Check that this site answers">{{icon "check"}} Test</button><span class="test-result small" aria-live="polite"></span></div>{{end}}{{end}}
-    </div>
-    <h3 class="sub-head">{{icon "folder"}} Local media</h3>
-    <div class="prov-grid">{{range $d.UserProvs}}{{if .Local}}
-      <div class="prov-pill{{if .AdminOff}} off{{end}}"><label class="check"><input type="checkbox" name="on_{{.Key}}" {{if .On}}checked{{end}} {{if .AdminOff}}disabled title="Off on this server: an admin can turn it on"{{end}}> <b>{{.Name}}</b></label>
-        <span class="muted small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}</span></div>{{end}}{{end}}
-    </div>
-    <p class="muted small">{{icon "folder"}} Their folders and files are set {{if $p.User.IsAdmin}}under <a href="#computer">Media folders</a>{{else}}by an admin{{end}}. {{icon "info"}} <b>Test</b> uses the saved keys — save first after changing one. {{icon "lock"}} Turn on whole-database encryption (Admin → Database) to keep keys encrypted on disk.</p>
+    <div data-prov-group><h3 class="sub-head">No key needed</h3>
+    <ul class="prov-list">{{range $d.UserProvs}}{{if and (not .Keys) (not .Local)}}
+      <li class="prov-row{{if .AdminOff}} off{{end}}" data-prov-row data-libs="{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}">
+        <label class="prov-main"><input type="checkbox" class="sw" name="on_{{.Key}}" {{if .On}}checked{{end}} {{if .AdminOff}}disabled title="Off on this server: an admin can turn it on"{{end}} aria-label="Use {{.Name}}"{{if and .Terms (not .Agreed)}} data-terms="{{.Terms.Name}}" data-terms-url="{{.Terms.Terms}}" data-terms-licence="{{.Terms.Licence}}"{{if .Terms.SiteOnly}} data-terms-site{{end}}{{end}}><span><b>{{.Name}}</b><span class="hint">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}{{if .AdminOff}}. Off on this server{{end}}</span></span></label>
+        <div class="test-cell"><span class="test-result small" aria-live="polite"></span><button type="button" class="btn small ghost" data-test-provider="{{.Key}}" data-test-url="/settings/providers/test" title="Check that this site answers (uses the saved keys)">{{icon "check"}} Test</button></div>
+        {{if .Keys}}<div class="prov-keys">{{range .Keys}}<label class="key-field">{{keyLabel .Name}}<input type="password" name="key_{{.Name}}" value="{{.Value}}" placeholder="{{if .ServerHasIt}}blank = the admin's key{{else}}not set{{end}}" autocomplete="off"></label>{{end}}{{with .KeyURL}}<a class="small" href="{{.}}" target="_blank" rel="noopener">{{icon "external"}} Get a key</a>{{end}}</div>{{end}}
+        {{with .Notice}}<details class="prov-note"><summary>{{icon "info"}} Good to know</summary><p>{{.}}</p></details>{{end}}</li>{{end}}{{end}}
+    </ul></div>
+    <div data-prov-group><h3 class="sub-head">With a key</h3>
+    <ul class="prov-list">{{range $d.UserProvs}}{{if .Keys}}
+      <li class="prov-row{{if .AdminOff}} off{{end}}" data-prov-row data-libs="{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}">
+        <label class="prov-main"><input type="checkbox" class="sw" name="on_{{.Key}}" {{if .On}}checked{{end}} {{if .AdminOff}}disabled title="Off on this server: an admin can turn it on"{{end}} aria-label="Use {{.Name}}"{{if and .Terms (not .Agreed)}} data-terms="{{.Terms.Name}}" data-terms-url="{{.Terms.Terms}}" data-terms-licence="{{.Terms.Licence}}"{{if .Terms.SiteOnly}} data-terms-site{{end}}{{end}}><span><b>{{.Name}}</b><span class="hint">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}{{if .AdminOff}}. Off on this server{{end}}</span></span></label>
+        <div class="test-cell"><span class="test-result small" aria-live="polite"></span><button type="button" class="btn small ghost" data-test-provider="{{.Key}}" data-test-url="/settings/providers/test" title="Check that this site answers (uses the saved keys)">{{icon "check"}} Test</button></div>
+        {{if .Keys}}<div class="prov-keys">{{range .Keys}}<label class="key-field">{{keyLabel .Name}}<input type="password" name="key_{{.Name}}" value="{{.Value}}" placeholder="{{if .ServerHasIt}}blank = the admin's key{{else}}not set{{end}}" autocomplete="off"></label>{{end}}{{with .KeyURL}}<a class="small" href="{{.}}" target="_blank" rel="noopener">{{icon "external"}} Get a key</a>{{end}}</div>{{end}}
+        {{with .Notice}}<details class="prov-note"><summary>{{icon "info"}} Good to know</summary><p>{{.}}</p></details>{{end}}</li>{{end}}{{end}}
+    </ul></div>
+    <div data-prov-group><h3 class="sub-head">From files on this computer<span class="hint">Their folders are set {{if $p.User.IsAdmin}}under <a href="#computer">Media folders</a>{{else}}by an admin{{end}}</span></h3>
+    <ul class="prov-list">{{range $d.UserProvs}}{{if .Local}}
+      <li class="prov-row{{if .AdminOff}} off{{end}}" data-prov-row data-libs="{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}"><label class="prov-main"><input type="checkbox" class="sw" name="on_{{.Key}}" {{if .On}}checked{{end}} {{if .AdminOff}}disabled title="Off on this server: an admin can turn it on"{{end}} aria-label="Use {{.Name}}"><span><b>{{.Name}}</b><span class="hint">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}</span></span></label></li>{{end}}{{end}}
+    </ul></div>
+    <p class="muted small" data-prov-none hidden>No site matches.</p>
+    <p class="muted small">Test uses the saved keys, so save first after changing one. An admin can keep keys encrypted on disk with whole-database encryption (Admin → Database).</p>
     <div class="form-actions"><button class="btn primary">{{icon "check"}} Save providers</button></div>
   </form>
 </section>
 
 {{if $p.User.IsAdmin}}
-<section class="panel" id="globalmeta">
-  <div class="panel-head"><h2>{{icon "key"}} Global metadata setup<span class="hint">Admins · used for everyone</span></h2></div>
-  <p class="muted">Most sources work without keys. Free keys unlock the rest — notably <b>TMDB for movies</b> (and richer TV data) and the <b>MyAnimeList client ID</b>, which is used both for MAL search and MAL import. Every source here is an official API or one that well-known trackers (Ryot, Yamtrack, MediaTracker, Playnite) also use; those with the <i>unofficial</i> chip are unofficial — read the note.</p>
+<section class="panel" id="globalmeta" data-prov-list>
+  <div class="panel-head"><h2>{{icon "key"}} Global metadata</h2><span class="chip inline">{{icon "shield"}} For everyone</span></div>
+  <p class="muted small lead-text">What this server may ask, and the keys everyone shares. Free keys worth getting first: <b>TMDB</b> for films and shows, <b>IGDB</b> for games, and a <b>MyAnimeList</b> client ID, which also imports lists. Calibre, Playnite and files with details are under <a href="#computer">Media folders</a>.</p>
+  {{template "provFilter" (dict)}}
   <form method="post" action="/admin/providers" class="stack">{{template "csrf" $p}}<input type="hidden" name="scope" value="global">
-    <p class="muted small">{{icon "folder"}} Local sources (Calibre, Playnite, installed games, .nfo / ComicInfo / EPUB files) are under <a href="#computer">Media folders</a>.</p>
-    <div class="table-wrap"><table class="table">
-      <thead><tr><th>On</th><th>Provider</th><th>Types</th><th>Credentials</th></tr></thead>
-      <tbody>{{range $d.AdminProvs}}{{if not .Local}}<tr>
-        <td><label class="cell-check"><input type="checkbox" name="enabled_{{.Key}}" {{if not .Disabled}}checked{{end}} aria-label="Enable {{.Name}}"{{if .WarnOn}} data-warn-on="It's off by default. {{.Notice}}"{{end}}{{if and .Terms (not .Agreed)}} data-terms="{{.Terms.Name}}" data-terms-url="{{.Terms.Terms}}" data-terms-licence="{{.Terms.Licence}}"{{if .Terms.SiteOnly}} data-terms-site{{end}}{{end}}></label></td>
-        <td class="strong">{{.Name}}{{with .Local}}<div class="muted small">{{icon "folder"}} Local media: {{.}}</div>{{end}}{{with .Notice}}<div class="note-warn small">{{icon "info"}} {{.}}</div>{{end}}<div class="test-cell"><button type="button" class="btn small ghost" data-test-provider="{{.Key}}" data-test-url="/admin/providers/test" title="Check that this site answers (uses the saved keys)">{{icon "check"}} Test</button><span class="test-result small" aria-live="polite"></span></div></td>
-        <td class="small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}</td>
-        <td>{{if .Pick}}<div class="stack"><input type="text" name="{{.KeySetting}}" value="{{.Value}}" data-pick="{{if eq .Pick "file"}}file{{else}}folder{{end}}" data-ext=".json" placeholder="{{if eq .Key "installedgames"}}auto (their usual folders), or steam=…;epic=…;gog=…{{else if eq .Pick "file"}}the file on this computer{{else if or (eq .Key "nfo") (eq .Key "comicinfo") (eq .Key "epublocal")}}blank = the media folders; or folders here, separated by ;{{else}}the folder on this computer (blank = the usual place){{end}}" autocomplete="off" spellcheck="false">{{with .Example}}<div class="muted small path-eg">e.g. <code>{{.}}</code></div>{{end}}</div>{{else if .KeySetting}}<div class="key-fields"><label class="key-field"><span class="muted small">{{keyLabel .KeySetting}} {{if .Required}}(required){{else}}(optional){{end}}</span><input type="password" name="{{.KeySetting}}" value="{{.Value}}" placeholder="not set" autocomplete="off"></label>
-          {{range .Extra}}<label class="key-field"><span class="muted small">{{keyLabel .Key}}</span><input type="password" name="{{.Key}}" value="{{.Value}}" placeholder="not set" autocomplete="off"></label>{{end}}
-          {{with .KeyURL}}<a class="small" href="{{.}}" target="_blank" rel="noopener">{{icon "external"}} Get a key</a>{{end}}</div>{{else}}<span class="muted small">no key needed</span>
-          {{range .Extra}}<label class="key-field"><span class="muted small">{{keyLabel .Key}} (optional)</span><input type="text" name="{{.Key}}" value="{{.Value}}" autocomplete="off"></label>{{end}}{{end}}</td></tr>{{end}}{{end}}
-      </tbody></table></div>
+    <div data-prov-group><h3 class="sub-head">No key needed</h3>
+    <ul class="prov-list">{{range $d.AdminProvs}}{{if and (not .Local) (not .KeySetting)}}
+      <li class="prov-row" data-prov-row data-libs="{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}">
+        <label class="prov-main"><input type="checkbox" class="sw" name="enabled_{{.Key}}" {{if not .Disabled}}checked{{end}} aria-label="Enable {{.Name}}"{{if .WarnOn}} data-warn-on="It's off by default. {{.Notice}}"{{end}}{{if and .Terms (not .Agreed)}} data-terms="{{.Terms.Name}}" data-terms-url="{{.Terms.Terms}}" data-terms-licence="{{.Terms.Licence}}"{{if .Terms.SiteOnly}} data-terms-site{{end}}{{end}}><span><b>{{.Name}}</b><span class="hint">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}</span></span></label>
+        <div class="test-cell"><span class="test-result small" aria-live="polite"></span><button type="button" class="btn small ghost" data-test-provider="{{.Key}}" data-test-url="/admin/providers/test" title="Check that this site answers (uses the saved keys)">{{icon "check"}} Test</button></div>
+        {{if or .KeySetting .Extra}}<div class="prov-keys">{{if .KeySetting}}<label class="key-field">{{keyLabel .KeySetting}}{{if not .Required}} (optional){{end}}<input type="password" name="{{.KeySetting}}" value="{{.Value}}" placeholder="not set" autocomplete="off"></label>{{end}}{{$pw := .KeySetting}}{{range .Extra}}<label class="key-field">{{keyLabel .Key}}{{if not $pw}} (optional){{end}}<input type="{{if $pw}}password{{else}}text{{end}}" name="{{.Key}}" value="{{.Value}}" placeholder="not set" autocomplete="off"></label>{{end}}{{with .KeyURL}}<a class="small" href="{{.}}" target="_blank" rel="noopener">{{icon "external"}} Get a key</a>{{end}}</div>{{end}}
+        {{with .Notice}}<details class="prov-note"><summary>{{icon "info"}} Good to know</summary><p>{{.}}</p></details>{{end}}</li>{{end}}{{end}}
+    </ul></div>
+    <div data-prov-group><h3 class="sub-head">With a key</h3>
+    <ul class="prov-list">{{range $d.AdminProvs}}{{if and (not .Local) .KeySetting}}
+      <li class="prov-row" data-prov-row data-libs="{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}">
+        <label class="prov-main"><input type="checkbox" class="sw" name="enabled_{{.Key}}" {{if not .Disabled}}checked{{end}} aria-label="Enable {{.Name}}"{{if .WarnOn}} data-warn-on="It's off by default. {{.Notice}}"{{end}}{{if and .Terms (not .Agreed)}} data-terms="{{.Terms.Name}}" data-terms-url="{{.Terms.Terms}}" data-terms-licence="{{.Terms.Licence}}"{{if .Terms.SiteOnly}} data-terms-site{{end}}{{end}}><span><b>{{.Name}}</b><span class="hint">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}</span></span></label>
+        <div class="test-cell"><span class="test-result small" aria-live="polite"></span><button type="button" class="btn small ghost" data-test-provider="{{.Key}}" data-test-url="/admin/providers/test" title="Check that this site answers (uses the saved keys)">{{icon "check"}} Test</button></div>
+        {{if or .KeySetting .Extra}}<div class="prov-keys">{{if .KeySetting}}<label class="key-field">{{keyLabel .KeySetting}}{{if not .Required}} (optional){{end}}<input type="password" name="{{.KeySetting}}" value="{{.Value}}" placeholder="not set" autocomplete="off"></label>{{end}}{{$pw := .KeySetting}}{{range .Extra}}<label class="key-field">{{keyLabel .Key}}{{if not $pw}} (optional){{end}}<input type="{{if $pw}}password{{else}}text{{end}}" name="{{.Key}}" value="{{.Value}}" placeholder="not set" autocomplete="off"></label>{{end}}{{with .KeyURL}}<a class="small" href="{{.}}" target="_blank" rel="noopener">{{icon "external"}} Get a key</a>{{end}}</div>{{end}}
+        {{with .Notice}}<details class="prov-note"><summary>{{icon "info"}} Good to know</summary><p>{{.}}</p></details>{{end}}</li>{{end}}{{end}}
+    </ul></div>
+    <p class="muted small" data-prov-none hidden>No site matches.</p>
     <h3 class="sub-head">{{icon "film"}} Trailer look-ups</h3>
     <label>YouTube Data API key<span class="hint">Finds a trailer for titles without one; without a key only the official trailers the metadata sites list are used</span>
       <input type="password" name="youtube_api_key" autocomplete="off" placeholder="{{if $d.YouTubeKey}}•••••••• saved (leave blank to keep){{else}}AIza… (optional){{end}}"></label>
@@ -89,14 +104,14 @@
 {{end}}
 
 <section class="panel" id="lookups">
-  <div class="panel-head"><h2>{{icon "search"}} Other lookups</h2><span class="muted small">What GoTracker asks for besides searches and a title's own details</span></div>
+  <div class="panel-head"><h2>{{icon "search"}} Other lookups</h2><span class="muted small">Besides searches and a title's own details</span></div>
   <p class="muted small lead-text">Turn off what you don't want looked up. A lookup only asks the sites named beside it, and only the ones that are on. What was already found stays on your titles.</p>
   <form method="post" action="/settings/lookups" class="stack" data-savebar>{{template "csrf" $p}}{{if $p.User.IsAdmin}}<input type="hidden" name="server" value="1">{{end}}
     <div class="table-wrap"><table class="table prov-table">
       <thead><tr><th>For me</th>{{if $p.User.IsAdmin}}<th>For everyone</th><th>Toggle both</th>{{end}}<th>Lookup</th><th>Asks</th><th>When</th></tr></thead>
       <tbody>{{range $d.Lookups}}<tr>
-        <td><label class="cell-check"><input type="checkbox" name="on_{{.Key}}" {{if .On}}checked{{end}}{{if and .AdminOff (not $p.User.IsAdmin)}} disabled title="Off on this server: an admin can turn it on"{{end}} aria-label="{{.Name}}, for me"{{if and .Terms (not .Agreed)}} data-terms="{{.Terms.Name}}" data-terms-url="{{.Terms.Terms}}" data-terms-licence="{{.Terms.Licence}}"{{if .Terms.SiteOnly}} data-terms-site{{end}}{{end}}></label></td>
-        {{if $p.User.IsAdmin}}<td><label class="cell-check"><input type="checkbox" name="enabled_{{.Key}}" {{if not .AdminOff}}checked{{end}} aria-label="{{.Name}}, for everyone"{{if and .Terms (not .AgreedHere)}} data-terms="{{.Terms.Name}}" data-terms-url="{{.Terms.Terms}}" data-terms-licence="{{.Terms.Licence}}"{{if .Terms.SiteOnly}} data-terms-site{{end}}{{end}}></label></td>
+        <td><label class="cell-check"><input type="checkbox" class="sw" name="on_{{.Key}}" {{if .On}}checked{{end}}{{if and .AdminOff (not $p.User.IsAdmin)}} disabled title="Off on this server: an admin can turn it on"{{end}} aria-label="{{.Name}}, for me"{{if and .Terms (not .Agreed)}} data-terms="{{.Terms.Name}}" data-terms-url="{{.Terms.Terms}}" data-terms-licence="{{.Terms.Licence}}"{{if .Terms.SiteOnly}} data-terms-site{{end}}{{end}}></label></td>
+        {{if $p.User.IsAdmin}}<td><label class="cell-check"><input type="checkbox" class="sw" name="enabled_{{.Key}}" {{if not .AdminOff}}checked{{end}} aria-label="{{.Name}}, for everyone"{{if and .Terms (not .AgreedHere)}} data-terms="{{.Terms.Name}}" data-terms-url="{{.Terms.Terms}}" data-terms-licence="{{.Terms.Licence}}"{{if .Terms.SiteOnly}} data-terms-site{{end}}{{end}}></label></td>
         <td><label class="cell-check" title="Turn both on, or both off when they are on"><input type="checkbox" data-toggle-both {{if and .On (not .AdminOff)}}checked{{end}} aria-label="{{.Name}}, both"></label></td>{{end}}
         <td><span class="strong">{{.Name}}</span><div class="muted small">{{.Does}}{{if and .AdminOff (not $p.User.IsAdmin)}}. Off on this server: an admin can turn it on{{end}}</div></td>
         <td class="small">{{if .Site}}{{.Terms.Name}}<div class="test-cell"><button type="button" class="btn small ghost" data-test-provider="{{.Key}}" data-test-url="/settings/providers/test" title="Check that this site answers">{{icon "check"}} Test</button><span class="test-result small" aria-live="polite"></span></div>{{else}}{{range $i, $a := .Asks}}{{if $i}}, {{end}}{{if $a.On}}{{$a.Name}}{{else}}<span class="muted" title="{{$a.Name}} is off, so it isn't asked">{{$a.Name}} (off)</span>{{end}}{{end}}{{end}}</td>
@@ -108,9 +123,8 @@
 </section>
 
 <section class="panel" id="sync">
-  <div class="panel-head"><h2>{{icon "sync"}} My sync &amp; connected accounts <span class="chip inline" title="Saved for your account only">{{icon "user"}} Just for you</span></h2><span class="muted small">Sign in or paste a key once, then sync on demand or automatically</span></div>
-  <p class="muted small">Each person links their own accounts: nobody else sees your usernames or keys, and a sync only changes your own library. Calibre and Playnite are under <a href="#computer">Media folders</a>.{{with $d.LastImport}} Last import or sync {{ago .TS}}: {{.Detail}}{{end}}</p>
-  <p class="sched-link">{{icon "clock"}} Once your accounts are linked, choose when they sync on their own: <a class="btn small" href="/schedule#sync">{{icon "clock"}} Set up scheduled syncs</a></p>
+  <div class="panel-head"><h2>{{icon "sync"}} My sync &amp; accounts</h2><span class="chip inline" title="Saved for your account only">{{icon "user"}} Only for your account</span></div>
+  <p class="muted small lead-text">Open an account, fill it in, and press <b>Save &amp; sync now</b> to bring its list into your library. It stays linked. Nobody else sees your names or keys.{{with $d.LastImport}} Last import or sync {{ago .TS}}: {{.Detail}}{{end}}</p>
   {{if $p.User.IsAdmin}}<details class="panel-sub admin-accounts"><summary>{{icon "shield"}} <b>Account sync for everyone</b><span class="hint">Admins · AniList API client, Steam and Last.fm keys, media servers</span></summary>
   <form method="post" action="/admin/providers" class="stack" data-no-savebar>{{template "csrf" $p}}<input type="hidden" name="scope" value="accounts">
     <h3 class="sub-head">{{icon "link"}} AniList API client<span class="hint">For “Sign in with AniList” / two-way sync</span></h3>
@@ -127,7 +141,7 @@
       <label>Last.fm API key <span class="muted small">(<a href="https://www.last.fm/api/account/create" target="_blank" rel="noopener">get one</a>)</span><input type="password" name="lastfm_api_key" value="{{$d.LastFMKey}}" autocomplete="off"></label>
     </div>
     <h3 class="sub-head">{{icon "sync"}} Two-way sync with Trakt and Simkl</h3>
-    <p class="muted small">Make an app at <a href="https://trakt.tv/oauth/applications" target="_blank" rel="noopener">trakt.tv/oauth/applications</a> (redirect URI <code>urn:ietf:wg:oauth:2.0:oob</code>) and at <a href="https://simkl.com/settings/developer/" target="_blank" rel="noopener">simkl.com/settings/developer</a>. Then each person can press “Connect” on the Trakt or Simkl card. The Trakt client ID is the one under Data Providers → Trakt.</p>
+    <p class="muted small">Make an app at <a href="https://trakt.tv/oauth/applications" target="_blank" rel="noopener">trakt.tv/oauth/applications</a> (redirect URI <code>urn:ietf:wg:oauth:2.0:oob</code>) and at <a href="https://simkl.com/settings/developer/" target="_blank" rel="noopener">simkl.com/settings/developer</a>. Then each person can press “Connect” on the Trakt or Simkl card. The Trakt client ID is the one under <a href="#globalmeta">Global metadata</a>.</p>
     <div class="form-grid">
       <label>Trakt client secret{{if not (index $d.SyncKeys "trakt_client_id")}} <span class="warn small">(add the Trakt client ID under Data Providers too)</span>{{end}}<input type="password" name="trakt_client_secret" value="{{index $d.SyncKeys "trakt_client_secret"}}" autocomplete="off"></label>
       <label>Simkl client ID<input name="simkl_client_id" value="{{index $d.SyncKeys "simkl_client_id"}}" autocomplete="off"></label>
@@ -139,24 +153,21 @@
       <label>Sonarr address<input name="sonarr_url" value="{{index $d.SyncKeys "sonarr_url"}}" placeholder="http://192.168.1.10:8989"></label>
       <label>Sonarr API key<input type="password" name="sonarr_api_key" value="{{index $d.SyncKeys "sonarr_api_key"}}" autocomplete="off"></label>
     </div>
-    <label class="check"><input type="checkbox" name="media_servers_users" {{if $d.MediaServersUsers}}checked{{end}}> Let every user connect media servers on the local network (Plex, Jellyfin, Emby, Kodi, Audiobookshelf). When off, only admins can, because those addresses reach inside your network.</label>
+    <label class="check"><input type="checkbox" name="media_servers_users" {{if $d.MediaServersUsers}}checked{{end}}> <span>Let every user connect media servers<span class="hint">Plex, Jellyfin, Emby, Kodi, Audiobookshelf, Komga and Kavita on the local network. Off: only admins can, because those addresses reach inside your network</span></span></label>
     <div class="form-actions"><button class="btn primary">{{icon "check"}} Save</button></div>
   </form></details>{{end}}
-  <nav class="sub-nav" aria-label="On this tab"><a href="#sync" class="on">{{icon "user"}} Accounts</a><a href="#autoscan">{{icon "clock"}} Automatic sync</a></nav>
-  <p class="muted small">{{icon "info"}} Fill in a card and press <b>Save &amp; sync now</b> to bring that account's list into your library; afterwards it stays linked and can sync by itself (<a href="#autoscan">Automatic scans &amp; sync</a>).</p>
-  <div class="sync-grid">
-  {{range $d.SyncProviders}}{{$a := index $d.Accounts .Key}}
+  <nav class="sub-nav" aria-label="On this tab"><a href="#sync" class="on">{{icon "user"}} Accounts</a><a href="#autoscan">{{icon "sync"}} New entries</a><a href="/schedule#sync">{{icon "clock"}} When they sync</a></nav>
+  <div class="acc-groups">
+  {{range $g := $d.SyncGroups}}<h3 class="sub-head">{{.Name}}</h3><div class="acc-list">
+  {{range .Cards}}{{$a := index $d.Accounts .Key}}<details class="acc" name="acc" id="acc-{{.Key}}"><summary><span class="acc-name"><b>{{.Name}}</b><span class="hint">{{.Types}}{{if $a.LastSync}}{{if .Types}} · {{end}}Last sync {{ago $a.LastSync}}: {{$a.LastResult}}{{end}}</span></span>{{if $a.Provider}}<span class="chip inline st-completed">{{icon "check"}} Linked</span>{{else}}<span class="muted small">Set up</span>{{end}}</summary>
     <form method="post" action="/sync" class="sync-card {{if $a.Provider}}linked{{end}}">{{template "csrf" $p}}
       <input type="hidden" name="provider" value="{{.Key}}">
-      <div class="row between"><b>{{.Name}}</b>{{if $a.Provider}}<span class="chip inline st-completed">{{icon "check"}} Linked</span>{{else}}<span class="chip inline muted">Not set up</span>{{end}}</div>
-      {{with .Types}}<span class="muted small sync-types">{{.}}</span>{{end}}
       {{if .UserLabel}}<label>{{.UserLabel}}<input name="username" value="{{$a.Username}}" autocomplete="off"></label>{{end}}
       {{if .TokenLabel}}<label>{{.TokenLabel}}<input name="token" type="password" placeholder="{{if $a.Token}}•••••• saved (leave blank to keep){{end}}" autocomplete="off"></label>{{end}}
       {{if .Push}}<label class="check"><input type="checkbox" name="push" {{if $a.Push}}checked{{end}}> Push my changes to {{.Name}} (two-way)</label>{{end}}
       {{if or (eq .Key "traktonline") (eq .Key "simkl")}}<p class="small">{{if $a.Token}}{{icon "check"}} Signed in · {{end}}<a class="btn small" href="/sync/{{.Key}}/connect">{{icon "link"}} {{if $a.Token}}Sign in again{{else}}Connect {{.Name}}{{end}}</a></p>{{end}}
-      {{with .Help}}<details class="sync-help"><summary class="small">{{icon "info"}} How to set it up</summary><p class="muted small">{{.}}</p></details>{{end}}
-      {{if and (localServer .Key) (not $d.LocalOK)}}<p class="warn small">Only admins can connect servers on the local network (an admin can allow everyone under “Account sync for everyone” at the top of this tab).</p>{{end}}
-      {{if $a.LastSync}}<p class="muted small">Last sync {{ago $a.LastSync}}: {{$a.LastResult}}</p>{{end}}
+      {{with .Help}}<p class="muted small sync-how">{{.}}</p>{{end}}
+      {{if and (localServer .Key) (not $d.LocalOK)}}<p class="warn small">Only admins can connect servers on the local network (an admin can allow everyone under “Account sync for everyone”).</p>{{end}}
       <details class="sync-help"><summary class="small">{{icon "sliders"}} Sync options</summary>
         <div class="stack">
           <label class="small">When an entry already exists<select name="mode"><option value="merge">Merge — keep the furthest progress</option><option value="overwrite">Overwrite with {{.Name}}'s data</option><option value="skip">Skip it</option></select></label>
@@ -175,13 +186,13 @@
         {{if eq .Key "anilist"}}<a class="btn small ghost" href="/oauth/anilist/start" title="Signs you in on anilist.co and turns on two-way sync — no copying tokens">{{icon "link"}} Sign in with AniList</a>{{end}}
         {{if eq .Key "plex"}}<button type="button" class="btn small ghost" data-plex-signin>{{icon "link"}} Sign in with Plex</button>{{end}}
       </div>
-    </form>
-  {{end}}
+    </form></details>
+  {{end}}</div>{{end}}
   </div>
 </section>
 
 <section class="panel" id="autoscan" data-tab-group="sync">
-  <div class="panel-head"><h2>{{icon "sync"}} New entries from linked accounts <span class="chip inline" title="Saved for your account only">{{icon "user"}} Just for you</span></h2><span class="muted small">Where their details come from</span></div>
+  <div class="panel-head"><h2>{{icon "sync"}} New entries from linked accounts</h2><span class="muted small">Where their details come from</span></div>
   <form method="post" action="/data/autoscan" class="stack">{{template "csrf" $p}}<input type="hidden" name="part" value="meta">
     <label class="check"><input type="checkbox" name="sync_local_meta" {{if $d.S.SyncLocalMeta}}checked{{end}}> <span>Don't look new entries up online<span class="hint">Much faster: a sync then adds only what the account itself sends. “Find metadata” fills in the rest later.</span></span></label>
     <p class="muted small">{{icon "folder"}} For local files, this is set for each folder: <a href="#computer">Media folders</a>. {{icon "clock"}} When syncs run: <a href="/schedule">Scheduled jobs</a>.</p>
@@ -296,8 +307,8 @@
       <span class="muted small">For Goodreads (My Books → Import) and <b>StoryGraph</b>. Shelves read, currently-reading and to-read, with ratings out of 5.</span>
       <div class="row gap wrap"><a class="btn small" href="/export/goodreads">{{icon "download"}} Books</a></div></div>
   </div>
-  <h3 class="sub-head">GoTracker</h3>
-  <p class="muted">CSV exports contain everything (scores are 0–100, plus your display scale). The zip is a full backup you can re-import at any time. Admins can also download the raw database and set up a second backup location in Admin → Database.</p>
+  <h3 class="sub-head">For GoTracker</h3>
+  <p class="muted">The zip is a full backup you can import again at any time. The CSV files hold everything too, with scores from 0 to 100.{{if $p.User.IsAdmin}} The database itself, and a second place for backups, are under Admin → Database.{{end}}</p>
   <div class="row gap wrap">
     <a class="btn primary" href="/export/zip">{{icon "download"}} Full backup (.zip)</a>
     <a class="btn" href="/export/csv">{{icon "list"}} Entries (.csv)</a>
@@ -322,6 +333,8 @@
   {{if $d.History}}<div class="table-wrap"><table class="table"><thead><tr><th>When</th><th>What</th><th>Result</th></tr></thead><tbody>{{range $d.History}}<tr><td class="muted small">{{ago .TS}}</td><td>{{if eq .Action "sync"}}{{icon "sync"}} Sync{{else}}{{icon "import"}} Import{{end}}</td><td class="small">{{.Detail}}</td></tr>{{end}}</tbody></table></div>
   {{else}}<p class="muted">Nothing imported yet.</p>{{end}}
 </section>
+</div>
+</div>
 {{end}}
 
 {{define "mfAppName"}}{{if eq . "calibre"}}Calibre library{{else if eq . "playnite"}}Playnite{{else if eq . "steam"}}Steam{{else if eq . "epic"}}Epic Games{{else if eq . "gog"}}GOG Galaxy{{else if eq . "nfo"}}.nfo files{{else if eq . "comicinfo"}}ComicInfo files{{else}}EPUB files{{end}}{{end}}
@@ -336,4 +349,6 @@
   <optgroup label="Read for details only, not scanned">
     <option value="app:nfo" data-hint="Films and shows with .nfo files (Kodi, Jellyfin, Emby)"{{if eq $a "nfo"}} selected{{end}}>.nfo files</option>
     <option value="app:comicinfo" data-hint="Comics with ComicInfo.xml inside"{{if eq $a "comicinfo"}} selected{{end}}>ComicInfo files</option>
-    <option value="app:epub" data-hint="EPUB books with their own details"{{if eq $a "epub"}} selected{{end}}>EPUB files</option></optgroup></select><button type="button" class="icon-btn" data-mf-remove title="Remove this folder" aria-label="Remove this folder">{{icon "x"}}</button><label class="check mf-local" title="New titles from this folder take their details from Calibre, Playnite, installed games, .nfo, ComicInfo or EPUB files. Nothing is looked up online."><input type="hidden" name="root_local" value="{{if .Local}}1{{else}}0{{end}}"><input type="checkbox" data-mf-local{{if .Local}} checked{{end}}> Only use details from my files, look nothing up online</label><div class="mf-app small"><span class="muted" data-mf-hint></span><span class="test-cell"><button type="button" class="btn small ghost" data-test-provider="" data-test-url="/admin/providers/test">{{icon "check"}} Test</button><span class="test-result small" aria-live="polite"></span></span></div></div>{{end}}
+    <option value="app:epub" data-hint="EPUB books with their own details"{{if eq $a "epub"}} selected{{end}}>EPUB files</option></optgroup></select><button type="button" class="icon-btn" data-mf-remove title="Remove this folder" aria-label="Remove this folder">{{icon "x"}}</button><label class="check mf-local" title="New titles from this folder take their details from Calibre, Playnite, installed games, .nfo, ComicInfo or EPUB files. Nothing is looked up online."><input type="hidden" name="root_local" value="{{if .Local}}1{{else}}0{{end}}"><input type="checkbox" data-mf-local{{if .Local}} checked{{end}}> Only use details from my files, look nothing up online</label><div class="mf-app small"><span class="muted" data-mf-hint></span><span class="test-cell"><button type="button" class="btn small ghost" data-test-provider="" data-test-url="/admin/providers/test">{{icon "check"}} Test</button><span class="test-result small" aria-live="polite"></span></span></div></div>
+{{end}}
+{{define "provFilter"}}<div class="prov-filter" role="search"><input type="search" data-prov-q placeholder="Find a site" aria-label="Find a site"><select data-prov-lib aria-label="Library"><option value="">Every library</option>{{range types}}<option>{{.Name}}</option>{{end}}</select>{{if .Status}}<select data-prov-status aria-label="Status"><option value="">Any status</option><option>On</option><option>Off</option><option>Needs a key</option><option>Linked</option><option>Not linked</option></select>{{end}}</div>{{end}}

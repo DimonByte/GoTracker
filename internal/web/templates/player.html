@@ -6,7 +6,8 @@
     <div class="row gap">
       {{if ne $c.Kind "video"}}{{if ge $d.Prev 0}}<a class="btn small" href="/play/{{$e.ID}}?f={{$d.Prev}}" title="Previous">{{icon "skip-prev"}} Previous</a>{{end}}
       {{if ge $d.Next 0}}<a class="btn small" href="/play/{{$e.ID}}?f={{$d.Next}}" id="nextLink" title="Next">Next {{icon "skip-next"}}</a>{{else}}{{with $d.NextOrder}}<a class="btn small" href="/play/{{.ID}}" id="nextLink" title="Next in the watch order: {{.Title}}">Next: {{.Title}} {{icon "skip-next"}}</a>{{end}}{{end}}{{end}}
-      {{if and $c.Episode (or (eq $c.Kind "epub") (eq $c.Kind "pdf") (eq $c.Kind "comic"))}}<button type="button" class="btn small" id="markRead" title="Reading to the end marks it by itself; this marks it now">{{icon "check"}} <span>Mark as read</span></button>{{end}}
+      {{if and $c.Episode (ne (typeInfo $m.Type).Unit "Pages") (or (eq $c.Kind "epub") (eq $c.Kind "pdf") (eq $c.Kind "comic"))}}<button type="button" class="btn small" id="markRead" title="Reading to the end marks it by itself; this marks it now">{{icon "check"}} <span>Mark as read</span></button>{{end}}
+      {{if or (eq $c.Kind "epub") (eq $c.Kind "pdf") (eq $c.Kind "comic")}}<button type="button" class="btn small" data-book-send="{{$e.ID}}" data-f="{{$c.Index}}">{{icon "share"}} {{tx $p "Send to a device"}}</button>{{end}}
       {{if $d.Local}}<button class="btn small" data-open="{{$e.ID}}" data-f="{{$c.Index}}">{{icon "external"}} Open externally</button>{{end}}
     </div>
   </div>
@@ -79,9 +80,10 @@
             <div class="vsp-presets">{{range $v := list "0.5" "0.75" "1" "1.25" "1.5" "1.75" "2" "2.5" "3"}}<button type="button" data-speed="{{$v}}">{{if eq $v "1"}}1× <small>Normal</small>{{else}}{{$v}}×{{end}}</button>{{end}}</div>
           </div>
           <div class="vov-panel" id="vPanel" hidden role="dialog" aria-label="Player settings">
-            <div class="vp-tabs" role="tablist"><button type="button" data-vp="subs" class="on">Subtitles</button><button type="button" data-vp="pic">Picture</button><button type="button" data-vp="play">Playback</button><button type="button" data-vp="keys">Keys</button><button type="button" class="vp-x" data-vp-close aria-label="Close">{{icon "x"}}</button></div>
+            <div class="vp-tabs" role="tablist"><button type="button" data-vp="subs" class="on">Subtitles</button><button type="button" data-vp="pic">Picture</button><button type="button" data-vp="play">Playback</button><button type="button" data-vp="chapters" hidden>Chapters</button><button type="button" data-vp="keys">Keys</button><button type="button" class="vp-x" data-vp-close aria-label="Close">{{icon "x"}}</button></div>
             <div class="vp-pane" data-vp-pane="subs">
               <label>Track<select id="vSubs" aria-label="Subtitles"><option value="-1">Off</option></select></label>
+              <button type="button" class="btn small" id="vLinesOpen" title="Every line of the subtitles: search them, and press one to go there">{{icon "list"}} Read and search the lines</button>
               <label class="filebtn" title="Load a subtitle file (.srt / .vtt) from your device">{{icon "upload"}} Load a subtitle file<input type="file" id="vSubFile" accept=".srt,.vtt,text/vtt"></label>
               <label title="Shift subtitles earlier/later">Sync <span class="muted small">(seconds)</span><input type="number" id="vSubShift" value="0" step="0.25" class="tiny" aria-label="Subtitle offset (seconds)"></label>
               <label>Size <span class="muted small" id="vsSizeOut">100%</span><input type="range" id="vsSize" min="50" max="250" step="10" value="100"></label>
@@ -122,14 +124,21 @@
               <label class="check small" title="Saved for your account (also under Settings → Video player)"><input type="checkbox" id="vAutoSkip"{{if $d.Set.IntroAutoSkip}} checked{{end}}> Skip intros on their own (when one was found)</label>
               <label class="check small" title="Saved for your account (also under Settings → Video player)"><input type="checkbox" id="vAutoCredits"{{if $d.Set.CreditsAutoSkip}} checked{{end}}> Skip end credits on their own (to the next episode)</label>
               <label class="check small" title="Saved for your account (also under Settings → Video player)"><input type="checkbox" id="vAutoFs"{{if $d.Set.PlayerFullscreen}} checked{{end}}> Go full screen when I press play</label>
+              <label title="Changes how the sound is played here, not the file">{{icon "volume"}} Sound<select id="vSound" aria-label="Sound"><option value="">As recorded</option><option value="night">Night: quiet parts louder, loud parts softer</option><option value="speech">Clearer speech</option></select></label>
               <label title="Pause on its own after a while">{{icon "moon"}} Sleep timer<select id="vSleep" aria-label="Sleep timer"><option value="">Off</option><option value="end">At the end of this episode</option><option value="15">In 15 minutes</option><option value="30">In 30 minutes</option><option value="60">In 60 minutes</option></select></label>
               <p class="muted small vsleep-left" id="vSleepLeft" hidden></p>
               <div class="vp-ab"><button type="button" class="btn small" id="vLoop" title="Loop a part: press once at the start (A), again at the end; a third press stops the loop">{{icon "loop"}} <span>Loop a part</span></button>
                 <span class="vov-group"><button type="button" class="btn small" id="vFrameBack" title="One frame back (,) — pauses" aria-label="One frame back">{{icon "frame-prev"}}</button><button type="button" class="btn small" id="vFrameOn" title="One frame on (.) — pauses" aria-label="One frame on">{{icon "frame-next"}}</button></span></div>
               <button type="button" class="btn small" id="vTheater" title="Theatre mode (T)">{{icon "grid"}} Theatre mode</button>
             </div>
+            <div class="vp-pane vp-list" data-vp-pane="chapters" hidden><ol id="vChapters"></ol></div>
+            <div class="vp-pane vp-list" data-vp-pane="lines" hidden>
+              <div class="vl-head"><button type="button" class="btn small" data-vp="subs" title="Back to the subtitle settings" aria-label="Back">{{icon "arrow-left"}}</button><input type="search" id="vLineFind" placeholder="Search what is said" aria-label="Search what is said" maxlength="100"></div>
+              <p class="muted small" id="vLineNote" aria-live="polite"></p>
+              <ol id="vLines"></ol>
+            </div>
             <div class="vp-pane" data-vp-pane="keys" hidden>
-              <div class="keys"><p class="small">Space/K play or pause · ←/→ 5 s · J/L 10 s · ↑/↓ volume · I details · F fullscreen · M mute · C subtitles · [ ] speed · T theatre · N next · Shift+N previous · S skip intro · B marker · O note · P screenshot · A loop a part · , and . one frame back / on · V audio track</p></div>
+              <div class="keys"><p class="small">Space/K play or pause · ←/→ 5 s · J/L 10 s · ↑/↓ volume · I details · F fullscreen · M mute · C subtitles · [ ] speed · T theatre · N next · Shift+N previous · S skip intro · B marker · O note · P screenshot · A loop a part · , and . one frame back / on · V audio track · Page up/down chapter · R say that again</p></div>
             </div>
           </div>
         </div>
@@ -177,34 +186,59 @@
       <iframe class="reader-frame" src="/media/{{$e.ID}}/{{$c.Index}}" title="PDF reader"></iframe>
     {{else if eq $c.Kind "epub"}}
       {{if $d.Chapters}}
-      <div class="epub" data-base="/media/{{$e.ID}}/{{$c.Index}}/zip/" data-chapters="{{$d.Chapters}}" data-key="epub-{{$e.ID}}-{{$c.Index}}">
-        <div class="row gap between epub-bar"><button class="btn small" data-ch="-1">{{icon "arrow-left"}} {{tx $p "Previous chapter"}}</button>
-          <span class="row gap epub-mid"><select class="epub-toc" aria-label="{{tx $p "Chapter"}}"></select><span class="muted small epub-pos"></span>
-          <button type="button" class="btn small ghost" data-epub-font="-1" title="{{tx $p "Smaller text"}}">A−</button><button type="button" class="btn small ghost" data-epub-font="1" title="{{tx $p "Bigger text"}}">A+</button>
-          <details class="pop epub-set"><summary class="btn small ghost" title="{{tx $p "Reading settings"}}">{{icon "sliders"}} {{tx $p "Settings"}}</summary>
+      <div class="epub" data-base="/media/{{$e.ID}}/{{$c.Index}}/zip/" data-book="/media/{{$e.ID}}/{{$c.Index}}/book" data-chapters="{{$d.Chapters}}" data-contents="{{$d.Contents}}" data-key="epub-{{$e.ID}}-{{$c.Index}}">
+        <template id="rdTrash">{{icon "trash"}}</template>
+        <div class="rd-bar">
+          <button type="button" class="btn small ghost" data-rd="contents" title="{{tx $p "Contents"}} (C)">{{icon "list"}} <span>{{tx $p "Contents"}}</span></button>
+          <button type="button" class="btn small ghost" data-rd="back" hidden>{{icon "arrow-left"}} <span>{{tx $p "Back to where I was"}}</span></button>
+          <b class="rd-title"></b>
+          <span class="rd-tools">
+            <button type="button" class="btn small ghost" data-rd="search" title="{{tx $p "Search in this book"}} (/)" aria-label="{{tx $p "Search in this book"}}">{{icon "search"}}</button>
+            <button type="button" class="btn small ghost" data-rd="bookmark" title="{{tx $p "Bookmark this page"}} (B)" aria-label="{{tx $p "Bookmark this page"}}">{{icon "marker"}}</button>
+            <button type="button" class="btn small ghost" data-rd="smaller" title="{{tx $p "Smaller text"}}">A−</button><button type="button" class="btn small ghost" data-rd="bigger" title="{{tx $p "Bigger text"}}">A+</button>
+            <details class="pop epub-set"><summary class="btn small ghost" title="{{tx $p "Reading settings"}}" aria-label="{{tx $p "Reading settings"}}">{{icon "sliders"}}</summary>
             <div class="pop-body stack epub-form">
-              <label>{{tx $p "Text size"}} <output data-out="font">100%</output><input type="range" min="60" max="250" step="5" data-pref="font"></label>
-              <label>{{tx $p "Zoom"}} <output data-out="zoom">100%</output><input type="range" min="50" max="250" step="5" data-pref="zoom"></label>
-              <label>{{tx $p "Line spacing"}} <output data-out="line">1.6</output><input type="range" min="1" max="2.4" step="0.1" data-pref="line"></label>
-              <label>{{tx $p "Font"}}<select data-pref="family"><option value="">{{tx $p "The book's own"}}</option><option value="serif">Serif</option><option value="sans">Sans-serif</option><option value="mono">Monospace</option></select></label>
-              <label>{{tx $p "Page width"}}<select data-pref="width"><option value="narrow">{{tx $p "Narrow"}}</option><option value="medium">{{tx $p "Medium"}}</option><option value="wide">{{tx $p "Wide"}}</option><option value="full">{{tx $p "Full width"}}</option></select></label>
+              <label>{{tx $p "Reading"}}<select data-pref="flow"><option value="pages">{{tx $p "Turn pages"}}</option><option value="scroll">{{tx $p "Scroll"}}</option></select></label>
+              <label data-flow-for="pages">{{tx $p "Pages side by side"}}<select data-pref="spread"><option value="auto">{{tx $p "Two when there's room"}}</option><option value="one">{{tx $p "Always one"}}</option><option value="two">{{tx $p "Always two"}}</option></select></label>
               <label>{{tx $p "Colours"}}<select data-pref="theme"><option value="light">{{tx $p "Light"}}</option><option value="sepia">{{tx $p "Sepia"}}</option><option value="dark">{{tx $p "Dark"}}</option><option value="black">{{tx $p "Black"}}</option><option value="custom">{{tx $p "My own colours"}}</option><option value="book">{{tx $p "The book's own"}}</option></select></label>
               <div class="row gap epub-colours" data-show-for="custom"><label>{{tx $p "Page"}}<input type="color" data-pref="bg"></label><label>{{tx $p "Text"}}<input type="color" data-pref="fg"></label><label>{{tx $p "Links"}}<input type="color" data-pref="link"></label></div>
-              <label>{{tx $p "Around the page"}}<span class="row gap"><select data-pref="aroundmode"><option value="same">{{tx $p "Same as the page"}}</option><option value="own">{{tx $p "This colour"}}</option></select><input type="color" data-pref="around" aria-label="{{tx $p "Colour around the page"}}"></span></label>
-              <label>{{tx $p "Picture size"}}<select data-pref="imgsize"><option value="width">{{tx $p "Fit the page width"}}</option><option value="height">{{tx $p "Whole picture on screen (manga, comics)"}}</option><option value="none">{{tx $p "Original size"}}</option></select></label>
-              <label>{{tx $p "Page position"}}<select data-pref="align"><option value="center">{{tx $p "Centre"}}</option><option value="left">{{tx $p "Left"}}</option><option value="right">{{tx $p "Right"}}</option></select></label>
-              <label>{{tx $p "Height"}}<select data-pref="height"><option value="fit">{{tx $p "Fit the window"}}</option><option value="auto">{{tx $p "As long as the chapter (scroll the page)"}}</option></select></label>
+              <label>{{tx $p "Text size"}} <output data-out="font">100%</output><input type="range" min="60" max="250" step="5" data-pref="font"></label>
+              <label>{{tx $p "Line spacing"}} <output data-out="line">1.6</output><input type="range" min="1" max="2.4" step="0.1" data-pref="line"></label>
+              <label>{{tx $p "Font"}}<select data-pref="family"><option value="">{{tx $p "The book's own"}}</option><option value="serif">Serif</option><option value="sans">Sans-serif</option><option value="mono">Monospace</option></select></label>
+              <label>{{tx $p "Text width"}}<select data-pref="width"><option value="narrow">{{tx $p "Narrow"}}</option><option value="medium">{{tx $p "Medium"}}</option><option value="wide">{{tx $p "Wide"}}</option><option value="full">{{tx $p "Full width"}}</option></select></label>
               <label class="check"><input type="checkbox" data-pref="justify"> {{tx $p "Justify text"}}</label>
+              <label>{{tx $p "Picture size"}}<select data-pref="imgsize"><option value="width">{{tx $p "Fit the page width"}}</option><option value="height">{{tx $p "Whole picture on screen (manga, comics)"}}</option><option value="none">{{tx $p "Original size"}}</option></select></label>
+              <label data-flow-for="scroll">{{tx $p "Zoom"}} <output data-out="zoom">100%</output><input type="range" min="50" max="250" step="5" data-pref="zoom"></label>
+              <label data-flow-for="scroll">{{tx $p "Around the page"}}<span class="row gap"><select data-pref="aroundmode"><option value="same">{{tx $p "Same as the page"}}</option><option value="own">{{tx $p "This colour"}}</option></select><input type="color" data-pref="around" aria-label="{{tx $p "Colour around the page"}}"></span></label>
+              <label data-flow-for="scroll">{{tx $p "Page position"}}<select data-pref="align"><option value="center">{{tx $p "Centre"}}</option><option value="left">{{tx $p "Left"}}</option><option value="right">{{tx $p "Right"}}</option></select></label>
+              <label data-flow-for="scroll">{{tx $p "Height"}}<select data-pref="height"><option value="fit">{{tx $p "Fit the window"}}</option><option value="auto">{{tx $p "As long as the chapter (scroll the page)"}}</option></select></label>
               <label class="check"><input type="checkbox" data-pref="hideside"> {{tx $p "Hide the sidebar while reading (it comes back when you leave)"}}</label>
-              <button type="button" class="btn small ghost" data-epub-reset>{{icon "refresh"}} {{tx $p "Reset"}}</button>
+              <button type="button" class="btn small ghost" data-rd="reset">{{icon "refresh"}} {{tx $p "Reset"}}</button>
             </div></details>
-          <button type="button" class="btn small ghost" data-epub-full title="{{tx $p "Full screen"}}">{{icon "grid"}}</button></span>
-          <button class="btn small" data-ch="1">{{tx $p "Next chapter"}} {{icon "arrow-right"}}</button></div>
-        <iframe class="reader-frame epub-frame" title="Book" sandbox="allow-same-origin"></iframe>
+            <button type="button" class="btn small ghost" data-rd="full" title="{{tx $p "Full screen"}} (F)" aria-label="{{tx $p "Full screen"}}">{{icon "monitor"}}</button>
+          </span>
+        </div>
+        <div class="rd-ask" hidden><span></span> <button type="button" class="btn small primary" data-ask="go">{{tx $p "Go there"}}</button> <button type="button" class="btn small ghost" data-ask="stay">{{tx $p "Stay here"}}</button></div>
+        <div class="rd-main">
+          <aside class="rd-side" hidden aria-label="{{tx $p "Contents"}}">
+            <div class="rd-tabs" role="tablist"><button type="button" role="tab" data-rd-tab="contents">{{tx $p "Contents"}}</button><button type="button" role="tab" data-rd-tab="marks">{{tx $p "Marks"}}</button><button type="button" role="tab" data-rd-tab="search">{{tx $p "Search"}}</button><button type="button" class="rd-x" data-rd="close" title="{{tx $p "Close"}}" aria-label="{{tx $p "Close"}}">{{icon "x"}}</button></div>
+            <div class="rd-pane" data-rd-pane="contents"><ol class="rd-toc"></ol></div>
+            <div class="rd-pane" data-rd-pane="marks" hidden><ol class="rd-marks"></ol><p class="muted small rd-marks-none">{{tx $p "Nothing marked yet. Select words in the book to highlight them or add a note."}}</p></div>
+            <div class="rd-pane" data-rd-pane="search" hidden><form class="rd-find"><input type="search" placeholder="{{tx $p "Words in this book"}}" aria-label="{{tx $p "Words in this book"}}" maxlength="200"><button class="btn small">{{tx $p "Search"}}</button></form><p class="muted small rd-hits-note" aria-live="polite"></p><ol class="rd-hits"></ol></div>
+          </aside>
+          <div class="rd-view"><iframe class="epub-frame" title="Book" sandbox="allow-same-origin"></iframe><div class="rd-pop" hidden></div></div>
+        </div>
+        <div class="rd-foot">
+          <button type="button" class="btn small" data-rd="prev" title="{{tx $p "Previous"}} (←)" aria-label="{{tx $p "Previous"}}">{{icon "arrow-left"}}</button>
+          <input type="range" class="rd-slider" min="0" max="1000" value="0" aria-label="{{tx $p "Place in the book"}}">
+          <span class="rd-info muted small"><b class="rd-pct"></b><span class="rd-page"></span><span class="rd-left"></span></span>
+          <button type="button" class="btn small" data-rd="next" title="{{tx $p "Next"}} (→)" aria-label="{{tx $p "Next"}}">{{icon "arrow-right"}}</button>
+        </div>
       </div>
+      <script src="/static/reader.js?v={{$p.AssetV}}" defer></script>
       {{end}}
     {{else if eq $c.Kind "comic"}}
-      <div class="comic-wrap">
+      <div class="comic-wrap" data-book="/media/{{$e.ID}}/{{$c.Index}}/book">
         <div class="row gap comic-bar"><span class="muted small comic-pos" aria-live="polite"></span>
           <details class="pop comic-set"><summary class="btn small ghost" title="{{tx $p "Reading settings"}}">{{icon "sliders"}} {{tx $p "Settings"}}</summary>
             <div class="pop-body stack epub-form">

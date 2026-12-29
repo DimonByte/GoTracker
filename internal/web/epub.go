@@ -5,12 +5,15 @@ import (
 	"bytes"
 	"encoding/xml"
 	"errors"
+	"html"
 	"io"
 	"io/fs"
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
+	"unicode"
 )
 
 // The EPUB reader's files: which chapters a book has, what they're called, and
@@ -19,6 +22,21 @@ import (
 type epubChapter struct {
 	Path  string `json:"p"` // inside the archive
 	Title string `json:"t"`
+	Size  int64  `json:"s"` // how long it is, to work out how far into the book you are
+}
+
+// epubHeading is a line of the book's own table of contents. A chapter's file
+// can hold several (Anchor says where).
+type epubHeading struct {
+	Title  string `json:"t"`
+	Path   string `json:"p"`
+	Anchor string `json:"a,omitempty"`
+	Depth  int    `json:"d,omitempty"`
+}
+
+type epubBook struct {
+	Chapters []epubChapter
+	Contents []epubHeading
 }
 
 const epubPageLimit = 32 << 20
@@ -108,18 +126,24 @@ func epubLocked(zr *zip.Reader) bool {
 }
 
 func epubChapters(file string) ([]epubChapter, error) {
+	b, err := openEpub(file)
+	return b.Chapters, err
+}
+
+func openEpub(file string) (epubBook, error) {
+	var none epubBook
 	z, err := zip.OpenReader(file)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	defer z.Close()
 	zr := &z.Reader
 	if epubLocked(zr) {
-		return nil, errors.New("the book is copy-protected (DRM), so only the shop's own app can open it")
+		return none, errors.New("the book is copy-protected (DRM), so only the shop's own app can open it")
 	}
 	data, err := zipRead(zr, "META-INF/container.xml", 8<<20)
 	if err != nil {
-		return nil, errors.New("it has no container.xml, so this isn't a complete EPUB")
+		return none, errors.New("it has no container.xml, so this isn't a complete EPUB")
 	}
 	var c struct {
 		Rootfiles []struct {
@@ -127,12 +151,12 @@ func epubChapters(file string) ([]epubChapter, error) {
 		} `xml:"rootfiles>rootfile"`
 	}
 	if err := looseXML(data).Decode(&c); err != nil || len(c.Rootfiles) == 0 {
-		return nil, errors.New("its container.xml names no book")
+		return none, errors.New("its container.xml names no book")
 	}
 	opfPath := epubHref("", c.Rootfiles[0].FullPath)
 	data, err = zipRead(zr, opfPath, 8<<20)
 	if err != nil {
-		return nil, errors.New("its index (" + opfPath + ") is missing")
+		return none, errors.New("its index (" + opfPath + ") is missing")
 	}
 	var opf struct {
 		Items []struct {
@@ -146,7 +170,7 @@ func epubChapters(file string) ([]epubChapter, error) {
 		} `xml:"spine>itemref"`
 	}
 	if err := looseXML(data).Decode(&opf); err != nil {
-		return nil, err
+		return none, err
 	}
 	base := path.Dir(opfPath)
 	hrefs := map[string]string{}
@@ -161,12 +185,19 @@ func epubChapters(file string) ([]epubChapter, error) {
 		}
 	}
 	titles := map[string]string{}
+	var contents []epubHeading
 	for _, toc := range []string{nav, ncx} {
 		if toc == "" || len(titles) > 0 {
 			continue
 		}
 		if b, err := zipRead(zr, toc, 8<<20); err == nil {
-			titles = tocTitles(b, path.Dir(toc))
+			contents = tocList(b, path.Dir(toc))
+			titles = map[string]string{}
+			for _, h := range contents { // the first name for a file wins
+				if k := strings.ToLower(h.Path); titles[k] == "" {
+					titles[k] = h.Title
+				}
+			}
 		}
 	}
 	var out []epubChapter
@@ -180,24 +211,36 @@ func epubChapters(file string) ([]epubChapter, error) {
 			t = strings.TrimSuffix(path.Base(p), path.Ext(p))
 			t = strings.TrimSpace(strings.NewReplacer("_", " ", "-", " ").Replace(t))
 		}
-		out = append(out, epubChapter{p, t})
+		size := int64(1)
+		if f := zipFind(zr, p); f != nil {
+			size = int64(min(f.UncompressedSize64, epubPageLimit)) + 1 // #nosec G115 -- at most epubPageLimit
+		}
+		out = append(out, epubChapter{p, t, size})
 	}
 	if len(out) == 0 {
-		return nil, errors.New("its index lists no chapters")
+		return none, errors.New("its index lists no chapters")
 	}
-	return out, nil
+	return epubBook{out, contents}, nil
 }
 
-// tocTitles reads chapter names from a table of contents: EPUB 3's nav page
+// maxContents is more lines than any real table of contents has.
+const maxContents = 5000
+
+// tocList reads a book's table of contents, in order: EPUB 3's nav page
 // (<a href>Name</a>) or EPUB 2's toc.ncx (<text>Name</text><content src>).
-// The first name for a file wins; keys are lower case.
-func tocTitles(b []byte, base string) map[string]string {
-	out := map[string]string{}
+func tocList(b []byte, base string) []epubHeading {
+	var out []epubHeading
+	depth := 0
 	add := func(href, title string) {
-		k := strings.ToLower(epubHref(base, href))
-		if title = strings.Join(strings.Fields(title), " "); k != "" && title != "" && out[k] == "" {
-			out[k] = title
+		p := epubHref(base, href)
+		if title = strings.Join(strings.Fields(title), " "); p == "" || title == "" || len(out) >= maxContents {
+			return
 		}
+		_, anchor, _ := strings.Cut(href, "#")
+		if a, err := url.PathUnescape(anchor); err == nil {
+			anchor = a
+		}
+		out = append(out, epubHeading{title, p, anchor, max(0, depth-1)})
 	}
 	attr := func(t xml.StartElement, name string) string {
 		for _, a := range t.Attr {
@@ -218,6 +261,8 @@ func tocTitles(b []byte, base string) map[string]string {
 		switch t := tok.(type) {
 		case xml.StartElement:
 			switch t.Name.Local {
+			case "ol", "navPoint":
+				depth++
 			case "a":
 				href, inA = attr(t, "href"), true
 				text.Reset()
@@ -230,6 +275,8 @@ func tocTitles(b []byte, base string) map[string]string {
 			text.Write(t)
 		case xml.EndElement:
 			switch t.Name.Local {
+			case "ol", "navPoint":
+				depth--
 			case "a":
 				if inA {
 					add(href, text.String())
@@ -294,20 +341,7 @@ func bookPage(b []byte) ([]byte, string) {
 			i += skip
 			continue
 		}
-		end, quote := -1, byte(0)
-		for j := 1; j < len(rest); j++ {
-			c := rest[j]
-			if quote != 0 {
-				if c == quote {
-					quote = 0
-				}
-			} else if c == '"' || c == '\'' {
-				quote = c
-			} else if c == '>' {
-				end = j
-				break
-			}
-		}
+		end := tagEnd(rest)
 		if end < 0 {
 			out.Write(rest)
 			break
@@ -329,6 +363,25 @@ func bookPage(b []byte) ([]byte, string) {
 	return out.Bytes(), charset
 }
 
+// tagEnd is where the tag a page's text starts with closes ('>' inside quotes
+// doesn't count), or -1.
+func tagEnd(b []byte) int {
+	quote := byte(0)
+	for j := 1; j < len(b); j++ {
+		c := b[j]
+		if quote != 0 {
+			if c == quote {
+				quote = 0
+			}
+		} else if c == '"' || c == '\'' {
+			quote = c
+		} else if c == '>' {
+			return j
+		}
+	}
+	return -1
+}
+
 func markupEnd(b []byte) int {
 	for _, m := range [][2]string{{"<!--", "-->"}, {"<![CDATA[", "]]>"}} {
 		if bytes.HasPrefix(b, []byte(m[0])) {
@@ -339,4 +392,120 @@ func markupEnd(b []byte) int {
 		}
 	}
 	return 0
+}
+
+// ---------- searching inside a book ----------
+
+// pageText is a book page's text the way the reader counts it: everything
+// inside <body> except styles and scripts, white space squeezed to one space.
+func pageText(b []byte) string {
+	page, _ := bookPage(b)
+	var out strings.Builder
+	body, skip, space := false, "", true
+	for i := 0; i < len(page); {
+		rest := page[i:]
+		if rest[0] != '<' {
+			n := bytes.IndexByte(rest, '<')
+			if n < 0 {
+				n = len(rest)
+			}
+			i += n
+			if !body || skip != "" {
+				continue
+			}
+			for _, c := range html.UnescapeString(string(rest[:n])) {
+				if unicode.IsSpace(c) {
+					if !space {
+						out.WriteByte(' ')
+					}
+					space = true
+					continue
+				}
+				out.WriteRune(c)
+				space = false
+			}
+			continue
+		}
+		if n := markupEnd(rest); n > 0 {
+			i += n
+			continue
+		}
+		end := tagEnd(rest)
+		if end < 0 {
+			break
+		}
+		name := strings.ToLower(string(rest[1:min(len(rest), 9)]))
+		name = strings.TrimRight(firstWord(name), "/")
+		switch {
+		case skip != "":
+			if name == "/"+skip {
+				skip = ""
+			}
+		case name == "body":
+			body = true
+		case name == "style" || name == "script":
+			skip = name
+		}
+		i += end + 1
+	}
+	return out.String()
+}
+
+// bookHit is one place a search found: the N-th match (from 0) in a chapter.
+type bookHit struct {
+	Chapter int    `json:"c"`
+	N       int    `json:"n"`
+	Before  string `json:"b"`
+	Match   string `json:"m"`
+	After   string `json:"a"`
+}
+
+const maxBookHits = 300
+
+// searchBook looks for words in every chapter, ignoring capitals.
+func searchBook(zr *zip.Reader, chs []epubChapter, q string) (hits []bookHit, more bool) {
+	want := lowerRunes(strings.Join(strings.Fields(q), " "))
+	if len(want) == 0 {
+		return nil, false
+	}
+	for c, ch := range chs {
+		b, err := zipRead(zr, ch.Path, epubPageLimit)
+		if err != nil {
+			continue
+		}
+		text := []rune(pageText(b))
+		low := make([]rune, len(text))
+		for i, r := range text {
+			low[i] = unicode.ToLower(r)
+		}
+		n := 0
+		for i := 0; i+len(want) <= len(low); i++ {
+			if low[i] != want[0] || !slices.Equal(low[i:i+len(want)], want) {
+				continue
+			}
+			if len(hits) >= maxBookHits {
+				return hits, true
+			}
+			end := i + len(want)
+			hits = append(hits, bookHit{c, n, string(text[max(0, i-50):i]), string(text[i:end]), string(text[end:min(len(text), end+70)])})
+			n++
+			i = end - 1
+		}
+	}
+	return hits, false
+}
+
+func lowerRunes(s string) []rune {
+	out := []rune(s)
+	for i, r := range out {
+		out[i] = unicode.ToLower(r)
+	}
+	return out
+}
+
+func firstWord(s string) string {
+	if i := strings.IndexFunc(s, func(c rune) bool { return unicode.IsSpace(c) || c == '>' }); i >= 0 {
+		return s[:i]
+	}
+	return s
 }

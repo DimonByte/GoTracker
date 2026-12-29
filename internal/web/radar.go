@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -129,9 +130,13 @@ func (s *Server) radarPass(ctx context.Context) {
 func (s *Server) radarPage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	hits := s.Store.FollowHits(u.ID, 300)
+	hits = slices.DeleteFunc(hits, func(h core.FollowHit) bool {
+		m, err := s.Store.FindMediaByExternal(h.Provider, h.ExtID)
+		return err == nil && u.Limits.Hides(m)
+	})
 	for i := range hits {
 		if m, err := s.Store.FindMediaByExternal(hits[i].Provider, hits[i].ExtID); err == nil {
-			if e, err := s.Store.GetEntryByMedia(u.ID, m.ID); err == nil {
+			if e, err := s.entryOf(u, m.ID); err == nil {
 				hits[i].InLib = e.ID
 			}
 		}

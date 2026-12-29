@@ -236,6 +236,9 @@ func (s *Server) addByIDs(ctx context.Context, u *core.User, t core.MediaType, i
 			}
 		}
 	}
+	if u.Limits.Hides(m) {
+		return nil, errTooOld
+	}
 	if e, err := s.Store.GetEntryByMedia(u.ID, m.ID); err == nil {
 		return e, nil
 	}
@@ -383,6 +386,10 @@ func (s *Server) webhook(w http.ResponseWriter, r *http.Request) {
 	u, err := s.Store.APITokenUser(tok)
 	if err != nil {
 		apiErr(w, 401, "invalid token")
+		return
+	}
+	if !u.Can(core.FeatApps) {
+		apiErr(w, 403, offText(core.FeatApps))
 		return
 	}
 	var in ScrobbleInput

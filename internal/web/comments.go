@@ -70,7 +70,7 @@ func (s *Server) commentReply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// only on titles in your own library, as for reading them
-	if e, err := s.Store.GetEntryByMedia(u.ID, c.MediaID); err != nil || e == nil {
+	if e, err := s.entryOf(u, c.MediaID); err != nil || e == nil {
 		http.NotFound(w, r)
 		return
 	}

@@ -9,7 +9,7 @@ import (
 )
 
 // Optional providers that need your own (free) credentials.
-// Each one is disabled until the keys are filled in under Admin → Providers.
+// Each one is disabled until the keys are filled in under Data Providers → Global metadata.
 
 // CachedToken keeps sign-in tokens (OAuth client credentials) until they
 // expire, per set of credentials.

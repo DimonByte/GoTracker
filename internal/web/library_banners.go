@@ -22,7 +22,7 @@ func (s *Server) bannersFor(u *core.User, t core.MediaType, n int) []string {
 	}
 	allowAdult := u.Settings.ShowAdult && !u.Settings.BlurAdult
 	q := `SELECT CASE WHEN e.custom_backdrop<>'' THEN '/img/'||e.custom_backdrop WHEN m.backdrop_local<>'' THEN '/img/'||m.backdrop_local ELSE m.backdrop_url END
-		FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND (m.backdrop_local<>'' OR m.backdrop_url<>'' OR e.custom_backdrop<>'')`
+		FROM entries e JOIN media m ON m.id=e.media_id AND` + core.AgeOK + ` WHERE e.user_id=? AND (m.backdrop_local<>'' OR m.backdrop_url<>'' OR e.custom_backdrop<>'')`
 	args := []any{u.ID}
 	if t != "" {
 		q += ` AND m.type=?`
@@ -67,7 +67,7 @@ func (s *Server) libraryPictures(u *core.User) map[core.MediaType]string {
 		SELECT m.type type, e.custom_backdrop<>'' OR m.backdrop_local<>'' OR m.backdrop_url<>'' wide,
 			CASE WHEN e.custom_backdrop<>'' THEN '/img/'||e.custom_backdrop WHEN m.backdrop_local<>'' THEN '/img/'||m.backdrop_local WHEN m.backdrop_url<>'' THEN m.backdrop_url
 			WHEN e.custom_cover<>'' THEN '/img/'||e.custom_cover WHEN m.cover_local<>'' THEN '/img/'||m.cover_local ELSE m.cover_url END pic
-		FROM entries e JOIN media m ON m.id=e.media_id WHERE e.user_id=? AND e.visibility=''`
+		FROM entries e JOIN media m ON m.id=e.media_id AND` + core.AgeOK + ` WHERE e.user_id=? AND e.visibility=''`
 	if !u.Settings.ShowAdult || u.Settings.BlurAdult {
 		q += ` AND m.is_adult=0 AND m.age_min<18`
 	}

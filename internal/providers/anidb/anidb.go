@@ -34,7 +34,7 @@ func (AniDB) Types() []core.MediaType { return []core.MediaType{core.Anime} }
 func (AniDB) KeySetting() string      { return "anidb_client" }
 func (AniDB) KeyRequired() bool       { return true }
 
-// ExtraKeys lists additional settings shown in Admin → Providers.
+// ExtraKeys lists additional settings shown in Data Providers → Global metadata.
 func (AniDB) ExtraKeys() []string { return []string{"anidb_clientver"} }
 
 func (AniDB) Notice() string {

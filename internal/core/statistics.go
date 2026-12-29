@@ -54,7 +54,7 @@ func (s *Store) heatmapRange(userID int64, t MediaType, start, end time.Time, we
 	for int(start.Weekday()) != weekStart {
 		start = start.AddDate(0, 0, -1)
 	}
-	q := `SELECT a.day, count(*), sum(a.minutes) FROM activity a LEFT JOIN media m ON m.id=a.media_id WHERE a.user_id=? AND a.day>=? AND a.kind IN ('progress','status','add','playtime','import')`
+	q := `SELECT a.day, count(*), sum(a.minutes) FROM activity a LEFT JOIN media m ON m.id=a.media_id WHERE` + ageOKActivity + `AND a.user_id=? AND a.day>=? AND a.kind IN ('progress','status','add','playtime','import')`
 	args := []any{userID, start.Format("2006-01-02")}
 	if t != "" {
 		q += ` AND m.type=?`
@@ -277,7 +277,7 @@ func (s *Store) ComputeStats(userID int64, t MediaType) Stats {
 	st.ByFormat = topN(formats, 10)
 	st.ByCountry = topN(countries, 10)
 	st.ByAge = topN(ages, 10)
-	q0 := `SELECT a.day, count(*) FROM activity a LEFT JOIN media m ON m.id=a.media_id WHERE a.user_id=?`
+	q0 := `SELECT a.day, count(*) FROM activity a LEFT JOIN media m ON m.id=a.media_id WHERE` + ageOKActivity + `AND a.user_id=?`
 	a0 := []any{userID}
 	if t != "" {
 		q0 += ` AND m.type=?`
@@ -300,7 +300,7 @@ func (s *Store) ComputeStats(userID int64, t MediaType) Stats {
 	// minutes per month from activity
 	now := time.Now()
 	months := map[string]int{}
-	q := `SELECT substr(a.day,1,7), sum(a.minutes) FROM activity a LEFT JOIN media m ON m.id=a.media_id WHERE a.user_id=? AND a.day>=?`
+	q := `SELECT substr(a.day,1,7), sum(a.minutes) FROM activity a LEFT JOIN media m ON m.id=a.media_id WHERE` + ageOKActivity + `AND a.user_id=? AND a.day>=?`
 	args := []any{userID, now.AddDate(0, -11, -now.Day()+1).Format("2006-01-02")}
 	if t != "" {
 		q += ` AND m.type=?`
@@ -323,7 +323,7 @@ func (s *Store) ComputeStats(userID int64, t MediaType) Stats {
 	}
 
 	// streaks
-	q = `SELECT DISTINCT a.day FROM activity a LEFT JOIN media m ON m.id=a.media_id WHERE a.user_id=?`
+	q = `SELECT DISTINCT a.day FROM activity a LEFT JOIN media m ON m.id=a.media_id WHERE` + ageOKActivity + `AND a.user_id=?`
 	args = []any{userID}
 	if t != "" {
 		q += ` AND m.type=?`

@@ -19,6 +19,7 @@ type settingHit struct {
 	Where string `json:"where"`
 	URL   string `json:"url"`
 	Admin bool   `json:"-"`
+	more  string // its explanation: searched, not shown
 }
 
 var (
@@ -26,6 +27,8 @@ var (
 	settingsIdx     []settingHit
 
 	reTplAction = regexp.MustCompile(`\{\{[^}]*\}\}`)
+	reTplText   = regexp.MustCompile(`\{\{tx \$p? "([^"]*)"\}\}`)
+	reHint      = regexp.MustCompile(`(?s)<span class="hint">.*?</span>`)
 	reTag       = regexp.MustCompile(`<[^>]+>`)
 	reSection   = regexp.MustCompile(`<section class="panel[^"]*" id="([^"]+)"`)
 	reH2        = regexp.MustCompile(`(?s)<h2>(.*?)</h2>`)
@@ -38,6 +41,7 @@ var (
 
 // cleanText strips template actions and tags: "{{icon "eye"}} Accessibility &amp; motion" → "Accessibility & motion".
 func cleanText(s string) string {
+	s = reTplText.ReplaceAllString(s, "$1")
 	s = reTplAction.ReplaceAllString(s, "")
 	s = reTag.ReplaceAllString(s, " ")
 	s = html.UnescapeString(s)
@@ -91,7 +95,8 @@ func buildSettingsIndex() []settingHit {
 				if m == nil {
 					continue
 				}
-				label := cleanText(reControls.ReplaceAllString(m[1], " "))
+				text := reControls.ReplaceAllString(m[1], " ")
+				label := cleanText(reHint.ReplaceAllString(text, " "))
 				if len(label) < 3 || sectionID == "" {
 					continue
 				}
@@ -105,7 +110,7 @@ func buildSettingsIndex() []settingHit {
 				if legend != "" {
 					where += " › " + legend
 				}
-				out = append(out, settingHit{Label: label, Where: where, URL: pg.url + "#" + sectionID, Admin: admin})
+				out = append(out, settingHit{Label: label, Where: where, URL: pg.url + "#" + sectionID, Admin: admin, more: strings.ToLower(cleanText(strings.Join(reHint.FindAllString(text, -1), " ")))})
 			}
 		}
 	}
@@ -124,7 +129,17 @@ func (s *Server) settingsFind(w http.ResponseWriter, r *http.Request) {
 	var hits []scored
 	if q != "" {
 		words := strings.Fields(q)
-		for _, h := range settingsIdx {
+		// the sites and accounts are listed by the program, not in the templates
+		idx := settingsIdx[:len(settingsIdx):len(settingsIdx)]
+		for _, p := range s.Reg.All() {
+			idx = append(idx, settingHit{Label: p.Name(), Where: "Tools › Data Providers › My metadata", URL: "/data#mymeta"})
+		}
+		for _, p := range syncProviders {
+			if p.Key != "calibre" && p.Key != "playnite" {
+				idx = append(idx, settingHit{Label: p.Name, Where: "Tools › Data Providers › My sync & accounts", URL: "/data#acc-" + p.Key})
+			}
+		}
+		for _, h := range idx {
 			if h.Admin && !u.IsAdmin {
 				continue
 			}
@@ -136,7 +151,7 @@ func (s *Server) settingsFind(w http.ResponseWriter, r *http.Request) {
 					sc += 5
 				case strings.Contains(label, w):
 					sc += 3
-				case strings.Contains(where, w):
+				case strings.Contains(where, w), strings.Contains(h.more, w):
 					sc++
 				default:
 					sc = -1000

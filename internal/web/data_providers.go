@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 
@@ -43,6 +44,8 @@ var syncOnly = map[string]struct {
 	"jellyfin2":      {meta.Caps{Import: true, APIKey: true}, "Movies, TV Shows"},
 	"plex2":          {meta.Caps{Import: true, SignIn: true}, "Movies, TV Shows"},
 	"audiobookshelf": {meta.Caps{Import: true, APIKey: true}, "Books"},
+	"komga":          {meta.Caps{Import: true, APIKey: true}, "Comics, Manga, Books"},
+	"kavita":         {meta.Caps{Import: true, APIKey: true}, "Comics, Manga, Books"},
 	"lastfm":         {meta.Caps{Import: true, APIKey: true}, "Music"},
 	"listenbrainz":   {meta.Caps{Import: true, KeyFree: true}, "Music"},
 }
@@ -132,6 +135,56 @@ func (s *Server) dataCatalog(r *http.Request, u *core.User, accounts map[string]
 	return out
 }
 
+// syncGroup is a heading on the accounts tab and the accounts under it.
+type syncGroup struct {
+	Name  string
+	Cards []syncCard
+}
+
+// syncGroups sorts the accounts by what they are for.
+var syncGroups = []struct {
+	name string
+	keys []string
+}{
+	{"Anime and manga", []string{"anilist", "malonline", "kitsu", "shikimori"}},
+	{"Films and shows", []string{"traktonline", "simkl", "mdblist", "plexwatchlist"}},
+	{"Your own media servers", []string{"plex", "plex2", "jellyfin", "jellyfin2", "emby", "kodi", "audiobookshelf", "komga", "kavita"}},
+	{"Games and visual novels", []string{"steam", "psn", "xbox", "vndb"}},
+	{"Books and music", []string{"openlibrary", "lastfm", "listenbrainz"}},
+}
+
+// groupSync puts the linked accounts first, then the others under what they
+// are for. One in no group comes last, so none can go missing.
+func groupSync(cards []syncCard, accounts map[string]core.SyncAccount) []syncGroup {
+	linked, other := syncGroup{Name: "Linked"}, syncGroup{Name: "Other"}
+	rest := map[string]syncCard{}
+	for _, c := range cards {
+		if _, ok := accounts[c.Key]; ok {
+			linked.Cards = append(linked.Cards, c)
+		} else {
+			rest[c.Key] = c
+		}
+	}
+	out := []syncGroup{linked}
+	for _, g := range syncGroups {
+		sg := syncGroup{Name: g.name}
+		for _, k := range g.keys {
+			if c, ok := rest[k]; ok {
+				sg.Cards = append(sg.Cards, c)
+				delete(rest, k)
+			}
+		}
+		out = append(out, sg)
+	}
+	for _, c := range cards {
+		if _, ok := rest[c.Key]; ok {
+			other.Cards = append(other.Cards, c)
+		}
+	}
+	out = append(out, other)
+	return slices.DeleteFunc(out, func(g syncGroup) bool { return len(g.Cards) == 0 })
+}
+
 func containsStr(list []string, s string) bool {
 	for _, x := range list {
 		if x == s {
@@ -175,14 +228,14 @@ func (s *Server) dataPage(w http.ResponseWriter, r *http.Request) {
 		}
 		sp = append(sp, syncCard{p, types[p.Key]})
 	}
-	sort.SliceStable(sp, func(i, j int) bool {
-		_, a := accounts[sp[i].Key]
-		_, b := accounts[sp[j].Key]
-		return a && !b
-	})
+	catalog := s.dataCatalog(r, u, accounts)
+	count := map[string]int{}
+	for _, c := range catalog {
+		count[c.Status]++
+	}
 	data := map[string]any{
-		"Formats": imports.Formats, "Jobs": jobs, "SyncProviders": sp, "Accounts": accounts,
-		"Catalog": s.dataCatalog(r, u, accounts), "History": hist, "S": u.Settings,
+		"Formats": imports.Formats, "Jobs": jobs, "SyncGroups": groupSync(sp, accounts), "Count": count, "Accounts": accounts,
+		"Catalog": catalog, "History": hist, "S": u.Settings,
 		"UserProvs": s.userProviders(u), "Lookups": s.lookupRows(r, u),
 		"LocalOK":    u.IsAdmin || s.Store.GetSetting("media_servers_users") == "1",
 		"MediaRoots": s.mediaRoots(), "MediaFolders": append(s.mediaFolderRows(), s.appFolderRows()...), "MediaExcludes": strings.Join(s.mediaExcludes(), "\n"), "WatchFolders": s.Store.GetSetting("watch_folders") == "1", "ArtToFolders": s.Store.GetSetting("art_to_folders") == "1", "ImagesDir": s.Store.ImagesDir(), "CacheDir": s.cacheDir(), "CalibrePath": s.appFolder("calibre"), "PlaynitePath": s.appFolder("playnite"),
