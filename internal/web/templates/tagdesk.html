@@ -1,96 +1,96 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}
 {{if $d.Stage}}{{template "tagStage" $p}}{{else}}{{$studios := eq (or $d.Show "") "studio"}}
-<div class="page-head"><div><h1>Tags &amp; studios</h1>
-  <p class="muted small">Everything your titles are filed under, and who made them.</p></div>
-  <div class="row gap">{{if and $d.Sel (gt (or $d.Sel.Count 0) 0)}}<button type="button" class="btn ghost" id="selectMode">{{icon "select"}} Select</button>{{end}}
-    <details class="pop"><summary class="btn primary">{{icon "plus"}} New tag</summary><div class="pop-body"><form method="post" action="/tags/manage" class="stack">{{template "csrf" $p}}<input type="hidden" name="action" value="add">
-      <label>Name<input name="name" maxlength="60" required placeholder="Rainy day" autocomplete="off"></label><p class="muted small">Use a slash to put it under another tag: Mood/Rainy day.</p><button class="btn primary small">Add tag</button></form></div></details></div></div>
+<div class="page-head"><div><h1>{{tr "Tags & studios"}}</h1>
+  <p class="muted small">{{tr "Everything your titles are filed under, and who made them."}}</p></div>
+  <div class="row gap">{{if and $d.Sel (gt (or $d.Sel.Count 0) 0)}}<button type="button" class="btn ghost" id="selectMode">{{icon "select"}} {{tr "Select"}}</button>{{end}}
+    <details class="pop"><summary class="btn primary">{{icon "plus"}} {{tr "New tag"}}</summary><div class="pop-body"><form method="post" action="/tags/manage" class="stack">{{template "csrf" $p}}<input type="hidden" name="action" value="add">
+      <label>{{tr "Name"}}<input name="name" maxlength="60" required placeholder="{{tr "Rainy day"}}" autocomplete="off"></label><p class="muted small">{{tr "Use a slash to put it under another tag: Mood/Rainy day."}}</p><button class="btn primary small">{{tr "Add tag"}}</button></form></div></details></div></div>
 <div class="tdesk">
-<aside class="td-side" aria-label="Tags and studios">
-  <nav class="td-kinds" aria-label="Kind">{{range $d.Kinds}}<a href="{{.URL}}" class="{{if .On}}on{{end}}"{{if .On}} aria-current="true"{{end}}>{{.Name}} <em>{{.N}}</em></a>{{end}}</nav>
+<aside class="td-side" aria-label="{{tr "Tags and studios"}}">
+  <nav class="td-kinds" aria-label="{{tr "Kind"}}">{{range $d.Kinds}}<a href="{{.URL}}" class="{{if .On}}on{{end}}"{{if .On}} aria-current="true"{{end}}>{{trv .Name}} <em>{{.N}}</em></a>{{end}}</nav>
   <form method="get" action="{{if $studios}}/studios{{else}}/tags{{end}}" class="td-find" id="tdFind" data-autosubmit>
     {{if not $studios}}{{with $d.Show}}<input type="hidden" name="show" value="{{.}}">{{end}}{{end}}
-    <input type="search" name="q" value="{{$d.Query}}" placeholder="Find a {{if $studios}}studio{{else}}tag{{end}}" aria-label="Find a {{if $studios}}studio{{else}}tag{{end}}" autocomplete="off" data-td-find>
-    <div class="row gap">{{if $d.Libs}}<select name="type" aria-label="Library"><option value="">Every library</option>{{range $d.Libs}}<option value="{{.Key}}"{{if eq (printf "%s" .Key) (printf "%s" $d.Filter)}} selected{{end}}>{{.Name}}</option>{{end}}</select>{{end}}
-    <select name="sort" aria-label="Order">{{if $studios}}{{range $k, $v := dict "titles" "Most titles" "name" "A to Z" "score" "My average" "recent" "Recently changed"}}<option value="{{$k}}"{{if eq $k $d.Sort}} selected{{end}}>{{$v}}</option>{{end}}{{else}}<option value="">Most used</option><option value="name"{{if eq $d.Sort "name"}} selected{{end}}>A to Z</option>{{end}}</select></div>
-    {{if $studios}}<details class="td-more"{{if $d.Adv}} open{{end}}><summary>{{icon "filter"}} Filters{{with $d.Adv}} ({{.}}){{end}}</summary><div class="stack">
-      {{if $d.Games}}<label>Show<select name="role"><option value="">Everyone</option><option value="dev"{{if eq $d.Role "dev"}} selected{{end}}>Developers</option><option value="pub"{{if eq $d.Role "pub"}} selected{{end}}>Publishers</option></select></label>{{end}}
-      <label>With titles that are<select name="status"><option value="">Any status</option>{{range $d.Statuses}}<option value="{{.}}"{{if eq (printf "%s" .) $d.Status}} selected{{end}}>{{statusLabel . $d.Lib}}</option>{{end}}</select></label>
-      <label>At least<select name="min"><option value="">Any number of titles</option>{{range (list "2" "3" "5" "10")}}<option value="{{.}}"{{if eq . (printf "%d" $d.Min)}} selected{{end}}>{{.}} titles</option>{{end}}</select></label>
-      <label>Made titles tagged<input type="search" name="tag" value="{{$d.Tag}}" placeholder="Comfort, Fantasy" list="sg-stags" autocomplete="off"><datalist id="sg-stags">{{range suggest $p.User.ID "tags"}}<option value="{{.}}">{{end}}</datalist></label>
-      {{if $d.Adv}}<a class="small" href="/studios">Clear filters</a>{{end}}</div></details>{{end}}
-    <button class="sr-only">Search</button></form>
+    <input type="search" name="q" value="{{$d.Query}}" placeholder="{{tr "Find a"}} {{if $studios}}{{tr "studio"}}{{else}}{{tr "tag"}}{{end}}" aria-label="{{tr "Find a"}} {{if $studios}}{{tr "studio"}}{{else}}{{tr "tag"}}{{end}}" autocomplete="off" data-td-find>
+    <div class="row gap">{{if $d.Libs}}<select name="type" aria-label="{{tr "Library"}}"><option value="">{{tr "Every library"}}</option>{{range $d.Libs}}<option value="{{.Key}}"{{if eq (printf "%s" .Key) (printf "%s" $d.Filter)}} selected{{end}}>{{trv .Name}}</option>{{end}}</select>{{end}}
+    <select name="sort" aria-label="{{tr "Order"}}">{{if $studios}}{{range $k, $v := dict "titles" (tr "Most titles") "name" "A to Z" "score" (tr "My average") "recent" (tr "Recently changed")}}<option value="{{$k}}"{{if eq $k $d.Sort}} selected{{end}}>{{$v}}</option>{{end}}{{else}}<option value="">{{tr "Most used"}}</option><option value="name"{{if eq $d.Sort "name"}} selected{{end}}>{{tr "A to Z"}}</option>{{end}}</select></div>
+    {{if $studios}}<details class="td-more"{{if $d.Adv}} open{{end}}><summary>{{icon "filter"}} {{tr "Filters"}}{{with $d.Adv}} ({{.}}){{end}}</summary><div class="stack">
+      {{if $d.Games}}<label>{{tr "Show"}}<select name="role"><option value="">{{tr "Everyone"}}</option><option value="dev"{{if eq $d.Role "dev"}} selected{{end}}>{{tr "Developers"}}</option><option value="pub"{{if eq $d.Role "pub"}} selected{{end}}>{{tr "Publishers"}}</option></select></label>{{end}}
+      <label>{{tr "With titles that are"}}<select name="status"><option value="">{{tr "Any status"}}</option>{{range $d.Statuses}}<option value="{{.}}"{{if eq (printf "%s" .) $d.Status}} selected{{end}}>{{statusLabel . $d.Lib}}</option>{{end}}</select></label>
+      <label>{{tr "At least"}}<select name="min"><option value="">{{tr "Any number of titles"}}</option>{{range (list "2" "3" "5" "10")}}<option value="{{.}}"{{if eq . (printf "%d" $d.Min)}} selected{{end}}>{{tr "%s titles" .}}</option>{{end}}</select></label>
+      <label>{{tr "Made titles tagged"}}<input type="search" name="tag" value="{{$d.Tag}}" placeholder="{{tr "Comfort, Fantasy"}}" list="sg-stags" autocomplete="off"><datalist id="sg-stags">{{range suggest $p.User.ID "tags"}}<option value="{{.}}">{{end}}</datalist></label>
+      {{if $d.Adv}}<a class="small" href="/studios">{{tr "Clear filters"}}</a>{{end}}</div></details>{{end}}
+    <button class="sr-only">{{tr "Search"}}</button></form>
   <div class="td-list" data-td-list>{{range $d.Rows}}<a href="{{.URL}}" class="td-row k-{{.Kind}}{{if .On}} on{{end}}{{if not .N}} faint{{end}}"{{if .On}} aria-current="true"{{end}} style="--w:{{.Pct}}%;--d:{{.Depth}};{{if eq .Kind "mine"}}{{tagCol $p.User.Settings .Name}}{{end}}" data-n="{{lower .Name}}" title="{{.Name}}">
-    {{if eq .Kind "mine"}}<i class="td-dot"></i>{{end}}<span>{{.Leaf}}</span><em>{{.N}}</em></a>{{else}}<p class="muted small">{{if $d.Query}}Nothing matches “{{$d.Query}}”.{{else if eq (or $d.Show "") "mine"}}You haven't made any tags yet.{{else}}Nothing here yet: these come with the details of your titles.{{end}}</p>{{end}}
-    {{if $d.RowsLeft}}<p class="muted small">{{$d.RowsLeft}} more. Type a name and press Enter to search them all.</p>{{end}}<p class="muted small" data-td-none hidden>None of these. Press Enter to search them all.</p></div>
+    {{if eq .Kind "mine"}}<i class="td-dot"></i>{{end}}<span>{{.Leaf}}</span><em>{{.N}}</em></a>{{else}}<p class="muted small">{{if $d.Query}}{{tr "Nothing matches “%s”." $d.Query}}{{else if eq (or $d.Show "") "mine"}}{{tr "You haven't made any tags yet."}}{{else}}{{tr "Nothing here yet: these come with the details of your titles."}}{{end}}</p>{{end}}
+    {{if $d.RowsLeft}}<p class="muted small">{{tr "%s more. Type a name and press Enter to search them all." $d.RowsLeft}}</p>{{end}}<p class="muted small" data-td-none hidden>{{tr "None of these. Press Enter to search them all."}}</p></div>
 </aside>
 <div class="td-main"{{with $d.Sel}}{{if eq .NameKind "mine"}} data-page-tag="{{.Name}}"{{end}}{{end}}>
 {{with $d.Sel}}{{$x := .}}
   <div class="td-head"{{if eq .NameKind "mine"}} style="{{tagCol $p.User.Settings .Name}}"{{end}}>
     {{template "tagMark" .}}
-    <div class="grow"><h2>{{.Name}}</h2><p class="muted small">{{template "tagKind" .}}{{range .Given}} Given by itself when {{.}}.{{end}}</p></div>
+    <div class="grow"><h2>{{.Name}}</h2><p class="muted small">{{template "tagKind" .}}{{range .Given}} {{tr "Given by itself when %s." .}}{{end}}</p></div>
     {{template "tagActions" (dict "P" $p "X" $x)}}
   </div>
   {{if .Count}}
-  <dl class="td-facts"><div><dt>Titles</dt><dd>{{.Count}}</dd></div>
-    {{with .Avg}}<div><dt>Your average</dt><dd>{{.}}{{with $x.Versus}} <small>{{.}}</small>{{end}}</dd></div>{{end}}
-    <div><dt>Finished</dt><dd>{{.Done}}{{if .Now}} <small>{{.Now}} under way</small>{{end}}</dd></div>
-    {{if .Minutes}}<div><dt>Time spent</dt><dd>{{minutes .Minutes}}</dd></div>{{end}}</dl>
+  <dl class="td-facts"><div><dt>{{tr "Titles"}}</dt><dd>{{.Count}}</dd></div>
+    {{with .Avg}}<div><dt>{{tr "Your average"}}</dt><dd>{{.}}{{with $x.Versus}} <small>{{.}}</small>{{end}}</dd></div>{{end}}
+    <div><dt>{{tr "Finished"}}</dt><dd>{{.Done}}{{if .Now}} <small>{{tr "%s under way" .Now}}</small>{{end}}</dd></div>
+    {{if .Minutes}}<div><dt>{{tr "Time spent"}}</dt><dd>{{minutes .Minutes}}</dd></div>{{end}}</dl>
   {{template "tagBar" (dict "P" $p "X" $x)}}
   {{template "tagCovers" (dict "P" $p "X" $x)}}
-  {{else}}<div class="empty"><p>No titles{{if $d.Filter}} in this library{{end}} yet.</p>{{if eq .NameKind "mine"}}<p class="muted">Find one above to give it this tag.</p>{{end}}</div>{{end}}
-{{else}}<div class="empty"><p>Pick a tag or a studio to see your titles.</p></div>{{end}}
+  {{else}}<div class="empty"><p>{{tr "No titles"}}{{if $d.Filter}} {{tr "in this library"}}{{end}} {{tr "yet."}}</p>{{if eq .NameKind "mine"}}<p class="muted">{{tr "Find one above to give it this tag."}}</p>{{end}}</div>{{end}}
+{{else}}<div class="empty"><p>{{tr "Pick a tag or a studio to see your titles."}}</p></div>{{end}}
 {{if not $studios}}
-<details class="td-tools" id="manage"><summary>{{icon "wand"}} Automatic tags{{with $d.Rules}} ({{len .}}){{end}} and tidying up</summary>
+<details class="td-tools" id="manage"><summary>{{icon "wand"}} {{tr "Automatic tags"}}{{with $d.Rules}} ({{len .}}){{end}} {{tr "and tidying up"}}</summary>
   <div class="row gap wrap td-tidy">
-    <form method="post" action="/tags/manage">{{template "csrf" $p}}<input type="hidden" name="action" value="prune"><button class="btn small ghost">Remove tags I don't use</button></form>
-    <form method="post" action="/tags/manage">{{template "csrf" $p}}<input type="hidden" name="action" value="auto"><input type="hidden" name="on" value="{{if $d.AutoPrune}}0{{else}}1{{end}}"><button class="switch-btn" role="switch" aria-checked="{{if $d.AutoPrune}}true{{else}}false{{end}}"><span class="switch" aria-hidden="true"></span> Do that by itself</button></form></div>
+    <form method="post" action="/tags/manage">{{template "csrf" $p}}<input type="hidden" name="action" value="prune"><button class="btn small ghost">{{tr "Remove tags I don't use"}}</button></form>
+    <form method="post" action="/tags/manage">{{template "csrf" $p}}<input type="hidden" name="action" value="auto"><input type="hidden" name="on" value="{{if $d.AutoPrune}}0{{else}}1{{end}}"><button class="switch-btn" role="switch" aria-checked="{{if $d.AutoPrune}}true{{else}}false{{end}}"><span class="switch" aria-hidden="true"></span> {{tr "Do that by itself"}}</button></form></div>
   {{template "autotags" $p}}</details>{{end}}
 </div></div>
 <datalist id="myTagList">{{range $d.Mine}}<option value="{{.Name}}">{{end}}</datalist>
 {{end}}{{end}}
 
-{{define "tagKind"}}{{if eq .NameKind "mine"}}Your tag.{{else if eq .NameKind "genre"}}Genre.{{else if eq .NameKind "studio"}}Studio, network or publisher.{{else}}Tag from the metadata.{{end}}{{end}}
+{{define "tagKind"}}{{if eq .NameKind "mine"}}{{tr "Your tag."}}{{else if eq .NameKind "genre"}}{{tr "Genre."}}{{else if eq .NameKind "studio"}}{{tr "Studio, network or publisher."}}{{else}}{{tr "Tag from the metadata."}}{{end}}{{end}}
 {{define "tagMark"}}<span class="td-mark k-{{.NameKind}}">{{if .Logo}}<img src="{{img .Logo}}" alt="">{{else if eq .NameKind "studio"}}<span data-studio-logo="{{.Name}}">{{.Init}}</span>{{else}}{{with genreIcon .Name}}{{icon .}}{{else}}{{icon "tag"}}{{end}}{{end}}</span>{{end}}
 
 {{/* what can be done with the picked tag, genre or studio */}}
 {{define "tagActions"}}{{$p := .P}}{{$x := .X}}<div class="row gap wrap td-acts">
-  {{if eq $x.NameKind "studio"}}<form method="post" action="/follow">{{template "csrf" $p}}<input type="hidden" name="kind" value="studio"><input type="hidden" name="name" value="{{$x.Name}}"><input type="hidden" name="on" value="{{if $x.Following}}0{{else}}1{{end}}"><input type="hidden" name="back" value="{{$p.Req.URL.RequestURI}}"><button class="btn small{{if $x.Following}} on{{end}}" title="{{if $x.Following}}Stop following{{else}}See its new titles on the release radar{{end}}">{{icon "bell"}} {{if $x.Following}}Following{{else}}Follow{{end}}</button></form>
-  <a class="btn small ghost" href="/library/all?studio={{$x.Name}}">{{icon "list"}} Open in library</a>
+  {{if eq $x.NameKind "studio"}}<form method="post" action="/follow">{{template "csrf" $p}}<input type="hidden" name="kind" value="studio"><input type="hidden" name="name" value="{{$x.Name}}"><input type="hidden" name="on" value="{{if $x.Following}}0{{else}}1{{end}}"><input type="hidden" name="back" value="{{$p.Req.URL.RequestURI}}"><button class="btn small{{if $x.Following}} on{{end}}" title="{{if $x.Following}}{{tr "Stop following"}}{{else}}{{tr "See its new titles on the release radar"}}{{end}}">{{icon "bell"}} {{if $x.Following}}{{tr "Following"}}{{else}}{{tr "Follow"}}{{end}}</button></form>
+  <a class="btn small ghost" href="/library/all?studio={{$x.Name}}">{{icon "list"}} {{tr "Open in library"}}</a>
   {{else if eq $x.NameKind "mine"}}
-  <form method="post" action="/tags/manage" class="tag-color-form row gap">{{template "csrf" $p}}<input type="hidden" name="action" value="color"><input type="hidden" name="name" value="{{$x.Name}}"><input type="color" name="color" value="{{or $x.Color "#7c8cff"}}" aria-label="Colour" title="Its colour" data-autosave{{if not $x.Color}} class="unset"{{end}}>{{if $x.Color}}<button class="mini" name="clear" value="1" title="No colour">{{icon "x"}}</button>{{end}}</form>
-  <details class="pop"><summary class="btn small">{{icon "edit"}} Change</summary><div class="pop-body stack">
-    <form method="post" action="/tags/manage" class="stack">{{template "csrf" $p}}<input type="hidden" name="action" value="rename"><input type="hidden" name="name" value="{{$x.Name}}"><label>Rename, or merge into another tag<input name="to" maxlength="60" required value="{{$x.Name}}" list="myTagList"></label><button class="btn small primary">Rename</button></form>
-    <form method="post" action="/tags/manage" class="stack">{{template "csrf" $p}}<input type="hidden" name="action" value="parent"><input type="hidden" name="name" value="{{$x.Name}}"><label>Put under<input name="parent" maxlength="60" placeholder="Leave empty for the top level" list="myTagList"></label><button class="btn small">Move</button></form></div></details>
-  <a class="btn small ghost" href="/library/all?tag={{$x.Name}}">{{icon "list"}} Open in library</a>
-  <form method="post" action="/tags/manage" data-confirm="Delete the tag “{{$x.Name}}”? {{$x.Count}} {{if eq $x.Count 1}}title loses{{else}}titles lose{{end}} it.">{{template "csrf" $p}}<input type="hidden" name="action" value="delete"><input type="hidden" name="name" value="{{$x.Name}}"><button class="btn small ghost danger" title="Delete this tag">{{icon "trash"}}</button></form>
-  {{else}}<a class="btn small ghost" href="/library/all?genre={{$x.Name}}">{{icon "list"}} Open in library</a>
-  <form method="post" action="/tags/manage" data-confirm="Remove “{{$x.Name}}” from the titles you track? It may come back when their metadata is refreshed.">{{template "csrf" $p}}<input type="hidden" name="action" value="remove-meta"><input type="hidden" name="kind" value="{{$x.NameKind}}"><input type="hidden" name="name" value="{{$x.Name}}"><button class="btn small ghost">{{icon "x"}} Remove from my titles</button></form>{{end}}
+  <form method="post" action="/tags/manage" class="tag-color-form row gap">{{template "csrf" $p}}<input type="hidden" name="action" value="color"><input type="hidden" name="name" value="{{$x.Name}}"><input type="color" name="color" value="{{or $x.Color "#7c8cff"}}" aria-label="{{tr "Colour"}}" title="{{tr "Its colour"}}" data-autosave{{if not $x.Color}} class="unset"{{end}}>{{if $x.Color}}<button class="mini" name="clear" value="1" title="{{tr "No colour"}}">{{icon "x"}}</button>{{end}}</form>
+  <details class="pop"><summary class="btn small">{{icon "edit"}} {{tr "Change"}}</summary><div class="pop-body stack">
+    <form method="post" action="/tags/manage" class="stack">{{template "csrf" $p}}<input type="hidden" name="action" value="rename"><input type="hidden" name="name" value="{{$x.Name}}"><label>{{tr "Rename, or merge into another tag"}}<input name="to" maxlength="60" required value="{{$x.Name}}" list="myTagList"></label><button class="btn small primary">{{tr "Rename"}}</button></form>
+    <form method="post" action="/tags/manage" class="stack">{{template "csrf" $p}}<input type="hidden" name="action" value="parent"><input type="hidden" name="name" value="{{$x.Name}}"><label>{{tr "Put under"}}<input name="parent" maxlength="60" placeholder="{{tr "Leave empty for the top level"}}" list="myTagList"></label><button class="btn small">{{tr "Move"}}</button></form></div></details>
+  <a class="btn small ghost" href="/library/all?tag={{$x.Name}}">{{icon "list"}} {{tr "Open in library"}}</a>
+  <form method="post" action="/tags/manage" data-confirm="{{tr "Delete the tag “%s”? %s" $x.Name $x.Count}} {{if eq $x.Count 1}}{{tr "title loses"}}{{else}}{{tr "titles lose"}}{{end}} {{tr "it."}}">{{template "csrf" $p}}<input type="hidden" name="action" value="delete"><input type="hidden" name="name" value="{{$x.Name}}"><button class="btn small ghost danger" title="{{tr "Delete this tag"}}">{{icon "trash"}}</button></form>
+  {{else}}<a class="btn small ghost" href="/library/all?genre={{$x.Name}}">{{icon "list"}} {{tr "Open in library"}}</a>
+  <form method="post" action="/tags/manage" data-confirm="{{tr "Remove “%s” from the titles you track? It may come back when their metadata is refreshed." $x.Name}}">{{template "csrf" $p}}<input type="hidden" name="action" value="remove-meta"><input type="hidden" name="kind" value="{{$x.NameKind}}"><input type="hidden" name="name" value="{{$x.Name}}"><button class="btn small ghost">{{icon "x"}} {{tr "Remove from my titles"}}</button></form>{{end}}
 </div>{{end}}
 
 {{/* narrow it to a library, add titles, change the order */}}
 {{define "tagBar"}}{{$p := .P}}{{$x := .X}}{{$t := printf "%s" $p.Data.Filter}}<div class="td-bar">
-  <div class="td-libs">{{if or $t (gt (len $x.ByType) 1)}}<a href="{{$x.URL}}" class="chip inline{{if not $t}} on{{end}}">Every library</a>{{range $k, $n := $x.ByType}}<a href="{{$x.URL}}&amp;type={{$k}}" class="chip inline{{if eq (printf "%s" $k) $t}} on{{end}}">{{(typeInfo $k).Name}} <em>{{$n}}</em></a>{{end}}{{end}}</div>
-  {{if eq $x.NameKind "mine"}}<form method="post" action="/tags/manage" class="td-give">{{template "csrf" $p}}<input type="hidden" name="action" value="give"><input type="hidden" name="name" value="{{$x.Name}}"><span class="title-pick" data-title-pick><input type="hidden" name="title"><input type="search" class="title-pick-q" placeholder="Tag another title…" aria-label="Tag another title" autocomplete="off"><span class="title-pick-list" hidden></span></span></form>{{end}}
+  <div class="td-libs">{{if or $t (gt (len $x.ByType) 1)}}<a href="{{$x.URL}}" class="chip inline{{if not $t}} on{{end}}">{{tr "Every library"}}</a>{{range $k, $n := $x.ByType}}<a href="{{$x.URL}}&amp;type={{$k}}" class="chip inline{{if eq (printf "%s" $k) $t}} on{{end}}">{{(typeInfo $k).Name}} <em>{{$n}}</em></a>{{end}}{{end}}</div>
+  {{if eq $x.NameKind "mine"}}<form method="post" action="/tags/manage" class="td-give">{{template "csrf" $p}}<input type="hidden" name="action" value="give"><input type="hidden" name="name" value="{{$x.Name}}"><span class="title-pick" data-title-pick><input type="hidden" name="title"><input type="search" class="title-pick-q" placeholder="{{tr "Tag another title…"}}" aria-label="{{tr "Tag another title"}}" autocomplete="off"><span class="title-pick-list" hidden></span></span></form>{{end}}
   <form data-autosubmit method="get" action="{{if eq $x.NameKind "studio"}}/studios{{else}}/tags{{end}}"><input type="hidden" name="name" value="{{$x.Name}}">{{if ne $x.NameKind "studio"}}<input type="hidden" name="kind" value="{{$x.NameKind}}">{{end}}{{with $t}}<input type="hidden" name="type" value="{{.}}">{{end}}
-    <select name="by" aria-label="Order of the titles">{{range $k, $v := dict "" "Best score" "title" "A to Z" "year" "Newest" "recent" "Last changed"}}<option value="{{$k}}"{{if eq $k $x.By}} selected{{end}}>{{$v}}</option>{{end}}</select></form>
+    <select name="by" aria-label="{{tr "Order of the titles"}}">{{range $k, $v := dict "" (tr "Best score") "title" "A to Z" "year" (tr "Newest") "recent" (tr "Last changed")}}<option value="{{$k}}"{{if eq $k $x.By}} selected{{end}}>{{$v}}</option>{{end}}</select></form>
 </div>{{end}}
 
 {{define "tagCovers"}}{{$p := .P}}{{$x := .X}}<div class="grid td-grid" data-entries>{{range $i, $e := $x.Shown}}{{template "card" (dict "U" $p.User.Settings "E" $e "RS" $p.RS "ShowType" true "Eager" (lt $i 12))}}{{end}}</div>
-{{if gt $x.Count (len $x.Shown)}}<p class="muted">Showing {{len $x.Shown}} of {{$x.Count}}. Open it in the library to see them all.</p>{{end}}
-{{with $x.Often}}<p class="td-often muted small">Often together with {{range $i, $g := .}}{{if $i}} {{end}}<a class="tag subtle" href="/tags?name={{$g}}&amp;kind=genre">{{$g}}</a>{{end}}</p>{{end}}{{end}}
+{{if gt $x.Count (len $x.Shown)}}<p class="muted">{{tr "Showing %s of %s. Open it in the library to see them all." (len $x.Shown) $x.Count}}</p>{{end}}
+{{with $x.Often}}<p class="td-often muted small">{{tr "Often together with"}} {{range $i, $g := .}}{{if $i}} {{end}}<a class="tag subtle" href="/tags?name={{$g}}&amp;kind=genre">{{$g}}</a>{{end}}</p>{{end}}{{end}}
 
 {{/* the Stage design: one tag or studio under a wall of its covers */}}
 {{define "tagStage"}}{{$p := .}}{{$d := .Data}}{{$x := $d.Sel}}{{$u := $p.User.Settings}}
 <section class="ts-hero" style="{{if eq $x.NameKind "mine"}}{{tagCol $u $x.Name}}{{end}}">
   <div class="ts-wall" aria-hidden="true">{{range $x.Wall}}<img src="{{img .}}" alt="" decoding="async">{{end}}</div>
-  <a class="btn small ghost ts-back" href="{{if eq $x.NameKind "studio"}}/studios{{else}}/tags{{end}}">{{icon "arrow-left"}} {{if eq $x.NameKind "studio"}}All studios{{else}}All tags{{end}}</a>
+  <a class="btn small ghost ts-back" href="{{if eq $x.NameKind "studio"}}/studios{{else}}/tags{{end}}">{{icon "arrow-left"}} {{if eq $x.NameKind "studio"}}{{tr "All studios"}}{{else}}{{tr "All tags"}}{{end}}</a>
   <div class="ts-text">{{if eq $x.NameKind "studio"}}{{template "tagMark" $x}}{{end}}<h1>{{$x.Name}}</h1>
-    <p>{{if $x.Count}}{{$x.Count}} {{if eq $x.Count 1}}title{{else}}titles{{end}}, {{$x.Done}} finished{{with $x.Avg}}. You give them <b>{{.}}</b> on average{{with $x.Versus}}, {{.}}{{end}}{{end}}{{if $x.Minutes}}, and they took {{minutes $x.Minutes}}{{end}}.{{else}}No titles have it yet.{{end}}</p>
+    <p>{{if $x.Count}}{{$x.Count}} {{if eq $x.Count 1}}{{tr "title"}}{{else}}{{tr "titles"}}{{end}}{{tr ", %s finished" $x.Done}}{{with $x.Avg}}{{trh ". You give them <b>%s</b> on average" (tags) .}}{{with $x.Versus}}, {{.}}{{end}}{{end}}{{if $x.Minutes}}{{tr ", and they took %s" (minutes $x.Minutes)}}{{end}}.{{else}}{{tr "No titles have it yet."}}{{end}}</p>
     {{template "tagActions" (dict "P" $p "X" $x)}}</div>
 </section>
-{{if gt $x.Count 5}}<section class="ts-best"><h2>Your favourites</h2><div class="ts-three">{{range $x.Best}}<a href="/entry/{{.ID}}"><span class="ts-art">{{with or .Backdrop .Cover}}<img src="{{img .}}" alt="" loading="lazy" decoding="async">{{end}}</span><span class="ts-cap">{{if .Cover}}<img src="{{img .Cover}}" alt="" loading="lazy">{{end}}<span><b>{{titleOf $u .Media}}</b><small>{{(typeInfo .Media.Type).Singular}}{{with .Media.Year}}, {{.}}{{end}}</small></span>{{with score $p.RS .Score}}<strong>{{.}}</strong>{{end}}</span></a>{{end}}</div></section>{{end}}
-{{if $x.Count}}<h2 class="ts-all">All {{$x.Count}} <button type="button" class="btn small ghost" id="selectMode">{{icon "select"}} Select</button></h2>{{end}}
+{{if gt $x.Count 5}}<section class="ts-best"><h2>{{tr "Your favourites"}}</h2><div class="ts-three">{{range $x.Best}}<a href="/entry/{{.ID}}"><span class="ts-art">{{with or .Backdrop .Cover}}<img src="{{img .}}" alt="" loading="lazy" decoding="async">{{end}}</span><span class="ts-cap">{{if .Cover}}<img src="{{img .Cover}}" alt="" loading="lazy">{{end}}<span><b>{{titleOf $u .Media}}</b><small>{{(typeInfo .Media.Type).Singular}}{{with .Media.Year}}, {{.}}{{end}}</small></span>{{with score $p.RS .Score}}<strong>{{.}}</strong>{{end}}</span></a>{{end}}</div></section>{{end}}
+{{if $x.Count}}<h2 class="ts-all">{{tr "All %s" $x.Count}} <button type="button" class="btn small ghost" id="selectMode">{{icon "select"}} {{tr "Select"}}</button></h2>{{end}}
 {{template "tagBar" (dict "P" $p "X" $x)}}
 {{template "tagCovers" (dict "P" $p "X" $x)}}
 <datalist id="myTagList">{{range $d.Mine}}<option value="{{.Name}}">{{end}}</datalist>

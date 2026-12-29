@@ -132,7 +132,7 @@ func (s *Server) libraryDesk(u *core.User, r *http.Request, t core.MediaType, d 
 				items = append(items, f)
 			}
 		}
-		add("Status", items)
+		add(uiText("Status"), items)
 	}
 
 	names := make([]string, 0, len(genres))
@@ -172,7 +172,7 @@ func (s *Server) libraryDesk(u *core.User, r *http.Request, t core.MediaType, d 
 		}
 		items = append(items, f)
 	}
-	add("Your score", items)
+	add(uiText("Your score"), items)
 
 	var tens []int
 	for y := range decades {
@@ -193,7 +193,7 @@ func (s *Server) libraryDesk(u *core.User, r *http.Request, t core.MediaType, d 
 	if len(items) > 6 {
 		desk.Groups = append(desk.Groups, deskGroup{Name: "Released", Items: items[:6], More: items[6:]})
 	} else {
-		add("Released", items)
+		add(uiText("Released"), items)
 	}
 
 	items = nil
@@ -206,7 +206,7 @@ func (s *Server) libraryDesk(u *core.User, r *http.Request, t core.MediaType, d 
 	if local > 0 {
 		items = append(items, toggle("With files", "local", "1", local))
 	}
-	add("Also", items)
+	add(uiText("Also"), items)
 	return desk
 }
 
@@ -223,7 +223,7 @@ func (s *Server) entryPeek(w http.ResponseWriter, r *http.Request) {
 	p := s.page(r, "", string(e.Media.Type), data)
 	p.Type = e.Media.Type
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := s.pages["library"].ExecuteTemplate(w, "peek", p); err != nil {
+	if err := s.tmpl(s.langOf(r), "library").ExecuteTemplate(w, "peek", p); err != nil {
 		core.Logf("Picked title: %v", err)
 	}
 }

@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
@@ -46,7 +47,7 @@ func TestEveryoneInATitle(t *testing.T) {
 	m.AddID("anilist", "5", "")
 	m.SetSource("staff", "AniList", "")
 	path := lookupTitle(t, st, u, m)
-	page := c.do("GET", path, nil).Body.String()
+	page := html.UnescapeString(c.do("GET", path, nil).Body.String())
 	for _, w := range []string{"+10 more staff", "Load 10 more", "Passer-by", "Staff 15"} {
 		if !strings.Contains(page, w) {
 			t.Errorf("%q isn't on the page", w)
@@ -78,7 +79,7 @@ func TestEveryoneInATitle(t *testing.T) {
 	if err := st.SaveUserSettings(u.ID, set); err != nil {
 		t.Fatal(err)
 	}
-	if p := c.do("GET", path, nil).Body.String(); !strings.Contains(p, "+23 more staff") {
+	if p := c.do("GET", path, nil).Body.String(); !strings.Contains(html.UnescapeString(p), "+23 more staff") {
 		t.Error("the limit isn't used")
 	}
 	for _, q := range []string{"from=-5&n=-1", "from=99999&n=99999", "from=x&n=y"} {

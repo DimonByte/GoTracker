@@ -85,6 +85,7 @@ type RatingSystem struct {
 }
 
 // RatingSystems available per user.
+// i18n: text
 var RatingSystems = []RatingSystem{
 	{"stars5", "5 stars (half stars)", 5, 0.5, true},
 	{"stars5whole", "5 stars (whole)", 5, 1, true},

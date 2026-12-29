@@ -54,6 +54,8 @@ type Server struct {
 	upCache      map[int64]upCount      // the sidebar's Upcoming number (see upcomingCount)
 	voicesBusy   sync.Map               // titles whose people are being looked up
 	peopleFailed sync.Map               // titles whose people couldn't be looked up, and when
+	langMu       sync.Mutex
+	langPages    map[string]*template.Template // "de/entry": pages in other languages (see tmpl)
 	cmpMu        sync.Mutex
 	cmpFiles     map[int64]*cmpFiles    // lists chosen on the Compare page, in memory only
 	peopleCache  map[int64]*peopleIndex // each user's people list, kept for a minute
@@ -216,6 +218,7 @@ func (s *Server) routes() {
 	// public
 	m.HandleFunc("GET /setup", s.setupPage)
 	m.HandleFunc("POST /setup", s.setupPost)
+	m.HandleFunc("GET /i18n.js", s.i18nJS)
 	m.HandleFunc("GET /login", s.loginPage)
 	m.HandleFunc("POST /login", s.loginPost)
 	m.HandleFunc("GET /login/2fa", s.login2FAPage)
@@ -731,6 +734,7 @@ func (s *Server) requireUser(next http.HandlerFunc) http.Handler {
 			s.sessions.remember(tok)
 		}
 		s.sessionUsed(tok, r)
+		answerIn(w, u)
 		next(w, r.WithContext(userCtx(r.Context(), u)))
 	})
 }
@@ -891,6 +895,14 @@ type Page struct {
 }
 
 func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
+	p := s.pageNamed(r, title, nav, data)
+	p.Title = trValue(pageLang(p), title)
+	return p
+}
+
+// pageNamed is page for a title that is a name (a film, a person, a list), which
+// is never translated.
+func (s *Server) pageNamed(r *http.Request, title, nav string, data any) *Page {
 	p := &Page{Path: r.URL.RequestURI(), Title: title, Nav: nav, Data: data, Version: Version, AssetV: assetVersion(), Req: r, Nonce: nonceOf(r), CSRF: s.csrfFor(r), Offline: meta.Offline(), Purge: s.purgeAllowed()}
 	p.User = s.currentUser(r)
 	p.Rev = s.revOf(p.User)
@@ -937,12 +949,12 @@ func (s *Server) page(r *http.Request, title, nav string, data any) *Page {
 			}
 		}
 	}
-	p.Flash = TText(pageLang(p), r.URL.Query().Get("ok"))
-	p.Error = TText(pageLang(p), r.URL.Query().Get("err"))
+	p.Flash = TMessage(pageLang(p), r.URL.Query().Get("ok"))
+	p.Error = TMessage(pageLang(p), r.URL.Query().Get("err"))
 	if p.Error != "" && (p.User == nil || !p.User.IsAdmin) && looksInternal(p.Error) {
 		// file paths, database or network details stay with the admins (error log)
 		core.RecordError("shown to a user as a generic message: " + p.Error)
-		p.Error = genericErr
+		p.Error = TText(pageLang(p), genericErr)
 	}
 	return p
 }
@@ -954,14 +966,14 @@ func (p *Page) fillDesc() {
 		return
 	}
 	if p.Title != "" {
-		p.Desc = p.Title + " in GoTracker, a self-hosted tracker for what you watch, read and play."
+		p.Desc = fmt.Sprint(trFunc(pageLang(p))(uiText("%s in GoTracker, a self-hosted tracker for what you watch, read and play."), p.Title))
 	} else {
-		p.Desc = "GoTracker, a self-hosted tracker for what you watch, read and play."
+		p.Desc = TText(pageLang(p), "GoTracker, a self-hosted tracker for what you watch, read and play.")
 	}
 }
 
 func (s *Server) render(w http.ResponseWriter, name string, p *Page) {
-	t := s.pages[name]
+	t := s.tmpl(pageLang(p), name)
 	if t == nil {
 		http.Error(w, "template "+name+" missing", 500)
 		return
@@ -1063,6 +1075,7 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
+	v = tAnswer(w, v)
 	w.WriteHeader(code)
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
@@ -1081,18 +1094,18 @@ func formInt(r *http.Request, k string) int {
 
 func (s *Server) loadTemplates() error {
 	s.pages = map[string]*template.Template{}
+	s.langPages = nil
 	entries, err := templateFS.ReadDir("templates")
 	if err != nil {
 		return err
 	}
-	shared := []string{"templates/base.html", "templates/partials.html", "templates/tvbase.html"}
 	for _, e := range entries {
 		n := e.Name()
 		if n == "base.html" || n == "partials.html" || n == "tvbase.html" {
 			continue
 		}
-		t := template.New(n).Funcs(funcs)
-		if _, err := t.ParseFS(templateFS, append(shared, "templates/"+n)...); err != nil {
+		t, err := parsePage("en", strings.TrimSuffix(n, ".html"))
+		if err != nil {
 			return fmt.Errorf("template %s: %w", n, err)
 		}
 		s.pages[strings.TrimSuffix(n, ".html")] = t

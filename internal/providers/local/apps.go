@@ -14,6 +14,7 @@ import (
 // Calibre, Playnite, and the games installed through Steam, Epic and GOG:
 // what their import pages read, offered as search results.
 
+// i18n: text
 func init() {
 	register(&prov{key: "calibrelocal", name: "Calibre library", types: []core.MediaType{core.Book, core.Comic, core.Manga, core.Fanfic},
 		setting: "calibre_library", pick: "folder", def: defaultCalibre, load: loadCalibre, noun: "books",

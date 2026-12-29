@@ -30,6 +30,7 @@ func (Audible) KeyRequired() bool       { return false }
 func (Audible) ExtraKeys() []string { return []string{"audible_region"} }
 
 // Notice explains the terms situation in Data Providers → Global metadata.
+// i18n: text
 func (Audible) Notice() string {
 	return "Audible's catalogue API is public but not officially documented. It is the same API Ryot, MediaTracker and Audiobookshelf use; GoTracker only reads catalogue data, slowly."
 }

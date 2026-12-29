@@ -133,7 +133,7 @@ func (s *Server) inventoryForm(w http.ResponseWriter, r *http.Request) {
 	}
 	d := map[string]any{"P": s.page(r, "", "", nil), "E": e, "I": it, "K": s.invKit(u), "Back": localBack(r.URL.Query().Get("back"), "/owned")}
 	var b bytes.Buffer
-	if err := s.pages["entry"].ExecuteTemplate(&b, "invdlg", d); err != nil {
+	if err := s.tmpl(s.langOf(r), "entry").ExecuteTemplate(&b, "invdlg", d); err != nil {
 		core.Logf("Inventory form: %v", err)
 		http.Error(w, "The form couldn't be shown", http.StatusInternalServerError)
 		return
@@ -532,6 +532,7 @@ func (s *Server) invTemplateDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 // priceLinks are searches on price sites for a title (opened by the user; no scraping).
+// i18n: text
 func priceLinks(m *core.Media, format string) []struct{ Name, URL string } {
 	q := strings.TrimSpace(m.Title + " " + format)
 	out := []struct{ Name, URL string }{

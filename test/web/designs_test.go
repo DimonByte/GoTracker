@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"fmt"
+	"html"
 	"net/url"
 	"strings"
 	"testing"
@@ -58,12 +59,12 @@ func TestPageDesigns(t *testing.T) {
 			}
 		}
 		for p, s := range d.want {
-			if !strings.Contains(c.do("GET", p, nil).Body.String(), s) {
+			if !strings.Contains(html.UnescapeString(c.do("GET", p, nil).Body.String()), s) {
 				t.Errorf("design %q/%q/%q: %s should have %q", d.entry, d.library, d.tag, p, s)
 			}
 		}
 		for p, s := range d.not {
-			if strings.Contains(c.do("GET", p, nil).Body.String(), s) {
+			if strings.Contains(html.UnescapeString(c.do("GET", p, nil).Body.String()), s) {
 				t.Errorf("design %q/%q/%q: %s shouldn't have %q", d.entry, d.library, d.tag, p, s)
 			}
 		}
@@ -151,12 +152,12 @@ func TestPeopleDesigns(t *testing.T) {
 			}
 		}
 		for p, s := range d.want {
-			if !strings.Contains(c.do("GET", p, nil).Body.String(), s) {
+			if !strings.Contains(html.UnescapeString(c.do("GET", p, nil).Body.String()), s) {
 				t.Errorf("%q: %s should have %q", d.design, p, s)
 			}
 		}
 		for p, s := range d.not {
-			if strings.Contains(c.do("GET", p, nil).Body.String(), s) {
+			if strings.Contains(html.UnescapeString(c.do("GET", p, nil).Body.String()), s) {
 				t.Errorf("%q: %s shouldn't have %q", d.design, p, s)
 			}
 		}

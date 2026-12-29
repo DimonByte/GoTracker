@@ -232,6 +232,7 @@ func minStr(a, b string) string {
 
 // tookText says how long a title took, from its start and finish dates:
 // "Took 3 weeks to watch", "Finished in a day".
+// i18n: text
 func tookText(start, end, word string) string {
 	if len(start) < 10 || len(end) < 10 {
 		return ""

@@ -15,6 +15,7 @@ type fontGroup struct {
 	CSS       template.CSS
 }
 
+// i18n: text
 var fontGroups = []fontGroup{
 	{"", "System (default)", `ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`},
 	{"segoe", "Segoe UI & Helvetica", `"Segoe UI Variable", "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif`},

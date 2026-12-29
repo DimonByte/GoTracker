@@ -1,31 +1,31 @@
 {{define "content"}}{{$p := .}}{{$m := .Data.Media}}{{$new := .Data.New}}
 <div class="page-head">
-  <div><h1>{{if $new}}{{icon "plus"}} Add an entry{{else}}{{icon "edit"}} Edit {{$m.Title}}{{end}}</h1>
-  <p class="muted">{{if $new}}Look it up on a metadata site to fill everything in, or type it yourself — for anything the sites don’t have.{{else}}Manual edits are kept until you replace them from a source.{{end}}</p></div>
-  {{if not $new}}<a class="btn" href="/entry/{{.Data.Entry.ID}}">{{icon "arrow-left"}} Back</a>{{end}}
+  <div><h1>{{if $new}}{{icon "plus"}} {{tr "Add an entry"}}{{else}}{{icon "edit"}} {{tr "Edit %s" $m.Title}}{{end}}</h1>
+  <p class="muted">{{if $new}}{{tr "Look it up on a metadata site to fill everything in, or type it yourself — for anything the sites don’t have."}}{{else}}{{tr "Manual edits are kept until you replace them from a source."}}{{end}}</p></div>
+  {{if not $new}}<a class="btn" href="/entry/{{.Data.Entry.ID}}">{{icon "arrow-left"}} {{tr "Back"}}</a>{{end}}
 </div>
 <div class="me-layout">
-<aside class="me-preview" aria-label="Preview">
-  <div class="me-prev-switch"><button type="button" class="on" data-prev="card">Card</button><button type="button" data-prev="detail">Detail</button></div>
+<aside class="me-preview" aria-label="{{tr "Preview"}}">
+  <div class="me-prev-switch"><button type="button" class="on" data-prev="card">{{tr "Card"}}</button><button type="button" data-prev="detail">{{tr "Detail"}}</button></div>
   <div class="me-prev-card" data-prev-pane="card">
     <div class="me-prev-cover"><img loading="lazy" decoding="async" alt="" data-prev-img{{if $m.CoverURL}} src="{{img $m.CoverURL}}"{{else}} hidden{{end}}><span class="noimg" data-prev-noimg{{if $m.CoverURL}} hidden{{end}}>{{icon "photo"}}</span></div>
-    <b data-prev-title>{{or $m.Title "Untitled"}}</b>
+    <b data-prev-title>{{or $m.Title (tr "Untitled")}}</b>
     <span class="muted small"><span data-prev-year>{{if $m.Year}}{{$m.Year}}{{end}}</span> · <span data-prev-type>{{(typeInfo $m.Type).Singular}}</span></span>
   </div>
   <div class="me-prev-detail" data-prev-pane="detail" hidden>
     <div class="me-prev-bd" data-prev-bd{{with $m.BackdropURL}} style="background-image:url('{{img .}}')"{{end}}></div>
-    <b data-prev-title>{{or $m.Title "Untitled"}}</b>
+    <b data-prev-title>{{or $m.Title (tr "Untitled")}}</b>
     <p class="small muted" data-prev-genres>{{join $m.Genres " · "}}</p>
     <p class="small me-prev-desc" data-prev-desc>{{$m.Description}}</p>
   </div>
 </aside>
 <div class="me-main">
 <section class="panel me-fetch">
-  <div class="row between wrap gap"><h3>{{icon "search"}} Fetch metadata</h3><span class="muted small">Pick a result to fill in the fields. Nothing is saved until you press {{if $new}}Add to library{{else}}Save changes{{end}}.</span></div>
+  <div class="row between wrap gap"><h3>{{icon "search"}} {{tr "Fetch metadata"}}</h3><span class="muted small">{{tr "Pick a result to fill in the fields. Nothing is saved until you press"}} {{if $new}}{{tr "Add to library"}}{{else}}{{tr "Save changes"}}{{end}}.</span></div>
   <div class="row gap wrap me-fetch-row">
-    <select id="meProv" aria-label="Metadata site"><option value="">Best site for the type</option></select>
-    <input type="search" id="meQ" class="grow" value="{{$m.Title}}" placeholder="Title to look up…" aria-label="Title to look up" autocomplete="off">
-    <button type="button" class="btn" id="meGo">{{icon "search"}} Search</button>
+    <select id="meProv" aria-label="{{tr "Metadata site"}}"><option value="">{{tr "Best site for the type"}}</option></select>
+    <input type="search" id="meQ" class="grow" value="{{$m.Title}}" placeholder="{{tr "Title to look up…"}}" aria-label="{{tr "Title to look up"}}" autocomplete="off">
+    <button type="button" class="btn" id="meGo">{{icon "search"}} {{tr "Search"}}</button>
   </div>
   <p class="muted small" id="meMsg" hidden></p>
   <div class="me-results" id="meRes"></div>
@@ -33,112 +33,112 @@
 <form method="post" enctype="multipart/form-data" action="{{if $new}}/manual{{else}}/entry/{{.Data.Entry.ID}}/edit{{end}}" class="panel me-form" id="metaForm">
   {{template "csrf" $p}}
   <nav class="tabs anchors me-tabs">
-    <a href="#me-overview" data-me-tab="overview" class="active">{{icon "info"}} Overview</a>
-    <a href="#me-identity" data-me-tab="identity">{{icon "tag"}} Identity</a>
-    <a href="#me-progress" data-me-tab="progress">{{icon "layers"}} Progress</a>
-    <a href="#me-media" data-me-tab="media">{{icon "photo"}} Media</a>
-    <a href="#me-people" data-me-tab="people">{{icon "users"}} People</a>
-    <a href="#me-tags" data-me-tab="tags">{{icon "tag"}} Tags</a>
-    <a href="#me-game" data-me-tab="game" data-game-tab>{{icon "game"}} Game</a>
-    <a href="#me-related" data-me-tab="related">{{icon "link"}} Related</a>
+    <a href="#me-overview" data-me-tab="overview" class="active">{{icon "info"}} {{tr "Overview"}}</a>
+    <a href="#me-identity" data-me-tab="identity">{{icon "tag"}} {{tr "Identity"}}</a>
+    <a href="#me-progress" data-me-tab="progress">{{icon "layers"}} {{tr "Progress"}}</a>
+    <a href="#me-media" data-me-tab="media">{{icon "photo"}} {{tr "Media"}}</a>
+    <a href="#me-people" data-me-tab="people">{{icon "users"}} {{tr "People"}}</a>
+    <a href="#me-tags" data-me-tab="tags">{{icon "tag"}} {{tr "Tags"}}</a>
+    <a href="#me-game" data-me-tab="game" data-game-tab>{{icon "game"}} {{tr "Game"}}</a>
+    <a href="#me-related" data-me-tab="related">{{icon "link"}} {{tr "Related"}}</a>
     {{if not $new}}{{$id := .Data.Entry.ID}}<span class="tab-sep"></span>
-    <a href="/entry/{{$id}}#files" class="tab-out" title="Opens on the entry's page">{{icon "folder"}} Media files</a>
-    <a href="/entry/{{$id}}#activity" class="tab-out" title="Opens on the entry's page">{{icon "clock"}} History</a>
-    <a href="/entry/{{$id}}?edit=1#tracker" class="tab-out" title="Opens on the entry's page">{{icon "message"}} Notes</a>
-    <a href="/entry/{{$id}}#recs" class="tab-out" title="Opens on the entry's page">{{icon "heart"}} Recommendations</a>{{end}}
+    <a href="/entry/{{$id}}#files" class="tab-out" title="{{tr "Opens on the entry's page"}}">{{icon "folder"}} {{tr "Media files"}}</a>
+    <a href="/entry/{{$id}}#activity" class="tab-out" title="{{tr "Opens on the entry's page"}}">{{icon "clock"}} {{tr "History"}}</a>
+    <a href="/entry/{{$id}}?edit=1#tracker" class="tab-out" title="{{tr "Opens on the entry's page"}}">{{icon "message"}} {{tr "Notes"}}</a>
+    <a href="/entry/{{$id}}#recs" class="tab-out" title="{{tr "Opens on the entry's page"}}">{{icon "heart"}} {{tr "Recommendations"}}</a>{{end}}
   </nav>
   {{if not $new}}<div class="refetch-from row gap wrap">
-    <label>{{icon "refresh"}} Refresh buttons take data from
-      <select id="refetchProvider" aria-label="Metadata provider for the refresh buttons"><option value="">the linked sources (automatic)</option>
-      {{range .Data.FieldProviders}}<option value="{{.Key}}">{{.Name}}{{if .Linked}} · linked{{else}} · best match by title{{end}}</option>{{end}}</select></label>
-    <span class="muted small">Pick a site, then press {{icon "refresh"}} next to a field to fill it from that site.</span>
+    <label>{{icon "refresh"}} {{tr "Refresh buttons take data from"}}
+      <select id="refetchProvider" aria-label="{{tr "Metadata provider for the refresh buttons"}}"><option value="">{{tr "the linked sources (automatic)"}}</option>
+      {{range .Data.FieldProviders}}<option value="{{.Key}}">{{trv .Name}}{{if .Linked}} · {{tr "linked"}}{{else}} · {{tr "best match by title"}}{{end}}</option>{{end}}</select></label>
+    <span class="muted small">{{tr "Pick a site, then press"}} {{icon "refresh"}} {{tr "next to a field to fill it from that site."}}</span>
   </div>{{end}}
   <div class="form-grid me-pane" data-me-pane="overview">
-  <label>Type
-    <select name="type">{{range types}}<option value="{{.Key}}" {{if eq .Key $m.Type}}selected{{end}}>{{.Singular}}</option>{{end}}</select>
+  <label>{{tr "Type"}}
+    <select name="type">{{range types}}<option value="{{.Key}}" {{if eq .Key $m.Type}}selected{{end}}>{{trv .Singular}}</option>{{end}}</select>
   </label>
-  {{if .Data.New}}<label>Status<select name="status">{{template "statusOptions" (dict "U" $p.User.Settings "T" $m.Type "S" "planned")}}</select></label>{{end}}
-  <label class="span2">Title{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="title" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="title" value="{{$m.Title}}" required></label>
-  <label>Release date{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="release_date" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input type="date" name="release_date" value="{{$m.ReleaseDate}}"></label>
-  <label>Year{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="year" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input type="number" name="year" value="{{if $m.Year}}{{$m.Year}}{{end}}"></label>
-  <label id="age">Age rating{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="age" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}
+  {{if .Data.New}}<label>{{tr "Status"}}<select name="status">{{template "statusOptions" (dict "U" $p.User.Settings "T" $m.Type "S" "planned")}}</select></label>{{end}}
+  <label class="span2">{{tr "Title"}}{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="title" title="{{tr "Restore this field from its source"}}">{{icon "refresh"}}</button>{{end}}<input name="title" value="{{$m.Title}}" required></label>
+  <label>{{tr "Release date"}}{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="release_date" title="{{tr "Restore this field from its source"}}">{{icon "refresh"}}</button>{{end}}<input type="date" name="release_date" value="{{$m.ReleaseDate}}"></label>
+  <label>{{tr "Year"}}{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="year" title="{{tr "Restore this field from its source"}}">{{icon "refresh"}}</button>{{end}}<input type="number" name="year" value="{{if $m.Year}}{{$m.Year}}{{end}}"></label>
+  <label id="age">{{tr "Age rating"}}{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="age" title="{{tr "Restore this field from its source"}}">{{icon "refresh"}}</button>{{end}}
     <select name="age_rating" data-custom-select>
-      <option value="" {{if not $m.AgeRating}}selected{{end}}>Unknown</option>
-      {{$found := false}}{{range ageOptions}}<option value="{{.Label}}" {{if eq .Label $m.AgeRating}}selected{{$found = true}}{{end}}>{{.Label}}{{if ne .Label "All"}} ({{.Min}}+){{end}}</option>{{end}}
+      <option value="" {{if not $m.AgeRating}}selected{{end}}>{{tr "Unknown"}}</option>
+      {{$found := false}}{{range ageOptions}}<option value="{{.Label}}" {{if eq .Label $m.AgeRating}}selected{{$found = true}}{{end}}>{{trv .Label}}{{if ne .Label "All"}} ({{.Min}}+){{end}}</option>{{end}}
       {{if and $m.AgeRating (not $found)}}<option value="{{$m.AgeRating}}" selected>{{$m.AgeRating}}</option>{{end}}
-      <option value="__custom">Other…</option>
+      <option value="__custom">{{tr "Other…"}}</option>
     </select>
-    <input name="age_rating_custom" placeholder="Type a rating, e.g. PEGI 16 or TV-MA" hidden></label>
-  <label>Average rating (0–100){{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="rating" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input type="number" name="rating" min="0" max="100" step="0.1" value="{{if $m.AvgRating}}{{fmtf $m.AvgRating}}{{end}}"></label>
-  <label class="span2">Description{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="description" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<textarea name="description" rows="6">{{$m.Description}}</textarea></label>
-  <label class="check span2"><input type="checkbox" name="is_adult" {{if $m.IsAdult}}checked{{end}}> 18+ content</label>
+    <input name="age_rating_custom" placeholder="{{tr "Type a rating, e.g. PEGI 16 or TV-MA"}}" hidden></label>
+  <label>{{tr "Average rating (0–100)"}}{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="rating" title="{{tr "Restore this field from its source"}}">{{icon "refresh"}}</button>{{end}}<input type="number" name="rating" min="0" max="100" step="0.1" value="{{if $m.AvgRating}}{{fmtf $m.AvgRating}}{{end}}"></label>
+  <label class="span2">{{tr "Description"}}{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="description" title="{{tr "Restore this field from its source"}}">{{icon "refresh"}}</button>{{end}}<textarea name="description" rows="6">{{$m.Description}}</textarea></label>
+  <label class="check span2"><input type="checkbox" name="is_adult" {{if $m.IsAdult}}checked{{end}}> {{tr "18+ content"}}</label>
   </div>
   <div class="form-grid me-pane" data-me-pane="identity" hidden>
-  <label>Original title{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="original_title" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="original_title" value="{{$m.OriginalTitle}}"></label>
-  <label>Alternative titles<span class="hint">Comma separated</span><input name="alt_titles" value="{{join $m.AltTitles ", "}}"></label>
-  <label>Format{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="format" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="format" list="sg-format" autocomplete="off" value="{{$m.Format}}" placeholder="TV, OVA, Hardcover, LP, PC…"></label>
-  <label>Country{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="country" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="country" list="sg-country" autocomplete="off" value="{{$m.Country}}"></label>
-  <label>Language{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="language" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="language" list="sg-language" autocomplete="off" value="{{$m.Language}}"></label>
-  <label>Website<input name="homepage" value="{{$m.Extra.homepage}}" placeholder="https://…"></label>
-  {{if .Data.New}}<label>Source link (Nexus, ModDB, store page…)<input name="source_url" placeholder="https://…"></label>{{end}}
-  <label class="span2">External IDs<span class="hint">One per line, provider:id — e.g. anilist:21, imdb:tt0111161, steam:620; Fetch metadata fills this in</span>
+  <label>{{tr "Original title"}}{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="original_title" title="{{tr "Restore this field from its source"}}">{{icon "refresh"}}</button>{{end}}<input name="original_title" value="{{$m.OriginalTitle}}"></label>
+  <label>{{tr "Alternative titles"}}<span class="hint">{{tr "Comma separated"}}</span><input name="alt_titles" value="{{join $m.AltTitles ", "}}"></label>
+  <label>{{tr "Format"}}{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="format" title="{{tr "Restore this field from its source"}}">{{icon "refresh"}}</button>{{end}}<input name="format" list="sg-format" autocomplete="off" value="{{$m.Format}}" placeholder="{{tr "TV, OVA, Hardcover, LP, PC…"}}"></label>
+  <label>{{tr "Country"}}{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="country" title="{{tr "Restore this field from its source"}}">{{icon "refresh"}}</button>{{end}}<input name="country" list="sg-country" autocomplete="off" value="{{$m.Country}}"></label>
+  <label>{{tr "Language"}}{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="language" title="{{tr "Restore this field from its source"}}">{{icon "refresh"}}</button>{{end}}<input name="language" list="sg-language" autocomplete="off" value="{{$m.Language}}"></label>
+  <label>{{tr "Website"}}<input name="homepage" value="{{$m.Extra.homepage}}" placeholder="{{tr "https://…"}}"></label>
+  {{if .Data.New}}<label>{{tr "Source link (Nexus, ModDB, store page…)"}}<input name="source_url" placeholder="{{tr "https://…"}}"></label>{{end}}
+  <label class="span2">{{tr "External IDs"}}<span class="hint">{{tr "One per line, provider:id — e.g. anilist:21, imdb:tt0111161, steam:620; Fetch metadata fills this in"}}</span>
     {{if not $new}}<input type="hidden" name="ids_present" value="1">{{end}}
     <textarea name="ids" rows="4" class="mono">{{range $m.IDs}}{{.Provider}}:{{.ID}}
 {{end}}</textarea></label>
   </div>
   <div class="form-grid me-pane" data-me-pane="progress" hidden>
-  <label>Runtime (minutes {{if (typeInfo $m.Type).Unit}}per {{(typeInfo $m.Type).UnitShort}}{{else}}total{{end}}){{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="runtime" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input type="number" name="runtime" min="0" value="{{if $m.Runtime}}{{$m.Runtime}}{{end}}"></label>
-  <label>Total episodes / chapters / pages / tracks{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="total_units" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input type="number" name="total_units" min="0" value="{{if $m.TotalUnits}}{{$m.TotalUnits}}{{end}}"></label>
-  <label>Seasons{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="total_seasons" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input type="number" name="total_seasons" min="0" value="{{if $m.TotalSeasons}}{{$m.TotalSeasons}}{{end}}"></label>
-  <label>Status (airing/publishing){{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="air_status" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="air_status" list="sg-air_status" autocomplete="off" value="{{$m.AirStatus}}" placeholder="Finished, Releasing…"></label>
-  <label>End date{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="end_date" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input type="date" name="end_date" value="{{$m.EndDate}}"></label>
-  <label class="span2" id="seasons">{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="seasons" title="Restore from source">{{icon "refresh"}}</button>{{end}}Episodes per season<span class="hint">Comma separated, e.g. “12, 12, 10” — used to show season progress</span><input name="seasons" value="{{seasonsOf $m}}" placeholder="12, 12, 10"></label>
+  <label>{{tr "Runtime (minutes"}} {{if (typeInfo $m.Type).Unit}}{{tr "per %s" ((typeInfo $m.Type).UnitShort)}}{{else}}{{tr "total"}}{{end}}){{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="runtime" title="{{tr "Restore this field from its source"}}">{{icon "refresh"}}</button>{{end}}<input type="number" name="runtime" min="0" value="{{if $m.Runtime}}{{$m.Runtime}}{{end}}"></label>
+  <label>{{tr "Total episodes / chapters / pages / tracks"}}{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="total_units" title="{{tr "Restore this field from its source"}}">{{icon "refresh"}}</button>{{end}}<input type="number" name="total_units" min="0" value="{{if $m.TotalUnits}}{{$m.TotalUnits}}{{end}}"></label>
+  <label>{{tr "Seasons"}}{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="total_seasons" title="{{tr "Restore this field from its source"}}">{{icon "refresh"}}</button>{{end}}<input type="number" name="total_seasons" min="0" value="{{if $m.TotalSeasons}}{{$m.TotalSeasons}}{{end}}"></label>
+  <label>{{tr "Status (airing/publishing)"}}{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="air_status" title="{{tr "Restore this field from its source"}}">{{icon "refresh"}}</button>{{end}}<input name="air_status" list="sg-air_status" autocomplete="off" value="{{$m.AirStatus}}" placeholder="{{tr "Finished, Releasing…"}}"></label>
+  <label>{{tr "End date"}}{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="end_date" title="{{tr "Restore this field from its source"}}">{{icon "refresh"}}</button>{{end}}<input type="date" name="end_date" value="{{$m.EndDate}}"></label>
+  <label class="span2" id="seasons">{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="seasons" title="{{tr "Restore from source"}}">{{icon "refresh"}}</button>{{end}}{{tr "Episodes per season"}}<span class="hint">{{tr "Comma separated, e.g. “12, 12, 10” — used to show season progress"}}</span><input name="seasons" value="{{seasonsOf $m}}" placeholder="12, 12, 10"></label>
   </div>
   <div class="form-grid me-pane" data-me-pane="media" hidden>
-  <label>Cover image URL{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="cover_url" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="cover_url" value="{{$m.CoverURL}}" placeholder="https://…"></label>
-  <label>…or upload cover<span class="file-paste"><input type="file" name="cover_file" accept="image/*"><button type="button" class="btn small" data-paste-into="cover_file" title="Use the picture you copied">{{icon "copy"}} Paste</button></span></label>
-  <label>Background image URL{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="backdrop_url" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="backdrop_url" value="{{$m.BackdropURL}}" placeholder="https://…"></label>
-  <label>…or upload background<span class="file-paste"><input type="file" name="backdrop_file" accept="image/*"><button type="button" class="btn small" data-paste-into="backdrop_file" title="Use the picture you copied">{{icon "copy"}} Paste</button></span></label>
+  <label>{{tr "Cover image URL"}}{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="cover_url" title="{{tr "Restore this field from its source"}}">{{icon "refresh"}}</button>{{end}}<input name="cover_url" value="{{$m.CoverURL}}" placeholder="{{tr "https://…"}}"></label>
+  <label>{{tr "…or upload cover"}}<span class="file-paste"><input type="file" name="cover_file" accept="image/*"><button type="button" class="btn small" data-paste-into="cover_file" title="{{tr "Use the picture you copied"}}">{{icon "copy"}} {{tr "Paste"}}</button></span></label>
+  <label>{{tr "Background image URL"}}{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="backdrop_url" title="{{tr "Restore this field from its source"}}">{{icon "refresh"}}</button>{{end}}<input name="backdrop_url" value="{{$m.BackdropURL}}" placeholder="{{tr "https://…"}}"></label>
+  <label>{{tr "…or upload background"}}<span class="file-paste"><input type="file" name="backdrop_file" accept="image/*"><button type="button" class="btn small" data-paste-into="backdrop_file" title="{{tr "Use the picture you copied"}}">{{icon "copy"}} {{tr "Paste"}}</button></span></label>
   </div>
   <div class="form-grid me-pane" data-me-pane="people" hidden>
-  <fieldset class="span2 cast-edit" data-cast-edit><legend>{{icon "users"}} Cast &amp; characters</legend>
+  <fieldset class="span2 cast-edit" data-cast-edit><legend>{{icon "users"}} {{tr "Cast & characters"}}</legend>
     <input type="hidden" name="cast_sent" value="1">
-    <p class="muted small">Type a name: people and characters from your other titles show up with their picture, so you can pick one.</p>
+    <p class="muted small">{{tr "Type a name: people and characters from your other titles show up with their picture, so you can pick one."}}</p>
     <div class="cast-rows">{{range $i, $c := $m.Cast}}<div class="cast-row"><input type="hidden" name="cast_idx" value="{{$i}}"><span class="cast-face">{{with .Image}}<img loading="lazy" decoding="async" src="{{img .}}" alt="">{{end}}</span>
-      <span class="cast-field"><input name="cast_name" value="{{.Name}}" placeholder="Person (actor, voice)" aria-label="Person" autocomplete="off" data-person-pick="person"><span class="pick-list" hidden></span></span>
-      <span class="cast-field"><input name="cast_char" value="{{.Character}}" placeholder="Character" aria-label="Character" autocomplete="off" data-person-pick="character"><span class="pick-list" hidden></span></span>
-      <input name="cast_role" value="{{.Role}}" placeholder="Main, Supporting…" aria-label="Role" class="cast-role">
+      <span class="cast-field"><input name="cast_name" value="{{.Name}}" placeholder="{{tr "Person (actor, voice)"}}" aria-label="{{tr "Person"}}" autocomplete="off" data-person-pick="person"><span class="pick-list" hidden></span></span>
+      <span class="cast-field"><input name="cast_char" value="{{.Character}}" placeholder="{{tr "Character"}}" aria-label="{{tr "Character"}}" autocomplete="off" data-person-pick="character"><span class="pick-list" hidden></span></span>
+      <input name="cast_role" value="{{.Role}}" placeholder="{{tr "Main, Supporting…"}}" aria-label="{{tr "Role"}}" class="cast-role">
       <input type="hidden" name="cast_img" value="{{.Image}}"><input type="hidden" name="cast_actimg" value="{{.ActorImage}}">
-      <button type="button" class="icon-btn" data-cast-remove aria-label="Remove" title="Remove">{{icon "x"}}</button></div>{{end}}</div>
-    <button type="button" class="btn small" data-cast-add>{{icon "plus"}} Add a person or character</button>
+      <button type="button" class="icon-btn" data-cast-remove aria-label="{{tr "Remove"}}" title="{{tr "Remove"}}">{{icon "x"}}</button></div>{{end}}</div>
+    <button type="button" class="btn small" data-cast-add>{{icon "plus"}} {{tr "Add a person or character"}}</button>
   </fieldset>
-  <label>Creators<span class="hint">E.g. “Jane Doe (Author), Studio X (Director)”</span><input name="creators" value="{{roleNames $m.Creators "!Developer"}}"></label>
-  <label>Studios / publishers / networks{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="studios" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="studios" value="{{join $m.Studios ", "}}" data-chips data-list="sg-studios"></label>
+  <label>{{tr "Creators"}}<span class="hint">{{tr "E.g. “Jane Doe (Author), Studio X (Director)”"}}</span><input name="creators" value="{{roleNames $m.Creators "!Developer"}}"></label>
+  <label>{{tr "Studios / publishers / networks"}}{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="studios" title="{{tr "Restore this field from its source"}}">{{icon "refresh"}}</button>{{end}}<input name="studios" value="{{join $m.Studios ", "}}" data-chips data-list="sg-studios"></label>
   </div>
   <div class="form-grid me-pane" data-me-pane="tags" hidden>
-  <label>Genres{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="genres" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="genres" id="genres" value="{{join $m.Genres ", "}}" data-chips data-list="sg-genres"></label>
-  <label>Tags<span class="hint">Themes, keywords</span><input name="media_tags" value="{{join $m.Tags ", "}}" data-chips data-list="sg-media_tags"></label>
+  <label>{{tr "Genres"}}{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="genres" title="{{tr "Restore this field from its source"}}">{{icon "refresh"}}</button>{{end}}<input name="genres" id="genres" value="{{join $m.Genres ", "}}" data-chips data-list="sg-genres"></label>
+  <label>{{tr "Tags"}}<span class="hint">{{tr "Themes, keywords"}}</span><input name="media_tags" value="{{join $m.Tags ", "}}" data-chips data-list="sg-media_tags"></label>
   </div>
   <div class="form-grid me-pane" data-me-pane="game" hidden>
-  <label>Platforms{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="platforms" title="Restore this field from its source">{{icon "refresh"}}</button>{{end}}<input name="platforms" value="{{join $m.Platforms ", "}}" data-chips data-list="sg-platforms"></label>
-  <label>Developers<input name="developers" value="{{roleNames $m.Creators "Developer"}}" data-chips data-list="sg-studios"></label>
-  <label>Publishers<input name="publishers" value="{{roleNames $m.Staff "Publisher"}}" data-chips data-list="sg-studios"></label>
-  <label>Game modes<input name="modes" value="{{$m.Extra.modes}}" placeholder="Single player, Co-op, Multiplayer…"></label>
-  <label>Engine<input name="engine" value="{{$m.Extra.engine}}" placeholder="Unity, Unreal Engine…"></label>
-  <label class="span2">DLC &amp; expansions<span class="hint">Comma separated</span><input name="dlc" value="{{$m.Extra.dlc}}"></label>
-  <label>Achievements<input name="achievements" value="{{$m.Extra.achievements}}" placeholder="e.g. 63"></label>
-  <label>Game (for mods)<input name="game" value="{{$m.Extra.game}}" placeholder="Skyrim, Minecraft…"></label>
+  <label>{{tr "Platforms"}}{{if not $p.Data.New}}<button type="button" class="mini refetch" data-field="platforms" title="{{tr "Restore this field from its source"}}">{{icon "refresh"}}</button>{{end}}<input name="platforms" value="{{join $m.Platforms ", "}}" data-chips data-list="sg-platforms"></label>
+  <label>{{tr "Developers"}}<input name="developers" value="{{roleNames $m.Creators "Developer"}}" data-chips data-list="sg-studios"></label>
+  <label>{{tr "Publishers"}}<input name="publishers" value="{{roleNames $m.Staff "Publisher"}}" data-chips data-list="sg-studios"></label>
+  <label>{{tr "Game modes"}}<input name="modes" value="{{$m.Extra.modes}}" placeholder="{{tr "Single player, Co-op, Multiplayer…"}}"></label>
+  <label>{{tr "Engine"}}<input name="engine" value="{{$m.Extra.engine}}" placeholder="{{tr "Unity, Unreal Engine…"}}"></label>
+  <label class="span2">{{tr "DLC & expansions"}}<span class="hint">{{tr "Comma separated"}}</span><input name="dlc" value="{{$m.Extra.dlc}}"></label>
+  <label>{{tr "Achievements"}}<input name="achievements" value="{{$m.Extra.achievements}}" placeholder="e.g. 63"></label>
+  <label>{{tr "Game (for mods)"}}<input name="game" value="{{$m.Extra.game}}" placeholder="{{tr "Skyrim, Minecraft…"}}"></label>
   </div>
   <div class="form-grid me-pane" data-me-pane="related" hidden>
-  <label>Series / franchise<input name="series" value="{{$m.Extra.series}}" placeholder="e.g. The Legend of Zelda"></label>
-  <label>Prequel<input name="prequel" value="{{$m.Extra.prequel}}"></label>
-  <label>Sequel<input name="sequel" value="{{$m.Extra.sequel}}"></label>
+  <label>{{tr "Series / franchise"}}<input name="series" value="{{$m.Extra.series}}" placeholder="{{tr "e.g. The Legend of Zelda"}}"></label>
+  <label>{{tr "Prequel"}}<input name="prequel" value="{{$m.Extra.prequel}}"></label>
+  <label>{{tr "Sequel"}}<input name="sequel" value="{{$m.Extra.sequel}}"></label>
   </div>
   <div class="me-foot row gap wrap">
-    {{if $new}}<button type="reset" class="btn ghost">{{icon "x"}} Clear fields</button>{{end}}
-    <span class="grow muted small">{{if $new}}Only the title is needed; everything else can wait.{{else}}Changes are kept until you replace them from a source.{{end}}</span>
-    <a class="btn ghost" href="{{if $new}}/{{else}}/entry/{{.Data.Entry.ID}}{{end}}">Cancel</a>
-    <button class="btn primary">{{icon "check"}} {{if $new}}Add to library{{else}}Save changes{{end}}</button>
+    {{if $new}}<button type="reset" class="btn ghost">{{icon "x"}} {{tr "Clear fields"}}</button>{{end}}
+    <span class="grow muted small">{{if $new}}{{tr "Only the title is needed; everything else can wait."}}{{else}}{{tr "Changes are kept until you replace them from a source."}}{{end}}</span>
+    <a class="btn ghost" href="{{if $new}}/{{else}}/entry/{{.Data.Entry.ID}}{{end}}">{{tr "Cancel"}}</a>
+    <button class="btn primary">{{icon "check"}} {{if $new}}{{tr "Add to library"}}{{else}}{{tr "Save changes"}}{{end}}</button>
   </div>
 </form>
 </div>

@@ -141,7 +141,7 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request) {
 	if parts["prefs"] || all {
 		st.TitleLanguage = r.FormValue("title_language")
 		st.NameLanguage = r.FormValue("name_language")
-		if v := r.FormValue("ui_language"); v == "" || T(v, "_name") != "_name" {
+		if v := r.FormValue("ui_language"); v == "" || hasLanguage(v) {
 			st.Language = v
 		}
 		st.EpisodeRatings = r.FormValue("episode_ratings") == "on"
@@ -543,7 +543,7 @@ func slug(s string) string {
 func (s *Server) settingsLanguage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	st := u.Settings
-	if v := r.FormValue("lang"); v == "" || v == "en" || T(v, "_name") != "_name" {
+	if v := r.FormValue("lang"); v == "" || v == "en" || hasLanguage(v) {
 		if v == "en" {
 			v = ""
 		}
@@ -632,6 +632,7 @@ var providerKeyURL = map[string]string{
 
 // keyLabel turns a setting name (tmdb_api_key, igdb_client_secret…) into a
 // label people can read.
+// i18n: text
 func keyLabel(name string) string {
 	for _, x := range []struct{ suffix, label string }{
 		{"_client_secret", "Client secret"}, {"_client_id", "Client ID"}, {"_clientver", "Client version"}, {"_client", "Client name"},

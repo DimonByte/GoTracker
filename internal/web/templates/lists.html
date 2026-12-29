@@ -1,55 +1,55 @@
 {{define "content"}}{{$p := .}}{{$ls := .Data.Lists}}
-<div class="page-head"><div><h1>{{icon "list"}} {{tx $p "Lists"}}</h1><p class="muted">Your own collections — “Comfort shows”, “2025 backlog”, “Mods for my Skyrim build”…</p></div>
-  {{if $ls}}<a class="btn ghost" href="#manage">{{icon "sliders"}} {{tx $p "Manage lists"}}</a>{{end}}</div>
+<div class="page-head"><div><h1>{{icon "list"}} {{tr "Lists"}}</h1><p class="muted">{{tr "Your own collections — “Comfort shows”, “2025 backlog”, “Mods for my Skyrim build”…"}}</p></div>
+  {{if $ls}}<a class="btn ghost" href="#manage">{{icon "sliders"}} {{tr "Manage lists"}}</a>{{end}}</div>
 <form method="post" action="/lists" class="panel row gap wrap">{{template "csrf" $p}}
-  <input name="name" placeholder="New list name" required class="grow"><input name="description" placeholder="Description (optional)" class="grow"><button class="btn primary">{{icon "plus"}} Create list</button>
+  <input name="name" placeholder="{{tr "New list name"}}" required class="grow"><input name="description" placeholder="{{tr "Description (optional)"}}" class="grow"><button class="btn primary">{{icon "plus"}} {{tr "Create list"}}</button>
 </form>
-{{if not $ls}}{{template "empty" "No lists yet. Add titles to lists from their detail page."}}{{end}}
+{{if not $ls}}{{template "empty" (tr "No lists yet. Add titles to lists from their detail page.")}}{{end}}
 <div class="list-grid">
 {{range $ls}}<a class="list-card" href="/lists/{{.ID}}">
   <div class="list-covers">{{range .Covers}}{{if .}}<img decoding="async" loading="lazy" src="{{img .}}" alt="">{{end}}{{end}}</div>
-  <b>{{.Name}}{{if .Public}} <span class="chip inline" title="Other users on this GoTracker can see it">{{icon "users"}} shared</span>{{end}}</b><span class="muted small">{{.Count}} entries{{with .Description}} · {{truncate . 60}}{{end}}</span></a>{{end}}
+  <b>{{.Name}}{{if .Public}} <span class="chip inline" title="{{tr "Other users on this GoTracker can see it"}}">{{icon "users"}} {{tr "shared"}}</span>{{end}}</b><span class="muted small">{{tr "%s entries" .Count}}{{with .Description}} · {{truncate . 60}}{{end}}</span></a>{{end}}
 </div>
 
 <section class="panel" id="smart">
-  <div class="panel-head"><h2>{{icon "filter"}} Smart lists</h2><span class="muted small">Saved searches that update themselves. Make one from any library page: set the filters, then “Save as smart list”.</span></div>
+  <div class="panel-head"><h2>{{icon "filter"}} {{tr "Smart lists"}}</h2><span class="muted small">{{tr "Saved searches that update themselves. Make one from any library page: set the filters, then “Save as smart list”."}}</span></div>
   {{with .Data.Smart}}<div class="list-grid">{{range .}}<div class="list-card smart-card">
     <a class="list-covers" href="{{.URL}}" tabindex="-1" aria-hidden="true">{{range .Covers}}{{if .}}<img decoding="async" loading="lazy" src="{{img .}}" alt="">{{end}}{{end}}</a>
-    <a href="{{.URL}}"><b>{{.Name}}</b></a><span class="muted small">{{.Count}} titles match now</span>
+    <a href="{{.URL}}"><b>{{.Name}}</b></a><span class="muted small">{{tr "%s titles match now" .Count}}</span>
     <div class="row gap smart-acts">
-      <form method="post" action="/smart" class="inline">{{template "csrf" $p}}<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="back" value="/lists#smart"><input type="hidden" name="pin" value="{{if .Pinned}}0{{else}}1{{end}}"><button class="btn small ghost{{if .Pinned}} on{{end}}" aria-pressed="{{if .Pinned}}true{{else}}false{{end}}" title="Show it on the home page">{{icon "home"}} {{if .Pinned}}On home{{else}}Pin to home{{end}}</button></form>
-      <form method="post" action="/smart/{{.ID}}/delete" class="inline" data-confirm="Delete the smart list “{{.Name}}”? No titles are changed.">{{template "csrf" $p}}<button class="btn small ghost danger" title="Delete this smart list">{{icon "trash"}}</button></form>
+      <form method="post" action="/smart" class="inline">{{template "csrf" $p}}<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="back" value="/lists#smart"><input type="hidden" name="pin" value="{{if .Pinned}}0{{else}}1{{end}}"><button class="btn small ghost{{if .Pinned}} on{{end}}" aria-pressed="{{if .Pinned}}true{{else}}false{{end}}" title="{{tr "Show it on the home page"}}">{{icon "home"}} {{if .Pinned}}{{tr "On home"}}{{else}}{{tr "Pin to home"}}{{end}}</button></form>
+      <form method="post" action="/smart/{{.ID}}/delete" class="inline" data-confirm="{{tr "Delete the smart list “%s”? No titles are changed." .Name}}">{{template "csrf" $p}}<button class="btn small ghost danger" title="{{tr "Delete this smart list"}}">{{icon "trash"}}</button></form>
     </div></div>{{end}}</div>
-  {{else}}<p class="muted small">No smart lists yet. Try a library page → Filters → for example Planned, Length at most 13, Average rating at least 8, then “Save as smart list”.</p>{{end}}
+  {{else}}<p class="muted small">{{tr "No smart lists yet. Try a library page → Filters → for example Planned, Length at most 13, Average rating at least 8, then “Save as smart list”."}}</p>{{end}}
 </section>
 
 {{with .Data.Shared}}
 <section class="panel" id="shared">
-  <div class="panel-head"><h2>{{icon "users"}} Shared by others</h2><span class="muted small">Lists the other people on this GoTracker made public</span></div>
-  <div class="list-grid">{{range .}}<a class="list-card" href="/shared/lists/{{.ID}}"><b>{{.Name}}</b><span class="muted small">by {{.Owner}} · {{.Count}} titles{{with .Description}} · {{truncate . 60}}{{end}}</span></a>{{end}}</div>
+  <div class="panel-head"><h2>{{icon "users"}} {{tr "Shared by others"}}</h2><span class="muted small">{{tr "Lists the other people on this GoTracker made public"}}</span></div>
+  <div class="list-grid">{{range .}}<a class="list-card" href="/shared/lists/{{.ID}}"><b>{{.Name}}</b><span class="muted small">{{tr "by %s" .Owner}} · {{tr "%s titles" .Count}}{{with .Description}} · {{truncate . 60}}{{end}}</span></a>{{end}}</div>
 </section>
 {{end}}
 {{if $ls}}
 <section class="panel" id="manage">
-  <div class="panel-head"><h2>{{icon "sliders"}} {{tx $p "Manage lists"}}</h2><span class="muted small">Deleting, emptying or merging a list never removes titles from your library unless you choose to.</span></div>
+  <div class="panel-head"><h2>{{icon "sliders"}} {{tr "Manage lists"}}</h2><span class="muted small">{{tr "Deleting, emptying or merging a list never removes titles from your library unless you choose to."}}</span></div>
   <div class="table-wrap"><table class="table compact manage-lists">
-    <thead><tr><th>{{tx $p "Name"}}</th><th>{{tx $p "Entries"}}</th><th>{{tx $p "Combine"}}</th><th>{{tx $p "Remove"}}</th></tr></thead>
+    <thead><tr><th>{{tr "Name"}}</th><th>{{tr "Entries"}}</th><th>{{tr "Combine"}}</th><th>{{tr "Remove"}}</th></tr></thead>
     <tbody>{{range $l := $ls}}<tr>
       <td><form method="post" action="/lists/manage" class="row gap wrap">{{template "csrf" $p}}<input type="hidden" name="id" value="{{$l.ID}}"><input type="hidden" name="op" value="rename">
-        <input name="name" value="{{$l.Name}}" required aria-label="Name" class="grow"><input name="description" value="{{$l.Description}}" placeholder="Description" aria-label="Description" class="grow">
-        <button class="btn small">{{icon "check"}} {{tx $p "Save"}}</button></form></td>
+        <input name="name" value="{{$l.Name}}" required aria-label="{{tr "Name"}}" class="grow"><input name="description" value="{{$l.Description}}" placeholder="{{tr "Description"}}" aria-label="{{tr "Description"}}" class="grow">
+        <button class="btn small">{{icon "check"}} {{tr "Save"}}</button></form></td>
       <td><a href="/lists/{{$l.ID}}">{{$l.Count}}</a></td>
       <td>{{if gt (len $ls) 1}}<form method="post" action="/lists/manage" class="row gap wrap">{{template "csrf" $p}}<input type="hidden" name="id" value="{{$l.ID}}">
-        <select name="op" aria-label="Action"><option value="copy">Copy entries into…</option><option value="merge">Merge into… (and delete this list)</option></select>
-        <select name="into" aria-label="Other list">{{range $ls}}{{if ne .ID $l.ID}}<option value="{{.ID}}">{{.Name}}</option>{{end}}{{end}}</select>
-        <button class="btn small">{{icon "check"}} {{tx $p "Go"}}</button></form>{{else}}<span class="muted small">—</span>{{end}}</td>
+        <select name="op" aria-label="{{tr "Action"}}"><option value="copy">{{tr "Copy entries into…"}}</option><option value="merge">{{tr "Merge into… (and delete this list)"}}</option></select>
+        <select name="into" aria-label="{{tr "Other list"}}">{{range $ls}}{{if ne .ID $l.ID}}<option value="{{.ID}}">{{.Name}}</option>{{end}}{{end}}</select>
+        <button class="btn small">{{icon "check"}} {{tr "Go"}}</button></form>{{else}}<span class="muted small">—</span>{{end}}</td>
       <td><div class="row gap wrap">
-        {{if $l.Count}}<form method="post" action="/lists/manage" data-confirm="Take every entry out of “{{$l.Name}}”? They stay in your library.">{{template "csrf" $p}}<input type="hidden" name="id" value="{{$l.ID}}"><input type="hidden" name="op" value="clear"><button class="btn small ghost">{{icon "x"}} {{tx $p "Empty"}}</button></form>{{end}}
-        <form method="post" action="/lists/{{$l.ID}}/delete" data-confirm="Delete the list “{{$l.Name}}”? Its entries stay in your library.">{{template "csrf" $p}}<input type="hidden" name="entries" value="keep"><button class="btn small danger" title="Entries stay in your library">{{icon "trash"}} {{tx $p "Delete list"}}</button></form>
+        {{if $l.Count}}<form method="post" action="/lists/manage" data-confirm="{{tr "Take every entry out of “%s”? They stay in your library." $l.Name}}">{{template "csrf" $p}}<input type="hidden" name="id" value="{{$l.ID}}"><input type="hidden" name="op" value="clear"><button class="btn small ghost">{{icon "x"}} {{tr "Empty"}}</button></form>{{end}}
+        <form method="post" action="/lists/{{$l.ID}}/delete" data-confirm="{{tr "Delete the list “%s”? Its entries stay in your library." $l.Name}}">{{template "csrf" $p}}<input type="hidden" name="entries" value="keep"><button class="btn small danger" title="{{tr "Entries stay in your library"}}">{{icon "trash"}} {{tr "Delete list"}}</button></form>
       </div></td>
     </tr>{{end}}</tbody>
   </table></div>
-  <p class="muted small">To delete a list <i>and</i> the titles in it, open the list → Edit list.</p>
+  <p class="muted small">{{trh "To delete a list <i>and</i> the titles in it, open the list → Edit list."}}</p>
 </section>
 {{end}}
 {{end}}

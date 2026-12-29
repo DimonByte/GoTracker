@@ -20,6 +20,7 @@ type watchLinkView struct {
 	Verb string // "Watch on"
 }
 
+// i18n: text
 func linkVerb(t core.MediaType) string {
 	switch t.Info().ConsumeWord {
 	case "read":

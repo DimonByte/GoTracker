@@ -177,6 +177,7 @@ func validCustomKey(k MediaType) bool {
 func (t MediaType) IsBuiltin() bool { return isBuiltin(t) }
 
 // Info returns presentation info for a type (zero value + Key when unknown).
+// i18n: text
 func (t MediaType) Info() TypeInfo {
 	if i, ok := types.Load().idx[t]; ok {
 		return i

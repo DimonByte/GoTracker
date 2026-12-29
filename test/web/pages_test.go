@@ -111,6 +111,38 @@ func TestEveryPageRenders(t *testing.T) {
 			t.Errorf("%s: a value was rejected by the template escaper (ZgotmplZ)", p)
 		}
 	}
+	// the same pages in the language that marks what was looked up
+	set.Language = pseudoLang
+	st.SaveUserSettings(u.ID, set)
+	skipped := map[string]string{}
+	more := []string{"/disc", "/goals", "/grid", "/library/health", "/limits", "/lists/1", "/party", "/people", "/people?kind=character", "/people/view?kind=person&name=Jane+Actor", "/people/view?kind=character&name=Hero",
+		"/people/peek?kind=person&name=Jane+Actor", "/playnow", "/plays", "/radar", "/rank", "/rank?type=tv", "/scan", "/schedule", "/screenshots", "/seasons", "/seasons?view=list", "/studios",
+		"/tv", "/tv/library/tv", fmt.Sprintf("/tv/entry/%d", e.ID), "/tv/playnow", "/tv/search?q=test", "/tv/recommendations", "/watch-orders", "/welcome", "/welcome?step=2", "/favorites/tiers", "/admin/errlog",
+		fmt.Sprintf("/entry/%d/cast", e.ID), fmt.Sprintf("/entry/%d/staff", e.ID), fmt.Sprintf("/entry/%d/history", e.ID), "/tags/peek?name=Drama&kind=genre", "/cache", "/library/all?hidden=1", "/library/tv?tab=stats", "/library/tv?similar=1"}
+	for _, design := range [][4]string{{}, {"a", "b", "a", "b"}, {"b", "b", "classic", "c"}} {
+		set.TVShowAll = true
+		set.EntryDesign, set.LibraryDesign, set.TagDesign, set.PeopleDesign = design[0], design[1], design[2], design[3]
+		st.SaveUserSettings(u.ID, set)
+		for _, p := range append(more, pages...) {
+			if strings.Contains(p, "scan=1") {
+				continue // lists the games installed on this computer
+			}
+			_, body := get(p)
+			if strings.Contains(body, "%!") {
+				t.Errorf("%s: a value is missing from a text", p)
+			}
+			if strings.HasPrefix(strings.TrimSpace(body), "<") {
+				for _, w := range notLooked(body) {
+					if skipped[w] == "" && !isData(w) {
+						skipped[w] = p
+					}
+				}
+			}
+		}
+	}
+	for w, p := range skipped {
+		t.Errorf("%s: not from the language files: %s", p, w)
+	}
 	if strings.Contains(logs.String(), "render") || strings.Contains(logs.String(), "template") {
 		t.Errorf("render errors:\n%s", logs.String())
 	}

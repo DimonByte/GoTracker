@@ -1,31 +1,31 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$u := .User.Settings}}
 <div class="page-head">
-  <div><h1>{{icon "chat"}} Comments, markers and screenshots</h1>
-  <p class="muted">Everyone who has a title sees its comments and can reply. Markers and screenshots are only yours.</p></div>
-  <a class="btn ghost" href="/screenshots">{{icon "photo"}} All my screenshots</a>
+  <div><h1>{{icon "chat"}} {{tr "Comments, markers and screenshots"}}</h1>
+  <p class="muted">{{tr "Everyone who has a title sees its comments and can reply. Markers and screenshots are only yours."}}</p></div>
+  <a class="btn ghost" href="/screenshots">{{icon "photo"}} {{tr "All my screenshots"}}</a>
 </div>
 <form method="get" action="/comments" class="toolbar" data-autosubmit>
-  <input type="search" name="q" value="{{$d.Q}}" placeholder="Search titles, comments and names…" aria-label="Search" class="grow">
-  <select name="show" aria-label="Show"><option value="">Everything</option>{{range $k, $v := dict "comments" "Comments" "markers" "Markers" "shots" "Screenshots"}}<option value="{{$k}}"{{if eq $k $d.Show}} selected{{end}}>{{$v}}</option>{{end}}</select>
-  <select name="who" aria-label="From"><option value="">From everyone</option><option value="me"{{if eq $d.Who "me"}} selected{{end}}>I took part in</option><option value="others"{{if eq $d.Who "others"}} selected{{end}}>From others</option></select>
-  <select name="type" aria-label="Library"><option value="">Every library</option>{{range types}}<option value="{{.Key}}"{{if eq (print .Key) $d.TypeF}} selected{{end}}>{{.Name}}</option>{{end}}</select>
-  <select name="sort" aria-label="Sort"><option value="">Latest first</option><option value="old"{{if eq $d.Sort "old"}} selected{{end}}>Oldest first</option><option value="title"{{if eq $d.Sort "title"}} selected{{end}}>By title</option></select>
+  <input type="search" name="q" value="{{$d.Q}}" placeholder="{{tr "Search titles, comments and names…"}}" aria-label="{{tr "Search"}}" class="grow">
+  <select name="show" aria-label="{{tr "Show"}}"><option value="">{{tr "Everything"}}</option>{{range $k, $v := dict "comments" (tr "Comments") "markers" (tr "Markers") "shots" (tr "Screenshots")}}<option value="{{$k}}"{{if eq $k $d.Show}} selected{{end}}>{{$v}}</option>{{end}}</select>
+  <select name="who" aria-label="{{tr "From"}}"><option value="">{{tr "From everyone"}}</option><option value="me"{{if eq $d.Who "me"}} selected{{end}}>{{tr "I took part in"}}</option><option value="others"{{if eq $d.Who "others"}} selected{{end}}>{{tr "From others"}}</option></select>
+  <select name="type" aria-label="{{tr "Library"}}"><option value="">{{tr "Every library"}}</option>{{range types}}<option value="{{.Key}}"{{if eq (print .Key) $d.TypeF}} selected{{end}}>{{trv .Name}}</option>{{end}}</select>
+  <select name="sort" aria-label="{{tr "Sort"}}"><option value="">{{tr "Latest first"}}</option><option value="old"{{if eq $d.Sort "old"}} selected{{end}}>{{tr "Oldest first"}}</option><option value="title"{{if eq $d.Sort "title"}} selected{{end}}>{{tr "By title"}}</option></select>
 </form>
 {{range $g := $d.Groups}}{{$e := .E}}{{$ti := typeInfo $e.Media.Type}}
 <section class="panel talk{{if eq $e.Visibility "blur"}} ent-blur{{end}}" id="t{{$e.ID}}">
   <a class="talk-cover" href="/entry/{{$e.ID}}#comments" aria-hidden="true" tabindex="-1">{{if $e.Cover}}<img src="{{img $e.Cover}}" alt="" loading="lazy" decoding="async">{{else}}<span class="noimg">{{icon $ti.Icon}}</span>{{end}}</a>
   <div class="talk-main">
-    <div class="talk-head"><h2><a href="/entry/{{$e.ID}}#comments">{{titleOf $u $e.Media}}</a></h2><span class="muted small">{{$ti.Singular}}{{with .Comments}}, {{.}} {{if eq . 1}}comment{{else}}comments{{end}}{{end}}{{with .Markers}}, {{.}} {{if eq . 1}}marker{{else}}markers{{end}}{{end}}{{with .Pics}}, {{.}} {{if eq . 1}}screenshot{{else}}screenshots{{end}}{{end}}</span></div>
+    <div class="talk-head"><h2><a href="/entry/{{$e.ID}}#comments">{{titleOf $u $e.Media}}</a></h2><span class="muted small">{{$ti.Singular}}{{with .Comments}}, {{.}} {{if eq . 1}}{{tr "comment"}}{{else}}{{tr "comments"}}{{end}}{{end}}{{with .Markers}}, {{.}} {{if eq . 1}}{{tr "marker"}}{{else}}{{tr "markers"}}{{end}}{{end}}{{with .Pics}}, {{.}} {{if eq . 1}}{{tr "screenshot"}}{{else}}{{tr "screenshots"}}{{end}}{{end}}</span></div>
     {{$back := printf "%s#t%d" $p.Req.URL.RequestURI $e.ID}}
     {{range .Threads}}{{template "thread" (dict "P" $p "T" . "Back" $back "Unit" $ti.UnitShort)}}{{end}}
-    <details class="reply talk-new"><summary class="btn small ghost">{{icon "chat"}} Write a comment</summary>
+    <details class="reply talk-new"><summary class="btn small ghost">{{icon "chat"}} {{tr "Write a comment"}}</summary>
       <form method="post" action="/entry/{{$e.ID}}/comments" class="stack comment-form">{{template "csrf" $p}}<input type="hidden" name="back" value="{{$back}}">
-        <textarea name="body" rows="2" maxlength="4000" required aria-label="Comment on {{$e.Media.Title}}" placeholder="Write a comment… (Ctrl+Enter posts it)"></textarea>
-        <div class="row gap wrap">{{if $ti.Unit}}<label class="small">{{if eq $ti.ConsumeWord "read"}}Chapter{{else}}Episode{{end}} <input type="number" name="episode" min="0" class="num-sm"></label>{{end}}<label class="check small"><input type="checkbox" name="spoiler"> Has spoilers (hidden until clicked)</label><button class="btn small primary">{{icon "chat"}} Post</button></div></form></details>
-    {{with .Shots}}<div class="talk-shots"><h3>Your markers and screenshots</h3><div class="shots shots-grid">{{range .}}{{template "shotCard" (dict "P" $p "S" . "Back" $back "ShowEntry" false)}}{{end}}</div>
-      {{if gt (add $g.Markers $g.Pics) (len .)}}<a class="small" href="/screenshots?entry={{$e.ID}}">See all of them</a>{{end}}</div>{{end}}
+        <textarea name="body" rows="2" maxlength="4000" required aria-label="{{tr "Comment on %s" $e.Media.Title}}" placeholder="{{tr "Write a comment… (Ctrl+Enter posts it)"}}"></textarea>
+        <div class="row gap wrap">{{if $ti.Unit}}<label class="small">{{if eq $ti.ConsumeWord "read"}}{{tr "Chapter"}}{{else}}{{tr "Episode"}}{{end}} <input type="number" name="episode" min="0" class="num-sm"></label>{{end}}<label class="check small"><input type="checkbox" name="spoiler"> {{tr "Has spoilers (hidden until clicked)"}}</label><button class="btn small primary">{{icon "chat"}} {{tr "Post"}}</button></div></form></details>
+    {{with .Shots}}<div class="talk-shots"><h3>{{tr "Your markers and screenshots"}}</h3><div class="shots shots-grid">{{range .}}{{template "shotCard" (dict "P" $p "S" . "Back" $back "ShowEntry" false)}}{{end}}</div>
+      {{if gt (add $g.Markers $g.Pics) (len .)}}<a class="small" href="/screenshots?entry={{$e.ID}}">{{tr "See all of them"}}</a>{{end}}</div>{{end}}
   </div>
 </section>
-{{else}}<div class="empty"><p>{{if or $d.Q $d.Show $d.Who $d.TypeF}}Nothing matches these filters.{{else}}Nothing here yet. Write the first comment on an entry's Comments tab, or save a marker or screenshot in the video player.{{end}}</p></div>{{end}}
-{{if gt $d.Pages 1}}<nav class="pager" aria-label="Pages">{{with $d.Prev}}<a class="btn small" href="{{.}}">{{icon "arrow-left"}} Newer</a>{{end}}<span class="muted small">Page {{$d.Page}} of {{$d.Pages}}</span>{{with $d.Next}}<a class="btn small" href="{{.}}">Next page</a>{{end}}</nav>{{end}}
+{{else}}<div class="empty"><p>{{if or $d.Q $d.Show $d.Who $d.TypeF}}{{tr "Nothing matches these filters."}}{{else}}{{tr "Nothing here yet. Write the first comment on an entry's Comments tab, or save a marker or screenshot in the video player."}}{{end}}</p></div>{{end}}
+{{if gt $d.Pages 1}}<nav class="pager" aria-label="{{tr "Pages"}}">{{with $d.Prev}}<a class="btn small" href="{{.}}">{{icon "arrow-left"}} {{tr "Newer"}}</a>{{end}}<span class="muted small">{{tr "Page %s of %s" $d.Page $d.Pages}}</span>{{with $d.Next}}<a class="btn small" href="{{.}}">{{tr "Next page"}}</a>{{end}}</nav>{{end}}
 {{end}}

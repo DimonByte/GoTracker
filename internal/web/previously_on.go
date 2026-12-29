@@ -72,6 +72,7 @@ func (s *Server) previouslyOn(u *core.User, e *core.Entry, now time.Time) *prevO
 }
 
 // sinceWords: "16 days", "5 weeks", "3 months", "over a year".
+// i18n: text
 func sinceWords(d time.Duration) string {
 	days := int(d.Hours() / 24)
 	switch {

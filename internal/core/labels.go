@@ -4,6 +4,7 @@ import "strings"
 
 // formatLabels gives the sites' format codes ("TV_SHORT", "movie", "game") one spelling,
 // so Statistics doesn't list the same format twice in different cases.
+// i18n: text
 var formatLabels = map[string]string{
 	"tv": "TV", "tv_short": "TV short", "tv short": "TV short", "movie": "Movie", "special": "Special",
 	"ova": "OVA", "ona": "ONA", "music": "Music", "manga": "Manga", "novel": "Novel",

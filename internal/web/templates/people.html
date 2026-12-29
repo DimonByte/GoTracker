@@ -2,19 +2,19 @@
 <div class="lib-head">
   <div class="page-head">
     <div><h1>{{icon "users"}} {{t $p "people.title"}}</h1>
-    <p class="muted small">{{$d.Total}} found · everyone in the cast and crew of the titles you track, from the metadata GoTracker keeps with each title — nothing is looked up online here.</p></div>
+    <p class="muted small">{{tr "%s found" $d.Total}} · {{tr "everyone in the cast and crew of the titles you track, from the metadata GoTracker keeps with each title — nothing is looked up online here."}}</p></div>
   </div>
-  <nav class="tabs status-tabs" aria-label="Show">
-    <a href="/people?kind=character{{if $d.ShowHidden}}&amp;hidden=1{{end}}" class="{{if eq $d.Kind "character"}}active{{end}}">{{icon "mask"}} Characters <em>{{$d.NChars}}</em></a>
-    <a href="/people?kind=person{{if $d.ShowHidden}}&amp;hidden=1{{end}}" class="{{if eq $d.Kind "person"}}active{{end}}">{{icon "user"}} People <em>{{$d.NPeople}}</em></a>
-    <a href="/people?kind=all{{if $d.ShowHidden}}&amp;hidden=1{{end}}" class="{{if eq $d.Kind "all"}}active{{end}}">{{icon "users"}} Everyone <em>{{add $d.NChars $d.NPeople}}</em></a>
-    {{if $d.ShowHidden}}<a href="/people?kind={{$d.Kind}}" title="Back to the list">{{icon "eye"}} Back to the list</a>{{else if $d.Hidden}}<a href="/people?kind={{$d.Kind}}&amp;hidden=1" title="People and characters you removed from this list">{{icon "eye-off"}} Removed <em>{{$d.Hidden}}</em></a>{{end}}
+  <nav class="tabs status-tabs" aria-label="{{tr "Show"}}">
+    <a href="/people?kind=character{{if $d.ShowHidden}}&amp;hidden=1{{end}}" class="{{if eq $d.Kind "character"}}active{{end}}">{{icon "mask"}} {{tr "Characters"}} <em>{{$d.NChars}}</em></a>
+    <a href="/people?kind=person{{if $d.ShowHidden}}&amp;hidden=1{{end}}" class="{{if eq $d.Kind "person"}}active{{end}}">{{icon "user"}} {{tr "People"}} <em>{{$d.NPeople}}</em></a>
+    <a href="/people?kind=all{{if $d.ShowHidden}}&amp;hidden=1{{end}}" class="{{if eq $d.Kind "all"}}active{{end}}">{{icon "users"}} {{tr "Everyone"}} <em>{{add $d.NChars $d.NPeople}}</em></a>
+    {{if $d.ShowHidden}}<a href="/people?kind={{$d.Kind}}" title="{{tr "Back to the list"}}">{{icon "eye"}} {{tr "Back to the list"}}</a>{{else if $d.Hidden}}<a href="/people?kind={{$d.Kind}}&amp;hidden=1" title="{{tr "People and characters you removed from this list"}}">{{icon "eye-off"}} {{tr "Removed"}} <em>{{$d.Hidden}}</em></a>{{end}}
   </nav>
 </div>
 
-{{if or (gt (len $d.Langs) 1) $d.Lang}}<nav class="lang-tabs" aria-label="{{tx $p "Language"}}">
-  <a href="?{{withQuery $p.Req "lang" ""}}" class="{{if not $d.Lang}}on{{end}}">{{icon "globe"}} {{tx $p "Any language"}}</a>
-  {{range $d.Langs}}<a href="?{{withQuery $p.Req "lang" .Lang}}" class="{{if .On}}on{{end}}">{{if .Flag}}{{.Flag}}{{else}}{{icon "globe"}}{{end}} {{tx $p .Lang}} <em>{{.N}}</em></a>{{end}}
+{{if or (gt (len $d.Langs) 1) $d.Lang}}<nav class="lang-tabs" aria-label="{{tr "Language"}}">
+  <a href="?{{withQuery $p.Req "lang" ""}}" class="{{if not $d.Lang}}on{{end}}">{{icon "globe"}} {{tr "Any language"}}</a>
+  {{range $d.Langs}}<a href="?{{withQuery $p.Req "lang" .Lang}}" class="{{if .On}}on{{end}}">{{if .Flag}}{{.Flag}}{{else}}{{icon "globe"}}{{end}} {{tr .Lang}} <em>{{.N}}</em></a>{{end}}
 </nav>{{end}}
 {{template "peopleBar" .}}
 
@@ -23,10 +23,10 @@
   <a class="people-tile k-{{.Kind}}" href="/people/view?kind={{.Kind}}&amp;name={{.Name}}{{with .Variant}}&amp;v={{.}}{{end}}">
     {{if .Image}}<img loading="lazy" decoding="async" src="{{img .Image}}" alt="" width="72" height="96">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}
     <span class="pt-text"><b>{{.Name}}</b>{{with .Native}}<small class="muted">{{.}}</small>{{end}}
-      <small class="muted">{{if eq .Kind "character"}}Character{{$by := .Others}}{{if $d.Lang}}{{$by = index .Langs $d.Lang}}{{end}}{{with $by}} · {{index . 0}}{{end}}{{else}}{{range $i, $r := .Roles}}{{if lt $i 2}}{{if $i}}, {{end}}{{$r}}{{end}}{{end}}{{end}}</small>
-      <small><em>{{len .Titles}}</em> {{if eq (len .Titles) 1}}title{{else}}titles{{end}}{{with index .Titles 0}} · {{.Title}}{{end}}</small></span>
+      <small class="muted">{{if eq .Kind "character"}}{{tr "Character"}}{{$by := .Others}}{{if $d.Lang}}{{$by = index .Langs $d.Lang}}{{end}}{{with $by}} · {{index . 0}}{{end}}{{else}}{{range $i, $r := .Roles}}{{if lt $i 2}}{{if $i}}, {{end}}{{trv $r}}{{end}}{{end}}{{end}}</small>
+      <small><em>{{len .Titles}}</em> {{if eq (len .Titles) 1}}{{tr "title"}}{{else}}{{tr "titles"}}{{end}}{{with index .Titles 0}} · {{.Title}}{{end}}</small></span>
   </a>{{end}}
 </div>
 {{template "peoplePager" .}}
-{{else}}<div class="empty"><p>{{if or $d.Q $d.Adv}}Nobody matches.{{else}}No cast or crew yet: they come with the metadata of your titles (TMDB, AniList, IGDB…).{{end}}</p></div>{{end}}
+{{else}}<div class="empty"><p>{{if or $d.Q $d.Adv}}{{tr "Nobody matches."}}{{else}}{{tr "No cast or crew yet: they come with the metadata of your titles (TMDB, AniList, IGDB…)."}}{{end}}</p></div>{{end}}
 {{end}}

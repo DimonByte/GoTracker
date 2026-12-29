@@ -37,6 +37,7 @@ func (AniDB) KeyRequired() bool       { return true }
 // ExtraKeys lists additional settings shown in Data Providers → Global metadata.
 func (AniDB) ExtraKeys() []string { return []string{"anidb_clientver"} }
 
+// i18n: text
 func (AniDB) Notice() string {
 	return "Needs your own registered AniDB HTTP client (name + version). Used for ratings, 18+ flags and details by id; it has no search."
 }

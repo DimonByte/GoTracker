@@ -24,10 +24,11 @@ func (s *Server) activityJSON(w http.ResponseWriter, r *http.Request) {
 		ID, Name, Current string
 		Done, Total       int
 	}
+	lang := s.langOf(r)
 	var jobs []job
 	for _, j := range s.Jobs.List(u.ID) {
 		if j.Status == "running" {
-			jobs = append(jobs, job{j.ID, j.Name, j.Current, j.Done, j.Total})
+			jobs = append(jobs, job{j.ID, trValue(lang, j.Name), TMessage(lang, j.Current), j.Done, j.Total})
 		}
 	}
 	busy := len(jobs)

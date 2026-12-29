@@ -1,29 +1,29 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$f := $d.F}}
 <div class="page-head">
-  <div><h1>{{icon "clock"}} History</h1><p class="muted">Every change to your library — what changed, from what to what, and whether it came from you, an import, a sync, the API or a media-server webhook. {{$d.Total}} events.</p></div>
-  <form method="post" action="/history/clear" class="row gap" data-confirm="Clear this part of your history log? Your library is not affected.">{{template "csrf" $p}}
-    <select name="range" aria-label="How much to clear"><option value="hour">The last hour</option><option value="today">Today</option><option value="week">The last 7 days</option><option value="month">The last 30 days</option><option value="year">The last year</option><option value="all">All of it</option></select>
-    <button class="btn ghost small">{{icon "trash"}} Clear history</button></form>
+  <div><h1>{{icon "clock"}} {{tr "History"}}</h1><p class="muted">{{tr "Every change to your library — what changed, from what to what, and whether it came from you, an import, a sync, the API or a media-server webhook. %s events." $d.Total}}</p></div>
+  <form method="post" action="/history/clear" class="row gap" data-confirm="{{tr "Clear this part of your history log? Your library is not affected."}}">{{template "csrf" $p}}
+    <select name="range" aria-label="{{tr "How much to clear"}}"><option value="hour">{{tr "The last hour"}}</option><option value="today">{{tr "Today"}}</option><option value="week">{{tr "The last 7 days"}}</option><option value="month">{{tr "The last 30 days"}}</option><option value="year">{{tr "The last year"}}</option><option value="all">{{tr "All of it"}}</option></select>
+    <button class="btn ghost small">{{icon "trash"}} {{tr "Clear history"}}</button></form>
 </div>
 <nav class="tabs">
-  {{range $k, $v := dict "" "All" "update" "Edits" "add" "Added" "delete" "Deleted" "sync" "Syncs" "import" "Imports" "metadata" "Metadata" "merge" "Merges" "settings" "Settings"}}
+  {{range $k, $v := dict "" (tr "All") "update" (tr "Edits") "add" (tr "Added") "delete" (tr "Deleted") "sync" (tr "Syncs") "import" (tr "Imports") "metadata" (tr "Metadata") "merge" (tr "Merges") "settings" (tr "Settings")}}
   <a href="?action={{$k}}" class="{{if eq $f.Action $k}}active{{end}}">{{$v}}</a>{{end}}
 </nav>
 <form class="toolbar" method="get">
   <input type="hidden" name="action" value="{{$f.Action}}">
-  <input name="q" value="{{$f.Query}}" placeholder="Search titles…" class="grow">
-  <select name="type"><option value="">All types</option>{{range types}}<option value="{{.Key}}" {{if eq .Key $f.Type}}selected{{end}}>{{.Name}}</option>{{end}}</select>
-  <select name="source"><option value="">Any source</option>{{range $k, $v := dict "web" "You (web)" "api" "API" "webhook" "Webhooks" "sync" "Sync" "import" "Import" "scanner" "Scanner"}}<option value="{{$k}}" {{if eq $k $f.Source}}selected{{end}}>{{$v}}</option>{{end}}</select>
-  <button class="btn">Filter</button>
+  <input name="q" value="{{$f.Query}}" placeholder="{{tr "Search titles…"}}" class="grow">
+  <select name="type"><option value="">{{tr "All types"}}</option>{{range types}}<option value="{{.Key}}" {{if eq .Key $f.Type}}selected{{end}}>{{trv .Name}}</option>{{end}}</select>
+  <select name="source"><option value="">{{tr "Any source"}}</option>{{range $k, $v := dict "web" (tr "You (web)") "api" "API" "webhook" (tr "Webhooks") "sync" (tr "Sync") "import" (tr "Import") "scanner" (tr "Scanner")}}<option value="{{$k}}" {{if eq $k $f.Source}}selected{{end}}>{{$v}}</option>{{end}}</select>
+  <button class="btn">{{tr "Filter"}}</button>
 </form>
-{{with $f.Day}}<div class="flash info">{{icon "calendar"}} Showing <b>{{date .}}</b>. <a href="/history">Show all days</a> · <a href="/stats">Back to statistics</a></div>{{end}}
-{{with $d.DayActs}}<section class="panel"><div class="panel-head"><h2>{{icon "chart"}} Activity that day</h2></div>
+{{with $f.Day}}<div class="flash info">{{icon "calendar"}} {{tr "Showing"}} <b>{{date .}}</b>. <a href="/history">{{tr "Show all days"}}</a> · <a href="/stats">{{tr "Back to statistics"}}</a></div>{{end}}
+{{with $d.DayActs}}<section class="panel"><div class="panel-head"><h2>{{icon "chart"}} {{tr "Activity that day"}}</h2></div>
   <ul class="feed">{{range .}}<li>{{if .Cover}}<img decoding="async" loading="lazy" src="{{img .Cover}}" alt="">{{else}}<span class="ph">{{icon (typeInfo .Type).Icon}}</span>{{end}}
-    <div><a href="/entry/{{.EntryID}}" class="strong">{{.Title}}</a> <span class="muted">{{if eq .Kind "progress"}}+{{.Amount}} {{(typeInfo .Type).UnitShort}}{{else if eq .Kind "status"}}→ {{.Detail}}{{else}}{{.Kind}}{{end}}{{if .Minutes}} · {{minutes .Minutes}}{{end}}</span></div></li>{{end}}</ul></section>{{end}}
-{{if not $d.Days}}{{if not $d.DayActs}}{{template "empty" "Nothing recorded for this selection."}}{{end}}{{end}}
+    <div><a href="/entry/{{.EntryID}}" class="strong">{{.Title}}</a> <span class="muted">{{if eq .Kind "progress"}}+{{.Amount}} {{(typeInfo .Type).UnitShort}}{{else if eq .Kind "status"}}→ {{.Detail}}{{else}}{{trv .Kind}}{{end}}{{if .Minutes}} · {{minutes .Minutes}}{{end}}</span></div></li>{{end}}</ul></section>{{end}}
+{{if not $d.Days}}{{if not $d.DayActs}}{{template "empty" (tr "Nothing recorded for this selection.")}}{{end}}{{end}}
 {{range $d.Days}}
 <section class="section">
-  <div class="section-head"><h2>{{.Label}}</h2></div>
+  <div class="section-head"><h2>{{trv .Label}}</h2></div>
   <ul class="timeline">{{range .Events}}{{$ev := .}}
     <li class="ev ev-{{.Action}}">
       <span class="ev-dot"></span>
@@ -31,16 +31,16 @@
       <div class="ev-body">
         <div>{{if .EntryID}}<a class="strong" href="/entry/{{.EntryID}}">{{.Title}}</a>{{else if .Title}}<span class="strong">{{.Title}}</span>{{end}}
           {{if eq .Action "update"}} — <span class="muted">{{fieldLabel .Field}}</span>
-            {{if eq .Field "notes"}}edited{{else}}<span class="from">{{histValue $p.RS .MediaType .Field .Old}}</span> → <span class="to">{{histValue $p.RS .MediaType .Field .New}}</span>{{end}}
-          {{else if eq .Action "add"}} — added as <b>{{histValue $p.RS .MediaType "status" .New}}</b>
-          {{else if eq .Action "delete"}} — <span class="warn">removed from library</span>{{if $ev.Old}} (was {{histValue $p.RS $ev.MediaType "status" $ev.Old}}){{end}}
-          {{else}} {{.Detail}}{{end}}
+            {{if eq .Field "notes"}}{{tr "edited"}}{{else}}<span class="from">{{histValue $p.RS .MediaType .Field .Old}}</span> → <span class="to">{{histValue $p.RS .MediaType .Field .New}}</span>{{end}}
+          {{else if eq .Action "add"}} {{trh "— added as <b>%s</b>" (tags) (trv (histValue $p.RS .MediaType "status" .New))}}
+          {{else if eq .Action "delete"}} — <span class="warn">{{tr "removed from library"}}</span>{{if $ev.Old}} {{tr "(was %s)" (histValue $p.RS $ev.MediaType "status" $ev.Old)}}{{end}}
+          {{else}} {{trv .Detail}}{{end}}
         </div>
-        <div class="muted small"><time data-dt="{{.TS}}">{{localTime .TS}}</time> · {{.Source}}{{with .MediaType}} · {{(typeInfo .).Singular}}{{end}}</div>
+        <div class="muted small"><time data-dt="{{.TS}}">{{localTime .TS}}</time> · {{trv .Source}}{{with .MediaType}} · {{(typeInfo .).Singular}}{{end}}</div>
       </div>
     </li>{{end}}
   </ul>
 </section>
 {{end}}
-{{if gt $d.Pages 1}}<div class="pager">{{if gt $d.Page 1}}<a class="btn" href="?{{pageQuery $p.Req (sub $d.Page 1)}}">{{icon "arrow-left"}} Newer</a>{{end}}<span class="muted">Page {{$d.Page}} of {{$d.Pages}}</span>{{if lt $d.Page $d.Pages}}<a class="btn" href="?{{pageQuery $p.Req (add $d.Page 1)}}">Older {{icon "arrow-right"}}</a>{{end}}</div>{{end}}
+{{if gt $d.Pages 1}}<div class="pager">{{if gt $d.Page 1}}<a class="btn" href="?{{pageQuery $p.Req (sub $d.Page 1)}}">{{icon "arrow-left"}} {{tr "Newer"}}</a>{{end}}<span class="muted">{{tr "Page %s of %s" $d.Page $d.Pages}}</span>{{if lt $d.Page $d.Pages}}<a class="btn" href="?{{pageQuery $p.Req (add $d.Page 1)}}">{{tr "Older"}} {{icon "arrow-right"}}</a>{{end}}</div>{{end}}
 {{end}}

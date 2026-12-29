@@ -34,6 +34,7 @@ type Feature struct {
 }
 
 // Features lists them in the order they are shown.
+// i18n: text
 var Features = []Feature{
 	{FeatPlay, "Play and read files", "Videos, music, books and comics from this server, the Play now page and the disc drive", "play or read files from this server", "Watching and playing"},
 	{FeatGames, "Start games", "The Play button on games, and opening files in other programs", "start games or open files in other programs", "Watching and playing"},

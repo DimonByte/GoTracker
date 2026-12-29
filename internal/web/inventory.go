@@ -27,6 +27,7 @@ type invRow struct {
 }
 
 // invStates are the choices under State.
+// i18n: text
 var invStates = [][2]string{{"here", "Here"}, {"lent", "Lent out"}, {"overdue", "Overdue"}, {"bare", "No details yet"}}
 
 // invFilter is one group of filters: its key in the address and each row's value.
@@ -49,6 +50,7 @@ func plainOr(v, none string) []string {
 // invNone is a filter's value for copies that have nothing filled in there.
 const invNone = "-"
 
+// i18n: text
 func invFilters() []invFilter {
 	same := func(none string) func(string) string {
 		return func(v string) string {

@@ -1,37 +1,37 @@
 {{define "content"}}
-<ol class="wiz-nav"><li><a href="#step-account">Account</a></li><li><a href="#step-protect">Protection</a></li><li><a href="#step-data">Your data</a></li></ol>
+<ol class="wiz-nav"><li><a href="#step-account">{{tr "Account"}}</a></li><li><a href="#step-protect">{{tr "Protection"}}</a></li><li><a href="#step-data">{{tr "Your data"}}</a></li></ol>
 <form method="post" action="/setup" class="stack wiz" data-wizard>
   <section class="stack" id="step-account" data-step>
-    <h1>Welcome</h1>
-    <p class="muted">Make your account. It's the administrator's: it can change every setting and add accounts for others later.</p>
-    <label>Username<input name="username" required minlength="2" maxlength="32" autocomplete="username" autofocus></label>
-    <label>Password<span class="hint">8 or more characters</span><input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
-    <label>Repeat password<input type="password" name="password2" required minlength="8" autocomplete="new-password" data-same="password"></label>
-    <div class="wiz-foot"><button type="button" class="btn primary" data-step-to="next">Next</button></div>
+    <h1>{{tr "Welcome"}}</h1>
+    <p class="muted">{{tr "Make your account. It's the administrator's: it can change every setting and add accounts for others later."}}</p>
+    <label>{{tr "Username"}}<input name="username" required minlength="2" maxlength="32" autocomplete="username" autofocus></label>
+    <label>{{tr "Password"}}<span class="hint">{{tr "8 or more characters"}}</span><input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
+    <label>{{tr "Repeat password"}}<input type="password" name="password2" required minlength="8" autocomplete="new-password" data-same="password"></label>
+    <div class="wiz-foot"><button type="button" class="btn primary" data-step-to="next">{{tr "Next"}}</button></div>
   </section>
 
   <section class="stack" id="step-protect" data-step>
-    <h1>Extra protection</h1>
-    <p class="muted">Both are optional and can be turned on later. Most people at home don't need them.</p>
-    <label class="check wiz-choice"><input type="checkbox" name="vault"> <span><b>Encrypt my private notes</b><span class="hint">Notes, tags and linked-account tokens, with my password. If I lose it, they <b>can't be recovered</b>, not even by an admin. Later: Settings → Privacy</span></span></label>
+    <h1>{{tr "Extra protection"}}</h1>
+    <p class="muted">{{tr "Both are optional and can be turned on later. Most people at home don't need them."}}</p>
+    <label class="check wiz-choice"><input type="checkbox" name="vault"> <span><b>{{tr "Encrypt my private notes"}}</b><span class="hint">{{trh "Notes, tags and linked-account tokens, with my password. If I lose it, they <b>can't be recovered</b>, not even by an admin. Later: Settings → Privacy"}}</span></span></label>
     <div class="setup-enc stack">
-      <label class="check wiz-choice"><input type="checkbox" name="encrypt_db"> <span><b>Encrypt the whole database</b><span class="hint">Everything GoTracker keeps, and its backups. It asks for a passphrase every time it starts. If that is lost, the database <b>can't be opened</b>. Later: Admin → Encryption</span></span></label>
+      <label class="check wiz-choice"><input type="checkbox" name="encrypt_db"> <span><b>{{tr "Encrypt the whole database"}}</b><span class="hint">{{trh "Everything GoTracker keeps, and its backups. It asks for a passphrase every time it starts. If that is lost, the database <b>can't be opened</b>. Later: Admin → Encryption"}}</span></span></label>
       <div class="setup-enc-fields stack">
-        <label>Database passphrase<input type="password" name="passphrase" data-need minlength="8" autocomplete="new-password"></label>
-        <label>Repeat the passphrase<input type="password" name="passphrase2" minlength="8" autocomplete="new-password" data-same="passphrase"></label>
+        <label>{{tr "Database passphrase"}}<input type="password" name="passphrase" data-need minlength="8" autocomplete="new-password"></label>
+        <label>{{tr "Repeat the passphrase"}}<input type="password" name="passphrase2" minlength="8" autocomplete="new-password" data-same="passphrase"></label>
       </div>
     </div>
-    <div class="wiz-foot"><button type="button" class="btn ghost" data-step-to="back">Back</button><button type="button" class="btn primary" data-step-to="next">Next</button></div>
+    <div class="wiz-foot"><button type="button" class="btn ghost" data-step-to="back">{{tr "Back"}}</button><button type="button" class="btn primary" data-step-to="next">{{tr "Next"}}</button></div>
   </section>
 
   <section class="stack setup-privacy" id="step-data" data-step>
-    <h1>Your data</h1>
-    <p class="muted">It stays on this computer. Nothing goes online until you turn a site on in the next steps.</p>
+    <h1>{{tr "Your data"}}</h1>
+    <p class="muted">{{tr "It stays on this computer. Nothing goes online until you turn a site on in the next steps."}}</p>
     {{template "dataUse" $.Data.Services}}
-    <p class="muted small">You can read this again any time in Settings → Privacy.</p>
-    {{with $.Data.License}}<details class="licence-peek"><summary>Read the licence (MIT)</summary><pre class="licence-text">{{.}}</pre></details>{{end}}
-    <label class="check"><input type="checkbox" name="accept_license" required> <span>I accept GoTracker's licence (MIT), and the terms of the online services above that it uses</span></label>
-    <div class="wiz-foot"><button type="button" class="btn ghost" data-step-to="back">Back</button><button class="btn primary">Create account</button></div>
+    <p class="muted small">{{tr "You can read this again any time in Settings → Privacy."}}</p>
+    {{with $.Data.License}}<details class="licence-peek"><summary>{{tr "Read the licence (MIT)"}}</summary><pre class="licence-text">{{.}}</pre></details>{{end}}
+    <label class="check"><input type="checkbox" name="accept_license" required> <span>{{tr "I accept GoTracker's licence (MIT), and the terms of the online services above that it uses"}}</span></label>
+    <div class="wiz-foot"><button type="button" class="btn ghost" data-step-to="back">{{tr "Back"}}</button><button class="btn primary">{{tr "Create account"}}</button></div>
   </section>
 </form>
 <script src="/static/wizard.js?v={{.AssetV}}" nonce="{{.Nonce}}"></script>

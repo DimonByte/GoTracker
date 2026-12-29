@@ -32,6 +32,7 @@ type milestone struct {
 }
 
 // describeActivity turns a logged activity into words, e.g. "Finished episode 4".
+// i18n: text
 func describeActivity(a core.Activity, ti core.TypeInfo, total int) (string, string) {
 	unit := strings.ToLower(ti.Unit)
 	one := strings.TrimSuffix(unit, "s")

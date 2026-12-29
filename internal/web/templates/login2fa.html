@@ -1,9 +1,9 @@
 {{define "content"}}
-<h2>{{icon "shield"}} Two-factor sign-in</h2>
-<p class="muted">Enter the 6-digit code from your authenticator app — or one of your recovery codes.</p>
+<h2>{{icon "shield"}} {{tr "Two-factor sign-in"}}</h2>
+<p class="muted">{{tr "Enter the 6-digit code from your authenticator app — or one of your recovery codes."}}</p>
 <form method="post" action="/login/2fa" class="stack">
-  <label>Code<input name="code" required autofocus autocomplete="one-time-code" inputmode="numeric" placeholder="123456"></label>
-  <button class="btn primary wide">Verify</button>
+  <label>{{tr "Code"}}<input name="code" required autofocus autocomplete="one-time-code" inputmode="numeric" placeholder="123456"></label>
+  <button class="btn primary wide">{{tr "Verify"}}</button>
 </form>
-<p class="muted center small"><a href="/login">{{icon "arrow-left"}} Start over</a></p>
+<p class="muted center small"><a href="/login">{{icon "arrow-left"}} {{tr "Start over"}}</a></p>
 {{end}}

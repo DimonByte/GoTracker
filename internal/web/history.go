@@ -96,6 +96,11 @@ func histValue(rs core.RatingSystem, t core.MediaType, field, v string) string {
 	return v
 }
 
+// words of the history that are stored as they are: what was done, and where
+var _ = []string{uiText("add"), uiText("score"), uiText("note"), uiText("review"), uiText("repeat"), uiText("play"),
+	uiText("web"), uiText("api"), uiText("webhook"), uiText("sync"), uiText("import"), uiText("scanner"), uiText("system"),
+	uiText("running"), uiText("done"), uiText("failed"), uiText("cancelled")}
+
 var fieldLabels = map[string]string{"status": "Status", "score": "Rating", "progress": "Progress", "repeats": "Repeats", "start_date": "Started",
 	"end_date": "Finished", "owned": "Owned", "owned_format": "Owned format", "favorite": "Favorite", "playtime": "Playtime", "local_path": "Local files",
 	"tags": "Tags", "notes": "Notes"}
@@ -167,13 +172,14 @@ func (s *Server) quickEditPage(w http.ResponseWriter, r *http.Request) {
 	p.Type = e.Media.Type
 	_ = u
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := s.pages["entry"].ExecuteTemplate(w, "quickedit", p); err != nil {
+	if err := s.tmpl(s.langOf(r), "entry").ExecuteTemplate(w, "quickedit", p); err != nil {
 		fmt.Fprintf(w, "template error: %v", err)
 	}
 }
 
 // Themes offered in Settings.
 // Themes lists the colour themes; Swatch is fixed CSS written here (never user input).
+// i18n: text
 var Themes = []struct {
 	Key, Name string
 	Swatch    template.CSS

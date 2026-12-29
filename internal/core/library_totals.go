@@ -42,6 +42,7 @@ func (s *Store) LibraryTotals(userID int64, t MediaType, kind string) LibraryTot
 }
 
 // RepeatedWord is "rewatched", "reread"… for a library ("repeated" for a mix).
+// i18n: text
 func (t MediaType) RepeatedWord() string {
 	switch t.Info().ConsumeWord {
 	case "watch":

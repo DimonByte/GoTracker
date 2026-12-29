@@ -47,6 +47,7 @@ type sharePage struct {
 
 const shareMax = 3000
 
+// i18n: text
 func (s *Server) librarySharePage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	t := core.MediaType(r.PathValue("type"))

@@ -87,7 +87,7 @@ func (s *Server) entryEpisodes(w http.ResponseWriter, r *http.Request) {
 	eps, errMsg := s.loadEpisodes(r, e)
 	p := s.page(r, "", "", s.episodeListData(u, e, eps, errMsg))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := s.pages["entry"].ExecuteTemplate(w, "eplist", p.Data); err != nil {
+	if err := s.tmpl(s.langOf(r), "entry").ExecuteTemplate(w, "eplist", p.Data); err != nil {
 		log.Printf("eplist: %v", err)
 	}
 }
@@ -102,7 +102,7 @@ func (s *Server) entrySeasons(w http.ResponseWriter, r *http.Request) {
 	eps, errMsg := s.loadEpisodes(r, e)
 	d := map[string]any{"E": e, "Seasons": s.withSeasonScores(u, e, buildSeasons(u, e, eps, s.Store.EpisodeRatings(u.ID, e.ID))), "Err": errMsg}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := s.pages["entry"].ExecuteTemplate(w, "seasoncards", d); err != nil {
+	if err := s.tmpl(s.langOf(r), "entry").ExecuteTemplate(w, "seasoncards", d); err != nil {
 		log.Printf("seasoncards: %v", err)
 	}
 }

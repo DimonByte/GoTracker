@@ -1,82 +1,82 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$u := $p.User.Settings}}
-{{with $d.Feat}}{{template "featured" (dict "U" $u "Items" . "Name" "Featured" "Class" "lib-featured" "Slide" true)}}{{end}}
+{{with $d.Feat}}{{template "featured" (dict "U" $u "Items" . "Name" (tr "Featured") "Class" "lib-featured" "Slide" true)}}{{end}}
 <div class="lib-head{{if $d.Banner}} has-banner{{end}}">
-  {{if not $p.User.Settings.LibQuickOff}}<nav class="lib-quick" aria-label="Your libraries">{{range $p.Types}}{{$n := index $p.Counts .Key}}{{$on := eq $p.Type .Key}}{{if true}}<a href="/library/{{.Key}}" class="{{if $on}}on{{else if not $n}}lq-empty{{end}}"{{if $on}} aria-current="page"{{else}} data-movetype="{{.Key}}"{{end}} title="{{.Name}}: {{$n}}{{if not $on}} · drop an entry here to move it to {{.Name}}{{end}}">{{icon .Icon}}<span>{{.Name}}</span></a>{{end}}{{end}}</nav>{{end}}
+  {{if not $p.User.Settings.LibQuickOff}}<nav class="lib-quick" aria-label="{{tr "Your libraries"}}">{{range $p.Types}}{{$n := index $p.Counts .Key}}{{$on := eq $p.Type .Key}}{{if true}}<a href="/library/{{.Key}}" class="{{if $on}}on{{else if not $n}}lq-empty{{end}}"{{if $on}} aria-current="page"{{else}} data-movetype="{{.Key}}"{{end}} title="{{trv .Name}}: {{$n}}{{if not $on}} · {{tr "drop an entry here to move it to %s" (trv .Name)}}{{end}}">{{icon .Icon}}<span>{{trv .Name}}</span></a>{{end}}{{end}}</nav>{{end}}
   {{with $d.Banner}}<div class="lib-banner" style="background-image:url('{{img .}}');opacity:{{div $u.BannerOpacity 1}}%;--blur:{{$u.BannerBlur}}px"{{if and $u.BannerRotate (gt (len $d.Banners) 1)}} data-banners="{{range $i, $b := $d.Banners}}{{if $i}}|{{end}}{{img $b}}{{end}}" data-rotate="{{$u.BannerRotate}}"{{end}}></div>{{end}}
   <div class="page-head">
     <div>
-      <h1>{{if .Type}}{{icon (typeInfo .Type).Icon}} {{end}}{{$d.Heading}}</h1>
-      {{with $d.Picked}}<div class="picked" aria-label="Filtered by">{{range .}}<a class="fchip on" href="{{.URL}}" title="Show all again (stop filtering by {{.Name}})">{{.Name}} {{icon "x"}}</a>{{end}}</div>{{end}}
+      <h1>{{if .Type}}{{icon (typeInfo .Type).Icon}} {{end}}{{trv $d.Heading}}</h1>
+      {{with $d.Picked}}<div class="picked" aria-label="{{tr "Filtered by"}}">{{range .}}<a class="fchip on" href="{{.URL}}" title="{{tr "Show all again (stop filtering by %s)" (trv .Name)}}">{{trv .Name}} {{icon "x"}}</a>{{end}}</div>{{end}}
       {{with $d.FollowStudio}}<form method="post" action="/follow" class="inline follow-studio">{{template "csrf" $p}}<input type="hidden" name="kind" value="studio"><input type="hidden" name="name" value="{{.}}"><input type="hidden" name="on" value="{{if $d.Following}}0{{else}}1{{end}}"><input type="hidden" name="back" value="{{$p.Req.URL.RequestURI}}">
-        <button class="btn small ghost{{if $d.Following}} on{{end}}" aria-pressed="{{if $d.Following}}true{{else}}false{{end}}" title="Release radar: hear about {{.}}'s new titles">{{icon "radar"}} {{if $d.Following}}Following {{.}}{{else}}Follow {{.}}{{end}}</button></form>{{end}}
+        <button class="btn small ghost{{if $d.Following}} on{{end}}" aria-pressed="{{if $d.Following}}true{{else}}false{{end}}" title="{{tr "Release radar: hear about %s's new titles" .}}">{{icon "radar"}} {{if $d.Following}}{{tr "Following %s" .}}{{else}}{{tr "Follow %s" .}}{{end}}</button></form>{{end}}
       {{with $d.List}}{{if .Description}}<p class="muted">{{.Description}}</p>{{end}}{{end}}
-      {{if $d.Hidden}}{{with $d.HiddenTabs}}<nav class="tabs hidden-tabs" aria-label="Libraries"><a href="/library/all?hidden=1"{{if not $p.Type}} class="active"{{end}}>{{icon "layers"}} All <em>{{$d.HiddenAll}}</em></a>{{range .}}<a href="/library/{{.Key}}?hidden=1"{{if eq (print $p.Type) .Key}} class="active"{{end}}>{{icon .Icon}} {{.Name}} <em>{{.N}}</em></a>{{end}}</nav>{{end}}<p class="muted">Entries you've hidden (or blurred) one by one, and titles that would be hidden or blurred if “Hide 18+” were on, e.g. adult games. Hidden entries stay out of your libraries, home and search; change one from its page (the eye button next to the title).</p>{{end}}
-      <p class="muted small lib-count" data-lib-part="count">{{$d.Total}} {{if eq $d.Total 1}}entry{{else}}entries{{end}}{{if $d.MeanN}} · <span class="mean" title="Average of your {{$d.MeanN}} scored entries">{{icon "star"}} Mean score <b style="color:{{scoreColorF $d.Mean}}">{{scoreF $p.RS $d.Mean}}</b>{{with $d.Grade}} <span class="grade" title="Based on your mean score (turn this off in Settings → Preferences)">({{.}})</span>{{end}}</span>{{end}}
-        {{- with $d.Done}}{{$ti := typeInfo $p.Type}}{{if or .Minutes .Units .Repeats}}{{if and $p.Type $ti.Unit}} · <span title="{{$ti.Unit}} you've got through in this library, repeats included">{{icon "list"}} <b>{{thousands .Units}}</b> {{if eq .Units 1}}{{lower (trimSuffix $ti.Unit "s")}}{{else}}{{lower $ti.Unit}}{{end}}</span>{{end}}
-         · <span title="Time spent, repeats included: {{minutes .Minutes}}">{{icon "clock"}} <b>{{days .Minutes}}</b> days</span> · <span title="{{thousands .Repeats}} extra {{if eq .Repeats 1}}time{{else}}times{{end}}, over {{.Repeated}} {{if eq .Repeated 1}}title{{else}}titles{{end}}">{{icon "refresh"}} <b>{{thousands .Repeats}}</b> {{$p.Type.RepeatedWord}}</span>{{end}}{{end}}
-        {{if .Type}} · <a class="small" href="/stats?type={{.Type}}" title="Statistics for this library">{{icon "chart"}} Stats</a>{{end}}</p>
-      {{if .Type}}<p class="muted small lib-storage" data-lib-storage="{{.Type}}" title="Metadata in the database, downloaded covers and backgrounds, cached pictures, and the local files linked to entries">{{icon "db"}} <span>Working out storage…</span> <a class="lib-storage-link" href="/storage/{{.Type}}" title="Open this library's storage: what each title takes" aria-label="Open this library's storage">{{icon "external"}}</a></p>{{end}}
+      {{if $d.Hidden}}{{with $d.HiddenTabs}}<nav class="tabs hidden-tabs" aria-label="{{tr "Libraries"}}"><a href="/library/all?hidden=1"{{if not $p.Type}} class="active"{{end}}>{{icon "layers"}} {{tr "All"}} <em>{{$d.HiddenAll}}</em></a>{{range .}}<a href="/library/{{.Key}}?hidden=1"{{if eq (print $p.Type) .Key}} class="active"{{end}}>{{icon .Icon}} {{trv .Name}} <em>{{.N}}</em></a>{{end}}</nav>{{end}}<p class="muted">{{tr "Entries you've hidden (or blurred) one by one, and titles that would be hidden or blurred if “Hide 18+” were on, e.g. adult games. Hidden entries stay out of your libraries, home and search; change one from its page (the eye button next to the title)."}}</p>{{end}}
+      <p class="muted small lib-count" data-lib-part="count">{{$d.Total}} {{if eq $d.Total 1}}{{tr "entry"}}{{else}}{{tr "entries"}}{{end}}{{if $d.MeanN}} · <span class="mean" title="{{tr "Average of your %s scored entries" $d.MeanN}}">{{icon "star"}} {{tr "Mean score"}} <b style="color:{{scoreColorF $d.Mean}}">{{scoreF $p.RS $d.Mean}}</b>{{with $d.Grade}} <span class="grade" title="{{tr "Based on your mean score (turn this off in Settings → Preferences)"}}">({{trv .}})</span>{{end}}</span>{{end}}
+        {{- with $d.Done}}{{$ti := typeInfo $p.Type}}{{if or .Minutes .Units .Repeats}}{{if and $p.Type $ti.Unit}} · <span title="{{tr "%s you've got through in this library, repeats included" (trv $ti.Unit)}}">{{icon "list"}} <b>{{thousands .Units}}</b> {{if eq .Units 1}}{{unitWord (trimSuffix $ti.Unit "s")}}{{else}}{{unitWord $ti.Unit}}{{end}}</span>{{end}}
+         · <span title="{{tr "Time spent, repeats included: %s" (minutes .Minutes)}}">{{icon "clock"}} <b>{{days .Minutes}}</b> {{tr "days"}}</span> · <span title="{{tr "%s extra" (thousands .Repeats)}} {{if eq .Repeats 1}}{{tr "time"}}{{else}}{{tr "times"}}{{end}}{{tr ", over %s" .Repeated}} {{if eq .Repeated 1}}{{tr "title"}}{{else}}{{tr "titles"}}{{end}}">{{icon "refresh"}} <b>{{thousands .Repeats}}</b> {{tr $p.Type.RepeatedWord}}</span>{{end}}{{end}}
+        {{if .Type}} · <a class="small" href="/stats?type={{.Type}}" title="{{tr "Statistics for this library"}}">{{icon "chart"}} {{tr "Stats"}}</a>{{end}}</p>
+      {{if .Type}}<p class="muted small lib-storage" data-lib-storage="{{.Type}}" title="{{tr "Metadata in the database, downloaded covers and backgrounds, cached pictures, and the local files linked to entries"}}">{{icon "db"}} <span>{{tr "Working out storage…"}}</span> <a class="lib-storage-link" href="/storage/{{.Type}}" title="{{tr "Open this library's storage: what each title takes"}}" aria-label="{{tr "Open this library's storage"}}">{{icon "external"}}</a></p>{{end}}
     </div>
     <div class="row gap wrap">
       {{if ne $p.Nav "owned"}}{{$q := ""}}{{if .Type}}{{$q = printf "?type=%s" .Type}}{{end}}
-      <details class="pop lib-tools"><summary class="btn ghost" title="Tier list, backlog cleanup, compare">{{icon "wand"}} Tools</summary>
+      <details class="pop lib-tools"><summary class="btn ghost" title="{{tr "Tier list, backlog cleanup, compare"}}">{{icon "wand"}} {{tr "Tools"}}</summary>
         <div class="pop-body stack">
-          <a class="btn small" href="/tiers{{$q}}">{{icon "tiers"}} Tier list <span class="muted small">(drag covers into S–D rows)</span></a>
-          <a class="btn small" href="/backlog{{$q}}">{{icon "broom"}} Clean up the backlog <span class="muted small">(planned over a year)</span></a>
-          <a class="btn small" href="/rank{{$q}}">{{icon "compare"}} Rank by picking <span class="muted small">(which is better? then suggested scores)</span></a>
-          <a class="btn small" href="/library/health">{{icon "check"}} Library health <span class="muted small">(missing files, filed twice, stuck at 0%)</span></a>
-          {{if hasPrefix $d.BaseURL "/library/all"}}<a class="btn small" href="/library/all/share?{{pageQuery $p.Req 1}}">{{icon "share"}} Share this list <span class="muted small">(web page, PDF or picture)</span></a>{{end}}
-          <a class="btn small" href="/grid">{{icon "grid"}} 3×3 grid <span class="muted small">(favourite or worst, to share)</span></a>
-          <a class="btn small" href="/compare{{$q}}">{{icon "compare"}} Compare scores <span class="muted small">(with an account here, or a MyAnimeList or AniList file)</span></a>
+          <a class="btn small" href="/tiers{{$q}}">{{icon "tiers"}} {{tr "Tier list"}} <span class="muted small">{{tr "(drag covers into S–D rows)"}}</span></a>
+          <a class="btn small" href="/backlog{{$q}}">{{icon "broom"}} {{tr "Clean up the backlog"}} <span class="muted small">{{tr "(planned over a year)"}}</span></a>
+          <a class="btn small" href="/rank{{$q}}">{{icon "compare"}} {{tr "Rank by picking"}} <span class="muted small">{{tr "(which is better? then suggested scores)"}}</span></a>
+          <a class="btn small" href="/library/health">{{icon "check"}} {{tr "Library health"}} <span class="muted small">{{tr "(missing files, filed twice, stuck at 0%)"}}</span></a>
+          {{if hasPrefix $d.BaseURL "/library/all"}}<a class="btn small" href="/library/all/share?{{pageQuery $p.Req 1}}">{{icon "share"}} {{tr "Share this list"}} <span class="muted small">{{tr "(web page, PDF or picture)"}}</span></a>{{end}}
+          <a class="btn small" href="/grid">{{icon "grid"}} {{tr "3×3 grid"}} <span class="muted small">{{tr "(favourite or worst, to share)"}}</span></a>
+          <a class="btn small" href="/compare{{$q}}">{{icon "compare"}} {{tr "Compare scores"}} <span class="muted small">{{tr "(with an account here, or a MyAnimeList or AniList file)"}}</span></a>
         </div></details>{{end}}
       {{if .Type}}{{$tn := (typeInfo .Type).Name}}
-      <details class="pop lib-data"><summary class="btn ghost" title="Export or import this library">{{icon "download"}} Export / Import</summary>
+      <details class="pop lib-data"><summary class="btn ghost" title="{{tr "Export or import this library"}}">{{icon "download"}} {{tr "Export / Import"}}</summary>
         <div class="pop-body stack">
-          <a class="btn small primary" href="/library/{{.Type}}/share?{{pageQuery $p.Req 1}}">{{icon "share"}} Share this list <span class="small">(web page, PDF or picture)</span></a>
-          <b>Export {{$tn}}</b>
-          <a class="btn small" href="/export/csv?type={{.Type}}">{{icon "download"}} GoTracker CSV <span class="muted small">(everything, re-importable)</span></a>
-          <a class="btn small" href="/export/yamtrack?type={{.Type}}">{{icon "download"}} Yamtrack CSV</a>
-          {{if eq (printf "%s" .Type) "anime"}}<a class="btn small" href="/export/mal-anime">{{icon "download"}} MyAnimeList XML <span class="muted small">(also AniList, Kitsu)</span></a>{{end}}
-          {{if eq (printf "%s" .Type) "manga"}}<a class="btn small" href="/export/mal-manga">{{icon "download"}} MyAnimeList XML <span class="muted small">(also AniList, Kitsu)</span></a>{{end}}
-          {{if eq (printf "%s" .Type) "movie"}}<a class="btn small" href="/export/letterboxd">{{icon "download"}} Letterboxd CSV (watched)</a><a class="btn small" href="/export/letterboxd-watchlist">{{icon "download"}} Letterboxd watchlist</a>{{end}}
-          {{if eq (printf "%s" .Type) "book"}}<a class="btn small" href="/export/goodreads">{{icon "download"}} Goodreads CSV <span class="muted small">(also StoryGraph)</span></a>{{end}}
-          <b>Import into {{$tn}}</b>
-          <a class="btn small" href="/data?type={{.Type}}#import">{{icon "upload"}} From a file <span class="muted small">(MAL, AniList, Yamtrack, Trakt, Letterboxd, Goodreads, CSV…)</span></a>
-          <a class="btn small" href="/data#account">{{icon "user"}} From an online account</a>
+          <a class="btn small primary" href="/library/{{.Type}}/share?{{pageQuery $p.Req 1}}">{{icon "share"}} {{tr "Share this list"}} <span class="small">{{tr "(web page, PDF or picture)"}}</span></a>
+          <b>{{tr "Export %s" (trv $tn)}}</b>
+          <a class="btn small" href="/export/csv?type={{.Type}}">{{icon "download"}} {{tr "GoTracker CSV"}} <span class="muted small">{{tr "(everything, re-importable)"}}</span></a>
+          <a class="btn small" href="/export/yamtrack?type={{.Type}}">{{icon "download"}} {{tr "Yamtrack CSV"}}</a>
+          {{if eq (printf "%s" .Type) "anime"}}<a class="btn small" href="/export/mal-anime">{{icon "download"}} {{tr "MyAnimeList XML"}} <span class="muted small">{{tr "(also AniList, Kitsu)"}}</span></a>{{end}}
+          {{if eq (printf "%s" .Type) "manga"}}<a class="btn small" href="/export/mal-manga">{{icon "download"}} {{tr "MyAnimeList XML"}} <span class="muted small">{{tr "(also AniList, Kitsu)"}}</span></a>{{end}}
+          {{if eq (printf "%s" .Type) "movie"}}<a class="btn small" href="/export/letterboxd">{{icon "download"}} {{tr "Letterboxd CSV (watched)"}}</a><a class="btn small" href="/export/letterboxd-watchlist">{{icon "download"}} {{tr "Letterboxd watchlist"}}</a>{{end}}
+          {{if eq (printf "%s" .Type) "book"}}<a class="btn small" href="/export/goodreads">{{icon "download"}} {{tr "Goodreads CSV"}} <span class="muted small">{{tr "(also StoryGraph)"}}</span></a>{{end}}
+          <b>{{tr "Import into %s" (trv $tn)}}</b>
+          <a class="btn small" href="/data?type={{.Type}}#import">{{icon "upload"}} {{tr "From a file"}} <span class="muted small">{{tr "(MAL, AniList, Yamtrack, Trakt, Letterboxd, Goodreads, CSV…)"}}</span></a>
+          <a class="btn small" href="/data#account">{{icon "user"}} {{tr "From an online account"}}</a>
         </div></details>
-      <details class="pop lib-more"><summary class="btn ghost" title="{{tx $p "More actions"}}" aria-label="{{tx $p "More actions"}}">{{icon "more"}}</summary>
+      <details class="pop lib-more"><summary class="btn ghost" title="{{tr "More actions"}}" aria-label="{{tr "More actions"}}">{{icon "more"}}</summary>
         <div class="pop-body stack">
-          <b>{{tx $p "Maintenance"}}</b>
-          <form method="post" action="/library/clear-metadata" class="inline" data-confirm="Clear the metadata of every title in {{$tn}}? Descriptions, pictures, genres, tags, cast, ratings and episode lists go; titles, your status, scores, progress and notes stay. Manual entries{{if not $p.User.IsAdmin}} and titles other users also track{{end}} are kept. Fetch it again with the Metadata scanner.">{{template "csrf" $p}}<input type="hidden" name="type" value="{{.Type}}">
-        <button class="btn small ghost wide" title="Empty the fetched metadata of this library so it can be fetched again cleanly">{{icon "wand"}} Clear metadata</button></form>
-          <b class="danger-text">{{tx $p "Danger zone"}}</b>
-          <form method="post" action="/settings/delete-library" class="stack" data-confirm="Delete every entry in {{$tn}}? A backup is made first.">{{template "csrf" $p}}
-          <p class="warn small">{{icon "info"}} This removes <b>every entry in {{$tn}}</b> ({{$d.Total}}), with its history, scores and owned copies. Local media files are unaffected. A database backup is made first so an admin can restore it.</p>
+          <b>{{tr "Maintenance"}}</b>
+          <form method="post" action="/library/clear-metadata" class="inline" data-confirm="{{tr "Clear the metadata of every title in %s? Descriptions, pictures, genres, tags, cast, ratings and episode lists go; titles, your status, scores, progress and notes stay. Manual entries" (trv $tn)}}{{if not $p.User.IsAdmin}} {{tr "and titles other users also track"}}{{end}} {{tr "are kept. Fetch it again with the Metadata scanner."}}">{{template "csrf" $p}}<input type="hidden" name="type" value="{{.Type}}">
+        <button class="btn small ghost wide" title="{{tr "Empty the fetched metadata of this library so it can be fetched again cleanly"}}">{{icon "wand"}} {{tr "Clear metadata"}}</button></form>
+          <b class="danger-text">{{tr "Danger zone"}}</b>
+          <form method="post" action="/settings/delete-library" class="stack" data-confirm="{{tr "Delete every entry in %s? A backup is made first." (trv $tn)}}">{{template "csrf" $p}}
+          <p class="warn small">{{icon "info"}} {{trh "This removes <b>every entry in %s</b> (%s), with its history, scores and owned copies. Local media files are unaffected. A database backup is made first so an admin can restore it." (tags) $tn $d.Total}}</p>
           <input type="hidden" name="type" value="{{.Type}}"><input type="hidden" name="back" value="library">
-          <label>Type <b>{{$tn}}</b> to confirm<input name="confirm" autocomplete="off" required placeholder="{{$tn}}"></label>
-          <button class="btn danger">{{icon "trash"}} Clear {{$tn}}</button>
+          <label>{{trh "Type <b>%s</b> to confirm" (tags) $tn}}<input name="confirm" autocomplete="off" required placeholder="{{trv $tn}}"></label>
+          <button class="btn danger">{{icon "trash"}} {{tr "Clear %s" (trv $tn)}}</button>
         </form>
         </div></details>
       {{end}}
-      {{if eq (printf "%s" .Type) "music"}}<form method="post" action="/local/scan" data-busy="Looking for music files…">{{template "csrf" $p}}<input type="hidden" name="type" value="music"><button class="btn ghost" title="Find albums in the media folders and read their tags and covers">{{icon "scan"}} Scan music files</button></form>{{end}}
-      {{if .Type}}<a class="btn ghost" data-pin="3" data-lib-part="pick" href="/library/{{.Type}}/random?status={{$d.Status}}{{$d.Keep}}" title="Open a random entry from this tab (Planning when on All)">{{icon "shuffle"}} Pick one for me</a>{{end}}
-      {{if eq $p.Nav "favorites"}}<a class="btn ghost{{if $d.Grouped}} on{{end}}" href="?group={{if $d.Grouped}}0{{else}}1{{end}}" title="{{if $d.Grouped}}Show favourites as one list{{else}}Group favourites: Movies, Anime, Manga… and Characters, Actors, Musicians, Staff{{end}}">{{icon "layers"}} {{if $d.Grouped}}Ungroup{{else}}Group by type{{end}}</a>{{end}}
-      {{$st := printf "%s" .Type}}{{if and (ne $p.Nav "favorites") (or (eq $st "book") (eq $st "comic") (eq $st "manga") (eq $st "movie") (eq $st "tv") (eq $st "anime") (eq $st "game") (eq $st "music") (eq $st "boardgame") (eq $st "vn"))}}<a class="btn ghost" data-pin="2" href="/scan" title="Scan a book's ISBN, a Blu-ray's or a game's barcode to add it to Owned">{{icon "barcode"}} Scan a barcode</a>{{end}}
-      <button type="button" class="btn ghost" id="selectMode" data-pin="1">{{icon "select"}} Select</button>
-      {{if .Type}}<a class="btn primary" data-pin="0" href="/search?type={{.Type}}">{{icon "search"}} Add {{(typeInfo .Type).Singular}}</a>{{end}}
+      {{if eq (printf "%s" .Type) "music"}}<form method="post" action="/local/scan" data-busy="{{tr "Looking for music files…"}}">{{template "csrf" $p}}<input type="hidden" name="type" value="music"><button class="btn ghost" title="{{tr "Find albums in the media folders and read their tags and covers"}}">{{icon "scan"}} {{tr "Scan music files"}}</button></form>{{end}}
+      {{if .Type}}<a class="btn ghost" data-pin="3" data-lib-part="pick" href="/library/{{.Type}}/random?status={{$d.Status}}{{$d.Keep}}" title="{{tr "Open a random entry from this tab (Planning when on All)"}}">{{icon "shuffle"}} {{tr "Pick one for me"}}</a>{{end}}
+      {{if eq $p.Nav "favorites"}}<a class="btn ghost{{if $d.Grouped}} on{{end}}" href="?group={{if $d.Grouped}}0{{else}}1{{end}}" title="{{if $d.Grouped}}{{tr "Show favourites as one list"}}{{else}}{{tr "Group favourites: Movies, Anime, Manga… and Characters, Actors, Musicians, Staff"}}{{end}}">{{icon "layers"}} {{if $d.Grouped}}{{tr "Ungroup"}}{{else}}{{tr "Group by type"}}{{end}}</a>{{end}}
+      {{$st := printf "%s" .Type}}{{if and (ne $p.Nav "favorites") (or (eq $st "book") (eq $st "comic") (eq $st "manga") (eq $st "movie") (eq $st "tv") (eq $st "anime") (eq $st "game") (eq $st "music") (eq $st "boardgame") (eq $st "vn"))}}<a class="btn ghost" data-pin="2" href="/scan" title="{{tr "Scan a book's ISBN, a Blu-ray's or a game's barcode to add it to Owned"}}">{{icon "barcode"}} {{tr "Scan a barcode"}}</a>{{end}}
+      <button type="button" class="btn ghost" id="selectMode" data-pin="1">{{icon "select"}} {{tr "Select"}}</button>
+      {{if .Type}}<a class="btn primary" data-pin="0" href="/search?type={{.Type}}">{{icon "search"}} {{tr "Add %s" ((typeInfo .Type).Singular)}}</a>{{end}}
       {{with $d.List}}
-        <form method="post" action="/lists/{{.ID}}/public" class="inline">{{template "csrf" $p}}<input type="hidden" name="public" value="{{if .Public}}0{{else}}1{{end}}"><button class="btn ghost{{if .Public}} on{{end}}" title="{{if .Public}}Everyone on this GoTracker can see it — click to make it private{{else}}Let the other users on this GoTracker see this list{{end}}">{{icon "users"}} {{if .Public}}Shared{{else}}Share{{end}}</button></form>
-        {{if .Public}}<a class="btn ghost" href="/shared/lists/{{.ID}}" title="How others see it">{{icon "eye"}}</a>{{end}}
-        <a class="btn ghost" href="/lists/{{.ID}}/history" title="Plays of the titles on this list">{{icon "clock"}} Plays</a>
-        <details class="pop"><summary class="btn ghost">{{icon "edit"}} Edit list</summary>
+        <form method="post" action="/lists/{{.ID}}/public" class="inline">{{template "csrf" $p}}<input type="hidden" name="public" value="{{if .Public}}0{{else}}1{{end}}"><button class="btn ghost{{if .Public}} on{{end}}" title="{{if .Public}}{{tr "Everyone on this GoTracker can see it — click to make it private"}}{{else}}{{tr "Let the other users on this GoTracker see this list"}}{{end}}">{{icon "users"}} {{if .Public}}{{tr "Shared"}}{{else}}{{tr "Share"}}{{end}}</button></form>
+        {{if .Public}}<a class="btn ghost" href="/shared/lists/{{.ID}}" title="{{tr "How others see it"}}">{{icon "eye"}}</a>{{end}}
+        <a class="btn ghost" href="/lists/{{.ID}}/history" title="{{tr "Plays of the titles on this list"}}">{{icon "clock"}} {{tr "Plays"}}</a>
+        <details class="pop"><summary class="btn ghost">{{icon "edit"}} {{tr "Edit list"}}</summary>
           <div class="pop-body"><form method="post" action="/lists/{{.ID}}" class="stack">{{template "csrf" $p}}
-            <label>Name<input name="name" value="{{.Name}}"></label><label>Description<textarea name="description" rows="2">{{.Description}}</textarea></label>
-            <button class="btn primary">{{icon "check"}} Save</button></form>
-            <form method="post" action="/lists/{{.ID}}/delete" class="stack" data-confirm="Delete this list?">{{template "csrf" $p}}
-              <label class="check"><input type="radio" name="entries" value="keep" checked> {{tx $p "Keep its entries in my library"}}</label>
-              <label class="check"><input type="radio" name="entries" value="delete"> {{tx $p "Delete its entries too (a backup is made first)"}}</label>
-              <button class="btn danger wide">{{icon "trash"}} {{tx $p "Delete list"}}</button></form>
-            <a class="btn ghost wide" href="/lists#manage">{{icon "list"}} {{tx $p "Manage lists"}}</a>
+            <label>{{tr "Name"}}<input name="name" value="{{.Name}}"></label><label>{{tr "Description"}}<textarea name="description" rows="2">{{.Description}}</textarea></label>
+            <button class="btn primary">{{icon "check"}} {{tr "Save"}}</button></form>
+            <form method="post" action="/lists/{{.ID}}/delete" class="stack" data-confirm="{{tr "Delete this list?"}}">{{template "csrf" $p}}
+              <label class="check"><input type="radio" name="entries" value="keep" checked> {{tr "Keep its entries in my library"}}</label>
+              <label class="check"><input type="radio" name="entries" value="delete"> {{tr "Delete its entries too (a backup is made first)"}}</label>
+              <button class="btn danger wide">{{icon "trash"}} {{tr "Delete list"}}</button></form>
+            <a class="btn ghost wide" href="/lists#manage">{{icon "list"}} {{tr "Manage lists"}}</a>
           </div></details>
       {{end}}
     </div>
@@ -85,59 +85,59 @@
 
 {{with $d.Similar}}{{$sim := .}}
 <section class="panel sim-panel">
-  <details class="sim-how"><summary class="link-btn">{{icon "info"}} How “Find similar” works</summary>
+  <details class="sim-how"><summary class="link-btn">{{icon "info"}} {{tr "How “Find similar” works"}}</summary>
     <div class="small stack">
-      <p>It only looks in <b>your own libraries</b> (nothing is searched online). Every title is compared with <b>{{$p.User.Settings.DisplayTitle .Src.Media}}</b>:</p>
+      <p>{{trh "It only looks in <b>your own libraries</b> (nothing is searched online). Every title is compared with <b>%s</b>:" (tags) ($p.User.Settings.DisplayTitle .Src.Media)}}</p>
       <ul>
-        <li>each <b>genre</b> it shares counts <b>2</b> points, each <b>tag</b> (the site's or yours) <b>1</b>, each <b>studio</b> <b>1.5</b>;</li>
-        <li>those points are multiplied by the feature's place in the <b>priority list</b> below: the top one counts double, the last one as normal; switched-off ones count nothing;</li>
-        <li><b>+1</b> for the same library, <b>+0.5</b> for the same format, <b>+0.5</b> when released within 3 years (only when something is shared);</li>
-        <li>a title needs at least the <b>minimum score</b> to be listed; ones with an excluded tag, genre or studio, or that you excluded, are left out. The best 120 are shown, best first.</li>
+        <li>{{trh "each <b>genre</b> it shares counts <b>2</b> points, each <b>tag</b> (the site's or yours) <b>1</b>, each <b>studio</b> <b>1.5</b>;"}}</li>
+        <li>{{trh "those points are multiplied by the feature's place in the <b>priority list</b> below: the top one counts double, the last one as normal; switched-off ones count nothing;"}}</li>
+        <li>{{trh "<b>+1</b> for the same library, <b>+0.5</b> for the same format, <b>+0.5</b> when released within 3 years (only when something is shared);"}}</li>
+        <li>{{trh "a title needs at least the <b>minimum score</b> to be listed; ones with an excluded tag, genre or studio, or that you excluded, are left out. The best 120 are shown, best first."}}</li>
       </ul>
     </div></details>
   <form method="get" action="/library/all" class="stack sim-form" data-sim-form>
     <input type="hidden" name="similar" value="{{.Src.ID}}">
     <input type="hidden" name="sp" value=""><input type="hidden" name="soff" value="">
     {{range $id, $_ := .Opts.ExcludeIDs}}<input type="hidden" name="sx_entry" value="{{$id}}">{{end}}
-    <div><b class="small">Priority</b> <span class="muted small">— drag to reorder (top counts most), untick to ignore</span>
+    <div><b class="small">{{tr "Priority"}}</b> <span class="muted small">{{tr "— drag to reorder (top counts most), untick to ignore"}}</span>
       <ol class="sim-prio" data-sim-prio>{{range .Features}}<li draggable="true" data-v="{{.Value}}" class="sim-{{.Kind}}"><span class="drag" aria-hidden="true">⋮⋮</span><label class="check small"><input type="checkbox" {{if .On}}checked{{end}}> {{.Name}}</label><small class="muted">{{.Kind}}</small>
-        <span class="sim-move"><button type="button" class="link-btn small" data-up title="Move up">▲</button><button type="button" class="link-btn small" data-down title="Move down">▼</button></span></li>{{else}}<li class="muted small">This title has no genres, tags or studios to compare yet.</li>{{end}}</ol></div>
+        <span class="sim-move"><button type="button" class="link-btn small" data-up title="{{tr "Move up"}}">▲</button><button type="button" class="link-btn small" data-down title="{{tr "Move down"}}">▼</button></span></li>{{else}}<li class="muted small">{{tr "This title has no genres, tags or studios to compare yet."}}</li>{{end}}</ol></div>
     <div class="row gap wrap">
-      <label class="grow">Leave out titles with these tags, genres or studios <input name="sx_tag" value="{{.ExTags}}" placeholder="e.g. Ecchi, Horror" list="simTags"></label>
-      <label>Minimum score <input type="number" name="smin" value="{{.Opts.MinScore}}" min="0" max="100" step="0.5" class="tiny"></label>
-      <label class="check small"><input type="checkbox" name="stype" value="1" {{if .Opts.SameType}}checked{{end}}> Only {{(typeInfo .Src.Media.Type).Name}}</label>
-      <button class="btn primary small">{{icon "search"}} Update</button>
-      <a class="btn ghost small" href="/library/all?similar={{.Src.ID}}">Reset</a>
+      <label class="grow">{{tr "Leave out titles with these tags, genres or studios"}} <input name="sx_tag" value="{{.ExTags}}" placeholder="{{tr "e.g. Ecchi, Horror"}}" list="simTags"></label>
+      <label>{{tr "Minimum score"}} <input type="number" name="smin" value="{{.Opts.MinScore}}" min="0" max="100" step="0.5" class="tiny"></label>
+      <label class="check small"><input type="checkbox" name="stype" value="1" {{if .Opts.SameType}}checked{{end}}> {{tr "Only %s" ((typeInfo .Src.Media.Type).Name)}}</label>
+      <button class="btn primary small">{{icon "search"}} {{tr "Update"}}</button>
+      <a class="btn ghost small" href="/library/all?similar={{.Src.ID}}">{{tr "Reset"}}</a>
     </div>
     <datalist id="simTags">{{range $d.Genres}}<option value="{{.}}">{{end}}</datalist>
-    {{with .ExList}}<p class="small">Left out: {{range .}}<span class="chip inline">{{.Title}} <a href="#" data-sim-unexclude="{{.ID}}" title="Bring it back" aria-label="Bring it back">{{icon "x"}}</a></span> {{end}}</p>{{end}}
+    {{with .ExList}}<p class="small">{{tr "Left out:"}} {{range .}}<span class="chip inline">{{.Title}} <a href="#" data-sim-unexclude="{{.ID}}" title="{{tr "Bring it back"}}" aria-label="{{tr "Bring it back"}}">{{icon "x"}}</a></span> {{end}}</p>{{end}}
   </form>
-  {{with .Results}}<details class="sim-why"><summary class="link-btn small">Why each one matched ({{len .}})</summary>
-    <table class="table small"><thead><tr><th>Title</th><th class="num">Score</th><th>In common</th><th></th></tr></thead><tbody>
+  {{with .Results}}<details class="sim-why"><summary class="link-btn small">{{tr "Why each one matched (%s)" (len .)}}</summary>
+    <table class="table small"><thead><tr><th>{{tr "Title"}}</th><th class="num">{{tr "Score"}}</th><th>{{tr "In common"}}</th><th></th></tr></thead><tbody>
     {{range .}}<tr><td><a href="/entry/{{.E.ID}}">{{$p.User.Settings.DisplayTitle .E.Media}}</a></td><td class="num">{{printf "%.1f" .Score}}</td><td>{{join .Shared ", "}}</td>
-      <td><button type="button" class="link-btn small" data-sim-exclude="{{.E.ID}}" title="Leave this one out">Exclude</button></td></tr>{{end}}</tbody></table></details>{{end}}
-</section>{{end}}  {{with $d.TypeTabs}}<nav class="tabs type-tabs" aria-label="Library">{{range .}}<a href="{{.Href}}" class="{{if .Active}}active{{end}}"{{if .Active}} aria-current="page"{{end}}>{{icon .Icon}} {{.Label}} <em{{if not .Count}} class="zero"{{end}}>{{.Count}}</em></a>{{end}}</nav>{{end}}
+      <td><button type="button" class="link-btn small" data-sim-exclude="{{.E.ID}}" title="{{tr "Leave this one out"}}">{{tr "Exclude"}}</button></td></tr>{{end}}</tbody></table></details>{{end}}
+</section>{{end}}  {{with $d.TypeTabs}}<nav class="tabs type-tabs" aria-label="{{tr "Library"}}">{{range .}}<a href="{{.Href}}" class="{{if .Active}}active{{end}}"{{if .Active}} aria-current="page"{{end}}>{{icon .Icon}} {{trv .Label}} <em{{if not .Count}} class="zero"{{end}}>{{.Count}}</em></a>{{end}}</nav>{{end}}
   {{if .Type}}
   {{if not $d.Desk}}{{template "libTabs" $p}}{{end}}
-  <div data-lib-part="note">{{if eq $d.Status "strayend"}}<div class="flash warn stray-end">{{icon "calendar"}} <span>{{if eq $d.StrayEnd 1}}This entry has{{else}}These {{$d.StrayEnd}} entries have{{end}} a <b>finish date</b> but {{if eq $d.StrayEnd 1}}isn't{{else}}aren't{{end}} completed. The finish date is meant for completed entries — it may be left over from an import or an earlier watch.</span>
-    <form method="post" action="/library/{{.Type}}/clear-stray-ends" data-confirm="Clear the finish date of these {{$d.StrayEnd}} entries? Their start dates, status and progress stay as they are.">{{template "csrf" $p}}<button class="btn small">{{icon "x"}} Clear these finish dates</button></form></div>{{end}}</div>
-  {{if not $d.Desk}}<p class="muted small drag-hint">{{icon "info"}} Drag a cover onto a tab to change its status, onto a category in the sidebar to move it, or press its edit button to edit.</p>{{end}}
+  <div data-lib-part="note">{{if eq $d.Status "strayend"}}<div class="flash warn stray-end">{{icon "calendar"}} <span>{{if eq $d.StrayEnd 1}}{{tr "This entry has"}}{{else}}{{tr "These %s entries have" $d.StrayEnd}}{{end}} {{tr "a"}} <b>{{tr "finish date"}}</b> {{tr "but"}} {{if eq $d.StrayEnd 1}}{{tr "isn't"}}{{else}}{{tr "aren't"}}{{end}} {{tr "completed. The finish date is meant for completed entries — it may be left over from an import or an earlier watch."}}</span>
+    <form method="post" action="/library/{{.Type}}/clear-stray-ends" data-confirm="{{tr "Clear the finish date of these %s entries? Their start dates, status and progress stay as they are." $d.StrayEnd}}">{{template "csrf" $p}}<button class="btn small">{{icon "x"}} {{tr "Clear these finish dates"}}</button></form></div>{{end}}</div>
+  {{if not $d.Desk}}<p class="muted small drag-hint">{{icon "info"}} {{tr "Drag a cover onto a tab to change its status, onto a category in the sidebar to move it, or press its edit button to edit."}}</p>{{end}}
   {{end}}
 </div>
 
-{{with $d.FavTabs}}<nav class="tabs fav-tabs" aria-label="Favourites">{{range .}}<a href="{{.Href}}" class="{{if .On}}active{{end}}{{if not .N}} empty-tab{{end}}"{{if .On}} aria-current="page"{{end}}>{{icon .Icon}} {{.Label}} <em{{if not .N}} class="zero"{{end}}>{{.N}}</em></a>{{end}}</nav>{{end}}
-{{if $d.FavCount}}<section class="panel"><div class="panel-head"><h2>{{if eq $d.FavPane "studios"}}{{icon "building"}} Studios{{else if eq $d.FavPane "genres"}}{{icon "tag"}} Genres{{else}}{{icon "tag"}} Tags{{end}} of your favourite titles</h2><span class="muted small">With how many favourites each has</span></div>
+{{with $d.FavTabs}}<nav class="tabs fav-tabs" aria-label="{{tr "Favourites"}}">{{range .}}<a href="{{.Href}}" class="{{if .On}}active{{end}}{{if not .N}} empty-tab{{end}}"{{if .On}} aria-current="page"{{end}}>{{icon .Icon}} {{trv .Label}} <em{{if not .N}} class="zero"{{end}}>{{.N}}</em></a>{{end}}</nav>{{end}}
+{{if $d.FavCount}}<section class="panel"><div class="panel-head"><h2>{{if eq $d.FavPane "studios"}}{{icon "building"}} {{tr "Studios"}}{{else if eq $d.FavPane "genres"}}{{icon "tag"}} {{tr "Genres"}}{{else}}{{icon "tag"}} {{tr "Tags"}}{{end}} {{tr "of your favourite titles"}}</h2><span class="muted small">{{tr "With how many favourites each has"}}</span></div>
   <div class="tag-cloud">{{range $d.FavCount}}<a class="tag-pill" href="{{.Href}}">{{.Name}} <em>{{.N}}</em></a>{{end}}</div></section>
-{{else if $d.FavPane}}{{if not $d.People}}{{template "empty" "Nothing here yet."}}{{end}}{{end}}
-{{if and $d.People (not $d.Grouped)}}<p class="row gap fav-tier-links"><a class="btn small ghost" href="/favorites/tiers?kind=character">{{icon "tiers"}} Characters tier list</a><a class="btn small ghost" href="/favorites/tiers?kind=person">{{icon "tiers"}} People tier list</a></p>
+{{else if $d.FavPane}}{{if not $d.People}}{{template "empty" (tr "Nothing here yet.")}}{{end}}{{end}}
+{{if and $d.People (not $d.Grouped)}}<p class="row gap fav-tier-links"><a class="btn small ghost" href="/favorites/tiers?kind=character">{{icon "tiers"}} {{tr "Characters tier list"}}</a><a class="btn small ghost" href="/favorites/tiers?kind=person">{{icon "tiers"}} {{tr "People tier list"}}</a></p>
 <section class="panel">
-  <div class="panel-head"><h2>{{icon "users"}} Favourite characters &amp; people</h2><span class="muted small">Star anyone in an entry's cast or staff to add them here</span></div>
+  <div class="panel-head"><h2>{{icon "users"}} {{tr "Favourite characters & people"}}</h2><span class="muted small">{{tr "Star anyone in an entry's cast or staff to add them here"}}</span></div>
   <div class="people fav-people">{{range $d.People}}
     <div class="person-cell">
       <a class="person" {{if .EntryID}}href="/entry/{{.EntryID}}"{{else if .URL}}href="{{safeURL .URL}}" target="_blank" rel="noopener"{{end}}>
         {{if .Image}}<img decoding="async" loading="lazy" src="{{img .Image}}" alt="">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}
-        <span><b>{{.Name}}</b><small class="muted">{{if eq .Kind "character"}}Character{{else}}{{.Role}}{{end}}{{with .MediaTitle}} · {{.}}{{end}}{{with .AlsoTitles}} <span class="chip inline" title="Also in: {{join . ", "}}">+{{len .}} more</span>{{end}}</small></span></a>
-      <div class="fav-stars"><button type="button" class="fav-star on" data-fav-person data-kind="{{.Kind}}" data-name="{{.Name}}" data-media="{{.MediaID}}"{{with .Also}} data-also="{{range $i, $x := .}}{{if $i}},{{end}}{{$x}}{{end}}"{{end}} title="Remove from favourites">{{icon "star"}}</button></div>
+        <span><b>{{.Name}}</b><small class="muted">{{if eq .Kind "character"}}{{tr "Character"}}{{else}}{{trv .Role}}{{end}}{{with .MediaTitle}} · {{.}}{{end}}{{with .AlsoTitles}} <span class="chip inline" title="{{tr "Also in: %s" (join . ", ")}}">{{tr "+%s more" (len .)}}</span>{{end}}</small></span></a>
+      <div class="fav-stars"><button type="button" class="fav-star on" data-fav-person data-kind="{{.Kind}}" data-name="{{.Name}}" data-media="{{.MediaID}}"{{with .Also}} data-also="{{range $i, $x := .}}{{if $i}},{{end}}{{$x}}{{end}}"{{end}} title="{{tr "Remove from favourites"}}">{{icon "star"}}</button></div>
     </div>{{end}}
   </div>
 </section>
@@ -145,77 +145,77 @@
 
 {{if not $d.FavPane}}
 {{if $d.Desk}}<div class="lw">{{template "deskFacets" $p}}<div class="lw-mid">{{end}}
-<div data-lib-part="chips">{{with $d.Chips}}<nav class="filter-chips" aria-label="Saved filters"><span class="muted small">{{icon "filter"}} Saved</span>{{range .}}<a class="fchip{{if .Active}} on{{end}}" href="{{if .Active}}{{$d.BaseURL}}{{else}}{{.URL}}{{end}}" title="{{if .Active}}Clear this filter{{else}}Filter: {{.Name}}{{end}}"{{if .Active}} aria-current="true"{{end}}>{{.Name}}{{if .Active}} {{icon "x"}}{{end}}</a>{{end}}
-  <button type="button" class="fchip add" data-smart-open title="Save the filters you have now">{{icon "plus"}} Save filter</button></nav>{{end}}</div>
+<div data-lib-part="chips">{{with $d.Chips}}<nav class="filter-chips" aria-label="{{tr "Saved filters"}}"><span class="muted small">{{icon "filter"}} {{tr "Saved"}}</span>{{range .}}<a class="fchip{{if .Active}} on{{end}}" href="{{if .Active}}{{$d.BaseURL}}{{else}}{{.URL}}{{end}}" title="{{if .Active}}{{tr "Clear this filter"}}{{else}}{{tr "Filter: %s" .Name}}{{end}}"{{if .Active}} aria-current="true"{{end}}>{{.Name}}{{if .Active}} {{icon "x"}}{{end}}</a>{{end}}
+  <button type="button" class="fchip add" data-smart-open title="{{tr "Save the filters you have now"}}">{{icon "plus"}} {{tr "Save filter"}}</button></nav>{{end}}</div>
 <form class="toolbar" method="get" id="libFilters" data-autosubmit>{{with $d.Kind}}<input type="hidden" name="kind" value="{{.}}">{{end}}{{if $d.Hidden}}<input type="hidden" name="hidden" value="1">{{end}}{{with $p.Req.URL.Query.Get "similar"}}<input type="hidden" name="similar" value="{{.}}">{{end}}{{if eq $p.Nav "favorites"}}{{with $p.Req.URL.Query.Get "tab"}}<input type="hidden" name="tab" value="{{.}}">{{end}}{{end}}
   <span data-lib-part="status" hidden>{{if $d.Status}}<input type="hidden" name="status" value="{{$d.Status}}">{{end}}</span>
-  <input name="q" value="{{$d.Query}}" placeholder="Filter by title, creator, notes…" class="grow" aria-label="Filter">
-  {{if $d.Genres}}<select name="genre" aria-label="Genre" data-genre-select><option value="">All genres</option><option value="__search">Search genres…</option>{{range $d.Genres}}<option {{if eq . $d.Genre}}selected{{end}}>{{.}}</option>{{end}}</select>
+  <input name="q" value="{{$d.Query}}" placeholder="{{tr "Filter by title, creator, notes…"}}" class="grow" aria-label="{{tr "Filter"}}">
+  {{if $d.Genres}}<select name="genre" aria-label="{{tr "Genre"}}" data-genre-select><option value="">{{tr "All genres"}}</option><option value="__search">{{tr "Search genres…"}}</option>{{range $d.Genres}}<option {{if eq . $d.Genre}}selected{{end}}>{{.}}</option>{{end}}</select>
   <datalist id="genreList">{{range $d.Genres}}<option value="{{.}}">{{end}}</datalist>{{end}}
-  {{if or $d.Stores $d.Adv.store}}<select name="store" aria-label="Store" title="Where your copy is from"><option value="">All stores</option>{{range $d.Stores}}<option value="{{.Key}}" {{if eq .Key $d.Adv.store}}selected{{end}}>{{.Name}} ({{.N}})</option>{{end}}</select>{{end}}
-  {{if or $d.Platforms $d.Adv.platform}}<select name="platform" aria-label="Platform" title="Out on this platform"><option value="">All platforms</option>{{range $d.Platforms}}<option value="{{.Key}}" {{if eq .Key $d.Adv.platform}}selected{{end}}>{{.Name}} ({{.N}})</option>{{end}}</select>{{end}}
-  {{if $d.HasGames}}<select name="installed" aria-label="Installed" title="Whether the game's folder is on the computer GoTracker runs on"><option value="">Installed or not</option><option value="1"{{if eq $d.Adv.installed "1"}} selected{{end}}>Installed</option><option value="0"{{if eq $d.Adv.installed "0"}} selected{{end}}>Not installed</option></select>{{end}}
-  <select name="sort" aria-label="Sort">
-    {{range $k, $v := dict "updated" "Last updated" "added" "Date added" "title" "Title" "score" "My score" "rating" "Average rating" "year" "Release year" "progress" "Progress" "finished" "Date finished" "started" "Date started" "playtime" "Playtime" "age" "Age rating" "priority" "Priority" "format" "Format" "status" "Status (finished first)" "popular" "Popularity (most people)"}}
+  {{if or $d.Stores $d.Adv.store}}<select name="store" aria-label="{{tr "Store"}}" title="{{tr "Where your copy is from"}}"><option value="">{{tr "All stores"}}</option>{{range $d.Stores}}<option value="{{.Key}}" {{if eq .Key $d.Adv.store}}selected{{end}}>{{trv .Name}} ({{.N}})</option>{{end}}</select>{{end}}
+  {{if or $d.Platforms $d.Adv.platform}}<select name="platform" aria-label="{{tr "Platform"}}" title="{{tr "Out on this platform"}}"><option value="">{{tr "All platforms"}}</option>{{range $d.Platforms}}<option value="{{.Key}}" {{if eq .Key $d.Adv.platform}}selected{{end}}>{{.Name}} ({{.N}})</option>{{end}}</select>{{end}}
+  {{if $d.HasGames}}<select name="installed" aria-label="{{tr "Installed"}}" title="{{tr "Whether the game's folder is on the computer GoTracker runs on"}}"><option value="">{{tr "Installed or not"}}</option><option value="1"{{if eq $d.Adv.installed "1"}} selected{{end}}>{{tr "Installed"}}</option><option value="0"{{if eq $d.Adv.installed "0"}} selected{{end}}>{{tr "Not installed"}}</option></select>{{end}}
+  <select name="sort" aria-label="{{tr "Sort"}}">
+    {{range $k, $v := dict "updated" (tr "Last updated") "added" (tr "Date added") "title" (tr "Title") "score" (tr "My score") "rating" (tr "Average rating") "year" (tr "Release year") "progress" (tr "Progress") "finished" (tr "Date finished") "started" (tr "Date started") "playtime" (tr "Playtime") "age" (tr "Age rating") "priority" (tr "Priority") "format" (tr "Format") "status" (tr "Status (finished first)") "popular" (tr "Popularity (most people)")}}
     <option value="{{$k}}" {{if eq $k $d.Sort}}selected{{end}}>{{$v}}</option>{{end}}
-    {{if $d.HasGames}}<option value="disk" {{if eq $d.Sort "disk"}}selected{{end}}>Disk space</option>{{end}}
+    {{if $d.HasGames}}<option value="disk" {{if eq $d.Sort "disk"}}selected{{end}}>{{tr "Disk space"}}</option>{{end}}
   </select>
-  <input type="hidden" name="dir" value="{{if $d.Desc}}desc{{else}}asc{{end}}"><button type="button" class="btn ghost icon-only" data-dir-toggle aria-label="{{if $d.Desc}}Descending, press for ascending{{else}}Ascending, press for descending{{end}}" title="{{if $d.Desc}}Descending (press for ascending){{else}}Ascending (press for descending){{end}}">{{if $d.Desc}}{{icon "arrow-down"}}{{else}}{{icon "arrow-up"}}{{end}}</button>
+  <input type="hidden" name="dir" value="{{if $d.Desc}}desc{{else}}asc{{end}}"><button type="button" class="btn ghost icon-only" data-dir-toggle aria-label="{{if $d.Desc}}{{tr "Descending, press for ascending"}}{{else}}{{tr "Ascending, press for descending"}}{{end}}" title="{{if $d.Desc}}{{tr "Descending (press for ascending)"}}{{else}}{{tr "Ascending (press for descending)"}}{{end}}">{{if $d.Desc}}{{icon "arrow-down"}}{{else}}{{icon "arrow-up"}}{{end}}</button>
   <input type="hidden" name="view" value="{{$d.View}}"><input type="hidden" name="playable" value="{{if $d.Playable}}1{{end}}">
-  {{if and (ne $d.View "mal") (ne $d.View "theatre")}}<button type="button" class="btn ghost{{if $d.Playable}} on{{end}}" data-playable-toggle aria-pressed="{{if $d.Playable}}true{{else}}false{{end}}" title="Titles you can play from local files first, then the rest under “Not playable”">{{icon "play"}} Playable first</button>{{end}}
-  <button type="button" class="btn ghost{{if $d.AdvOn}} on{{end}}" data-toggle="advFilters" data-pin="-1" aria-pressed="{{if $d.AdvOn}}true{{else}}false{{end}}">{{icon "filter"}} Filters</button>
-  <div class="seg" role="group" aria-label="View">
-    <button type="button" data-view="grid" class="{{if or (eq $d.View "grid") (eq $d.View "")}}on{{end}}" title="Covers" aria-label="Covers">{{icon "grid"}}</button>
-    <button type="button" data-view="large" class="{{if eq $d.View "large"}}on{{end}}" title="Large covers" aria-label="Large covers">{{icon "v-large"}}</button>
-    <button type="button" data-view="wall" class="{{if eq $d.View "wall"}}on{{end}}" title="Cover wall (covers only, dense)" aria-label="Cover wall">{{icon "v-wall"}}</button>
-    <button type="button" data-view="detail" class="{{if eq $d.View "detail"}}on{{end}}" title="Detailed list with descriptions" aria-label="Detailed list">{{icon "v-detail"}}</button>
-    <button type="button" data-view="list" class="{{if eq $d.View "list"}}on{{end}}" title="Compact list" aria-label="Compact list">{{icon "list"}}</button>
-    <button type="button" data-view="mal" class="{{if eq $d.View "mal"}}on{{end}}" title="Classic list (MyAnimeList style)" aria-label="Classic list">{{icon "v-table"}}</button>
-    <button type="button" data-view="theatre" class="{{if eq $d.View "theatre"}}on{{end}}" title="Theatre: rows such as Continue, Because you watched…, and your genres" aria-label="Theatre view">{{icon "film"}}</button>
+  {{if and (ne $d.View "mal") (ne $d.View "theatre")}}<button type="button" class="btn ghost{{if $d.Playable}} on{{end}}" data-playable-toggle aria-pressed="{{if $d.Playable}}true{{else}}false{{end}}" title="{{tr "Titles you can play from local files first, then the rest under “Not playable”"}}">{{icon "play"}} {{tr "Playable first"}}</button>{{end}}
+  <button type="button" class="btn ghost{{if $d.AdvOn}} on{{end}}" data-toggle="advFilters" data-pin="-1" aria-pressed="{{if $d.AdvOn}}true{{else}}false{{end}}">{{icon "filter"}} {{tr "Filters"}}</button>
+  <div class="seg" role="group" aria-label="{{tr "View"}}">
+    <button type="button" data-view="grid" class="{{if or (eq $d.View "grid") (eq $d.View "")}}on{{end}}" title="{{tr "Covers"}}" aria-label="{{tr "Covers"}}">{{icon "grid"}}</button>
+    <button type="button" data-view="large" class="{{if eq $d.View "large"}}on{{end}}" title="{{tr "Large covers"}}" aria-label="{{tr "Large covers"}}">{{icon "v-large"}}</button>
+    <button type="button" data-view="wall" class="{{if eq $d.View "wall"}}on{{end}}" title="{{tr "Cover wall (covers only, dense)"}}" aria-label="{{tr "Cover wall"}}">{{icon "v-wall"}}</button>
+    <button type="button" data-view="detail" class="{{if eq $d.View "detail"}}on{{end}}" title="{{tr "Detailed list with descriptions"}}" aria-label="{{tr "Detailed list"}}">{{icon "v-detail"}}</button>
+    <button type="button" data-view="list" class="{{if eq $d.View "list"}}on{{end}}" title="{{tr "Compact list"}}" aria-label="{{tr "Compact list"}}">{{icon "list"}}</button>
+    <button type="button" data-view="mal" class="{{if eq $d.View "mal"}}on{{end}}" title="{{tr "Classic list (MyAnimeList style)"}}" aria-label="{{tr "Classic list"}}">{{icon "v-table"}}</button>
+    <button type="button" data-view="theatre" class="{{if eq $d.View "theatre"}}on{{end}}" title="{{tr "Theatre: rows such as Continue, Because you watched…, and your genres"}}" aria-label="{{tr "Theatre view"}}">{{icon "film"}}</button>
   </div>
-  <div class="adv-filters" id="advFilters" hidden role="dialog" aria-modal="true" aria-label="Filters">
-    <div class="adv-head span-all"><h2>{{icon "filter"}} Filters</h2><button type="button" class="icon-btn" data-adv-close aria-label="Close filters">{{icon "x"}}</button></div>
-    <label>{{icon "tag"}} Tag / genre<input name="tag" value="{{$d.Adv.tag}}" placeholder="comfort"></label>
-    <label>{{icon "edit"}} Notes contain<input name="notes" value="{{$d.Adv.notes}}"></label>
-    <label>{{icon "user"}} Person or character<input name="person" value="{{$d.Adv.person}}" placeholder="Full name"></label>
-    <label>{{icon "building"}} Studio / publisher<input name="studio" value="{{$d.Adv.studio}}" placeholder="e.g. Trigger" list="sg-studios"><datalist id="sg-studios">{{range suggest $p.User.ID "studios"}}<option value="{{.}}">{{end}}</datalist></label>
-    <label title="Anime by the season they came out in">{{icon "leaf"}} Season<input name="season" value="{{$d.Adv.season}}" placeholder="Spring 2019" list="sg-seasons"><datalist id="sg-seasons">{{range suggest $p.User.ID "seasons"}}<option value="{{.}}">{{end}}</datalist></label>
-    <label>{{icon "globe"}} Country<input name="country" value="{{$d.Adv.country}}" placeholder="Japan" list="sg-countries"><datalist id="sg-countries">{{range suggest $p.User.ID "countries"}}<option value="{{.}}">{{end}}</datalist></label>
-    <label>{{icon "star"}} My score from–to<span class="pair"><input name="score_min" type="number" step="any" value="{{$d.Adv.score_min}}" placeholder="min"><input name="score_max" type="number" step="any" value="{{$d.Adv.score_max}}" placeholder="max"></span></label>
-    <label>{{icon "chart"}} Average rating (out of 10)<span class="pair"><input name="avg_min" type="number" step="0.1" value="{{$d.Adv.avg_min}}" placeholder="min"><input name="avg_max" type="number" step="0.1" value="{{$d.Adv.avg_max}}" placeholder="max"></span></label>
-    <label>{{icon "layers"}} Progress<span class="pair"><input name="prog_min" type="number" value="{{$d.Adv.prog_min}}" placeholder="min"><input name="prog_max" type="number" value="{{$d.Adv.prog_max}}" placeholder="max"></span></label>
-    <label title="How many episodes or chapters the title has in all">{{icon "list"}} Length<span class="pair"><input name="len_min" type="number" min="0" value="{{$d.Adv.len_min}}" placeholder="min"><input name="len_max" type="number" min="0" value="{{$d.Adv.len_max}}" placeholder="max"></span></label>
-    <label>{{icon "calendar"}} Release year<span class="pair"><input name="year_from" type="number" value="{{$d.Adv.year_from}}" placeholder="from"><input name="year_to" type="number" value="{{$d.Adv.year_to}}" placeholder="to"></span></label>
-    <label>{{icon "shield"}} Age rating
-      <select name="age_max"><option value="">Any</option>{{range $k, $v := dict "7" "Kids (≤ PG)" "13" "≤ 13+" "16" "≤ 16+" "17" "≤ 17+ / M"}}<option value="{{$k}}" {{if eq $k $d.Adv.age_max}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
-    <label title="Only titles with exactly this age rating (17+ shows 17+ / M titles only, not 18+)">{{icon "shield"}} Only
-      {{$ages := dict "0" "All ages" "7" "Kids / PG" "13" "13+" "16" "16+" "17" "17+ / M" "18" "18+"}}<select name="age_only"><option value="">Any</option>{{with $d.Adv.age_only}}{{if not (index $ages .)}}<option value="{{.}}" selected>{{.}}+</option>{{end}}{{end}}{{range $k, $v := $ages}}<option value="{{$k}}" {{if eq $k $d.Adv.age_only}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
-    <label>{{icon "layers"}} Format
-      <select name="format"><option value="">Any</option>{{range suggest $p.User.ID "format"}}<option {{if eq . $d.Adv.format}}selected{{end}}>{{.}}</option>{{end}}</select></label>
-    <label>{{icon "shield"}} At least
-      <select name="age_min"><option value="">Any</option>{{range $k, $v := dict "13" "13+" "16" "16+" "17" "17+ / M" "18" "18+ only"}}<option value="{{$k}}" {{if eq $k $d.Adv.age_min}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
-    <label>{{icon "flag"}} Priority<select name="priority"><option value="">Any</option><option value="3" {{if eq $d.Adv.priority "3"}}selected{{end}}>High</option><option value="2" {{if eq $d.Adv.priority "2"}}selected{{end}}>Medium</option><option value="1" {{if eq $d.Adv.priority "1"}}selected{{end}}>Low</option></select></label>
-    <label>{{icon "link"}} Linked to<select name="source"><option value="">Any source</option>{{range $k, $v := dict "anilist" "AniList" "mal" "MyAnimeList" "tmdb" "TMDB" "imdb" "IMDb" "tvmaze" "TVmaze" "tvdb" "TheTVDB" "steam" "Steam" "igdb" "IGDB" "vndb" "VNDB" "openlibrary" "Open Library" "hardcover" "Hardcover" "playnite" "Playnite"}}<option value="{{$k}}" {{if eq $k $d.Adv.source}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
-    <label>{{icon "x"}} Not linked to<select name="nosource"><option value="">—</option>{{range $k, $v := dict "anilist" "AniList" "mal" "MyAnimeList" "tmdb" "TMDB" "imdb" "IMDb" "tvmaze" "TVmaze" "steam" "Steam"}}<option value="{{$k}}" {{if eq $k $d.Adv.nosource}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
-    <label>{{icon "wand"}} Missing<select name="missing"><option value="">—</option>{{range $k, $v := dict "cover" "Cover" "backdrop" "Background" "description" "Description" "rating" "Average rating" "age" "Age rating" "total" "Episode count"}}<option value="{{$k}}" {{if eq $k $d.Adv.missing}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
-    <label>{{icon "list"}} Per page<select name="per" aria-label="Entries per page" title="{{if eq $d.View "mal"}}The classic list always shows everything, grouped by status{{else}}Entries per page{{end}}" {{if eq $d.View "mal"}}disabled{{end}}>{{range (list "25" "50" "100" "all")}}<option value="{{.}}" {{if eq . $d.Per}}selected{{end}}>{{if eq . "all"}}All{{else}}{{.}}{{end}} per page</option>{{end}}<option value="scroll" {{if eq "scroll" $d.Per}}selected{{end}}>Seamless scrolling</option></select></label>
+  <div class="adv-filters" id="advFilters" hidden role="dialog" aria-modal="true" aria-label="{{tr "Filters"}}">
+    <div class="adv-head span-all"><h2>{{icon "filter"}} {{tr "Filters"}}</h2><button type="button" class="icon-btn" data-adv-close aria-label="{{tr "Close filters"}}">{{icon "x"}}</button></div>
+    <label>{{icon "tag"}} {{tr "Tag / genre"}}<input name="tag" value="{{$d.Adv.tag}}" placeholder="{{tr "comfort"}}"></label>
+    <label>{{icon "edit"}} {{tr "Notes contain"}}<input name="notes" value="{{$d.Adv.notes}}"></label>
+    <label>{{icon "user"}} {{tr "Person or character"}}<input name="person" value="{{$d.Adv.person}}" placeholder="{{tr "Full name"}}"></label>
+    <label>{{icon "building"}} {{tr "Studio / publisher"}}<input name="studio" value="{{$d.Adv.studio}}" placeholder="{{tr "e.g. Trigger"}}" list="sg-studios"><datalist id="sg-studios">{{range suggest $p.User.ID "studios"}}<option value="{{.}}">{{end}}</datalist></label>
+    <label title="{{tr "Anime by the season they came out in"}}">{{icon "leaf"}} {{tr "Season"}}<input name="season" value="{{$d.Adv.season}}" placeholder="{{tr "Spring 2019"}}" list="sg-seasons"><datalist id="sg-seasons">{{range suggest $p.User.ID "seasons"}}<option value="{{.}}">{{end}}</datalist></label>
+    <label>{{icon "globe"}} {{tr "Country"}}<input name="country" value="{{$d.Adv.country}}" placeholder="{{tr "Japan"}}" list="sg-countries"><datalist id="sg-countries">{{range suggest $p.User.ID "countries"}}<option value="{{.}}">{{end}}</datalist></label>
+    <label>{{icon "star"}} {{tr "My score from–to"}}<span class="pair"><input name="score_min" type="number" step="any" value="{{$d.Adv.score_min}}" placeholder="{{tr "min"}}"><input name="score_max" type="number" step="any" value="{{$d.Adv.score_max}}" placeholder="{{tr "max"}}"></span></label>
+    <label>{{icon "chart"}} {{tr "Average rating (out of 10)"}}<span class="pair"><input name="avg_min" type="number" step="0.1" value="{{$d.Adv.avg_min}}" placeholder="{{tr "min"}}"><input name="avg_max" type="number" step="0.1" value="{{$d.Adv.avg_max}}" placeholder="{{tr "max"}}"></span></label>
+    <label>{{icon "layers"}} {{tr "Progress"}}<span class="pair"><input name="prog_min" type="number" value="{{$d.Adv.prog_min}}" placeholder="{{tr "min"}}"><input name="prog_max" type="number" value="{{$d.Adv.prog_max}}" placeholder="{{tr "max"}}"></span></label>
+    <label title="{{tr "How many episodes or chapters the title has in all"}}">{{icon "list"}} {{tr "Length"}}<span class="pair"><input name="len_min" type="number" min="0" value="{{$d.Adv.len_min}}" placeholder="{{tr "min"}}"><input name="len_max" type="number" min="0" value="{{$d.Adv.len_max}}" placeholder="{{tr "max"}}"></span></label>
+    <label>{{icon "calendar"}} {{tr "Release year"}}<span class="pair"><input name="year_from" type="number" value="{{$d.Adv.year_from}}" placeholder="{{tr "from"}}"><input name="year_to" type="number" value="{{$d.Adv.year_to}}" placeholder="{{tr "to"}}"></span></label>
+    <label>{{icon "shield"}} {{tr "Age rating"}}
+      <select name="age_max"><option value="">{{tr "Any"}}</option>{{range $k, $v := dict "7" (tr "Kids (≤ PG)") "13" "≤ 13+" "16" "≤ 16+" "17" "≤ 17+ / M"}}<option value="{{$k}}" {{if eq $k $d.Adv.age_max}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+    <label title="{{tr "Only titles with exactly this age rating (17+ shows 17+ / M titles only, not 18+)"}}">{{icon "shield"}} {{tr "Only"}}
+      {{$ages := dict "0" (tr "All ages") "7" (tr "Kids / PG") "13" "13+" "16" "16+" "17" "17+ / M" "18" "18+"}}<select name="age_only"><option value="">{{tr "Any"}}</option>{{with $d.Adv.age_only}}{{if not (index $ages .)}}<option value="{{.}}" selected>{{.}}+</option>{{end}}{{end}}{{range $k, $v := $ages}}<option value="{{$k}}" {{if eq $k $d.Adv.age_only}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+    <label>{{icon "layers"}} {{tr "Format"}}
+      <select name="format"><option value="">{{tr "Any"}}</option>{{range suggest $p.User.ID "format"}}<option {{if eq . $d.Adv.format}}selected{{end}}>{{trv .}}</option>{{end}}</select></label>
+    <label>{{icon "shield"}} {{tr "At least"}}
+      <select name="age_min"><option value="">{{tr "Any"}}</option>{{range $k, $v := dict "13" "13+" "16" "16+" "17" "17+ / M" "18" (tr "18+ only")}}<option value="{{$k}}" {{if eq $k $d.Adv.age_min}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+    <label>{{icon "flag"}} {{tr "Priority"}}<select name="priority"><option value="">{{tr "Any"}}</option><option value="3" {{if eq $d.Adv.priority "3"}}selected{{end}}>{{tr "High"}}</option><option value="2" {{if eq $d.Adv.priority "2"}}selected{{end}}>{{tr "Medium"}}</option><option value="1" {{if eq $d.Adv.priority "1"}}selected{{end}}>{{tr "Low"}}</option></select></label>
+    <label>{{icon "link"}} {{tr "Linked to"}}<select name="source"><option value="">{{tr "Any source"}}</option>{{range $k, $v := dict "anilist" "AniList" "mal" "MyAnimeList" "tmdb" "TMDB" "imdb" "IMDb" "tvmaze" "TVmaze" "tvdb" "TheTVDB" "steam" "Steam" "igdb" "IGDB" "vndb" "VNDB" "openlibrary" "Open Library" "hardcover" "Hardcover" "playnite" "Playnite"}}<option value="{{$k}}" {{if eq $k $d.Adv.source}}selected{{end}}>{{trv $v}}</option>{{end}}</select></label>
+    <label>{{icon "x"}} {{tr "Not linked to"}}<select name="nosource"><option value="">—</option>{{range $k, $v := dict "anilist" "AniList" "mal" "MyAnimeList" "tmdb" "TMDB" "imdb" "IMDb" "tvmaze" "TVmaze" "steam" "Steam"}}<option value="{{$k}}" {{if eq $k $d.Adv.nosource}}selected{{end}}>{{trv $v}}</option>{{end}}</select></label>
+    <label>{{icon "wand"}} {{tr "Missing"}}<select name="missing"><option value="">—</option>{{range $k, $v := dict "cover" (tr "Cover") "backdrop" (tr "Background") "description" (tr "Description") "rating" (tr "Average rating") "age" (tr "Age rating") "total" (tr "Episode count")}}<option value="{{$k}}" {{if eq $k $d.Adv.missing}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+    <label>{{icon "list"}} {{tr "Per page"}}<select name="per" aria-label="{{tr "Entries per page"}}" title="{{if eq $d.View "mal"}}{{tr "The classic list always shows everything, grouped by status"}}{{else}}{{tr "Entries per page"}}{{end}}" {{if eq $d.View "mal"}}disabled{{end}}>{{range (list "25" "50" "100" "all")}}<option value="{{.}}" {{if eq . $d.Per}}selected{{end}}>{{if eq . "all"}}{{tr "All"}}{{else}}{{.}}{{end}} {{tr "per page"}}</option>{{end}}<option value="scroll" {{if eq "scroll" $d.Per}}selected{{end}}>{{tr "Seamless scrolling"}}</option></select></label>
     <div class="checks">
-      <label class="check"><input type="checkbox" name="owned" value="1" {{if eq $d.Adv.owned "1"}}checked{{end}}> Owned</label>
-      <label class="check"><input type="checkbox" name="fav" value="1" {{if eq $d.Adv.fav "1"}}checked{{end}}> Favourite</label>
-      <label class="check"><input type="checkbox" name="local" value="1" {{if eq $d.Adv.local "1"}}checked{{end}}> Has local files</label>
+      <label class="check"><input type="checkbox" name="owned" value="1" {{if eq $d.Adv.owned "1"}}checked{{end}}> {{tr "Owned"}}</label>
+      <label class="check"><input type="checkbox" name="fav" value="1" {{if eq $d.Adv.fav "1"}}checked{{end}}> {{tr "Favourite"}}</label>
+      <label class="check"><input type="checkbox" name="local" value="1" {{if eq $d.Adv.local "1"}}checked{{end}}> {{tr "Has local files"}}</label>
     </div>
-    <div class="adv-foot span-all"><a class="btn ghost small" data-lib-part="clear" href="{{$d.BaseURL}}{{if $d.Kind}}?kind={{$d.Kind}}{{if $d.Status}}&amp;status={{$d.Status}}{{end}}{{else if $d.Status}}?status={{$d.Status}}{{end}}">{{icon "x"}} Clear filters</a>
-      <button type="button" class="btn ghost small" data-smart-open title="Save these filters as a list that updates itself, and pin it to the home page">{{icon "plus"}} Save as smart list</button>
-      <button class="btn primary">{{icon "check"}} Apply filters</button></div>
+    <div class="adv-foot span-all"><a class="btn ghost small" data-lib-part="clear" href="{{$d.BaseURL}}{{if $d.Kind}}?kind={{$d.Kind}}{{if $d.Status}}&amp;status={{$d.Status}}{{end}}{{else if $d.Status}}?status={{$d.Status}}{{end}}">{{icon "x"}} {{tr "Clear filters"}}</a>
+      <button type="button" class="btn ghost small" data-smart-open title="{{tr "Save these filters as a list that updates itself, and pin it to the home page"}}">{{icon "plus"}} {{tr "Save as smart list"}}</button>
+      <button class="btn primary">{{icon "check"}} {{tr "Apply filters"}}</button></div>
   </div>
 </form>
 <dialog class="modal smart-dlg" id="smartDlg" aria-labelledby="smartDlgTitle">
   <form method="post" action="/smart">{{template "csrf" $p}}<span data-lib-part="save" hidden><input type="hidden" name="url" value="{{$p.Req.URL.RequestURI}}"><input type="hidden" name="back" value="{{$p.Req.URL.RequestURI}}"></span>
-    <h2 id="smartDlgTitle">{{icon "filter"}} Save as smart list</h2>
-    <p class="muted small">Saves this page's search (tab, sort and filters), not the titles: it updates as your library changes.</p>
-    <label>Name<input name="name" required maxlength="120" placeholder="Unwatched anime under 13 episodes rated above 8"></label>
-    <label class="check"><input type="checkbox" name="pin" value="1" checked> Show it on the home page</label>
-    <div class="row gap end"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">{{icon "check"}} Save</button></div>
+    <h2 id="smartDlgTitle">{{icon "filter"}} {{tr "Save as smart list"}}</h2>
+    <p class="muted small">{{tr "Saves this page's search (tab, sort and filters), not the titles: it updates as your library changes."}}</p>
+    <label>{{tr "Name"}}<input name="name" required maxlength="120" placeholder="{{tr "Unwatched anime under 13 episodes rated above 8"}}"></label>
+    <label class="check"><input type="checkbox" name="pin" value="1" checked> {{tr "Show it on the home page"}}</label>
+    <div class="row gap end"><button type="button" class="btn ghost" data-close>{{tr "Cancel"}}</button><button class="btn primary">{{icon "check"}} {{tr "Save"}}</button></div>
   </form>
 </dialog>
 
@@ -223,19 +223,19 @@
 {{if $d.Grouped}}
   {{range $d.FavGroups}}
   <section class="fav-group">
-    <h2 class="fav-group-title">{{icon .Icon}} {{.Label}} <em class="muted">{{if .Entries}}{{len .Entries}}{{else}}{{len .People}}{{end}}</em></h2>
+    <h2 class="fav-group-title">{{icon .Icon}} {{trv .Label}} <em class="muted">{{if .Entries}}{{len .Entries}}{{else}}{{len .People}}{{end}}</em></h2>
     {{with .Entries}}<div class="grid" data-entries>{{range $i, $e := .}}{{template "card" (dict "U" $p.User.Settings "E" $e "RS" $p.RS "ShowType" false "Eager" (lt $i 12))}}{{end}}</div>{{end}}
     {{with .People}}<div class="people fav-people">{{range .}}
       <div class="person-cell">
         <a class="person" {{if .EntryID}}href="/entry/{{.EntryID}}"{{else if .URL}}href="{{safeURL .URL}}" target="_blank" rel="noopener"{{end}}>
           {{if .Image}}<img decoding="async" loading="lazy" src="{{img .Image}}" alt="">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}
-          <span><b>{{.Name}}</b><small class="muted">{{if eq .Kind "character"}}Character{{else}}{{.Role}}{{end}}{{with .MediaTitle}} · {{.}}{{end}}{{with .AlsoTitles}} <span class="chip inline" title="Also in: {{join . ", "}}">+{{len .}} more</span>{{end}}</small></span></a>
-        <div class="fav-stars"><button type="button" class="fav-star on" data-fav-person data-kind="{{.Kind}}" data-name="{{.Name}}" data-media="{{.MediaID}}"{{with .Also}} data-also="{{range $i, $x := .}}{{if $i}},{{end}}{{$x}}{{end}}"{{end}} title="Remove from favourites">{{icon "star"}}</button></div>
+          <span><b>{{.Name}}</b><small class="muted">{{if eq .Kind "character"}}{{tr "Character"}}{{else}}{{trv .Role}}{{end}}{{with .MediaTitle}} · {{.}}{{end}}{{with .AlsoTitles}} <span class="chip inline" title="{{tr "Also in: %s" (join . ", ")}}">{{tr "+%s more" (len .)}}</span>{{end}}</small></span></a>
+        <div class="fav-stars"><button type="button" class="fav-star on" data-fav-person data-kind="{{.Kind}}" data-name="{{.Name}}" data-media="{{.MediaID}}"{{with .Also}} data-also="{{range $i, $x := .}}{{if $i}},{{end}}{{$x}}{{end}}"{{end}} title="{{tr "Remove from favourites"}}">{{icon "star"}}</button></div>
       </div>{{end}}</div>{{end}}
   </section>
-  {{else}}{{template "empty" "No favourites yet — press the heart on an entry, or the star next to a person."}}{{end}}
+  {{else}}{{template "empty" (tr "No favourites yet — press the heart on an entry, or the star next to a person.")}}{{end}}
 {{else if not $d.Entries}}
-  {{template "empty" "Nothing here yet."}}
+  {{template "empty" (tr "Nothing here yet.")}}
 {{else if eq $d.View "theatre"}}
   {{template "theatre" (dict "U" $p.User.Settings "Hero" $d.TheatreHero "Rows" $d.TheatreRows)}}
 {{else if eq $d.View "mal"}}
@@ -246,16 +246,16 @@
     <h3 class="mal-title">{{statusIcon $st}} {{statusText $u $st $p.Type ""}}</h3>
     <table class="table mal">
       <colgroup><col class="c-sel"><col class="c-num"><col class="c-img"><col><col class="c-score"><col class="c-type"><col class="c-prog"><col class="c-tags"><col class="c-prio"></colgroup>
-      <thead><tr><th class="selcell"></th><th class="num">#</th><th>Image</th>{{template "sortth" (dict "D" $d "K" "title" "L" "Title")}}{{template "sortth" (dict "D" $d "K" "score" "L" "Score" "C" "num")}}{{template "sortth" (dict "D" $d "K" "format" "L" "Type")}}{{template "sortth" (dict "D" $d "K" "progress" "L" "Progress" "C" "num")}}<th>Tags</th>{{template "sortth" (dict "D" $d "K" "priority" "L" "Priority")}}</tr></thead>
+      <thead><tr><th class="selcell"></th><th class="num">#</th><th>{{tr "Image"}}</th>{{template "sortth" (dict "D" $d "K" "title" "L" (tr "Title"))}}{{template "sortth" (dict "D" $d "K" "score" "L" (tr "Score") "C" "num")}}{{template "sortth" (dict "D" $d "K" "format" "L" (tr "Type"))}}{{template "sortth" (dict "D" $d "K" "progress" "L" (tr "Progress") "C" "num")}}<th>{{tr "Tags"}}</th>{{template "sortth" (dict "D" $d "K" "priority" "L" (tr "Priority"))}}</tr></thead>
       <tbody>{{$i := 0}}{{range $d.Entries}}{{if eq .Status $st}}{{$i = add $i 1}}{{$m := .Media}}
         <tr data-id="{{.ID}}" draggable="true"{{if eq .Visibility "blur"}} class="ent-blur"{{end}}>
-          <td class="selcell"><input type="checkbox" class="sel" value="{{.ID}}" aria-label="Select"></td>
+          <td class="selcell"><input type="checkbox" class="sel" value="{{.ID}}" aria-label="{{tr "Select"}}"></td>
           <td class="num muted">{{$i}}</td>
           <td class="thumb"><a href="/entry/{{.ID}}">{{if .Cover}}<img decoding="async" loading="lazy" src="{{img .Cover}}" alt="">{{end}}</a></td>
-          <td><a class="strong" href="/entry/{{.ID}}">{{titleOf $u $m}}</a> <button class="mini" data-edit="{{.ID}}" title="Edit">{{icon "edit"}}</button>
-            <div class="muted small">{{if .CustomStatus}}<span style="color:{{statusColor $u .Status .CustomStatus}}">{{statusText $u .Status $m.Type .CustomStatus}}</span> · {{end}}{{with $m.AirStatus}}{{.}}{{end}}{{with $m.AgeRating}} · {{.}}{{end}}</div></td>
+          <td><a class="strong" href="/entry/{{.ID}}">{{titleOf $u $m}}</a> <button class="mini" data-edit="{{.ID}}" title="{{tr "Edit"}}">{{icon "edit"}}</button>
+            <div class="muted small">{{if .CustomStatus}}<span style="color:{{statusColor $u .Status .CustomStatus}}">{{statusText $u .Status $m.Type .CustomStatus}}</span> · {{end}}{{with $m.AirStatus}}{{trv .}}{{end}}{{with $m.AgeRating}} · {{.}}{{end}}</div></td>
           <td class="num"><span class="scorepill" style="--sc:{{scoreColor .Score}}">{{with score $p.RS .Score}}{{.}}{{else}}–{{end}}</span></td>
-          <td>{{with $m.Format}}{{.}}{{else}}{{(typeInfo $m.Type).Singular}}{{end}}</td>
+          <td>{{with $m.Format}}{{trv .}}{{else}}{{(typeInfo $m.Type).Singular}}{{end}}</td>
           <td class="num nowrap">{{if (typeInfo $m.Type).Unit}}<button class="mini" data-step-prog="{{.ID}}" data-d="-1" title="-1">{{icon "minus"}}</button>
             <span data-prog="{{.ID}}">{{.Progress}}{{if $m.TotalUnits}}/{{$m.TotalUnits}}{{end}}</span>
             <button class="mini quick-inc" data-entry="{{.ID}}" data-action="inc" title="+1">{{icon "plus"}}</button>{{else if .PlaytimeMin}}{{minutes .PlaytimeMin}}{{else}}–{{end}}</td>
@@ -269,53 +269,53 @@
   </div>
 {{else if eq $d.View "list"}}
 <div class="table-wrap"><table class="table">
-  <thead><tr><th class="selcell"></th><th></th>{{template "sortth" (dict "D" $d "K" "title" "L" "Title")}}{{template "sortth" (dict "D" $d "K" "score" "L" "Score" "C" "num")}}{{template "sortth" (dict "D" $d "K" "progress" "L" "Progress" "C" "num")}}{{template "sortth" (dict "D" $d "K" "status" "L" "Status")}}{{template "sortth" (dict "D" $d "K" "started" "L" "Started" "C" "nowrap")}}{{template "sortth" (dict "D" $d "K" "finished" "L" "Finished" "C" "nowrap")}}{{template "sortth" (dict "D" $d "K" "age" "L" "Age" "C" "hide-sm")}}{{template "sortth" (dict "D" $d "K" "priority" "L" "Priority" "C" "hide-sm")}}{{template "sortth" (dict "D" $d "K" "year" "L" "Year" "C" "num hide-sm")}}{{template "sortth" (dict "D" $d "K" "updated" "L" "Updated" "C" "hide-sm")}}</tr></thead>
-  <tbody data-entries>{{range $i, $e := $d.Entries}}{{if and $d.LocalTop (eq $i 0)}}<tr class="lib-split-row"><td colspan="20">{{icon "play"}} Playable</td></tr>{{end}}{{if and $d.HasSplit (eq $i $d.LocalSplit)}}<tr class="lib-split-row"><td colspan="20">Not playable</td></tr>{{end}}{{template "row" (dict "U" $p.User.Settings "E" . "RS" $p.RS "ShowType" $d.ShowType)}}{{end}}</tbody>
+  <thead><tr><th class="selcell"></th><th></th>{{template "sortth" (dict "D" $d "K" "title" "L" (tr "Title"))}}{{template "sortth" (dict "D" $d "K" "score" "L" (tr "Score") "C" "num")}}{{template "sortth" (dict "D" $d "K" "progress" "L" (tr "Progress") "C" "num")}}{{template "sortth" (dict "D" $d "K" "status" "L" (tr "Status"))}}{{template "sortth" (dict "D" $d "K" "started" "L" (tr "Started") "C" "nowrap")}}{{template "sortth" (dict "D" $d "K" "finished" "L" (tr "Finished") "C" "nowrap")}}{{template "sortth" (dict "D" $d "K" "age" "L" (tr "Age") "C" "hide-sm")}}{{template "sortth" (dict "D" $d "K" "priority" "L" (tr "Priority") "C" "hide-sm")}}{{template "sortth" (dict "D" $d "K" "year" "L" (tr "Year") "C" (tr "num hide-sm"))}}{{template "sortth" (dict "D" $d "K" "updated" "L" (tr "Updated") "C" "hide-sm")}}</tr></thead>
+  <tbody data-entries>{{range $i, $e := $d.Entries}}{{if and $d.LocalTop (eq $i 0)}}<tr class="lib-split-row"><td colspan="20">{{icon "play"}} {{tr "Playable"}}</td></tr>{{end}}{{if and $d.HasSplit (eq $i $d.LocalSplit)}}<tr class="lib-split-row"><td colspan="20">{{tr "Not playable"}}</td></tr>{{end}}{{template "row" (dict "U" $p.User.Settings "E" . "RS" $p.RS "ShowType" $d.ShowType)}}{{end}}</tbody>
 </table></div>
 {{else if eq $d.View "detail"}}
-<div class="detail-list" data-entries>{{if $d.LocalTop}}<h3 class="lib-split">{{icon "play"}} Playable</h3>{{end}}{{range $i, $e := $d.Entries}}{{if and $d.HasSplit (eq $i $d.LocalSplit)}}<h3 class="lib-split">Not playable</h3>{{end}}{{$m := $e.Media}}{{$ti := typeInfo $m.Type}}
+<div class="detail-list" data-entries>{{if $d.LocalTop}}<h3 class="lib-split">{{icon "play"}} {{tr "Playable"}}</h3>{{end}}{{range $i, $e := $d.Entries}}{{if and $d.HasSplit (eq $i $d.LocalSplit)}}<h3 class="lib-split">{{tr "Not playable"}}</h3>{{end}}{{$m := $e.Media}}{{$ti := typeInfo $m.Type}}
   <article class="drow card-like" data-id="{{$e.ID}}" draggable="true" data-status="{{$e.Status}}">
-    <label class="card-check" title="Select"><input type="checkbox" class="sel" value="{{$e.ID}}" aria-label="Select {{$m.Title}}"></label>
+    <label class="card-check" title="{{tr "Select"}}"><input type="checkbox" class="sel" value="{{$e.ID}}" aria-label="{{tr "Select %s" $m.Title}}"></label>
     <a class="drow-cover" href="/entry/{{$e.ID}}">{{if $e.Cover}}<img {{if lt $i 8}}fetchpriority="high"{{else}}loading="lazy"{{end}} decoding="async" src="{{img $e.Cover}}" alt="">{{else}}{{icon $ti.Icon}}{{end}}</a>
     <div class="drow-body">
       <div class="row between gap wrap"><a class="strong drow-title" href="/entry/{{$e.ID}}">{{titleOf $u $m}}</a>
-        <span class="scorepill" style="--sc:{{scoreColor $e.Score}}" title="Your score">{{with score $p.RS $e.Score}}{{.}}{{else}}–{{end}}</span></div>
-      <div class="muted small"><span style="color:{{statusColor $u $e.Status $e.CustomStatus}}">{{statusText $u $e.Status $m.Type $e.CustomStatus}}</span>{{if $ti.Unit}} · {{$e.Progress}}{{if $m.TotalUnits}}/{{$m.TotalUnits}}{{end}} {{$ti.UnitShort}}{{end}}{{with $m.Year}} · {{.}}{{end}}{{with $m.Format}} · {{.}}{{end}}{{with $m.AgeRating}} · {{.}}{{end}}{{if $m.AvgRating}} · avg {{avg10 $m.AvgRating}}{{end}}</div>
+        <span class="scorepill" style="--sc:{{scoreColor $e.Score}}" title="{{tr "Your score"}}">{{with score $p.RS $e.Score}}{{.}}{{else}}–{{end}}</span></div>
+      <div class="muted small"><span style="color:{{statusColor $u $e.Status $e.CustomStatus}}">{{statusText $u $e.Status $m.Type $e.CustomStatus}}</span>{{if $ti.Unit}} · {{$e.Progress}}{{if $m.TotalUnits}}/{{$m.TotalUnits}}{{end}} {{$ti.UnitShort}}{{end}}{{with $m.Year}} · {{.}}{{end}}{{with $m.Format}} · {{trv .}}{{end}}{{with $m.AgeRating}} · {{.}}{{end}}{{if $m.AvgRating}} · {{tr "avg %s" (avg10 $m.AvgRating)}}{{end}}</div>
       {{with $m.Description}}<p class="drow-desc">{{.}}</p>{{end}}
       {{with $m.Genres}}<div class="drow-genres">{{range .}}<a class="tag subtle" href="?genre={{.}}&view=detail">{{.}}</a>{{end}}</div>{{end}}
     </div>
   </article>{{end}}
 </div>
 {{else}}
-<div class="grid{{if eq $d.View "large"}} grid-large{{else if eq $d.View "wall"}} grid-wall{{end}}" data-entries>{{if $d.LocalTop}}<h3 class="lib-split">{{icon "play"}} Playable</h3>{{end}}{{range $i, $e := $d.Entries}}{{if and $d.HasSplit (eq $i $d.LocalSplit)}}<h3 class="lib-split">Not playable</h3>{{end}}{{template "card" (dict "Disk" (index $d.Disk $e.ID) "U" $p.User.Settings "E" $e "RS" $p.RS "ShowType" $d.ShowType "Eager" (lt $i 18) "Physical" (index $d.Physical $e.ID))}}{{end}}</div>
+<div class="grid{{if eq $d.View "large"}} grid-large{{else if eq $d.View "wall"}} grid-wall{{end}}" data-entries>{{if $d.LocalTop}}<h3 class="lib-split">{{icon "play"}} {{tr "Playable"}}</h3>{{end}}{{range $i, $e := $d.Entries}}{{if and $d.HasSplit (eq $i $d.LocalSplit)}}<h3 class="lib-split">{{tr "Not playable"}}</h3>{{end}}{{template "card" (dict "Disk" (index $d.Disk $e.ID) "U" $p.User.Settings "E" $e "RS" $p.RS "ShowType" $d.ShowType "Eager" (lt $i 18) "Physical" (index $d.Physical $e.ID))}}{{end}}</div>
 {{end}}
 
 {{if and (gt $d.Pages 1) (not $d.Grouped)}}
 <div class="pager"{{if eq $d.Per "scroll"}} data-seamless{{end}}>
-  {{if gt $d.Page 1}}<a class="btn" href="?{{pageQuery $p.Req (sub $d.Page 1)}}">{{icon "arrow-left"}} Previous</a>{{end}}
-  <span class="muted">Page {{$d.Page}} of {{$d.Pages}}</span>
-  {{if lt $d.Page $d.Pages}}<a class="btn" href="?{{pageQuery $p.Req (add $d.Page 1)}}" data-next>Next {{icon "arrow-right"}}</a>{{end}}
+  {{if gt $d.Page 1}}<a class="btn" href="?{{pageQuery $p.Req (sub $d.Page 1)}}">{{icon "arrow-left"}} {{tr "Previous"}}</a>{{end}}
+  <span class="muted">{{tr "Page %s of %s" $d.Page $d.Pages}}</span>
+  {{if lt $d.Page $d.Pages}}<a class="btn" href="?{{pageQuery $p.Req (add $d.Page 1)}}" data-next>{{tr "Next"}} {{icon "arrow-right"}}</a>{{end}}
 </div>
 {{end}}
 </div>
-{{if $d.Desk}}</div><aside class="lw-peek" data-peek aria-label="The title you picked"></aside></div>{{end}}
+{{if $d.Desk}}</div><aside class="lw-peek" data-peek aria-label="{{tr "The title you picked"}}"></aside></div>{{end}}
 {{end}}
 {{end}}
 
 {{/* a library's status tabs: over the list, or down the side in the Workbench design */}}
 {{define "libTabs"}}{{$p := .}}{{$d := .Data}}
   <nav class="tabs status-tabs">
-    {{range $d.Tabs}}<a href="{{.Href}}" data-tab-key="{{.Key}}" {{if .Drop}}data-drop="{{if ne .Key "all"}}{{.Key}}{{end}}"{{end}} class="{{if .Active}}active{{end}}{{if .Warn}} warn-tab{{end}}{{if .Empty}} empty-tab{{end}}"{{if .Active}} aria-current="page"{{end}}{{with .Tip}} title="{{.}}"{{end}}>{{if eq .Kind "status"}}<span class="st-tab" style="color:{{.Color}}">{{statusIcon (toStatus .Key)}}</span>{{else if eq .Kind "custom"}}<i class="dotc" style="background:{{.Color}}"></i>{{else}}{{icon .Icon}}{{end}}{{.Label}}{{if ne .Kind "unrated"}} <em>{{.Count}}</em>{{end}}</a>{{end}}
-    {{$isDef := eq $d.Status $d.DefaultTab}}<button type="button" class="tab-edit tab-pin{{if $isDef}} on{{end}}" data-default-tab="{{if $isDef}}all{{else if $d.Status}}{{$d.Status}}{{else}}all{{end}}" data-path="{{$d.Path}}" aria-pressed="{{if $isDef}}true{{else}}false{{end}}" title="{{if and $isDef $d.DefaultTab}}This library opens on this tab — press to open on All again{{else if $isDef}}This library opens on All — pick another tab and press this to open there instead{{else}}Open this library on this tab every time{{end}}">{{icon "pin"}}</button>
-    <a class="tab-edit" href="/settings#statuses" title="Rename, recolour or reorder these tabs">{{icon "sliders"}}</a>
+    {{range $d.Tabs}}<a href="{{.Href}}" data-tab-key="{{.Key}}" {{if .Drop}}data-drop="{{if ne .Key "all"}}{{.Key}}{{end}}"{{end}} class="{{if .Active}}active{{end}}{{if .Warn}} warn-tab{{end}}{{if .Empty}} empty-tab{{end}}"{{if .Active}} aria-current="page"{{end}}{{with .Tip}} title="{{trv .}}"{{end}}>{{if eq .Kind "status"}}<span class="st-tab" style="color:{{.Color}}">{{statusIcon (toStatus .Key)}}</span>{{else if eq .Kind "custom"}}<i class="dotc" style="background:{{.Color}}"></i>{{else}}{{icon .Icon}}{{end}}{{trv .Label}}{{if ne .Kind "unrated"}} <em>{{.Count}}</em>{{end}}</a>{{end}}
+    {{$isDef := eq $d.Status $d.DefaultTab}}<button type="button" class="tab-edit tab-pin{{if $isDef}} on{{end}}" data-default-tab="{{if $isDef}}all{{else if $d.Status}}{{$d.Status}}{{else}}all{{end}}" data-path="{{$d.Path}}" aria-pressed="{{if $isDef}}true{{else}}false{{end}}" title="{{if and $isDef $d.DefaultTab}}{{tr "This library opens on this tab — press to open on All again"}}{{else if $isDef}}{{tr "This library opens on All — pick another tab and press this to open there instead"}}{{else}}{{tr "Open this library on this tab every time"}}{{end}}">{{icon "pin"}}</button>
+    <a class="tab-edit" href="/settings#statuses" title="{{tr "Rename, recolour or reorder these tabs"}}">{{icon "sliders"}}</a>
   </nav>
 {{end}}
 
 {{/* the Workbench design's filters, with how many titles each has */}}
-{{define "deskFacets"}}{{$d := .Data}}<aside class="lw-facets" aria-label="Filters">
+{{define "deskFacets"}}{{$d := .Data}}<aside class="lw-facets" aria-label="{{tr "Filters"}}">
   {{if .Type}}{{template "libTabs" .}}{{end}}
-  <div data-lib-part="facets">{{range $d.Desk.Groups}}<section><h3>{{.Name}}</h3>{{range .Items}}{{template "deskFacet" .}}{{end}}
-    {{if .More}}<details{{if .MoreOpen}} open{{end}}><summary>{{len .More}} more</summary>{{range .More}}{{template "deskFacet" .}}{{end}}</details>{{end}}</section>{{end}}</div>
+  <div data-lib-part="facets">{{range $d.Desk.Groups}}<section><h3>{{trv .Name}}</h3>{{range .Items}}{{template "deskFacet" .}}{{end}}
+    {{if .More}}<details{{if .MoreOpen}} open{{end}}><summary>{{tr "%s more" (len .More)}}</summary>{{range .More}}{{template "deskFacet" .}}{{end}}</details>{{end}}</section>{{end}}</div>
 </aside>{{end}}
 
 {{/* the picked title, beside the list */}}
@@ -325,12 +325,12 @@
     <a class="lw-cover poster" href="/entry/{{$e.ID}}">{{if $e.Cover}}<img src="{{img $e.Cover}}" alt="" decoding="async">{{else}}<div class="noimg">{{icon $ti.Icon}}</div>{{end}}</a>
     <h2><a href="/entry/{{$e.ID}}">{{titleOf $u $m}}</a></h2>
     <p class="muted small">{{$ti.Singular}}{{with $m.Year}}, {{.}}{{end}}{{if and $m.TotalUnits (ne $m.Type "movie")}}, {{units $m.TotalUnits $ti.Unit}}{{else if $m.Runtime}}, {{minutes $m.Runtime}}{{end}}{{with $m.AgeRating}}, {{.}}{{end}}</p>
-    {{with $d.Play}}<a class="btn play-now" href="{{.URL}}">{{icon .Icon}} {{.Label}}</a>{{end}}
+    {{with $d.Play}}<a class="btn play-now" href="{{.URL}}">{{icon .Icon}} {{trv .Label}}</a>{{end}}
     {{template "quickbar" (dict "P" $p "E" $e "M" $m "ID" "peekbar")}}
     {{with $m.Genres}}<p class="lw-tags">{{range .}}<a class="tag subtle" href="/library/{{$m.Type}}?genre={{.}}">{{.}}</a>{{end}}</p>{{end}}
     {{with $m.Description}}<div class="prose small lw-desc">{{paragraphs .}}</div>{{end}}
-    <div class="row gap"><a class="btn small grow" href="/entry/{{$e.ID}}">{{icon "external"}} Open page</a><button type="button" class="btn small ghost" data-edit="{{$e.ID}}">{{icon "edit"}} Edit</button></div>
+    <div class="row gap"><a class="btn small grow" href="/entry/{{$e.ID}}">{{icon "external"}} {{tr "Open page"}}</a><button type="button" class="btn small ghost" data-edit="{{$e.ID}}">{{icon "edit"}} {{tr "Edit"}}</button></div>
   </div></div>{{end}}
 
 {{/* a column heading that sorts the list: click again to turn the order round */}}
-{{define "sortth"}}{{$on := eq .D.Sort .K}}<th class="th-sortable {{.C}}{{if $on}} sorted{{end}}"{{if $on}} aria-sort="{{if .D.Desc}}descending{{else}}ascending{{end}}"{{end}}><button type="button" class="th-sort" data-sort="{{.K}}" title="Sort by {{.L}}{{if $on}} (click to reverse){{end}}">{{.L}}<span class="th-arrow" aria-hidden="true">{{if $on}}{{if .D.Desc}}▼{{else}}▲{{end}}{{end}}</span></button></th>{{end}}
+{{define "sortth"}}{{$on := eq .D.Sort .K}}<th class="th-sortable {{.C}}{{if $on}} sorted{{end}}"{{if $on}} aria-sort="{{if .D.Desc}}descending{{else}}ascending{{end}}"{{end}}><button type="button" class="th-sort" data-sort="{{.K}}" title="{{tr "Sort by %s" (trv .L)}}{{if $on}} {{tr "(click to reverse)"}}{{end}}">{{trv .L}}<span class="th-arrow" aria-hidden="true">{{if $on}}{{if .D.Desc}}▼{{else}}▲{{end}}{{end}}</span></button></th>{{end}}

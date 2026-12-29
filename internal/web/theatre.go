@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,6 +30,7 @@ const theatreRowMax = 24
 
 // theatreRows builds the rows from entries (already filtered by the page);
 // tv: links go to the TV pages.
+// i18n: text
 func theatreRows(entries []*core.Entry, tv bool) (*theatreItem, []theatreRow) {
 	item := func(e *core.Entry) theatreItem {
 		it := theatreItem{E: e, Href: "/entry/" + strconv.FormatInt(e.ID, 10)}
@@ -76,16 +78,17 @@ func theatreRows(entries []*core.Entry, tv bool) (*theatreItem, []theatreRow) {
 		}
 		return *e.Score
 	}
-	verb := func(t core.MediaType) string {
-		switch t.Info().ConsumeWord {
+	because := func(m *core.Media) string {
+		s := uiText("Because you watched %s")
+		switch m.Type.Info().ConsumeWord {
 		case "read":
-			return "read"
+			s = uiText("Because you read %s")
 		case "play":
-			return "played"
+			s = uiText("Because you played %s")
 		case "listen":
-			return "listened to"
+			s = uiText("Because you listened to %s")
 		}
-		return "watched"
+		return fmt.Sprintf(s, m.Title)
 	}
 
 	cont := byUpdated(pick(func(e *core.Entry) bool { return e.Status == core.Current || e.Status == core.Repeating }))
@@ -141,7 +144,7 @@ func theatreRows(entries []*core.Entry, tv bool) (*theatreItem, []theatreRow) {
 				used[c.e.ID] = true // the next "because" row brings others
 			}
 		}
-		add("because", "Because you "+verb(src.Media.Type)+" "+src.Media.Title, es, 4)
+		add("because", because(src.Media), es, 4)
 	}
 
 	rew := pick(func(e *core.Entry) bool { return e.Repeats > 0 || e.Status == core.Repeating })

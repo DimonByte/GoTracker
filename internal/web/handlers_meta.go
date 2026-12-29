@@ -649,7 +649,7 @@ func (s *Server) enrichResults(w http.ResponseWriter, r *http.Request) {
 	p := s.page(r, "", string(e.Media.Type), map[string]any{"G": g, "E": e, "Field": r.URL.Query().Get("field")})
 	p.Type = e.Media.Type
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_ = s.pages["enrich"].ExecuteTemplate(w, "enrichgroup", p)
+	_ = s.tmpl(s.langOf(r), "enrich").ExecuteTemplate(w, "enrichgroup", p)
 }
 
 // ---------- metadata manager ----------

@@ -1,30 +1,30 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$u := $p.User.Settings}}
 <div class="page-head">
-  <div><h1>{{icon "tag"}} Tags &amp; genres</h1>
-  <p class="muted">Every genre and tag in your library ({{$d.Total}}), with how many entries have it. Pick one to see them.</p></div>
+  <div><h1>{{icon "tag"}} {{tr "Tags & genres"}}</h1>
+  <p class="muted">{{tr "Every genre and tag in your library (%s), with how many entries have it. Pick one to see them." $d.Total}}</p></div>
 </div>
-{{if $d.Libs}}<nav class="tabs status-tabs" aria-label="Library">
-  <a href="/tags{{with $d.Query}}?q={{.}}{{end}}" class="{{if not $d.Filter}}active{{end}}">{{icon "layers"}} All <em>{{$d.AllCount}}</em></a>
-  {{range $d.Libs}}<a href="/tags?type={{.Key}}{{with $d.Query}}&q={{.}}{{end}}" class="{{if eq (printf "%s" .Key) (printf "%s" $d.Filter)}}active{{end}}">{{icon .Icon}} {{.Name}} <em>{{.N}}</em></a>{{end}}
+{{if $d.Libs}}<nav class="tabs status-tabs" aria-label="{{tr "Library"}}">
+  <a href="/tags{{with $d.Query}}?q={{.}}{{end}}" class="{{if not $d.Filter}}active{{end}}">{{icon "layers"}} {{tr "All"}} <em>{{$d.AllCount}}</em></a>
+  {{range $d.Libs}}<a href="/tags?type={{.Key}}{{with $d.Query}}&q={{.}}{{end}}" class="{{if eq (printf "%s" .Key) (printf "%s" $d.Filter)}}active{{end}}">{{icon .Icon}} {{trv .Name}} <em>{{.N}}</em></a>{{end}}
 </nav>{{end}}
 <form class="row gap wrap tag-search" method="get" action="/tags">
-  <input type="search" name="q" value="{{$d.Query}}" placeholder="Search tags and genres…" aria-label="Search tags and genres" autofocus>
-  <select name="kind" aria-label="Kind"><option value="">Genres, tags &amp; mine</option><option value="genre" {{if eq $d.Kind "genre"}}selected{{end}}>Genres</option><option value="tag" {{if eq $d.Kind "tag"}}selected{{end}}>Tags (from metadata)</option><option value="mine" {{if eq $d.Kind "mine"}}selected{{end}}>My own tags</option></select>
-  <select name="sort" aria-label="Order"><option value="">Most used first</option><option value="name"{{if eq $d.Sort "name"}} selected{{end}}>A to Z</option></select>
+  <input type="search" name="q" value="{{$d.Query}}" placeholder="{{tr "Search tags and genres…"}}" aria-label="{{tr "Search tags and genres"}}" autofocus>
+  <select name="kind" aria-label="{{tr "Kind"}}"><option value="">{{tr "Genres, tags & mine"}}</option><option value="genre" {{if eq $d.Kind "genre"}}selected{{end}}>{{tr "Genres"}}</option><option value="tag" {{if eq $d.Kind "tag"}}selected{{end}}>{{tr "Tags (from metadata)"}}</option><option value="mine" {{if eq $d.Kind "mine"}}selected{{end}}>{{tr "My own tags"}}</option></select>
+  <select name="sort" aria-label="{{tr "Order"}}"><option value="">{{tr "Most used first"}}</option><option value="name"{{if eq $d.Sort "name"}} selected{{end}}>{{tr "A to Z"}}</option></select>
   {{with $d.Filter}}<input type="hidden" name="type" value="{{.}}">{{end}}
-  <button class="btn">{{icon "search"}} Search</button>
+  <button class="btn">{{icon "search"}} {{tr "Search"}}</button>
 </form>
 
 {{with $d.Name}}
 <section class="panel">
-  <div class="panel-head"><h2>{{with genreIcon .}}{{icon .}}{{else}}{{icon "tag"}}{{end}} {{.}} <span class="muted">· {{$d.Count}} {{if eq $d.Count 1}}entry{{else}}entries{{end}}</span></h2>
+  <div class="panel-head"><h2>{{with genreIcon .}}{{icon .}}{{else}}{{icon "tag"}}{{end}} {{.}} <span class="muted">· {{$d.Count}} {{if eq $d.Count 1}}{{tr "entry"}}{{else}}{{tr "entries"}}{{end}}</span></h2>
     <div class="row gap">
-    <a class="btn small ghost" href="/library/all?genre={{.}}">{{icon "list"}} Open in library</a>
-    {{if eq $d.NameKind "mine"}}<a class="btn small ghost" href="#manage">{{icon "edit"}} Rename / remove</a>
-    {{else if $d.NameKind}}<form method="post" action="/tags/manage" class="inline" data-confirm="Remove “{{.}}” from the titles you track? It may come back when their metadata is refreshed.">{{template "csrf" $p}}<input type="hidden" name="action" value="remove-meta"><input type="hidden" name="kind" value="{{$d.NameKind}}"><input type="hidden" name="name" value="{{.}}">
-      <button class="btn small ghost">{{icon "x"}} Remove from my titles</button></form>{{end}}
+    <a class="btn small ghost" href="/library/all?genre={{.}}">{{icon "list"}} {{tr "Open in library"}}</a>
+    {{if eq $d.NameKind "mine"}}<a class="btn small ghost" href="#manage">{{icon "edit"}} {{tr "Rename / remove"}}</a>
+    {{else if $d.NameKind}}<form method="post" action="/tags/manage" class="inline" data-confirm="{{tr "Remove “%s” from the titles you track? It may come back when their metadata is refreshed." .}}">{{template "csrf" $p}}<input type="hidden" name="action" value="remove-meta"><input type="hidden" name="kind" value="{{$d.NameKind}}"><input type="hidden" name="name" value="{{.}}">
+      <button class="btn small ghost">{{icon "x"}} {{tr "Remove from my titles"}}</button></form>{{end}}
     </div></div>
-  <div class="tag-view" role="group" aria-label="View"><button type="button" data-tag-view="covers" title="Covers">{{icon "grid"}}</button><button type="button" data-tag-view="small" title="Small covers">{{icon "layers"}}</button><button type="button" data-tag-view="list" title="List">{{icon "list"}}</button></div>
+  <div class="tag-view" role="group" aria-label="{{tr "View"}}"><button type="button" data-tag-view="covers" title="{{tr "Covers"}}">{{icon "grid"}}</button><button type="button" data-tag-view="small" title="{{tr "Small covers"}}">{{icon "layers"}}</button><button type="button" data-tag-view="list" title="{{tr "List"}}">{{icon "list"}}</button></div>
   {{with $d.ByType}}<p class="small muted">{{range $t, $n := .}}<span class="chip inline">{{(typeInfo $t).Name}} · {{$n}}</span> {{end}}</p>{{end}}
   <div class="recs tag-results">{{range $d.Entries}}<a class="rec" href="/entry/{{.ID}}" data-id="{{.ID}}">
     <span class="rec-cover">{{if .Cover}}<img decoding="async" loading="lazy" src="{{img .Cover}}" alt="">{{else}}{{icon "box"}}{{end}}</span>
@@ -34,45 +34,45 @@
 
 {{$base := printf "/tags?q=%s&kind=%s&sort=%s&type=%s" (urlquery $d.Query) (urlquery $d.Kind) (urlquery $d.Sort) (urlquery (printf "%s" $d.Filter))}}
 <section class="panel">
-  <div class="panel-head"><h2>{{if $d.Query}}Matching “{{$d.Query}}”{{else}}All{{end}} <em class="count">{{len $d.Tags}}</em></h2>
-    <div class="seg" role="group" aria-label="View">
-      <a href="{{$base}}&view=tiles" class="{{if not $d.View}}on{{end}}" title="Showcase: each tag with three of its covers" aria-label="Showcase">{{icon "grid"}} Showcase</a>
-      <a href="{{$base}}&view=basic" class="{{if $d.View}}on{{end}}" title="Basic: every tag as a pill, no pictures" aria-label="Basic">{{icon "list"}} Basic</a>
+  <div class="panel-head"><h2>{{if $d.Query}}{{tr "Matching “%s”" $d.Query}}{{else}}{{tr "All"}}{{end}} <em class="count">{{len $d.Tags}}</em></h2>
+    <div class="seg" role="group" aria-label="{{tr "View"}}">
+      <a href="{{$base}}&view=tiles" class="{{if not $d.View}}on{{end}}" title="{{tr "Showcase: each tag with three of its covers"}}" aria-label="{{tr "Showcase"}}">{{icon "grid"}} {{tr "Showcase"}}</a>
+      <a href="{{$base}}&view=basic" class="{{if $d.View}}on{{end}}" title="{{tr "Basic: every tag as a pill, no pictures"}}" aria-label="{{tr "Basic"}}">{{icon "list"}} {{tr "Basic"}}</a>
     </div></div>
-  {{if not $d.Tags}}<p class="muted">Nothing matches.</p>
+  {{if not $d.Tags}}<p class="muted">{{tr "Nothing matches."}}</p>
   {{else if $d.Tiles}}<div class="genre-tiles">{{range $d.Tiles}}
-    <a class="genre-tile k-{{.Kind}}" href="/tags?name={{.Name}}&kind={{.Kind}}{{with $d.Filter}}&type={{.}}{{end}}" title="{{if eq .Kind "mine"}}Your tag{{else if eq .Kind "genre"}}Genre{{else}}Tag from the metadata{{end}}">
+    <a class="genre-tile k-{{.Kind}}" href="/tags?name={{.Name}}&kind={{.Kind}}{{with $d.Filter}}&type={{.}}{{end}}" title="{{if eq .Kind "mine"}}{{tr "Your tag"}}{{else if eq .Kind "genre"}}{{tr "Genre"}}{{else}}{{tr "Tag from the metadata"}}{{end}}">
       <span class="gt-covers{{if not .Covers}} none{{end}}" aria-hidden="true">{{range .Covers}}<img loading="lazy" decoding="async" src="{{img .}}" alt="" width="80" height="120">{{end}}</span>
-      <span class="gt-label">{{if .Icon}}{{icon .Icon}}{{else if eq .Kind "mine"}}{{icon "user"}}{{else}}{{icon "tag"}}{{end}}<b>{{.Name}}</b><small>{{.Count}} {{if eq .Count 1}}entry{{else}}entries{{end}}</small></span>
+      <span class="gt-label">{{if .Icon}}{{icon .Icon}}{{else if eq .Kind "mine"}}{{icon "user"}}{{else}}{{icon "tag"}}{{end}}<b>{{.Name}}</b><small>{{.Count}} {{if eq .Count 1}}{{tr "entry"}}{{else}}{{tr "entries"}}{{end}}</small></span>
     </a>{{end}}</div>
-    {{if gt (len $d.Tags) (len $d.Tiles)}}<p class="muted small">Showing the first {{len $d.Tiles}}. <a href="{{$base}}&view=basic">See all {{len $d.Tags}} in Basic</a></p>{{end}}
-  {{else}}<div class="tag-cloud">{{range $d.Tags}}<a class="tag-pill lv{{tagLevel .Count $d.Most}} k-{{.Kind}}{{if eq .Name $d.Name}} on{{end}}" href="/tags?name={{.Name}}&kind={{.Kind}}{{with $d.Query}}&q={{.}}{{end}}{{with $d.Filter}}&type={{.}}{{end}}" title="{{if eq .Kind "mine"}}Your tag{{else if eq .Kind "genre"}}Genre{{else}}Tag{{end}}: {{.Count}} {{if eq .Count 1}}entry{{else}}entries{{end}}">{{with genreIcon .Name}}{{icon .}}{{end}}{{.Name}} <em>{{.Count}}</em></a>{{end}}</div>
+    {{if gt (len $d.Tags) (len $d.Tiles)}}<p class="muted small">{{tr "Showing the first %s." (len $d.Tiles)}} <a href="{{$base}}&view=basic">{{tr "See all %s in Basic" (len $d.Tags)}}</a></p>{{end}}
+  {{else}}<div class="tag-cloud">{{range $d.Tags}}<a class="tag-pill lv{{tagLevel .Count $d.Most}} k-{{.Kind}}{{if eq .Name $d.Name}} on{{end}}" href="/tags?name={{.Name}}&kind={{.Kind}}{{with $d.Query}}&q={{.}}{{end}}{{with $d.Filter}}&type={{.}}{{end}}" title="{{if eq .Kind "mine"}}{{tr "Your tag"}}{{else if eq .Kind "genre"}}{{tr "Genre"}}{{else}}{{tr "Tag"}}{{end}}: {{.Count}} {{if eq .Count 1}}{{tr "entry"}}{{else}}{{tr "entries"}}{{end}}">{{with genreIcon .Name}}{{icon .}}{{end}}{{.Name}} <em>{{.Count}}</em></a>{{end}}</div>
   {{end}}
 </section>
 
 <section class="panel" id="manage">
-  <div class="panel-head"><h2>{{icon "edit"}} Manage my tags <span class="muted small">({{len $d.Mine}})</span></h2>
+  <div class="panel-head"><h2>{{icon "edit"}} {{tr "Manage my tags"}} <span class="muted small">({{len $d.Mine}})</span></h2>
     <div class="row gap wrap">
-      <form method="post" action="/tags/manage" class="inline">{{template "csrf" $p}}<input type="hidden" name="action" value="prune"><button class="btn small ghost" title="Remove the tags you made that no entry uses">{{icon "x"}} Remove unused</button></form>
+      <form method="post" action="/tags/manage" class="inline">{{template "csrf" $p}}<input type="hidden" name="action" value="prune"><button class="btn small ghost" title="{{tr "Remove the tags you made that no entry uses"}}">{{icon "x"}} {{tr "Remove unused"}}</button></form>
       <form method="post" action="/tags/manage" class="inline">{{template "csrf" $p}}<input type="hidden" name="action" value="auto"><input type="hidden" name="on" value="{{if $d.AutoPrune}}0{{else}}1{{end}}">
-        <button class="switch-btn" role="switch" aria-checked="{{if $d.AutoPrune}}true{{else}}false{{end}}" title="Remove tags automatically once no entry uses them"><span class="switch" aria-hidden="true"></span> Auto-remove unused tags</button></form>
+        <button class="switch-btn" role="switch" aria-checked="{{if $d.AutoPrune}}true{{else}}false{{end}}" title="{{tr "Remove tags automatically once no entry uses them"}}"><span class="switch" aria-hidden="true"></span> {{tr "Auto-remove unused tags"}}</button></form>
     </div></div>
   <form method="post" action="/tags/manage" class="row gap wrap">{{template "csrf" $p}}<input type="hidden" name="action" value="add">
-    <input name="name" maxlength="60" placeholder="New tag… (Parent/Child to nest)" aria-label="New tag" title="Use a slash to put a tag under another: Genre/Sci-fi. Filtering by the parent shows its children too." required><button class="btn small primary">{{icon "plus"}} Add tag</button></form>
-  {{if $d.Mine}}<div class="table-wrap"><table class="table compact tag-manage"><thead><tr><th>Tag</th><th>Entries</th><th>Colour</th><th>Put under</th><th>Rename or merge into</th><th></th></tr></thead><tbody>
+    <input name="name" maxlength="60" placeholder="{{tr "New tag… (Parent/Child to nest)"}}" aria-label="{{tr "New tag"}}" title="{{tr "Use a slash to put a tag under another: Genre/Sci-fi. Filtering by the parent shows its children too."}}" required><button class="btn small primary">{{icon "plus"}} {{tr "Add tag"}}</button></form>
+  {{if $d.Mine}}<div class="table-wrap"><table class="table compact tag-manage"><thead><tr><th>{{tr "Tag"}}</th><th>{{tr "Entries"}}</th><th>{{tr "Colour"}}</th><th>{{tr "Put under"}}</th><th>{{tr "Rename or merge into"}}</th><th></th></tr></thead><tbody>
   {{range $d.Mine}}<tr class="{{if and (not .Count) (not .Virtual)}}faint{{end}}{{if .Virtual}} tag-parent{{end}}">
-    <td><a href="/tags?name={{.Name}}&kind=mine" class="tag-depth" style="--d:{{.Depth}};{{tagCol $p.User.Settings .Name}}" title="{{.Name}}">{{if .Depth}}<span class="muted">└ </span>{{end}}{{.Leaf}}</a></td><td>{{if .Virtual}}<span class="muted small" title="Only through the tags under it">{{.Total}} in all</span>{{else}}{{.Count}}{{if gt .Total .Count}} <span class="muted small">({{.Total}} with the tags under it)</span>{{end}}{{if not .Count}} <span class="muted small">(unused)</span>{{end}}{{end}}</td>
+    <td><a href="/tags?name={{.Name}}&kind=mine" class="tag-depth" style="--d:{{.Depth}};{{tagCol $p.User.Settings .Name}}" title="{{.Name}}">{{if .Depth}}<span class="muted">└ </span>{{end}}{{.Leaf}}</a></td><td>{{if .Virtual}}<span class="muted small" title="{{tr "Only through the tags under it"}}">{{tr "%s in all" .Total}}</span>{{else}}{{.Count}}{{if gt .Total .Count}} <span class="muted small">{{tr "(%s with the tags under it)" .Total}}</span>{{end}}{{if not .Count}} <span class="muted small">{{tr "(unused)"}}</span>{{end}}{{end}}</td>
     <td><form method="post" action="/tags/manage" class="row gap tag-color-form">{{template "csrf" $p}}<input type="hidden" name="action" value="color"><input type="hidden" name="name" value="{{.Name}}">
-      {{$own := index $d.Colors (lower .Name)}}<input type="color" name="color" value="{{or $own "#7c8cff"}}" aria-label="Colour of {{.Name}}" title="{{if $own}}Its colour{{else}}No colour of its own{{if .Depth}} (it takes its parent's){{end}}: pick one{{end}}" data-autosave{{if not $own}} class="unset"{{end}}>{{if $own}}<button class="mini" name="clear" value="1" title="No colour">{{icon "x"}}</button>{{end}}</form></td>
+      {{$own := index $d.Colors (lower .Name)}}<input type="color" name="color" value="{{or $own "#7c8cff"}}" aria-label="{{tr "Colour of %s" .Name}}" title="{{if $own}}{{tr "Its colour"}}{{else}}{{tr "No colour of its own"}}{{if .Depth}} {{tr "(it takes its parent's)"}}{{end}}{{tr ": pick one"}}{{end}}" data-autosave{{if not $own}} class="unset"{{end}}>{{if $own}}<button class="mini" name="clear" value="1" title="{{tr "No colour"}}">{{icon "x"}}</button>{{end}}</form></td>
     <td>{{if not .Virtual}}<form method="post" action="/tags/manage" class="row gap">{{template "csrf" $p}}<input type="hidden" name="action" value="parent"><input type="hidden" name="name" value="{{.Name}}">
-      <input name="parent" maxlength="60" placeholder="Parent, e.g. Mood" aria-label="Put {{.Name}} under" list="myTagList" class="w10"><button class="btn small ghost">Move</button></form>{{end}}</td>
+      <input name="parent" maxlength="60" placeholder="{{tr "Parent, e.g. Mood"}}" aria-label="{{tr "Put %s under" .Name}}" list="myTagList" class="w10"><button class="btn small ghost">{{tr "Move"}}</button></form>{{end}}</td>
     <td><form method="post" action="/tags/manage" class="row gap">{{template "csrf" $p}}<input type="hidden" name="action" value="rename"><input type="hidden" name="name" value="{{.Name}}">
-      <input name="to" maxlength="60" placeholder="New name (an existing tag merges)" aria-label="New name for {{.Name}}" list="myTagList"><button class="btn small">Rename</button></form></td>
-    <td><form method="post" action="/tags/manage" class="inline" data-confirm="Remove the tag “{{.Name}}” from {{.Count}} entries?">{{template "csrf" $p}}<input type="hidden" name="action" value="delete"><input type="hidden" name="name" value="{{.Name}}">
-      <button class="btn small ghost danger" title="Remove this tag from every entry">{{icon "trash"}}</button></form></td>
+      <input name="to" maxlength="60" placeholder="{{tr "New name (an existing tag merges)"}}" aria-label="{{tr "New name for %s" .Name}}" list="myTagList"><button class="btn small">{{tr "Rename"}}</button></form></td>
+    <td><form method="post" action="/tags/manage" class="inline" data-confirm="{{tr "Remove the tag “%s” from %s entries?" .Name .Count}}">{{template "csrf" $p}}<input type="hidden" name="action" value="delete"><input type="hidden" name="name" value="{{.Name}}">
+      <button class="btn small ghost danger" title="{{tr "Remove this tag from every entry"}}">{{icon "trash"}}</button></form></td>
   </tr>{{end}}</tbody></table></div>
   <datalist id="myTagList">{{range $d.Mine}}<option value="{{.Name}}">{{end}}</datalist>
-  {{else}}<p class="muted">You haven't made any tags yet. Add one above, or give entries tags on their Edit page.</p>{{end}}
+  {{else}}<p class="muted">{{tr "You haven't made any tags yet. Add one above, or give entries tags on their Edit page."}}</p>{{end}}
 </section>
 {{template "autotags" $p}}
 {{end}}

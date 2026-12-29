@@ -42,6 +42,7 @@ func (Jikan) Caps() meta.Caps         { return meta.Caps{Metadata: true, KeyFree
 func (Jikan) DefaultOff() bool { return true }
 
 // Notice is shown next to Jikan, and asked before an admin turns it on.
+// i18n: text
 func (Jikan) Notice() string {
 	return "Unofficial: Jikan isn't run by MyAnimeList; it reads MyAnimeList's public pages. When Jikan is down, GoTracker asks Tenrai (tenrai.org), another free, unofficial API with the same MyAnimeList data. GoTracker asks each at most once a second (well within their limits) and only when you search, add or refresh, and MyAnimeList's terms apply to the data. Use it as a spare for when AniList is down; the official MyAnimeList source (with a free client ID) is preferred."
 }

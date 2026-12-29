@@ -10,7 +10,7 @@
   root.querySelector("[data-share-list] select").addEventListener("change", (e) => e.target.form.submit());
 
   const LOOK = {
-    dark: { bg: "#141925", panel: "#1e2534", line: "#2b3448", text: "#eef1f7", soft: "#97a0b5", star: "#ffc04d" },
+    dark: { bg: "#141925", panel: "#1e2534", line: "#2b3448", text: T("#eef1f7"), soft: "#97a0b5", star: "#ffc04d" },
     light: { bg: "#ffffff", panel: "#eef0f5", line: "#dde1ea", text: "#171b26", soft: "#5c6579", star: "#9a6200" },
   };
   const FONT = getComputedStyle(document.body).fontFamily || "system-ui, sans-serif";
@@ -35,7 +35,7 @@
     const f = form.elements, on = (n) => !!f[n]?.checked;
     return { title: f.title.value.trim(), order: f.order.value, list: f.layout.value === "list", look: f.look.value,
       score: on("score"), year: on("year"), progress: on("progress"), end: on("end"), fav: on("fav"), group: on("group"), adult: on("adult"),
-      user: on("user") ? root.dataset.user : "", when: on("when") ? "Date shared: " + stamp() : "" };
+      user: on("user") ? root.dataset.user : "", when: on("when") ? T("Date shared: %s", stamp()) : "" };
   };
   const chosen = (o) => {
     const out = items.filter((x) => o.adult || !x.a);
@@ -156,10 +156,10 @@
     const g = cv.getContext("2d", { alpha: false }), c = LOOK[o.look];
     g.fillStyle = c.bg; g.fillRect(0, 0, cv.width, cv.height); g.textBaseline = "alphabetic";
     page.blocks.forEach(([y, draw]) => draw(g, y, im));
-    g.fillStyle = c.soft; g.font = `400 15px ${FONT}`; g.textAlign = "right"; g.fillText("Made with GoTracker", W - 56, cv.height - 24);
+    g.fillStyle = c.soft; g.font = `400 15px ${FONT}`; g.textAlign = "right"; g.fillText(T("Made with GoTracker"), W - 56, cv.height - 24);
     return cv;
   };
-  const blobOf = (cv, type, q) => new Promise((ok, bad) => cv.toBlob((b) => (b ? ok(b) : bad(new Error("the picture is too large for this browser"))), type, q));
+  const blobOf = (cv, type, q) => new Promise((ok, bad) => cv.toBlob((b) => (b ? ok(b) : bad(new Error(T("the picture is too large for this browser")))), type, q));
 
   // ---------- the three files ----------
   const PW = 1240, PH = 1754; // A4 at 150 dots an inch
@@ -168,13 +168,13 @@
     const put = (x) => { const b = typeof x === "string" ? enc.encode(x) : x; parts.push(b); len += b.length; };
     const obj = (n, body) => { at[n] = len; put(`${n} 0 obj\n`); body(); put("\nendobj\n"); };
     const pages = layout(o, PW, PH), cv = document.createElement("canvas");
-    const utf16 = "FEFF" + [...Array((o.title || "List").length).keys()].map((i) => (o.title || "List").charCodeAt(i).toString(16).padStart(4, "0")).join("");
+    const utf16 = "FEFF" + [...Array((o.title || T("List")).length).keys()].map((i) => (o.title || T("List")).charCodeAt(i).toString(16).padStart(4, "0")).join("");
     put("%PDF-1.4\n"); put(new Uint8Array([37, 226, 227, 207, 211, 10]));
     obj(1, () => put("<</Type/Catalog/Pages 2 0 R>>"));
     obj(2, () => put(`<</Type/Pages/Count ${pages.length}/Kids[${pages.map((_, i) => `${4 + i * 3} 0 R`).join(" ")}]>>`));
     obj(3, () => put(`<</Title<${utf16}>/Creator(GoTracker)>>`));
     for (let i = 0; i < pages.length; i++) {
-      step(`Making page ${i + 1} of ${pages.length}…`);
+      step(T("Making page %s of %s…", i + 1, pages.length));
       await paint(cv, pages[i], o, PW, PH);
       const jpg = new Uint8Array(await (await blobOf(cv, "image/jpeg", 0.9)).arrayBuffer()), n = 4 + i * 3, draw = "q 595.28 0 0 841.89 0 0 cm /I Do Q";
       obj(n, () => put(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 595.28 841.89]/Resources<</XObject<</I ${n + 2} 0 R>>>>/Contents ${n + 1} 0 R>>`));
@@ -187,12 +187,12 @@
   };
   const makePictures = (type, q) => async (o, step) => {
     const pages = layout(o, 1400, 9000), out = [], cv = document.createElement("canvas");
-    for (let i = 0; i < pages.length; i++) { step(pages.length > 1 ? `Making picture ${i + 1} of ${pages.length}…` : "Making the picture…"); await paint(cv, pages[i], o, 1400); out.push(await blobOf(cv, type, q)); }
+    for (let i = 0; i < pages.length; i++) { step(pages.length > 1 ? T("Making picture %s of %s…", i + 1, pages.length) : T("Making the picture…")); await paint(cv, pages[i], o, 1400); out.push(await blobOf(cv, type, q)); }
     return out;
   };
   const CSS = (c) => `*{box-sizing:border-box}body{margin:0;background:${c.bg};color:${c.text};font:16px/1.4 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}main{max-width:1240px;margin:0 auto;padding:40px 24px}h1{font-size:36px;line-height:1.15;margin:0}h2{font-size:21px;margin:36px 0 14px}h2 span,p,small,footer{color:${c.soft};font-weight:400}p{margin:6px 0 0}.gap{height:28px}ul{list-style:none;margin:0;padding:0}b{font-weight:600}small{display:block;font-size:13.5px}img,.no{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:10px;background:${c.panel}}.covers{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:22px 18px}.covers li{position:relative;break-inside:avoid}.covers b{display:block;margin-top:8px;line-height:1.3}.covers .s{position:absolute;top:8px;right:8px;background:rgba(12,15,24,.82);color:#ffc04d;border-radius:99px;padding:2px 9px;font-size:14px;font-weight:700}.list li{display:grid;grid-template-columns:42px 1fr auto;gap:14px;align-items:center;padding:6px 0;border-bottom:1px solid ${c.line};break-inside:avoid}.list img,.list .no{border-radius:5px}.list .s{color:${c.star};font-weight:700;font-size:18px}footer{margin-top:40px;font-size:13px}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}`;
   const makeHTML = async (o, step) => {
-    const doc = document.implementation.createHTMLDocument(o.title || "List"), c = LOOK[o.look];
+    const doc = document.implementation.createHTMLDocument(o.title || T("List")), c = LOOK[o.look];
     const el = (tag, text, cls) => { const e = doc.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
     const meta = (k, v, content) => { const m = doc.createElement("meta"); m.setAttribute(k, v); if (content) m.setAttribute("content", content); return m; };
     doc.documentElement.lang = document.documentElement.lang || "en";
@@ -217,11 +217,11 @@
           li.append(pic, t); if (o.score && x.s) li.append(el("span", x.s, "s"));
           ul.append(li);
         }
-        done += part.length; step(`Adding covers: ${done} of ${n}…`);
+        done += part.length; step(T("Adding covers: %s of %s…", done, n));
       }
       main.append(ul);
     }
-    main.append(el("footer", "Made with GoTracker")); doc.body.append(main);
+    main.append(el("footer", T("Made with GoTracker"))); doc.body.append(main);
     return [new Blob(["<!DOCTYPE html>\n" + doc.documentElement.outerHTML], { type: "text/html" })];
   };
 
@@ -230,15 +230,15 @@
   root.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-share-save]"); if (!b) return;
     const kind = b.dataset.shareSave, o = options(), step = (t) => { say.textContent = t; };
-    if (!chosen(o).length) { step("Nothing to save: every title in this list is marked as adult."); return; }
-    buttons.forEach((x) => (x.disabled = true)); missing = 0; step("Making the file…");
+    if (!chosen(o).length) { step(T("Nothing to save: every title in this list is marked as adult.")); return; }
+    buttons.forEach((x) => (x.disabled = true)); missing = 0; step(T("Making the file…"));
     try {
       const files = await { html: makeHTML, pdf: makePDF, png: makePictures("image/png"), jpg: makePictures("image/jpeg", 0.88) }[kind](o, step);
       const name = (o.title || "list").replace(/[\\/:*?"<>|\x00-\x1f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "list";
       files.forEach((f, i) => setTimeout(() => save(f, `${name}${files.length > 1 ? " " + (i + 1) : ""}.${kind}`), i * 400));
       const size = files.reduce((a, f) => a + f.size, 0), mb = size > 1e6 ? (size / 1e6).toFixed(1) + " MB" : Math.ceil(size / 1e3) + " KB";
-      step(`Saved ${files.length > 1 ? files.length + " pictures" : "the file"} (${mb}).` + (missing ? ` ${missing} covers were left out: they come straight from other sites while the picture cache is off.` : ""));
-    } catch (err) { step("Couldn't make the file: " + err.message); }
+      step(T("Saved %s (%s).%s", files.length > 1 ? files.length + " pictures" : "the file", mb, missing ? ` ${T("%s covers were left out: they come straight from other sites while the picture cache is off.", missing)}` : ""));
+    } catch (err) { step(T("Couldn't make the file: %s", err.message)); }
     buttons.forEach((x) => (x.disabled = false));
   });
 

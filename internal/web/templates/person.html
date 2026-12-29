@@ -1,5 +1,5 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$x := $d.P}}{{$u := $p.User.Settings}}
-<p class="muted small"><a href="/people">{{icon "users"}} Characters &amp; People</a></p>
+<p class="muted small"><a href="/people">{{icon "users"}} {{tr "Characters & People"}}</a></p>
 <div class="person-head panel">
   {{template "personPic" .}}
   <div class="stack grow">
@@ -8,20 +8,20 @@
       {{template "personActs" .}}
     </div>
     {{template "personChips" .}}
-    {{if and $d.Langs (eq $x.Kind "character")}}<dl class="voiced">{{range $d.Langs}}<div><dt>{{if .Flag}}{{.Flag}}{{else}}{{icon "globe"}}{{end}} {{tx $p .Lang}}</dt><dd>{{range $i, $o := .Names}}{{if $i}}, {{end}}<a href="/people/view?kind=person&amp;name={{$o}}">{{$o}}</a>{{end}}</dd></div>{{end}}</dl>
-    {{else}}{{with $x.Others}}<p class="small">{{if eq $x.Kind "character"}}Played / voiced by{{else}}Plays{{end}}:
-      {{range $i, $o := .}}{{if lt $i 12}}{{if $i}}, {{end}}<a href="/people/view?kind={{$d.Other}}&amp;name={{$o}}">{{$o}}</a>{{end}}{{end}}{{if gt (len .) 12}} and {{len .}} in all{{end}}</p>{{end}}{{end}}
+    {{if and $d.Langs (eq $x.Kind "character")}}<dl class="voiced">{{range $d.Langs}}<div><dt>{{if .Flag}}{{.Flag}}{{else}}{{icon "globe"}}{{end}} {{tr .Lang}}</dt><dd>{{range $i, $o := .Names}}{{if $i}}, {{end}}<a href="/people/view?kind=person&amp;name={{$o}}">{{$o}}</a>{{end}}</dd></div>{{end}}</dl>
+    {{else}}{{with $x.Others}}<p class="small">{{if eq $x.Kind "character"}}{{tr "Played / voiced by"}}{{else}}{{tr "Plays"}}{{end}}:
+      {{range $i, $o := .}}{{if lt $i 12}}{{if $i}}, {{end}}<a href="/people/view?kind={{$d.Other}}&amp;name={{$o}}">{{$o}}</a>{{end}}{{end}}{{if gt (len .) 12}} {{tr "and %s in all" (len .)}}{{end}}</p>{{end}}{{end}}
     {{template "personAbout" .}}
     {{template "personLinks" .}}
   </div>
 </div>
 {{template "personCommon" .}}
-<section class="panel"><div class="panel-head"><h2>{{icon "layers"}} In your titles</h2></div>
+<section class="panel"><div class="panel-head"><h2>{{icon "layers"}} {{tr "In your titles"}}</h2></div>
   {{if $d.Titles}}<div class="person-titles">{{range $d.Titles}}
     {{$t := .}}<div class="pt-row"><a class="pt-main" href="/entry/{{.EntryID}}">{{if .Cover}}<img decoding="async" loading="lazy" src="{{img .Cover}}" alt="" width="46" height="66">{{else}}<span class="avatar">{{icon (typeInfo .Type).Icon}}</span>{{end}}
       <span><b>{{.Title}}</b><small class="muted">{{icon (typeInfo .Type).Icon}} {{(typeInfo .Type).Name}}{{with .Year}} · {{.}}{{end}}</small>
-      <small>{{.Role}}{{if .Parts}} · {{if ne $x.Kind "character"}}as {{end}}{{range $i, $o := .Parts}}{{if $i}}, {{end}}{{$o.Name}}{{end}}{{end}}</small>{{template "statusLine" (dict "T" . "U" $p.User.Settings)}}</span></a>
-      {{if .Parts}}<span class="pt-parts">{{range $i, $o := .Parts}}{{if lt $i 3}}<a href="/people/view?kind={{$d.Other}}&amp;name={{$o.Name}}&amp;from={{$t.EntryID}}" title="About {{$o.Name}}" aria-label="About {{$o.Name}}">{{if $o.Image}}<img decoding="async" loading="lazy" src="{{img $o.Image}}" alt="" width="40" height="56">{{else}}<span class="avatar">{{if eq $d.Other "character"}}{{icon "mask"}}{{else}}{{icon "user"}}{{end}}</span>{{end}}</a>{{end}}{{end}}</span>{{end}}</div>{{end}}</div>
-  {{else}}<p class="muted">Not in any of your titles. Use the searches above to find them.</p>{{end}}
+      <small>{{trv .Role}}{{if .Parts}} · {{if ne $x.Kind "character"}}{{tr "as"}} {{end}}{{range $i, $o := .Parts}}{{if $i}}, {{end}}{{$o.Name}}{{end}}{{end}}</small>{{template "statusLine" (dict "T" . "U" $p.User.Settings)}}</span></a>
+      {{if .Parts}}<span class="pt-parts">{{range $i, $o := .Parts}}{{if lt $i 3}}<a href="/people/view?kind={{$d.Other}}&amp;name={{$o.Name}}&amp;from={{$t.EntryID}}" title="{{tr "About %s" $o.Name}}" aria-label="{{tr "About %s" $o.Name}}">{{if $o.Image}}<img decoding="async" loading="lazy" src="{{img $o.Image}}" alt="" width="40" height="56">{{else}}<span class="avatar">{{if eq $d.Other "character"}}{{icon "mask"}}{{else}}{{icon "user"}}{{end}}</span>{{end}}</a>{{end}}{{end}}</span>{{end}}</div>{{end}}</div>
+  {{else}}<p class="muted">{{tr "Not in any of your titles. Use the searches above to find them."}}</p>{{end}}
 </section>
 {{end}}

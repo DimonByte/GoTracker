@@ -30,6 +30,7 @@ type streamSettings struct {
 }
 
 // hwMethods are the hardware decoding choices offered (ffmpeg's -hwaccel names).
+// i18n: text
 var hwMethods = []struct{ Key, Label string }{
 	{"", "Off (the processor decodes)"}, {"auto", "Automatic (whatever this computer has)"},
 	{"d3d11va", "Direct3D 11 (Windows)"}, {"dxva2", "DXVA2 (older Windows)"}, {"cuda", "NVIDIA (CUDA)"}, {"qsv", "Intel Quick Sync"},

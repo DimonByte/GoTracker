@@ -1,75 +1,75 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}
 <div class="page-head">
-  <div><h1>{{icon "wand"}} Metadata Quality</h1>
-  <p class="muted">See which entries have quality problems — missing images, descriptions, ratings, or no link to their usual source — fix them one by one, or let the scanner propose fixes in bulk. Nothing changes without your approval.</p></div>
+  <div><h1>{{icon "wand"}} {{tr "Metadata Quality"}}</h1>
+  <p class="muted">{{tr "See which entries have quality problems — missing images, descriptions, ratings, or no link to their usual source — fix them one by one, or let the scanner propose fixes in bulk. Nothing changes without your approval."}}</p></div>
 </div>
 <nav class="tabs">
-  <a href="/metadata" class="{{if ne $d.Tab "scan"}}active{{end}}">{{icon "flag"}} Issues <em>{{$d.Total}}</em></a>
-  <a href="/metadata?tab=scan" class="{{if eq $d.Tab "scan"}}active{{end}}">{{icon "scan"}} Scan &amp; fix in bulk</a>
+  <a href="/metadata" class="{{if ne $d.Tab "scan"}}active{{end}}">{{icon "flag"}} {{tr "Issues"}} <em>{{$d.Total}}</em></a>
+  <a href="/metadata?tab=scan" class="{{if eq $d.Tab "scan"}}active{{end}}">{{icon "scan"}} {{tr "Scan & fix in bulk"}}</a>
 </nav>
 
 {{if eq $d.Tab "scan"}}
 <form method="post" action="/scanner" class="panel form-grid">{{template "csrf" $p}}
-  <label>Media type<select name="type"><option value="">All types</option>{{range types}}{{$n := index $d.ByType .Key}}<option value="{{.Key}}">{{.Name}}{{if $n}} ({{$n}} incomplete){{end}}</option>{{end}}</select></label>
-  <label>Max titles per scan<input type="number" name="limit" value="200" min="1" max="5000"></label>
-  <fieldset class="span2"><legend>Look for entries missing</legend>
+  <label>{{tr "Media type"}}<select name="type"><option value="">{{tr "All types"}}</option>{{range types}}{{$n := index $d.ByType .Key}}<option value="{{.Key}}">{{trv .Name}}{{if $n}} {{tr "(%s incomplete)" $n}}{{end}}</option>{{end}}</select></label>
+  <label>{{tr "Max titles per scan"}}<input type="number" name="limit" value="200" min="1" max="5000"></label>
+  <fieldset class="span2"><legend>{{tr "Look for entries missing"}}</legend>
     <div class="row gap wrap">
-      {{range $k, $v := dict "cover" "Cover" "backdrop" "Background" "description" "Description" "rating" "Rating" "year" "Release date" "genres" "Genres" "runtime" "Runtime" "total" "Episode/chapter count" "age" "Age rating"}}
+      {{range $k, $v := dict "cover" (tr "Cover") "backdrop" (tr "Background") "description" (tr "Description") "rating" (tr "Rating") "year" (tr "Release date") "genres" (tr "Genres") "runtime" (tr "Runtime") "total" (tr "Episode/chapter count") "age" (tr "Age rating")}}
       <label class="check"><input type="checkbox" name="missing" value="{{$k}}" checked> {{$v}}</label>{{end}}
     </div>
   </fieldset>
-  <label class="check span2"><input type="checkbox" name="age_recheck"> Re-check age ratings that came only from Kitsu (or are missing), and offer the stricter one from MyAnimeList-based sites. <span class="muted small">Kitsu rates many teen titles PG.</span></label>
-  <fieldset class="span2"><legend>Ask only these sites<span class="hint">Fewer sites = faster scans; e.g. only MyAnimeList + Shikimori for age ratings</span></legend>
+  <label class="check span2"><input type="checkbox" name="age_recheck"> {{tr "Re-check age ratings that came only from Kitsu (or are missing), and offer the stricter one from MyAnimeList-based sites."}} <span class="muted small">{{tr "Kitsu rates many teen titles PG."}}</span></label>
+  <fieldset class="span2"><legend>{{tr "Ask only these sites"}}<span class="hint">{{tr "Fewer sites = faster scans; e.g. only MyAnimeList + Shikimori for age ratings"}}</span></legend>
     <input type="hidden" name="only_all" value="1">{{$n := 0}}
     <div class="row gap wrap scan-sources">
-      {{range $d.Providers}}{{if and .On (not .AdminOff)}}{{$n = add $n 1}}<label class="check"><input type="checkbox" name="only" value="{{.Key}}" checked> {{.Name}}</label>{{end}}{{end}}
-      {{range $d.Extra}}{{$n = add $n 1}}<label class="check"><input type="checkbox" name="only" value="{{.Key}}" checked> {{.Name}}</label>{{end}}
+      {{range $d.Providers}}{{if and .On (not .AdminOff)}}{{$n = add $n 1}}<label class="check"><input type="checkbox" name="only" value="{{.Key}}" checked> {{trv .Name}}</label>{{end}}{{end}}
+      {{range $d.Extra}}{{$n = add $n 1}}<label class="check"><input type="checkbox" name="only" value="{{.Key}}" checked> {{trv .Name}}</label>{{end}}
     </div>
     <input type="hidden" name="only_count" value="{{$n}}">
-    <div class="row gap"><button type="button" class="btn small ghost" data-check-all=".scan-sources" data-v="1">Tick all</button><button type="button" class="btn small ghost" data-check-all=".scan-sources" data-v="0">Untick all</button></div>
+    <div class="row gap"><button type="button" class="btn small ghost" data-check-all=".scan-sources" data-v="1">{{tr "Tick all"}}</button><button type="button" class="btn small ghost" data-check-all=".scan-sources" data-v="0">{{tr "Untick all"}}</button></div>
   </fieldset>
-  <label class="check span2"><input type="checkbox" name="verbose"> Verbose log: list what each source returned and what would change</label>
-  <label class="check span2"><input type="checkbox" name="fuzzy" checked> Also match by title + year when an entry has no linked source (you still approve each one)</label>
-  <label class="check span2"><input type="checkbox" name="scope" value="all"> Scan every entry, not only incomplete ones (to refresh ratings/cast/etc.)</label>
-  <div class="span2"><button class="btn primary">{{icon "scan"}} Start scan</button></div>
+  <label class="check span2"><input type="checkbox" name="verbose"> {{tr "Verbose log: list what each source returned and what would change"}}</label>
+  <label class="check span2"><input type="checkbox" name="fuzzy" checked> {{tr "Also match by title + year when an entry has no linked source (you still approve each one)"}}</label>
+  <label class="check span2"><input type="checkbox" name="scope" value="all"> {{tr "Scan every entry, not only incomplete ones (to refresh ratings/cast/etc.)"}}</label>
+  <div class="span2"><button class="btn primary">{{icon "scan"}} {{tr "Start scan"}}</button></div>
 </form>
 {{with $d.Jobs}}
-<section class="section"><div class="section-head"><h2>Recent scans</h2></div>
-<div class="table-wrap"><table class="table"><tbody>{{range .}}<tr><td>{{ago .Started}}</td><td>{{.Status}}</td><td>{{.Done}}/{{.Total}}</td><td><a href="/scanner/{{.ID}}">Review</a></td></tr>{{end}}</tbody></table></div></section>
+<section class="section"><div class="section-head"><h2>{{tr "Recent scans"}}</h2></div>
+<div class="table-wrap"><table class="table"><tbody>{{range .}}<tr><td>{{ago .Started}}</td><td>{{.Status}}</td><td>{{.Done}}/{{.Total}}</td><td><a href="/scanner/{{.ID}}">{{tr "Review"}}</a></td></tr>{{end}}</tbody></table></div></section>
 {{end}}
 {{else}}
 <form class="toolbar" method="get" data-autosubmit>
-  <select name="type" aria-label="Type"><option value="">All types</option>{{range types}}<option value="{{.Key}}" {{if eq .Key $d.Filter}}selected{{end}}>{{.Name}}</option>{{end}}</select>
-  <select name="issue" aria-label="Issue"><option value="">Every issue</option>{{range $d.Kinds}}<option value="{{.Kind}}" {{if eq .Kind $d.Kind}}selected{{end}}>{{.Label}} ({{.N}})</option>{{end}}</select>
-  <a class="btn" href="/metadata?tab=scan">{{icon "scan"}} Fix in bulk…</a>
-  {{if $d.ShowIgnored}}<a class="btn ghost on" href="/metadata{{with $d.Filter}}?type={{.}}{{end}}">{{icon "eye"}} Showing ignored · back to issues</a>{{else if $d.Ignored}}<a class="btn ghost" href="/metadata?ignored=1{{with $d.Filter}}&type={{.}}{{end}}" title="Issues you chose to ignore">{{icon "eye-off"}} Show ignored ({{$d.Ignored}})</a>{{end}}
+  <select name="type" aria-label="{{tr "Type"}}"><option value="">{{tr "All types"}}</option>{{range types}}<option value="{{.Key}}" {{if eq .Key $d.Filter}}selected{{end}}>{{trv .Name}}</option>{{end}}</select>
+  <select name="issue" aria-label="{{tr "Issue"}}"><option value="">{{tr "Every issue"}}</option>{{range $d.Kinds}}<option value="{{.Kind}}" {{if eq .Kind $d.Kind}}selected{{end}}>{{trv .Label}} ({{.N}})</option>{{end}}</select>
+  <a class="btn" href="/metadata?tab=scan">{{icon "scan"}} {{tr "Fix in bulk…"}}</a>
+  {{if $d.ShowIgnored}}<a class="btn ghost on" href="/metadata{{with $d.Filter}}?type={{.}}{{end}}">{{icon "eye"}} {{tr "Showing ignored"}} · {{tr "back to issues"}}</a>{{else if $d.Ignored}}<a class="btn ghost" href="/metadata?ignored=1{{with $d.Filter}}&type={{.}}{{end}}" title="{{tr "Issues you chose to ignore"}}">{{icon "eye-off"}} {{tr "Show ignored (%s)" $d.Ignored}}</a>{{end}}
 </form>
-<div class="issue-kinds">{{range $d.Kinds}}<a class="chip inline{{if eq .Kind $d.Kind}} on{{end}}" href="?issue={{.Kind}}{{with $d.Filter}}&type={{.}}{{end}}">{{.Label}} <b>{{.N}}</b></a>{{end}}</div>
-{{if not $d.Rows}}{{if $d.ShowIgnored}}{{template "empty" "Nothing is ignored."}}{{else}}{{template "empty" "No issues: your metadata looks complete."}}{{end}}{{else}}
+<div class="issue-kinds">{{range $d.Kinds}}<a class="chip inline{{if eq .Kind $d.Kind}} on{{end}}" href="?issue={{.Kind}}{{with $d.Filter}}&type={{.}}{{end}}">{{trv .Label}} <b>{{.N}}</b></a>{{end}}</div>
+{{if not $d.Rows}}{{if $d.ShowIgnored}}{{template "empty" (tr "Nothing is ignored.")}}{{else}}{{template "empty" (tr "No issues: your metadata looks complete.")}}{{end}}{{else}}
 <form method="post" action="/metadata/ignore" id="ignoreForm" class="panel ignore-bar" data-confirm-ignore>{{template "csrf" $p}}
   <input type="hidden" name="type" value="{{$d.Filter}}">
   {{if $d.ShowIgnored}}<input type="hidden" name="undo" value="1">{{end}}
-  <span class="strong">{{if $d.ShowIgnored}}{{icon "eye"}} Show again{{else}}{{icon "eye-off"}} Ignore{{end}}</span>
-  <select name="issue" aria-label="Which issue"><option value="">every issue they have</option>{{range $d.Kinds}}<option value="{{.Kind}}" {{if eq .Kind $d.Kind}}selected{{end}}>“{{.Label}}”</option>{{end}}</select>
-  <span>for</span>
-  <select name="scope" aria-label="Which entries" data-ignore-scope>
-    <option value="selected">the entries I tick (0)</option>
-    <option value="filter" selected>every entry shown here ({{$d.NRows}})</option>
-    <option value="all">every entry in every library</option>
+  <span class="strong">{{if $d.ShowIgnored}}{{icon "eye"}} {{tr "Show again"}}{{else}}{{icon "eye-off"}} {{tr "Ignore"}}{{end}}</span>
+  <select name="issue" aria-label="{{tr "Which issue"}}"><option value="">{{tr "every issue they have"}}</option>{{range $d.Kinds}}<option value="{{.Kind}}" {{if eq .Kind $d.Kind}}selected{{end}}>“{{trv .Label}}”</option>{{end}}</select>
+  <span>{{tr "for"}}</span>
+  <select name="scope" aria-label="{{tr "Which entries"}}" data-ignore-scope>
+    <option value="selected">{{tr "the entries I tick (0)"}}</option>
+    <option value="filter" selected>{{tr "every entry shown here (%s)" $d.NRows}}</option>
+    <option value="all">{{tr "every entry in every library"}}</option>
   </select>
-  <button class="btn small{{if not $d.ShowIgnored}} danger{{end}}">{{if $d.ShowIgnored}}Show again{{else}}Ignore…{{end}}</button>
-  {{if not $d.ShowIgnored}}<span class="muted small">For entries that really have no such data anywhere. Only entries with the issue now are ignored; it can be undone from “Show ignored”.</span>{{end}}
+  <button class="btn small{{if not $d.ShowIgnored}} danger{{end}}">{{if $d.ShowIgnored}}{{tr "Show again"}}{{else}}{{tr "Ignore…"}}{{end}}</button>
+  {{if not $d.ShowIgnored}}<span class="muted small">{{tr "For entries that really have no such data anywhere. Only entries with the issue now are ignored; it can be undone from “Show ignored”."}}</span>{{end}}
 </form>
 <div class="table-wrap"><table class="table">
-  <thead><tr><th><input type="checkbox" aria-label="Tick all" data-tick-all="#ignoreForm"></th><th></th><th>Title</th><th>Issues</th><th></th></tr></thead>
+  <thead><tr><th><input type="checkbox" aria-label="{{tr "Tick all"}}" data-tick-all="#ignoreForm"></th><th></th><th>{{tr "Title"}}</th><th>{{tr "Issues"}}</th><th></th></tr></thead>
   <tbody>{{range $d.Rows}}{{$e := .E}}<tr>
-    <td><input type="checkbox" name="id" value="{{$e.ID}}" form="ignoreForm" aria-label="Tick {{$e.Media.Title}}"></td>
+    <td><input type="checkbox" name="id" value="{{$e.ID}}" form="ignoreForm" aria-label="{{tr "Tick %s" $e.Media.Title}}"></td>
     <td class="thumb">{{if $e.Cover}}<img loading="lazy" decoding="async" src="{{img $e.Cover}}" alt="">{{end}}</td>
     <td><a class="strong" href="/entry/{{$e.ID}}">{{$e.Media.Title}}</a><div class="muted small">{{(typeInfo $e.Media.Type).Singular}}{{if $e.Media.Year}} · {{$e.Media.Year}}{{end}}</div></td>
-    <td>{{range .Issues}}<span class="issue">{{.Text}}</span>{{end}}</td>
-    <td class="nowrap"><a class="btn small primary" href="/entry/{{$e.ID}}/enrich">{{icon "wand"}} Find</a>
-      <a class="btn small" href="/entry/{{$e.ID}}/edit">{{icon "edit"}} Edit</a>
-      <form method="post" action="/entry/{{$e.ID}}/refresh" class="inline">{{template "csrf" $p}}<button class="btn small" title="Refresh from linked sources">{{icon "refresh"}}</button></form></td>
+    <td>{{range .Issues}}<span class="issue">{{trv .Text}}</span>{{end}}</td>
+    <td class="nowrap"><a class="btn small primary" href="/entry/{{$e.ID}}/enrich">{{icon "wand"}} {{tr "Find"}}</a>
+      <a class="btn small" href="/entry/{{$e.ID}}/edit">{{icon "edit"}} {{tr "Edit"}}</a>
+      <form method="post" action="/entry/{{$e.ID}}/refresh" class="inline">{{template "csrf" $p}}<button class="btn small" title="{{tr "Refresh from linked sources"}}">{{icon "refresh"}}</button></form></td>
   </tr>{{end}}</tbody>
 </table></div>
 {{end}}

@@ -254,6 +254,7 @@ func (s *Server) comparePage(w http.ResponseWriter, r *http.Request) {
 }
 
 // compareTable works out the rows, the figures above them and the tabs.
+// i18n: text
 func (s *Server) compareTable(u *core.User, r *http.Request, t core.MediaType, mine, theirs []cmpItem, data map[string]any) {
 	q, rs := r.URL.Query(), core.GetRatingSystem(u.Settings.RatingSystem)
 	pairs := matchLists(mine, theirs)

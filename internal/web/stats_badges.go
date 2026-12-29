@@ -61,6 +61,7 @@ type badge struct {
 }
 
 // RarityName and RarityKey name how hard a badge is to get, for people and for CSS.
+// i18n: text
 func (b badge) RarityName() string {
 	return [...]string{"Common", "Uncommon", "Rare", "Epic", "Legendary"}[clamp(b.Rarity, 0, 4)]
 }
@@ -70,6 +71,7 @@ func (b badge) RarityKey() string { return strings.ToLower(b.RarityName()) }
 // rarityTop is the rarity of the last level of each group; its earlier levels
 // lead up to it. Groups that take years end at legendary, the ones a few
 // clicks can finish (lists, tags, plans…) stay lower. The rest end at epic.
+// i18n: text
 var rarityTop = map[string]int{
 	"Progress": 4, "Time": 4, "Active days": 4, "Streaks": 4, "Scores": 4, "Collection": 4, "Best year": 4, "Marathons": 4,
 	"Lists": 1, "Tags": 2, "Plans": 1, "Dropped": 1, "Notes": 2, "Local files": 2, "Multitasking": 1, "Favourites": 2,
@@ -332,24 +334,24 @@ func yearOf(date string) int {
 	return 0
 }
 
-// buildBadges turns totals into badges: the best earned in each group, the
-// next few to aim for, and every level of every group (earned or locked).
-func buildBadges(t core.MediaType, c badgeCounts) (earned, next []badge, all []badgeGroup) {
-	type track struct {
-		group, name, desc, icon string
-		have                    int
-		steps                   []int
-		one                     string // name for a step of 1 ("First TV Show watched")
-		kind                    core.MediaType
-	}
-	var tracks []track
+// badgeTrack is the levels of one kind of badge, as they are written.
+type badgeTrack struct {
+	group, name, desc, icon string
+	have                    int
+	steps                   []int
+	one                     string // name for a step of 1 ("First TV show watched")
+	kind                    core.MediaType
+}
+
+func badgeTracks(t core.MediaType, c badgeCounts) []badgeTrack {
+	var tracks []badgeTrack
 	for _, ti := range core.AllTypes() {
 		if t != "" && ti.Key != t {
 			continue
 		}
 		// sentence case (design kit §4): "First TV show watched", "10 movies watched"
 		name, one := midWords(ti.Name), midWords(ti.Singular)
-		tracks = append(tracks, track{upFirst(name) + " " + doneWord(ti), "%d " + name + " " + doneWord(ti), "Finish %d " + name, ti.Icon,
+		tracks = append(tracks, badgeTrack{upFirst(name) + " " + doneWord(ti), "%d " + name + " " + doneWord(ti), "Finish %d " + name, ti.Icon,
 			c.completedBy[ti.Key], []int{1, 10, 25, 50, 100, 250, 500, 1000}, "First " + one + " " + doneWord(ti), ti.Key})
 	}
 	unit := "episodes & chapters"
@@ -357,43 +359,74 @@ func buildBadges(t core.MediaType, c badgeCounts) (earned, next []badge, all []b
 		unit = strings.ToLower(t.Info().Unit)
 	}
 	tracks = append(tracks,
-		track{"Progress", "%d " + unit, "Get through %d " + unit, "layers", c.units, []int{100, 500, 1000, 5000, 10000, 25000, 50000}, "", ""},
-		track{"Time", "%d hours", "Spend %d hours on what you track", "clock", c.hours, []int{24, 100, 250, 500, 1000, 2500, 5000}, "", ""},
-		track{"Marathons", "Marathoner ×%d", "Finish %d long series (100+ episodes or chapters)", "flame", c.longOne, []int{1, 5, 10, 25}, "", ""},
-		track{"Rewatches", "Rewatcher ×%d", "Watch, read or play things again %d times", "refresh", c.rewatches, []int{1, 10, 50, 100}, "", ""},
-		track{"Scores", "Critic: %d scores", "Score %d titles", "star", c.scored, []int{10, 50, 100, 250, 500, 1000}, "", ""},
-		track{"Perfect scores", "%d perfect scores", "Give %d titles a perfect (or near-perfect) score", "heart", c.perfect, []int{1, 10, 25, 50}, "First perfect score", ""},
-		track{"Reviews", "Reviewer: %d reviews", "Write %d reviews", "message", c.reviews, []int{1, 10, 25, 50, 100}, "First review", ""},
-		track{"Favourites", "%d favourites", "Mark %d titles as favourites", "heart", c.favorites, []int{5, 25, 50, 100}, "", ""},
-		track{"Genres", "Explorer: %d genres", "Finish titles from %d different genres", "globe", c.genres, []int{10, 25, 50, 75}, "", ""},
-		track{"Decades", "Time traveller: %d decades", "Finish titles from %d different decades", "calendar", c.decades, []int{3, 5, 7, 9}, "", ""},
-		track{"Classics", "Classic fan ×%d", "Finish %d titles released before 1990", "film", c.classics, []int{1, 10, 25, 50}, "First classic", ""},
-		track{"Fresh", "Up to date ×%d", "Finish %d titles in the year they came out", "rocket", c.fresh, []int{5, 25, 50, 100}, "", ""},
-		track{"Plans", "Planner: %d planned", "Have %d titles on your plan list", "list", c.planned, []int{10, 50, 100, 250}, "", ""},
-		track{"Multitasking", "Juggler: %d at once", "Be in the middle of %d titles at once", "layers", c.current, []int{5, 10, 25}, "", ""},
-		track{"Dropped", "Knows when to quit ×%d", "Drop %d titles (life's too short)", "x", c.dropped, []int{1, 10, 25}, "First drop", ""},
-		track{"Active days", "%d active days", "Track something on %d different days", "calendar", c.activeDays, []int{30, 100, 365, 730, 1000}, "", ""},
-		track{"Binges", "Binger ×%d", "Start and finish %d series on the same day", "flame", c.binge, []int{1, 5, 15, 30}, "First binge", ""},
-		track{"Vintage", "Vintage ×%d", "Finish %d titles released before 1960", "film", c.vintage, []int{1, 5, 15, 30}, "First vintage title", ""},
-		track{"Epics", "Epic ×%d", "Finish %d titles that take 50 hours or more", "clock", c.epic, []int{1, 5, 10, 25}, "First epic", ""},
-		track{"Shorts", "Short and sweet ×%d", "Finish %d shorts (15 minutes or less)", "film", c.shorts, []int{1, 10, 25}, "First short", ""},
-		track{"Sequels", "Back for more ×%d", "Finish %d sequels or later seasons", "refresh", c.sequels, []int{1, 10, 25, 50}, "First sequel", ""},
-		track{"World", "Globetrotter: %d countries", "Finish titles from %d different countries", "globe", c.countries, []int{3, 5, 10, 20}, "", ""},
-		track{"Languages", "Polyglot: %d languages", "Finish titles in %d different languages", "globe", c.languages, []int{2, 4, 6, 10}, "", ""},
-		track{"Best year", "%d in a year", "Finish %d titles in one calendar year", "calendar", c.bestYear, []int{12, 52, 100, 200, 365}, "", ""},
-		track{"Notes", "Note taker ×%d", "Write notes on %d entries", "edit", c.notes, []int{1, 10, 50, 100}, "First note", ""},
-		track{"Tags", "Organiser ×%d", "Tag %d entries", "tag", c.tagged, []int{5, 25, 100, 250}, "", ""},
-		track{"Local files", "Archivist ×%d", "Link local files to %d entries", "folder", c.local, []int{1, 10, 50, 100}, "First local file", ""},
+		badgeTrack{"Progress", "%d " + unit, "Get through %d " + unit, "layers", c.units, []int{100, 500, 1000, 5000, 10000, 25000, 50000}, "", ""},
+		badgeTrack{"Time", "%d hours", "Spend %d hours on what you track", "clock", c.hours, []int{24, 100, 250, 500, 1000, 2500, 5000}, "", ""},
+		badgeTrack{"Marathons", "Marathoner ×%d", "Finish %d long series (100+ episodes or chapters)", "flame", c.longOne, []int{1, 5, 10, 25}, "", ""},
+		badgeTrack{"Rewatches", "Rewatcher ×%d", "Watch, read or play things again %d times", "refresh", c.rewatches, []int{1, 10, 50, 100}, "", ""},
+		badgeTrack{"Scores", "Critic: %d scores", "Score %d titles", "star", c.scored, []int{10, 50, 100, 250, 500, 1000}, "", ""},
+		badgeTrack{"Perfect scores", "%d perfect scores", "Give %d titles a perfect (or near-perfect) score", "heart", c.perfect, []int{1, 10, 25, 50}, "First perfect score", ""},
+		badgeTrack{"Reviews", "Reviewer: %d reviews", "Write %d reviews", "message", c.reviews, []int{1, 10, 25, 50, 100}, "First review", ""},
+		badgeTrack{"Favourites", "%d favourites", "Mark %d titles as favourites", "heart", c.favorites, []int{5, 25, 50, 100}, "", ""},
+		badgeTrack{"Genres", "Explorer: %d genres", "Finish titles from %d different genres", "globe", c.genres, []int{10, 25, 50, 75}, "", ""},
+		badgeTrack{"Decades", "Time traveller: %d decades", "Finish titles from %d different decades", "calendar", c.decades, []int{3, 5, 7, 9}, "", ""},
+		badgeTrack{"Classics", "Classic fan ×%d", "Finish %d titles released before 1990", "film", c.classics, []int{1, 10, 25, 50}, "First classic", ""},
+		badgeTrack{"Fresh", "Up to date ×%d", "Finish %d titles in the year they came out", "rocket", c.fresh, []int{5, 25, 50, 100}, "", ""},
+		badgeTrack{"Plans", "Planner: %d planned", "Have %d titles on your plan list", "list", c.planned, []int{10, 50, 100, 250}, "", ""},
+		badgeTrack{"Multitasking", "Juggler: %d at once", "Be in the middle of %d titles at once", "layers", c.current, []int{5, 10, 25}, "", ""},
+		badgeTrack{"Dropped", "Knows when to quit ×%d", "Drop %d titles (life's too short)", "x", c.dropped, []int{1, 10, 25}, "First drop", ""},
+		badgeTrack{"Active days", "%d active days", "Track something on %d different days", "calendar", c.activeDays, []int{30, 100, 365, 730, 1000}, "", ""},
+		badgeTrack{"Binges", "Binger ×%d", "Start and finish %d series on the same day", "flame", c.binge, []int{1, 5, 15, 30}, "First binge", ""},
+		badgeTrack{"Vintage", "Vintage ×%d", "Finish %d titles released before 1960", "film", c.vintage, []int{1, 5, 15, 30}, "First vintage title", ""},
+		badgeTrack{"Epics", "Epic ×%d", "Finish %d titles that take 50 hours or more", "clock", c.epic, []int{1, 5, 10, 25}, "First epic", ""},
+		badgeTrack{"Shorts", "Short and sweet ×%d", "Finish %d shorts (15 minutes or less)", "film", c.shorts, []int{1, 10, 25}, "First short", ""},
+		badgeTrack{"Sequels", "Back for more ×%d", "Finish %d sequels or later seasons", "refresh", c.sequels, []int{1, 10, 25, 50}, "First sequel", ""},
+		badgeTrack{"World", "Globetrotter: %d countries", "Finish titles from %d different countries", "globe", c.countries, []int{3, 5, 10, 20}, "", ""},
+		badgeTrack{"Languages", "Polyglot: %d languages", "Finish titles in %d different languages", "globe", c.languages, []int{2, 4, 6, 10}, "", ""},
+		badgeTrack{"Best year", "%d in a year", "Finish %d titles in one calendar year", "calendar", c.bestYear, []int{12, 52, 100, 200, 365}, "", ""},
+		badgeTrack{"Notes", "Note taker ×%d", "Write notes on %d entries", "edit", c.notes, []int{1, 10, 50, 100}, "First note", ""},
+		badgeTrack{"Tags", "Organiser ×%d", "Tag %d entries", "tag", c.tagged, []int{5, 25, 100, 250}, "", ""},
+		badgeTrack{"Local files", "Archivist ×%d", "Link local files to %d entries", "folder", c.local, []int{1, 10, 50, 100}, "First local file", ""},
 	)
 	if t == "" {
 		tracks = append(tracks,
-			track{"Variety", "Omnivore: %d kinds", "Finish something in %d different categories", "grid", c.typesDone, []int{3, 5, 8, 12}, "", ""},
-			track{"Collection", "Collector: %d owned", "Own %d titles", "owned", c.owned, []int{10, 50, 100, 250, 500}, "", ""},
-			track{"Lists", "Curator: %d lists", "Make %d custom lists", "list", c.lists, []int{1, 5, 10}, "First list", ""},
-			track{"Streaks", "%d-day streak", "Track something %d days in a row", "flame", c.streak, []int{7, 30, 100, 365}, "", ""},
+			badgeTrack{"Variety", "Omnivore: %d kinds", "Finish something in %d different categories", "grid", c.typesDone, []int{3, 5, 8, 12}, "", ""},
+			badgeTrack{"Collection", "Collector: %d owned", "Own %d titles", "owned", c.owned, []int{10, 50, 100, 250, 500}, "", ""},
+			badgeTrack{"Lists", "Curator: %d lists", "Make %d custom lists", "list", c.lists, []int{1, 5, 10}, "First list", ""},
+			badgeTrack{"Streaks", "%d-day streak", "Track something %d days in a row", "flame", c.streak, []int{7, 30, 100, 365}, "", ""},
 		)
 	}
-	for _, tr := range tracks {
+	return tracks
+}
+
+// firstDesc writes "Finish %d movies" for the first one.
+func firstDesc(desc string) string {
+	return strings.Replace(desc, "%d", "your first", 1)
+}
+
+// BadgeTexts are the badges' names and descriptions, for genlocales. The ones
+// with %s are for libraries people make themselves.
+func BadgeTexts() []string {
+	out := []string{"%s watched", "%s read", "%s played", "%s listened to", "%d %s watched", "%d %s read", "%d %s played", "%d %s listened to",
+		"First %s watched", "First %s read", "First %s played", "First %s listened to", "Finish %d %s", "Finish your first %s", "Get through %d %s"}
+	add := func(t core.MediaType) {
+		for _, tr := range badgeTracks(t, badgeCounts{}) {
+			out = append(out, tr.group, tr.name, tr.desc)
+			if tr.one != "" {
+				out = append(out, tr.one, firstDesc(tr.desc))
+			}
+		}
+	}
+	add("")
+	for _, ti := range core.AllTypes() {
+		add(ti.Key)
+	}
+	return out
+}
+
+// buildBadges turns totals into badges: the best earned in each group, the
+// next few to aim for, and every level of every group (earned or locked).
+func buildBadges(t core.MediaType, c badgeCounts) (earned, next []badge, all []badgeGroup) {
+	for _, tr := range badgeTracks(t, c) {
 		g := badgeGroup{Name: tr.group}
 		var best *badge
 		nextSet := false
@@ -401,7 +434,7 @@ func buildBadges(t core.MediaType, c badgeCounts) (earned, next []badge, all []b
 			b := badge{Rarity: badgeRarity(tr.group, tr.kind, i, len(tr.steps)), Name: fmt.Sprintf(tr.name, st), Desc: fmt.Sprintf(tr.desc, st), Icon: tr.icon, Have: tr.have, Need: st, Kind: tr.kind}
 			if st == 1 && tr.one != "" {
 				b.Name = tr.one
-				b.Desc = strings.Replace(fmt.Sprintf(tr.desc, st), " 1 ", " your first ", 1)
+				b.Desc = firstDesc(tr.desc)
 			}
 			if tr.have >= st {
 				b.Earned, b.Pct = true, 100

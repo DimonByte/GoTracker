@@ -41,7 +41,7 @@ func (s *Server) renderTV(w http.ResponseWriter, name string, p *Page) {
 	if p.User != nil {
 		p.Types = tvTypes(p.User)
 	}
-	t := s.pages[name]
+	t := s.tmpl(pageLang(p), name)
 	if t == nil {
 		http.Error(w, "template "+name+" missing", 500)
 		return
@@ -120,6 +120,7 @@ func (s *Server) tvRecommendations(w http.ResponseWriter, r *http.Request) {
 }
 
 // tvHome: GET /tv
+// i18n: text
 func (s *Server) tvHome(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	list := func(mod func(*core.EntryFilter)) []*core.Entry {
@@ -300,7 +301,7 @@ func (s *Server) tvEntry(w http.ResponseWriter, r *http.Request) {
 		tags = tags[:6]
 	}
 	data["Tags"] = tags
-	p := s.page(r, u.Settings.DisplayTitle(m)+" · "+m.Type.Info().Name, "tv-entry", data)
+	p := s.pageNamed(r, u.Settings.DisplayTitle(m)+" · "+TText(s.langOf(r), m.Type.Info().Name), "tv-entry", data)
 	p.Desc = metaDesc(m.Description)
 	data["Step"] = tvScoreStep(p.RS)
 	s.renderTV(w, "tventry", p)
@@ -333,7 +334,7 @@ func (s *Server) tvPlayer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data["Episodes"] = tvEpisodes(files)
-	p := s.page(r, u.Settings.DisplayTitle(e.Media), "tv-player", data)
+	p := s.pageNamed(r, u.Settings.DisplayTitle(e.Media), "tv-player", data)
 	s.renderTV(w, "tvplayer", p)
 }
 

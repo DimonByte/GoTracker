@@ -131,6 +131,7 @@ type goneCopy struct {
 }
 
 // goneAutoCopies lists the automatic Digital copies whose files have gone.
+// i18n: text
 func (s *Server) goneAutoCopies(u *core.User, items []*core.InventoryItem) []goneCopy {
 	var out []goneCopy
 	for _, it := range items {

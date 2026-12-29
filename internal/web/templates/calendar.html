@@ -1,43 +1,43 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}
 <div class="page-head">
-  <div><h1>{{icon "calendar"}} Calendar</h1>
-  <p class="muted">Episodes airing and new releases for everything you track — except what you've paused or dropped. Episode dates come from each show's episode list (open a show's Episodes tab once to load it).</p></div>
+  <div><h1>{{icon "calendar"}} {{tr "Calendar"}}</h1>
+  <p class="muted">{{tr "Episodes airing and new releases for everything you track — except what you've paused or dropped. Episode dates come from each show's episode list (open a show's Episodes tab once to load it)."}}</p></div>
   <form class="row gap" method="get" action="/calendar" data-autosubmit><input type="hidden" name="m" value="{{$d.M}}">
-    <label class="check small" title="Bars from the day you started each title to the day you finished it"><input type="checkbox" {{if $d.Spans}}checked{{end}} data-spans-toggle> <span class="nowrap">Bars from start to finish</span></label>{{if not $d.Spans}}<input type="hidden" name="spans" value="0">{{end}}
-    <select name="type" aria-label="Show only"><option value="">Everything</option>{{range types}}<option value="{{.Key}}" {{if eq (printf "%s" .Key) (printf "%s" $d.Filter)}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+    <label class="check small" title="{{tr "Bars from the day you started each title to the day you finished it"}}"><input type="checkbox" {{if $d.Spans}}checked{{end}} data-spans-toggle> <span class="nowrap">{{tr "Bars from start to finish"}}</span></label>{{if not $d.Spans}}<input type="hidden" name="spans" value="0">{{end}}
+    <select name="type" aria-label="{{tr "Show only"}}"><option value="">{{tr "Everything"}}</option>{{range types}}<option value="{{.Key}}" {{if eq (printf "%s" .Key) (printf "%s" $d.Filter)}}selected{{end}}>{{trv .Name}}</option>{{end}}</select>
   </form>
 </div>
 
 <div class="cal-nav row gap between">
-  <a class="btn ghost" id="calPrev" title="Previous month (←)" href="/calendar?m={{$d.Prev}}{{with $d.Filter}}&type={{.}}{{end}}">{{icon "arrow-left"}} Previous</a>
-  <h2>{{$d.Month}} <span class="muted small">· {{$d.Count}} {{if eq $d.Count 1}}date{{else}}dates{{end}}{{if and $d.Spans $d.SpanCount}} · <span title="Titles you started, finished or are still on this month (the bars)">{{$d.SpanCount}} {{if eq $d.SpanCount 1}}title{{else}}titles{{end}}</span>{{end}}</span></h2>
-  <div class="row gap">{{if ne $d.M $d.This}}<a class="btn ghost" href="/calendar{{with $d.Filter}}?type={{.}}{{end}}">Today</a>{{end}}
-  <a class="btn ghost" id="calNext" title="Next month (→)" href="/calendar?m={{$d.Next}}{{with $d.Filter}}&type={{.}}{{end}}">Next {{icon "arrow-right"}}</a></div>
+  <a class="btn ghost" id="calPrev" title="{{tr "Previous month (←)"}}" href="/calendar?m={{$d.Prev}}{{with $d.Filter}}&type={{.}}{{end}}">{{icon "arrow-left"}} {{tr "Previous"}}</a>
+  <h2>{{trv $d.Month}} <span class="muted small">· {{$d.Count}} {{if eq $d.Count 1}}{{tr "date"}}{{else}}{{tr "dates"}}{{end}}{{if and $d.Spans $d.SpanCount}} · <span title="{{tr "Titles you started, finished or are still on this month (the bars)"}}">{{$d.SpanCount}} {{if eq $d.SpanCount 1}}{{tr "title"}}{{else}}{{tr "titles"}}{{end}}</span>{{end}}</span></h2>
+  <div class="row gap">{{if ne $d.M $d.This}}<a class="btn ghost" href="/calendar{{with $d.Filter}}?type={{.}}{{end}}">{{tr "Today"}}</a>{{end}}
+  <a class="btn ghost" id="calNext" title="{{tr "Next month (→)"}}" href="/calendar?m={{$d.Next}}{{with $d.Filter}}&type={{.}}{{end}}">{{tr "Next"}} {{icon "arrow-right"}}</a></div>
 </div>
 
-<div class="cal-legend muted small" id="calLegend" aria-label="Colours"></div>
-<div class="cal-grid" role="grid" aria-label="{{$d.Month}}">
-  {{range $d.DayNames}}<div class="cal-head" role="columnheader">{{.}}</div>{{end}}
+<div class="cal-legend muted small" id="calLegend" aria-label="{{tr "Colours"}}"></div>
+<div class="cal-grid" role="grid" aria-label="{{trv $d.Month}}">
+  {{range $d.DayNames}}<div class="cal-head" role="columnheader">{{trv .}}</div>{{end}}
   {{range $d.Weeks}}<div class="cal-week" style="--lanes:{{.Lanes}}">{{range .Days}}
   <div class="cal-day{{if not .InMonth}} out{{end}}{{if .Today}} today{{end}}" data-date="{{.Date}}" role="gridcell" aria-label="{{dateText .Date}}">
     <span class="cal-num">{{.Num}}</span>
-    {{range $i, $ev := .Events}}<a data-id="{{$ev.EntryID}}" class="cal-ev t-{{$ev.Type}}{{if $ev.Watched}} seen{{end}}{{if ge $i 4}} extra{{end}}" data-type-name="{{(typeInfo $ev.Type).Name}}" href="/entry/{{$ev.EntryID}}" title="{{$ev.Title}} — {{$ev.Label}}{{if $ev.Watched}} (watched){{end}}">
-      {{if $ev.Cover}}<img decoding="async" loading="lazy" src="{{img $ev.Cover}}" alt="">{{end}}<span><b>{{$ev.Title}}</b><small>{{if $ev.Watched}}{{icon "check"}} {{end}}{{$ev.Label}}{{if $ev.Time}} · <time data-dt="{{$ev.Time}}" data-only="time">{{localTime $ev.Time}}</time>{{end}}</small></span></a>{{end}}
-    {{if gt (len .Events) 4}}<button type="button" class="link-btn small cal-more" data-cal-more data-less="Show less">+{{sub (len .Events) 4}} more</button>{{end}}
+    {{range $i, $ev := .Events}}<a data-id="{{$ev.EntryID}}" class="cal-ev t-{{$ev.Type}}{{if $ev.Watched}} seen{{end}}{{if ge $i 4}} extra{{end}}" data-type-name="{{(typeInfo $ev.Type).Name}}" href="/entry/{{$ev.EntryID}}" title="{{$ev.Title}} — {{trv $ev.Label}}{{if $ev.Watched}} {{tr "(watched)"}}{{end}}">
+      {{if $ev.Cover}}<img decoding="async" loading="lazy" src="{{img $ev.Cover}}" alt="">{{end}}<span><b>{{$ev.Title}}</b><small>{{if $ev.Watched}}{{icon "check"}} {{end}}{{trv $ev.Label}}{{if $ev.Time}} · <time data-dt="{{$ev.Time}}" data-only="time">{{localTime $ev.Time}}</time>{{end}}</small></span></a>{{end}}
+    {{if gt (len .Events) 4}}<button type="button" class="link-btn small cal-more" data-cal-more data-less="{{tr "Show less"}}">{{tr "+%s more" (sub (len .Events) 4)}}</button>{{end}}
   </div>{{end}}
-  {{with .Spans}}<div class="cal-spans">{{range .}}<a data-id="{{.EntryID}}" class="cal-span t-{{.Type}}{{if .OpenL}} open-l{{end}}{{if .OpenR}} open-r{{end}}{{if .Ongoing}} ongoing{{end}}{{if .Rewatch}} rewatch{{end}}{{if .Paused}} paused{{end}}" style="grid-column:{{.Col}} / {{.End}};grid-row:{{.Lane}}" href="/entry/{{.EntryID}}" title="{{.Title}}: {{dateText .From}} → {{if .Ongoing}}still going{{else}}{{dateText .To}}{{end}}{{with .Note}} ({{.}}){{end}}"><span class="cal-span-t">{{if .Rewatch}}{{icon "repeat"}} {{end}}{{.Title}}</span>{{if and (not .Ongoing) (not .OpenR)}}{{if .Paused}}<span class="cal-span-done" aria-label="paused">{{icon "pause"}}</span>{{else}}<span class="cal-span-done" aria-label="finished">{{icon "check"}}</span>{{end}}{{end}}</a>{{end}}</div>{{end}}</div>{{with .More}}<div class="cal-spans-more muted small" title="{{join . ", "}}">+{{len .}} more this week</div>{{end}}{{end}}
+  {{with .Spans}}<div class="cal-spans">{{range .}}<a data-id="{{.EntryID}}" class="cal-span t-{{.Type}}{{if .OpenL}} open-l{{end}}{{if .OpenR}} open-r{{end}}{{if .Ongoing}} ongoing{{end}}{{if .Rewatch}} rewatch{{end}}{{if .Paused}} paused{{end}}" style="grid-column:{{.Col}} / {{.End}};grid-row:{{.Lane}}" href="/entry/{{.EntryID}}" title="{{.Title}}: {{dateText .From}} → {{if .Ongoing}}{{tr "still going"}}{{else}}{{dateText .To}}{{end}}{{with .Note}} ({{.}}){{end}}"><span class="cal-span-t">{{if .Rewatch}}{{icon "repeat"}} {{end}}{{.Title}}</span>{{if and (not .Ongoing) (not .OpenR)}}{{if .Paused}}<span class="cal-span-done" aria-label="{{tr "paused"}}">{{icon "pause"}}</span>{{else}}<span class="cal-span-done" aria-label="{{tr "finished"}}">{{icon "check"}}</span>{{end}}{{end}}</a>{{end}}</div>{{end}}</div>{{with .More}}<div class="cal-spans-more muted small" title="{{join . ", "}}">{{tr "+%s more this week" (len .)}}</div>{{end}}{{end}}
 </div>
 
 <section class="section">
-  <div class="section-head"><h2>{{icon "list"}} Coming up this month</h2><span class="muted small">The month's episode and release dates from today on, as a list</span></div>
+  <div class="section-head"><h2>{{icon "list"}} {{tr "Coming up this month"}}</h2><span class="muted small">{{tr "The month's episode and release dates from today on, as a list"}}</span></div>
   {{range $d.Agenda}}
-  <div class="cal-agenda-day{{if .Today}} today{{end}}"><h3>{{if .Today}}Today · {{end}}{{date .Date}}</h3>
+  <div class="cal-agenda-day{{if .Today}} today{{end}}"><h3>{{if .Today}}{{tr "Today"}} · {{end}}{{date .Date}}</h3>
     <div class="upcoming-row">{{range .Events}}<a class="up-item" data-id="{{.EntryID}}" href="/entry/{{.EntryID}}">
       {{if .Cover}}<img decoding="async" loading="lazy" src="{{img .Cover}}" alt="">{{end}}
       <div><div class="strong clamp1">{{.Title}}</div>
-      <div class="muted small">{{(typeInfo .Type).Singular}} · {{.Label}}{{if .Time}} · <time data-dt="{{.Time}}" data-only="time">{{localTime .Time}}</time>{{end}}</div>
-      {{if .Watched}}<div class="small muted">{{icon "check"}} watched</div>{{end}}</div></a>{{end}}</div>
+      <div class="muted small">{{(typeInfo .Type).Singular}} · {{trv .Label}}{{if .Time}} · <time data-dt="{{.Time}}" data-only="time">{{localTime .Time}}</time>{{end}}</div>
+      {{if .Watched}}<div class="small muted">{{icon "check"}} {{tr "watched"}}</div>{{end}}</div></a>{{end}}</div>
   </div>
-  {{else}}{{template "empty" "Nothing scheduled for the rest of this month."}}{{end}}
+  {{else}}{{template "empty" (tr "Nothing scheduled for the rest of this month.")}}{{end}}
 </section>
 {{end}}

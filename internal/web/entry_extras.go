@@ -350,6 +350,7 @@ type similarScores struct {
 	Tags string // the genres and tags they were matched on
 }
 
+// i18n: text
 func (s *Server) similarScores(u *core.User, e *core.Entry, rs core.RatingSystem) *similarScores {
 	m := e.Media
 	// genres say what a title is like; the first tags help when there are few

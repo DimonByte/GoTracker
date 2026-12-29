@@ -31,6 +31,7 @@ type syncCard struct {
 	Types string
 }
 
+// i18n: text
 var syncProviders = []syncProvider{
 	{"anilist", "AniList", "Username", "Access token (optional, enables two-way sync)", "Pull works with just a username. For push: create a client at anilist.co/settings/developer with redirect URL https://anilist.co/api/v2/oauth/pin, open https://anilist.co/api/v2/oauth/authorize?client_id=YOUR_ID&response_type=token and paste the token.", true},
 	{"malonline", "MyAnimeList", "Username", "", "Your list must be public.", false},
@@ -387,7 +388,7 @@ func (s *Server) jobPage(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, "/data#import", "", "Job not found")
 		return
 	}
-	s.render(w, "job", s.page(r, j.Name, "import", map[string]any{"Job": j.Snapshot()}))
+	s.render(w, "job", s.page(r, j.Name, "import", map[string]any{"Job": jobIn(s.langOf(r), j.Snapshot())}))
 }
 
 func (s *Server) jobJSON(w http.ResponseWriter, r *http.Request) {

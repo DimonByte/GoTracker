@@ -37,16 +37,19 @@ type seasonTab struct {
 type seasonOpt struct{ Key, Label string }
 
 // seasonStates are the season filters (the state of each season).
+// i18n: text
 var seasonStates = []seasonOpt{
 	{"", "Every season"}, {"current", "Watching"}, {"paused", "Paused"}, {"dropped", "Dropped"}, {"todo", "Not started"},
 	{"done", "Watched"}, {"airing", "Still airing"}, {"upcoming", "Not aired yet"}, {"rated", "Rated"}, {"unrated", "Not rated yet"},
 }
 
+// i18n: text
 var seasonSorts = []seasonOpt{
 	{"", "Recently updated"}, {"title", "Title"}, {"seasons", "Most seasons"}, {"seasons-asc", "Fewest seasons"},
 	{"score", "Your season scores"}, {"aired", "Newest season"}, {"progress", "Most watched"},
 }
 
+// i18n: text
 var seasonViews = []seasonOpt{{"tree", "Tree"}, {"cards", "Cards"}, {"table", "Table"}}
 
 // seasonsOf builds an entry's seasons; a show without a season split or an

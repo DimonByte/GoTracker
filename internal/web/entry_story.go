@@ -261,6 +261,7 @@ type entryHistory struct {
 	Line   string // SVG polyline points in a 300 × 60 box ("" = fewer than two scores)
 }
 
+// i18n: text
 func (s *Server) entryHistory(u *core.User, e *core.Entry, acts []core.Activity, rs core.RatingSystem) *entryHistory {
 	h := &entryHistory{}
 	add := func(day, text, kind, href string) {
@@ -387,10 +388,12 @@ type franchiseMap struct {
 	Edited                bool
 }
 
+// i18n: text
 var relWords = map[string]string{"PREQUEL": "Prequel", "SEQUEL": "Sequel", "PARENT": "Main story", "SIDE_STORY": "Side story",
 	"SPIN_OFF": "Spin-off", "ALTERNATIVE": "Alternative version", "ADAPTATION": "Adaptation", "SOURCE": "Original", "SUMMARY": "Summary",
 	"COMPILATION": "Compilation", "CONTAINS": "Contains"}
 
+// i18n: text
 func (s *Server) franchiseMapFor(u *core.User, e *core.Entry) *franchiseMap {
 	fm := &franchiseMap{}
 	edits := s.Store.FranchiseEdits(e.ID)

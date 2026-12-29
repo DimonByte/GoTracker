@@ -241,6 +241,7 @@ func (s *Store) ComputeWrapped(userID int64, year int, typ ...MediaType) Wrapped
 
 // wrappedExtras adds the comparisons with the year before, the week's
 // rhythm, the mean score, new genres and what you went back to.
+// i18n: text
 func (s *Store) wrappedExtras(w *Wrapped, userID int64, t MediaType, from, to string, days map[string]int, genres map[string]int) {
 	pf, pt := time.Date(w.Year-1, 1, 1, 0, 0, 0, 0, time.Local).Format("2006-01-02"), time.Date(w.Year-1, 12, 31, 0, 0, 0, 0, time.Local).Format("2006-01-02")
 	var n int
@@ -318,6 +319,7 @@ func (s *Store) wrappedExtras(w *Wrapped, userID int64, t MediaType, from, to st
 	}
 }
 
+// i18n: text
 func persona(w Wrapped) (string, string) {
 	switch {
 	case w.LongestStreak >= 30:

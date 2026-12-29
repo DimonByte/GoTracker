@@ -1,63 +1,63 @@
 {{define "content"}}{{$p := .}}
 {{with .Data.Bg}}<div class="home-bg hb-{{.Size}} hb-fade-{{.Fade}}" aria-hidden="true" style="--hb-url:url('{{.URL}}');--hb-blur:{{.Blur}}px;--hb-op:{{.Opacity}}{{if .Tint}};--hb-tint:{{.Tint}};--hb-tint-a:{{.TintAmt}}{{end}}"><i class="hb-pic"></i>{{if .Tint}}<i class="hb-tint"></i>{{end}}<i class="hb-fade"></i></div>{{end}}
 <div class="home-bar">
-  <h1 class="hello">{{icon "home"}} Welcome back, {{$p.User.DisplayName}}</h1>
-  {{if not .Data.Customize}}<a class="btn small ghost" href="/?customize=1">{{icon "sliders"}} Customize home</a>{{end}}
+  <h1 class="hello">{{icon "home"}} {{tr "Welcome back, %s" $p.User.DisplayName}}</h1>
+  {{if not .Data.Customize}}<a class="btn small ghost" href="/?customize=1">{{icon "sliders"}} {{tr "Customize home"}}</a>{{end}}
 </div>
 {{if .Data.Customize}}
 <form method="post" action="/settings/home" class="home-editbar" id="homeEdit">{{template "csrf" $p}}<input type="hidden" name="back" value="home">
   <div class="heb-main">
-    <span class="heb-title">{{icon "sliders"}} <b>Editing your home page</b></span>
-    <span class="muted small">Drag a section by its handle to move it · pick a width to put sections side by side · the eye shows or hides one</span>
-    <span class="row gap heb-actions"><button class="btn primary small">{{icon "check"}} Save layout</button><a class="btn small ghost" href="/">Cancel</a><button class="btn small ghost" name="reset" value="1">Reset to default</button></span>
+    <span class="heb-title">{{icon "sliders"}} <b>{{tr "Editing your home page"}}</b></span>
+    <span class="muted small">{{tr "Drag a section by its handle to move it"}} · {{tr "pick a width to put sections side by side"}} · {{tr "the eye shows or hides one"}}</span>
+    <span class="row gap heb-actions"><button class="btn primary small">{{icon "check"}} {{tr "Save layout"}}</button><a class="btn small ghost" href="/">{{tr "Cancel"}}</a><button class="btn small ghost" name="reset" value="1">{{tr "Reset to default"}}</button></span>
   </div>
-  <details class="heb-more"><summary class="small">{{icon "list"}} Headings, media types and how many items</summary>
+  <details class="heb-more"><summary class="small">{{icon "list"}} {{tr "Headings, media types and how many items"}}</summary>
   <ul class="sortable wide" id="homeSort">
     {{range .Data.Layout}}<li draggable="true" data-key="{{.Key}}"><input type="hidden" name="order" value="{{.Key}}">
       <label class="check"><input type="checkbox" name="enabled" value="{{.Key}}" {{if .Enabled}}checked{{end}}> <b>{{homeName .Key}}</b></label>
-      <input name="title_{{.Key}}" value="{{.Title}}" placeholder="Custom heading" class="grow" aria-label="Heading">
-      <select name="type_{{.Key}}" aria-label="Media type"><option value="">All types</option>{{$t := .Type}}{{range types}}<option value="{{.Key}}" {{if eq .Key $t}}selected{{end}}>{{.Name}}</option>{{end}}</select>
-      <input type="number" name="limit_{{.Key}}" value="{{if .Limit}}{{.Limit}}{{end}}" min="1" max="60" placeholder="{{if eq .Key "featured"}}8{{else}}18{{end}}" class="tiny" aria-label="Items shown" title="Items shown">
-      <select name="width_{{.Key}}" aria-label="Width" title="Width: narrower sections sit side by side">{{$w := .Width}}{{range $k := list "" "twothird" "half" "third"}}<option value="{{$k}}" {{if eq $k $w}}selected{{end}}>{{if eq $k ""}}Full width{{else if eq $k "half"}}Half{{else if eq $k "third"}}A third{{else}}Two thirds{{end}}</option>{{end}}</select>
-      <span class="row gap"><button type="button" class="mini" data-move="-1" aria-label="Move up" title="Move up">{{icon "arrow-up"}}</button><button type="button" class="mini" data-move="1" aria-label="Move down" title="Move down">{{icon "arrow-down"}}</button><span class="grip">⋮⋮</span></span>
-      {{if eq .Key "featured"}}<div class="feat-opts">{{$mode := .Mode}}<label>Show<select name="mode_featured" aria-label="What the banner shows">{{range $.Data.Modes}}<option value="{{.Key}}" {{if eq .Key $mode}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
-        <label class="check"><input type="checkbox" name="no18_featured" value="1" {{if .No18}}checked{{end}}> Hide 18+ titles</label></div>{{end}}</li>{{end}}
+      <input name="title_{{.Key}}" value="{{.Title}}" placeholder="{{tr "Custom heading"}}" class="grow" aria-label="{{tr "Heading"}}">
+      <select name="type_{{.Key}}" aria-label="{{tr "Media type"}}"><option value="">{{tr "All types"}}</option>{{$t := .Type}}{{range types}}<option value="{{.Key}}" {{if eq .Key $t}}selected{{end}}>{{trv .Name}}</option>{{end}}</select>
+      <input type="number" name="limit_{{.Key}}" value="{{if .Limit}}{{.Limit}}{{end}}" min="1" max="60" placeholder="{{if eq .Key "featured"}}8{{else}}18{{end}}" class="tiny" aria-label="{{tr "Items shown"}}" title="{{tr "Items shown"}}">
+      <select name="width_{{.Key}}" aria-label="{{tr "Width"}}" title="{{tr "Width: narrower sections sit side by side"}}">{{$w := .Width}}{{range $k := list "" "twothird" "half" "third"}}<option value="{{$k}}" {{if eq $k $w}}selected{{end}}>{{if eq $k ""}}{{tr "Full width"}}{{else if eq $k "half"}}{{tr "Half"}}{{else if eq $k "third"}}{{tr "A third"}}{{else}}{{tr "Two thirds"}}{{end}}</option>{{end}}</select>
+      <span class="row gap"><button type="button" class="mini" data-move="-1" aria-label="{{tr "Move up"}}" title="{{tr "Move up"}}">{{icon "arrow-up"}}</button><button type="button" class="mini" data-move="1" aria-label="{{tr "Move down"}}" title="{{tr "Move down"}}">{{icon "arrow-down"}}</button><span class="grip">⋮⋮</span></span>
+      {{if eq .Key "featured"}}<div class="feat-opts">{{$mode := .Mode}}<label>{{tr "Show"}}<select name="mode_featured" aria-label="{{tr "What the banner shows"}}">{{range $.Data.Modes}}<option value="{{.Key}}" {{if eq .Key $mode}}selected{{end}}>{{trv .Name}}</option>{{end}}</select></label>
+        <label class="check"><input type="checkbox" name="no18_featured" value="1" {{if .No18}}checked{{end}}> {{tr "Hide 18+ titles"}}</label></div>{{end}}</li>{{end}}
   </ul></details>
 </form>
 {{end}}
 {{if eq .Data.Total 0}}
 <section class="hero-empty">
-  <h1>Let’s build your library</h1>
-  <p class="muted">Search with the bar above (pick a category first), or bring your history from another tracker.</p>
+  <h1>{{tr "Let’s build your library"}}</h1>
+  <p class="muted">{{tr "Search with the bar above (pick a category first), or bring your history from another tracker."}}</p>
   <div class="row gap">
-    <a class="btn primary" href="/data#import">{{icon "import"}} Import from MAL, AniList, Trakt, Yamtrack…</a>
-    <a class="btn" href="/search?type=anime">{{icon "search"}} Search anime</a>
-    <a class="btn" href="/manual">{{icon "plus"}} Add manually</a>
+    <a class="btn primary" href="/data#import">{{icon "import"}} {{tr "Import from MAL, AniList, Trakt, Yamtrack…"}}</a>
+    <a class="btn" href="/search?type=anime">{{icon "search"}} {{tr "Search anime"}}</a>
+    <a class="btn" href="/manual">{{icon "plus"}} {{tr "Add manually"}}</a>
   </div>
 </section>
 {{end}}
 <div class="home-grid{{if .Data.Customize}} editing{{end}}" id="homeGrid">
 {{range .Data.Sections}}<div class="hcell{{with .Width}} w-{{.}}{{end}}{{if .Off}} off{{end}}" data-key="{{.Key}}">
-{{if $.Data.Customize}}<div class="hcell-bar"><span class="hcell-grip" draggable="true" title="Drag to move" aria-hidden="true">⋮⋮</span><b class="hcell-name">{{homeName .Key}}</b>
-  <span class="seg hcell-w" role="group" aria-label="Width">{{$w := .Width}}{{range $k := list "third" "half" "twothird" ""}}<button type="button" data-w="{{$k}}" class="{{if eq $k $w}}on{{end}}" title="{{if eq $k ""}}Full width{{else if eq $k "half"}}Half{{else if eq $k "third"}}A third{{else}}Two thirds{{end}}">{{if eq $k ""}}Full{{else if eq $k "half"}}½{{else if eq $k "third"}}⅓{{else}}⅔{{end}}</button>{{end}}</span>
-  <button type="button" class="mini" data-hmove="-1" title="Move earlier" aria-label="Move earlier">{{icon "arrow-up"}}</button><button type="button" class="mini" data-hmove="1" title="Move later" aria-label="Move later">{{icon "arrow-down"}}</button>
-  <button type="button" class="mini hcell-eye" data-hshow title="Show or hide this section" aria-label="Show or hide">{{icon "eye"}}</button></div>{{end}}
-{{if .Empty}}<section class="section hcell-empty"><div class="section-head"><h2>{{.Name}}</h2></div><p class="muted small">Nothing to show here yet.</p></section>
+{{if $.Data.Customize}}<div class="hcell-bar"><span class="hcell-grip" draggable="true" title="{{tr "Drag to move"}}" aria-hidden="true">⋮⋮</span><b class="hcell-name">{{homeName .Key}}</b>
+  <span class="seg hcell-w" role="group" aria-label="{{tr "Width"}}">{{$w := .Width}}{{range $k := list "third" "half" "twothird" ""}}<button type="button" data-w="{{$k}}" class="{{if eq $k $w}}on{{end}}" title="{{if eq $k ""}}{{tr "Full width"}}{{else if eq $k "half"}}{{tr "Half"}}{{else if eq $k "third"}}{{tr "A third"}}{{else}}{{tr "Two thirds"}}{{end}}">{{if eq $k ""}}{{tr "Full"}}{{else if eq $k "half"}}½{{else if eq $k "third"}}⅓{{else}}⅔{{end}}</button>{{end}}</span>
+  <button type="button" class="mini" data-hmove="-1" title="{{tr "Move earlier"}}" aria-label="{{tr "Move earlier"}}">{{icon "arrow-up"}}</button><button type="button" class="mini" data-hmove="1" title="{{tr "Move later"}}" aria-label="{{tr "Move later"}}">{{icon "arrow-down"}}</button>
+  <button type="button" class="mini hcell-eye" data-hshow title="{{tr "Show or hide this section"}}" aria-label="{{tr "Show or hide"}}">{{icon "eye"}}</button></div>{{end}}
+{{if .Empty}}<section class="section hcell-empty"><div class="section-head"><h2>{{trv .Name}}</h2></div><p class="muted small">{{tr "Nothing to show here yet."}}</p></section>
 {{else if eq .Key "featured"}}{{template "featured" (dict "U" $.User.Settings "Items" .Feat "Name" .Name)}}
 {{else if eq .Key "theatre"}}<section class="section home-theatre">
-  <div class="section-head"><h2{{with index $.Data.Hints .Key}} title="{{.}}"{{end}}>{{.Name}}</h2><a href="/library/{{if .Type}}{{.Type}}{{else}}all{{end}}?view=theatre" class="more">Open in a library</a></div>
+  <div class="section-head"><h2{{with index $.Data.Hints .Key}} title="{{trv .}}"{{end}}>{{trv .Name}}</h2><a href="/library/{{if .Type}}{{.Type}}{{else}}all{{end}}?view=theatre" class="more">{{tr "Open in a library"}}</a></div>
   {{template "theatre" (dict "U" $.User.Settings "Rows" .TRows)}}
 </section>
 {{else}}
 <section class="section">
-  <div class="section-head"><h2{{with index $.Data.Hints .Key}} title="{{.}}"{{end}}>{{.Name}}</h2>
-    {{if eq .Key "upcoming"}}<a href="/upcoming" class="more">Calendar</a>{{end}}
-    {{if eq .Key "summary"}}<a href="/stats" class="more">All statistics</a>{{end}}
-    {{if eq .Key "favorites"}}<a href="/favorites" class="more">See all</a>{{end}}
-    {{if eq .Key "owned"}}<a href="/owned" class="more">All owned</a>{{end}}
-    {{if eq .Key "smart"}}<span class="muted small smart-tag" title="A saved search: it updates as your library changes">{{icon "filter"}} Smart list</span><a href="{{.More}}" class="more">See all</a>
-      <form method="post" action="/smart" class="inline">{{template "csrf" $p}}<input type="hidden" name="id" value="{{.SmartID}}"><input type="hidden" name="pin" value="0"><input type="hidden" name="back" value="/"><button class="mini ghost" title="Take it off the home page (it stays on the Lists page)" aria-label="Unpin {{.Name}}">{{icon "x"}}</button></form>{{end}}
-    {{if eq .Key "goals"}}<a href="/goals" class="more">Goals</a>{{end}}
+  <div class="section-head"><h2{{with index $.Data.Hints .Key}} title="{{trv .}}"{{end}}>{{trv .Name}}</h2>
+    {{if eq .Key "upcoming"}}<a href="/upcoming" class="more">{{tr "Calendar"}}</a>{{end}}
+    {{if eq .Key "summary"}}<a href="/stats" class="more">{{tr "All statistics"}}</a>{{end}}
+    {{if eq .Key "favorites"}}<a href="/favorites" class="more">{{tr "See all"}}</a>{{end}}
+    {{if eq .Key "owned"}}<a href="/owned" class="more">{{tr "All owned"}}</a>{{end}}
+    {{if eq .Key "smart"}}<span class="muted small smart-tag" title="{{tr "A saved search: it updates as your library changes"}}">{{icon "filter"}} {{tr "Smart list"}}</span><a href="{{.More}}" class="more">{{tr "See all"}}</a>
+      <form method="post" action="/smart" class="inline">{{template "csrf" $p}}<input type="hidden" name="id" value="{{.SmartID}}"><input type="hidden" name="pin" value="0"><input type="hidden" name="back" value="/"><button class="mini ghost" title="{{tr "Take it off the home page (it stays on the Lists page)"}}" aria-label="{{tr "Unpin %s" .Name}}">{{icon "x"}}</button></form>{{end}}
+    {{if eq .Key "goals"}}<a href="/goals" class="more">{{tr "Goals"}}</a>{{end}}
   </div>
   {{if .Entries}}
     {{if eq .Key "nextup"}}{{$u := $.User.Settings}}
@@ -66,12 +66,12 @@
         <a class="nu-art" href="/entry/{{.ID}}">{{if $m.Backdrop}}<img decoding="async" loading="lazy" src="{{img $m.Backdrop}}" alt="">{{else if $m.Cover}}<img decoding="async" loading="lazy" src="{{img $m.Cover}}" alt="" class="nu-cover">{{end}}<span class="pbar"><i style="width:{{.ProgressPct}}%"></i></span></a>
         <div class="nu-body">
           <a class="strong clamp1" href="/entry/{{.ID}}">{{titleOf $u $m}}</a>
-          <span class="muted small">Next: {{with $m.Seasons}}{{$se := seasonEp $m $next}}S{{index $se 0}} · E{{index $se 1}}{{else}}{{$ti.UnitShort}} {{$next}}{{end}}{{if $m.TotalUnits}} <span class="muted">({{.Progress}}/{{$m.TotalUnits}})</span>{{end}}</span>
+          <span class="muted small">{{tr "Next:"}} {{with $m.Seasons}}{{$se := seasonEp $m $next}}S{{index $se 0}} · E{{index $se 1}}{{else}}{{$ti.UnitShort}} {{$next}}{{end}}{{if $m.TotalUnits}} <span class="muted">({{.Progress}}/{{$m.TotalUnits}})</span>{{end}}</span>
           <div class="nu-actions">
-            <button class="btn small primary quick-inc" data-entry="{{.ID}}" data-action="inc" title="Mark {{$ti.UnitShort}} {{$next}} watched">{{icon "check"}} {{if eq $ti.ConsumeWord "read"}}Read{{else}}Watched{{end}}</button>
-            {{if .LocalPath}}{{$id := .ID}}{{with playWay $m.Type}}{{if eq . "game"}}<button type="button" class="btn small play-now" data-game-play="{{$id}}" title="Starts the game or its launcher">{{icon "play"}} Play</button>{{else if eq . "read"}}<a class="btn small play-now" href="/play/{{$id}}" title="Read it from your files">{{icon "book"}} Read</a>{{else}}<a class="btn small play-now" href="/play/{{$id}}" title="Play from your files">{{icon "play"}} Play</a>{{end}}{{end}}{{end}}
-            <button class="btn small ghost card-list" data-entry="{{.ID}}" title="Add to a list">{{icon "list"}} Lists</button>
-            <button class="btn small ghost nu-owned{{if .Owned}} on{{end}}" data-entry="{{.ID}}" title="Mark it as owned">{{icon "owned"}} {{if .Owned}}Owned{{else}}I own it{{end}}</button>
+            <button class="btn small primary quick-inc" data-entry="{{.ID}}" data-action="inc" title="{{tr "Mark %s %s watched" $ti.UnitShort $next}}">{{icon "check"}} {{if eq $ti.ConsumeWord "read"}}{{tr "Read"}}{{else}}{{tr "Watched"}}{{end}}</button>
+            {{if .LocalPath}}{{$id := .ID}}{{with playWay $m.Type}}{{if eq . "game"}}<button type="button" class="btn small play-now" data-game-play="{{$id}}" title="{{tr "Starts the game or its launcher"}}">{{icon "play"}} {{tr "Play"}}</button>{{else if eq . "read"}}<a class="btn small play-now" href="/play/{{$id}}" title="{{tr "Read it from your files"}}">{{icon "book"}} {{tr "Read"}}</a>{{else}}<a class="btn small play-now" href="/play/{{$id}}" title="{{tr "Play from your files"}}">{{icon "play"}} {{tr "Play"}}</a>{{end}}{{end}}{{end}}
+            <button class="btn small ghost card-list" data-entry="{{.ID}}" title="{{tr "Add to a list"}}">{{icon "list"}} {{tr "Lists"}}</button>
+            <button class="btn small ghost nu-owned{{if .Owned}} on{{end}}" data-entry="{{.ID}}" title="{{tr "Mark it as owned"}}">{{icon "owned"}} {{if .Owned}}{{tr "Owned"}}{{else}}{{tr "I own it"}}{{end}}</button>
           </div>
         </div>
       </article>{{end}}
@@ -81,7 +81,7 @@
       {{range .Entries}}<a class="up-item" href="/entry/{{.ID}}">
         {{if .Media.Cover}}<img decoding="async" loading="lazy" src="{{img .Media.Cover}}" alt="">{{end}}
         <div><div class="strong clamp1">{{.Media.Title}}</div>
-        <div class="muted small">Ep {{.Media.NextEpisode}} · {{localTime .Media.NextAirAt}}</div>
+        <div class="muted small">{{tr "Ep %s" .Media.NextEpisode}} · {{localTime .Media.NextAirAt}}</div>
         <div class="accent small">{{until .Media.NextAirAt}}</div></div></a>{{end}}
     </div>
     {{else}}
@@ -92,34 +92,34 @@
   {{with .Weeks}}<div class="panel heat-panel">{{template "heatmap" .}}</div>{{end}}
   {{with .Stats}}
   <div class="tiles">
-    <div class="tile"><b>{{.TotalEntries}}</b><span>Entries</span></div>
-    <div class="tile"><b>{{.TotalCompleted}}</b><span>Completed</span></div>
-    <div class="tile"><b>{{days .TotalMinutes}}</b><span>Days watched / played</span></div>
-    <div class="tile"><b>{{.Streak}}</b><span>Day streak (best {{.LongestStreak}})</span></div>
-    <div class="tile"><b>{{if .MeanScore}}{{scoreF $p.RS .MeanScore}}{{else}}–{{end}}</b><span>Mean score</span></div>
+    <div class="tile"><b>{{.TotalEntries}}</b><span>{{tr "Entries"}}</span></div>
+    <div class="tile"><b>{{.TotalCompleted}}</b><span>{{tr "Completed"}}</span></div>
+    <div class="tile"><b>{{days .TotalMinutes}}</b><span>{{tr "Days watched / played"}}</span></div>
+    <div class="tile"><b>{{.Streak}}</b><span>{{tr "Day streak (best %s)" .LongestStreak}}</span></div>
+    <div class="tile"><b>{{if .MeanScore}}{{scoreF $p.RS .MeanScore}}{{else}}–{{end}}</b><span>{{tr "Mean score"}}</span></div>
   </div>
   {{end}}
   {{with .Acts}}<ul class="feed">{{range .}}{{template "actItem" (dict "A" . "Link" true)}}{{end}}</ul>{{end}}
   {{with .WOs}}<div class="wo-home">{{range .}}<a class="wo-prog" href="{{if .Next}}/entry/{{.Next.ID}}{{else}}/watch-orders#mine{{end}}">
     {{with .Next}}{{with .Cover}}<img src="{{img .}}" alt="" loading="lazy" decoding="async" width="48" height="72">{{end}}{{end}}
-    <span class="wo-prog-t"><b class="clamp1">{{.Name}}</b><small class="muted">{{.Word}} · {{.Done}} of {{.Total}}</small>
-      <span class="wo-prog-bar" role="img" aria-label="{{.Done}} of {{.Total}} done"><i style="width:{{.Pct}}%"></i></span>
-      {{with .Next}}<small>Up next: <b>{{.Title}}</b></small>{{end}}</span></a>{{end}}</div>{{end}}
-  {{with .Years}}<div class="otd">{{range .}}<div class="otd-year"><h3>{{.Label}} <span class="muted">· {{.Year}}</span></h3><ul class="feed">{{range .Acts}}{{template "actItem" (dict "A" . "Link" true)}}{{end}}</ul></div>{{end}}</div>{{end}}
+    <span class="wo-prog-t"><b class="clamp1">{{.Name}}</b><small class="muted">{{trv .Word}} · {{tr "%s of %s" .Done .Total}}</small>
+      <span class="wo-prog-bar" role="img" aria-label="{{tr "%s of %s done" .Done .Total}}"><i style="width:{{.Pct}}%"></i></span>
+      {{with .Next}}<small>{{trh "Up next: <b>%s</b>" (tags) .Title}}</small>{{end}}</span></a>{{end}}</div>{{end}}
+  {{with .Years}}<div class="otd">{{range .}}<div class="otd-year"><h3>{{trv .Label}} <span class="muted">· {{.Year}}</span></h3><ul class="feed">{{range .Acts}}{{template "actItem" (dict "A" . "Link" true)}}{{end}}</ul></div>{{end}}</div>{{end}}
   {{with .Bars}}{{$u := $.User.Settings}}<div class="sbars">{{range .}}{{$t := .Type}}{{$ti := typeInfo $t}}
     <article class="sbar-card">
       <h3><a href="/library/{{$t}}">{{icon $ti.Icon}} {{$ti.Name}}</a></h3>
-      <div class="sbar-top"><span>Days <b class="num">{{printf "%.1f" .Days}}</b></span><span>Mean score <b class="num">{{if .Mean}}{{scoreF $.RS .Mean}}{{else}}–{{end}}</b></span></div>
-      <div class="sbar" role="img" aria-label="{{range $i, $r := .Rows}}{{if $i}}, {{end}}{{$r.Label}} {{$r.N}}{{end}}">{{range .Rows}}<i style="width:{{printf "%.3f" .Pct}}%;background:{{.Color}}" title="{{.Label}}: {{.N}}"></i>{{end}}</div>
+      <div class="sbar-top"><span>{{tr "Days"}} <b class="num">{{printf "%.1f" .Days}}</b></span><span>{{tr "Mean score"}} <b class="num">{{if .Mean}}{{scoreF $.RS .Mean}}{{else}}–{{end}}</b></span></div>
+      <div class="sbar" role="img" aria-label="{{range $i, $r := .Rows}}{{if $i}}, {{end}}{{trv $r.Label}} {{$r.N}}{{end}}">{{range .Rows}}<i style="width:{{printf "%.3f" .Pct}}%;background:{{.Color}}" title="{{trv .Label}}: {{.N}}"></i>{{end}}</div>
       <div class="sbar-cols">
-        <ul class="sbar-list">{{range .Rows}}<li><a href="/library/{{$t}}?status={{.Key}}"><i style="background:{{.Color}}"></i>{{.Label}}</a><b class="num">{{.N}}</b></li>{{end}}</ul>
-        <ul class="sbar-list sbar-totals"><li><span>Total entries</span><b class="num">{{.Total}}</b></li>
-          <li><span>{{if eq $ti.ConsumeWord "read"}}Reread{{else if eq $ti.ConsumeWord "watch"}}Rewatched{{else if eq $ti.ConsumeWord "listen"}}Relistened{{else}}Replayed{{end}}</span><b class="num">{{.Rewatched}}</b></li>
+        <ul class="sbar-list">{{range .Rows}}<li><a href="/library/{{$t}}?status={{.Key}}"><i style="background:{{.Color}}"></i>{{trv .Label}}</a><b class="num">{{.N}}</b></li>{{end}}</ul>
+        <ul class="sbar-list sbar-totals"><li><span>{{tr "Total entries"}}</span><b class="num">{{.Total}}</b></li>
+          <li><span>{{if eq $ti.ConsumeWord "read"}}{{tr "Reread"}}{{else if eq $ti.ConsumeWord "watch"}}{{tr "Rewatched"}}{{else if eq $ti.ConsumeWord "listen"}}{{tr "Relistened"}}{{else}}{{tr "Replayed"}}{{end}}</span><b class="num">{{.Rewatched}}</b></li>
           {{if and $ti.Unit .Units}}<li><span>{{$ti.Unit}}</span><b class="num">{{.Units}}</b></li>{{end}}</ul>
       </div>
     </article>{{end}}</div>{{end}}
   {{$pics := .Pics}}{{with .Counts}}<div class="typegrid pics">
-    {{range types}}{{$n := index $.Counts .Key}}{{if $n}}{{$pic := index $pics .Key}}<a class="typecard{{if $pic}} has-pic{{end}}" href="/library/{{.Key}}">{{with $pic}}<img class="tc-pic" src="{{img .}}" alt="" loading="lazy" decoding="async">{{end}}{{icon .Icon}}<b>{{$n}}</b><span>{{.Name}}</span></a>{{end}}{{end}}</div>{{end}}
+    {{range types}}{{$n := index $.Counts .Key}}{{if $n}}{{$pic := index $pics .Key}}<a class="typecard{{if $pic}} has-pic{{end}}" href="/library/{{.Key}}">{{with $pic}}<img class="tc-pic" src="{{img .}}" alt="" loading="lazy" decoding="async">{{end}}{{icon .Icon}}<b>{{$n}}</b><span>{{trv .Name}}</span></a>{{end}}{{end}}</div>{{end}}
 </section>
 {{end}}
 </div>{{end}}
@@ -129,6 +129,6 @@
 {{define "actItem"}}{{$a := .A}}
 <li>{{if $a.Cover}}<img decoding="async" loading="lazy" src="{{img $a.Cover}}" alt="">{{else}}<span class="ph">{{icon (typeInfo $a.Type).Icon}}</span>{{end}}
   <div><a href="/entry/{{$a.EntryID}}" class="strong">{{$a.Title}}</a>
-  <span class="muted">{{if eq $a.Kind "progress"}}+{{$a.Amount}} {{(typeInfo $a.Type).UnitShort}} ({{$a.Detail}}){{else if eq $a.Kind "status"}}→ {{statusLabel (printf "%s" $a.Detail | toStatus) $a.Type}}{{else if eq $a.Kind "add"}}added{{else if eq $a.Kind "playtime"}}+{{minutes $a.Minutes}} played{{else if eq $a.Kind "import"}}imported{{if $a.Amount}} ({{$a.Amount}}){{end}}{{else}}{{$a.Kind}} {{$a.Detail}}{{end}}</span></div>
+  <span class="muted">{{if eq $a.Kind "progress"}}+{{$a.Amount}} {{(typeInfo $a.Type).UnitShort}} ({{$a.Detail}}){{else if eq $a.Kind "status"}}→ {{statusLabel (printf "%s" $a.Detail | toStatus) $a.Type}}{{else if eq $a.Kind "add"}}{{tr "added"}}{{else if eq $a.Kind "playtime"}}{{tr "+%s played" (minutes $a.Minutes)}}{{else if eq $a.Kind "import"}}{{tr "imported"}}{{if $a.Amount}} ({{$a.Amount}}){{end}}{{else}}{{$a.Kind}} {{$a.Detail}}{{end}}</span></div>
   <time>{{date $a.Day}}</time></li>
 {{end}}

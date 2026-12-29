@@ -22,6 +22,7 @@ var soundTypes = map[string]string{".wav": "audio/wav", ".mp3": "audio/mpeg", ".
 type SoundInfo struct{ Name, Group, When string }
 
 // SoundNames: every sound the page plays.
+// i18n: text
 var SoundNames = []SoundInfo{
 	{"completed", "PC view", "A title is marked completed"},
 	{"score-given", "PC view", "You give a score (higher scores play it higher)"},

@@ -113,6 +113,7 @@ jobs:
       - run: GOOS=windows go vet ./...
       - run: for f in internal/web/static/*.js; do node --check "$f"; done
       - run: go run ./tools/genlicenses -check
+      - run: go run ./tools/genlocales -check
       # most tests live in test/<package>/; the ones for private functions sit
       # beside the code they test, which is the only place Go lets them be
       - run: go test -race -timeout 20m ./...

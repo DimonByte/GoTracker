@@ -22,6 +22,7 @@ type lookup struct {
 
 // lookups, in the order the page lists them. Adding a request that GoTracker
 // makes by itself means adding it here (and to docs/data-map.md).
+// i18n: text
 var lookups = []lookup{
 	{Key: "ratings", Name: "Ratings from other sites", Does: "Scores and age ratings side by side, recommendations and theme song names",
 		When: "When a title is added, refreshed or scanned", Sites: []string{"anilist", "mal", "kitsu", "anidb", "tvmaze", "tmdb", "omdb", "wikidata", "openlibrary", "googlebooks"}},

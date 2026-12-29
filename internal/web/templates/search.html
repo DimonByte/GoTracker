@@ -1,41 +1,41 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$ti := typeInfo .Type}}
 <div class="page-head">
-  <div><h1>{{icon $ti.Icon}} {{if $d.Query}}“{{$d.Query}}”{{else}}{{tx $p "Search online"}}{{end}}</h1></div>
-  {{if $p.User.Can "add"}}<a class="btn" href="/manual?type={{.Type}}&title={{$d.Query}}">{{icon "plus"}} {{tx $p "Add by hand"}}</a>{{end}}
+  <div><h1>{{icon $ti.Icon}} {{if $d.Query}}“{{$d.Query}}”{{else}}{{tr "Search online"}}{{end}}</h1></div>
+  {{if $p.User.Can "add"}}<a class="btn" href="/manual?type={{.Type}}&title={{$d.Query}}">{{icon "plus"}} {{tr "Add by hand"}}</a>{{end}}
 </div>
-{{if $p.Offline}}<div class="flash info">{{icon "globe"}} Online services are off, so online sources aren't searched. Your own libraries are: choose “My libraries (offline)” in the search bar.</div>{{end}}
+{{if $p.Offline}}<div class="flash info">{{icon "globe"}} {{tr "Online services are off, so online sources aren't searched. Your own libraries are: choose “My libraries (offline)” in the search bar."}}</div>{{end}}
 
 <form class="sr-form" method="{{if $p.PrivSearch}}post{{else}}get{{end}}" action="/search">{{if $p.PrivSearch}}{{template "csrf" $p}}{{end}}
   <div class="sr-line">
-    <input name="q" type="search" value="{{$d.Query}}" class="grow" placeholder="{{tx $p "Title"}}" aria-label="{{tx $p "Title"}}"{{if not $d.Query}} autofocus{{end}}>
-    <button class="btn primary" name="type" value="{{.Type}}">{{icon "search"}} {{tx $p "Search"}}</button>
+    <input name="q" type="search" value="{{$d.Query}}" class="grow" placeholder="{{tr "Title"}}" aria-label="{{tr "Title"}}"{{if not $d.Query}} autofocus{{end}}>
+    <button class="btn primary" name="type" value="{{.Type}}">{{icon "search"}} {{tr "Search"}}</button>
   </div>
-  <div class="sr-types" role="group" aria-label="{{tx $p "Search in"}}">{{range $p.Types}}<button class="fchip{{if eq .Key $p.Type}} on{{end}}" name="type" value="{{.Key}}"{{if eq .Key $p.Type}} aria-current="true"{{end}}>{{icon .Icon}} {{.Name}}</button>{{end}}</div>
-  <details class="sr-more"{{if or $d.Provider $d.All $d.AdultSet}} open{{end}}><summary>{{icon "sliders"}} {{tx $p "Search options"}}</summary>
+  <div class="sr-types" role="group" aria-label="{{tr "Search in"}}">{{range $p.Types}}<button class="fchip{{if eq .Key $p.Type}} on{{end}}" name="type" value="{{.Key}}"{{if eq .Key $p.Type}} aria-current="true"{{end}}>{{icon .Icon}} {{trv .Name}}</button>{{end}}</div>
+  <details class="sr-more"{{if or $d.Provider $d.All $d.AdultSet}} open{{end}}><summary>{{icon "sliders"}} {{tr "Search options"}}</summary>
     <div class="sr-opts">
-      <label><span class="lbl">{{tx $p "Ask"}}</span><select name="provider"><option value="">{{tx $p "Every site for this library"}}</option>{{range $d.Providers}}<option value="{{.Key}}" {{if eq .Key $d.Provider}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
-      <label class="check"><input type="checkbox" name="all" value="1" {{if $d.All}}checked{{end}}> <span class="lbl">{{tx $p "Also ask sites made for other libraries"}}<span class="hint">For example VNDB for a game mod. What you add goes to {{$ti.Name}}</span></span></label>
-      {{if lt $p.User.Limits.MaxAge 0}}<label class="check"><input type="checkbox" name="adult" value="1" {{if $d.Adult}}checked{{end}}> <span class="lbl">{{tx $p "Include 18+"}}</span></label>{{end}}
+      <label><span class="lbl">{{tr "Ask"}}</span><select name="provider"><option value="">{{tr "Every site for this library"}}</option>{{range $d.Providers}}<option value="{{.Key}}" {{if eq .Key $d.Provider}}selected{{end}}>{{trv .Name}}</option>{{end}}</select></label>
+      <label class="check"><input type="checkbox" name="all" value="1" {{if $d.All}}checked{{end}}> <span class="lbl">{{tr "Also ask sites made for other libraries"}}<span class="hint">{{tr "For example VNDB for a game mod. What you add goes to %s" (trv $ti.Name)}}</span></span></label>
+      {{if lt $p.User.Limits.MaxAge 0}}<label class="check"><input type="checkbox" name="adult" value="1" {{if $d.Adult}}checked{{end}}> <span class="lbl">{{tr "Include 18+"}}</span></label>{{end}}
     </div>
-    <p class="muted small">{{if $d.Online}}{{icon "globe"}} Your search words are sent to {{range $i, $n := $d.Online}}{{if $i}}, {{end}}{{$n}}{{end}}. Nothing else from your library goes with them. <a href="/settings#datause">What leaves this computer</a>{{else if $d.Providers}}{{icon "folder"}} Only sources on this computer are searched: nothing is sent online.{{end}}</p>
+    <p class="muted small">{{if $d.Online}}{{icon "globe"}} {{tr "Your search words are sent to"}} {{range $i, $n := $d.Online}}{{if $i}}, {{end}}{{trv $n}}{{end}}{{trh ". Nothing else from your library goes with them. <1>What leaves this computer</1>" (tags `<a href="/settings#datause">`)}}{{else if $d.Providers}}{{icon "folder"}} {{tr "Only sources on this computer are searched: nothing is sent online."}}{{end}}</p>
   </details>
 </form>
 
 {{with $d.Local}}
-<section class="section"><div class="section-head"><h2>{{tx $p "In your library"}}</h2></div>
+<section class="section"><div class="section-head"><h2>{{tr "In your library"}}</h2></div>
 <div class="shelf">{{range .}}{{template "card" (dict "U" $p.User.Settings "E" . "RS" $p.RS)}}{{end}}</div></section>
 {{end}}
 
 {{if and $d.Query $d.Providers}}
 <div class="sr-bar" id="srBar">
-  <div class="sr-sites" role="group" aria-label="{{tx $p "Show results from"}}">
-    <button type="button" class="fchip on" data-site="" aria-pressed="true">{{tx $p "All sites"}} <em id="srAll"></em></button>
-    {{range $d.Providers}}{{if or (not $d.Provider) (eq $d.Provider .Key)}}<button type="button" class="fchip busy" data-site="{{.Key}}" aria-pressed="false">{{.Name}} <em><span class="spinner"></span></em></button>{{end}}{{end}}
+  <div class="sr-sites" role="group" aria-label="{{tr "Show results from"}}">
+    <button type="button" class="fchip on" data-site="" aria-pressed="true">{{tr "All sites"}} <em id="srAll"></em></button>
+    {{range $d.Providers}}{{if or (not $d.Provider) (eq $d.Provider .Key)}}<button type="button" class="fchip busy" data-site="{{.Key}}" aria-pressed="false">{{trv .Name}} <em><span class="spinner"></span></em></button>{{end}}{{end}}
   </div>
   <div class="sr-tools">
-    <label class="check small"><input type="checkbox" id="srHide"> {{tx $p "Hide titles I have"}}</label>
-    <select id="srSort" aria-label="{{tx $p "Sort"}}"><option value="">{{tx $p "Best match"}}</option><option value="year">{{tx $p "Newest first"}}</option><option value="old">{{tx $p "Oldest first"}}</option><option value="score">{{tx $p "Highest rated"}}</option><option value="title">{{tx $p "Title"}}</option></select>
-    <div class="seg" role="group" aria-label="{{tx $p "View"}}"><button type="button" data-sr-view="one" class="on" aria-pressed="true">{{tx $p "Together"}}</button><button type="button" data-sr-view="site" aria-pressed="false">{{tx $p "By site"}}</button></div>
+    <label class="check small"><input type="checkbox" id="srHide"> {{tr "Hide titles I have"}}</label>
+    <select id="srSort" aria-label="{{tr "Sort"}}"><option value="">{{tr "Best match"}}</option><option value="year">{{tr "Newest first"}}</option><option value="old">{{tr "Oldest first"}}</option><option value="score">{{tr "Highest rated"}}</option><option value="title">{{tr "Title"}}</option></select>
+    <div class="seg" role="group" aria-label="{{tr "View"}}"><button type="button" data-sr-view="one" class="on" aria-pressed="true">{{tr "Together"}}</button><button type="button" data-sr-view="site" aria-pressed="false">{{tr "By site"}}</button></div>
   </div>
 </div>
 <p class="muted small sr-status" id="srStatus" role="status"></p>
@@ -44,49 +44,49 @@
 <div id="srSites" hidden>
 {{range $d.Providers}}{{if or (not $d.Provider) (eq $d.Provider .Key)}}
 <section class="section search-group" data-key="{{.Key}}" data-name="{{.Name}}" data-src="/search/results?type={{$p.Type}}&q={{$d.Query}}&provider={{.Key}}{{if $d.Adult}}&adult=1{{else}}&adult=0{{end}}{{if $d.All}}&all=1{{end}}">
-  <div class="section-head"><h2>{{.Name}} <span class="spinner" aria-label="Loading"></span></h2></div>
+  <div class="section-head"><h2>{{trv .Name}} <span class="spinner" aria-label="{{tr "Loading"}}"></span></h2></div>
 </section>
 {{end}}{{end}}
 </div>
 <div class="empty sr-none" id="srNone" hidden>
-  <h3>{{tx $p "Nothing found"}}</h3>
-  <p class="muted">{{tx $p "Try fewer words, the original title, or another library above."}}</p>
-  <div class="row gap wrap center">{{if and (not $d.All) (not $p.PrivSearch)}}<a class="btn" href="/search?type={{.Type}}&q={{$d.Query}}&all=1">{{icon "globe"}} {{tx $p "Ask every site"}}</a>{{end}}{{if $p.User.Can "add"}}<a class="btn" href="/manual?type={{.Type}}&title={{$d.Query}}">{{icon "plus"}} {{tx $p "Add by hand"}}</a>{{end}}</div>
+  <h3>{{tr "Nothing found"}}</h3>
+  <p class="muted">{{tr "Try fewer words, the original title, or another library above."}}</p>
+  <div class="row gap wrap center">{{if and (not $d.All) (not $p.PrivSearch)}}<a class="btn" href="/search?type={{.Type}}&q={{$d.Query}}&all=1">{{icon "globe"}} {{tr "Ask every site"}}</a>{{end}}{{if $p.User.Can "add"}}<a class="btn" href="/manual?type={{.Type}}&title={{$d.Query}}">{{icon "plus"}} {{tr "Add by hand"}}</a>{{end}}</div>
 </div>
 {{else if $d.Query}}
-<div class="empty"><h3>{{tx $p "No site to ask"}}</h3><p class="muted">No online source is on for {{$ti.Name}}. Turn some on under <a href="/data#mymeta">Data Providers</a>, or add the title by hand.</p></div>
+<div class="empty"><h3>{{tr "No site to ask"}}</h3><p class="muted">{{trh "No online source is on for %s. Turn some on under <1>Data Providers</1>, or add the title by hand." (tags `<a href="/data#mymeta">`) $ti.Name}}</p></div>
 {{end}}
 {{end}}
 
 {{define "group"}}{{$p := .}}{{$g := .Data}}{{$ti := typeInfo .Type}}
-  <div class="section-head"><h2>{{$g.Provider.Name}} <span class="muted small">{{len $g.Results}} {{if eq (len $g.Results) 1}}result{{else}}results{{end}}</span></h2></div>
+  <div class="section-head"><h2>{{$g.Provider.Name}} <span class="muted small">{{len $g.Results}} {{if eq (len $g.Results) 1}}{{tr "result"}}{{else}}{{tr "results"}}{{end}}</span></h2></div>
   {{if $g.Err}}<div class="flash err small" data-sr-err>{{$g.Err}}</div>{{end}}
   {{if $g.Results}}
   <div class="grid results">
     {{range $g.Results}}
     <div class="card result{{if .IsAdult}} adult{{end}}" data-site="{{.Provider}}" data-site-name="{{.ProviderName}}" data-id="{{.ID}}" data-k="{{normTitle .Title}}" data-k2="{{normTitle .AltTitle}}" data-year="{{.Year}}" data-score="{{.Rating}}" data-format="{{lower .Format}}" data-by="{{lower .Creator}}"{{if .LocalEntryID}} data-have{{end}}>
-      <a class="poster" href="/preview?provider={{.Provider}}&id={{.ID}}&type={{.Type}}" title="{{tx $p "See the details"}}">
+      <a class="poster" href="/preview?provider={{.Provider}}&id={{.ID}}&type={{.Type}}" title="{{tr "See the details"}}">
         {{if .Cover}}<img decoding="async" loading="lazy" src="{{img .Cover}}" alt="">{{else}}<div class="noimg">{{icon $ti.Icon}}<span>{{.Title}}</span></div>{{end}}
         {{with avg10 .Rating}}<span class="badge score">{{icon "star"}}{{.}}</span>{{end}}
         {{if .IsAdult}}<span class="badge age-badge">18+</span>{{end}}
-        {{with .Format}}<span class="chip">{{.}}</span>{{end}}
+        {{with .Format}}<span class="chip">{{trv .}}</span>{{end}}
       </a>
       <div class="card-body">
         <div class="card-title" title="{{.Title}}{{if and .AltTitle (ne .AltTitle .Title)}} / {{.AltTitle}}{{end}}">{{.Title}}</div>
         <div class="card-sub">{{if .Year}}<span>{{.Year}}</span>{{end}}{{with .Creator}}<span class="clamp1">{{.}}</span>{{end}}{{if .Units}}<span>{{.Units}} {{$ti.UnitShort}}</span>{{end}}</div>
         <div class="sr-src">{{with safeURL .URL}}<a href="{{.}}" target="_blank" rel="noopener noreferrer" class="muted">{{end}}{{.ProviderName}}{{with safeURL .URL}} {{icon "external"}}</a>{{end}}</div>
         {{if .LocalEntryID}}
-          <a class="btn small wide sr-have" href="/entry/{{.LocalEntryID}}">{{icon "check"}} {{tx $p "In library"}}</a>
+          <a class="btn small wide sr-have" href="/entry/{{.LocalEntryID}}">{{icon "check"}} {{tr "In library"}}</a>
         {{else if $p.User.Can "add"}}
         <form method="post" action="/add" class="add-form" data-add-here>{{template "csrf" $p}}
           <input type="hidden" name="provider" value="{{.Provider}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="type" value="{{.Type}}">
-          <select name="status" aria-label="{{tx $p "Status"}}">{{template "statusOptions" (dict "U" $p.User.Settings "T" .Type "S" "planned")}}</select>
-          <button class="btn primary small" title="{{tx $p "Add"}}" aria-label="Add {{.Title}}">{{icon "plus"}}</button>
+          <select name="status" aria-label="{{tr "Status"}}">{{template "statusOptions" (dict "U" $p.User.Settings "T" .Type "S" "planned")}}</select>
+          <button class="btn primary small" title="{{tr "Add"}}" aria-label="{{tr "Add %s" .Title}}">{{icon "plus"}}</button>
         </form>
         {{end}}
       </div>
     </div>
     {{end}}
   </div>
-  {{else if not $g.Err}}<p class="muted">{{tx $p "No results"}}</p>{{end}}
+  {{else if not $g.Err}}<p class="muted">{{tr "No results"}}</p>{{end}}
 {{end}}

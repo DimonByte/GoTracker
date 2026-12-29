@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -23,11 +24,11 @@ type settingHit struct {
 }
 
 var (
-	settingsIdxOnce sync.Once
-	settingsIdx     []settingHit
+	settingsIdxMu sync.Mutex
+	settingsIdx   = map[string][]settingHit{} // per language
 
 	reTplAction = regexp.MustCompile(`\{\{[^}]*\}\}`)
-	reTplText   = regexp.MustCompile(`\{\{tx \$p? "([^"]*)"\}\}`)
+	reTplText   = regexp.MustCompile(`\{\{trh? ("(?:[^"\\]|\\.)*")[^}]*\}\}`)
 	reHint      = regexp.MustCompile(`(?s)<span class="hint">.*?</span>`)
 	reTag       = regexp.MustCompile(`<[^>]+>`)
 	reSection   = regexp.MustCompile(`<section class="panel[^"]*" id="([^"]+)"`)
@@ -40,8 +41,14 @@ var (
 )
 
 // cleanText strips template actions and tags: "{{icon "eye"}} Accessibility &amp; motion" → "Accessibility & motion".
-func cleanText(s string) string {
-	s = reTplText.ReplaceAllString(s, "$1")
+func cleanText(lang, s string) string {
+	s = reTplText.ReplaceAllStringFunc(s, func(m string) string {
+		t, err := strconv.Unquote(reTplText.FindStringSubmatch(m)[1])
+		if err != nil {
+			return ""
+		}
+		return reVerb.ReplaceAllString(TText(lang, t), "")
+	})
 	s = reTplAction.ReplaceAllString(s, "")
 	s = reTag.ReplaceAllString(s, " ")
 	s = html.UnescapeString(s)
@@ -49,15 +56,33 @@ func cleanText(s string) string {
 	return strings.Trim(s, " :·—-")
 }
 
-func buildSettingsIndex() []settingHit {
+// crumbs translates a path like uiText("User") + " › " + uiText("Settings").
+func crumbs(lang, s string) string {
+	parts := strings.Split(s, " › ")
+	for i, p := range parts {
+		parts[i] = TText(lang, p)
+	}
+	return strings.Join(parts, " › ")
+}
+
+func settingsIndex(lang string) []settingHit {
+	settingsIdxMu.Lock()
+	defer settingsIdxMu.Unlock()
+	if settingsIdx[lang] == nil {
+		settingsIdx[lang] = buildSettingsIndex(lang)
+	}
+	return settingsIdx[lang]
+}
+
+func buildSettingsIndex(lang string) []settingHit {
 	pages := []struct {
 		file, crumb, url string
 		admin            bool
 	}{
-		{"settings.html", "User › Settings", "/settings", false},
-		{"import.html", "Tools › Data Providers", "/data", false},
-		{"schedule.html", "Tools › Scheduled jobs", "/schedule", false},
-		{"admin.html", "Tools › Admin", "/admin", true},
+		{"settings.html", uiText("User") + " › " + uiText("Settings"), "/settings", false},
+		{"import.html", uiText("Tools") + " › " + uiText("Data Providers"), "/data", false},
+		{"schedule.html", uiText("Tools") + " › " + uiText("Scheduled jobs"), "/schedule", false},
+		{"admin.html", uiText("Tools") + " › " + uiText("Admin"), "/admin", true},
 	}
 	var out []settingHit
 	for _, pg := range pages {
@@ -66,6 +91,7 @@ func buildSettingsIndex() []settingHit {
 			continue
 		}
 		src := string(b)
+		pg.crumb = crumbs(lang, pg.crumb)
 		section, sectionID, legend := "", "", ""
 		admin := pg.admin
 		for _, loc := range reAnyMark.FindAllStringIndex(src, -1) {
@@ -77,18 +103,18 @@ func buildSettingsIndex() []settingHit {
 				admin = pg.admin || sectionID == "globalmeta"
 			case strings.HasPrefix(chunk, "<h2>"):
 				if m := reH2.FindStringSubmatch(chunk); m != nil && section == "" {
-					section = cleanText(m[1])
+					section = cleanText(lang, m[1])
 					out = append(out, settingHit{Label: section, Where: pg.crumb, URL: pg.url + "#" + sectionID, Admin: admin})
 				}
 			case strings.HasPrefix(chunk, "<legend>"):
 				if m := reLegend.FindStringSubmatch(chunk); m != nil {
-					legend = cleanText(m[1])
+					legend = cleanText(lang, m[1])
 				}
 			case strings.HasPrefix(chunk, "</fieldset>"):
 				legend = ""
 			case strings.HasPrefix(chunk, "<h3>"):
 				if m := reH3.FindStringSubmatch(chunk); m != nil {
-					legend = cleanText(m[1])
+					legend = cleanText(lang, m[1])
 				}
 			default: // a label
 				m := reLabel.FindStringSubmatch(chunk)
@@ -96,7 +122,7 @@ func buildSettingsIndex() []settingHit {
 					continue
 				}
 				text := reControls.ReplaceAllString(m[1], " ")
-				label := cleanText(reHint.ReplaceAllString(text, " "))
+				label := cleanText(lang, reHint.ReplaceAllString(text, " "))
 				if len(label) < 3 || sectionID == "" {
 					continue
 				}
@@ -110,7 +136,7 @@ func buildSettingsIndex() []settingHit {
 				if legend != "" {
 					where += " › " + legend
 				}
-				out = append(out, settingHit{Label: label, Where: where, URL: pg.url + "#" + sectionID, Admin: admin, more: strings.ToLower(cleanText(strings.Join(reHint.FindAllString(text, -1), " ")))})
+				out = append(out, settingHit{Label: label, Where: where, URL: pg.url + "#" + sectionID, Admin: admin, more: strings.ToLower(cleanText(lang, strings.Join(reHint.FindAllString(text, -1), " ")))})
 			}
 		}
 	}
@@ -120,7 +146,7 @@ func buildSettingsIndex() []settingHit {
 // settingsFind answers GET /settings/find?q=trailer with the best matches.
 func (s *Server) settingsFind(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
-	settingsIdxOnce.Do(func() { settingsIdx = buildSettingsIndex() })
+	lang := s.langOf(r)
 	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
 	type scored struct {
 		settingHit
@@ -130,13 +156,14 @@ func (s *Server) settingsFind(w http.ResponseWriter, r *http.Request) {
 	if q != "" {
 		words := strings.Fields(q)
 		// the sites and accounts are listed by the program, not in the templates
-		idx := settingsIdx[:len(settingsIdx):len(settingsIdx)]
+		idx := settingsIndex(lang)
+		idx = idx[:len(idx):len(idx)]
 		for _, p := range s.Reg.All() {
-			idx = append(idx, settingHit{Label: p.Name(), Where: "Tools › Data Providers › My metadata", URL: "/data#mymeta"})
+			idx = append(idx, settingHit{Label: p.Name(), Where: crumbs(lang, "Tools › Data Providers › "+uiText("My metadata")), URL: "/data#mymeta"})
 		}
 		for _, p := range syncProviders {
 			if p.Key != "calibre" && p.Key != "playnite" {
-				idx = append(idx, settingHit{Label: p.Name, Where: "Tools › Data Providers › My sync & accounts", URL: "/data#acc-" + p.Key})
+				idx = append(idx, settingHit{Label: p.Name, Where: crumbs(lang, "Tools › Data Providers › "+uiText("My sync & accounts")), URL: "/data#acc-" + p.Key})
 			}
 		}
 		for _, h := range idx {

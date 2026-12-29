@@ -41,6 +41,7 @@ type pieChart struct {
 }
 
 // buildPie turns counts into donut slices (largest first).
+// i18n: text
 func buildPie(title string, in []pieIn) *pieChart {
 	total := 0
 	var items []pieIn
@@ -108,6 +109,7 @@ func donutPath(a0, a1 float64) string {
 }
 
 // statsPie is the distribution chart for the Statistics page.
+// i18n: text
 func statsPie(st *core.Stats, t core.MediaType) *pieChart {
 	if t == "" {
 		order := map[core.MediaType]int{}

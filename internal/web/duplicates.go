@@ -247,6 +247,7 @@ func (s *Server) pictureKinds(ctx context.Context) map[string]string {
 }
 
 // findDuplicates counts what is kept more than once. It changes nothing.
+// i18n: text
 func (s *Server) findDuplicates(ctx context.Context) (dupReport, error) {
 	rep := dupReport{At: time.Now().UTC().Format(time.RFC3339)}
 	cached := s.cachedPictures()

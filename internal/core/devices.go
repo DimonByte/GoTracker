@@ -113,6 +113,7 @@ func (s *Store) SignIns(userID int64, limit int) []SignIn {
 }
 
 // DeviceName is a short name for a browser's user agent: "Firefox on Windows".
+// i18n: text
 func DeviceName(ua string) string {
 	l := strings.ToLower(ua)
 	browser := ""

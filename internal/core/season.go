@@ -8,6 +8,7 @@ import (
 
 // Anime seasons ("Spring 2019") and countries as library filters.
 
+// i18n: text
 var seasonNames = []string{"Winter", "Spring", "Summer", "Fall"}
 
 // ParseSeason reads "Spring 2019" ("autumn 2019" is Fall): its spelling here

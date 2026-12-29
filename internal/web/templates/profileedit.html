@@ -1,26 +1,26 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$pr := $d.P}}
-<div class="page-head"><div><h1>{{icon "edit"}} Edit profile</h1><p class="muted">Your name and picture are shown beside your comments.</p></div>
-  <a class="btn ghost" href="/profile">{{icon "arrow-left"}} Back to profile</a></div>
+<div class="page-head"><div><h1>{{icon "edit"}} {{tr "Edit profile"}}</h1><p class="muted">{{tr "Your name and picture are shown beside your comments."}}</p></div>
+  <a class="btn ghost" href="/profile">{{icon "arrow-left"}} {{tr "Back to profile"}}</a></div>
 <section class="panel" id="edit">
   <form method="post" action="/profile" enctype="multipart/form-data" class="form-grid">{{template "csrf" $p}}
-    <div class="span2 prof-pic">{{if $pr.Avatar}}<img class="avatar-lg" src="/img/{{$pr.Avatar}}" alt="Your picture now">{{else}}<span class="avatar-lg initials" aria-hidden="true">{{firstLetter $p.User.DisplayName}}</span>{{end}}
-      <div class="stack"><label>Profile picture<input type="file" name="avatar" accept="image/*"></label>
-      {{if $pr.Avatar}}<label class="check"><input type="checkbox" name="remove_avatar"> Remove the picture</label>{{end}}</div></div>
-    <fieldset class="span2 prof-bg" id="background"><legend>Background</legend>
-      <div class="prof-bg-view" data-bg-view data-own="{{with $pr.Banner}}/img/{{.}}{{end}}" data-auto="{{with $d.Auto}}{{img .}}{{end}}"><img alt="Your background now" {{if $pr.Banner}}src="/img/{{$pr.Banner}}"{{else}}hidden{{end}} style="object-position:center {{$d.BannerY}}%"></div>
+    <div class="span2 prof-pic">{{if $pr.Avatar}}<img class="avatar-lg" src="/img/{{$pr.Avatar}}" alt="{{tr "Your picture now"}}">{{else}}<span class="avatar-lg initials" aria-hidden="true">{{firstLetter $p.User.DisplayName}}</span>{{end}}
+      <div class="stack"><label>{{tr "Profile picture"}}<input type="file" name="avatar" accept="image/*"></label>
+      {{if $pr.Avatar}}<label class="check"><input type="checkbox" name="remove_avatar"> {{tr "Remove the picture"}}</label>{{end}}</div></div>
+    <fieldset class="span2 prof-bg" id="background"><legend>{{tr "Background"}}</legend>
+      <div class="prof-bg-view" data-bg-view data-own="{{with $pr.Banner}}/img/{{.}}{{end}}" data-auto="{{with $d.Auto}}{{img .}}{{end}}"><img alt="{{tr "Your background now"}}" {{if $pr.Banner}}src="/img/{{$pr.Banner}}"{{else}}hidden{{end}} style="object-position:center {{$d.BannerY}}%"></div>
       <div class="row gap wrap">
-        <label class="check"><input type="radio" name="background" value="auto" {{if and (not $pr.Banner) (not $pr.BannerOff)}}checked{{end}}> From my favourites</label>
-        <label class="check"><input type="radio" name="background" value="own" {{if $pr.Banner}}checked{{end}}> My own picture</label>
-        <label class="check"><input type="radio" name="background" value="none" {{if $pr.BannerOff}}checked{{end}}> None</label></div>
-      <label data-bg-own>Picture<input type="file" name="banner" accept="image/*"><span class="hint">A wide one works best</span></label>
-      <label data-bg-pos>Part to show<input type="range" name="banner_y" min="1" max="100" value="{{$d.BannerY}}" aria-label="Part of the picture to show, from top to bottom"></label>
+        <label class="check"><input type="radio" name="background" value="auto" {{if and (not $pr.Banner) (not $pr.BannerOff)}}checked{{end}}> {{tr "From my favourites"}}</label>
+        <label class="check"><input type="radio" name="background" value="own" {{if $pr.Banner}}checked{{end}}> {{tr "My own picture"}}</label>
+        <label class="check"><input type="radio" name="background" value="none" {{if $pr.BannerOff}}checked{{end}}> {{tr "None"}}</label></div>
+      <label data-bg-own>{{tr "Picture"}}<input type="file" name="banner" accept="image/*"><span class="hint">{{tr "A wide one works best"}}</span></label>
+      <label data-bg-pos>{{tr "Part to show"}}<input type="range" name="banner_y" min="1" max="100" value="{{$d.BannerY}}" aria-label="{{tr "Part of the picture to show, from top to bottom"}}"></label>
     </fieldset>
-    <label>Display name<input name="display_name" value="{{$pr.DisplayName}}" maxlength="60" placeholder="{{$p.User.Username}}"></label>
-    <label>Location<input name="location" value="{{$pr.Location}}" maxlength="80"></label>
-    <label class="span2">Website<input name="website" type="url" value="{{$pr.Website}}" placeholder="https://…"></label>
-    <label class="span2">Bio<textarea name="bio" rows="5" maxlength="1000">{{$pr.Bio}}</textarea></label>
-    <label class="check span2"><input type="hidden" name="public_set" value="1"><input type="checkbox" name="public"{{if $p.User.Settings.AllowCompare}} checked{{end}}><span class="lbl">Public profile<span class="hint">Other accounts here with a public profile see your name, your picture, and your scores for titles they have scored too. Never titles you hide or blur.</span></span></label>
-    <div class="span2 row gap wrap"><button class="btn primary">{{icon "check"}} Save profile</button><a class="btn ghost" href="/settings#account">{{icon "key"}} Change password</a></div>
+    <label>{{tr "Display name"}}<input name="display_name" value="{{$pr.DisplayName}}" maxlength="60" placeholder="{{$p.User.Username}}"></label>
+    <label>{{tr "Location"}}<input name="location" value="{{$pr.Location}}" maxlength="80"></label>
+    <label class="span2">{{tr "Website"}}<input name="website" type="url" value="{{$pr.Website}}" placeholder="{{tr "https://…"}}"></label>
+    <label class="span2">{{tr "Bio"}}<textarea name="bio" rows="5" maxlength="1000">{{$pr.Bio}}</textarea></label>
+    <label class="check span2"><input type="hidden" name="public_set" value="1"><input type="checkbox" name="public"{{if $p.User.Settings.AllowCompare}} checked{{end}}><span class="lbl">{{tr "Public profile"}}<span class="hint">{{tr "Other accounts here with a public profile see your name, your picture, and your scores for titles they have scored too. Never titles you hide or blur."}}</span></span></label>
+    <div class="span2 row gap wrap"><button class="btn primary">{{icon "check"}} {{tr "Save profile"}}</button><a class="btn ghost" href="/settings#account">{{icon "key"}} {{tr "Change password"}}</a></div>
   </form>
 </section>
 {{end}}

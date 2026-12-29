@@ -59,12 +59,12 @@ func (s *Server) jobFinished(j *core.Job) {
 	if kind == "" {
 		kind = "error"
 	}
-	title := snap.Name + " finished"
+	title := uiText(snap.Name + " finished")
 	switch snap.Status {
 	case "failed":
-		title = snap.Name + " failed"
+		title = uiText(snap.Name + " failed")
 	case "cancelled":
-		title = snap.Name + " was cancelled"
+		title = uiText(snap.Name + " was cancelled")
 	}
 	body := ""
 	if len(snap.Log) > 0 {

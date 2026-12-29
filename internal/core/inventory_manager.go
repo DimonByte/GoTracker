@@ -454,6 +454,7 @@ type Issue struct {
 }
 
 // IssueLabels are the human labels for issue kinds.
+// i18n: text
 var IssueLabels = map[string]string{
 	"missing-cover": "No cover image", "missing-backdrop": "No background image", "missing-description": "No description",
 	"missing-rating": "No average rating", "missing-runtime": "No runtime", "missing-total": "Unknown episode/chapter/page count",
@@ -469,6 +470,7 @@ var mainSources = map[MediaType][]string{
 }
 
 // FindIssues lists metadata problems in a user's library.
+// i18n: text
 func (s *Store) FindIssues(userID int64, t MediaType) []Issue {
 	entries, _, _ := s.ListEntries(EntryFilter{UserID: userID, Type: t, Sort: "title"})
 	var out []Issue
@@ -513,6 +515,7 @@ type InvTemplate struct {
 }
 
 // InvDefaults are suggested places, offered alongside the user's own.
+// i18n: text
 var InvDefaults = map[string][]string{
 	"location": {"Living room", "Bedroom", "Storage room", "Office", "Bookshelf", "Media shelf", "Garage", "Attic"},
 	"store":    {"Amazon", "eBay", "Steam", "GOG", "Epic Games", "PlayStation Store", "Nintendo eShop", "Local shop", "Gift"},

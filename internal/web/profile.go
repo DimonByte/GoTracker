@@ -40,7 +40,7 @@ func (s *Server) profilePage(w http.ResponseWriter, r *http.Request) {
 			acts = append(acts, a)
 		}
 	}
-	p := s.page(r, u.DisplayName(), "profile", map[string]any{"P": u.Profile, "S": st, "Favs": favs, "Now": now, "Done": done, "Acts": acts, "Banner": banner, "BannerY": bannerY(u.Profile),
+	p := s.pageNamed(r, u.DisplayName(), "profile", map[string]any{"P": u.Profile, "S": st, "Favs": favs, "Now": now, "Done": done, "Acts": acts, "Banner": banner, "BannerY": bannerY(u.Profile),
 		"X": s.moreStats(u, "", st.LongestStreak), "Weeks": s.Store.HeatmapYear(u.ID, "", time.Now().Year(), u.Settings.WeekStart)})
 	p.OG = true
 	p.Desc = fmt.Sprintf("%s on GoTracker: %d titles, %d completed.", u.DisplayName(), st.TotalEntries, st.TotalCompleted)

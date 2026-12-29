@@ -16,6 +16,7 @@ type dataService struct {
 
 type serviceLink struct{ Name, URL string }
 
+// i18n: text
 var dataServices = []dataService{
 	{Name: "TMDB", Used: "Movies, TV and anime details, pictures, cast", Licence: "TMDB's own data, used under the TMDB API Terms of Use (non-commercial)",
 		Notice: "This product uses the TMDB API but is not endorsed or certified by TMDB.", Terms: "https://www.themoviedb.org/api-terms-of-use"},

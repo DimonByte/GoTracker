@@ -60,6 +60,7 @@ type Caps struct {
 }
 
 // Labels lists the capabilities as short words.
+// i18n: text
 func (c Caps) Labels() []string {
 	var out []string
 	for _, x := range []struct {

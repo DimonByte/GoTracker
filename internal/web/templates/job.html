@@ -1,16 +1,16 @@
 {{define "content"}}{{$p := .}}{{$j := .Data.Job}}
-<div class="page-head"><div><h1>{{$j.Name}}</h1><p class="muted">Started {{ago $j.Started}} — you can leave this page; the job keeps running.</p></div>
-<a class="btn" href="/data#activity">{{icon "arrow-left"}} Data Providers</a></div>
+<div class="page-head"><div><h1>{{trv $j.Name}}</h1><p class="muted">{{tr "Started %s — you can leave this page; the job keeps running." (ago $j.Started)}}</p></div>
+<a class="btn" href="/data#activity">{{icon "arrow-left"}} {{tr "Data Providers"}}</a></div>
 <div class="panel job" data-job="{{$j.ID}}">
-  <div class="row between"><b class="job-status">{{$j.Status}}</b><span class="job-count">{{$j.Done}}/{{$j.Total}}</span></div>
+  <div class="row between"><b class="job-status">{{trv $j.Status}}</b><span class="job-count">{{$j.Done}}/{{$j.Total}}</span></div>
   <div class="job-current muted small">{{$j.Current}}</div>
   <div class="pbar big"><i style="width:{{pct $j.Done $j.Total}}%"></i></div>
   <pre class="log">{{range $j.Log}}{{.}}
 {{end}}</pre>
   <div class="row gap">
-    {{if eq $j.Status "running"}}<form method="post" action="/jobs/{{$j.ID}}/cancel" class="job-cancel">{{template "csrf" $p}}<button class="btn danger small">Cancel</button></form>{{end}}
-    {{with $j.Next}}<a class="btn small primary" href="{{.}}">{{icon "check"}} See what it found</a>{{end}}
-    <a class="btn small job-done" href="/" {{if eq $j.Status "running"}}hidden{{end}}>Go to library</a>
+    {{if eq $j.Status "running"}}<form method="post" action="/jobs/{{$j.ID}}/cancel" class="job-cancel">{{template "csrf" $p}}<button class="btn danger small">{{tr "Cancel"}}</button></form>{{end}}
+    {{with $j.Next}}<a class="btn small primary" href="{{.}}">{{icon "check"}} {{tr "See what it found"}}</a>{{end}}
+    <a class="btn small job-done" href="/" {{if eq $j.Status "running"}}hidden{{end}}>{{tr "Go to library"}}</a>
   </div>
 </div>
 {{end}}

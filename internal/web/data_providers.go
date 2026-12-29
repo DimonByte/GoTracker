@@ -22,6 +22,7 @@ type catalogRow struct {
 }
 
 // syncOnly describes the import/sync sources that are not metadata providers.
+// i18n: text
 var syncOnly = map[string]struct {
 	caps meta.Caps
 	libs string
@@ -53,6 +54,7 @@ var syncOnly = map[string]struct {
 // sameService maps a sync key to the metadata provider it belongs to.
 var sameService = map[string]string{"malonline": "mal", "traktonline": "trakt", "calibre": "calibrelocal", "playnite": "playnitelocal"}
 
+// i18n: text
 func accessText(c meta.Caps) string {
 	var parts []string
 	if c.SignIn {
@@ -71,6 +73,7 @@ func accessText(c meta.Caps) string {
 }
 
 // dataCatalog lists every metadata and sync provider for the overview.
+// i18n: text
 func (s *Server) dataCatalog(r *http.Request, u *core.User, accounts map[string]core.SyncAccount) []catalogRow {
 	rows := map[string]*catalogRow{}
 	var order []string
@@ -142,6 +145,7 @@ type syncGroup struct {
 }
 
 // syncGroups sorts the accounts by what they are for.
+// i18n: text
 var syncGroups = []struct {
 	name string
 	keys []string
@@ -155,6 +159,7 @@ var syncGroups = []struct {
 
 // groupSync puts the linked accounts first, then the others under what they
 // are for. One in no group comes last, so none can go missing.
+// i18n: text
 func groupSync(cards []syncCard, accounts map[string]core.SyncAccount) []syncGroup {
 	linked, other := syncGroup{Name: "Linked"}, syncGroup{Name: "Other"}
 	rest := map[string]syncCard{}

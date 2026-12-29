@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io/fs"
 	"log"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -20,9 +21,9 @@ import (
 //     <data folder>/locales/<code>.json and picked up when GoTracker starts — no
 //     rebuild needed
 // Each file is a flat JSON object: {"_name": "Deutsch", "nav.home": "Startseite", …}.
-// In templates: {{t . "nav.home"}} where "." is the page, and {{tx . "Watching"}}
+// In templates: {{t . "nav.home"}} where "." is the page, and {{tr "Watching"}}
 // for text that is translated by its English wording ("text:Watching" in a
-// catalog), such as library and status names and messages after saving.
+// catalog), which is nearly all of it: see i18n_text.go.
 
 //go:embed locales/*.json
 var localeFS embed.FS
@@ -73,40 +74,41 @@ func LoadLocales(dataDir string) {
 	}
 	locMu.Lock()
 	locales = all
+	msgPatterns = buildPatterns(all["en"])
 	locMu.Unlock()
+	scriptMu.Lock()
+	clear(scriptCache)
+	scriptMu.Unlock()
 }
 
-// T translates key into lang, falling back to English and then to the key.
+// T translates key into lang, falling back to English (US) and then to the key.
 func T(lang, key string) string {
 	locMu.RLock()
 	defer locMu.RUnlock()
-	if c := locales[strings.ToLower(lang)]; c != nil {
-		if v, ok := c[key]; ok && v != "" {
+	for _, code := range []string{strings.ToLower(lang), "en"} {
+		if v := locales[code][key]; v != "" {
+			if lang == pseudoLang {
+				return pseudo(v)
+			}
 			return v
 		}
-	}
-	if v, ok := locales["en"][key]; ok {
-		return v
 	}
 	return key
 }
 
-// TText translates a piece of English interface text (a library or status
-// name, a message after saving…) by the catalog key "text:" + the text, and
-// leaves it as it is when the language has no translation for it. Names the
-// admin or user changed aren't in any catalog, so they stay as they were set.
+// TText translates a piece of English interface text by the catalog key
+// "text:" + the text. A language without it shows the English (US) one from
+// en.json. Names the admin or user changed aren't in any catalog, so they stay
+// as they were set.
 func TText(lang, text string) string {
-	if text == "" || lang == "" || strings.EqualFold(lang, "en") {
-		return text
+	if text == "" {
+		return ""
 	}
-	locMu.RLock()
-	defer locMu.RUnlock()
-	if c := locales[strings.ToLower(lang)]; c != nil {
-		if v := c["text:"+text]; v != "" {
-			return v
-		}
+	v, _ := lookText(lang, text)
+	if lang == pseudoLang && !strings.HasPrefix(text, "⟦") {
+		return pseudo(text)
 	}
-	return text
+	return v
 }
 
 // Languages lists the available catalogs (code → display name), English first.
@@ -136,4 +138,19 @@ func pageLang(p *Page) string {
 		return p.User.Settings.Language
 	}
 	return "en"
+}
+
+// langOf is the interface language of whoever sent the request.
+func (s *Server) langOf(r *http.Request) string {
+	if u := s.currentUser(r); u != nil && u.Settings.Language != "" {
+		return u.Settings.Language
+	}
+	return "en"
+}
+
+// hasLanguage reports whether there is a catalog for code.
+func hasLanguage(code string) bool {
+	locMu.RLock()
+	defer locMu.RUnlock()
+	return locales[strings.ToLower(code)] != nil
 }

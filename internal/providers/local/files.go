@@ -27,6 +27,7 @@ import (
 //   - ComicInfo.xml inside .cbz comics (ComicRack, Komga, Kavita…)
 //   - the details inside .epub books (title, authors, subjects, cover)
 
+// i18n: text
 func init() {
 	register(&prov{key: "nfo", name: "NFO files (Kodi, Jellyfin, Emby)", types: []core.MediaType{core.Movie, core.TV, core.Anime},
 		setting: "nfo_dirs", pick: "folder", withRoots: true, def: func() string { return "" }, noun: "films and shows",

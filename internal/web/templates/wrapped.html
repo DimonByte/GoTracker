@@ -1,71 +1,71 @@
 {{define "content"}}{{$p := .}}{{$w := .Data.W}}{{$d := .Data}}
 <div class="page-head">
-  <div><h1>{{icon "star"}} GoTracker Wrapped</h1><p class="muted">Your year in watching, reading, playing and listening.</p></div>
+  <div><h1>{{icon "star"}} {{tr "GoTracker Wrapped"}}</h1><p class="muted">{{tr "Your year in watching, reading, playing and listening."}}</p></div>
   <nav class="seg years">{{range $d.Years}}<a href="/wrapped?year={{.}}{{with $d.Type}}&amp;type={{.}}{{end}}" class="{{if eq . $w.Year}}on{{end}}">{{.}}</a>{{end}}</nav>
 </div>
 <div class="row gap wrap wr-tools">
-  {{if $d.Libs}}<nav class="seg wr-libs" aria-label="{{tx $p "Library"}}"><a href="/wrapped?year={{$w.Year}}" class="{{if not $d.Type}}on{{end}}">{{icon "layers"}} {{tx $p "All libraries"}}</a>{{range $d.Libs}}<a href="/wrapped?year={{$w.Year}}&amp;type={{.Key}}" class="{{if eq (printf "%s" .Key) $d.Type}}on{{end}}">{{icon .Icon}} {{.Name}}</a>{{end}}</nav>{{end}}
+  {{if $d.Libs}}<nav class="seg wr-libs" aria-label="{{tr "Library"}}"><a href="/wrapped?year={{$w.Year}}" class="{{if not $d.Type}}on{{end}}">{{icon "layers"}} {{tr "All libraries"}}</a>{{range $d.Libs}}<a href="/wrapped?year={{$w.Year}}&amp;type={{.Key}}" class="{{if eq (printf "%s" .Key) $d.Type}}on{{end}}">{{icon .Icon}} {{trv .Name}}</a>{{end}}</nav>{{end}}
   {{if $w.HasData}}<span class="grow"></span>
-  <button type="button" class="btn" data-wr-story title="One slide at a time, full screen (← → or click to move, Esc to stop)">{{icon "play"}} {{tx $p "Play as a story"}}</button>
-  <button type="button" class="btn" data-wr-save>{{icon "download"}} {{tx $p "Save as picture"}}</button>
-  <button type="button" class="btn primary" data-wr-share>{{icon "share"}} {{tx $p "Share"}}</button>{{end}}
+  <button type="button" class="btn" data-wr-story title="{{tr "One slide at a time, full screen (← → or click to move, Esc to stop)"}}">{{icon "play"}} {{tr "Play as a story"}}</button>
+  <button type="button" class="btn" data-wr-save>{{icon "download"}} {{tr "Save as picture"}}</button>
+  <button type="button" class="btn primary" data-wr-share>{{icon "share"}} {{tr "Share"}}</button>{{end}}
 </div>
 {{if not $w.HasData}}
-  {{template "empty" (printf "No activity recorded in %d yet. Track a few things (or import your history) and come back!" $w.Year)}}
+  {{template "empty" (tr "No activity recorded in %s yet. Track a few things (or import your history) and come back!" $w.Year)}}
 {{else}}
 <div class="wrapped" id="wrCard" data-year="{{$w.Year}}" data-lib="{{if $d.Type}}{{(typeInfo $w.Type).Name}}{{end}}" data-time="{{minutes $w.Minutes}}" data-persona="{{$w.Persona}}" data-blurb="{{$w.PersonaBlurb}}"
-  data-stats="{{$w.Completed}}|{{tx $p "finished"}}|{{$w.Titles}}|{{tx $p "titles"}}|{{$w.ActiveDays}}|{{tx $p "active days"}}|{{$w.LongestStreak}}|{{tx $p "day best streak"}}"
+  data-stats="{{$w.Completed}}|{{tr "finished"}}|{{$w.Titles}}|{{tr "titles"}}|{{$w.ActiveDays}}|{{tr "active days"}}|{{$w.LongestStreak}}|{{tr "day best streak"}}"
   data-top="{{range $i, $t := $w.TopTitles}}{{if $i}}|{{end}}{{$t.Title}}{{end}}" data-genres="{{range $i, $g := $w.TopGenres}}{{if $i}}, {{end}}{{$g.Key}}{{end}}">
   <section class="slide s1">
-    <div class="kicker">{{$w.Year}} Wrapped</div>
-    <h2 class="huge">{{days $w.Minutes}} days</h2>
-    <p class="lead">spent with your favourite stories — {{minutes $w.Minutes}} in total, across {{$w.ActiveDays}} active days.</p>
-    {{if and $w.HasPrev $w.PrevMinutes}}<p class="wr-delta">{{if $w.DeltaTimes}}{{$w.DeltaTimes}}× as much as{{else if ge $w.DeltaPct 0}}{{$w.DeltaPct}}% more than{{else}}{{sub 0 $w.DeltaPct}}% less than{{end}} {{sub $w.Year 1}} ({{minutes $w.PrevMinutes}})</p>{{end}}
+    <div class="kicker">{{tr "%s Wrapped" $w.Year}}</div>
+    <h2 class="huge">{{tr "%s days" (days $w.Minutes)}}</h2>
+    <p class="lead">{{tr "spent with your favourite stories — %s in total, across %s active days." (minutes $w.Minutes) $w.ActiveDays}}</p>
+    {{if and $w.HasPrev $w.PrevMinutes}}<p class="wr-delta">{{if $w.DeltaTimes}}{{tr "%s× as much as" $w.DeltaTimes}}{{else if ge $w.DeltaPct 0}}{{tr "%s%% more than" $w.DeltaPct}}{{else}}{{tr "%s%% less than" (sub 0 $w.DeltaPct)}}{{end}} {{sub $w.Year 1}} ({{minutes $w.PrevMinutes}})</p>{{end}}
   </section>
 
   <section class="slide s2">
-    <div class="kicker">You are…</div>
-    <h2 class="huge">{{$w.Persona}}</h2>
-    <p class="lead">{{$w.PersonaBlurb}}</p>
+    <div class="kicker">{{tr "You are…"}}</div>
+    <h2 class="huge">{{trv $w.Persona}}</h2>
+    <p class="lead">{{trv $w.PersonaBlurb}}</p>
   </section>
 
   <section class="slide s3">
-    <div class="kicker">The numbers</div>
+    <div class="kicker">{{tr "The numbers"}}</div>
     <div class="wr-tiles">
-      <div><b>{{$w.Completed}}</b><span>finished</span></div>
-      <div><b>{{$w.Started}}</b><span>started</span></div>
-      <div><b>{{$w.Updates}}</b><span>updates</span></div>
-      <div><b>{{$w.LongestStreak}}</b><span>day best streak</span></div>
-      <div><b>{{$w.Titles}}</b><span>different titles</span></div>
-      <div><b>{{$w.ActiveDays}}</b><span>active days</span></div>
+      <div><b>{{$w.Completed}}</b><span>{{tr "finished"}}</span></div>
+      <div><b>{{$w.Started}}</b><span>{{tr "started"}}</span></div>
+      <div><b>{{$w.Updates}}</b><span>{{tr "updates"}}</span></div>
+      <div><b>{{$w.LongestStreak}}</b><span>{{tr "day best streak"}}</span></div>
+      <div><b>{{$w.Titles}}</b><span>{{tr "different titles"}}</span></div>
+      <div><b>{{$w.ActiveDays}}</b><span>{{tr "active days"}}</span></div>
     </div>
-    {{if $w.BusiestMonth}}<p class="lead">{{$w.BusiestMonth}} was your busiest month{{if $w.BusiestDay}}, and {{date $w.BusiestDay}} your biggest day ({{$w.BusiestDayN}} updates){{end}}.</p>{{end}}
+    {{if $w.BusiestMonth}}<p class="lead">{{tr "%s was your busiest month" (trv $w.BusiestMonth)}}{{if $w.BusiestDay}}{{tr ", and %s your biggest day (%s updates)" (date $w.BusiestDay) $w.BusiestDayN}}{{end}}.</p>{{end}}
   </section>
 
   {{if $w.HasPrev}}
   <section class="slide s3b">
-    <div class="kicker">{{$w.Year}} against {{sub $w.Year 1}}</div>
+    <div class="kicker">{{tr "%s against %s" $w.Year (sub $w.Year 1)}}</div>
     <div class="wr-vs">
-      <div><span>{{tx $p "Time"}}</span><b>{{hours $w.Minutes}}h</b><small>{{hours $w.PrevMinutes}}h in {{sub $w.Year 1}}</small></div>
-      <div><span>{{tx $p "Titles"}}</span><b>{{$w.Titles}}</b><small>{{$w.PrevTitles}} in {{sub $w.Year 1}}</small></div>
-      <div><span>{{tx $p "Finished"}}</span><b>{{$w.Completed}}</b><small>{{$w.PrevCompleted}} in {{sub $w.Year 1}}</small></div>
+      <div><span>{{tr "Time"}}</span><b>{{hours $w.Minutes}}h</b><small>{{tr "%sh in %s" (hours $w.PrevMinutes) (sub $w.Year 1)}}</small></div>
+      <div><span>{{tr "Titles"}}</span><b>{{$w.Titles}}</b><small>{{tr "%s in %s" $w.PrevTitles (sub $w.Year 1)}}</small></div>
+      <div><span>{{tr "Finished"}}</span><b>{{$w.Completed}}</b><small>{{tr "%s in %s" $w.PrevCompleted (sub $w.Year 1)}}</small></div>
     </div>
   </section>
   {{end}}
 
   {{if $w.BusiestWeek}}
   <section class="slide s3c">
-    <div class="kicker">Your week</div>
-    <h2 class="huge">{{$w.BusiestWeek}}s</h2>
-    <p class="lead">were your day: more updates than any other day of the week.</p>
+    <div class="kicker">{{tr "Your week"}}</div>
+    <h2 class="huge">{{trv $w.BusiestWeek}}s</h2>
+    <p class="lead">{{tr "were your day: more updates than any other day of the week."}}</p>
     {{$wm := 0}}{{range $w.Weekdays}}{{if gt .Value $wm}}{{$wm = .Value}}{{end}}{{end}}
-    <div class="vbars light wr-week" role="img" aria-label="Updates per weekday">{{range $w.Weekdays}}<div class="vbar" data-tip="{{.Key}}: {{.Value}} updates"><span class="vbar-val">{{if .Value}}{{.Value}}{{end}}</span><i style="height:{{pct .Value $wm}}%"></i><span class="vbar-label">{{slice .Key 0 3}}</span></div>{{end}}</div>
+    <div class="vbars light wr-week" role="img" aria-label="{{tr "Updates per weekday"}}">{{range $w.Weekdays}}<div class="vbar" data-tip="{{tr "%s: %s updates" (trv .Key) .Value}}"><span class="vbar-val">{{if .Value}}{{.Value}}{{end}}</span><i style="height:{{pct .Value $wm}}%"></i><span class="vbar-label">{{trv (slice .Key 0 3)}}</span></div>{{end}}</div>
   </section>
   {{end}}
 
   {{if $w.TopTitles}}
   <section class="slide s4">
-    <div class="kicker">Your top {{len $w.TopTitles}}</div>
+    <div class="kicker">{{tr "Your top %s" (len $w.TopTitles)}}</div>
     <ol class="wr-top">{{range $i, $t := $w.TopTitles}}<li><a href="/entry/{{$t.EntryID}}">
       <span class="rank">{{add $i 1}}</span>{{if $t.Cover}}<img loading="lazy" decoding="async" src="{{img $t.Cover}}" alt="">{{end}}
       <span><b>{{$t.Title}}</b><small>{{(typeInfo $t.Type).Singular}}{{if $t.Minutes}} · {{minutes $t.Minutes}}{{else if $t.Units}} · {{$t.Units}} {{(typeInfo $t.Type).UnitShort}}{{end}}</small></span></a></li>{{end}}</ol>
@@ -74,68 +74,68 @@
 
   {{if $w.ByType}}
   <section class="slide s5">
-    <div class="kicker">Where the time went</div>
+    <div class="kicker">{{tr "Where the time went"}}</div>
     {{$max := (index $w.ByType 0).Minutes}}
     <div class="hbars light">{{range $w.ByType}}<div class="hbar"><span class="hbar-label">{{(typeInfo .Type).Name}}</span><span class="hbar-track"><i style="width:{{pct .Minutes $max}}%"></i></span><span class="hbar-val">{{minutes .Minutes}}</span></div>{{end}}</div>
-    {{if $w.TopGenres}}<p class="lead">Top genres: {{range $i, $g := $w.TopGenres}}{{if $i}}, {{end}}<b>{{$g.Key}}</b>{{end}}.</p>{{end}}
+    {{if $w.TopGenres}}<p class="lead">{{tr "Top genres:"}} {{range $i, $g := $w.TopGenres}}{{if $i}}, {{end}}<b>{{$g.Key}}</b>{{end}}.</p>{{end}}
   </section>
   {{end}}
 
   {{if $w.TopCreators}}
   <section class="slide s5b">
-    <div class="kicker">The names behind your year</div>
+    <div class="kicker">{{tr "The names behind your year"}}</div>
     <h2 class="huge">{{$w.TopCreator}}</h2>
-    <p class="lead">{{if gt (len $w.TopCreators) 1}}…followed by {{range $i, $c := $w.TopCreators}}{{if $i}}{{if gt $i 1}}, {{end}}<b>{{$c.Key}}</b>{{end}}{{end}}.{{else}}showed up more than anyone else in what you tracked.{{end}}</p>
+    <p class="lead">{{if gt (len $w.TopCreators) 1}}{{tr "…followed by"}} {{range $i, $c := $w.TopCreators}}{{if $i}}{{if gt $i 1}}, {{end}}<b>{{$c.Key}}</b>{{end}}{{end}}.{{else}}{{tr "showed up more than anyone else in what you tracked."}}{{end}}</p>
   </section>
   {{end}}
 
   {{with $d.Goals}}
   <section class="slide s5g">
-    <div class="kicker">Your goals for {{$w.Year}}</div>
+    <div class="kicker">{{tr "Your goals for %s" $w.Year}}</div>
     <div class="goal-row">{{range .}}{{template "goalCard" .}}{{end}}</div>
   </section>
   {{end}}
 
   {{if and (not $d.Type) (gt (len $w.ByType) 1)}}
   <section class="slide s5c">
-    <div class="kicker">Library by library</div>
+    <div class="kicker">{{tr "Library by library"}}</div>
     <div class="wr-tiles">{{range $w.ByType}}<a href="/wrapped?year={{$w.Year}}&amp;type={{.Type}}"><b>{{if .Minutes}}{{hours .Minutes}}h{{else}}{{.Units}}{{end}}</b><span>{{icon (typeInfo .Type).Icon}} {{(typeInfo .Type).Name}}</span></a>{{end}}</div>
   </section>
   {{end}}
 
   <section class="slide s6">
-    <div class="kicker">Month by month</div>
-    <div class="vbars light" role="img" aria-label="Time per month">{{range $w.MonthMinutes}}<div class="vbar" data-tip="{{monthShort .Key}}: {{minutes .Value}}"><span class="vbar-val">{{if .Value}}{{hours .Value}}h{{end}}</span><i style="height:{{pct .Value $d.MaxMonth}}%"></i><span class="vbar-label">{{monthShort .Key}}</span></div>{{end}}</div>
+    <div class="kicker">{{tr "Month by month"}}</div>
+    <div class="vbars light" role="img" aria-label="{{tr "Time per month"}}">{{range $w.MonthMinutes}}<div class="vbar" data-tip="{{monthShort .Key}}: {{minutes .Value}}"><span class="vbar-val">{{if .Value}}{{hours .Value}}h{{end}}</span><i style="height:{{pct .Value $d.MaxMonth}}%"></i><span class="vbar-label">{{monthShort .Key}}</span></div>{{end}}</div>
   </section>
 
   {{if or $w.Scored $w.NewGenres}}
   <section class="slide s6b">
-    <div class="kicker">Taste</div>
-    {{if $w.Scored}}<h2 class="huge">{{$w.MeanScore}}</h2><p class="lead">your mean score for the {{$w.Scored}} {{if eq $w.Scored 1}}title{{else}}titles{{end}} you finished and scored.</p>{{end}}
-    {{with $w.NewGenres}}<p class="lead">New to you this year: {{range $i, $g := .}}{{if $i}}, {{end}}<a href="/tags?name={{$g}}&amp;kind=genre"><b>{{$g}}</b></a>{{end}}.</p>{{end}}
+    <div class="kicker">{{tr "Taste"}}</div>
+    {{if $w.Scored}}<h2 class="huge">{{$w.MeanScore}}</h2><p class="lead">{{tr "your mean score for the %s" $w.Scored}} {{if eq $w.Scored 1}}{{tr "title"}}{{else}}{{tr "titles"}}{{end}} {{tr "you finished and scored."}}</p>{{end}}
+    {{with $w.NewGenres}}<p class="lead">{{tr "New to you this year:"}} {{range $i, $g := .}}{{if $i}}, {{end}}<a href="/tags?name={{$g}}&amp;kind=genre"><b>{{$g}}</b></a>{{end}}.</p>{{end}}
   </section>
   {{end}}
 
   {{with $w.Rewatched}}
   <section class="slide s6c">
-    <div class="kicker">You went back to</div>
+    <div class="kicker">{{tr "You went back to"}}</div>
     <div class="wr-posters">{{range .}}<a href="/entry/{{.EntryID}}">{{if .Cover}}<img loading="lazy" decoding="async" src="{{img .Cover}}" alt="">{{end}}<b>{{.Title}}</b></a>{{end}}</div>
-    <p class="lead">Some stories are worth another go.</p>
+    <p class="lead">{{tr "Some stories are worth another go."}}</p>
   </section>
   {{end}}
 
   {{if $w.TopRated}}
   <section class="slide s7">
-    <div class="kicker">Best of {{$w.Year}}</div>
+    <div class="kicker">{{tr "Best of %s" $w.Year}}</div>
     <div class="wr-posters">{{range $w.TopRated}}<a href="/entry/{{.EntryID}}">{{if .Cover}}<img loading="lazy" decoding="async" src="{{img .Cover}}" alt="">{{end}}<b>{{.Title}}</b>{{with score $p.RS .Score}}<span>{{.}}</span>{{end}}</a>{{end}}</div>
   </section>
   {{end}}
 
   {{if $w.FirstOfYear}}
   <section class="slide s8">
-    <div class="kicker">Bookends</div>
-    <p class="lead">You opened the year with <b>{{$w.FirstOfYear.Title}}</b> ({{date $w.FirstOfYear.Day}}){{if $w.LastOfYear}} and most recently tracked <b>{{$w.LastOfYear.Title}}</b> ({{date $w.LastOfYear.Day}}){{end}}.</p>
-    <p class="muted">Here's to the next one.</p>
+    <div class="kicker">{{tr "Bookends"}}</div>
+    <p class="lead">{{trh "You opened the year with <b>%s</b> (%s)" (tags) $w.FirstOfYear.Title (date $w.FirstOfYear.Day)}}{{if $w.LastOfYear}} {{trh "and most recently tracked <b>%s</b> (%s)" (tags) $w.LastOfYear.Title (date $w.LastOfYear.Day)}}{{end}}.</p>
+    <p class="muted">{{tr "Here's to the next one."}}</p>
   </section>
   {{end}}
 </div>

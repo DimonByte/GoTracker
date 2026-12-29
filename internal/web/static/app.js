@@ -186,7 +186,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
   addEventListener("resize", () => document.querySelectorAll(".tabs").forEach(tabFit));
 
   // ---------- dates and times in the user's format (Settings → Preferences) ----------
-  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const MON = [T("Jan"), T("Feb"), T("Mar"), T("Apr"), T("May"), T("Jun"), T("Jul"), T("Aug"), T("Sep"), T("Oct"), T("Nov"), T("Dec")];
   const dateFmt = document.body.dataset.datefmt || "";
   const pad = (n) => String(n).padStart(2, "0");
   function fmtDay(iso) {
@@ -336,8 +336,8 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       const items = $(".act-items", box), state = $(".act-state", box), warn = $(".act-warn", box);
       const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       const L = {
-        metadata: "Getting details from metadata sites", pictures: "Downloading pictures", backup: "Backing up the database",
-        check: "Checking the database", repair: "Repairing and optimising the database", images: "Cleaning up unused pictures", restore: "Restoring a backup",
+        metadata: T("Getting details from metadata sites"), pictures: T("Downloading pictures"), backup: T("Backing up the database"),
+        check: T("Checking the database"), repair: T("Repairing and optimising the database"), images: T("Cleaning up unused pictures"), restore: T("Restoring a backup"),
       };
       let pending = 0, busyServer = false, pollTimer = 0, last = null, doneTimer = 0;
       // finished tasks stay listed (for this browser session, the last hour)
@@ -350,7 +350,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
         finished = finished.slice(0, 8);
         try { sessionStorage.setItem(FKEY, JSON.stringify(finished)); } catch (e) {}
       };
-      const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : `${m} min ago`; };
+      const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : T("%s min ago", m); };
       const pageImgs = () => [...document.images].filter((im) => im.src && !im.complete && im.loading !== "lazy" && im.getBoundingClientRect().bottom > 0 && im.getBoundingClientRect().top < innerHeight).length;
       const render = () => {
         const imgs = pageImgs();
@@ -375,10 +375,10 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
           if (!/^Loading /.test(label)) now.set("l:" + label, esc(label));
         }
         noteFinished(now);
-        if (pending > 0) lines.push(["spin", `Loading data for this page <span class="muted">· ${pending}</span>`]);
-        if (imgs > 0) lines.push(["spin", `Loading this page's pictures <span class="muted">· ${imgs}</span>`]);
+        if (pending > 0) lines.push(["spin", `${TH("Loading data for this page")} <span class="muted">· ${pending}</span>`]);
+        if (imgs > 0) lines.push(["spin", `${TH("Loading this page's pictures")} <span class="muted">· ${imgs}</span>`]);
         const dups = last?.duplicates || 0;
-        if (dups) lines.push(["warn", `<a href="/duplicates">${dups} possible duplicate${dups === 1 ? "" : "s"} in your library</a><div class="muted small act-sub">Merge them, or mark them as not duplicates.</div>`]);
+        if (dups) lines.push(["warn", `<a href="/duplicates">${THN(dups === 1, "%s possible duplicate in your library", "%s possible duplicates in your library", dups)}</a><div class="muted small act-sub">${TH("Merge them, or mark them as not duplicates.")}</div>`]);
         warn.hidden = !dups;
         warn.textContent = dups > 99 ? "99+" : String(dups || "");
         box.classList.toggle("busy", busy);
@@ -387,13 +387,13 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
           clearTimeout(doneTimer); doneTimer = setTimeout(() => box.classList.remove("done"), 1200);
         }
         if (busy) box.classList.add("was-busy");
-        state.textContent = busy ? "Working…" : "Idle";
+        state.textContent = busy ? T("Working…") : T("Idle");
         const done = finished.filter((d) => Date.now() - d.at < 3600e3);
         items.innerHTML = (lines.length
           ? lines.map(([ic, h]) => `<div class="act-row ${ic}"><span class="act-ic" aria-hidden="true"></span><div>${h}</div></div>`).join("")
-          : '<p class="muted small bell-empty">Nothing running. Downloads, backups, scans and imports show up here while they run.</p>')
-          + (done.length ? `<div class="act-done-head muted small">Finished</div>` + done.map((d) => `<div class="act-row ok"><span class="act-ic" aria-hidden="true"></span><div>${d.h} <span class="muted small">· ${ago(d.at)}</span></div></div>`).join("") : "");
-        box.querySelector("summary").title = busy ? "GoTracker is working — click to see what" : (dups ? `${dups} possible duplicate(s)` : "Activity: idle");
+          : `<p class="muted small bell-empty">${TH("Nothing running. Downloads, backups, scans and imports show up here while they run.")}</p>`)
+          + (done.length ? `<div class="act-done-head muted small">${TH("Finished")}</div>${done.map((d) => `<div class="act-row ok"><span class="act-ic" aria-hidden="true"></span><div>${d.h} <span class="muted small">· ${ago(d.at)}</span></div></div>`).join("")}` : "");
+        box.querySelector("summary").title = busy ? T("GoTracker is working — click to see what") : (dups ? T("%s possible duplicate(s)", dups) : T("Activity: idle"));
       };
       window.gtActRender = render;
       // video players count while they load
@@ -402,9 +402,9 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
         let label = "";
         if (el.tagName === "IFRAME") {
           const src = el.getAttribute("src") || "";
-          if (/^https:\/\/www\.youtube(-nocookie)?\.com\/embed\//.test(src)) label = "Loading the YouTube player";
-          else if (/^https:\/\/embed\.nicovideo\.jp\//.test(src)) label = "Loading the Niconico player";
-        } else if (el.tagName === "VIDEO" && el.readyState < 2 && (el.currentSrc || el.getAttribute("src") || el.querySelector("source"))) label = "Loading the video";
+          if (/^https:\/\/www\.youtube(-nocookie)?\.com\/embed\//.test(src)) label = T("Loading the YouTube player");
+          else if (/^https:\/\/embed\.nicovideo\.jp\//.test(src)) label = T("Loading the Niconico player");
+        } else if (el.tagName === "VIDEO" && el.readyState < 2 && (el.currentSrc || el.getAttribute("src") || el.querySelector("source"))) label = T("Loading the video");
         if (!label) return;
         el.dataset.gtAct = "1";
         const end = window.gtBusy(label);
@@ -509,7 +509,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
         const n = lastParts.filter((p) => hide.includes(p.Key)).length; // empty parts just have no segment
         let note = box.querySelector(".stor-hidden-note");
         if (!note) { note = document.createElement("p"); note.className = "muted small stor-hidden-note"; bar.after(note); }
-        note.textContent = n ? `${n} part${n > 1 ? "s" : ""} left out of the bar (the eye in the table shows ${n > 1 ? "them" : "it"} again).` : "";
+        note.textContent = n ? TN(n > 1, "%s parts left out of the bar (the eye in the table shows them again).", "%s part left out of the bar (the eye in the table shows it again).", n) : "";
         note.hidden = !n;
       };
       const paintEyes = () => {
@@ -517,7 +517,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
         $$("[data-stor-hide]", rows).forEach((b) => {
           const off = hide.includes(b.dataset.storHide);
           b.innerHTML = svgIcon(off ? "eye-off" : "eye");
-          b.title = off ? "Left out of the bar: show it" : "Leave out of the bar";
+          b.title = off ? T("Left out of the bar: show it") : T("Leave out of the bar");
           b.setAttribute("aria-label", b.title); b.setAttribute("aria-pressed", off ? "true" : "false");
           b.closest("tr").classList.toggle("stor-off", off);
         });
@@ -531,7 +531,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
         paintBar(); paintEyes();
       });
       const load = async (fresh) => {
-        status.hidden = false; status.textContent = "Measuring… (counting files can take a few seconds)";
+        status.hidden = false; status.textContent = T("Measuring… (counting files can take a few seconds)");
         try {
           const j = await fetch("/admin/storage.json" + (fresh ? "?fresh=1" : ""), { credentials: "same-origin" }).then((r) => r.json());
           const parts = j.parts || [];
@@ -539,18 +539,15 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
           paintBar();
           rows.replaceChildren(...parts.map((p, i) => {
             const tr = document.createElement("tr");
-            const tick = p.Clear ? `<input type="checkbox" name="clear" value="${escapeHTML(p.Clear)}" aria-label="Clear ${escapeHTML(p.Label)}">` : "";
+            const tick = p.Clear ? `<input type="checkbox" name="clear" value="${escapeHTML(p.Clear)}" aria-label="${TH("Clear %s", escapeHTML(p.Label))}">` : "";
             tr.className = "stor-row";
-            tr.innerHTML = `<td class="stor-tick">${tick}</td><td><button type="button" class="stor-open" data-stor-open="${escapeHTML(p.Key)}" aria-expanded="false" title="See what in it takes the most space"><span class="stor-caret">▸</span><span class="stor-key" style="background:${colors[i % colors.length]}"></span>${escapeHTML(p.Label)}</button></td>`
-              + `<td class="num">${escapeHTML(p.Size)}${p.Partial ? " +" : ""}</td><td class="num">${p.Files ? p.Files.toLocaleString() : "–"}</td>`
-              + `<td class="muted small">${escapeHTML(p.Note)}${p.Partial ? " (still counting: there are more)" : ""}</td>`
-              + `<td class="stor-eye"><button type="button" class="icon-btn" data-stor-hide="${escapeHTML(p.Key)}"></button></td>`;
+            tr.innerHTML = `<td class="stor-tick">${tick}</td><td><button type="button" class="stor-open" data-stor-open="${escapeHTML(p.Key)}" aria-expanded="false" title="${TH("See what in it takes the most space")}"><span class="stor-caret">▸</span><span class="stor-key" style="background:${colors[i % colors.length]}"></span>${escapeHTML(p.Label)}</button></td><td class="num">${escapeHTML(p.Size)}${p.Partial ? " +" : ""}</td><td class="num">${p.Files ? p.Files.toLocaleString() : "–"}</td><td class="muted small">${escapeHTML(p.Note)}${p.Partial ? ` ${TH("(still counting: there are more)")}` : ""}</td><td class="stor-eye"><button type="button" class="icon-btn" data-stor-hide="${escapeHTML(p.Key)}"></button></td>`;
             return tr;
           }));
           gt.textContent = j.gotracker;
           paintEyes();
           status.hidden = true;
-        } catch (e) { status.textContent = "Couldn't measure the storage just now."; }
+        } catch (e) { status.textContent = T("Couldn't measure the storage just now."); }
       };
       // open a part: its biggest items, each with its own button
       rows.addEventListener("click", async (e) => {
@@ -561,14 +558,14 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
           if (next?.classList.contains("stor-detail")) { next.remove(); b.setAttribute("aria-expanded", "false"); b.classList.remove("open"); return; }
           b.setAttribute("aria-expanded", "true"); b.classList.add("open");
           const row = document.createElement("tr"); row.className = "stor-detail";
-          row.innerHTML = '<td></td><td colspan="5"><p class="muted small">Looking…</p></td>';
+          row.innerHTML = `<td></td><td colspan="5"><p class="muted small">${TH("Looking…")}</p></td>`;
           tr.after(row);
           const cell = row.lastElementChild;
           try {
             const j = await fetch(`/admin/storage/detail?key=${encodeURIComponent(b.dataset.storOpen)}`, { credentials: "same-origin" }).then((r) => r.json());
             if (j.error) throw new Error(j.error);
             const items = j.items || [];
-            if (!items.length) { cell.innerHTML = '<p class="muted small">Nothing here.</p>'; return; }
+            if (!items.length) { cell.innerHTML = `<p class="muted small">${TH("Nothing here.")}</p>`; return; }
             const max = items[0].bytes || 1;
             cell.innerHTML = (j.note ? `<p class="muted small">${escapeHTML(j.note)}</p>` : "")
               + `<table class="table compact stor-items"><tbody>${items.map((it) => `<tr>
@@ -576,22 +573,22 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
                   <td class="stor-item-bar"><span style="width:${Math.max(1, Math.round(it.bytes * 100 / max))}%"></span></td>
                   <td class="num">${escapeHTML(it.size)}</td>
                   <td>${it.clear ? `<button type="button" class="btn small ghost" data-stor-clear="${escapeHTML(b.dataset.storOpen)}" data-id="${escapeHTML(it.id)}" data-label="${escapeHTML(it.label)}">${escapeHTML(it.clear)}</button>` : ""}</td></tr>`).join("")}</tbody></table>`
-              + (j.total > items.length ? `<p class="muted small">The biggest ${items.length} of ${j.total}.</p>` : "")
-              + (j.partial ? '<p class="muted small">Still counting when it stopped: there are more.</p>' : "");
-          } catch (err) { cell.innerHTML = `<p class="warn small">Couldn't look: ${escapeHTML(err.message)}</p>`; }
+              + (j.total > items.length ? `<p class="muted small">${TH("The biggest %s of %s.", items.length, j.total)}</p>` : "")
+              + (j.partial ? `<p class="muted small">${TH("Still counting when it stopped: there are more.")}</p>` : "");
+          } catch (err) { cell.innerHTML = `<p class="warn small">${TH("Couldn't look:")} ${escapeHTML(err.message)}</p>`; }
           return;
         }
         const c = e.target.closest("[data-stor-clear]");
         if (!c) return;
         const word = c.textContent.trim().toLowerCase();
-        if (!confirm(`${c.textContent.trim()} “${c.dataset.label}”?${c.dataset.storClear === "local" ? " Your files aren't deleted, only unlinked." : ""}`)) return;
+        if (!confirm(`${c.textContent.trim()} “${c.dataset.label}”?${c.dataset.storClear === "local" ? ` ${T("Your files aren't deleted, only unlinked.")}` : ""}`)) return;
         c.disabled = true;
         try {
           const j = await post("/admin/storage/clear-item", { key: c.dataset.storClear, id: c.dataset.id });
           const tr = c.closest("tr");
           tr.classList.add("stor-gone");
           c.replaceWith(Object.assign(document.createElement("span"), { className: "muted small", textContent: j.ok || word + "ed" }));
-          toast(j.ok || "Done");
+          toast(j.ok || T("Done"));
         } catch (err) { c.disabled = false; toast(err.message); }
       });
       let started = false;
@@ -614,7 +611,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     $$(".more-row", list).forEach((li) => { li.hidden = open; });
     b.dataset.open = open ? "" : "1";
     if (!b.dataset.label) b.dataset.label = b.textContent;
-    b.textContent = open ? b.dataset.label : "Show fewer";
+    b.textContent = open ? b.dataset.label : T("Show fewer");
   }));
 
   // ---------- "Find similar": drag the priority list, exclude titles ----------
@@ -770,11 +767,11 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
         it.cards.forEach((x, i) => {
           const b = document.createElement("button");
           b.type = "button"; b.className = "sr-from" + (x === c ? " on" : ""); b.textContent = x.dataset.siteName;
-          b.setAttribute("aria-pressed", x === c); b.title = "Use the details from " + x.dataset.siteName;
+          b.setAttribute("aria-pressed", x === c); b.title = T("Use the details from %s", x.dataset.siteName);
           b.addEventListener("click", () => { it.shown = i; const old = it.el; draw(it); old.replaceWith(it.el); $$(".sr-from", it.el)[i]?.focus(); });
           src.append(b);
         });
-        if (link) { link.textContent = ""; link.insertAdjacentHTML("beforeend", svgIcon("external")); link.title = "Open on " + c.dataset.siteName; link.setAttribute("aria-label", link.title); src.append(link); }
+        if (link) { link.textContent = ""; link.insertAdjacentHTML("beforeend", svgIcon("external")); link.title = T("Open on %s", c.dataset.siteName); link.setAttribute("aria-label", link.title); src.append(link); }
       }
       const have = it.cards.find((x) => x.hasAttribute("data-have"));
       if (have && !card.hasAttribute("data-have")) $(".add-form", card)?.replaceWith($(".sr-have", have).cloneNode(true));
@@ -801,7 +798,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       $("#srAll").textContent = items.length || "";
       none.hidden = left > 0 || items.length > 0 || !!errs.children.length;
       const n = list.length, sites = new Set(items.flatMap((it) => it.cards.map((c) => c.dataset.site))).size;
-      status.textContent = left ? `${n ? n + (n === 1 ? " title so far. " : " titles so far. ") : ""}Waiting for ${[...waiting].join(", ")}` : items.length ? `${n}${n < items.length ? ` of ${items.length}` : ""} ${items.length === 1 ? "title" : "titles"} from ${sites} ${sites === 1 ? "site" : "sites"}` : "";
+      status.textContent = left ? T("%sWaiting for %s", n ? n + (n === 1 ? ` ${T("title so far.")} ` : ` ${T("titles so far.")} `) : "", [...waiting].join(", ")) : items.length ? T("%s%s %s from %s %s", n, n < items.length ? ` of ${items.length}` : "", items.length === 1 ? "title" : "titles", sites, sites === 1 ? "site" : "sites") : "";
     };
     const sortNow = () => { items.sort(how[$("#srSort").value]); };
     // once someone is choosing, late answers go to the end instead of pushing cards away
@@ -816,8 +813,8 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       let err = "";
       try {
         const r = await fetch(sec.dataset.src, { credentials: "same-origin" });
-        if (r.ok) sec.innerHTML = await r.text(); else err = `The search failed (${r.status})`;
-      } catch (e) { err = "GoTracker didn't answer"; }
+        if (r.ok) sec.innerHTML = await r.text(); else err = T("The search failed (%s)", r.status);
+      } catch (e) { err = T("GoTracker didn't answer"); }
       err = err || $("[data-sr-err]", sec)?.textContent || "";
       const cards = $$(".result", sec);
       cards.forEach((x, i) => {
@@ -832,7 +829,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
         if (!$("[data-sr-err]", sec)) { const d = document.createElement("div"); d.className = "flash err small"; d.textContent = err; sec.append(d); $(".spinner", sec)?.remove(); }
         const row = document.createElement("p"), b = document.createElement("button");
         row.className = "small"; row.dataset.for = key;
-        b.type = "button"; b.className = "btn small ghost"; b.textContent = "Try again"; b.addEventListener("click", () => load(sec, true));
+        b.type = "button"; b.className = "btn small ghost"; b.textContent = T("Try again"); b.addEventListener("click", () => load(sec, true));
         row.append(`${sec.dataset.name}: ${err} `, b); errs.append(row);
       }
       if (!settled || $("#srSort").value) sortNow();
@@ -869,16 +866,16 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       try {
         const r = await fetch("/add", { method: "POST", body: new URLSearchParams(new FormData(f)), credentials: "same-origin", headers: { Accept: "application/json", "X-CSRF-Token": csrf } });
         const j = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(j.error || "Couldn't add it");
+        if (!r.ok) throw new Error(j.error || T("Couldn't add it"));
         const it = items.find((t) => t.cards.some((c) => c.dataset.site === prov && c.dataset.id === id));
         (it?.cards || []).forEach((c) => {
           const a = document.createElement("a");
-          a.className = "btn small wide sr-have"; a.href = "/entry/" + Number(j.id); a.innerHTML = svgIcon("check"); a.append(" In library");
+          a.className = "btn small wide sr-have"; a.href = "/entry/" + Number(j.id); a.innerHTML = svgIcon("check"); a.append(` ${T("In library")}`);
           c.setAttribute("data-have", ""); $(".add-form", c)?.replaceWith(a);
         });
         const old = it?.el, had = f.contains(document.activeElement);
         if (old?.isConnected) { draw(it); old.replaceWith(it.el); if (had) $(".sr-have", it.el)?.focus(); }
-        toast(`Added as “${sel.selectedOptions[0]?.textContent.trim()}”`);
+        toast(T("Added as “%s”", sel.selectedOptions[0]?.textContent.trim()));
       } catch (err) { toast(err.message); b.disabled = false; b.classList.remove("loading"); }
     });
   }
@@ -886,7 +883,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
   // requests only ever go to this site: a path like "/entry/12/quick"
   const sameSite = (url) => {
     const u = String(url);
-    if (!u.startsWith("/") || u.startsWith("//") || u.includes("\\")) throw new Error("blocked request to " + u);
+    if (!u.startsWith("/") || u.startsWith("//") || u.includes("\\")) throw new Error(T("blocked request to %s", u));
     return u;
   };
   const escapeHTML = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -911,7 +908,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     const icons = { error: svgIcon("alert"), sync: svgIcon("sync"), import: svgIcon("download"), release: svgIcon("calendar"), job: svgIcon("clock"), badge: svgIcon("trophy") };
     let last = 0, first = true;
     const toasted = () => parseInt(localStorage.getItem("gt-ntoast") || "0", 10);
-    const when = (ts) => { const d = new Date(ts); return isNaN(d) ? "" : d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); };
+    const when = (ts) => { const d = new Date(ts); return isNaN(d) ? "" : d.toLocaleString(document.documentElement.lang || undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); };
     const row = (n) => {
       const a = document.createElement(n.link ? "a" : "div");
       if (n.link) a.href = n.link;
@@ -922,7 +919,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     const dropLast = (box, keep) => { while (box.children.length > keep) box.lastElementChild.remove(); };
     const toast = (n) => {
       const t = row(n); t.classList.add("ntoast");
-      const x = document.createElement("button"); x.type = "button"; x.className = "nt-x"; x.setAttribute("aria-label", "Dismiss"); x.textContent = "×";
+      const x = document.createElement("button"); x.type = "button"; x.className = "nt-x"; x.setAttribute("aria-label", T("Dismiss")); x.textContent = "×";
       x.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); t.remove(); });
       t.append(x); stack.prepend(t);
       dropLast(stack, 4);
@@ -956,7 +953,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
           const fresh = j.items.filter((n) => !n.seen && n.id > upTo);
           if (fresh.length <= 2) [...fresh].reverse().forEach(toast);
           else {
-            toast({ kind: "info", title: `${fresh.length - 1} more notifications`, body: "Open the bell at the top to see them all.", ts: fresh[1].ts, seen: true });
+            toast({ kind: "info", title: T("%s more notifications", fresh.length - 1), body: T("Open the bell at the top to see them all."), ts: fresh[1].ts, seen: true });
             toast(fresh[0]);
           }
           dropLast(items, 30);
@@ -974,7 +971,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       setCount(0);
       post("/notifications", { action: "seen" }).then(() => $$(".bell-item.unseen", items).forEach((i) => i.classList.remove("unseen"))).catch(() => {});
     });
-    $("[data-nclear]", bell).addEventListener("click", () => post("/notifications", { action: "clear" }).then(() => { items.innerHTML = '<p class="muted small bell-empty">No notifications.</p>'; setCount(0); }).catch(() => {}));
+    $("[data-nclear]", bell).addEventListener("click", () => post("/notifications", { action: "clear" }).then(() => { items.innerHTML = `<p class="muted small bell-empty">${TH("No notifications.")}</p>`; setCount(0); }).catch(() => {}));
     document.addEventListener("click", (e) => { if (bell.open && !bell.contains(e.target)) bell.open = false; });
   }
 
@@ -1074,8 +1071,8 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
         const blocked = yt.st.muted === true || (navigator.userActivation && !navigator.userActivation.hasBeenActive);
         if (vol > 0 && blocked && f.parentNode && !f.parentNode.querySelector(".yt-sound")) {
           const b = document.createElement("button");
-          b.type = "button"; b.className = "yt-sound"; b.innerHTML = svgIcon("volume") + " Sound on";
-          b.title = "Your browser starts videos muted until you click on the page";
+          b.type = "button"; b.className = "yt-sound"; b.innerHTML = svgIcon("volume") + ` ${TH("Sound on")}`;
+          b.title = T("Your browser starts videos muted until you click on the page");
           b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); yt.setVolume(vol); setTimeout(() => yt.setVolume(vol), 400); b.remove(); });
           f.insertAdjacentElement("afterend", b);
         }
@@ -1108,7 +1105,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       }
       const note = document.createElement("div");
       note.className = "yt-stuck";
-      note.innerHTML = '<span>The trailer didn\'t start.</span> <button type="button" class="btn small">Try again</button>';
+      note.innerHTML = `<span>${TH("The trailer didn't start.")}</span> <button type="button" class="btn small">${TH("Try again")}</button>`;
       note.querySelector("button").addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); const g = remake(); g.dataset.retried = "1"; note.remove(); f.replaceWith(g); });
       f.insertAdjacentElement("afterend", note);
     }, 9000);
@@ -1121,12 +1118,12 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     if (document.body.dataset.trailersOk) return resolve(true);
     const dlg = document.createElement("dialog");
     dlg.className = "modal terms-dlg";
-    dlg.innerHTML = `<form method="dialog" class="stack"><h2>Play trailers from YouTube and Niconico?</h2>
-      <p class="small">Trailers play in YouTube's or Niconico's own player. Loading it sends your browser's request (its internet address, browser details and YouTube cookies if you're signed in) to that site, and YouTube's player collects data as Google's Privacy Policy describes.</p>
-      <p class="small"><a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy ↗</a> · <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service ↗</a></p>
-      <label class="check"><input type="checkbox" class="terms-ok"> <span>I agree to YouTube's and Niconico's terms and to their players loading in GoTracker</span></label>
-      <p class="muted small">You can withdraw this in Settings → Previews &amp; sounds.</p>
-      <div class="row gap form-actions"><button class="btn ghost" value="no">Not now</button><button class="btn primary terms-yes" value="yes" disabled>Turn trailers on</button></div></form>`;
+    dlg.innerHTML = `<form method="dialog" class="stack"><h2>${TH("Play trailers from YouTube and Niconico?")}</h2>
+      <p class="small">${TH("Trailers play in YouTube's or Niconico's own player. Loading it sends your browser's request (its internet address, browser details and YouTube cookies if you're signed in) to that site, and YouTube's player collects data as Google's Privacy Policy describes.")}</p>
+      <p class="small"><a href="https://policies.google.com/privacy" target="_blank" rel="noopener">${TH("Google Privacy Policy ↗")}</a> · <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">${TH("YouTube Terms of Service ↗")}</a></p>
+      <label class="check"><input type="checkbox" class="terms-ok"> <span>${TH("I agree to YouTube's and Niconico's terms and to their players loading in GoTracker")}</span></label>
+      <p class="muted small">${TH("You can withdraw this in Settings → Previews & sounds.")}</p>
+      <div class="row gap form-actions"><button class="btn ghost" value="no">${TH("Not now")}</button><button class="btn primary terms-yes" value="yes" disabled>${TH("Turn trailers on")}</button></div></form>`;
     dlg.querySelector(".terms-ok").addEventListener("change", (e) => { dlg.querySelector(".terms-yes").disabled = !e.target.checked; });
     dlg.addEventListener("close", async () => {
       const ok = dlg.returnValue === "yes";
@@ -1166,9 +1163,9 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
         const bar = document.createElement("div"); bar.className = "ev-vol";
         const mute = document.createElement("button"); mute.type = "button"; mute.className = "ev-mute";
         const r = document.createElement("input"); r.type = "range"; r.min = "0"; r.max = "100"; r.value = String(init);
-        r.setAttribute("aria-label", "Volume"); r.title = "Volume";
+        r.setAttribute("aria-label", T("Volume")); r.title = T("Volume");
         let last = vol || 50;
-        const show = () => { const v = +r.value; mute.innerHTML = svgIcon(v === 0 ? "volume-x" : v < 50 ? "volume-low" : "volume"); mute.title = v === 0 ? "Sound on" : "Mute"; mute.setAttribute("aria-label", mute.title); r.style.setProperty("--v", v + "%"); };
+        const show = () => { const v = +r.value; mute.innerHTML = svgIcon(v === 0 ? "volume-x" : v < 50 ? "volume-low" : "volume"); mute.title = v === 0 ? T("Sound on") : T("Mute"); mute.setAttribute("aria-label", mute.title); r.style.setProperty("--v", v + "%"); };
         r.addEventListener("input", () => { const v = +r.value; if (v > 0) last = v; localStorage.setItem("gt-evvol", String(v)); apply(v); show(); });
         mute.addEventListener("click", () => { r.value = String(+r.value === 0 ? last : 0); r.dispatchEvent(new Event("input")); });
         show();
@@ -1194,12 +1191,12 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
         // start past the opening (Settings → Video player: "Your own file starts at")
         v.addEventListener("loadedmetadata", () => { const at = +d.start || 0; if (at > 0 && isFinite(v.duration) && v.duration > at + 30) v.currentTime = at; }, { once: true });
         if (typeof d.sub === "string" && d.sub.startsWith("/media/")) {
-          const tr = document.createElement("track"); tr.kind = "subtitles"; tr.default = true; tr.label = "Subtitles"; tr.src = d.sub; v.append(tr);
+          const tr = document.createElement("track"); tr.kind = "subtitles"; tr.default = true; tr.label = T("Subtitles"); tr.src = d.sub; v.append(tr);
           v.addEventListener("loadedmetadata", () => { for (const t of v.textTracks) t.mode = "showing"; }, { once: true });
         }
         v.addEventListener("error", () => { if (errIcon) errIcon.hidden = false; });
         if (auto) {
-          v.title = "Click to play / pause";
+          v.title = T("Click to play / pause");
           v.addEventListener("click", () => { if (v.paused) v.play().catch(() => {}); else v.pause(); });
         }
         // starting by itself means starting muted (browsers' rule): the slider shows that
@@ -1217,7 +1214,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
         f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
         f.allowFullscreen = true;
         f.referrerPolicy = "strict-origin";
-        f.title = d.title || "Trailer";
+        f.title = d.title || T("Trailer");
         const vid = d.src.split("/").pop();
         f.src = d.kind === "youtube"
           ? `${d.src}?${auto ? "autoplay=1&mute=1&" : ""}playsinline=1&rel=0&loop=1&playlist=${encodeURIComponent(vid)}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`
@@ -1245,8 +1242,8 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
         const a = document.createElement("a");
         a.className = "btn small ghost"; a.href = d.link;
         if (!local) { a.target = "_blank"; a.rel = "noopener"; }
-        a.innerHTML = svgIcon(local ? "play" : "external"); a.append(local ? " Open in the player" : ` Watch on ${d.kind === "youtube" ? "YouTube" : "Niconico"}`);
-        a.title = local ? "Play it in GoTracker's player" : `Watch it on ${d.kind === "youtube" ? "YouTube" : "Niconico"}`;
+        a.innerHTML = svgIcon(local ? "play" : "external"); a.append(local ? ` ${T("Open in the player")}` : ` ${T("Watch on %s", d.kind === "youtube" ? "YouTube" : "Niconico")}`);
+        a.title = local ? T("Play it in GoTracker's player") : T("Watch it on %s", d.kind === "youtube" ? "YouTube" : "Niconico");
         tools.prepend(a);
       }
     };
@@ -1255,13 +1252,13 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       const site = d.kind === "niconico" ? "Niconico" : "YouTube";
       const box = document.createElement("div");
       box.className = "entry-video side ev-ask";
-      box.innerHTML = `<div class="ev-ask-in"><b></b><p class="small"></p><div class="row gap wrap"><button type="button" class="btn small primary" data-ask="on">Turn trailers on…</button><a class="btn small ghost" target="_blank" rel="noopener" data-ask="watch"></a><button type="button" class="btn small ghost" data-ask="hide">Hide</button></div></div>`;
-      box.querySelector("b").textContent = `${d.title && d.title !== "Trailer" ? d.title : "Trailer"} · ${site}`;
-      box.querySelector("p").textContent = `Trailers are off. Turning them on loads ${site}'s player here, which collects data as ${site === "YouTube" ? "Google's Privacy Policy" : "Niconico's terms"} describe${site === "YouTube" ? "s" : ""}.`;
+      box.innerHTML = `<div class="ev-ask-in"><b></b><p class="small"></p><div class="row gap wrap"><button type="button" class="btn small primary" data-ask="on">${TH("Turn trailers on…")}</button><a class="btn small ghost" target="_blank" rel="noopener" data-ask="watch"></a><button type="button" class="btn small ghost" data-ask="hide">${TH("Hide")}</button></div></div>`;
+      box.querySelector("b").textContent = `${d.title && d.title !== T("Trailer") ? d.title : T("Trailer")} · ${site}`;
+      box.querySelector("p").textContent = T("Trailers are off. Turning them on loads %s's player here, which collects data as %s describe%s.", site, site === "YouTube" ? T("Google's Privacy Policy") : T("Niconico's terms"), site === "YouTube" ? "s" : "");
       const w = box.querySelector('[data-ask="watch"]');
-      if (/^https:\/\/(www\.youtube\.com|www\.nicovideo\.jp)\//.test(d.link || "")) { w.href = d.link; w.innerHTML = svgIcon("external"); w.append(` Watch on ${site}`); } else w.remove();
+      if (/^https:\/\/(www\.youtube\.com|www\.nicovideo\.jp)\//.test(d.link || "")) { w.href = d.link; w.innerHTML = svgIcon("external"); w.append(` ${T("Watch on %s", site)}`); } else w.remove();
       box.querySelector('[data-ask="on"]').addEventListener("click", async () => { if (await askTrailers(true)) location.reload(); });
-      box.querySelector('[data-ask="hide"]').addEventListener("click", async () => { try { await post("/settings/trailers", { hide: "1" }); box.remove(); toast("Hidden — turn trailers on any time in Settings → Previews & sounds"); } catch (e) { toast(e.message); } });
+      box.querySelector('[data-ask="hide"]').addEventListener("click", async () => { try { await post("/settings/trailers", { hide: "1" }); box.remove(); toast(T("Hidden — turn trailers on any time in Settings → Previews & sounds")); } catch (e) { toast(e.message); } });
       ($(".ent-vid", evBox) || evBox).prepend(box);
     };
     // how it starts (Settings → Video player): by itself; own files by themselves
@@ -1279,7 +1276,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
         // nothing is loaded from YouTube / Niconico until you click
         if (!loadBtn) return;
         loadBtn.hidden = false;
-        loadBtn.title = `Load ${d.title && d.title !== "Trailer" ? "“" + d.title + "”" : "the " + (d.kind === "local" ? "video" : "trailer")} here (it waits for you to press play)`;
+        loadBtn.title = T("Load %s here (it waits for you to press play)", d.title && d.title !== T("Trailer") ? "“" + d.title + "”" : "the " + (d.kind === "local" ? "video" : "trailer"));
         loadBtn.addEventListener("click", () => { loadBtn.remove(); build(d, false); }, { once: true });
       })
       .catch(() => { if (errIcon) errIcon.hidden = false; });
@@ -1300,13 +1297,13 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
   const buildBar = (ctl) => {
     bar?.remove();
     bar = document.createElement("div");
-    bar.className = "mini-music"; bar.setAttribute("role", "region"); bar.setAttribute("aria-label", "Music");
-    const art = document.createElement("a"); art.className = "mm-art"; art.href = "/music"; art.title = "Open the music player";
+    bar.className = "mini-music"; bar.setAttribute("role", "region"); bar.setAttribute("aria-label", T("Music"));
+    const art = document.createElement("a"); art.className = "mm-art"; art.href = "/music"; art.title = T("Open the music player");
     const txt = document.createElement("a"); txt.className = "mm-text"; txt.href = "/music";
     const tt = document.createElement("b"), ar = document.createElement("small");
     txt.append(tt, ar);
     const mk = (label, title) => { const b = document.createElement("button"); b.type = "button"; b.className = "mm-btn"; b.innerHTML = svgIcon(label); b.title = title; b.setAttribute("aria-label", title); return b; };
-    const bPrev = mk("skip-prev", "Previous"), bPlay = mk(ctl.audio.paused ? "play" : "pause", "Play / pause"), bNext = mk("skip-next", "Next"), bClose = mk("x", "Stop the music");
+    const bPrev = mk("skip-prev", T("Previous")), bPlay = mk(ctl.audio.paused ? "play" : "pause", T("Play / pause")), bNext = mk("skip-next", T("Next")), bClose = mk("x", T("Stop the music"));
     const prog = document.createElement("i"); prog.className = "mm-prog";
     bar.append(art, txt, bPrev, bPlay, bNext, bClose, prog);
     document.body.append(bar);
@@ -1318,12 +1315,12 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       if (i.cover !== cover) { cover = i.cover; art.textContent = ""; if (cover && cover.startsWith("/")) { const im = new Image(); im.src = cover; im.alt = ""; art.append(im); } else art.textContent = "♪"; }
     };
     const a = ctl.audio;
-    const onPlay = () => { bPlay.innerHTML = svgIcon("pause"); bar.classList.remove("mm-wait"); bPlay.title = "Play / pause"; show(); };
+    const onPlay = () => { bPlay.innerHTML = svgIcon("pause"); bar.classList.remove("mm-wait"); bPlay.title = T("Play / pause"); show(); };
     const onPause = () => { bPlay.innerHTML = svgIcon("play"); };
     const onTime = () => { prog.style.width = a.duration ? (a.currentTime / a.duration * 100) + "%" : "0"; };
     a.addEventListener("play", onPlay); a.addEventListener("pause", onPause); a.addEventListener("timeupdate", onTime); a.addEventListener("loadstart", show);
     bar.gtUnbind = () => { a.removeEventListener("play", onPlay); a.removeEventListener("pause", onPause); a.removeEventListener("timeupdate", onTime); a.removeEventListener("loadstart", show); };
-    bar.gtWait = () => { bPlay.innerHTML = svgIcon("play"); bar.classList.add("mm-wait"); bPlay.title = "Click to carry on playing"; };
+    bar.gtWait = () => { bPlay.innerHTML = svgIcon("play"); bar.classList.add("mm-wait"); bPlay.title = T("Click to carry on playing"); };
     bPlay.addEventListener("click", () => { if (a.paused) a.play().catch(() => {}); else a.pause(); });
     bNext.addEventListener("click", () => ctl.next(false));
     bPrev.addEventListener("click", () => ctl.prev());
@@ -1414,7 +1411,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     const r = await fetch(`/music/album/${encodeURIComponent(id)}`, { credentials: "same-origin" });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || r.status);
-    if (!j.tracks || !j.tracks.length) throw new Error("No audio files in this album's folder");
+    if (!j.tracks || !j.tracks.length) throw new Error(T("No audio files in this album's folder"));
     let vol = 80, repeat = "off";
     try { vol = +(localStorage.getItem("gt-mp-volume") || 80); repeat = localStorage.getItem("gt-mp-repeat") || "off"; localStorage.setItem("gt-mp-last", JSON.stringify({ album: j.id, n: j.tracks[0].n })); } catch (e) {}
     const st = { album: { id: j.id, title: j.title, artist: j.artist || "", cover: j.cover || "" }, queue: j.tracks.map((t) => ({ src: t.src, title: t.title, artist: t.artist || "" })),
@@ -1426,8 +1423,8 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     const b = e.target.closest("[data-play-album]");
     if (!b || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || document.getElementById("musicPlayer")) return;
     e.preventDefault();
-    try { await window.gtPlayAlbum(b.dataset.playAlbum); toast("Playing — the small player keeps going on every page"); }
-    catch (err) { toast("Couldn't play it: " + err.message); }
+    try { await window.gtPlayAlbum(b.dataset.playAlbum); toast(T("Playing — the small player keeps going on every page")); }
+    catch (err) { toast(T("Couldn't play it: %s", err.message)); }
   });
   // music in this page: the small player's, or the music player's own
   window.gtMusicOn = () => !!((mini && !mini.audio.paused) || (window.gtMusicCtl && !window.gtMusicCtl.audio.paused));
@@ -1445,7 +1442,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     if (!shell) {
       shellTitle = document.title;
       shell = document.createElement("iframe");
-      shell.id = "gtShell"; shell.name = "gtShellFrame"; shell.title = "Page";
+      shell.id = "gtShell"; shell.name = "gtShellFrame"; shell.title = T("Page");
       shell.setAttribute("allow", "fullscreen; autoplay; picture-in-picture; encrypted-media; clipboard-write");
       shell.setAttribute("allowfullscreen", "");
       document.body.append(shell);
@@ -1519,12 +1516,12 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
   const pickPath = (opts) => new Promise((resolve) => {
     const dlg = document.createElement("dialog");
     dlg.className = "modal fs-pick";
-    dlg.innerHTML = `<form method="dialog" class="stack"><div class="fs-head"><b>${opts.file ? "Choose a file" : opts.any ? "Choose a folder or file" : "Choose a folder"}</b><button class="icon-btn" value="cancel" aria-label="Close">${svgIcon("x")}</button></div>
+    dlg.innerHTML = `<form method="dialog" class="stack"><div class="fs-head"><b>${opts.file ? TH("Choose a file") : opts.any ? TH("Choose a folder or file") : TH("Choose a folder")}</b><button class="icon-btn" value="cancel" aria-label="${TH("Close")}">${svgIcon("x")}</button></div>
       <div class="fs-roots"></div>
-      <div class="fs-path row gap"><button type="button" class="btn small ghost fs-up" title="Up one folder" aria-label="Up one folder">${svgIcon("folder-up")}</button><input class="grow fs-input" spellcheck="false" aria-label="Folder"><button type="button" class="btn small fs-go">Go</button></div>
-      <div class="fs-list" role="listbox" aria-label="Folders"></div>
+      <div class="fs-path row gap"><button type="button" class="btn small ghost fs-up" title="${TH("Up one folder")}" aria-label="${TH("Up one folder")}">${svgIcon("folder-up")}</button><input class="grow fs-input" spellcheck="false" aria-label="${TH("Folder")}"><button type="button" class="btn small fs-go">${TH("Go")}</button></div>
+      <div class="fs-list" role="listbox" aria-label="${TH("Folders")}"></div>
       <p class="muted small fs-err" hidden></p>
-      <div class="row gap fs-foot"><span class="muted small grow fs-chosen"></span><button class="btn ghost" value="cancel">Cancel</button>${opts.file ? "" : `<button type="button" class="btn primary fs-use">Use this folder</button>`}</div></form>`;
+      <div class="row gap fs-foot"><span class="muted small grow fs-chosen"></span><button class="btn ghost" value="cancel">${TH("Cancel")}</button>${opts.file ? "" : `<button type="button" class="btn primary fs-use">${TH("Use this folder")}</button>`}</div></form>`;
     document.body.append(dlg);
     const $d = (s) => dlg.querySelector(s);
     let cur = "";
@@ -1548,7 +1545,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
         b.addEventListener("click", () => { if (it.dir) open(it.path); else done(it.path); });
         list.append(b);
       });
-      if (!j.items?.length) { const e = document.createElement("p"); e.className = "muted small"; e.textContent = "Nothing in here."; list.append(e); }
+      if (!j.items?.length) { const e = document.createElement("p"); e.className = "muted small"; e.textContent = T("Nothing in here."); list.append(e); }
     };
     $d(".fs-go").addEventListener("click", () => open($d(".fs-input").value.trim()));
     $d(".fs-input").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); open($d(".fs-input").value.trim()); } });
@@ -1561,8 +1558,8 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     let kind = el.dataset.pick;
     const b = document.createElement("button");
     b.type = "button"; b.className = "btn small ghost pick-btn";
-    b.innerHTML = (kind === "file" ? ICON_FILE : ICON_FOLDER) + " Browse…";
-    b.title = kind === "file" ? "Pick the program on this computer" : kind === "lines" ? "Add a folder from this computer" : "Pick a folder on this computer";
+    b.innerHTML = (kind === "file" ? ICON_FILE : ICON_FOLDER) + ` ${TH("Browse…")}`;
+    b.title = kind === "file" ? T("Pick the program on this computer") : kind === "lines" ? T("Add a folder from this computer") : T("Pick a folder on this computer");
     el.insertAdjacentElement("afterend", b);
     b.addEventListener("click", async () => {
       kind = el.dataset.pick; // a row of the media folders can turn from a folder into a file
@@ -1573,8 +1570,8 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       if (kind !== "any" && !b.dataset.webOnly) {
         b.disabled = true;
         const old = b.innerHTML;
-        b.innerHTML = svgIcon("clock") + " A window opened…";
-        b.title = "Choose in the window that opened on this computer (it may be behind the browser)";
+        b.innerHTML = `${svgIcon("clock")} ${TH("A window opened…")}`;
+        b.title = T("Choose in the window that opened on this computer (it may be behind the browser)");
         try {
           const j = await post("/fs/native", { kind: kind === "file" ? "file" : "folder", ext: el.dataset.ext || "", start: last });
           if (j.unavailable) b.dataset.webOnly = "1";
@@ -1608,7 +1605,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       const sel = row.querySelector("select"), o = sel.selectedOptions[0], app = sel.value.startsWith("app:") ? sel.value.slice(4) : "", inp = row.querySelector("input");
       row.classList.toggle("is-app", Boolean(app));
       inp.dataset.pick = o?.hasAttribute("data-file") ? "file" : "folder";
-      inp.placeholder = o?.dataset.eg || "D:\\Media";
+      inp.placeholder = o?.dataset.eg || T("D:\\Media");
       row.querySelector("[data-mf-hint]").textContent = o?.dataset.hint || "";
       const t = row.querySelector("[data-test-provider]");
       t.dataset.testProvider = mfProv[app] || ""; t.dataset.testPart = mfProv[app] === "installedgames" ? app : "";
@@ -1679,7 +1676,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
   // can't be played any more.
   const trailerPlayer = (box, src, title, again) => {
     const f = document.createElement("iframe");
-    f.title = title || "Trailer"; f.allowFullscreen = true; f.referrerPolicy = "strict-origin";
+    f.title = title || T("Trailer"); f.allowFullscreen = true; f.referrerPolicy = "strict-origin";
     f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
     const yt = /^https:\/\/www\.youtube(-nocookie)?\.com\/embed\//.test(src);
     f.src = yt ? `${src}?autoplay=1&rel=0&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}` : src + "?autoplay=1";
@@ -1695,7 +1692,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
           const m = JSON.parse(e.data);
           if (m && m.event === "onError" && !box.parentNode.querySelector(".tr-err")) {
             const w = document.createElement("p"); w.className = "warn small tr-err";
-            w.innerHTML = svgIcon("alert"); w.append(" This video can't be played here any more (removed, private or not allowed on other sites). Use “Change video” to pick another.");
+            w.innerHTML = svgIcon("alert"); w.append(` ${T("This video can't be played here any more (removed, private or not allowed on other sites). Use “Change video” to pick another.")}`);
             box.after(w);
           }
         } catch (_) {}
@@ -1719,29 +1716,29 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     new Promise((ok) => window.gtAfterPaint(ok)).then(() => fetch(`/entry/${encodeURIComponent(trBox.dataset.trailerLookup)}/trailer.json`, { credentials: "same-origin" })).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => {
       if (d && d.consent) {
         if (none) {
-          none.lastChild.textContent = " Trailers are off, so none is looked up. ";
-          const b = document.createElement("button"); b.type = "button"; b.className = "btn small"; b.dataset.trailers = "agree"; b.textContent = "Turn trailers on…";
+          none.lastChild.textContent = ` ${T("Trailers are off, so none is looked up.")} `;
+          const b = document.createElement("button"); b.type = "button"; b.className = "btn small"; b.dataset.trailers = "agree"; b.textContent = T("Turn trailers on…");
           none.append(b);
         }
         return;
       }
       if (!d || !/^https:\/\/(www\.youtube(-nocookie)?\.com\/embed\/[\w-]+|embed\.nicovideo\.jp\/watch\/(sm|so|nm)\d+)$/.test(d.src || "")) {
-        if (none) none.lastChild.textContent = " No video was found for this entry. Paste a link under “Change video” to add one.";
+        if (none) none.lastChild.textContent = ` ${T("No video was found for this entry. Paste a link under “Change video” to add one.")}`;
         return;
       }
       const box = $(".video", trBox);
-      box.dataset.trailerSrc = d.src; box.dataset.trailerTitle = d.title || "Trailer";
+      box.dataset.trailerSrc = d.src; box.dataset.trailerTitle = d.title || T("Trailer");
       const b = document.createElement("button");
       b.type = "button"; b.className = "tr-load"; b.dataset.trailerLoad = "";
-      b.title = "Nothing is loaded from the video site until you click";
-      b.innerHTML = '<span>' + svgIcon("play") + ' Load the player</span>';
+      b.title = T("Nothing is loaded from the video site until you click");
+      b.innerHTML = `<span>${svgIcon("play")} ${TH("Load the player")}</span>`;
       box.replaceChildren(b);
       box.hidden = false;
       none?.remove();
       const note = $("[data-trailer-note]", trBox);
-      if (note) note.textContent = `${d.title ? d.title + " · " : ""}found automatically on ${d.kind === "niconico" ? "Niconico" : "YouTube"}`;
+      if (note) note.textContent = T("%sfound automatically on %s", d.title ? d.title + " · " : "", d.kind === "niconico" ? "Niconico" : "YouTube");
     }).catch(() => {
-      if (none) { none.classList.add("warn"); none.lastChild.textContent = " Couldn't look for a video just now."; }
+      if (none) { none.classList.add("warn"); none.lastChild.textContent = ` ${T("Couldn't look for a video just now.")}`; }
     });
   }
 
@@ -1760,7 +1757,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     try {
       await post(`/entry/${b.dataset.clearEnd}/quick`, { action: "clear_end" });
       b.closest(".stray-end-chip")?.remove();
-      toast("Finish date cleared");
+      toast(T("Finish date cleared"));
       setTimeout(() => reloadKeep(), 500);
     } catch (e) { toast(e.message); }
   });
@@ -1789,7 +1786,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     if (!pager || !list || !("IntersectionObserver" in window)) return;
     let next = pager.querySelector("a[data-next]")?.href;
     if (!next) return;
-    pager.innerHTML = '<span class="muted small seamless-status">Scroll for more…</span>';
+    pager.innerHTML = `<span class="muted small seamless-status">${TH("Scroll for more…")}</span>`;
     const status = pager.querySelector(".seamless-status");
     let busy = false;
     const gone = new AbortController();
@@ -1862,7 +1859,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       next = doc.querySelector(".pager a[data-next]")?.href || "";
       added++;
       const pg = doc.querySelector(".pager .muted")?.textContent || "";
-      status.textContent = next ? `Scroll for more… (${pg.toLowerCase()})` : "That's everything.";
+      status.textContent = next ? T("Scroll for more… (%s)", pg.toLowerCase()) : T("That's everything.");
       if (next) (window.requestIdleCallback || setTimeout)(fetchNext);
     };
     // three screens before the end. It goes on until the end is that far away
@@ -1873,13 +1870,13 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     const io = new IntersectionObserver(async (es) => {
       if (!es.some((e) => e.isIntersecting) || busy || !next) return;
       busy = true;
-      status.textContent = "Loading more…"; status.classList.add("loading");
+      status.textContent = T("Loading more…"); status.classList.add("loading");
       try {
         while (next && near()) await loadMore();
         // watched anew, so it reports again: when the end came close once more
         // before the browser noticed it had been far, it would stay silent
         io.unobserve(pager); if (next) io.observe(pager);
-      } catch (e) { status.textContent = "Couldn't load more — scroll to try again."; }
+      } catch (e) { status.textContent = T("Couldn't load more — scroll to try again."); }
       status.classList.remove("loading");
       busy = false;
     }, { rootMargin: `${AHEAD * 100}% 0px` });
@@ -1891,7 +1888,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       if ("scrollRestoration" in history) history.scrollRestoration = "manual";
       busy = true;
       (async () => {
-        status.textContent = "Bringing back where you were…"; status.classList.add("loading");
+        status.textContent = T("Bringing back where you were…"); status.classList.add("loading");
         try { while (added < saved.n && next) await loadMore(); } catch (e) {}
         status.classList.remove("loading");
         // twice: pictures above may still change the height on the first frame
@@ -2009,7 +2006,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       const r = await fetch(`/entry/${encodeURIComponent(b.dataset.invEdit)}/inventory/form?${q}`, { credentials: "same-origin" });
       if (!r.ok || r.redirected) throw new Error(r.status);
       const doc = new DOMParser().parseFromString(await r.text(), "text/html");
-      const x = document.createElement("button"); x.type = "button"; x.className = "icon-btn modal-x"; x.setAttribute("aria-label", "Close"); x.innerHTML = svgIcon("x");
+      const x = document.createElement("button"); x.type = "button"; x.className = "icon-btn modal-x"; x.setAttribute("aria-label", T("Close")); x.innerHTML = svgIcon("x");
       x.addEventListener("click", () => dlg.close());
       $("#modalBody").replaceChildren(x, ...[...doc.body.childNodes].map((n) => document.importNode(n, true)));
       dlg.showModal();
@@ -2027,10 +2024,10 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       const on = !b.classList.contains("on");
       b.classList.toggle("on", on);
       b.setAttribute("aria-pressed", on ? "true" : "false");
-      b.title = on ? "Remove from favourites" : "Add to favourites";
-      const lab = b.querySelector("span"); if (lab) lab.textContent = on ? "Favourited" : "Favourite";
+      b.title = on ? T("Remove from favourites") : T("Add to favourites");
+      const lab = b.querySelector("span"); if (lab) lab.textContent = on ? T("Favourited") : T("Favourite");
       sfx("tick");
-      toast(on ? "Added to favourites" : "Removed from favourites");
+      toast(on ? T("Added to favourites") : T("Removed from favourites"));
     } catch (e) { toast(e.message); }
   });
 
@@ -2045,9 +2042,9 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
         await post(`/entry/${fav.dataset.entry}/quick`, { action: "favorite" });
         const on = !fav.classList.contains("on");
         fav.classList.toggle("on", on);
-        fav.title = on ? "Remove from favourites" : "Add to favourites";
+        fav.title = on ? T("Remove from favourites") : T("Add to favourites");
         sfx("tick");
-        toast(on ? "Added to favourites" : "Removed from favourites");
+        toast(on ? T("Added to favourites") : T("Removed from favourites"));
       } catch (e) { toast(e.message); }
       return;
     }
@@ -2062,7 +2059,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       menu.className = "card-list-menu";
       menu.dataset.entry = id;
       menu.setAttribute("role", "menu");
-      menu.innerHTML = '<p class="muted small">Loading lists…</p>';
+      menu.innerHTML = `<p class="muted small">${TH("Loading lists…")}</p>`;
       document.body.append(menu);
       const r = lb.getBoundingClientRect();
       menu.style.top = Math.min(r.bottom + 6 + window.scrollY, window.scrollY + window.innerHeight - 260) + "px";
@@ -2070,24 +2067,24 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       listMenu = menu;
       const render = (j) => {
         menu.textContent = "";
-        const h = document.createElement("b"); h.textContent = "Add to list"; menu.append(h);
+        const h = document.createElement("b"); h.textContent = T("Add to list"); menu.append(h);
         (j.lists || []).forEach((l) => {
           const lab = document.createElement("label"); lab.className = "check";
           const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = l.in;
           cb.addEventListener("change", async () => {
-            try { await post(`/entry/${id}/lists.json`, { list: l.id, in: cb.checked ? "1" : "0" }); toast(cb.checked ? `Added to “${l.name}”` : `Removed from “${l.name}”`); }
+            try { await post(`/entry/${id}/lists.json`, { list: l.id, in: cb.checked ? "1" : "0" }); toast(cb.checked ? T("Added to “%s”", l.name) : T("Removed from “%s”", l.name)); }
             catch (e) { cb.checked = !cb.checked; toast(e.message); }
           });
           lab.append(cb, " " + l.name); menu.append(lab);
         });
         const nf = document.createElement("form"); nf.className = "row gap";
-        const ni = document.createElement("input"); ni.placeholder = "New list…"; ni.setAttribute("aria-label", "New list name");
-        const nb = document.createElement("button"); nb.className = "btn small"; nb.textContent = "Add";
+        const ni = document.createElement("input"); ni.placeholder = T("New list…"); ni.setAttribute("aria-label", T("New list name"));
+        const nb = document.createElement("button"); nb.className = "btn small"; nb.textContent = T("Add");
         nf.append(ni, nb);
         nf.addEventListener("submit", async (e) => {
           e.preventDefault();
           if (!ni.value.trim()) return;
-          try { render(await post(`/entry/${id}/lists.json`, { new_list: ni.value.trim(), in: "1" })); toast("Added to the new list"); }
+          try { render(await post(`/entry/${id}/lists.json`, { new_list: ni.value.trim(), in: "1" })); toast(T("Added to the new list")); }
           catch (err) { toast(err.message); }
         });
         menu.append(nf);
@@ -2124,14 +2121,14 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       if (nu) { // Next up: move the card on to the next one
         const bar = $(".pbar i", nu); if (bar) bar.style.width = j.pct + "%";
         const next = $(".nu-body .muted.small", nu);
-        if (next) next.textContent = j.status === "completed" ? "Finished" : `Next: #${j.progress + 1}${j.total ? ` (${j.progress}/${j.total})` : ""}`;
-        b.title = `Mark #${j.progress + 1} watched`;
+        if (next) next.textContent = j.status === "completed" ? T("Finished") : T("Next: #%s%s", j.progress + 1, j.total ? ` (${j.progress}/${j.total})` : "");
+        b.title = T("Mark #%s watched", j.progress + 1);
         if (j.status === "completed") nu.classList.add("done");
       }
       sfx(j.status === "completed" ? "complete" : "plus");
-      toast(`Progress ${j.progress}${j.total ? " / " + j.total : ""}${j.status === "completed" ? " — completed" : ""}`);
+      toast(T("Progress %s%s%s", j.progress, j.total ? " / " + j.total : "", j.status === "completed" ? " — completed" : ""));
     } catch (e) {
-      toast("Error: " + e.message);
+      toast(T("Error: %s", e.message));
     } finally {
       b.disabled = false;
     }
@@ -2145,15 +2142,15 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     dlg.innerHTML = `<form method="dialog" class="stack"><h2></h2><p class="note-warn small terms-warn" hidden></p>
       <p class="terms-lic"></p><p><a class="terms-link" target="_blank" rel="noopener"></a></p>
       <label class="check"><input type="checkbox" class="terms-ok"> <span></span></label>
-      <div class="row gap form-actions"><button class="btn ghost" value="no">Cancel</button><button class="btn primary terms-yes" value="yes" disabled>Turn on</button></div></form>`;
+      <div class="row gap form-actions"><button class="btn ghost" value="no">${TH("Cancel")}</button><button class="btn primary terms-yes" value="yes" disabled>${TH("Turn on")}</button></div></form>`;
     const q = (s) => dlg.querySelector(s);
-    q("h2").textContent = `Turn on ${d.terms}?`;
+    q("h2").textContent = T("Turn on %s?", d.terms);
     if (d.warnOn) { q(".terms-warn").hidden = false; q(".terms-warn").textContent = d.warnOn; }
-    q(".terms-lic").textContent = `${d.terms}'s data is used under: ${d.termsLicence}.`;
+    q(".terms-lic").textContent = T("%s's data is used under: %s.", d.terms, d.termsLicence);
     const a = q(".terms-link");
     if (/^https:\/\//.test(d.termsUrl)) a.href = d.termsUrl;
-    a.textContent = ("termsSite" in d ? `Its terms are on ${d.terms}'s site` : `Read ${d.terms}'s terms`) ; a.insertAdjacentHTML("beforeend", " " + svgIcon("external"));
-    q(".terms-ok + span").textContent = `I've read and agree to ${d.terms}'s terms`;
+    a.textContent = ("termsSite" in d ? T("Its terms are on %s's site", d.terms) : T("Read %s's terms", d.terms)) ; a.insertAdjacentHTML("beforeend", " " + svgIcon("external"));
+    q(".terms-ok + span").textContent = T("I've read and agree to %s's terms", d.terms);
     q(".terms-ok").addEventListener("change", (e) => { q(".terms-yes").disabled = !e.target.checked; });
     dlg.addEventListener("close", () => { const ok = dlg.returnValue === "yes"; dlg.remove(); resolve(ok); });
     document.body.append(dlg);
@@ -2260,7 +2257,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     if (el.scrollHeight <= el.clientHeight + 4) { b.remove(); el.classList.add("open"); return; }
     b.addEventListener("click", () => {
       el.classList.toggle("open");
-      b.textContent = el.classList.contains("open") ? "Show less" : "Show more";
+      b.textContent = el.classList.contains("open") ? T("Show less") : T("Show more");
     });
   });
 
@@ -2299,14 +2296,14 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
         const r = await fetch(`/jobs/${id}/status`, { credentials: "same-origin" });
         const j = await r.json();
         const st = $(".job-status", job);
-        if (st) st.textContent = j.status;
+        if (st) st.textContent = ({ running: T("running"), done: T("done"), failed: T("failed"), cancelled: T("cancelled") })[j.status] || j.status;
         $(".job-count", job).textContent = `${j.done}/${j.total}`;
         const cur = $(".job-current", job);
-        if (cur) cur.textContent = j.status === "running" ? (j.current ? "Currently: " + j.current : "Working…") : "";
+        if (cur) cur.textContent = j.status === "running" ? (j.current ? T("Currently: %s", j.current) : T("Working…")) : "";
         const pct = j.total ? Math.min(100, Math.floor((j.done * 100) / j.total)) : 0;
         $(".pbar i", job).style.width = pct + "%";
         // the tab title shows progress too: "Reviewing metadata (92%)"
-        const base = job.dataset.title || job.closest("main")?.querySelector("h1")?.textContent.trim() || "Working";
+        const base = job.dataset.title || job.closest("main")?.querySelector("h1")?.textContent.trim() || T("Working");
         document.title = j.status === "running" ? `${base} (${pct}%) · GoTracker` : `${base} · GoTracker`;
         const log = $(".log", job);
         const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 10;
@@ -2434,42 +2431,42 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     if (!host || e.shiftKey) return;
     e.preventDefault();
     const id = host.dataset.id;
-    const title = host.querySelector(".card-title, a.strong, .drow-title")?.textContent.trim() || "Entry";
+    const title = host.querySelector(".card-title, a.strong, .drow-title")?.textContent.trim() || T("Entry");
     const m = document.createElement("div");
     m.className = "ctx-menu";
     m.setAttribute("role", "menu");
     const item = (label, fn, cls) => { const b = document.createElement("button"); b.type = "button"; b.className = "ctx-item" + (cls ? " " + cls : ""); b.innerHTML = label; b.setAttribute("role", "menuitem"); b.addEventListener("click", async () => { closeCtx(); try { await fn(); } catch (err) { toast(err.message); } }); m.appendChild(b); return b; };
     const sep = () => m.appendChild(Object.assign(document.createElement("hr"), { className: "ctx-sep" }));
     m.appendChild(Object.assign(document.createElement("div"), { className: "ctx-head", textContent: title }));
-    item("Open", () => { location.href = `/entry/${id}`; });
-    item("Open in a new tab", () => { window.open(`/entry/${id}`, "_blank"); });
+    item(T("Open"), () => { location.href = `/entry/${id}`; });
+    item(T("Open in a new tab"), () => { window.open(`/entry/${id}`, "_blank"); });
     sep();
-    item("+1 progress", async () => { const j = await post(`/entry/${id}/quick`, { action: "inc" }); toast(`Progress: ${j.progress}${j.total ? "/" + j.total : ""}`); reloadKeep(); });
-    item("Edit score…", async () => {
-      const v = prompt(`Score for “${title}” (empty clears it):`);
+    item("+1 progress", async () => { const j = await post(`/entry/${id}/quick`, { action: "inc" }); toast(T("Progress: %s%s", j.progress, j.total ? "/" + j.total : "")); reloadKeep(); });
+    item(T("Edit score…"), async () => {
+      const v = prompt(T("Score for “%s” (empty clears it):", title));
       if (v === null) return;
-      await post(`/entry/${id}/quick`, { action: "score", value: v.trim() || "0" }); toast("Score saved"); reloadKeep();
+      await post(`/entry/${id}/quick`, { action: "score", value: v.trim() || "0" }); toast(T("Score saved")); reloadKeep();
     });
-    item("Quick edit…", () => { host.querySelector("[data-edit]")?.click() || (location.href = `/entry/${id}?edit=1`); });
+    item(T("Quick edit…"), () => { host.querySelector("[data-edit]")?.click() || (location.href = `/entry/${id}?edit=1`); });
     const sub = document.createElement("div"); sub.className = "ctx-sub";
-    sub.innerHTML = "<span class=\"ctx-sublabel\">Set status " + svgIcon("arrow-right") + "</span>";
+    sub.innerHTML = `<span class="ctx-sublabel">${TH("Set status")} ${svgIcon("arrow-right")}</span>`;
     const subList = document.createElement("div"); subList.className = "ctx-sublist";
-    statusChoices.forEach((s) => { const b = document.createElement("button"); b.type = "button"; b.className = "ctx-item"; b.textContent = s.l; b.addEventListener("click", async () => { closeCtx(); try { if (!(await quickStatus(id, s.v))) return; toast(`Status: ${s.l.trim()}`); reloadKeep(); } catch (err) { toast(err.message); } }); subList.appendChild(b); });
+    statusChoices.forEach((s) => { const b = document.createElement("button"); b.type = "button"; b.className = "ctx-item"; b.textContent = s.l; b.addEventListener("click", async () => { closeCtx(); try { if (!(await quickStatus(id, s.v))) return; toast(T("Status: %s", s.l.trim())); reloadKeep(); } catch (err) { toast(err.message); } }); subList.appendChild(b); });
     sub.appendChild(subList); m.appendChild(sub);
-    item("Toggle favourite", async () => { const j = await post(`/entry/${id}/quick`, { action: "favorite" }); toast(j.favorite ? "Added to favourites" : "Removed from favourites"); reloadKeep(); });
+    item(T("Toggle favourite"), async () => { const j = await post(`/entry/${id}/quick`, { action: "favorite" }); toast(j.favorite ? T("Added to favourites") : T("Removed from favourites")); reloadKeep(); });
     sep();
-    item("Scan for metadata (refresh)", async () => { toast("Refreshing metadata…"); await post(`/entry/${id}/refresh`, {}); toast("Metadata refreshed"); reloadKeep(); });
-    item("Find / replace metadata…", () => { location.href = `/entry/${id}/enrich`; });
+    item(T("Scan for metadata (refresh)"), async () => { toast(T("Refreshing metadata…")); await post(`/entry/${id}/refresh`, {}); toast(T("Metadata refreshed")); reloadKeep(); });
+    item(T("Find / replace metadata…"), () => { location.href = `/entry/${id}/enrich`; });
     sep();
-    item("Delete entry…", async () => {
-      if (!confirm(`Remove “${title}” from your library? This can't be undone.`)) return;
-      await post(`/entry/${id}/delete`, {}); toast("Removed"); host.remove();
+    item(T("Delete entry…"), async () => {
+      if (!confirm(T("Remove “%s” from your library? This can't be undone.", title))) return;
+      await post(`/entry/${id}/delete`, {}); toast(T("Removed")); host.remove();
     }, "danger");
-    if (document.body.dataset.purge) item("Purge (remove every trace)…", async () => {
-      if (!confirm(`Purge “${title}”?\n\nIt is removed as if it was never added: nothing is written to your history, its activity and history go, and its metadata and pictures too unless someone else tracks it.\n\nThis can't be undone.`)) return;
-      await post(`/entry/${id}/purge`, {}); toast("Purged"); host.remove();
+    if (document.body.dataset.purge) item(T("Purge (remove every trace)…"), async () => {
+      if (!confirm(T("Purge “%s”?\n\nIt is removed as if it was never added: nothing is written to your history, its activity and history go, and its metadata and pictures too unless someone else tracks it.\n\nThis can't be undone.", title))) return;
+      await post(`/entry/${id}/purge`, {}); toast(T("Purged")); host.remove();
     }, "danger");
-    const hint = document.createElement("div"); hint.className = "ctx-hint"; hint.textContent = "Right-click again for the browser menu"; m.appendChild(hint);
+    const hint = document.createElement("div"); hint.className = "ctx-hint"; hint.textContent = T("Right-click again for the browser menu"); m.appendChild(hint);
     document.body.appendChild(m);
     const r = m.getBoundingClientRect();
     const x = Math.min(e.clientX, innerWidth - r.width - 8), y = Math.min(e.clientY, innerHeight - r.height - 8);
@@ -2523,13 +2520,13 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     if (!b) return;
     const out = b.parentElement.querySelector(".test-result") || b.nextElementSibling;
     b.disabled = true;
-    if (out) { out.className = "test-result small"; out.textContent = "Testing…"; }
+    if (out) { out.className = "test-result small"; out.textContent = T("Testing…"); }
     try {
       // a folder / file typed in but not saved yet is tested too
       const pathIn = b.closest("tr, .mf-row")?.querySelector("input[data-pick]");
       const part = b.dataset.testPart; // one launcher of the installed games
       const j = await post(b.dataset.testUrl, pathIn ? { key: b.dataset.testProvider, path: part ? ["steam", "epic", "gog"].map((k) => `${k}=${k === part ? pathIn.value : ""}`).join(";") : pathIn.value } : { key: b.dataset.testProvider });
-      if (out) { out.classList.add(j.ok ? "ok" : "bad"); out.innerHTML = svgIcon(j.ok ? "check" : "x"); out.append(` ${j.message}${j.ms ? ` · ${j.ms} ms` : ""}`); }
+      if (out) { out.classList.add(j.ok ? "ok" : "bad"); out.innerHTML = svgIcon(j.ok ? "check" : "x"); out.append(` ${j.message}${j.ms ? ` · ${T("%s ms", j.ms)}` : ""}`); }
     } catch (err) { if (out) { out.classList.add("bad"); out.innerHTML = svgIcon("x"); out.append(" " + err.message); } }
     finally { b.disabled = false; }
   });
@@ -2650,14 +2647,14 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     return ok;
   };
   $$("[data-copy]").forEach((el) => el.addEventListener("click", async () => {
-    toast((await copyText(el.textContent.trim())) ? "Copied" : "Couldn't copy — select it and press Ctrl+C");
+    toast((await copyText(el.textContent.trim())) ? T("Copied") : T("Couldn't copy — select it and press Ctrl+C"));
   }));
   document.addEventListener("click", async (ev) => {
     const b = ev.target.closest("[data-copy-text]");
     if (!b) return;
     ev.preventDefault();
     const ok = await copyText(b.dataset.copyText);
-    toast(ok ? `Copied: ${b.dataset.copyText.slice(0, 80)}` : "Couldn't copy — select it and press Ctrl+C");
+    toast(ok ? T("Copied: %s", b.dataset.copyText.slice(0, 80)) : T("Couldn't copy — select it and press Ctrl+C"));
     b.closest("details")?.removeAttribute("open");
   });
   document.addEventListener("click", async (ev) => {
@@ -2665,7 +2662,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     if (!b) return;
     ev.preventDefault();
     const ok = await copyText(b.dataset.copyUrl);
-    toast(ok ? "Link copied" : "Couldn't copy the link");
+    toast(ok ? T("Link copied") : T("Couldn't copy the link"));
     if (ok) { b.classList.add("copied"); setTimeout(() => b.classList.remove("copied"), 1200); }
   });
 
@@ -2755,9 +2752,9 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
         const j = await r.json();
         if (!r.ok) throw new Error(j.error || r.statusText);
         modal.close();
-        toast(`Saved — ${j.status_label}`);
+        toast(T("Saved — %s", j.status_label));
         setTimeout(() => reloadKeep(), 350);
-      } catch (e) { toast("Error: " + e.message); }
+      } catch (e) { toast(T("Error: %s", e.message)); }
     });
   }
   modal?.addEventListener("click", (e) => { if (e.target === modal) modal.close(); });
@@ -2784,7 +2781,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     if (dragIds.length > 1) {
       const ghost = document.createElement("div");
       ghost.className = "drag-ghost";
-      ghost.textContent = `${dragIds.length} entries`;
+      ghost.textContent = T("%s entries", dragIds.length);
       document.body.appendChild(ghost);
       e.dataTransfer.setDragImage(ghost, 20, 20);
       setTimeout(() => ghost.parentNode && ghost.parentNode.removeChild(ghost), 0);
@@ -2793,7 +2790,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
   document.addEventListener("dragend", () => { document.querySelector(".lib-quick")?.classList.remove("drag-on"); $$(".dragging").forEach((c) => c.classList.remove("dragging")); $$(".drop-ok").forEach((t) => t.classList.remove("drop-ok")); dragId = null; dragIds = []; });
   const bulkDrop = async (op, value) => {
     try { const j = await post("/entries/bulk", { ids: dragIds.join(","), op, value }); toast(j.ok); window.gtKeepUndo?.(j); setTimeout(() => reloadKeep(), 400); }
-    catch (err) { toast("Error: " + err.message); }
+    catch (err) { toast(T("Error: %s", err.message)); }
   };
   $$("[data-drop]").forEach((tab) => {
     tab.addEventListener("dragover", (e) => { if (dragId) { e.preventDefault(); tab.classList.add("drop-ok"); } });
@@ -2816,7 +2813,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     const d = { action: "open" };
     if (b.dataset.f) d.f = b.dataset.f;
     if (b.dataset.reveal) d.reveal = "1";
-    try { const j = await post(`/entry/${b.dataset.open}/open`, d); toast(j.ok || "Opened"); } catch (e) { toast(e.message); }
+    try { const j = await post(`/entry/${b.dataset.open}/open`, d); toast(j.ok || T("Opened")); } catch (e) { toast(e.message); }
   });
   $$("[data-findlocal]").forEach((b) => b.addEventListener("click", async () => {
     b.disabled = true;
@@ -2826,8 +2823,8 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       const dl = $("#localHits"), inp = b.form.querySelector("input[name=local_path]");
       dl.innerHTML = "";
       (hits || []).forEach((h) => { const o = document.createElement("option"); o.value = h.Path; dl.appendChild(o); });
-      if (hits && hits.length) { inp.value = hits[0].Path; toast(`Found ${hits.length} match${hits.length > 1 ? "es" : ""} — check and press Link`); }
-      else toast("Nothing found in the media folders (Data Providers → Media folders)");
+      if (hits && hits.length) { inp.value = hits[0].Path; toast(TN(hits.length > 1, "Found %s matches — check and press Link", "Found %s match — check and press Link", hits.length)); }
+      else toast(T("Nothing found in the media folders (Data Providers → Media folders)"));
     } catch (e) { toast(e.message); } finally { b.disabled = false; }
   }));
 
@@ -2843,7 +2840,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     const paint = () => {
       const done = n > 0 && n <= prog();
       btn.classList.toggle("on", done); btn.disabled = done;
-      btn.querySelector("span").textContent = done ? `${unit[0].toUpperCase() + unit.slice(1)} ${n} read` : `Mark ${unit} ${n} as read`;
+      btn.querySelector("span").textContent = done ? T("%s %s read", unit[0].toUpperCase() + unit.slice(1), n) : T("Mark %s %s as read", unit, n);
     };
     paint();
     const mark = async (auto) => {
@@ -2852,7 +2849,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       try {
         await post(`/entry/${pg.dataset.entry}/quick`, { action: "progress", value: n });
         pg.dataset.progress = String(n); paint();
-        toast(`${auto ? "You reached the end: " : ""}${unit} ${n} marked as read`);
+        toast(T("%s%s %s marked as read", auto ? `${T("You reached the end:")} ` : "", unit, n));
       } catch (e) { toast(e.message); }
       busy = false;
     };
@@ -2896,14 +2893,14 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       if (n < 1 || n >= pages.length - 1) return;
       // the pages above have to be there first, or the page would slide away
       pages.slice(0, n + 1).forEach((p) => { p.loading = "eager"; });
-      Promise.all(pages.slice(0, n).map((p) => p.complete || new Promise((ok) => { p.onload = p.onerror = ok; }))).then(() => { if (window.scrollY < 200) { pages[n].scrollIntoView(); toast(`Opened at page ${n + 1}, where you left off`); } });
+      Promise.all(pages.slice(0, n).map((p) => p.complete || new Promise((ok) => { p.onload = p.onerror = ok; }))).then(() => { if (window.scrollY < 200) { pages[n].scrollIntoView(); toast(T("Opened at page %s, where you left off", n + 1)); } });
     }).catch(() => {});
     if (pages.length && "IntersectionObserver" in window) {
       const seen = new Set();
       const io = new IntersectionObserver((es) => {
         es.forEach((e) => { if (e.isIntersecting) seen.add(e.target); else seen.delete(e.target); });
         const on = pages.findIndex((p) => seen.has(p));
-        if (on >= 0 && posEl) posEl.textContent = `Page ${on + 1} of ${pages.length}`;
+        if (on >= 0 && posEl) posEl.textContent = T("Page %s of %s", on + 1, pages.length);
         if (on >= 0) cPage(on);
         // the last page in view, after you scrolled (or when everything fits): read
         // the last page in view (once the pages have arrived), after you scrolled
@@ -3109,7 +3106,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     if (sel.value !== "__search") return;
     const inp = document.createElement("input");
     inp.type = "search"; inp.name = "genre"; inp.setAttribute("list", "genreList");
-    inp.placeholder = "Type a genre…"; inp.setAttribute("aria-label", "Search genres"); inp.className = "genre-search";
+    inp.placeholder = T("Type a genre…"); inp.setAttribute("aria-label", T("Search genres")); inp.className = "genre-search";
     const opts = $$("#genreList option").map((o) => o.value.toLowerCase());
     inp.addEventListener("input", () => { if (opts.includes(inp.value.toLowerCase())) inp.form.requestSubmit(); });
     sel.replaceWith(inp);
@@ -3178,22 +3175,22 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     const boxes = $$(".sel");
     const on = boxes.some((c) => !c.checked); // all ticked already: a second press clears
     boxes.forEach((c) => { c.checked = on; c.closest(".card,tr")?.classList.toggle("picked", on); });
-    $("#bulkAll").lastChild.textContent = on ? " Select none" : " Select all";
+    $("#bulkAll").lastChild.textContent = on ? ` ${T("Select none")}` : ` ${T("Select all")}`;
     updateBulk();
   });
   $("#bulkApply")?.addEventListener("click", async () => {
     const ids = selected();
     const v = $("#bulkOp").value;
-    if (!ids.length) return toast("Select some entries first");
-    if (!v) return toast("Choose an action");
+    if (!ids.length) return toast(T("Select some entries first"));
+    if (!v) return toast(T("Choose an action"));
     let [op, value] = v.split("|");
-    if (op === "tag") { value = prompt("Tag to add to " + ids.length + " entries:"); if (!value) return; }
-    if (op === "untag") { value = prompt("Tag to take off " + ids.length + " entries:", $("[data-page-tag]")?.dataset.pageTag || ""); if (!value) return; }
-    if (op === "score") { value = prompt("Score for " + ids.length + " entries (0 clears):"); if (value === null) return; }
-    if (op === "delete" && !confirm(`Remove ${ids.length} entries and their history from your library?`)) return;
-    if (op === "clearmeta" && !confirm(`Clear the fetched metadata of ${ids.length} entries? Descriptions, pictures, genres, tags, cast, ratings and episode lists go; your status, scores and notes stay. Fetch it again with Refresh or the Metadata scanner.`)) return;
+    if (op === "tag") { value = prompt(T("Tag to add to %s entries:", ids.length)); if (!value) return; }
+    if (op === "untag") { value = prompt(T("Tag to take off %s entries:", ids.length), $("[data-page-tag]")?.dataset.pageTag || ""); if (!value) return; }
+    if (op === "score") { value = prompt(T("Score for %s entries (0 clears):", ids.length)); if (value === null) return; }
+    if (op === "delete" && !confirm(T("Remove %s entries and their history from your library?", ids.length))) return;
+    if (op === "clearmeta" && !confirm(T("Clear the fetched metadata of %s entries? Descriptions, pictures, genres, tags, cast, ratings and episode lists go; your status, scores and notes stay. Fetch it again with Refresh or the Metadata scanner.", ids.length))) return;
     try { const j = await post("/entries/bulk", { ids: ids.join(","), op, value }); toast(j.ok); window.gtKeepUndo?.(j); setTimeout(() => reloadKeep(), 500); }
-    catch (e) { toast("Error: " + e.message); }
+    catch (e) { toast(T("Error: %s", e.message)); }
   });
 
   // ---------- drag a card onto a sidebar category to move it ----------
@@ -3207,13 +3204,13 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       if (!id) return;
       if (dragIds.length > 1) return bulkDrop("move", a.dataset.movetype);
       try { const j = await post(`/entry/${id}/move`, { type: a.dataset.movetype }); toast(j.ok); setTimeout(() => reloadKeep(), 500); }
-      catch (err) { toast("Error: " + err.message); }
+      catch (err) { toast(T("Error: %s", err.message)); }
     });
   });
   $$("[data-move-form]").forEach((f) => f.addEventListener("submit", async (e) => {
     e.preventDefault();
     try { const j = await post(`/entry/${f.dataset.moveForm}/move`, { type: f.type.value }); toast(j.ok); setTimeout(() => reloadKeep(), 500); }
-    catch (err) { toast("Error: " + err.message); }
+    catch (err) { toast(T("Error: %s", err.message)); }
   }));
 
   // ---------- +/- steppers, scores coloured from red (0) to green (max) ----------
@@ -3301,7 +3298,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
         const chip = $(".status-chip");
         if (chip) { chip.style.color = j.status_color || ""; const ic = chip.querySelector("svg"); chip.textContent = " " + (j.status_text || j.status_label); if (ic) chip.prepend(ic); }
         if (tracker) { const ts = tracker.querySelector("select[name=status]"); if (ts) ts.value = j.status_value; }
-        toast(`Now: ${j.status_text || j.status_label}`);
+        toast(T("Now: %s", j.status_text || j.status_label));
       }
       // dates the status change filled in
       if (tracker) {
@@ -3326,9 +3323,9 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
           if (small) { const s = document.createElement("small"); s.textContent = small; dd.append(" ", s); }
           return el;
         };
-        set("mine", "Your score", j.score_display, "", true)?.style.setProperty("--sc", `hsl(${Math.floor(j.score * 1.2)}, 70%, 50%)`);
-        set("start", "Started", j.start_text, "", false, j.start_date);
-        set("end", "Finished", j.start_text && j.end_text, j.took_text, false, j.end_date);
+        set("mine", T("Your score"), j.score_display, "", true)?.style.setProperty("--sc", `hsl(${Math.floor(j.score * 1.2)}, 70%, 50%)`);
+        set("start", T("Started"), j.start_text, "", false, j.start_date);
+        set("end", T("Finished"), j.start_text && j.end_text, j.took_text, false, j.end_date);
         sl.hidden = !sl.children.length;
       }
       // the score's meaning from your score guide, in the tooltip
@@ -3362,7 +3359,7 @@ ${k} = ${g[k]}` : "");
       else if (k === "rep+" || k === "rep-") { sfx("plus"); send({ action: "repeats_step", value: k === "rep+" ? "1" : "-1" }); }
       // the video player's buttons
       else if (k === "complete") { send({ action: "complete" }).then(() => { if (qb.dataset.status === "completed") b.remove(); }); }
-      else if (k === "rewatch") { sfx("plus"); send({ action: "repeats_step", value: "1" }).then(() => toast("Counted as rewatched")); }
+      else if (k === "rewatch") { sfx("plus"); send({ action: "repeats_step", value: "1" }).then(() => toast(T("Counted as rewatched"))); }
       else {
         // whole points on 10-point scales (5 on the 100-point one); typing still allows decimals
         const max = parseFloat(score?.max) || 10;
@@ -3380,7 +3377,7 @@ ${k} = ${g[k]}` : "");
         status.value = qb.dataset.status;
         const f = document.querySelector(`form[action="/entry/${id}/delete"]`);
         if (f) { f.requestSubmit(); return; }
-        if (!confirm("Remove this entry and its history from your library? (Local media files are not affected.)")) return;
+        if (!confirm(T("Remove this entry and its history from your library? (Local media files are not affected.)"))) return;
         try { await post(`/entry/${id}/delete`, {}); location.href = "/"; } catch (err) { toast(err.message); }
         return;
       }
@@ -3416,7 +3413,7 @@ ${k} = ${g[k]}` : "");
         doc.querySelectorAll("option[value=__remove], option[disabled]").forEach((o) => o.remove());
         peek.replaceChildren(...[...doc.body.childNodes].map((n) => document.importNode(n, true)));
         const sc = $(".qb-scoreval", peek); if (sc) { colorScore(sc); fmtScore(sc); }
-      } catch (e) { if (my === seq) peek.textContent = "This title couldn't be shown."; }
+      } catch (e) { if (my === seq) peek.textContent = T("This title couldn't be shown."); }
     };
     document.addEventListener("click", (e) => {
       if (!wide() || e.ctrlKey || e.metaKey || e.shiftKey || e.button || e.defaultPrevented) return;
@@ -3462,7 +3459,7 @@ ${k} = ${g[k]}` : "");
       if (bar) { bar.style.width = j.pct + "%"; bar.parentElement.style.setProperty("--pct", j.pct); }
       if (pct) pct.textContent = j.pct + "%";
       if (warn) warn.hidden = !(j.status === "completed" && j.score === undefined);
-      if (j.status_value && j.status_value !== q.dataset.status) { if (j.status === "completed") sfx("complete"); q.dataset.status = j.status_value; if (st) st.value = j.status_value; toast(`Now: ${j.status_text}`); }
+      if (j.status_value && j.status_value !== q.dataset.status) { if (j.status === "completed") sfx("complete"); q.dataset.status = j.status_value; if (st) st.value = j.status_value; toast(T("Now: %s", j.status_text)); }
       q.classList.remove("saved"); void q.offsetWidth; q.classList.add("saved");
     };
     const quick = async (q, data) => { try { saved(await post(`/entry/${q.dataset.entry}/quick`, data)); } catch (e) { toast(e.message); } };
@@ -3555,7 +3552,7 @@ ${k} = ${g[k]}` : "");
     const any = $$('input[type=checkbox]', f).some((c) => c.checked && (c.dataset.group === g || c.name === g));
     if (!any) {
       e.preventDefault();
-      toast("Nothing is selected: tick at least one title first.");
+      toast(T("Nothing is selected: tick at least one title first."));
     }
   }));
 
@@ -3566,8 +3563,8 @@ ${k} = ${g[k]}` : "");
     box.className = "chips-editor";
     const typer = document.createElement("input");
     typer.className = "chips-input";
-    typer.placeholder = "Add…";
-    typer.setAttribute("aria-label", "Add a tag");
+    typer.placeholder = T("Add…");
+    typer.setAttribute("aria-label", T("Add a tag"));
     input.type = "hidden";
     input.after(box);
     // suggestions: typing shows matches; the most used ones are one click away
@@ -3595,7 +3592,7 @@ ${k} = ${g[k]}` : "");
         x.type = "button";
         x.className = "chip-x";
         x.textContent = "×";
-        x.title = "Remove " + t;
+        x.title = T("Remove %s", t);
         x.addEventListener("click", () => { items.splice(i, 1); sync(); render(); });
         c.append(label, x);
         c.addEventListener("dragstart", (e) => { dragFrom = i; c.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", t); });
@@ -3611,7 +3608,7 @@ ${k} = ${g[k]}` : "");
           sync(); render();
         });
         label.addEventListener("dblclick", () => {
-          const v = prompt("Rename", t);
+          const v = prompt(T("Rename"), t);
           if (v && v.trim()) { items[i] = v.trim(); sync(); render(); }
         });
         box.append(c);
@@ -3621,7 +3618,7 @@ ${k} = ${g[k]}` : "");
         quick.textContent = "";
         const have = new Set(items.map((x) => x.toLowerCase()));
         const opts = [...dl.options].map((o) => o.value).filter((v) => !have.has(v.toLowerCase())).slice(0, 14);
-        if (opts.length) { const l = document.createElement("span"); l.className = "muted small"; l.textContent = "Add:"; quick.append(l); }
+        if (opts.length) { const l = document.createElement("span"); l.className = "muted small"; l.textContent = T("Add:"); quick.append(l); }
         opts.forEach((v) => {
           const b = document.createElement("button"); b.type = "button"; b.className = "chip-suggest"; b.textContent = "+ " + v;
           b.addEventListener("click", () => { items.push(v); sync(); render(); });
@@ -3658,7 +3655,7 @@ ${k} = ${g[k]}` : "");
       f.elements[k].value = t[k] || "";
     });
     if (t.condition && f.elements.condition) f.elements.condition.value = t.condition;
-    toast("Filled in from “" + t.name + "”");
+    toast(T("Filled in from “%s”", t.name));
   });
 
   // ---------- covers rise in as they come into view ----------
@@ -3713,7 +3710,7 @@ ${k} = ${g[k]}` : "");
     // a link under a trailer to watch it on the site itself
     const watchOn = (site, url) => {
       const a = document.createElement("div"); a.className = "hp-actions";
-      const l = document.createElement("a"); l.className = "btn small"; l.href = url; l.target = "_blank"; l.rel = "noopener"; l.textContent = `Watch on ${site} `; l.insertAdjacentHTML("beforeend", svgIcon("external"));
+      const l = document.createElement("a"); l.className = "btn small"; l.href = url; l.target = "_blank"; l.rel = "noopener"; l.textContent = `${T("Watch on %s", site)} `; l.insertAdjacentHTML("beforeend", svgIcon("external"));
       a.append(l); return a;
     };
     // the "Currently playing" line: the words scroll sideways when they don't
@@ -3786,7 +3783,7 @@ ${k} = ${g[k]}` : "");
         v.addEventListener("error", () => v.remove(), { once: true });
         if (Number.isInteger(pick.sub)) { // subtitles, as in GoTracker's player (Settings → Video player)
           const tr = document.createElement("track");
-          tr.kind = "subtitles"; tr.default = true; tr.srclang = "und"; tr.label = "Subtitles";
+          tr.kind = "subtitles"; tr.default = true; tr.srclang = "und"; tr.label = T("Subtitles");
           tr.src = `/media/${d.entry || d.local.split("/")[2]}/${pick.i}/sub/${pick.sub}`;
           v.append(tr);
           v.addEventListener("loadedmetadata", () => { for (const t of v.textTracks) t.mode = "showing"; }, { once: true });
@@ -3808,7 +3805,7 @@ ${k} = ${g[k]}` : "");
         pop.classList.add("has-yt"); // the card takes the mouse so you can click what's playing
         const entry = d.entry || d.local.split("/")[2];
         const playHere = () => { location.href = `/play/${entry}?f=${pick.i}&t=${Math.floor(v.currentTime || 0)}`; };
-        v.title = "Click to keep watching in GoTracker's player";
+        v.title = T("Click to keep watching in GoTracker's player");
         v.style.cursor = "pointer";
         v.addEventListener("click", playHere);
         const acts = document.createElement("div");
@@ -3826,19 +3823,19 @@ ${k} = ${g[k]}` : "");
           b.append(svg);
           return b;
         };
-        const b1 = icoBtn([["M7 4.5 19 12 7 19.5z", true]], "Play here", "Play here: carry on in GoTracker's player from this moment", true);
+        const b1 = icoBtn([["M7 4.5 19 12 7 19.5z", true]], T("Play here"), T("Play here: carry on in GoTracker's player from this moment"), true);
         b1.addEventListener("click", playHere); acts.append(b1);
-        const b0 = icoBtn([["M19 4.5 9 12l10 7.5z", true], ["M5 5v14"]], "Play from the start", "Play this file from the beginning");
+        const b0 = icoBtn([["M19 4.5 9 12l10 7.5z", true], ["M5 5v14"]], T("Play from the start"), T("Play this file from the beginning"));
         b0.addEventListener("click", () => { location.href = `/play/${entry}?f=${pick.i}&start=1`; }); acts.append(b0);
         if (d.can_open) {
-          const b2 = icoBtn([["M14 4h6v6"], ["M20 4 10 14"], ["M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"]], "Open in my player", "Open the file in your own video player (VLC, mpv…) on this computer");
+          const b2 = icoBtn([["M14 4h6v6"], ["M20 4 10 14"], ["M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"]], T("Open in my player"), T("Open the file in your own video player (VLC, mpv…) on this computer"));
           b2.dataset.open = entry; b2.dataset.f = pick.i;
           acts.append(b2);
         }
         pop.append(acts);
         // what's playing, in small green text (scrolls when it's long; the time stays visible)
-        const what = pick.ep ? `Local episode ${pick.ep}` : "Local file";
-        const nl = nowLine(`Currently playing: ${what}${pick.name ? " · " + pick.name : ""}`);
+        const what = pick.ep ? T("Local episode %s", pick.ep) : T("Local file");
+        const nl = nowLine(T("Currently playing: %s%s", what, pick.name ? " · " + pick.name : ""));
         const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
         const paint = () => { nl.time.textContent = fmt(v.currentTime || 0); };
         v.addEventListener("timeupdate", paint);
@@ -3847,19 +3844,19 @@ ${k} = ${g[k]}` : "");
         if (bg && bg.startsWith("/")) { body.classList.add("with-bg"); body.style.setProperty("--hp-bg", `url("${bg.replace(/"/g, "%22")}")`); }
       } else if (d.trailer && trailerVol !== undefined && /^https:\/\/embed\.nicovideo\.jp\/watch\/(sm|so|nm)\d+$/.test(d.trailer)) {
         // Niconico's own embedded player, as Niconico provides it, once it's clicked
-        pop.append(clickToPlay(bg, `Play ${d.trailer_title || "the video"} (Niconico)`, () => {
+        pop.append(clickToPlay(bg, T("Play %s (Niconico)", d.trailer_title || "the video"), () => {
           const f = document.createElement("iframe");
           f.className = "hp-video";
           f.allow = "autoplay; encrypted-media; fullscreen";
           f.allowFullscreen = true; // the player's maximize button
           f.referrerPolicy = "strict-origin";
-          f.title = "Video (Niconico)";
+          f.title = T("Video (Niconico)");
           f.src = d.trailer + "?autoplay=1";
           return f;
         }));
         pop.classList.add("has-yt");
         pop.append(watchOn("Niconico", "https://www.nicovideo.jp/watch/" + d.trailer.split("/").pop()));
-        pop.append(nowLine(`Video: ${d.trailer_title || "Video"} (Niconico${d.trailer_auto ? ", found automatically" : ""})`).box);
+        pop.append(nowLine(T("Video: %s (Niconico%s)", d.trailer_title || T("Video"), d.trailer_auto ? T(", found automatically") : "")).box);
         if (bg && bg.startsWith("/")) { body.classList.add("with-bg"); body.style.setProperty("--hp-bg", `url("${bg.replace(/"/g, "%22")}")`); }
       } else if (d.trailer && trailerVol !== undefined && /^https:\/\/www\.youtube(-nocookie)?\.com\/embed\/[\w-]+/.test(d.trailer)) {
         // the trailer plays where the picture was; the picture moves behind the text, blurred and faint
@@ -3872,7 +3869,7 @@ ${k} = ${g[k]}` : "");
           f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
           f.allowFullscreen = true; // YouTube's maximize button
           f.referrerPolicy = "strict-origin";
-          f.title = "Trailer";
+          f.title = T("Trailer");
           // YouTube's player as YouTube shows it (its title, logo and links stay visible and
           // clickable, as YouTube's terms require), at least 200 px tall
           f.src = `${d.trailer.split("?")[0]}?autoplay=1&playsinline=1&rel=0&iv_load_policy=3&loop=1&playlist=${encodeURIComponent(vid)}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
@@ -3882,10 +3879,10 @@ ${k} = ${g[k]}` : "");
           f.addEventListener("load", () => { ytVolume(f, vol, false); ytGuard(f, makeYt); }, { once: true });
           return f;
         };
-        pop.append(clickToPlay(bg, `Play ${d.trailer_title || "the trailer"} (YouTube)`, makeYt));
+        pop.append(clickToPlay(bg, T("Play %s (YouTube)", d.trailer_title || "the trailer"), makeYt));
         pop.classList.add("has-yt"); // the card takes the mouse so the player can be used
         pop.append(watchOn("YouTube", "https://www.youtube.com/watch?v=" + encodeURIComponent(vid)));
-        pop.append(nowLine(`Trailer: ${d.trailer_title || "Trailer"} (YouTube${d.trailer_auto ? ", found automatically" : ""})`).box);
+        pop.append(nowLine(T("Trailer: %s (YouTube%s)", d.trailer_title || T("Trailer"), d.trailer_auto ? T(", found automatically") : "")).box);
         if (bg && bg.startsWith("/")) { body.classList.add("with-bg"); body.style.setProperty("--hp-bg", `url("${bg.replace(/"/g, "%22")}")`); }
       } else if (bg && bg.startsWith("/")) { const im = document.createElement("div"); im.className = "hp-img"; im.style.backgroundImage = `url("${bg.replace(/"/g, "%22")}")`; pop.append(im); }
       const h = document.createElement("b"); h.textContent = d.title; body.append(h);
@@ -3897,9 +3894,9 @@ ${k} = ${g[k]}` : "");
       if (d.country || d.studio) {
         const from = document.createElement("div"); from.className = "hp-from";
         const bit = (icon, text, tip) => { const s = document.createElement("span"); s.innerHTML = icon; s.append(text); s.title = tip; from.append(s); return s; };
-        if (d.country) bit((d.flags || []).join("") || svgIcon("globe"), d.country, "Country of origin"); // flags are GoTracker's own drawings (flags.go)
+        if (d.country) bit((d.flags || []).join("") || svgIcon("globe"), d.country, T("Country of origin")); // flags are GoTracker's own drawings (flags.go)
         if (d.studio) {
-          const st = bit(svgIcon("building"), d.studio, d.studios || "Studio");
+          const st = bit(svgIcon("building"), d.studio, d.studios || T("Studio"));
           const logo = (u) => { const im = new Image(); im.className = "kv-logo"; im.alt = ""; im.decoding = "async"; im.onload = () => st.querySelector(".icon")?.replaceWith(im); im.src = u; };
           if (d.studioLogo) logo(d.studioLogo);
           // the first time it's being looked up: show it when it's there
@@ -3910,14 +3907,14 @@ ${k} = ${g[k]}` : "");
       // your files' quality and dynamic range ("4K", "HDR10"), from their names, or what's playing
       const qrow = document.createElement("div"); qrow.className = "hp-quality";
       const qb = (t, cls, tip) => { const s = document.createElement("span"); s.className = "q-badge " + cls; s.textContent = t; s.title = tip; qrow.append(s); return s; };
-      if (d.quality) qb(d.quality, "q-res", "Resolution of your copy (from its file names)");
-      if (d.hdr) qb(d.hdr, d.hdr === "SDR" ? "q-sdr" : "q-hdr", d.hdr === "SDR" ? "Standard dynamic range" : "High dynamic range (from the file names)");
+      if (d.quality) qb(d.quality, "q-res", T("Resolution of your copy (from its file names)"));
+      if (d.hdr) qb(d.hdr, d.hdr === "SDR" ? "q-sdr" : "q-hdr", d.hdr === "SDR" ? T("Standard dynamic range") : T("High dynamic range (from the file names)"));
       if (qrow.childElementCount) body.append(qrow);
       const hv = pop.querySelector("video.hp-video");
       if (hv && !d.quality) hv.addEventListener("loadedmetadata", () => {
         const h = hv.videoHeight; if (!h) return;
         const lbl = h >= 4000 ? "8K" : h >= 2000 ? "4K" : h >= 1400 ? "1440p" : h >= 1000 ? "HD 1080p" : h >= 700 ? "HD 720p" : `SD ${h}p`;
-        qb(lbl, "q-res", "Resolution of the file playing"); if (!qrow.isConnected) meta.after(qrow);
+        qb(lbl, "q-res", T("Resolution of the file playing")); if (!qrow.isConnected) meta.after(qrow);
       }, { once: true });
       const chips = document.createElement("div"); chips.className = "hp-chips";
       const chip = (t) => { const c = document.createElement("span"); c.className = "chip inline"; c.textContent = t; chips.append(c); };
@@ -3926,9 +3923,9 @@ ${k} = ${g[k]}` : "");
       if (d.score) { // your score stands out: bold, red (0) to green (10)
         const c = document.createElement("span"); c.className = "chip inline hp-myscore";
         c.style.setProperty("--sc", `hsl(${Math.round((d.score_pct || 0) * 1.2)}, 72%, 52%)`);
-        const bb = document.createElement("b"); bb.innerHTML = svgIcon("star"); bb.append(" " + d.score); c.append(bb); c.title = "Your score"; chips.append(c);
+        const bb = document.createElement("b"); bb.innerHTML = svgIcon("star"); bb.append(" " + d.score); c.append(bb); c.title = T("Your score"); chips.append(c);
       }
-      if (d.avg) chip("Avg " + d.avg);
+      if (d.avg) chip(T("Avg %s", d.avg));
       body.append(chips);
       if (d.total) { const b = document.createElement("div"); b.className = "ep-bar small"; const i = document.createElement("i"); i.style.width = (d.pct || 0) + "%"; b.append(i); body.append(b); }
       if (d.description) { const p = document.createElement("p"); p.textContent = d.description; body.append(p); }
@@ -3952,20 +3949,20 @@ ${k} = ${g[k]}` : "");
         svg.setAttribute("class", "icon"); svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("fill", "none"); svg.setAttribute("stroke", "currentColor");
         svg.setAttribute("stroke-width", "2"); svg.setAttribute("stroke-linecap", "round"); svg.setAttribute("stroke-linejoin", "round"); svg.setAttribute("aria-hidden", "true");
         ["M6 16V11a6 6 0 0 1 12 0v5l2 2H4z", "M10 20a2 2 0 0 0 4 0"].forEach((d) => { const pa = document.createElementNS("http://www.w3.org/2000/svg", "path"); pa.setAttribute("d", d); svg.append(pa); });
-        sm.append(svg, " Remind me"); rm.append(sm);
+        sm.append(svg, ` ${T("Remind me")}`); rm.append(sm);
         const list = document.createElement("div"); list.className = "hp-remind-list";
-        [["1h", "In an hour"], ["tonight", "Tonight"], ["tomorrow", "Tomorrow"], ["weekend", "At the weekend"], ["week", "Next week"]].forEach(([k, label]) => {
+        [["1h", T("In an hour")], ["tonight", T("Tonight")], ["tomorrow", T("Tomorrow")], ["weekend", T("At the weekend")], ["week", T("Next week")]].forEach(([k, label]) => {
           const b = document.createElement("button"); b.type = "button"; b.textContent = label;
           b.addEventListener("click", async () => {
-            try { const j = await post("/reminders", { action: "add", entry: id, text: "Watch / read / play this", in: k }); toast(j.ok || "Reminder set"); rm.open = false; }
+            try { const j = await post("/reminders", { action: "add", entry: id, text: T("Watch / read / play this"), in: k }); toast(j.ok || T("Reminder set")); rm.open = false; }
             catch (er) { toast(er.message); }
           });
           list.append(b);
         });
-        const more = document.createElement("a"); more.href = `/entry/${encodeURIComponent(id)}#reminders`; more.textContent = "Other time…"; list.append(more);
+        const more = document.createElement("a"); more.href = `/entry/${encodeURIComponent(id)}#reminders`; more.textContent = T("Other time…"); list.append(more);
         rm.append(list);
         rm.addEventListener("toggle", () => { if (rm.open) pop.classList.add("has-yt"); });
-        const open = document.createElement("a"); open.className = "btn small primary hp-open"; open.href = `/entry/${encodeURIComponent(id)}`; open.textContent = "Open entry";
+        const open = document.createElement("a"); open.className = "btn small primary hp-open"; open.href = `/entry/${encodeURIComponent(id)}`; open.textContent = T("Open entry");
         // one bar under the picture: what plays on the left, Open entry + Remind me on the right
         const right = document.createElement("span"); right.className = "hp-right";
         right.append(rm, open);
@@ -4021,7 +4018,7 @@ ${k} = ${g[k]}` : "");
         hpVol = Math.max(0, Math.min(1, (hpVol ?? (parseInt(document.body.dataset.trailer, 10) || 0) / 100) + step));
         if (f.src.includes("youtube")) ytVolume(f, Math.round(hpVol * 100));
       }
-      toast(`Volume ${Math.round(hpVol * 100)}%`);
+      toast(T("Volume %s%%", Math.round(hpVol * 100)));
     }, { passive: false });
     ["scroll", "mousedown", "keydown", "dragstart"].forEach((ev) => window.addEventListener(ev, (e) => { if (pop && e.target instanceof Node && pop.contains(e.target)) return; hide(); }, { passive: true, capture: true }));
     // the top bar and the sidebar: a card about to open doesn't, and one that's
@@ -4046,8 +4043,8 @@ ${k} = ${g[k]}` : "");
     try {
       const j = await fetch(`/library/${encodeURIComponent(el.dataset.libStorage)}/storage`, { credentials: "same-origin" }).then((r) => r.json());
       if (j.error) throw new Error(j.error);
-      if (el.dataset.short !== undefined) { el.querySelector("span").textContent = j.total; el.title = `metadata ${j.metadata} · images ${j.images} · image cache ${j.cache} · local files ${j.local}`; return; }
-      el.querySelector("span").textContent = `Storage: ${j.total} — metadata ${j.metadata} · images ${j.images} · image cache ${j.cache} · local files ${j.local}${j.files ? ` (${j.files} files${j.partial ? ", still counting" : ""})` : ""}`;
+      if (el.dataset.short !== undefined) { el.querySelector("span").textContent = j.total; el.title = `${T("metadata %s", j.metadata)} · ${T("images %s", j.images)} · ${T("image cache %s", j.cache)} · ${T("local files %s", j.local)}`; return; }
+      el.querySelector("span").textContent = `${T("Storage: %s — metadata %s", j.total, j.metadata)} · ${T("images %s", j.images)} · ${T("image cache %s", j.cache)} · ${T("local files %s%s", j.local, j.files ? ` ${T("(%s files%s)", j.files, j.partial ? T(", still counting") : "")}` : "")}`;
     } catch (e) { if (el.dataset.short !== undefined) el.querySelector("span").textContent = "–"; else el.remove(); }
   });
   // entry page: what a game takes on disk, measured when it isn't known yet
@@ -4155,15 +4152,15 @@ ${k} = ${g[k]}` : "");
     try {
       const r = await fetch(f.action, { method: "POST", body: new URLSearchParams(new FormData(f)), credentials: "same-origin", headers: { Accept: "application/json", "X-CSRF-Token": csrf } });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || "Refresh failed");
+      if (!r.ok) throw new Error(j.error || T("Refresh failed"));
       const page = await fetch(location.pathname, { credentials: "same-origin" });
-      if (!page.ok) throw new Error("Refresh failed");
+      if (!page.ok) throw new Error(T("Refresh failed"));
       const next = new DOMParser().parseFromString(await page.text(), "text/html").querySelector(sel);
-      if (!box || !next) throw new Error("Refreshed. Reload the page to see it");
+      if (!box || !next) throw new Error(T("Refreshed. Reload the page to see it"));
       const still = !!next.querySelector(`form[data-part-refresh="${part}"]`) && part === "spread";
       box.replaceChildren(...[...next.childNodes].map((n) => document.importNode(n, true)));
       [...box.children].forEach(window.gtPaneIn);
-      toast(still ? "Asked again, but there are no votes for this title yet" : "Refreshed");
+      toast(still ? T("Asked again, but there are no votes for this title yet") : T("Refreshed"));
     } catch (err) {
       btn.disabled = false; btn.classList.remove("loading");
       toast(err.message);
@@ -4175,7 +4172,7 @@ ${k} = ${g[k]}` : "");
     let turn = 0;
     const castOf = async (box, lang) => {
       const r = await fetch(`/entry/${box.dataset.cast}/cast` + (lang ? "?lang=" + encodeURIComponent(lang) : ""), { credentials: "same-origin" });
-      if (!r.ok) throw new Error("The cast couldn't be loaded");
+      if (!r.ok) throw new Error(T("The cast couldn't be loaded"));
       return new DOMParser().parseFromString(await r.text(), "text/html").body;
     };
     document.addEventListener("click", async (e) => {
@@ -4204,7 +4201,7 @@ ${k} = ${g[k]}` : "");
       try {
         const q = new URLSearchParams({ from: more.dataset.from, n: b.dataset.n, lang });
         const r = await fetch(`${more.dataset.peopleMore}?${q}`, { credentials: "same-origin" });
-        if (!r.ok) throw new Error("The list couldn't be loaded");
+        if (!r.ok) throw new Error(T("The list couldn't be loaded"));
         const got = new DOMParser().parseFromString(await r.text(), "text/html").body;
         if (me !== turn) return;
         const cells = [...got.querySelector(".people").children];
@@ -4260,7 +4257,7 @@ ${k} = ${g[k]}` : "");
     try {
       await post(`/entry/${inp.dataset.entry}/episode`, { episode: inp.dataset.episode, score: inp.value });
       const bar = $(`#epChart i[data-ep="${inp.dataset.episode}"]`), max = parseFloat(inp.max) || 10, v = parseFloat(inp.value);
-      if (bar) { const pct = isNaN(v) || v <= 0 ? 0 : (v / max) * 100; bar.style.height = pct ? pct + "%" : "2px"; bar.style.setProperty("--sc", pct ? `hsl(${Math.round(pct * 1.2)},70%,50%)` : "var(--line2)"); bar.dataset.tip = `Episode ${inp.dataset.episode}: ${inp.value || "not rated"}`; }
+      if (bar) { const pct = isNaN(v) || v <= 0 ? 0 : (v / max) * 100; bar.style.height = pct ? pct + "%" : "2px"; bar.style.setProperty("--sc", pct ? `hsl(${Math.round(pct * 1.2)},70%,50%)` : "var(--line2)"); bar.dataset.tip = T("Episode %s: %s", inp.dataset.episode, inp.value || "not rated"); }
       inp.classList.add("saved"); setTimeout(() => inp.classList.remove("saved"), 800);
     } catch (e) { toast(e.message); }
   });
@@ -4270,14 +4267,14 @@ ${k} = ${g[k]}` : "");
   const loadEpisodes = async (refresh) => {
     if (!epList) return;
     epList.classList.add("loading");
-    if (refresh || !epList.children.length || epList.dataset.load) epList.innerHTML = window.gtGhost("rows", 6, "Loading episodes");
+    if (refresh || !epList.children.length || epList.dataset.load) epList.innerHTML = window.gtGhost("rows", 6, T("Loading episodes"));
     try {
       const r = await fetch(`/entry/${epList.dataset.entry}/episodes${refresh ? "?refresh=1" : ""}`, { credentials: "same-origin" });
       epList.innerHTML = await r.text();
       delete epList.dataset.load;
       window.gtEpShow(epList);
       if (epList.querySelector(".ep-row")) $$(".ep-grid").forEach((g) => (g.hidden = true));
-    } catch (e) { epList.innerHTML = `<p class="muted">Could not load episodes: ${escapeHTML(e.message)}</p>`; }
+    } catch (e) { epList.innerHTML = `<p class="muted">${TH("Could not load episodes:")} ${escapeHTML(e.message)}</p>`; }
     epList.classList.remove("loading");
   };
   if (epList?.dataset.load) {
@@ -4333,7 +4330,7 @@ ${k} = ${g[k]}` : "");
         if (pct > 0) { g.fillStyle = accent; rr(x, y, Math.max(18, mw * pct), 18, 9); g.fill(); }
         y += 50;
       }
-      if (d.score) { g.fillStyle = muted; g.font = `500 24px ${font}`; g.fillText("My score", x, y); g.fillStyle = d.scoreColor || text; g.font = `700 46px ${font}`; g.fillText(d.score, x, y + 30); }
+      if (d.score) { g.fillStyle = muted; g.font = `500 24px ${font}`; g.fillText(T("My score"), x, y); g.fillStyle = d.scoreColor || text; g.font = `700 46px ${font}`; g.fillText(d.score, x, y + 30); }
     } else {
       g.fillStyle = muted; g.font = `500 24px ${font}`; g.fillText(d.sub || "", 80, 78);
       g.fillStyle = text; g.font = `700 50px ${font}`; g.fillText(fit(d.title || "", W - 160), 80, 110);
@@ -4344,7 +4341,7 @@ ${k} = ${g[k]}` : "");
         g.fillStyle = text; g.font = `700 40px ${font}`; g.fillText(fit(t[i * 2], tw - 30), tx + 18, 210);
         g.fillStyle = muted; g.font = `500 19px ${font}`; g.fillText(fit(t[i * 2 + 1], tw - 30), tx + 18, 266);
       }
-      g.fillStyle = text; g.font = `600 26px ${font}`; g.fillText("Badges" + (d.badgeCount ? "  ·  " + d.badgeCount : ""), 80, 345);
+      g.fillStyle = text; g.font = `600 26px ${font}`; g.fillText(T("Badges%s", d.badgeCount ? "  ·  " + d.badgeCount : ""), 80, 345);
       let bx = 80, by = 390;
       g.font = `500 20px ${font}`;
       for (const name of (d.badges || [])) {
@@ -4355,22 +4352,22 @@ ${k} = ${g[k]}` : "");
         g.fillStyle = text; g.fillText("★ " + name, bx + 12, by + 8);
         bx += w + 10;
       }
-      if (!(d.badges || []).length) { g.fillStyle = muted; g.fillText("No badges yet", 80, 390); }
+      if (!(d.badges || []).length) { g.fillStyle = muted; g.fillText(T("No badges yet"), 80, 390); }
     }
     g.fillStyle = muted; g.font = `600 20px ${font}`; g.textAlign = "right"; g.fillText("GoTracker", W - 70, H - 72); g.textAlign = "left";
     const blob = await new Promise((r) => c.toBlob(r, "image/png"));
-    if (!blob) { toast("Couldn't make the picture"); return; }
+    if (!blob) { toast(T("Couldn't make the picture")); return; }
     const url = URL.createObjectURL(blob);
     const name = (d.title || "gotracker").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").toLowerCase() + ".png";
     const dlg = document.createElement("dialog"); dlg.className = "share-dlg";
-    const im = document.createElement("img"); im.src = url; im.alt = "Picture to share";
+    const im = document.createElement("img"); im.src = url; im.alt = T("Picture to share");
     const row = document.createElement("div"); row.className = "row gap wrap";
     const mk = (label, cls, fn) => { const x = document.createElement("button"); x.type = "button"; x.className = "btn " + cls; x.textContent = label; x.addEventListener("click", fn); row.append(x); return x; };
-    mk("Download", "primary", () => { const a = document.createElement("a"); a.href = url; a.download = name; a.click(); });
-    if (navigator.clipboard && window.ClipboardItem) mk("Copy picture", "", async () => { try { await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); toast("Copied: paste it anywhere"); } catch (e) { toast("Your browser didn't allow copying, so use Download"); } });
+    mk(T("Download"), "primary", () => { const a = document.createElement("a"); a.href = url; a.download = name; a.click(); });
+    if (navigator.clipboard && window.ClipboardItem) mk(T("Copy picture"), "", async () => { try { await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); toast(T("Copied: paste it anywhere")); } catch (e) { toast(T("Your browser didn't allow copying, so use Download")); } });
     const file = new File([blob], name, { type: "image/png" });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) mk("Share…", "", () => navigator.share({ files: [file], title: d.title }).catch(() => {}));
-    mk("Close", "ghost", () => dlg.close());
+    if (navigator.canShare && navigator.canShare({ files: [file] })) mk(T("Share…"), "", () => navigator.share({ files: [file], title: d.title }).catch(() => {}));
+    mk(T("Close"), "ghost", () => dlg.close());
     dlg.append(im, row);
     dlg.addEventListener("close", () => { URL.revokeObjectURL(url); dlg.remove(); });
     document.body.append(dlg);
@@ -4383,11 +4380,7 @@ ${k} = ${g[k]}` : "");
       const lv = (v) => parseFloat(sel.querySelector(`option[value="${v}"]`)?.dataset.levels) || 0;
       if (lv(sel.value) < lv(was)) {
         const from = sel.querySelector(`option[value="${was}"]`).textContent, to = sel.selectedOptions[0].textContent;
-        if (!confirm(`“${to}” is less precise than “${from}”.
-
-Your scores are kept as they are, but any score you change while using it is saved at the new, rougher level. For example a 7.5 can become a 9 if you set it with smileys and later switch back.
-
-Switch anyway?`)) { sel.value = was; return; }
+        if (!confirm(T("“%s” is less precise than “%s”.\n\nYour scores are kept as they are, but any score you change while using it is saved at the new, rougher level. For example a 7.5 can become a 9 if you set it with smileys and later switch back.\n\nSwitch anyway?", to, from))) { sel.value = was; return; }
       }
       was = sel.value;
     });
@@ -4420,7 +4413,7 @@ Switch anyway?`)) { sel.value = was; return; }
     const inp = form?.querySelector('input[name="q"]');
     const box = $("#findResults");
     if (!form || !inp || !box) return;
-    const groups = [["titles", "In your library"], ["people", "People"], ["characters", "Characters"], ["studios", "Studios"], ["tags", "Genres & tags"]];
+    const groups = [["titles", T("In your library")], ["people", T("People")], ["characters", T("Characters")], ["studios", T("Studios")], ["tags", T("Genres & tags")]];
     let t = null, seq = 0;
     // ---- quick commands: "/a Frieren" searches anime, "/s Trigger" studios… ----
     const sel = form.querySelector('select[name="type"]');
@@ -4430,13 +4423,13 @@ Switch anyway?`)) { sel.value = was; return; }
     const has = (v) => !!sel?.querySelector(`option[value="${v}"]`);
     const webOpt = sel?.querySelector('option[value^="web:"]'); // your search engine comes first
     const CMDS = [
-      ["a", "anime", "Anime"], ["m", "movie", "Movies"], ["tv", "tv", "TV shows"], ["b", "book", "Books"],
-      ["ma", "manga", "Manga"], ["co", "comic", "Comics"], ["g", "game", "Games"], ["vn", "vn", "Visual novels"],
-      ["mu", "music", "Music"], ["p", "podcast", "Podcasts"], ["bg", "boardgame", "Board games"], ["f", "fanfic", "Fanfiction"],
-      ["th", "theatre", "Theatre"], ["cr", "course", "Courses"], ["mod", "mod", "Mods"],
-      ["off", "local", "Your library (offline)"], ["l", "local", "Your library (offline)"],
-      ["s", "studios", "Studios & publishers"], ["c", "people", "Characters & staff"], ["t", "tags", "Genres & tags"],
-      ["web", webOpt?.value || "web:google", `The web (${webOpt?.textContent || "Google"})`], ["ddg", "web:ddg", "The web (DuckDuckGo)"],
+      ["a", "anime", T("Anime")], ["m", "movie", T("Movies")], ["tv", "tv", "TV shows"], ["b", "book", T("Books")],
+      ["ma", "manga", T("Manga")], ["co", "comic", T("Comics")], ["g", "game", T("Games")], ["vn", "vn", T("Visual novels")],
+      ["mu", "music", T("Music")], ["p", "podcast", T("Podcasts")], ["bg", "boardgame", T("Board games")], ["f", "fanfic", T("Fanfiction")],
+      ["th", "theatre", T("Theatre")], ["cr", "course", T("Courses")], ["mod", "mod", T("Mods")],
+      ["off", "local", T("Your library (offline)")], ["l", "local", T("Your library (offline)")],
+      ["s", "studios", T("Studios & publishers")], ["c", "people", T("Characters & staff")], ["t", "tags", T("Genres & tags")],
+      ["web", webOpt?.value || "web:google", T("The web (%s)", webOpt?.textContent || T("Google"))], ["ddg", "web:ddg", T("The web (DuckDuckGo)")],
     ];
     let mode = ""; // studios | people | tags: your library only, one kind of result
     const paintIcon = () => {
@@ -4449,7 +4442,7 @@ Switch anyway?`)) { sel.value = was; return; }
     };
     const setMode = (m, label) => {
       mode = m;
-      if (cmdChip) { cmdChip.hidden = !m; cmdChip.textContent = m ? label + " " : ""; if (m) cmdChip.insertAdjacentHTML("beforeend", svgIcon("x")); cmdChip.title = "Click (or Backspace in an empty box) to search everything again"; }
+      if (cmdChip) { cmdChip.hidden = !m; cmdChip.textContent = m ? label + " " : ""; if (m) cmdChip.insertAdjacentHTML("beforeend", svgIcon("x")); cmdChip.title = T("Click (or Backspace in an empty box) to search everything again"); }
       paintIcon();
     };
     const applyCmd = () => {
@@ -4464,7 +4457,7 @@ Switch anyway?`)) { sel.value = was; return; }
     };
     const showHelp = () => {
       box.textContent = "";
-      const h = document.createElement("div"); h.className = "fr-head"; h.textContent = "Quick commands — type one, then a space"; box.append(h);
+      const h = document.createElement("div"); h.className = "fr-head"; h.textContent = T("Quick commands — type one, then a space"); box.append(h);
       CMDS.filter((c, i) => CMDS.findIndex((x) => x[1] === c[1]) === i && (["studios", "people", "tags"].includes(c[1]) || has(c[1]))).forEach((c) => {
         const b = document.createElement("button"); b.type = "button"; b.className = "fr-hit fr-cmd";
         const k = document.createElement("code"); k.textContent = "/" + c[0];
@@ -4486,7 +4479,7 @@ Switch anyway?`)) { sel.value = was; return; }
     // library only" unless the tick box under the results is off
     const onlinePh = inp.placeholder;
     const libName = (Array.from(sel?.options || []).find((o) => o.value === lib)?.textContent || "").trim();
-    const paintPh = () => { if (lib) inp.placeholder = libOnly() ? `Search ${libName || "this library"} (only your library)…` : onlinePh; };
+    const paintPh = () => { if (lib) inp.placeholder = libOnly() ? T("Search %s (only your library)…", libName || T("this library")) : onlinePh; };
     paintPh();
     const goLib = (q, where) => { location.href = `/library/${where}?q=${encodeURIComponent(q)}`; };
     form.addEventListener("submit", (e) => {
@@ -4530,7 +4523,7 @@ Switch anyway?`)) { sel.value = was; return; }
           });
         });
         if (sets?.results?.length) {
-          const h = document.createElement("div"); h.className = "fr-head"; h.textContent = "Settings"; box.append(h);
+          const h = document.createElement("div"); h.className = "fr-head"; h.textContent = T("Settings"); box.append(h);
           sets.results.slice(0, 4).forEach((x) => {
             const a = document.createElement("a"); a.href = x.url; a.className = "fr-hit fr-setting"; n++;
             const s = document.createElement("span"); s.className = "fr-noimg fr-set-ic"; s.setAttribute("aria-hidden", "true");
@@ -4544,18 +4537,18 @@ Switch anyway?`)) { sel.value = was; return; }
           const tg = document.createElement("label"); tg.className = "fr-offline";
           const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = libOnly();
           cb.addEventListener("change", () => { try { localStorage.setItem("gt-lib-offline", cb.checked ? "1" : "0"); } catch (er) {} paintPh(); run(); });
-          const sp = document.createElement("span"); sp.textContent = "Search this library only (nothing goes online)";
+          const sp = document.createElement("span"); sp.textContent = T("Search this library only (nothing goes online)");
           tg.append(cb, sp); box.prepend(tg);
           const here = document.createElement("button"); here.type = "button"; here.className = "fr-all";
-          here.textContent = `Show “${q}” in this library →`; here.addEventListener("click", () => goLib(q, lib));
+          here.textContent = T("Show “%s” in this library →", q); here.addEventListener("click", () => goLib(q, lib));
           if (libOnly()) box.append(here);
         }
         const every = document.createElement("button"); every.type = "button"; every.className = "fr-all fr-every";
-        every.textContent = `Search all offline libraries for “${q}” →`; every.addEventListener("click", () => goLib(q, "all"));
+        every.textContent = T("Search all offline libraries for “%s” →", q); every.addEventListener("click", () => goLib(q, "all"));
         box.append(every);
         const all = document.createElement("button"); all.type = "submit"; all.className = "fr-all";
         all.addEventListener("click", () => { form.dataset.online = "1"; });
-        all.textContent = libOnly() ? "Can't find what you're looking for? Search online →" : n ? `Search online for “${q}” →` : `Nothing in your library matches “${q}”. Search online →`;
+        all.textContent = libOnly() ? T("Can't find what you're looking for? Search online →") : n ? T("Search online for “%s” →", q) : T("Nothing in your library matches “%s”. Search online →", q);
         box.append(all);
         box.hidden = false;
       } catch (e) { box.hidden = true; }
@@ -4592,11 +4585,11 @@ Switch anyway?`)) { sel.value = was; return; }
       try {
         const j = await fetch(`/settings/find?q=${encodeURIComponent(q)}`, { credentials: "same-origin" }).then((r) => r.json());
         box.textContent = "";
-        if (!j.results.length) { const p = document.createElement("p"); p.className = "muted small"; p.textContent = "No setting matches “" + q + "”."; box.append(p); }
+        if (!j.results.length) { const p = document.createElement("p"); p.className = "muted small"; p.textContent = T("No setting matches “%s”.", q); box.append(p); }
         j.results.forEach((h) => {
           const a = document.createElement("a"); a.href = h.url; a.className = "sf-hit";
           const b = document.createElement("b"); b.textContent = h.label;
-          const w = document.createElement("small"); w.textContent = "Go to: " + h.where;
+          const w = document.createElement("small"); w.textContent = T("Go to: %s", h.where);
           a.append(b, w); box.append(a);
           a.addEventListener("click", () => { box.hidden = true; if (a.pathname === location.pathname) setTimeout(() => window.dispatchEvent(new HashChangeEvent("hashchange")), 0); });
         });
@@ -4616,7 +4609,7 @@ Switch anyway?`)) { sel.value = was; return; }
     const win = window.open("about:blank", "plexauth", "width=600,height=720");
     b.disabled = true;
     const old = b.textContent;
-    b.textContent = "Waiting for Plex…";
+    b.textContent = T("Waiting for Plex…");
     try {
       const start = await post("/data/plex/pin", {});
       if (start.error) throw new Error(start.error);
@@ -4627,13 +4620,13 @@ Switch anyway?`)) { sel.value = was; return; }
         if (r.error) throw new Error(r.error);
         if (r.done) {
           try { win?.close(); } catch (_) {}
-          toast(r.server ? `Signed in to Plex — server ${r.server}` : "Signed in to Plex — now enter your server address");
+          toast(r.server ? T("Signed in to Plex — server %s", r.server) : T("Signed in to Plex — now enter your server address"));
           setTimeout(() => location.reload(), 900);
           return;
         }
         if (win && win.closed && i > 3) break;
       }
-      toast("Plex sign-in was not finished");
+      toast(T("Plex sign-in was not finished"));
     } catch (e) { toast(e.message); }
     b.disabled = false;
     b.textContent = old;
@@ -4644,11 +4637,11 @@ Switch anyway?`)) { sel.value = was; return; }
     const loadSeasons = async () => {
       if (!seasonList.dataset.load) return;
       delete seasonList.dataset.load;
-      seasonList.innerHTML = window.gtGhost("cards", 4, "Loading seasons");
+      seasonList.innerHTML = window.gtGhost("cards", 4, T("Loading seasons"));
       try {
         const r = await fetch(`/entry/${seasonList.dataset.entry}/seasons`, { credentials: "same-origin" });
         seasonList.innerHTML = await r.text();
-      } catch (e) { seasonList.innerHTML = `<p class="muted">Could not load seasons: ${escapeHTML(e.message)}</p>`; }
+      } catch (e) { seasonList.innerHTML = `<p class="muted">${TH("Could not load seasons:")} ${escapeHTML(e.message)}</p>`; }
     };
     const pane = seasonList.closest("[data-pane]");
     if (pane && !pane.hidden) loadSeasons();
@@ -4662,7 +4655,7 @@ Switch anyway?`)) { sel.value = was; return; }
       try {
         const j = await post(`/entry/${b.dataset.entry}/quick`, { action: "progress", value: b.dataset.epProgress });
         $$(".ep-row").forEach((row) => row.classList.toggle("seen", parseInt(row.dataset.abs, 10) <= j.progress));
-        toast(`Progress set to ${j.progress}`);
+        toast(T("Progress set to %s", j.progress));
         // the counts, tabs and what's up next; the search and tab chosen stay
         const r = await fetch(`/entry/${b.dataset.entry}/episodes`, { credentials: "same-origin" });
         if (r.ok && epList) { epList.innerHTML = await r.text(); window.gtEpShow(epList); epList.querySelector(`.ep-row[data-abs="${row0}"] .ep-seen`)?.focus({ preventScroll: true }); }
@@ -4691,8 +4684,8 @@ Switch anyway?`)) { sel.value = was; return; }
         if (box) { box.hidden = false; box.value = j.value; }
       } else input.value = j.value ?? "";
       input.classList.add("date-flash");
-      toast(`Restored from ${j.source || "the linked source"} — press Save to keep it`);
-    } catch (err) { toast("Could not fetch: " + err.message); }
+      toast(T("Restored from %s — press Save to keep it", j.source || T("the linked source")));
+    } catch (err) { toast(T("Could not fetch: %s", err.message)); }
     finally { b.disabled = false; b.classList.remove("spin"); }
   }));
 
@@ -4760,10 +4753,8 @@ Switch anyway?`)) { sel.value = was; return; }
     const fmt = (t) => { t = Math.max(0, Math.floor(t || 0)); const m = Math.floor(t / 60), x = t % 60; return m + ":" + String(x).padStart(2, "0"); };
     const hideBar = () => { if (bar) bar.hidden = true; document.body.classList.remove("has-now-playing"); };
     const build = () => {
-      bar = document.createElement("div"); bar.className = "now-bar"; bar.setAttribute("role", "region"); bar.setAttribute("aria-label", "Now playing in another tab");
-      bar.innerHTML = '<img class="nb-art" alt=""><div class="nb-text"><small>Now playing in another tab</small><b class="nb-title"></b><span class="nb-sub"></span><div class="nb-prog"><i></i></div></div>' +
-        '<button type="button" class="nb-btn" data-nb="back" title="Back 10 seconds" aria-label="Back 10 seconds">−10</button><button type="button" class="nb-btn nb-play" data-nb="toggle" aria-label="Play or pause"></button>' +
-        '<button type="button" class="nb-btn" data-nb="fwd" title="Forward 10 seconds" aria-label="Forward 10 seconds">+10</button><a class="nb-btn nb-open" title="Open it here" aria-label="Open it here">' + svgIcon("external") + '</a><button type="button" class="nb-btn nb-x" title="Hide until something else plays" aria-label="Hide">' + svgIcon("x") + '</button>';
+      bar = document.createElement("div"); bar.className = "now-bar"; bar.setAttribute("role", "region"); bar.setAttribute("aria-label", T("Now playing in another tab"));
+      bar.innerHTML = `<img class="nb-art" alt=""><div class="nb-text"><small>${TH("Now playing in another tab")}</small><b class="nb-title"></b><span class="nb-sub"></span><div class="nb-prog"><i></i></div></div><button type="button" class="nb-btn" data-nb="back" title="${TH("Back 10 seconds")}" aria-label="${TH("Back 10 seconds")}">−10</button><button type="button" class="nb-btn nb-play" data-nb="toggle" aria-label="${TH("Play or pause")}"></button><button type="button" class="nb-btn" data-nb="fwd" title="${TH("Forward 10 seconds")}" aria-label="${TH("Forward 10 seconds")}">+10</button><a class="nb-btn nb-open" title="${TH("Open it here")}" aria-label="${TH("Open it here")}">${svgIcon("external")}</a><button type="button" class="nb-btn nb-x" title="${TH("Hide until something else plays")}" aria-label="${TH("Hide")}">${svgIcon("x")}</button>`;
       document.body.append(bar);
       bar.addEventListener("click", (e) => {
         const b = e.target.closest("[data-nb]");
@@ -4776,10 +4767,10 @@ Switch anyway?`)) { sel.value = was; return; }
       if (!bar) build();
       bar.hidden = false; document.body.classList.add("has-now-playing");
       const art = bar.querySelector(".nb-art"); if (cur.cover) { art.src = cur.cover; art.hidden = false; } else art.hidden = true;
-      bar.querySelector(".nb-title").textContent = cur.title || "A video";
+      bar.querySelector(".nb-title").textContent = cur.title || T("A video");
       bar.querySelector(".nb-sub").textContent = (cur.sub ? cur.sub + " · " : "") + fmt(cur.t) + (cur.d ? " / " + fmt(cur.d) : "");
       bar.querySelector(".nb-prog i").style.width = cur.d ? (cur.t / cur.d * 100) + "%" : "0";
-      const pb = bar.querySelector(".nb-play"); pb.innerHTML = svgIcon(cur.paused ? "play" : "pause"); pb.title = cur.paused ? "Play" : "Pause";
+      const pb = bar.querySelector(".nb-play"); pb.innerHTML = svgIcon(cur.paused ? "play" : "pause"); pb.title = cur.paused ? T("Play") : T("Pause");
       bar.querySelector(".nb-open").href = cur.url;
     };
     ch.onmessage = (e) => {
@@ -4824,11 +4815,11 @@ Switch anyway?`)) { sel.value = was; return; }
         const h = j.here, l = j.latest;
         // another file of this title was played later, on another device, and not finished
         if (l && l.file !== o.file && l.device_id !== dev && (!h || l.updated > h.updated) && l.pos > 30 && l.pos < l.dur - 30) {
-          o.show(`${l.ep ? "Episode " + l.ep : "Another file"} was left at ${fmt(l.pos)} on ${l.device} (${j.latest_ago}).`, null, `${o.tv ? "/tv" : ""}/play/${o.entry}?f=${l.f}&t=${Math.floor(l.pos)}`);
+          o.show(T("%s was left at %s on %s (%s).", l.ep ? T("Episode %s", l.ep) : T("Another file"), fmt(l.pos), l.device, j.latest_ago), null, `${o.tv ? "/tv" : ""}/play/${o.entry}?f=${l.f}&t=${Math.floor(l.pos)}`);
           return;
         }
         if (!h || h.device_id === dev || h.pos < 30 || h.pos > v.duration - 30 || Math.abs(h.pos - v.currentTime) < 20) return;
-        o.show(`Continue from ${fmt(h.pos)}? You stopped there on ${h.device} (${j.ago}).`, () => { v.currentTime = h.pos; v.play().catch(() => {}); });
+        o.show(T("Continue from %s? You stopped there on %s (%s).", fmt(h.pos), h.device, j.ago), () => { v.currentTime = h.pos; v.play().catch(() => {}); });
       }).catch(() => {});
     }, { once: true });
   };
@@ -4871,8 +4862,8 @@ Switch anyway?`)) { sel.value = was; return; }
           const b = document.createElement("button"); b.type = "button";
           if (m.image) { const im = new Image(); im.src = m.image; im.alt = ""; b.append(im); }
           const c = document.createElement("code"); c.textContent = fmt(m.at);
-          const t = document.createElement("span"); t.innerHTML = m.marker ? MARK_SVG : SHOT_SVG; t.append(" " + (m.title || (m.marker ? "Marker" : "Screenshot")) + (m.description ? " — " + m.description : ""));
-          b.append(c, t); b.title = "Jump here"; b.addEventListener("click", go); list.append(b);
+          const t = document.createElement("span"); t.innerHTML = m.marker ? MARK_SVG : SHOT_SVG; t.append(" " + (m.title || (m.marker ? T("Marker") : T("Screenshot"))) + (m.description ? " — " + m.description : ""));
+          b.append(c, t); b.title = T("Jump here"); b.addEventListener("click", go); list.append(b);
         });
       };
       v.addEventListener("loadedmetadata", paint);
@@ -4880,10 +4871,10 @@ Switch anyway?`)) { sel.value = was; return; }
       const dlg = $("#vMarkDlg");
       const ask = (kind, preview) => new Promise((resolve) => {
         if (!dlg) { resolve({ title: "", description: "", also: kind === "marker" }); return; }
-        $("#vMarkDlgTitle").textContent = ({ marker: "New marker at ", note: "Note at " }[kind] || "Screenshot at ") + fmt(v.currentTime);
+        $("#vMarkDlgTitle").textContent = ({ marker: `${T("New marker at")} `, note: `${T("Note at")} ` }[kind] || `${T("Screenshot at")} `) + fmt(v.currentTime);
         $("#vMarkTitle").value = ""; $("#vMarkDesc").value = "";
         $("#vMarkTitle").hidden = kind === "note"; const nh = $("#vMarkNoteHint"); if (nh) nh.hidden = kind !== "note";
-        $("#vMarkDesc").placeholder = kind === "note" ? "Your note" : "Description (optional)";
+        $("#vMarkDesc").placeholder = kind === "note" ? T("Your note") : T("Description (optional)");
         const pv = $("#vMarkPreview"); pv.hidden = !preview; if (preview) pv.src = preview;
         $("#vMarkAlsoWrap").hidden = kind !== "shot"; $("#vMarkAlso").checked = false;
         dlg.returnValue = "";
@@ -4904,7 +4895,7 @@ Switch anyway?`)) { sel.value = was; return; }
         if (!wasPaused) v.play().catch(() => {});
         if (!a) return;
         const fd = new FormData(); fd.append("at", at); fd.append("marker", "1"); fd.append("title", a.title); fd.append("description", a.description);
-        try { const j = await save(fd); marks.push(j); paint(); toast(`Marker saved at ${fmt(at)}`); } catch (e) { toast(e.message); }
+        try { const j = await save(fd); marks.push(j); paint(); toast(T("Marker saved at %s", fmt(at))); } catch (e) { toast(e.message); }
       };
       // a note at this moment: a marker whose words are the point (title "Note")
       const addNote = async () => {
@@ -4912,15 +4903,15 @@ Switch anyway?`)) { sel.value = was; return; }
         const a = await ask("note");
         if (!wasPaused) v.play().catch(() => {});
         if (!a || !a.description) return;
-        const fd = new FormData(); fd.append("at", at); fd.append("marker", "1"); fd.append("title", "Note"); fd.append("description", a.description);
-        try { const j = await save(fd); marks.push(j); paint(); toast(`Note saved at ${fmt(at)}`); } catch (e) { toast(e.message); }
+        const fd = new FormData(); fd.append("at", at); fd.append("marker", "1"); fd.append("title", T("Note")); fd.append("description", a.description);
+        try { const j = await save(fd); marks.push(j); paint(); toast(T("Note saved at %s", fmt(at))); } catch (e) { toast(e.message); }
       };
       const addShot = async () => {
         const at = v.currentTime; const wasPaused = v.paused; v.pause();
         const cv = document.createElement("canvas"); cv.width = v.videoWidth || 1280; cv.height = v.videoHeight || 720;
-        try { cv.getContext("2d").drawImage(v, 0, 0, cv.width, cv.height); } catch (e) { toast("This video can't be captured in the browser"); return; }
+        try { cv.getContext("2d").drawImage(v, 0, 0, cv.width, cv.height); } catch (e) { toast(T("This video can't be captured in the browser")); return; }
         const blob = await new Promise((res) => cv.toBlob(res, "image/jpeg", 0.9));
-        if (!blob) { toast("Couldn't take the screenshot"); return; }
+        if (!blob) { toast(T("Couldn't take the screenshot")); return; }
         const url = URL.createObjectURL(blob);
         const a = await ask("shot", url);
         URL.revokeObjectURL(url);
@@ -4928,7 +4919,7 @@ Switch anyway?`)) { sel.value = was; return; }
         if (!a) return;
         const fd = new FormData(); fd.append("file", blob, `screenshot-${Math.floor(at)}.jpg`); fd.append("at", at);
         fd.append("title", a.title); fd.append("description", a.description); if (a.also) fd.append("marker", "1");
-        try { const j = await save(fd); marks.push(j); paint(); toast(`Screenshot saved${a.also ? " (and marked)" : ""} — see the Screenshots page`); } catch (e) { toast(e.message); }
+        try { const j = await save(fd); marks.push(j); paint(); toast(TN(a.also, "Screenshot saved (and marked) — see the Screenshots page", "Screenshot saved — see the Screenshots page")); } catch (e) { toast(e.message); }
       };
       $("#vMark")?.addEventListener("click", addMarker);
       $("#vNote")?.addEventListener("click", addNote);
@@ -4971,7 +4962,7 @@ Switch anyway?`)) { sel.value = was; return; }
         close();
         const fd = new FormData(); fd.append("csrf", document.body.dataset.csrf || ""); fd.append("on", "0");
         const r = await fetch("/settings/previously-on", { method: "POST", body: fd, credentials: "same-origin", headers: { Accept: "application/json", "X-CSRF-Token": document.body.dataset.csrf || "" } }).catch(() => null);
-        toast(r && r.ok ? "Turned off. Settings → Video player turns it back on." : "Couldn't save that");
+        toast(r && r.ok ? T("Turned off. Settings → Video player turns it back on.") : T("Couldn't save that"));
       });
     })();
     // ---- sleep timer, loop a part (A-B), one frame at a time ----
@@ -4983,13 +4974,13 @@ Switch anyway?`)) { sel.value = was; return; }
       const sleepPaint = () => {
         if (!left) return;
         left.hidden = !sleepAt && !sleepEnd;
-        left.textContent = sleepEnd ? "Stops when this episode ends." : sleepAt ? `Pauses in ${fmt((sleepAt - Date.now()) / 1000)}.` : "";
+        left.textContent = sleepEnd ? T("Stops when this episode ends.") : sleepAt ? T("Pauses in %s.", fmt((sleepAt - Date.now()) / 1000)) : "";
       };
       const sleepOff = () => { sleepAt = 0; sleepEnd = false; clearInterval(sleepTick); if (sel) sel.value = ""; sleepPaint(); };
       const sleepNow = () => {
         v.pause(); sleepOff();
         try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {}
-        toast("Sleep timer: paused");
+        toast(T("Sleep timer: paused"));
       };
       sel?.addEventListener("change", () => {
         clearInterval(sleepTick); sleepAt = 0; sleepEnd = sel.value === "end";
@@ -4999,7 +4990,7 @@ Switch anyway?`)) { sel.value = was; return; }
           sleepTick = every(() => { if (Date.now() >= sleepAt) sleepNow(); else sleepPaint(); }, 1000);
         }
         sleepPaint();
-        if (sel.value) toast(sleepEnd ? "Stops at the end of this episode" : `Pauses in ${min} minutes`);
+        if (sel.value) toast(sleepEnd ? T("Stops at the end of this episode") : T("Pauses in %s minutes", min));
       });
       // the end of the episode: don't go on to the next one (runs before the auto-next handlers)
       v.addEventListener("ended", (e) => { if (sleepEnd) { e.stopImmediatePropagation(); sleepNow(); } }, true);
@@ -5007,7 +4998,7 @@ Switch anyway?`)) { sel.value = was; return; }
       const loopBtn = $("#vLoop"), loopLabel = loopBtn?.querySelector("span");
       let la = null, lb = null;
       const loopPaint = () => {
-        if (loopLabel) loopLabel.textContent = la === null ? "Loop a part" : lb === null ? `From ${fmt(la)}: press again at the end` : `Looping ${fmt(la)}–${fmt(lb)} (press to stop)`;
+        if (loopLabel) loopLabel.textContent = la === null ? T("Loop a part") : lb === null ? T("From %s: press again at the end", fmt(la)) : T("Looping %s–%s (press to stop)", fmt(la), fmt(lb));
         loopBtn?.classList.toggle("on", la !== null);
         vp.classList.toggle("ab-loop", lb !== null);
         vp.gtLoop = lb !== null ? { a: la, b: lb } : null;
@@ -5018,11 +5009,11 @@ Switch anyway?`)) { sel.value = was; return; }
         } else r?.remove();
       };
       const loop = () => {
-        if (la === null) { la = v.currentTime; toast(`Loop starts at ${fmt(la)}`); }
+        if (la === null) { la = v.currentTime; toast(T("Loop starts at %s", fmt(la))); }
         else if (lb === null) {
-          if (v.currentTime <= la + 0.5) { toast("The end has to be after the start"); return; }
-          lb = v.currentTime; v.currentTime = la; toast(`Looping ${fmt(la)}–${fmt(lb)}`);
-        } else { la = lb = null; toast("Loop off"); }
+          if (v.currentTime <= la + 0.5) { toast(T("The end has to be after the start")); return; }
+          lb = v.currentTime; v.currentTime = la; toast(T("Looping %s–%s", fmt(la), fmt(lb)));
+        } else { la = lb = null; toast(T("Loop off")); }
         loopPaint();
       };
       loopBtn?.addEventListener("click", loop);
@@ -5064,7 +5055,7 @@ Switch anyway?`)) { sel.value = was; return; }
         if (rail && v.duration > 0) chs.slice(1).forEach((c) => { if (c.start >= v.duration) return; const i = document.createElement("i"); i.className = "vov-chap"; i.style.left = (c.start / v.duration * 100) + "%"; rail.append(i); });
       };
       fetch(`/media/${entryId}/${fileIdx}/info`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : {})).then((j) => {
-        chs = (j.probe?.chapters || []).map((c, i) => ({ start: c.start, name: c.title || `Chapter ${i + 1}` }));
+        chs = (j.probe?.chapters || []).map((c, i) => ({ start: c.start, name: c.title || T("Chapter %s", i + 1) }));
         if (chs.length < 2) return;
         chs.forEach((c, i) => {
           const li = document.createElement("li"), b = document.createElement("button"), t = document.createElement("span");
@@ -5091,13 +5082,13 @@ Switch anyway?`)) { sel.value = was; return; }
       const filter = () => {
         const q = find.value.trim().toLowerCase(); let n = 0;
         rows.forEach((r) => { r.li.hidden = !!q && !r.text.toLowerCase().includes(q); if (!r.li.hidden) n++; });
-        note.textContent = !rows.length ? "" : q ? (n ? `${n} of ${rows.length} lines` : "Nobody says that in these subtitles") : "";
+        note.textContent = !rows.length ? "" : q ? (n ? T("%s of %s lines", n, rows.length) : T("Nobody says that in these subtitles")) : "";
       };
       const fill = () => {
         const t = track();
-        if (!t) { note.textContent = "This video has no subtitles. Load a file first."; return; }
+        if (!t) { note.textContent = T("This video has no subtitles. Load a file first."); return; }
         if (t.mode === "disabled") t.mode = "hidden"; // loads the lines without showing them
-        if (!t.cues || !t.cues.length) { note.textContent = "Loading the lines…"; return void setTimeout(() => { if (!ol.closest("[hidden]")) fill(); }, 500); }
+        if (!t.cues || !t.cues.length) { note.textContent = T("Loading the lines…"); return void setTimeout(() => { if (!ol.closest("[hidden]")) fill(); }, 500); }
         if (from === t && rows.length === t.cues.length) return;
         from = t; ol.replaceChildren(); rows = [];
         let last = "";
@@ -5128,26 +5119,26 @@ Switch anyway?`)) { sel.value = was; return; }
         const t = track(); let c = null;
         if (t && t.cues) for (const x of t.cues) if (x.startTime <= v.currentTime - 0.4 && (!c || x.startTime > c.startTime)) c = x;
         v.currentTime = Math.max(0, c && v.currentTime - c.startTime < 20 ? c.startTime - 0.2 : v.currentTime - 5);
-        window.gtSeekFlash?.(0, "Again");
+        window.gtSeekFlash?.(0, T("Again"));
       });
     })();
     // the "Continue?" box over the picture
     const neverAsk = async () => {
-      try { await post("/settings/player-auto-skip", { on: "", part: "ask" }); vp.dataset.ask = ""; toast("Won't ask again. Settings, Video player turns it back on"); } catch (e) { toast(e.message); }
+      try { await post("/settings/player-auto-skip", { on: "", part: "ask" }); vp.dataset.ask = ""; toast(T("Won't ask again. Settings, Video player turns it back on")); } catch (e) { toast(e.message); }
     };
     const showContinue = (text, go, other, yesText, noText, never) => {
       $(".v-continue")?.remove();
       const box = document.createElement("div"); box.className = "v-continue"; box.setAttribute("role", "status");
       const t = document.createElement("span"); t.textContent = text;
-      const yes = document.createElement(other ? "a" : "button"); yes.className = "btn small primary"; yes.textContent = yesText || (other ? "Go there" : "Continue");
+      const yes = document.createElement(other ? "a" : "button"); yes.className = "btn small primary"; yes.textContent = yesText || (other ? T("Go there") : T("Continue"));
       if (other) yes.href = other; else { yes.type = "button"; yes.addEventListener("click", () => { go(); box.remove(); }); }
-      const no = document.createElement("button"); no.type = "button"; no.className = "btn small ghost"; no.textContent = noText || "Stay here"; no.addEventListener("click", () => box.remove());
+      const no = document.createElement("button"); no.type = "button"; no.className = "btn small ghost"; no.textContent = noText || T("Stay here"); no.addEventListener("click", () => box.remove());
       // it goes by itself after 10 s; the bar along its bottom and the seconds
       // show when (resting the pointer on it holds the count)
       const secs = document.createElement("span"); secs.className = "vc-secs"; secs.setAttribute("aria-hidden", "true"); secs.textContent = "10 s";
       const bar = document.createElement("i"); bar.className = "vc-bar"; bar.setAttribute("aria-hidden", "true");
       const acts = document.createElement("span"); acts.className = "vc-acts"; acts.append(yes, no);
-      if (never) { const nv = document.createElement("button"); nv.type = "button"; nv.className = "btn small ghost never"; nv.textContent = "Don't ask again"; nv.addEventListener("click", () => { box.remove(); never(); }); acts.append(nv); }
+      if (never) { const nv = document.createElement("button"); nv.type = "button"; nv.className = "btn small ghost never"; nv.textContent = T("Don't ask again"); nv.addEventListener("click", () => { box.remove(); never(); }); acts.append(nv); }
       acts.append(secs); // the choices stay together on one row
       box.append(t, acts, bar); $("#vStage")?.append(box);
       // sit just above the player's controls, however tall they are
@@ -5193,11 +5184,11 @@ Switch anyway?`)) { sel.value = was; return; }
           // Settings → Previews & sounds → "Continue where I stopped": straight there
           if (vp.dataset.resume) {
             v.currentTime = saved;
-            const r = $("#vResume"); r.hidden = false; r.textContent = `Resumed at ${fmtR(saved)}`;
-            if (reloaded) showContinue(`Resumed where you left off (${fmtR(saved)}).`, () => { v.currentTime = 0; v.play().catch(() => {}); }, null, "Start over", "OK");
+            const r = $("#vResume"); r.hidden = false; r.textContent = T("Resumed at %s", fmtR(saved));
+            if (reloaded) showContinue(T("Resumed where you left off (%s).", fmtR(saved)), () => { v.currentTime = 0; v.play().catch(() => {}); }, null, T("Start over"), "OK");
           } else if (reloaded || vp.dataset.ask === "1") {
             // it starts from the beginning, so offer the spot it was left at
-            showContinue(`Resume where you left off (${fmtR(saved)})?`, () => { v.currentTime = saved; v.play().catch(() => {}); }, null, "Resume", "Start over", reloaded ? null : neverAsk);
+            showContinue(T("Resume where you left off (%s)?", fmtR(saved)), () => { v.currentTime = saved; v.play().catch(() => {}); }, null, T("Resume"), T("Start over"), reloaded ? null : neverAsk);
           }
         });
       }
@@ -5250,7 +5241,7 @@ Switch anyway?`)) { sel.value = was; return; }
           if (!make()) return false;
           const node = (type, set) => { const n = ctx["create" + type](); for (const k in set) { if (k === "type") n.type = set[k]; else n[k].value = set[k]; } return n; };
           [src, ...fx].forEach((n) => n.disconnect());
-          fx = mode === "night" ? [node("DynamicsCompressor", { threshold: -42, knee: 24, ratio: 8, attack: 0.004, release: 0.3 }), node("Gain", { gain: 1.5 })]
+          fx = mode === "night" ? [node("DynamicsCompressor", { threshold: -42, knee: 24, ratio: 8, attack: 0.004, release: 0.3 }), node(T("Gain"), { gain: 1.5 })]
             : mode === "speech" ? [node("BiquadFilter", { type: "highpass", frequency: 110 }), node("BiquadFilter", { type: "lowshelf", frequency: 250, gain: -5 }), node("BiquadFilter", { type: "peaking", frequency: 2600, Q: 0.8, gain: 6 }), node("DynamicsCompressor", { threshold: -26, knee: 18, ratio: 3, attack: 0.005, release: 0.2 })]
               : [];
           [src, ...fx].reduce((a, b) => a.connect(b)).connect(gain);
@@ -5265,7 +5256,7 @@ Switch anyway?`)) { sel.value = was; return; }
     {
       const sel = $("#vSound"), KEY = "gt-vsound";
       if (sel) {
-        const put = () => { if (!boost.sound(sel.value)) { sel.value = ""; toast("This browser can't change the sound"); } };
+        const put = () => { if (!boost.sound(sel.value)) { sel.value = ""; toast(T("This browser can't change the sound")); } };
         try { sel.value = localStorage.getItem(KEY) || ""; } catch (e) {}
         if (sel.selectedIndex < 0) sel.value = "";
         if (sel.value) {
@@ -5303,11 +5294,11 @@ Switch anyway?`)) { sel.value = was; return; }
       st.classList.toggle("has-subs", tt.length > 0);
       st.classList.toggle("subs-on", tt.some((t) => t.mode === "showing"));
       const b = $('[data-v="cc"]', st);
-      if (b) b.title = tt.length ? `Subtitles: ${tt.length} found${tt.some((t) => t.mode === "showing") ? " (showing)" : " (off)"} — track, file, size, colours, position (C cycles tracks)` : "Subtitles: none found for this file — load one, or change how they look";
+      if (b) b.title = tt.length ? T("Subtitles: %s found%s — track, file, size, colours, position (C cycles tracks)", tt.length, tt.some((t) => t.mode === "showing") ? " (showing)" : " (off)") : T("Subtitles: none found for this file — load one, or change how they look");
     };
     const fillSubs = () => {
-      subs.innerHTML = '<option value="-1">Off</option>';
-      Array.from(v.textTracks).forEach((t, i) => { const o = document.createElement("option"); o.value = i; o.textContent = t.label || t.language || `Track ${i + 1}`; if (t.mode === "showing") o.selected = true; subs.appendChild(o); });
+      subs.innerHTML = `<option value="-1">${TH("Off")}</option>`;
+      Array.from(v.textTracks).forEach((t, i) => { const o = document.createElement("option"); o.value = i; o.textContent = t.label || t.language || T("Track %s", i + 1); if (t.mode === "showing") o.selected = true; subs.appendChild(o); });
       paintCC();
     };
     v.textTracks.addEventListener?.("addtrack", fillSubs);
@@ -5329,7 +5320,7 @@ Switch anyway?`)) { sel.value = was; return; }
       tr.kind = "subtitles"; tr.label = f.name; tr.src = URL.createObjectURL(new Blob([txt], { type: "text/vtt" }));
       v.appendChild(tr);
       setTimeout(() => { Array.from(v.textTracks).forEach((t) => (t.mode = t.label === f.name ? "showing" : "disabled")); fillSubs(); }, 200);
-      toast("Subtitles loaded: " + f.name);
+      toast(T("Subtitles loaded: %s", f.name));
     });
     // how subtitles look (kept in this browser and saved with the account, see base.html)
     {
@@ -5413,8 +5404,8 @@ Switch anyway?`)) { sel.value = was; return; }
       v.textTracks.addEventListener?.("addtrack", (e) => e.track.addEventListener("cuechange", () => dedupeTrack(e.track)));
       // Custom: a dotted box on the picture to drag the subtitles to a spot
       const handle = document.createElement("div");
-      handle.className = "vsub-handle"; handle.hidden = true; handle.textContent = "Subtitles";
-      handle.title = "Drag to move the subtitles";
+      handle.className = "vsub-handle"; handle.hidden = true; handle.textContent = T("Subtitles");
+      handle.title = T("Drag to move the subtitles");
       $("#vStage")?.append(handle);
       const paintHandle = () => {
         const pane = $('[data-vp-pane="subs"]'), open = !!pane && !pane.hidden && !$("#vPanel")?.hidden;
@@ -5509,9 +5500,9 @@ Switch anyway?`)) { sel.value = was; return; }
         const label = (h) => h >= 4000 ? "8K" : h >= 2000 ? "4K" : h >= 1400 ? "1440p" : h >= 1000 ? "1080p" : h >= 700 ? "720p" : h >= 560 ? "576p" : h >= 460 ? "480p" : h ? h + "p" : "";
         const paint = () => {
           if (!v.videoHeight) return;
-          const parts = [`Original · ${label(v.videoHeight)} (${v.videoWidth}×${v.videoHeight})`];
+          const parts = [`${T("Original")} · ${label(v.videoHeight)} (${v.videoWidth}×${v.videoHeight})`];
           if (fps) parts.push(`${fps} fps`);
-          if (bitrate) parts.push(bitrate >= 1e6 ? `${(bitrate / 1e6).toFixed(1)} Mbit/s` : `${Math.round(bitrate / 1e3)} kbit/s`);
+          if (bitrate) parts.push(bitrate >= 1e6 ? `${(bitrate / 1e6).toFixed(1)} Mbit/s` : T("%s kbit/s", Math.round(bitrate / 1e3)));
           info.textContent = parts.join(" · ");
         };
         v.addEventListener("loadedmetadata", paint);
@@ -5612,7 +5603,7 @@ Switch anyway?`)) { sel.value = was; return; }
     // so then the first click on the picture or key press does it.
     let fsDone = false;
     const fsLater = () => {
-      toast("Click the video or press any key for full screen");
+      toast(T("Click the video or press any key for full screen"));
       const go = (e) => {
         if (e.type === "keydown" && ["Escape", "f", "F"].includes(e.key)) return;
         removeEventListener("keydown", go, true); v.removeEventListener("click", go, true);
@@ -5629,7 +5620,7 @@ Switch anyway?`)) { sel.value = was; return; }
     });
     $("#vAutoFs")?.addEventListener("change", async (e) => {
       if (e.target.checked) o.fs = "1"; else delete o.fs;
-      try { await post("/settings/player-fullscreen", { on: e.target.checked ? "1" : "" }); toast(e.target.checked ? "Full screen when you press play: on" : "Full screen when you press play: off"); }
+      try { await post("/settings/player-fullscreen", { on: e.target.checked ? "1" : "" }); toast(e.target.checked ? T("Full screen when you press play: on") : T("Full screen when you press play: off")); }
       catch (err) { toast(err.message); }
     });
     // subtitles: off, the first track, or a preferred language
@@ -5663,7 +5654,7 @@ Switch anyway?`)) { sel.value = was; return; }
     const offerCancel = (btn, end) => { countOwner = btn; endCount = end; noSkip.hidden = false; };
     const dropCancel = (btn) => { if (countOwner !== btn) return; countOwner = endCount = null; noSkip.hidden = true; };
     const cancelCount = () => { const end = endCount; if (!end) return false; if (countOwner === nextEp) nextEp.dataset.stay = "1"; end(); return true; };
-    noSkip.addEventListener("click", (e) => { e.stopPropagation(); if (cancelCount()) toast("Not skipping"); });
+    noSkip.addEventListener("click", (e) => { e.stopPropagation(); if (cancelCount()) toast(T("Not skipping")); });
     // the skip buttons show even with the controls hidden, and step aside after
     // 10 s without the mouse moving (while counting down they stay)
     {
@@ -5673,7 +5664,7 @@ Switch anyway?`)) { sel.value = was; return; }
       if (stage) {
         const row = document.createElement("div"); row.className = "vov-skips";
         noSkip.type = "button"; noSkip.className = "vov-skip vov-noskip"; noSkip.hidden = true;
-        noSkip.title = "Don't skip: keep playing this part (Esc)"; noSkip.innerHTML = svgIcon("x") + " Cancel";
+        noSkip.title = T("Don't skip: keep playing this part (Esc)"); noSkip.innerHTML = svgIcon("x") + ` ${TH("Cancel")}`;
         row.append(noSkip); [skipBtn, nextEp].forEach((b) => { if (b) { row.append(b); b.classList.add("skip-free"); } });
         stage.append(row);
       }
@@ -5691,8 +5682,8 @@ Switch anyway?`)) { sel.value = was; return; }
       }, 500);
     }
     const doSkip = () => {
-      if (marks && marks.intro_end > 0 && v.currentTime < marks.intro_end) { v.currentTime = marks.intro_end; toast("Intro skipped"); }
-      else if (skipBy > 0) { v.currentTime = Math.min((v.duration || 1e9) - 1, v.currentTime + skipBy); toast(`Skipped ${skipBy} s`); }
+      if (marks && marks.intro_end > 0 && v.currentTime < marks.intro_end) { v.currentTime = marks.intro_end; toast(T("Intro skipped")); }
+      else if (skipBy > 0) { v.currentTime = Math.min((v.duration || 1e9) - 1, v.currentTime + skipBy); toast(T("Skipped %s s", skipBy)); }
       if (skipBtn) skipBtn.hidden = true;
     };
     skipBtn?.addEventListener("click", doSkip);
@@ -5723,7 +5714,7 @@ Switch anyway?`)) { sel.value = was; return; }
         if (skipBtn) skipBtn.hidden = !inIntro && !skipBtn.dataset.count;
         if (inIntro && vp.dataset.autoSkip && !autoDone && !v.paused) {
           autoDone = true;
-          countOn(skipBtn, "Skipping intro", () => { const x = v.currentTime; return x >= marks.intro_start - Math.max(1, lead) && x < marks.intro_end - 2; }, doSkip);
+          countOn(skipBtn, T("Skipping intro"), () => { const x = v.currentTime; return x >= marks.intro_start - Math.max(1, lead) && x < marks.intro_end - 2; }, doSkip);
         }
       } else if (skipBtn && !skipBtn.dataset.off) skipBtn.hidden = t > 600;
       const atCredits = !!(marks && marks.credits > 0 && t >= marks.credits - lead && t < (v.duration || 1e9) - 1);
@@ -5731,8 +5722,8 @@ Switch anyway?`)) { sel.value = was; return; }
       if (atCredits && vp.dataset.autoCredits && !creditsDone && !v.paused) {
         creditsDone = true;
         const stillCredits = () => v.currentTime >= marks.credits - lead - 1;
-        if (nextEp) { nextEp.hidden = false; countOn(nextEp, "Skipping credits", stillCredits, () => goPlay(nextEp.href)); }
-        else if (skipBtn) { skipBtn.hidden = false; delete skipBtn.dataset.off; countOn(skipBtn, "Skipping credits", stillCredits, () => { v.currentTime = Math.max(0, (v.duration || 0) - 0.3); }); }
+        if (nextEp) { nextEp.hidden = false; countOn(nextEp, T("Skipping credits"), stillCredits, () => goPlay(nextEp.href)); }
+        else if (skipBtn) { skipBtn.hidden = false; delete skipBtn.dataset.off; countOn(skipBtn, T("Skipping credits"), stillCredits, () => { v.currentTime = Math.max(0, (v.duration || 0) - 0.3); }); }
       }
       if (nextEp && vp.dataset.autoCredits && nextEp.dataset.count) return; // the credits countdown owns the button
       if (nextEp) {
@@ -5748,7 +5739,7 @@ Switch anyway?`)) { sel.value = was; return; }
           const tick = () => {
             if (!nextEp.dataset.count || nextEp.hidden || v.paused) { stop(); return; } // stopped (Cancel, Esc, or switched off)
             if (n <= 0) { goPlay(nextEp.href); return; }
-            nextEp.innerHTML = label.replace("Next episode", `Next episode in ${n}`);
+            nextEp.innerHTML = label.replace(TH("Next episode"), TH("Next episode in %s", n));
             nextEp.classList.add("counting");
             nextEp.style.setProperty("--count", `${((8 - n) / 8) * 100}%`);
             n--; setTimeout(tick, 1000);
@@ -5763,17 +5754,17 @@ Switch anyway?`)) { sel.value = was; return; }
     });
     $("#vAutoCredits")?.addEventListener("change", async (e) => {
       if (e.target.checked) vp.dataset.autoCredits = "1"; else { delete vp.dataset.autoCredits; if (nextEp) delete nextEp.dataset.count; }
-      try { await post("/settings/player-auto-skip", { on: e.target.checked ? "1" : "", part: "credits" }); toast(e.target.checked ? "End credits are skipped on their own" : "End credits: Next episode button only"); }
+      try { await post("/settings/player-auto-skip", { on: e.target.checked ? "1" : "", part: "credits" }); toast(e.target.checked ? T("End credits are skipped on their own") : T("End credits: Next episode button only")); }
       catch (err) { toast(err.message); }
     });
     $("#vAutoSkip")?.addEventListener("change", async (e) => {
       if (e.target.checked) vp.dataset.autoSkip = "1"; else delete vp.dataset.autoSkip;
-      try { await post("/settings/player-auto-skip", { on: e.target.checked ? "1" : "" }); toast(e.target.checked ? "Intros are skipped on their own" : "Intros: Skip intro button only"); }
+      try { await post("/settings/player-auto-skip", { on: e.target.checked ? "1" : "" }); toast(e.target.checked ? T("Intros are skipped on their own") : T("Intros: Skip intro button only")); }
       catch (err) { toast(err.message); }
     });
     $("#vAuto")?.addEventListener("change", async (e) => {
       if (!e.target.checked && nextEp) { nextEp.dataset.stay = "1"; delete nextEp.dataset.count; }
-      try { await post("/settings/player-auto-next", { on: e.target.checked ? "1" : "" }); toast(e.target.checked ? "Next episode on its own: on" : "Next episode on its own: off"); }
+      try { await post("/settings/player-auto-next", { on: e.target.checked ? "1" : "" }); toast(e.target.checked ? T("Next episode on its own: on") : T("Next episode on its own: off")); }
       catch (err) { toast(err.message); }
     });
     // the intro and the credits, shown on the seek bar
@@ -5790,7 +5781,7 @@ Switch anyway?`)) { sel.value = was; return; }
       const out = $("[data-vlen]");
       if (!out || !(v.duration > 0) || !isFinite(v.duration)) return;
       const mins = Math.round(v.duration / 60), h = Math.floor(mins / 60);
-      out.textContent = h ? `${h} h ${mins % 60} min` : `${Math.max(1, mins)} min`;
+      out.textContent = h ? T("%s h %s min", h, mins % 60) : T("%s min", Math.max(1, mins));
       out.hidden = false;
     });
     v.addEventListener("loadedmetadata", paintMarks);
@@ -5874,7 +5865,7 @@ Switch anyway?`)) { sel.value = was; return; }
           const d = v.duration || 0, p = d ? v.currentTime / d : 0;
           done.style.width = knob.style.left = (p * 100) + "%";
           cur.textContent = fmtT(v.currentTime);
-          if (left) { left.textContent = "−" + fmtT(d - v.currentTime); left.title = "Time left of " + fmtT(d); }
+          if (left) { left.textContent = "−" + fmtT(d - v.currentTime); left.title = T("Time left of %s", fmtT(d)); }
           seek.setAttribute("aria-valuenow", Math.round(p * 100));
           paintBuf();
         };
@@ -5902,7 +5893,7 @@ Switch anyway?`)) { sel.value = was; return; }
             const to = Math.min(v.duration - 0.5, t + hop); hopAt = t; hop = Math.min(hop * 2, 16); skips++;
             const go = () => { v.currentTime = to; v.play().catch(() => {}); };
             if (reload) { const src = v.currentSrc || v.src; v.addEventListener("loadedmetadata", go, { once: true }); v.src = src; v.load(); } else go();
-            flash(0, `Skipped a damaged part of the file (${fmtS(t)} to ${fmtS(to)})`);
+            flash(0, T("Skipped a damaged part of the file (%s to %s)", fmtS(t), fmtS(to)));
             // logged, and a notification says the file may be corrupted
             const pg = document.querySelector(".player-page"), csrf = document.body.dataset.csrf || "";
             if (pg?.dataset.entry && pg.dataset.fileRel) fetch("/play/damaged", { method: "POST", credentials: "same-origin", headers: { "X-CSRF-Token": csrf },
@@ -5924,9 +5915,9 @@ Switch anyway?`)) { sel.value = was; return; }
           vol.value = lv; stage.dataset.vol = lv === 0 ? "0" : lv < 0.5 ? "1" : "2";
           stage.classList.toggle("boosted", lv > 1);
           if (!volPct || !volReady) return;
-          volPct.textContent = v.muted ? "Muted" : Math.round(lv * 100) + "%";
+          volPct.textContent = v.muted ? T("Muted") : Math.round(lv * 100) + "%";
           volPct.hidden = false; stage.classList.add("vol-shown");
-          if (document.activeElement === vol || stage.matches(":hover")) wake(); else flash(0, v.muted ? "Muted" : `Volume ${Math.round(lv * 100)}%`);
+          if (document.activeElement === vol || stage.matches(":hover")) wake(); else flash(0, v.muted ? T("Muted") : T("Volume %s%%", Math.round(lv * 100)));
           clearTimeout(volT); volT = setTimeout(() => { volPct.hidden = true; stage.classList.remove("vol-shown"); }, 2500);
         };
         v.addEventListener("volumechange", paintVol);
@@ -6039,12 +6030,12 @@ Switch anyway?`)) { sel.value = was; return; }
           mute: () => { v.muted = !v.muted; if (!v.muted && v.volume === 0) v.volume = 0.5; },
           cc: () => { if (panel?.dataset.hover && panel.dataset.tab === "subs") { pin(); return; } pin(); openPanel("subs"); },
           settings: () => { if (panel?.dataset.hover && panel.dataset.tab !== "subs") { pin(); return; } pin(); openPanel(panel?.dataset.tab && panel.dataset.tab !== "subs" ? panel.dataset.tab : "pic"); },
-          cycleSubs: () => { const tt = Array.from(v.textTracks); if (!tt.length) { toast("No subtitles for this file — load one under the video"); return; } const on = tt.findIndex((t) => t.mode === "showing"); const nx = (on + 1) % (tt.length + 1); tt.forEach((t, i) => (t.mode = i === nx ? "showing" : "disabled")); fillSubs(); savePick(); toast(nx < tt.length ? "Subtitles: " + (tt[nx].label || tt[nx].language || "on") : "Subtitles off"); },
+          cycleSubs: () => { const tt = Array.from(v.textTracks); if (!tt.length) { toast(T("No subtitles for this file — load one under the video")); return; } const on = tt.findIndex((t) => t.mode === "showing"); const nx = (on + 1) % (tt.length + 1); tt.forEach((t, i) => (t.mode = i === nx ? "showing" : "disabled")); fillSubs(); savePick(); toast(nx < tt.length ? T("Subtitles: %s", tt[nx].label || tt[nx].language || "on") : T("Subtitles off")); },
           speed: () => toggleSpeedPop(),
           rate: () => toggleRatePop(),
           info: () => cycleInfo(),
           pip: () => { if (document.pictureInPictureElement) document.exitPictureInPicture(); else v.requestPictureInPicture?.(); },
-          full: () => videoFull().catch(() => toast("Fullscreen isn't available here")),
+          full: () => videoFull().catch(() => toast(T("Fullscreen isn't available here"))),
           list: () => { if (panel) panel.hidden = true; if (list) { list.hidden = !list.hidden; if (!list.hidden) list.querySelector("li.on a, a")?.focus(); } },
         };
         ov.querySelectorAll("[data-v]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); act[b.dataset.v]?.(); wake(); }));
@@ -6190,9 +6181,9 @@ Switch anyway?`)) { sel.value = was; return; }
             // over the highlighted intro, credits or looped part: say so
             {
               const t = tipP * v.duration, m = vp.gtIntroMarks, ab = vp.gtLoop;
-              const what = ab && ab.b > ab.a && t >= ab.a && t <= ab.b ? "Loop"
-                : m && m.intro_start >= 0 && m.intro_end > m.intro_start && t >= m.intro_start && t < m.intro_end ? "Detected intro"
-                : m && m.credits > 0 && t >= m.credits ? "Detected credits" : "";
+              const what = ab && ab.b > ab.a && t >= ab.a && t <= ab.b ? T("Loop")
+                : m && m.intro_start >= 0 && m.intro_end > m.intro_start && t >= m.intro_start && t < m.intro_end ? T("Detected intro")
+                : m && m.credits > 0 && t >= m.credits ? T("Detected credits") : "";
               { const ch = what ? "" : vp.gtChapterAt?.(t); tipT.textContent = fmtT(t) + (what ? ` (${what})` : ch ? ` ${ch}` : ""); }
               tip.classList.toggle("has-what", !!what);
             }
@@ -6214,13 +6205,13 @@ Switch anyway?`)) { sel.value = was; return; }
           $("#vMarkPop")?.remove();
           const fmtIn = (x) => (x >= 0 ? fmtT(x) : "");
           const pop = document.createElement("form");
-          pop.id = "vMarkPop"; pop.className = "vov-markpop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Intro and credits times");
-          pop.innerHTML = `<b>Intro and credits</b>
-            <label>Intro starts <span class="vmp-in"><input name="intro_start" inputmode="decimal" placeholder="0:00" autocomplete="off"><button type="button" data-now="intro_start" title="Use the current time">Now</button></span></label>
-            <label>Intro ends <span class="vmp-in"><input name="intro_end" inputmode="decimal" placeholder="1:30" autocomplete="off"><button type="button" data-now="intro_end" title="Use the current time">Now</button></span></label>
-            <label>Credits start <span class="vmp-in"><input name="credits" inputmode="decimal" placeholder="22:40" autocomplete="off"><button type="button" data-now="credits" title="Use the current time">Now</button></span></label>
-            <p class="vmp-note">Like 1:30 or 90. Empty a box to clear it. Times you type are kept and not looked for again.</p>
-            <div class="vmp-acts"><button type="button" data-x>Cancel</button><button type="submit" class="on">Save</button></div>`;
+          pop.id = "vMarkPop"; pop.className = "vov-markpop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", T("Intro and credits times"));
+          pop.innerHTML = `<b>${TH("Intro and credits")}</b>
+            <label>${TH("Intro starts")} <span class="vmp-in"><input name="intro_start" inputmode="decimal" placeholder="0:00" autocomplete="off"><button type="button" data-now="intro_start" title="${TH("Use the current time")}">${TH("Now")}</button></span></label>
+            <label>${TH("Intro ends")} <span class="vmp-in"><input name="intro_end" inputmode="decimal" placeholder="1:30" autocomplete="off"><button type="button" data-now="intro_end" title="${TH("Use the current time")}">${TH("Now")}</button></span></label>
+            <label>${TH("Credits start")} <span class="vmp-in"><input name="credits" inputmode="decimal" placeholder="22:40" autocomplete="off"><button type="button" data-now="credits" title="${TH("Use the current time")}">${TH("Now")}</button></span></label>
+            <p class="vmp-note">${TH("Like 1:30 or 90. Empty a box to clear it. Times you type are kept and not looked for again.")}</p>
+            <div class="vmp-acts"><button type="button" data-x>${TH("Cancel")}</button><button type="submit" class="on">${TH("Save")}</button></div>`;
           pop.intro_start.value = fmtIn(m.intro_start); pop.intro_end.value = fmtIn(m.intro_end); pop.credits.value = fmtIn(m.credits);
           ov.append(pop);
           (onCredits ? pop.credits : pop.intro_start).focus();
@@ -6237,7 +6228,7 @@ Switch anyway?`)) { sel.value = was; return; }
             const val = (x) => x.value.trim() || "-";
             try {
               const j = await post(`/play/${entryId}/intro`, { f: fileIdx, intro_start: val(pop.intro_start), intro_end: val(pop.intro_end), credits: val(pop.credits) });
-              marks = j; vp.gtIntroMarks = j; paintMarks(); close(); toast("Intro and credits saved");
+              marks = j; vp.gtIntroMarks = j; paintMarks(); close(); toast(T("Intro and credits saved"));
             } catch (err) { toast(err.message); }
           });
         });
@@ -6282,7 +6273,7 @@ Switch anyway?`)) { sel.value = was; return; }
           };
           let saveT = 0;
           const saveRate = () => { clearTimeout(saveT); const d = { episode: rtPop.dataset.episode, score: parseFloat(rtDial.value) || "" }, id = rtPop.dataset.entry;
-            saveT = setTimeout(async () => { try { await post(`/entry/${id}/episode`, d); toast(d.score ? `Episode ${d.episode} rated ${d.score}` : `Episode ${d.episode}: score cleared`); } catch (err) { toast(err.message); } }, 500); };
+            saveT = setTimeout(async () => { try { await post(`/entry/${id}/episode`, d); toast(d.score ? T("Episode %s rated %s", d.episode, d.score) : T("Episode %s: score cleared", d.episode)); } catch (err) { toast(err.message); } }, 500); };
           rtDial.addEventListener("input", () => { paintRate(); saveRate(); });
           rtPop.addEventListener("click", (e) => { e.stopPropagation(); const b = e.target.closest("[data-rate]"); if (b) { rtDial.value = b.dataset.rate; paintRate(); saveRate(); } });
           rtPop.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") { toggleRatePop(false); rtBtn?.focus(); } });
@@ -6294,7 +6285,7 @@ Switch anyway?`)) { sel.value = was; return; }
         const info = $("#vInfo"), infoList = $(".vi-list", info);
         let infoMode = "off", fi = null, infoT = 0;
         try { infoMode = localStorage.getItem("gt-vinfo") || "off"; } catch (e) {}
-        const kbps = (n) => (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + " Mb/s" : Math.round(n) + " kb/s");
+        const kbps = (n) => (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + ` ${T("Mb/s")}` : T("%s kb/s", Math.round(n)));
         const quality = (h, hdr) => (h ? (h >= 2000 ? "4K" : h >= 1400 ? "1440p" : h >= 1000 ? "1080p" : h >= 700 ? "720p" : h >= 560 ? "576p" : h >= 470 ? "480p" : h + "p") : "") + (hdr ? " HDR" : "");
         let fps = 0;
         if (v.requestVideoFrameCallback) {
@@ -6307,22 +6298,22 @@ Switch anyway?`)) { sel.value = was; return; }
           const p = fi?.probe || {}, rows = [];
           const add = (k, val) => { if (val) rows.push([k, val]); };
           const w = p.width || v.videoWidth, h = p.height || v.videoHeight;
-          add("File", fi?.name);
-          add("Quality", quality(h, p.hdr));
-          add("Resolution", w && h ? `${w} × ${h}` : "");
-          add("Frame rate", p.fps ? p.fps + " fps" : fps ? fps.toFixed(2) + " fps" : "");
-          add("Video", [p.video_codec, p.pix_fmt].filter(Boolean).join(" · "));
+          add(T("File"), fi?.name);
+          add(T("Quality"), quality(h, p.hdr));
+          add(T("Resolution"), w && h ? `${w} × ${h}` : "");
+          add(T("Frame rate"), p.fps ? p.fps + " fps" : fps ? fps.toFixed(2) + " fps" : "");
+          add(T("Video"), [p.video_codec, p.pix_fmt].filter(Boolean).join(" · "));
           const total = p.total_kbps || (fi?.size && v.duration ? fi.size * 8 / 1000 / v.duration : 0);
-          add("Bitrate", total ? kbps(total) + (p.video_kbps ? ` (video ${kbps(p.video_kbps)})` : "") : "");
-          add("Audio", [p.audio_codec, p.channels, p.sample_rate ? (p.sample_rate / 1000) + " kHz" : ""].filter(Boolean).join(" · "));
-          add("Audio bitrate", p.audio_kbps ? kbps(p.audio_kbps) : p.audio_codec ? "not stated by the file" : "");
-          add("Tracks", p.audio_tracks > 1 || p.subtitle_tracks ? [p.audio_tracks > 1 ? p.audio_tracks + " audio" : "", p.subtitle_tracks ? p.subtitle_tracks + " subtitle" : ""].filter(Boolean).join(", ") : "");
-          add("Container", (p.container || fi?.container_ext || "").toUpperCase());
-          add("Size", fi?.size ? (fi.size / 1048576 >= 1024 ? (fi.size / 1073741824).toFixed(2) + " GB" : Math.round(fi.size / 1048576) + " MB") : "");
-          add("Speed", (v.playbackRate || 1) + "×");
-          try { const q = v.getVideoPlaybackQuality?.(); if (q) add("Dropped frames", `${q.droppedVideoFrames} of ${q.totalVideoFrames}`); } catch (e) {}
-          try { if (v.buffered.length) add("Buffered ahead", (() => { for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime + 0.1 && v.buffered.end(i) > v.currentTime) return Math.round(v.buffered.end(i) - v.currentTime); return 0; })() + " s"); } catch (e) {}
-          if (fi?.probe_error) add("Note", "Install ffmpeg for codecs and audio bitrate");
+          add(T("Bitrate"), total ? kbps(total) + (p.video_kbps ? ` ${T("(video %s)", kbps(p.video_kbps))}` : "") : "");
+          add(T("Audio"), [p.audio_codec, p.channels, p.sample_rate ? (p.sample_rate / 1000) + " kHz" : ""].filter(Boolean).join(" · "));
+          add(T("Audio bitrate"), p.audio_kbps ? kbps(p.audio_kbps) : p.audio_codec ? T("not stated by the file") : "");
+          add(T("Tracks"), p.audio_tracks > 1 || p.subtitle_tracks ? [p.audio_tracks > 1 ? p.audio_tracks + " audio" : "", p.subtitle_tracks ? p.subtitle_tracks + " subtitle" : ""].filter(Boolean).join(", ") : "");
+          add(T("Container"), (p.container || fi?.container_ext || "").toUpperCase());
+          add(T("Size"), fi?.size ? (fi.size / 1048576 >= 1024 ? (fi.size / 1073741824).toFixed(2) + " GB" : Math.round(fi.size / 1048576) + " MB") : "");
+          add(T("Speed"), (v.playbackRate || 1) + "×");
+          try { const q = v.getVideoPlaybackQuality?.(); if (q) add(T("Dropped frames"), `${q.droppedVideoFrames} of ${q.totalVideoFrames}`); } catch (e) {}
+          try { if (v.buffered.length) add(T("Buffered ahead"), (() => { for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime + 0.1 && v.buffered.end(i) > v.currentTime) return Math.round(v.buffered.end(i) - v.currentTime); return 0; })() + " s"); } catch (e) {}
+          if (fi?.probe_error) add(T("Note"), T("Install ffmpeg for codecs and audio bitrate"));
           infoList.textContent = "";
           rows.forEach(([k, val]) => { const dt = document.createElement("dt"), dd = document.createElement("dd"); dt.textContent = k; dd.textContent = val; infoList.append(dt, dd); });
         };
@@ -6332,12 +6323,12 @@ Switch anyway?`)) { sel.value = was; return; }
           if (!info) return;
           info.hidden = mode === "off"; info.dataset.mode = mode;
           const b = ov.querySelector('[data-v="info"]');
-          if (b) { b.classList.toggle("on", mode !== "off"); b.title = mode === "off" ? "Details: resolution, bitrate, codecs, file (I)" : mode === "auto" ? "Details show with the controls — click to keep them on screen (I)" : "Details stay on screen — click to hide them (I)"; }
+          if (b) { b.classList.toggle("on", mode !== "off"); b.title = mode === "off" ? T("Details: resolution, bitrate, codecs, file (I)") : mode === "auto" ? T("Details show with the controls — click to keep them on screen (I)") : T("Details stay on screen — click to hide them (I)"); }
           clearInterval(infoT);
           if (mode !== "off") {
             if (!fi) { fi = {}; fetch(`/media/${page.dataset.entry}/${key.split("-")[2] || 0}/info`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : {})).then((j) => { fi = j; paintInfo(); }).catch(() => {}); }
             paintInfo(); infoT = every(paintInfo, 1000);
-            if (mode === "pinned") toast("Details stay on screen until you hide them");
+            if (mode === "pinned") toast(T("Details stay on screen until you hide them"));
           }
         };
         const cycleInfo = () => setInfo(infoMode === "off" ? "auto" : infoMode === "auto" ? "pinned" : "off");
@@ -6401,8 +6392,8 @@ Switch anyway?`)) { sel.value = was; return; }
       marked = true;
       const prog = parseInt(pp.dataset.progress, 10) || 0;
       try {
-        if (ep > prog) { await post(`/entry/${pp.dataset.entry}/quick`, { action: "progress", value: ep }); toast(`Marked episode ${ep} as watched`); }
-        else if (!ep) { await post(`/entry/${pp.dataset.entry}/quick`, { action: "inc" }); toast("Progress +1"); }
+        if (ep > prog) { await post(`/entry/${pp.dataset.entry}/quick`, { action: "progress", value: ep }); toast(T("Marked episode %s as watched", ep)); }
+        else if (!ep) { await post(`/entry/${pp.dataset.entry}/quick`, { action: "inc" }); toast(T("Progress +1")); }
       } catch (e) { toast(e.message); }
     });
     vid.addEventListener("ended", () => { const n = $("#nextLink"); if (n) setTimeout(() => goPlay(n.href), 1500); });
@@ -6478,9 +6469,9 @@ Switch anyway?`)) { sel.value = was; return; }
           const t = document.createElement("span"); t.className = "clamp1"; t.textContent = it.title; t.title = it.title;
           const btn = (icon, label, fn, off) => { const b = document.createElement("button"); b.type = "button"; b.className = "mini"; b.innerHTML = svgIcon(icon); b.title = label; b.setAttribute("aria-label", label); b.disabled = !!off; b.addEventListener("click", fn); return b; };
           li.append(t,
-            btn("arrow-up", "Earlier", () => { [items[i - 1], items[i]] = [items[i], items[i - 1]]; draw(); }, i === 0),
-            btn("arrow-down", "Later", () => { [items[i + 1], items[i]] = [items[i], items[i + 1]]; draw(); }, i === items.length - 1),
-            btn("x", "Take out", () => { items.splice(i, 1); draw(); }));
+            btn("arrow-up", T("Earlier"), () => { [items[i - 1], items[i]] = [items[i], items[i - 1]]; draw(); }, i === 0),
+            btn("arrow-down", T("Later"), () => { [items[i + 1], items[i]] = [items[i], items[i + 1]]; draw(); }, i === items.length - 1),
+            btn("x", T("Take out"), () => { items.splice(i, 1); draw(); }));
           ol.append(li);
         });
         $("#woSave").disabled = items.length < 2;
@@ -6540,8 +6531,8 @@ Switch anyway?`)) { sel.value = was; return; }
         if (!fd.value || isNaN(days) || days < 1) { out.textContent = ""; return; }
         const left = +fb.dataset.left, per = left / days, unit = fb.dataset.unit, mins = +fb.dataset.min;
         let txt = per >= 1 ? `${Math.ceil(per * 10) / 10} ${unit} a day` : `${Math.ceil(per * 7 * 10) / 10} ${unit} a week`;
-        if (mins) { const m = Math.round(per * mins); txt += m >= 60 ? ` (about ${Math.floor(m / 60)} h ${m % 60} min a day)` : ` (about ${m} min a day)`; }
-        out.textContent = `That's ${txt}.`;
+        if (mins) { const m = Math.round(per * mins); txt += m >= 60 ? ` ${T("(about %s h %s min a day)", Math.floor(m / 60), m % 60)}` : ` ${T("(about %s min a day)", m)}`; }
+        out.textContent = T("That's %s.", txt);
       });
     }
   })();
@@ -6614,8 +6605,8 @@ Switch anyway?`)) { sel.value = was; return; }
       }
       g.fillStyle = "#888"; g.font = "14px system-ui"; g.textAlign = "right"; g.textBaseline = "middle"; g.fillText("GoTracker", W - 12, cv.height - 20);
       try {
-        cv.toBlob((b) => { if (!b) { toast("Couldn't make the picture"); return; } const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "tier-list.png"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }, "image/png");
-      } catch (e) { toast("Some covers come straight from other sites, so the picture can't be saved. Turn on the picture cache in Settings."); }
+        cv.toBlob((b) => { if (!b) { toast(T("Couldn't make the picture")); return; } const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "tier-list.png"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }, "image/png");
+      } catch (e) { toast(T("Some covers come straight from other sites, so the picture can't be saved. Turn on the picture cache in Settings.")); }
     });
   })();
   (() => {
@@ -6625,17 +6616,13 @@ Switch anyway?`)) { sel.value = was; return; }
       const li = b.closest("li"); li.querySelectorAll("button").forEach((x) => (x.disabled = true));
       try {
         await postForm("/backlog", { id: li.dataset.id, act: b.dataset.bl });
-        toast({ keep: "Kept", remind: "A reminder in three months", drop: "Dropped" }[b.dataset.bl]);
+        toast({ keep: T("Kept"), remind: T("A reminder in three months"), drop: T("Dropped") }[b.dataset.bl]);
         li.classList.add("gone"); setTimeout(() => li.remove(), window.gtMotionOff?.() ? 0 : 240);
       } catch (err) { toast(err.message); li.querySelectorAll("button").forEach((x) => (x.disabled = false)); }
     });
   })();
 
   // ---------- a status change that would keep (or replace) a date ----------
-  function fmtDay(iso) {
-    const d = new Date(iso + "T12:00:00");
-    return isNaN(d) ? iso : d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
-  }
   function askDates(field, dateText) {
     const mode = document.body.dataset.dateMode || "";
     if (mode === "keep" || mode === "today") return Promise.resolve(mode);
@@ -6643,17 +6630,17 @@ Switch anyway?`)) { sel.value = was; return; }
       const what = field === "start" ? "start date" : "finish date";
       const d = document.createElement("dialog");
       d.className = "modal ask-dates";
-      d.innerHTML = '<div class="ask-pad"><h3></h3><p class="muted"></p><div class="row gap wrap"><button type="button" class="btn primary" data-v="keep"></button><button type="button" class="btn" data-v="today">Use today</button><button type="button" class="btn ghost" data-v="">Cancel</button></div><label class="check small"><input type="checkbox"> Always do this (change it in Settings → Preferences)</label></div>';
-      d.querySelector("h3").textContent = `It already has a ${what}`;
-      d.querySelector("p").textContent = `The ${what} is ${dateText}. Keep it, or replace it with today's date?`;
-      d.querySelector('[data-v="keep"]').textContent = `Keep ${dateText}`;
+      d.innerHTML = `<div class="ask-pad"><h3></h3><p class="muted"></p><div class="row gap wrap"><button type="button" class="btn primary" data-v="keep"></button><button type="button" class="btn" data-v="today">${TH("Use today")}</button><button type="button" class="btn ghost" data-v="">${TH("Cancel")}</button></div><label class="check small"><input type="checkbox"> ${TH("Always do this (change it in Settings → Preferences)")}</label></div>`;
+      d.querySelector("h3").textContent = T("It already has a %s", what);
+      d.querySelector("p").textContent = T("The %s is %s. Keep it, or replace it with today's date?", what, dateText);
+      d.querySelector('[data-v="keep"]').textContent = T("Keep %s", dateText);
       let done = false;
       const finish = (v) => {
         if (done) return;
         done = true;
         if (v && d.querySelector("input").checked) {
           document.body.dataset.dateMode = v;
-          post("/settings/date-mode", { mode: v }).then(() => toast("Saved — change it in Settings → Preferences")).catch((err) => toast(err.message));
+          post("/settings/date-mode", { mode: v }).then(() => toast(T("Saved — change it in Settings → Preferences"))).catch((err) => toast(err.message));
         }
         d.close(); d.remove(); resolve(v || null);
       };
@@ -6680,7 +6667,7 @@ Switch anyway?`)) { sel.value = was; return; }
     if (!b) return;
     try {
       await post("/library/default-tab", { path: b.dataset.path, status: b.dataset.defaultTab });
-      toast(b.dataset.defaultTab === "all" ? "This library opens on All again" : "This library now opens on this tab");
+      toast(b.dataset.defaultTab === "all" ? T("This library opens on All again") : T("This library now opens on this tab"));
       setTimeout(() => location.reload(), 500);
     } catch (err) { toast(err.message); }
   });
@@ -6691,29 +6678,29 @@ Switch anyway?`)) { sel.value = was; return; }
     const ext = (blob.type.split("/")[1] || "png").replace(/[^a-z0-9]/g, "") || "png";
     const fd = new FormData();
     fd.set("csrf", csrf); fd.set("kind", kind === "backdrop" ? "backdrop" : "cover"); fd.set("file", blob, "clipboard." + ext);
-    toast("Uploading…");
+    toast(T("Uploading…"));
     const r = await fetch(`/entry/${entry}/upload`, { method: "POST", body: fd, headers: { "X-CSRF-Token": csrf }, credentials: "same-origin" });
     if (!r.ok) throw new Error(r.statusText);
-    toast(kind === "backdrop" ? "Background replaced" : "Cover replaced");
+    toast(kind === "backdrop" ? T("Background replaced") : T("Cover replaced"));
     setTimeout(() => location.reload(), 400);
   };
   document.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-paste-img]");
     if (!b) return;
-    if (!navigator.clipboard?.read) { toast("This browser can't read the clipboard from a button here — press Ctrl+V while this menu is open"); return; }
+    if (!navigator.clipboard?.read) { toast(T("This browser can't read the clipboard from a button here — press Ctrl+V while this menu is open")); return; }
     try {
       for (const it of await navigator.clipboard.read()) {
         const t = it.types.find((x) => x.startsWith("image/"));
         if (t) { await uploadImg(b.dataset.entry, b.dataset.pasteImg, await it.getType(t)); return; }
       }
-      toast("There's no picture on the clipboard");
-    } catch (err) { toast("Couldn't read the clipboard — press Ctrl+V while this menu is open"); }
+      toast(T("There's no picture on the clipboard"));
+    } catch (err) { toast(T("Couldn't read the clipboard — press Ctrl+V while this menu is open")); }
   });
   document.addEventListener("paste", (e) => {
     const b = document.querySelector("details.img-pop[open] [data-paste-img]");
     if (!b) return;
     const f = Array.from(e.clipboardData?.files || []).find((x) => x.type.startsWith("image/"));
-    if (!f) { toast("There's no picture on the clipboard"); return; }
+    if (!f) { toast(T("There's no picture on the clipboard")); return; }
     e.preventDefault();
     uploadImg(b.dataset.entry, b.dataset.pasteImg, f).catch((err) => toast(err.message));
   });
@@ -6809,12 +6796,12 @@ Switch anyway?`)) { sel.value = was; return; }
       const b = await blob();
       const f = b && new File([b], name(), { type: "image/png" });
       if (f && navigator.canShare && navigator.canShare({ files: [f] })) {
-        await navigator.share({ files: [f], title: (card.dataset.year || "") + " Wrapped" });
+        await navigator.share({ files: [f], title: (card.dataset.year || "") + ` ${T("Wrapped")}` });
         return;
       }
       if (b && navigator.clipboard && window.ClipboardItem) {
         await navigator.clipboard.write([new ClipboardItem({ "image/png": b })]);
-        const old = btn.innerHTML; btn.innerHTML = svgIcon("check") + " Picture copied — paste it anywhere";
+        const old = btn.innerHTML; btn.innerHTML = `${svgIcon("check")} ${TH("Picture copied — paste it anywhere")}`;
         setTimeout(() => { btn.innerHTML = old; }, 2500);
         return;
       }
@@ -6837,14 +6824,14 @@ Switch anyway?`)) { sel.value = was; return; }
   const dirty = new Set();
   let submitting = false;
   const bar = document.createElement("div");
-  bar.className = "savebar"; bar.hidden = true; bar.setAttribute("role", "region"); bar.setAttribute("aria-label", "Unsaved changes");
-  bar.innerHTML = '<span class="savebar-msg"></span><button type="button" class="btn ghost small" data-sb-discard>Discard</button><button type="button" class="btn primary small" data-sb-save>Save</button>';
+  bar.className = "savebar"; bar.hidden = true; bar.setAttribute("role", "region"); bar.setAttribute("aria-label", T("Unsaved changes"));
+  bar.innerHTML = `<span class="savebar-msg"></span><button type="button" class="btn ghost small" data-sb-discard>${TH("Discard")}</button><button type="button" class="btn primary small" data-sb-save>${TH("Save")}</button>`;
   document.body.append(bar);
   const nameOf = (f) => f.closest("section.panel")?.querySelector("h2")?.textContent.trim().replace(/\s+/g, " ").replace(/\(.*$/, "").trim() || "this form";
   const update = () => {
     bar.hidden = !dirty.size;
     const list = [...dirty].map(nameOf);
-    bar.querySelector(".savebar-msg").textContent = "Unsaved changes in " + (list.length > 1 ? list.length + " sections" : list[0] || "");
+    bar.querySelector(".savebar-msg").textContent = T("Unsaved changes in %s", list.length > 1 ? list.length + " sections" : list[0] || "");
     document.body.classList.toggle("has-savebar", !!dirty.size);
   };
   forms.forEach((f) => {
@@ -6895,7 +6882,7 @@ Switch anyway?`)) { sel.value = was; return; }
     const url = /^\/library\/[a-z0-9_-]+$/.test(p) ? "/tv" + p + location.search : /^\/entry\/\d+$/.test(p) ? "/tv" + p : "/tv";
     if (!full || !document.documentElement.requestFullscreen) { location.href = url; return; }
     const f = document.createElement("iframe");
-    f.className = "tv-shell"; f.title = "GoTracker TV"; f.src = url;
+    f.className = "tv-shell"; f.title = T("GoTracker TV"); f.src = url;
     f.allow = "fullscreen; autoplay; encrypted-media; gamepad; clipboard-read"; f.allowFullscreen = true;
     document.body.append(f);
     f.requestFullscreen({ navigationUI: "hide" }).then(() => { f.focus(); }).catch(() => { f.remove(); location.href = url; });
@@ -7119,9 +7106,9 @@ Switch anyway?`)) { sel.value = was; return; }
         a.href = `/play/${id}?f=${f.index}`;
         if (f.episode) { const n = document.createElement("b"); n.textContent = f.episode; a.append(n); }
         const s = document.createElement("span"); s.textContent = f.name; a.append(s);
-        if (f.subs) { const c = document.createElement("i"); c.className = "sub-ic"; c.title = f.subs > 1 ? `${f.subs} subtitle files` : "Subtitle file"; c.setAttribute("aria-label", "Has subtitles"); c.innerHTML = svgIcon("subtitles"); a.append(c); }
-        if (f.next) { const t = document.createElement("em"); t.textContent = "Up next"; a.append(t); }
-        else if (f.seen) { const t = document.createElement("em"); t.className = "muted"; t.textContent = "Watched"; a.append(t); }
+        if (f.subs) { const c = document.createElement("i"); c.className = "sub-ic"; c.title = f.subs > 1 ? T("%s subtitle files", f.subs) : T("Subtitle file"); c.setAttribute("aria-label", T("Has subtitles")); c.innerHTML = svgIcon("subtitles"); a.append(c); }
+        if (f.next) { const t = document.createElement("em"); t.textContent = T("Up next"); a.append(t); }
+        else if (f.seen) { const t = document.createElement("em"); t.className = "muted"; t.textContent = T("Watched"); a.append(t); }
         li.append(a); list.append(li);
       });
       dlg.showModal();
@@ -7158,8 +7145,8 @@ Switch anyway?`)) { sel.value = was; return; }
   const q = document.querySelector("#libFilters input[name=q]");
   let q2 = null;
   if (q) {
-    const lab = document.createElement("div"); lab.className = "stuck-find"; lab.title = "Filter this list by title"; lab.innerHTML = window.gtSvg("filter");
-    q2 = document.createElement("input"); q2.type = "text"; q2.placeholder = "Filter by title…"; q2.setAttribute("aria-label", "Filter this list by title"); q2.autocomplete = "off"; q2.tabIndex = -1; q2.value = q.value;
+    const lab = document.createElement("div"); lab.className = "stuck-find"; lab.title = T("Filter this list by title"); lab.innerHTML = window.gtSvg("filter");
+    q2 = document.createElement("input"); q2.type = "text"; q2.placeholder = T("Filter by title…"); q2.setAttribute("aria-label", T("Filter this list by title")); q2.autocomplete = "off"; q2.tabIndex = -1; q2.value = q.value;
     lab.append(q2); bar.append(lab);
     lab.addEventListener("click", () => q2.focus());
     q2.addEventListener("input", () => { q.value = q2.value; q.dispatchEvent(new Event("input", { bubbles: true })); });
@@ -7224,7 +7211,7 @@ Switch anyway?`)) { sel.value = was; return; }
     return m && !m[1].split("/").some((x) => x === ".." || x === ".") ? "/img/" + m[1].split("/").map(encodeURIComponent).join("/") : "";
   };
   const prev = () => {
-    const title = F("title")?.value.trim() || "Untitled";
+    const title = F("title")?.value.trim() || T("Untitled");
     $$("[data-prev-title]").forEach((x) => { x.textContent = title; });
     const y = F("year")?.value || (F("release_date")?.value || "").slice(0, 4);
     $$("[data-prev-year]").forEach((x) => { x.textContent = y; });
@@ -7259,18 +7246,18 @@ Switch anyway?`)) { sel.value = was; return; }
       provSel.length = 1;
       (j.providers || []).forEach((p) => provSel.add(new Option(p.name, p.key)));
       if ([...provSel.options].some((o) => o.value === keep)) provSel.value = keep;
-      if (!(j.providers || []).length) say("No metadata site is set up for this type — fill the fields in yourself.");
+      if (!(j.providers || []).length) say(T("No metadata site is set up for this type — fill the fields in yourself."));
     } catch (e) {}
   }
   async function search() {
     const text = q.value.trim();
     if (!text) { q.focus(); return; }
-    say("Searching…"); res.innerHTML = window.gtGhost("rows", 4, "Searching");
+    say(T("Searching…")); res.innerHTML = window.gtGhost("rows", 4, T("Searching"));
     try {
       const j = await fetch(`/manual/lookup?type=${encodeURIComponent(typeSel?.value || "")}&provider=${encodeURIComponent(provSel.value)}&q=${encodeURIComponent(text)}`, { credentials: "same-origin" }).then((r) => r.json());
       if (j.error) { say(j.error); return; }
       const list = j.results || [];
-      say(list.length ? "" : "Nothing found. Try another site or spelling.");
+      say(list.length ? "" : T("Nothing found. Try another site or spelling."));
       list.forEach((r) => {
         const b = document.createElement("button"); b.type = "button"; b.className = "me-hit";
         if (r.cover) { const im = document.createElement("img"); im.src = imgURL(r.cover); im.alt = ""; im.loading = "lazy"; b.append(im); }
@@ -7281,10 +7268,10 @@ Switch anyway?`)) { sel.value = was; return; }
         b.addEventListener("click", () => fill(r, b));
         res.append(b);
       });
-    } catch (e) { say("The search failed. Check the connection and try again."); }
+    } catch (e) { say(T("The search failed. Check the connection and try again.")); }
   }
   async function fill(r, b) {
-    b.classList.add("busy"); say(`Getting “${r.title}”…`);
+    b.classList.add("busy"); say(T("Getting “%s”…", r.title));
     try {
       const j = await fetch(`/manual/fetch?type=${encodeURIComponent(typeSel?.value || "")}&provider=${encodeURIComponent(r.provider)}&id=${encodeURIComponent(r.id)}`, { credentials: "same-origin" }).then((x) => x.json());
       if (j.error) { say(j.error); return; }
@@ -7302,8 +7289,8 @@ Switch anyway?`)) { sel.value = was; return; }
       if (j.adult && F("is_adult")) F("is_adult").checked = true;
       prev(); prevImg();
       res.querySelectorAll(".me-hit").forEach((x) => x.classList.toggle("on", x === b));
-      say(`Filled ${n} fields from ${r.provider_name || r.provider}. Check them over, then save.`);
-    } catch (e) { say("Couldn't get that title. Try again."); }
+      say(T("Filled %s fields from %s. Check them over, then save.", n, r.provider_name || r.provider));
+    } catch (e) { say(T("Couldn't get that title. Try again.")); }
     finally { b.classList.remove("busy"); }
   }
   go.addEventListener("click", search);
@@ -7332,7 +7319,7 @@ Switch anyway?`)) { sel.value = was; return; }
     const sel = box.querySelector("[data-ep-filter]"); if (sel) sel.value = st.filter;
     const ord = box.querySelector("[data-ep-order]"), list = box.querySelector("[data-ep-items]");
     if (ord && st.newest !== (ord.getAttribute("aria-pressed") === "true")) {
-      ord.setAttribute("aria-pressed", st.newest); ord.querySelector("span").textContent = st.newest ? "Newest first" : "Oldest first";
+      ord.setAttribute("aria-pressed", st.newest); ord.querySelector("span").textContent = st.newest ? T("Newest first") : T("Oldest first");
       list.append(...items(box).reverse());
     }
   };
@@ -7434,7 +7421,7 @@ document.querySelectorAll("[data-font-pick]").forEach((sel) => {
     card.textContent = "";
     const h = document.createElement("div"); h.className = "tp-head";
     const b = document.createElement("b"); b.textContent = d.name; h.append(b);
-    const n = document.createElement("span"); n.className = "muted small"; n.textContent = d.total ? `${d.total} in your library` : "Nothing in your library yet"; h.append(n);
+    const n = document.createElement("span"); n.className = "muted small"; n.textContent = d.total ? T("%s in your library", d.total) : T("Nothing in your library yet"); h.append(n);
     card.append(h);
     if ((d.entries || []).length) {
       const g = document.createElement("div"); g.className = "tp-grid";
@@ -7446,7 +7433,7 @@ document.querySelectorAll("[data-font-pick]").forEach((sel) => {
       });
       card.append(g);
     }
-    const all = document.createElement("a"); all.className = "tp-all"; all.href = t.a.href; all.textContent = "See all →"; card.append(all);
+    const all = document.createElement("a"); all.className = "tp-all"; all.href = t.a.href; all.textContent = T("See all →"); card.append(all);
     card.hidden = false;
     const r = t.a.getBoundingClientRect(), w = 300;
     let left = Math.min(Math.max(8, r.left), innerWidth - w - 8);
@@ -7648,9 +7635,9 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
     b.dataset.mode = d.mode;
     b.closest(".netmenu")?.setAttribute("data-mode", d.mode === "hosting" ? "server" : d.mode);
     const hosting = d.mode === "hosting", n = d.others || 0;
-    if (label) label.textContent = hosting ? `Hosting · ${n}` : "Local PC";
-    b.title = (hosting ? `Hosting as a server on ${d.address}: ${n} other device${n === 1 ? "" : "s"} connected in the last 5 minutes (${d.devices} in all).` : "For this computer only: other devices can't connect.") +
-      (d.online ? " Online services are on." : " Online services are off: nothing goes to or comes from the internet.") + " Click to change.";
+    if (label) label.textContent = hosting ? `${T("Hosting")} · ${n}` : T("Local PC");
+    b.title = T("%s Click to change.", (hosting ? `Hosting as a server on ${d.address}: ${n} other device${n === 1 ? "" : "s"} connected in the last 5 minutes (${d.devices} in all).` : "For this computer only: other devices can't connect.") +
+      (d.online ? " Online services are on." : " Online services are off: nothing goes to or comes from the internet."));
     b.setAttribute("aria-label", b.title);
     b.dataset.online = d.online ? "1" : "0";
     // two icons: who can open it (a screen for this computer, a TV for hosting),
@@ -7672,10 +7659,10 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
     return;
   }
   if (!v.remote) return;
-  const setState = () => { btn.classList.toggle("on", v.remote.state === "connected"); btn.title = v.remote.state === "connected" ? "Casting — click to stop or switch" : "Cast to a TV or speaker"; };
+  const setState = () => { btn.classList.toggle("on", v.remote.state === "connected"); btn.title = v.remote.state === "connected" ? T("Casting — click to stop or switch") : T("Cast to a TV or speaker"); };
   v.remote.watchAvailability((ok) => { btn.hidden = !ok; }).catch(() => { btn.hidden = false; }); // some browsers can't watch: show it anyway
   ["connect", "connecting", "disconnect"].forEach((e) => v.remote.addEventListener(e, setState));
-  btn.addEventListener("click", () => v.remote.prompt().catch((e) => { if (e.name !== "AbortError") window.gtToast?.("Couldn't find a device to cast to on this network"); }));
+  btn.addEventListener("click", () => v.remote.prompt().catch((e) => { if (e.name !== "AbortError") window.gtToast?.(T("Couldn't find a device to cast to on this network")); }));
 })();
 
 // spoiler protection: click an unwatched episode to show it
@@ -7703,9 +7690,9 @@ document.addEventListener("change", async (e) => {
     out.textContent = d.display || "";
     f.classList.toggle("rated", !!d.display);
     const lb = f.querySelector(".sc-rate-label");
-    if (lb) lb.textContent = d.display ? "Your score" : `Rate season ${fd.get("season")}`;
-    window.gtToast?.(d.display ? `Season score: ${d.display}` : "Season score cleared");
-  } catch (err) { window.gtToast?.("Couldn't save the season score"); }
+    if (lb) lb.textContent = d.display ? T("Your score") : T("Rate season %s", fd.get("season"));
+    window.gtToast?.(d.display ? T("Season score: %s", d.display) : T("Season score cleared"));
+  } catch (err) { window.gtToast?.(T("Couldn't save the season score")); }
 });
 document.addEventListener("submit", (e) => { if (e.target.matches("form[data-season-rate]")) e.preventDefault(); });
 // clicking anywhere on the season score pill puts the cursor in its box
@@ -7724,9 +7711,9 @@ document.addEventListener("click", async (e) => {
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || "failed");
     b.classList.toggle("on", !!j.owned);
-    b.lastChild.textContent = j.owned ? " Owned" : " I own it";
-    window.gtToast?.(j.owned ? "Marked as owned" : "No longer marked as owned");
-  } catch (err) { window.gtToast?.("Couldn't change it"); }
+    b.lastChild.textContent = j.owned ? ` ${T("Owned")}` : ` ${T("I own it")}`;
+    window.gtToast?.(j.owned ? T("Marked as owned") : T("No longer marked as owned"));
+  } catch (err) { window.gtToast?.(T("Couldn't change it")); }
 });
 
 // ---------- Connect Trakt / Simkl: wait for the code to be entered ----------
@@ -7740,8 +7727,8 @@ document.addEventListener("click", async (e) => {
       const fd = new FormData(); fd.set("csrf", box.querySelector("input[name=csrf]")?.value || "");
       const r = await fetch(box.dataset.connect, { method: "POST", body: fd, credentials: "same-origin", headers: { Accept: "application/json" } });
       const j = await r.json();
-      if (j.ok) { state.textContent = "Connected! Taking you back…"; setTimeout(() => { location.href = "/data#sync"; }, 900); return; }
-      if (!r.ok) { state.textContent = j.error || "Something went wrong"; return; }
+      if (j.ok) { state.textContent = T("Connected! Taking you back…"); setTimeout(() => { location.href = "/data#sync"; }, 900); return; }
+      if (!r.ok) { state.textContent = j.error || T("Something went wrong"); return; }
     } catch (e) { /* try again */ }
     setTimeout(tick, every);
   };
@@ -7755,7 +7742,7 @@ document.addEventListener("click", async (e) => {
   const g = b.closest(".nav-group"), label = b.querySelector("[data-se-label]"), text = label.textContent;
   let on = false;
   try { on = localStorage.getItem("gt-show-empty") === "1"; } catch (e) { /* private mode */ }
-  const paint = () => { g.classList.toggle("show-empty", on); b.setAttribute("aria-expanded", String(on)); label.textContent = on ? "Hide empty" : text; };
+  const paint = () => { g.classList.toggle("show-empty", on); b.setAttribute("aria-expanded", String(on)); label.textContent = on ? T("Hide empty") : text; };
   paint();
   b.addEventListener("click", () => { on = !on; try { localStorage.setItem("gt-show-empty", on ? "1" : "0"); } catch (e) { /* private mode */ } paint(); });
 })();
@@ -7819,7 +7806,7 @@ document.addEventListener("click", (e) => {
           b.addEventListener("click", () => choose(h.id, h.title));
           list.append(b);
         });
-        if (!hits.length) list.append(el("p", "muted small tp-none", `None of your titles match “${v}”.`));
+        if (!hits.length) list.append(el("p", "muted small tp-none", T("None of your titles match “%s”.", v)));
         list.hidden = false;
       }, 200);
     });
@@ -7867,7 +7854,7 @@ document.addEventListener("click", (e) => {
               const b = el("button", "tp-hit"); b.type = "button";
               if (h.img) { const im = new Image(); im.src = h.img; im.alt = ""; b.append(im); } else b.append(el("span", "tp-noimg"));
               const txt = el("span", "tp-text"); txt.append(el("b", "", h.name));
-              if (h.other) txt.append(el("small", "", (h.kind === "character" ? "Played by " : "Plays ") + h.other));
+              if (h.other) txt.append(el("small", "", (h.kind === "character" ? `${T("Played by")} ` : `${T("Plays")} `) + h.other));
               if (h.desc) txt.append(el("span", "tp-desc", h.desc));
               b.append(txt);
               b.addEventListener("click", () => {
@@ -7903,12 +7890,7 @@ document.addEventListener("click", (e) => {
         row.querySelectorAll(".pick-list").forEach((l) => { l.textContent = ""; l.hidden = true; });
       } else {
         row = el("div", "cast-row");
-        row.innerHTML = '<input type="hidden" name="cast_idx" value="-1"><span class="cast-face"></span>'
-          + '<span class="cast-field"><input name="cast_name" placeholder="Person (actor, voice)" aria-label="Person" autocomplete="off" data-person-pick="person"><span class="pick-list" hidden></span></span>'
-          + '<span class="cast-field"><input name="cast_char" placeholder="Character" aria-label="Character" autocomplete="off" data-person-pick="character"><span class="pick-list" hidden></span></span>'
-          + '<input name="cast_role" placeholder="Main, Supporting…" aria-label="Role" class="cast-role">'
-          + '<input type="hidden" name="cast_img"><input type="hidden" name="cast_actimg">'
-          + '<button type="button" class="icon-btn" data-cast-remove aria-label="Remove" title="Remove">' + svgIcon("x") + '</button>';
+        row.innerHTML = `<input type="hidden" name="cast_idx" value="-1"><span class="cast-face"></span><span class="cast-field"><input name="cast_name" placeholder="${TH("Person (actor, voice)")}" aria-label="${TH("Person")}" autocomplete="off" data-person-pick="person"><span class="pick-list" hidden></span></span><span class="cast-field"><input name="cast_char" placeholder="${TH("Character")}" aria-label="${TH("Character")}" autocomplete="off" data-person-pick="character"><span class="pick-list" hidden></span></span><input name="cast_role" placeholder="${TH("Main, Supporting…")}" aria-label="${TH("Role")}" class="cast-role"><input type="hidden" name="cast_img"><input type="hidden" name="cast_actimg"><button type="button" class="icon-btn" data-cast-remove aria-label="${TH("Remove")}" title="${TH("Remove")}">${svgIcon("x")}</button>`;
       }
       rows.append(row); wire(row);
       row.querySelector("[name=cast_name]").focus();
@@ -7919,7 +7901,7 @@ document.addEventListener("click", (e) => {
   if (rel && yr) {
     const sync = () => {
       const y = /^(\d{4})/.exec(rel.value || "");
-      yr.readOnly = !!y; yr.title = y ? "Comes from the release date" : "Only when the exact release date isn't known";
+      yr.readOnly = !!y; yr.title = y ? T("Comes from the release date") : T("Only when the exact release date isn't known");
       if (y) yr.value = y[1];
     };
     rel.addEventListener("input", sync); rel.addEventListener("change", sync); sync();
@@ -7934,7 +7916,7 @@ document.addEventListener("click", (e) => {
     dt.items.add(new File([blob], `pasted.${ext}`, { type: blob.type }));
     input.files = dt.files;
     input.dispatchEvent(new Event("change", { bubbles: true }));
-    window.gtToast?.("Picture pasted — it's used when you save");
+    window.gtToast?.(T("Picture pasted — it's used when you save"));
   };
   document.querySelectorAll("[data-paste-into]").forEach((b) => b.addEventListener("click", async () => {
     const input = b.form?.querySelector(`input[name="${b.dataset.pasteInto}"]`);
@@ -7945,8 +7927,8 @@ document.addEventListener("click", (e) => {
         const type = it.types.find((t) => t.startsWith("image/"));
         if (type) { put(input, await it.getType(type)); return; }
       }
-      window.gtToast?.("There's no picture on the clipboard. Copy one first.");
-    } catch (e) { window.gtToast?.("The browser didn't allow reading the clipboard. Press Ctrl+V on the page instead."); }
+      window.gtToast?.(T("There's no picture on the clipboard. Copy one first."));
+    } catch (e) { window.gtToast?.(T("The browser didn't allow reading the clipboard. Press Ctrl+V on the page instead.")); }
   }));
   // Ctrl+V with a picture while the Media part of the form is open: the cover
   const pane = document.querySelector('[data-me-pane="media"]');
@@ -7967,7 +7949,7 @@ document.addEventListener("click", (e) => {
   const quick = async (id, body, say) => {
     const r = await fetch(`/entry/${id}/quick`, { method: "POST", credentials: "same-origin", headers: { Accept: "application/json", "X-CSRF-Token": csrf },
       body: new URLSearchParams({ csrf, ...body }) });
-    if (!r.ok) { window.gtToast?.("That didn't work: " + r.status); return; }
+    if (!r.ok) { window.gtToast?.(T("That didn't work: %s", r.status)); return; }
     window.gtToast?.(say);
     if (location.pathname === `/entry/${id}`) setTimeout(() => location.reload(), 500);
   };
@@ -7977,27 +7959,27 @@ document.addEventListener("click", (e) => {
     const qb = document.getElementById("quickbar");
     if (qb && qb.dataset.entry) {
       const id = qb.dataset.entry, name = (document.querySelector(".entry-head h1, h1")?.textContent || "this title").trim();
-      out.push({ label: "Mark the next episode / chapter done", sub: name, ic: "plus", run: () => quick(id, { action: "inc" }, "+1 progress") });
-      out.push({ label: "Undo one episode / chapter", sub: name, ic: "minus", run: () => quick(id, { action: "dec" }, "−1 progress") });
-      out.push({ label: "Toggle favourite", sub: name, ic: "heart", run: () => quick(id, { action: "favorite" }, "Favourite changed") });
-      out.push({ label: "Toggle owned", sub: name, ic: "box", run: () => quick(id, { action: "owned" }, "Owned changed") });
+      out.push({ label: T("Mark the next episode / chapter done"), sub: name, ic: "plus", run: () => quick(id, { action: "inc" }, "+1 progress") });
+      out.push({ label: T("Undo one episode / chapter"), sub: name, ic: "minus", run: () => quick(id, { action: "dec" }, "−1 progress") });
+      out.push({ label: T("Toggle favourite"), sub: name, ic: "heart", run: () => quick(id, { action: "favorite" }, T("Favourite changed")) });
+      out.push({ label: T("Toggle owned"), sub: name, ic: "box", run: () => quick(id, { action: "owned" }, T("Owned changed")) });
       let sts = [];
       try { sts = JSON.parse(document.getElementById("gtStatuses")?.textContent || "[]") || []; } catch (e) { sts = []; }
-      sts.forEach((s) => out.push({ label: "Set status: " + s.l.trim(), sub: name, ic: "flag", run: () => quick(id, { action: "status", value: s.v }, "Status: " + s.l.trim()) }));
+      sts.forEach((s) => out.push({ label: T("Set status: %s", s.l.trim()), sub: name, ic: "flag", run: () => quick(id, { action: "status", value: s.v }, T("Status: %s", s.l.trim())) }));
       const play = document.querySelector('a[href^="/play/"]');
-      if (play) out.push({ label: "Play", sub: (play.textContent || "").trim() || name, ic: "play", url: play.getAttribute("href") });
-      out.push({ label: "Find similar titles", sub: name, ic: "layers", url: `/library/all?similar=${id}` });
+      if (play) out.push({ label: T("Play"), sub: (play.textContent || "").trim() || name, ic: "play", url: play.getAttribute("href") });
+      out.push({ label: T("Find similar titles"), sub: name, ic: "layers", url: `/library/all?similar=${id}` });
       const meta = document.querySelector('a[href$="/meta"], a[href*="/metadata"]');
-      if (meta) out.push({ label: "Edit metadata", sub: name, ic: "edit", url: meta.getAttribute("href") });
+      if (meta) out.push({ label: T("Edit metadata"), sub: name, ic: "edit", url: meta.getAttribute("href") });
     }
     const pickBtn = [...document.querySelectorAll("a, button")].find((b) => /^\s*Pick one for me\s*$/i.test(b.textContent));
-    if (pickBtn) out.push({ label: "Pick one for me", sub: "A random title from this tab", ic: "shuffle", run: () => pickBtn.click() });
-    out.push({ label: "Add an entry", sub: "Look it up, or type it in", ic: "plus", url: "/manual" });
+    if (pickBtn) out.push({ label: T("Pick one for me"), sub: T("A random title from this tab"), ic: "shuffle", run: () => pickBtn.click() });
+    out.push({ label: T("Add an entry"), sub: T("Look it up, or type it in"), ic: "plus", url: "/manual" });
     const vp = document.querySelector("[data-view-pick]");
-    if (vp) out.push({ label: "Switch to the TV view", sub: "Full screen, for a remote or a controller", ic: "tv", run: () => { vp.value = "tv"; vp.dispatchEvent(new Event("change")); } });
+    if (vp) out.push({ label: T("Switch to the TV view"), sub: T("Full screen, for a remote or a controller"), ic: "tv", run: () => { vp.value = "tv"; vp.dispatchEvent(new Event("change")); } });
     const st = document.getElementById("sideToggle");
-    if (st) out.push({ label: "Collapse / expand the sidebar", sub: "", ic: "sidebar", run: () => st.click() });
-    return out.map((a) => ({ ...a, group: "Actions" }));
+    if (st) out.push({ label: T("Collapse / expand the sidebar"), sub: "", ic: "sidebar", run: () => st.click() });
+    return out.map((a) => ({ ...a, group: T("Actions") }));
   };
   // every page in the sidebar and the user menu
   const pages = () => {
@@ -8005,7 +7987,7 @@ document.addEventListener("click", (e) => {
     document.querySelectorAll(".sidebar nav a[href], .user-menu a[href], .menu a[href^='/']").forEach((a) => {
       const href = a.getAttribute("href"), label = (a.querySelector("span")?.textContent || a.textContent || "").trim();
       if (!href || href.startsWith("#") || !label || seen.has(href)) return;
-      seen.add(href); out.push({ label, sub: href, url: href, group: "Pages", ic: "arrow" });
+      seen.add(href); out.push({ label, sub: href, url: href, group: T("Pages"), ic: "arrow" });
     });
     return out;
   };
@@ -8025,7 +8007,7 @@ document.addEventListener("click", (e) => {
       if (it.sub) { const sm = document.createElement("small"); sm.textContent = it.sub; t.append(sm); }
       row.append(t);
       if (it.entry) {
-        const plus = document.createElement("button"); plus.type = "button"; plus.className = "cp-mini"; plus.textContent = "+1"; plus.title = "Mark the next episode / chapter done";
+        const plus = document.createElement("button"); plus.type = "button"; plus.className = "cp-mini"; plus.textContent = "+1"; plus.title = T("Mark the next episode / chapter done");
         plus.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); quick(it.entry, { action: "inc" }, "+1 · " + it.label); });
         row.append(plus);
       }
@@ -8033,15 +8015,15 @@ document.addEventListener("click", (e) => {
       row.addEventListener("mousemove", () => { if (sel !== i) { sel = i; mark(); } });
       list.append(row);
     });
-    if (!items.length) { const p = document.createElement("p"); p.className = "cp-empty muted"; p.textContent = "Nothing found. Try other words."; list.append(p); }
+    if (!items.length) { const p = document.createElement("p"); p.className = "cp-empty muted"; p.textContent = T("Nothing found. Try other words."); list.append(p); }
   };
   const mark = () => { list.querySelectorAll(".cp-item").forEach((r, i) => { r.classList.toggle("on", i === sel); r.setAttribute("aria-selected", i === sel); }); list.querySelectorAll(".cp-item")[sel]?.scrollIntoView({ block: "nearest" }); };
   const update = () => {
     const q = norm(inp.value.trim());
     const local = [...actions(), ...pages()].map((it) => ({ it, s: score(it, q) })).filter((x) => x.s > 0);
     local.sort((a, b) => b.s - a.s);
-    const byGroup = (g, n) => local.filter((x) => x.it.group === g).slice(0, q ? n : (g === "Actions" ? 8 : 6)).map((x) => x.it);
-    items = [...byGroup("Actions", 8), ...byGroup("Pages", 6)]; sel = 0; paint();
+    const byGroup = (g, n) => local.filter((x) => x.it.group === g).slice(0, q ? n : (g === T("Actions") ? 8 : 6)).map((x) => x.it);
+    items = [...byGroup(T("Actions"), 8), ...byGroup(T("Pages"), 6)]; sel = 0; paint();
     clearTimeout(timer);
     if (q.length < 2) return;
     const my = ++seq;
@@ -8052,19 +8034,19 @@ document.addEventListener("click", (e) => {
       ]);
       if (my !== seq) return;
       const more = [];
-      (found.titles || []).slice(0, 6).forEach((x) => { const m = /^\/entry\/(\d+)/.exec(x.url || ""); more.push({ label: x.label, sub: x.sub, img: x.img, url: x.url, group: "Your titles", entry: m && !x.done ? m[1] : "" }); });
-      [["people", "People"], ["characters", "Characters"], ["studios", "Studios"], ["tags", "Genres & tags"]].forEach(([k, g]) => (found[k] || []).slice(0, 3).forEach((x) => more.push({ label: x.label, sub: x.sub, img: x.img, url: x.url, group: g })));
-      (sets?.results || []).slice(0, 5).forEach((x) => more.push({ label: x.label, sub: x.where, url: x.url, group: "Settings", ic: "settings" }));
+      (found.titles || []).slice(0, 6).forEach((x) => { const m = /^\/entry\/(\d+)/.exec(x.url || ""); more.push({ label: x.label, sub: x.sub, img: x.img, url: x.url, group: T("Your titles"), entry: m && !x.done ? m[1] : "" }); });
+      [["people", T("People")], ["characters", T("Characters")], ["studios", T("Studios")], ["tags", T("Genres & tags")]].forEach(([k, g]) => (found[k] || []).slice(0, 3).forEach((x) => more.push({ label: x.label, sub: x.sub, img: x.img, url: x.url, group: g })));
+      (sets?.results || []).slice(0, 5).forEach((x) => more.push({ label: x.label, sub: x.where, url: x.url, group: T("Settings"), ic: "settings" }));
       const keepSel = items[sel];
-      items = [...items.filter((x) => x.group === "Actions"), ...more, ...items.filter((x) => x.group === "Pages")];
+      items = [...items.filter((x) => x.group === T("Actions")), ...more, ...items.filter((x) => x.group === T("Pages"))];
       sel = Math.max(0, items.indexOf(keepSel)); paint();
     }, 160);
   };
   const close = () => { if (dlg?.open) dlg.close(); };
   const open = () => {
     if (!dlg) {
-      dlg = document.createElement("dialog"); dlg.className = "cpal"; dlg.setAttribute("aria-label", "Command palette");
-      dlg.innerHTML = '<div class="cp-box"><input type="search" class="cp-input" placeholder="Search titles, pages, settings and actions…" aria-label="Command" autocomplete="off" spellcheck="false"><div class="cp-list" role="listbox"></div><div class="cp-foot muted small"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></div></div>';
+      dlg = document.createElement("dialog"); dlg.className = "cpal"; dlg.setAttribute("aria-label", T("Command palette"));
+      dlg.innerHTML = `<div class="cp-box"><input type="search" class="cp-input" placeholder="${TH("Search titles, pages, settings and actions…")}" aria-label="${TH("Command")}" autocomplete="off" spellcheck="false"><div class="cp-list" role="listbox"></div><div class="cp-foot muted small"><span><kbd>↑</kbd><kbd>↓</kbd> ${TH("move")}</span><span><kbd>Enter</kbd> ${TH("open")}</span><span><kbd>${TH("Esc")}</kbd> ${TH("close")}</span></div></div>`;
       document.body.append(dlg);
       inp = dlg.querySelector(".cp-input"); list = dlg.querySelector(".cp-list");
       inp.addEventListener("input", update);
@@ -8097,16 +8079,16 @@ document.addEventListener("click", (e) => {
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-season-plan], [data-radar-add]");
   if (!b) return;
-  b.disabled = true; const was = b.innerHTML; b.textContent = "Adding…";
+  b.disabled = true; const was = b.innerHTML; b.textContent = T("Adding…");
   const csrf = document.body.dataset.csrf || "";
   try {
     const r = await fetch("/add", { method: "POST", credentials: "same-origin", headers: { Accept: "application/json", "X-CSRF-Token": csrf },
       body: new URLSearchParams({ csrf, provider: b.dataset.provider || "anilist", id: b.dataset.id, type: b.dataset.type || "anime", status: "planned" }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || r.status);
-    const a = document.createElement("a"); a.className = "btn small ghost on"; a.href = j.url; a.innerHTML = svgIcon("check") + " Plan to watch";
-    b.replaceWith(a); window.gtToast?.(`Added “${b.dataset.title}” to Planned`);
-  } catch (err) { b.disabled = false; b.innerHTML = was; window.gtToast?.("Couldn't add it: " + err.message); }
+    const a = document.createElement("a"); a.className = "btn small ghost on"; a.href = j.url; a.innerHTML = `${svgIcon("check")} ${TH("Plan to watch")}`;
+    b.replaceWith(a); window.gtToast?.(T("Added “%s” to Planned", b.dataset.title));
+  } catch (err) { b.disabled = false; b.innerHTML = was; window.gtToast?.(T("Couldn't add it: %s", err.message)); }
 });
 
 // ---------- every page answers at once: ghost placeholders while things load ----------
@@ -8117,7 +8099,7 @@ document.addEventListener("click", async (e) => {
   if (!pins.length || !bar || !window.IntersectionObserver) return;
   const box = document.createElement("div");
   box.className = "top-pins";
-  box.setAttribute("aria-label", "Library actions");
+  box.setAttribute("aria-label", T("Library actions"));
   box.setAttribute("aria-hidden", "true");
   const copies = pins.map((o) => {
     const c = document.createElement(o.tagName === "A" ? "a" : "button");
@@ -8166,7 +8148,7 @@ document.addEventListener("click", async (e) => {
 
 // gtGhost: placeholder markup — "rows" (lists), "cards" (cover grids), "page" (a whole page)
 window.gtGhost = (kind, n, label) => {
-  const lab = ` role="status" aria-busy="true" aria-label="${(label || "Loading").replace(/"/g, "")}"`;
+  const lab = ` role="status" aria-busy="true" aria-label="${(label || T("Loading")).replace(/"/g, "")}"`;
   const rows = (k) => Array.from({ length: k }, () => '<div class="gh-row"><i class="gh gh-line"></i><i class="gh gh-line short"></i></div>').join("");
   const cards = (k) => '<div class="gh-grid">' + Array.from({ length: k }, () => '<div><i class="gh gh-card"></i><i class="gh gh-line"></i><i class="gh gh-line short"></i></div>').join("") + "</div>";
   if (kind === "rows") return `<div class="gh-list"${lab}>${rows(n || 5)}</div>`;
@@ -8208,7 +8190,7 @@ window.gtGhost = (kind, n, label) => {
     timer = setTimeout(() => {
       content.querySelector(":scope > .nav-ghost")?.remove();
       {
-        const g = document.createElement("div"); g.className = "nav-ghost"; g.innerHTML = window.gtGhost(kindOf(u), 12, "Loading the page");
+        const g = document.createElement("div"); g.className = "nav-ghost"; g.innerHTML = window.gtGhost(kindOf(u), 12, T("Loading the page"));
         // over the visible part of the page, not scrolled to the top: the page
         // you leave keeps its scroll position for Back
         const r = content.getBoundingClientRect(), cs = getComputedStyle(content);
@@ -8278,7 +8260,7 @@ window.gtGhost = (kind, n, label) => {
     .then((r) => { if (!r.ok) throw new Error(r.status); location.replace(location.href); })
     .catch((e) => {
       clearTimeout(slow); box.removeAttribute("aria-busy"); box.querySelector(".pl-bar")?.remove();
-      const p = box.querySelector(".pl-err"); if (p) { p.hidden = false; p.textContent = "Couldn't load it (" + e.message + "). "; const a = document.createElement("a"); a.href = location.href; a.textContent = "Try again"; p.append(a); }
+      const p = box.querySelector(".pl-err"); if (p) { p.hidden = false; p.textContent = `${T("Couldn't load it (%s).", e.message)} `; const a = document.createElement("a"); a.href = location.href; a.textContent = T("Try again"); p.append(a); }
     });
 })();
 
@@ -8290,7 +8272,7 @@ window.gtGhost = (kind, n, label) => {
   document.querySelectorAll('form[action="/search"]').forEach(keep);
   document.addEventListener("submit", (e) => { if (e.target.matches?.('form[action="/add"], form[action="/search"]')) keep(e.target); }, true);
   const note = document.createElement("div"); note.className = "flash info"; note.setAttribute("role", "status");
-  note.textContent = `From Scan a barcode: the title you add is marked owned, as ${own}.`;
+  note.textContent = T("From Scan a barcode: the title you add is marked owned, as %s.", own);
   document.querySelector(".page-head")?.after(note);
 })();
 
@@ -8302,46 +8284,46 @@ window.gtGhost = (kind, n, label) => {
   const note = document.getElementById("scanNote"), view = document.getElementById("scanView"), video = document.getElementById("scanVideo");
   const csrf = document.body.dataset.csrf || "";
   const detector = "BarcodeDetector" in window ? new window.BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128"] }) : null;
-  if (!detector) note.textContent = (note.textContent + " This browser can't read barcodes itself: type the number under the barcode instead.").trim();
+  if (!detector) note.textContent = (T("%s This browser can't read barcodes itself: type the number under the barcode instead.", note.textContent)).trim();
   let busy = false, last = "", stream = null;
   const say = (html, cls) => { out.className = "scan-result " + (cls || ""); out.textContent = ""; out.append(html); };
   const submit = async () => {
     const v = code.value.trim(); if (!v || busy) return;
-    busy = true; say(document.createTextNode("Looking it up…"));
+    busy = true; say(document.createTextNode(T("Looking it up…")));
     try {
       const r = await fetch("/scan", { method: "POST", credentials: "same-origin", headers: { Accept: "application/json", "X-CSRF-Token": csrf }, body: new URLSearchParams({ csrf, code: v, format: form.format.value }) });
       const j = await r.json();
       if (j.ok) {
-        const a = document.createElement("a"); a.href = j.url; a.textContent = `Added “${j.title}”${j.format ? " (" + j.format + ")" : ""} to Owned`;
+        const a = document.createElement("a"); a.href = j.url; a.textContent = T("Added “%s”%s to Owned", j.title, j.format ? " (" + j.format + ")" : "");
         say(a, "good"); const li = document.createElement("li"); li.append(a.cloneNode(true)); log.prepend(li);
         navigator.vibrate?.(80); code.value = "";
       } else {
         const p = document.createElement("span"); p.textContent = j.message + " ";
-        const s = document.createElement("a"); s.href = "/search?q=" + encodeURIComponent(v); s.textContent = "Search instead";
-        if (!j.isbn) { s.href = /^\/search\?/.test(j.search || "") ? j.search : "/manual"; s.textContent = "Find the title"; s.className = "btn small primary"; }
+        const s = document.createElement("a"); s.href = "/search?q=" + encodeURIComponent(v); s.textContent = T("Search instead");
+        if (!j.isbn) { s.href = /^\/search\?/.test(j.search || "") ? j.search : "/manual"; s.textContent = T("Find the title"); s.className = "btn small primary"; }
         p.append(s); say(p, "warn");
       }
-    } catch (e) { say(document.createTextNode("Couldn't reach GoTracker: " + e.message), "warn"); }
+    } catch (e) { say(document.createTextNode(T("Couldn't reach GoTracker: %s", e.message)), "warn"); }
     busy = false;
   };
   form.addEventListener("submit", (e) => { e.preventDefault(); submit(); });
   const found = (v) => { if (!v || v === last) return; last = v; code.value = v; submit(); setTimeout(() => { last = ""; }, 4000); };
   document.getElementById("scanPhoto")?.addEventListener("change", async (e) => {
     const f = e.target.files?.[0]; if (!f) return;
-    if (!detector) { say(document.createTextNode("This browser can't read barcodes from photos: type the number instead."), "warn"); return; }
-    try { const bmp = await createImageBitmap(f); const hits = await detector.detect(bmp); if (hits[0]) found(hits[0].rawValue); else say(document.createTextNode("No barcode found in that photo. Try closer, with more light."), "warn"); }
-    catch (err) { say(document.createTextNode("Couldn't read the photo: " + err.message), "warn"); }
+    if (!detector) { say(document.createTextNode(T("This browser can't read barcodes from photos: type the number instead.")), "warn"); return; }
+    try { const bmp = await createImageBitmap(f); const hits = await detector.detect(bmp); if (hits[0]) found(hits[0].rawValue); else say(document.createTextNode(T("No barcode found in that photo. Try closer, with more light.")), "warn"); }
+    catch (err) { say(document.createTextNode(T("Couldn't read the photo: %s", err.message)), "warn"); }
   });
   document.getElementById("scanStart")?.addEventListener("click", async (e) => {
-    if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; view.hidden = true; e.currentTarget.lastChild.textContent = " Use the camera"; return; }
-    if (!navigator.mediaDevices?.getUserMedia) { say(document.createTextNode("The live camera needs HTTPS here. Use “Take a photo of it”, or type the number."), "warn"); return; }
-    if (!detector) { say(document.createTextNode("This browser can't read barcodes: type the number instead."), "warn"); return; }
+    if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; view.hidden = true; e.currentTarget.lastChild.textContent = ` ${T("Use the camera")}`; return; }
+    if (!navigator.mediaDevices?.getUserMedia) { say(document.createTextNode(T("The live camera needs HTTPS here. Use “Take a photo of it”, or type the number.")), "warn"); return; }
+    if (!detector) { say(document.createTextNode(T("This browser can't read barcodes: type the number instead.")), "warn"); return; }
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
-      video.srcObject = stream; await video.play(); view.hidden = false; e.currentTarget.lastChild.textContent = " Stop the camera";
+      video.srcObject = stream; await video.play(); view.hidden = false; e.currentTarget.lastChild.textContent = ` ${T("Stop the camera")}`;
       const tick = async () => { if (!stream) return; try { const hits = await detector.detect(video); if (hits[0]) found(hits[0].rawValue); } catch (err) { /* next frame */ } setTimeout(tick, 250); };
       tick();
-    } catch (err) { stream = null; say(document.createTextNode("No camera: " + err.message), "warn"); }
+    } catch (err) { stream = null; say(document.createTextNode(T("No camera: %s", err.message)), "warn"); }
   });
 })();
 
@@ -8357,9 +8339,9 @@ async function loadExtra(sec, again) {
   };
   const k = sec.dataset.xkind;
   if (k === "watch" && j.providers) {
-    sec.append(head(`Where to watch (${j.region})`, "Data by JustWatch", j.link || "https://www.justwatch.com"));
-    if (!j.providers.length) { sec.append(el("p", "muted small", "Not streaming, for rent or for sale in this country right now.")); }
-    const names = { stream: "Stream", free: "Free", ads: "Free with ads", rent: "Rent", buy: "Buy" };
+    sec.append(head(T("Where to watch (%s)", j.region), T("Data by JustWatch"), j.link || "https://www.justwatch.com"));
+    if (!j.providers.length) { sec.append(el("p", "muted small", T("Not streaming, for rent or for sale in this country right now."))); }
+    const names = { stream: T("Stream"), free: T("Free"), ads: T("Free with ads"), rent: T("Rent"), buy: T("Buy") };
     const groups = {};
     j.providers.forEach((p) => (groups[p.Kind] = groups[p.Kind] || []).push(p));
     const wrap = el("div", "watch-groups");
@@ -8373,7 +8355,7 @@ async function loadExtra(sec, again) {
     });
     sec.append(wrap); sec.hidden = false;
   } else if (k === "collection" && j.parts) {
-    sec.append(head(j.name || "Collection", `${j.done} of ${j.parts.length} watched`));
+    sec.append(head(j.name || T("Collection"), `${j.done} of ${j.parts.length} watched`));
     const bar = el("div", "goal-bar"); const i = el("i"); i.style.width = (j.done / j.parts.length * 100) + "%"; bar.append(i); sec.append(bar);
     const row = el("div", "recs coll-row");
     j.parts.forEach((p) => {
@@ -8386,23 +8368,23 @@ async function loadExtra(sec, again) {
   } else if (k === "themes" && j.themes) {
     // the panel's own heading stays; AnimeThemes' list (with videos) replaces MyAnimeList's
     let h = sec.querySelector(".panel-head");
-    if (!h) { h = head("Theme songs", ""); sec.prepend(h); }
+    if (!h) { h = head(T("Theme songs"), ""); sec.prepend(h); }
     h.querySelector(".src")?.remove();
-    const src = el("a", "src", "AnimeThemes"); src.href = j.page || "https://animethemes.moe"; src.target = "_blank"; src.rel = "noopener"; h.append(src);
+    const src = el("a", "src", T("AnimeThemes")); src.href = j.page || "https://animethemes.moe"; src.target = "_blank"; src.rel = "noopener"; h.append(src);
     sec.querySelector(".themes")?.remove();
     const box = el("div", "themes");
-    [["OP", "Opening"], ["ED", "Ending"], ["IN", "Insert songs"]].forEach(([kind, label]) => {
+    [["OP", T("Opening")], ["ED", T("Ending")], ["IN", T("Insert songs")]].forEach(([kind, label]) => {
       const list = j.themes.filter((t) => t.Kind === kind);
       if (!list.length) return;
       const col = el("div"); col.append(el("h3", "", label));
       const ul = el("ul", "theme-videos");
       list.forEach((t) => {
         const li = el("li"); li.append(el("b", "theme-tag", kind + (t.Sequence || "")));
-        const txt = el("span", "theme-text", t.Title || "Untitled");
+        const txt = el("span", "theme-text", t.Title || T("Untitled"));
         if (t.Artist) txt.append(el("span", "muted", " · " + t.Artist));
-        if (t.Episodes) txt.append(el("span", "muted small", " (eps " + t.Episodes + ")"));
+        if (t.Episodes) txt.append(el("span", "muted small", ` ${T("(eps %s)", t.Episodes)}`));
         li.append(txt);
-        if (t.Video) { const a = el("a", "btn small ghost"); a.innerHTML = (window.gtSvg ? window.gtSvg("play") : "") + " Watch"; a.href = t.Video; a.target = "_blank"; a.rel = "noopener"; a.title = t.NSFW ? "Watch on AnimeThemes (marked NSFW there)" : "Watch on AnimeThemes"; li.append(a); }
+        if (t.Video) { const a = el("a", "btn small ghost"); a.innerHTML = (window.gtSvg ? window.gtSvg("play") : "") + ` ${TH("Watch")}`; a.href = t.Video; a.target = "_blank"; a.rel = "noopener"; a.title = t.NSFW ? T("Watch on AnimeThemes (marked NSFW there)") : T("Watch on AnimeThemes"); li.append(a); }
         ul.append(li);
       });
       col.append(ul); box.append(col);
@@ -8411,7 +8393,7 @@ async function loadExtra(sec, again) {
   } else if (k === "themes" && j.error) {
     // say so instead of leaving the panel out, with a way to ask again
     const note = el("p", "muted small row gap wrap themes-err", j.error);
-    const btn = el("button", "btn small ghost", "Try again"); btn.type = "button";
+    const btn = el("button", "btn small ghost", T("Try again")); btn.type = "button";
     btn.addEventListener("click", () => { btn.disabled = true; note.remove(); again(); });
     note.append(btn); sec.append(note); sec.hidden = false;
   }
@@ -8428,8 +8410,8 @@ async function loadExtra(sec, again) {
   // checked room code (never one taken as is from the page or the address bar)
   const okCode = (c) => typeof c === "string" && /^[a-z0-9]{6,16}$/.test(c);
   const okURL = (u) => /^\/party(\/[a-z0-9]{6,16}\/(state|end|file))?$/.test(u);
-  const send = (url, data) => !okURL(url) ? Promise.reject(new Error("Not a watch party address")) : fetch(url, { method: "POST", credentials: "same-origin", headers: { "X-CSRF-Token": csrf, Accept: "application/json" }, body: new URLSearchParams({ ...data, csrf }) })
-    .then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "Failed"); return j; });
+  const send = (url, data) => !okURL(url) ? Promise.reject(new Error(T("Not a watch party address"))) : fetch(url, { method: "POST", credentials: "same-origin", headers: { "X-CSRF-Token": csrf, Accept: "application/json" }, body: new URLSearchParams({ ...data, csrf }) })
+    .then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || T("Failed")); return j; });
   const toast = (m) => window.gtToast?.(m);
   const clock = (t) => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = String(t % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`; };
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -8443,9 +8425,9 @@ async function loadExtra(sec, again) {
       panel.hidden = false;
       const link = $("#partyLink", panel);
       if (link) link.value = `${location.origin}/party/${code}`;
-      $("#partyCopy", panel)?.addEventListener("click", () => { link.select(); navigator.clipboard?.writeText(link.value).then(() => toast("Invite link copied"), () => document.execCommand("copy")); });
+      $("#partyCopy", panel)?.addEventListener("click", () => { link.select(); navigator.clipboard?.writeText(link.value).then(() => toast(T("Invite link copied")), () => document.execCommand("copy")); });
       $("#partyEnd", panel)?.addEventListener("click", async () => {
-        if (!confirm("End the watch party for everyone?")) return;
+        if (!confirm(T("End the watch party for everyone?"))) return;
         try { await send(`/party/${code}/end`, {}); } catch (e) { toast(e.message); }
       });
     }
@@ -8457,7 +8439,7 @@ async function loadExtra(sec, again) {
       applying = Date.now();
       const t = target();
       if (Math.abs(v.currentTime - t) > 0.75) v.currentTime = t;
-      if (last.playing && v.paused) v.play().catch(() => status("Press play to join in (your browser wants a click first)"));
+      if (last.playing && v.paused) v.play().catch(() => status(T("Press play to join in (your browser wants a click first)")));
       else if (!last.playing && !v.paused) v.pause();
     };
     const tell = (action) => {
@@ -8475,19 +8457,19 @@ async function loadExtra(sec, again) {
     const people = (list) => {
       const ul = $("#partyPeople");
       if (!ul) return;
-      ul.innerHTML = list.length ? list.map((p) => `<li>${window.gtSvg ? window.gtSvg("user") : ""}<span>${esc(p.name)}</span>${p.host ? ' <span class="chip inline">Host</span>' : ""}${p.pages > 1 ? ` <span class="muted small">on ${p.pages} devices</span>` : ""}</li>`).join("") : '<li class="muted small">Nobody yet</li>';
+      ul.innerHTML = list.length ? list.map((p) => `<li>${window.gtSvg ? window.gtSvg("user") : ""}<span>${esc(p.name)}</span>${p.host ? ` <span class="chip inline">${TH("Host")}</span>` : ""}${p.pages > 1 ? ` <span class="muted small">${TH("on %s devices", p.pages)}</span>` : ""}</li>`).join("") : `<li class="muted small">${TH("Nobody yet")}</li>`;
     };
     const es = new EventSource(`/party/${code}/events`);
     es.onmessage = (ev) => {
       let d; try { d = JSON.parse(ev.data); } catch (e) { return; }
       people(d.people || []);
-      if (d.type === "end") { ended = true; es.close(); status("The host ended the watch party."); toast("The watch party has ended"); if (panel) panel.querySelector("#partyLast").textContent = "This watch party has ended."; return; }
+      if (d.type === "end") { ended = true; es.close(); status(T("The host ended the watch party.")); toast(T("The watch party has ended")); if (panel) panel.querySelector("#partyLast").textContent = T("This watch party has ended."); return; }
       const fileChanged = d.file !== file;
       // the host's video may already be playing (it starts by itself): the party follows it
       if (host && !started && !fileChanged && !v.paused && !d.playing) {
         started = true; last = d; lastAt = Date.now();
         send(`/party/${code}/state`, { action: "play", pos: v.currentTime.toFixed(3), file }).catch(() => {});
-        status(`Joined: ${(d.people || []).length} watching`);
+        status(T("Joined: %s watching", (d.people || []).length));
         return;
       }
       last = d; lastAt = Date.now();
@@ -8503,13 +8485,13 @@ async function loadExtra(sec, again) {
       if (!host && v.dataset.loaded !== String(d.file)) {
         v.src = `/party/${code}/media?f=${d.file}&v=${d.seq}`;
         v.addEventListener("loadedmetadata", () => { v.dataset.loaded = String(d.file); apply(); }, { once: true });
-        if (!started) { started = true; status(`Joined: ${(d.people || []).length} watching`); }
+        if (!started) { started = true; status(T("Joined: %s watching", (d.people || []).length)); }
         return;
       }
-      if (!started) { started = true; status(`Joined: ${(d.people || []).length} watching`); }
+      if (!started) { started = true; status(T("Joined: %s watching", (d.people || []).length)); }
       apply();
     };
-    es.onerror = () => { if (!ended) status("Reconnecting…"); };
+    es.onerror = () => { if (!ended) status(T("Reconnecting…")); };
     // the host's links to other files keep the party
     if (host) {
       document.querySelectorAll(`a[href^="/play/"]`).forEach((a) => {
@@ -8541,10 +8523,10 @@ async function loadExtra(sec, again) {
     startBtn.addEventListener("click", async () => {
       try {
         const j = await send("/party", { entry: startBtn.dataset.entry, f: startBtn.dataset.file });
-        if (!okCode(j.code)) throw new Error("The server sent an unexpected room code");
+        if (!okCode(j.code)) throw new Error(T("The server sent an unexpected room code"));
         params.set("party", j.code); history.replaceState(null, "", location.pathname + "?" + params);
         go(j.code);
-        toast("Watch party started: copy the invite link and send it");
+        toast(T("Watch party started: copy the invite link and send it"));
         $("#partyPanel")?.scrollIntoView({ behavior: gtSmooth(), block: "nearest" });
       } catch (e) { toast(e.message); }
     });
@@ -8568,10 +8550,10 @@ document.addEventListener("change", (e) => {
   const poll = () => fetch("/settings/intros.json", { credentials: "same-origin" }).then((r) => r.json()).then((j) => {
     if (j.total > 0) {
       wasBusy = true;
-      el.textContent = `Listening to ${j.now || "a season"}: ${j.done} of ${j.total} seasons done.`;
+      el.textContent = T("Listening to %s: %s of %s seasons done.", j.now || "a season", j.done, j.total);
       setTimeout(poll, 4000);
     } else {
-      el.textContent = wasBusy ? "Done: every season of your linked videos has been listened to." : first;
+      el.textContent = wasBusy ? T("Done: every season of your linked videos has been listened to.") : first;
       if (!wasBusy && (new URLSearchParams(location.search).get("ok") || "").startsWith("Looking for intros") && ++waits < 10) setTimeout(poll, 3000); // the list is still being made
     }
   }).catch(() => {});
@@ -8603,7 +8585,7 @@ document.addEventListener("change", (e) => {
   const count = () => {
     const n = boxes().filter((b) => b.checked).length;
     const o = scope.querySelector('option[value="selected"]');
-    o.textContent = `the entries I tick (${n})`;
+    o.textContent = T("the entries I tick (%s)", n);
     if (n) scope.value = "selected";
     else if (scope.value === "selected") scope.value = "filter";
   };
@@ -8614,7 +8596,7 @@ document.addEventListener("change", (e) => {
   f.addEventListener("submit", (e) => {
     if (f.querySelector('[name="undo"]')) return;
     const issue = f.issue.selectedOptions[0].textContent, what = scope.selectedOptions[0].textContent;
-    const ok = confirm(`Ignore ${issue} for ${what}?\n\nUse this only for entries that really have no such data anywhere: those entries stop showing the issue here, and the bulk scanner stops offering fixes for it. Undo it from “Show ignored”.`);
+    const ok = confirm(T("Ignore %s for %s?\n\nUse this only for entries that really have no such data anywhere: those entries stop showing the issue here, and the bulk scanner stops offering fixes for it. Undo it from “Show ignored”.", issue, what));
     if (!ok) e.preventDefault();
   });
 })();
@@ -8629,9 +8611,9 @@ document.addEventListener("change", (e) => {
     if (!fn || li.querySelector(".f-rename")) return;
     const old = b.dataset.name, dot = old.lastIndexOf(".");
     const form = document.createElement("form"); form.className = "f-rename row gap";
-    const inp = document.createElement("input"); inp.value = old; inp.setAttribute("aria-label", "New file name"); inp.className = "grow";
-    const ok = document.createElement("button"); ok.className = "btn small primary"; ok.textContent = "Rename";
-    const no = document.createElement("button"); no.type = "button"; no.className = "btn small ghost"; no.textContent = "Cancel";
+    const inp = document.createElement("input"); inp.value = old; inp.setAttribute("aria-label", T("New file name")); inp.className = "grow";
+    const ok = document.createElement("button"); ok.className = "btn small primary"; ok.textContent = T("Rename");
+    const no = document.createElement("button"); no.type = "button"; no.className = "btn small ghost"; no.textContent = T("Cancel");
     const msg = document.createElement("span"); msg.className = "small warn"; msg.setAttribute("role", "status");
     form.append(inp, ok, no, msg);
     fn.hidden = true; fn.after(form);
@@ -8691,7 +8673,7 @@ document.addEventListener("change", (e) => {
     back = btn;
     bar = document.createElement("div"); bar.className = "wr-story-bar"; bar.setAttribute("aria-hidden", "true");
     slides().forEach(() => bar.appendChild(document.createElement("i")));
-    close = document.createElement("button"); close.type = "button"; close.className = "icon-btn wr-story-close"; close.setAttribute("aria-label", "Stop the story"); close.innerHTML = svgIcon("x");
+    close = document.createElement("button"); close.type = "button"; close.className = "icon-btn wr-story-close"; close.setAttribute("aria-label", T("Stop the story")); close.innerHTML = svgIcon("x");
     close.addEventListener("click", stop);
     document.body.append(bar, close);
     card.classList.add("story"); document.body.classList.add("wr-story");
@@ -8728,7 +8710,7 @@ document.addEventListener("change", (e) => {
   document.querySelectorAll(".main .flash.ok, .main .flash.err, .main .flash.info").forEach((f) => {
     if (f.closest("form, .pop-body, dialog") || f.querySelector(".flash-x")) return;
     const x = document.createElement("button");
-    x.type = "button"; x.className = "flash-x"; x.setAttribute("aria-label", "Close this message"); x.title = "Close";
+    x.type = "button"; x.className = "flash-x"; x.setAttribute("aria-label", T("Close this message")); x.title = T("Close");
     x.innerHTML = window.gtSvg ? window.gtSvg("x") : "×";
     const close = () => { f.classList.add("flash-gone"); setTimeout(() => f.remove(), 250); };
     x.addEventListener("click", close);
@@ -8770,9 +8752,9 @@ document.addEventListener("change", (e) => {
   const btn = box.querySelector("[data-v=audio]"), pop = box.querySelector(".vov-audiopop");
   let tracks = [], cur = 0, au = null, userMuted = v.muted;
   const label = (t) => {
-    const langs = { jpn: "Japanese", eng: "English", spa: "Spanish", fre: "French", fra: "French", ger: "German", deu: "German", ita: "Italian", por: "Portuguese", rus: "Russian", kor: "Korean", chi: "Chinese", zho: "Chinese" };
+    const langs = { jpn: T("Japanese"), eng: T("English"), spa: T("Spanish"), fre: T("French"), fra: T("French"), ger: T("German"), deu: T("German"), ita: T("Italian"), por: T("Portuguese"), rus: T("Russian"), kor: T("Korean"), chi: T("Chinese"), zho: T("Chinese") };
     const lang = langs[t.lang] || (t.lang && t.lang !== "und" ? t.lang.toUpperCase() : "");
-    return [t.title, lang && (!t.title || !t.title.toLowerCase().includes(lang.toLowerCase())) ? lang : "", t.channels].filter(Boolean).join(" · ") || `Track ${t.index + 1}`;
+    return [t.title, lang && (!t.title || !t.title.toLowerCase().includes(lang.toLowerCase())) ? lang : "", t.channels].filter(Boolean).join(" · ") || T("Track %s", t.index + 1);
   };
   const paint = () => {
     pop.textContent = "";
@@ -8783,7 +8765,7 @@ document.addEventListener("change", (e) => {
       pop.append(b);
     });
     btn.classList.toggle("on", cur !== 0);
-    btn.title = `Audio: ${label(tracks[cur] || { index: 0 })} (A cycles the tracks)`;
+    btn.title = T("Audio: %s (A cycles the tracks)", label(tracks[cur] || { index: 0 }));
   };
   const sync = (hard) => {
     if (!au) return;
@@ -8797,8 +8779,8 @@ document.addEventListener("change", (e) => {
   setInterval(() => { if (au && !v.paused) sync(false); }, 2000);
   const use = async (k) => {
     if (k === cur) return;
-    if (k === 0) { au?.pause(); au?.remove(); au = null; v.muted = userMuted; cur = 0; paint(); toast("Audio: " + label(tracks[0])); return; }
-    toast("Getting the audio track… (the first time takes a moment)");
+    if (k === 0) { au?.pause(); au?.remove(); au = null; v.muted = userMuted; cur = 0; paint(); toast(T("Audio: %s", label(tracks[0]))); return; }
+    toast(T("Getting the audio track… (the first time takes a moment)"));
     btn.classList.add("busy");
     try {
       const r = await fetch(`${base}/${k}?ready=1`, { credentials: "same-origin" });
@@ -8811,8 +8793,8 @@ document.addEventListener("change", (e) => {
       v.muted = true; // the video's own sound gives way to the chosen track
       au.muted = userMuted;
       cur = k; paint(); sync(true);
-      toast("Audio: " + label(tracks[k]));
-    } catch (e) { toast("Couldn't switch the audio: " + e.message); }
+      toast(T("Audio: %s", label(tracks[k])));
+    } catch (e) { toast(T("Couldn't switch the audio: %s", e.message)); }
     btn.classList.remove("busy");
   };
   btn.addEventListener("click", (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; });
@@ -8837,9 +8819,9 @@ document.addEventListener("change", (e) => {
   let u = null; try { u = JSON.parse(sessionStorage.getItem(KEY) || "null"); } catch (e) {}
   if (!u || !u.t || Date.now() > u.until) return;
   const bar = document.createElement("div"); bar.className = "undo-bar"; bar.setAttribute("role", "status");
-  const msg = document.createElement("span"); msg.textContent = u.text || "Changed";
-  const btn = document.createElement("button"); btn.type = "button"; btn.className = "btn small"; btn.textContent = "Undo";
-  const x = document.createElement("button"); x.type = "button"; x.className = "mini"; x.setAttribute("aria-label", "Close"); x.textContent = "\u00d7";
+  const msg = document.createElement("span"); msg.textContent = u.text || T("Changed");
+  const btn = document.createElement("button"); btn.type = "button"; btn.className = "btn small"; btn.textContent = T("Undo");
+  const x = document.createElement("button"); x.type = "button"; x.className = "mini"; x.setAttribute("aria-label", T("Close")); x.textContent = "\u00d7";
   const close = () => { bar.remove(); try { sessionStorage.removeItem(KEY); } catch (e) {} };
   x.addEventListener("click", close);
   btn.addEventListener("click", async () => {
@@ -8848,7 +8830,7 @@ document.addEventListener("change", (e) => {
     const r = await fetch("/entries/bulk/undo", { method: "POST", body: fd, credentials: "same-origin", headers: { Accept: "application/json", "X-CSRF-Token": document.body.dataset.csrf || "" } });
     const j = await r.json().catch(() => ({}));
     close();
-    window.gtToast?.(j.ok || j.error || "Undo failed");
+    window.gtToast?.(j.ok || j.error || T("Undo failed"));
     if (r.ok) setTimeout(() => location.reload(), 600);
   });
   bar.append(msg, btn, x); document.body.append(bar);
@@ -8904,7 +8886,7 @@ document.addEventListener("change", (e) => {
     if (!all.length) return;
     let at = 0;
     for (const r of all) {
-      if (r[0] - at >= 20) { const el = band("vov-gap", at, r[0], `Skipped ${clock(at)}–${clock(r[0])}`); if (el) skipEls.push(el); }
+      if (r[0] - at >= 20) { const el = band("vov-gap", at, r[0], T("Skipped %s–%s", clock(at), clock(r[0]))); if (el) skipEls.push(el); }
       at = Math.max(at, r[1]);
     }
   };
@@ -8935,8 +8917,8 @@ document.addEventListener("change", (e) => {
 document.addEventListener("click", async (e) => {
   const b = e.target.closest?.("[data-copy-url]"); if (!b) return;
   const u = b.dataset.copyUrl; if (!u.startsWith("/") || u.startsWith("//")) return;
-  try { const t = await fetch(u, { credentials: "same-origin" }).then((r) => { if (!r.ok) throw new Error(r.statusText); return r.text(); }); await navigator.clipboard.writeText(t); window.gtToast?.("Copied"); }
-  catch (err) { window.gtToast?.("Couldn't copy: " + err.message); }
+  try { const t = await fetch(u, { credentials: "same-origin" }).then((r) => { if (!r.ok) throw new Error(r.statusText); return r.text(); }); await navigator.clipboard.writeText(t); window.gtToast?.(T("Copied")); }
+  catch (err) { window.gtToast?.(T("Couldn't copy: %s", err.message)); }
 });
 
 // a colour picker that saves when a colour is chosen (tag colours)
@@ -8969,7 +8951,7 @@ document.addEventListener("change", (e) => { const c = e.target.closest?.("input
     const cand = items[st.next], mid = Math.floor((st.lo + st.hi) / 2), other = byId.get(st.order[mid]);
     fill(cards[0], cand); fill(cards[1], other);
     cards[0].dataset.id = cand.id; cards[1].dataset.id = other.id;
-    $id("rankLeft").textContent = `Placing ${st.next + 1} of ${items.length} · ${st.hist.length} picks so far`;
+    $id("rankLeft").textContent = `${T("Placing %s of %s", st.next + 1, items.length)} · ${T("%s picks so far", st.hist.length)}`;
     $id("rankBar").style.width = Math.min(100, st.hist.length / est() * 100) + "%";
     $id("rankUndo").disabled = !st.hist.length;
   };
@@ -8990,7 +8972,7 @@ document.addEventListener("change", (e) => { const c = e.target.closest?.("input
   cards[1].addEventListener("click", () => pick(false));
   $id("rankTie").addEventListener("click", () => pick(false));
   $id("rankUndo").addEventListener("click", () => { const h = st.hist.pop(); if (!h) return; const o = JSON.parse(h); Object.assign(st, o); save(); $id("rankDone").hidden = true; $id("rankPair").hidden = false; $id("rankTie").hidden = false; draw(); });
-  $id("rankRestart").addEventListener("click", () => { if (st.hist.length && !confirm("Start the ranking over?")) return; st = fresh(); save(); $id("rankDone").hidden = true; $id("rankPair").hidden = false; $id("rankTie").hidden = false; draw(); });
+  $id("rankRestart").addEventListener("click", () => { if (st.hist.length && !confirm(T("Start the ranking over?"))) return; st = fresh(); save(); $id("rankDone").hidden = true; $id("rankPair").hidden = false; $id("rankTie").hidden = false; draw(); });
   document.addEventListener("keydown", (e) => {
     if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || "") || $id("rankPair").hidden) return;
     if (e.key === "ArrowLeft") { e.preventDefault(); pick(true); }
@@ -9005,7 +8987,7 @@ document.addEventListener("change", (e) => { const c = e.target.closest?.("input
   };
   async function finish() {
     $id("rankPair").hidden = true; $id("rankTie").hidden = true;
-    $id("rankLeft").textContent = `All ${items.length} in order after ${st.hist.length} picks`; $id("rankBar").style.width = "100%";
+    $id("rankLeft").textContent = T("All %s in order after %s picks", items.length, st.hist.length); $id("rankBar").style.width = "100%";
     $id("rankUndo").disabled = !st.hist.length;
     let j; try { j = await send("/rank/suggest", { ids: st.order.join(",") }); } catch (e) { window.gtToast?.(e.message); return; }
     const tb = $id("rankRows"); tb.textContent = "";
@@ -9014,7 +8996,7 @@ document.addEventListener("change", (e) => { const c = e.target.closest?.("input
       const td = (t) => { const c = document.createElement("td"); c.textContent = t; return c; };
       const a = document.createElement("a"); a.href = "/entry/" + r.id; a.textContent = r.title;
       const t2 = document.createElement("td"); t2.append(a);
-      const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = r.changed; cb.disabled = !r.changed; cb.dataset.id = r.id; cb.dataset.score = r.score; cb.setAttribute("aria-label", "Change the score of " + r.title);
+      const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = r.changed; cb.disabled = !r.changed; cb.dataset.id = r.id; cb.dataset.score = r.score; cb.setAttribute("aria-label", T("Change the score of %s", r.title));
       const t5 = document.createElement("td"); t5.append(cb);
       const nw = td(r.new); if (r.changed) nw.className = "strong";
       tr.append(td(r.pos), t2, td(r.old), nw, t5); tb.append(tr);
@@ -9024,7 +9006,7 @@ document.addEventListener("change", (e) => { const c = e.target.closest?.("input
   $id("rankAll").addEventListener("change", (e) => box.querySelectorAll("#rankRows input:not(:disabled)").forEach((c) => (c.checked = e.target.checked)));
   $id("rankApply").addEventListener("click", async () => {
     const pairs = [...box.querySelectorAll("#rankRows input:checked:not(:disabled)")].map((c) => c.dataset.id + ":" + c.dataset.score);
-    if (!pairs.length) return window.gtToast?.("Nothing ticked");
+    if (!pairs.length) return window.gtToast?.(T("Nothing ticked"));
     try { const j = await send("/rank/apply", { scores: pairs.join(",") }); window.gtToast?.(j.ok); try { localStorage.removeItem(KEY); } catch (e) {} setTimeout(() => location.reload(), 900); }
     catch (e) { window.gtToast?.(e.message); }
   });
@@ -9038,7 +9020,7 @@ document.addEventListener("change", (e) => { const c = e.target.closest?.("input
   const KEY = "gt-grid3";
   let st = { title: "", names: true, cells: Array(9).fill(null) };
   try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s && Array.isArray(s.cells) && s.cells.length === 9) st = s; } catch (e) {}
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { window.gtToast?.("This browser's storage is full: use smaller pictures"); } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { window.gtToast?.(T("This browser's storage is full: use smaller pictures")); } };
   const grid = $id("g3Grid"), title = $id("g3Title"), names = $id("g3Names");
   title.value = st.title || ""; names.checked = st.names !== false;
   let editing = -1, dragFrom = -1;
@@ -9046,7 +9028,7 @@ document.addEventListener("change", (e) => { const c = e.target.closest?.("input
     grid.textContent = "";
     st.cells.forEach((c, i) => {
       const b = document.createElement("button"); b.type = "button"; b.className = "g3-cell" + (c ? "" : " empty"); b.draggable = !!c; b.dataset.i = i;
-      b.setAttribute("aria-label", c ? `Square ${i + 1}: ${c.title}` : `Square ${i + 1}: empty, choose a title`);
+      b.setAttribute("aria-label", c ? T("Square %s: %s", i + 1, c.title) : T("Square %s: empty, choose a title", i + 1));
       if (c && c.img) { const im = new Image(); im.src = c.img; im.alt = ""; im.decoding = "async"; b.append(im); }
       else if (!c) { const s = document.createElement("span"); s.className = "g3-plus"; s.textContent = "+"; b.append(s); }
       if (c && names.checked) { const t = document.createElement("span"); t.className = "g3-name"; t.textContent = c.title; b.append(t); }
@@ -9078,7 +9060,7 @@ document.addEventListener("change", (e) => { const c = e.target.closest?.("input
         b.addEventListener("click", () => { set({ id: h.id, title: h.title, img: h.img || "" }); dlg.close(); });
         hits.append(b);
       });
-      if (!r.length) { const p = document.createElement("p"); p.className = "muted small"; p.textContent = "Nothing in your library by that name."; hits.append(p); }
+      if (!r.length) { const p = document.createElement("p"); p.className = "muted small"; p.textContent = T("Nothing in your library by that name."); hits.append(p); }
     }, 200);
   });
   find.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); hits.querySelector("button")?.click(); } });
@@ -9093,13 +9075,13 @@ document.addEventListener("change", (e) => { const c = e.target.closest?.("input
       URL.revokeObjectURL(url);
       set({ id: 0, title: nm.value.trim() || f.name.replace(/\.[^.]+$/, ""), img: cv.toDataURL("image/jpeg", 0.82) }); dlg.close();
     };
-    im.onerror = () => { URL.revokeObjectURL(url); window.gtToast?.("That picture couldn't be read"); };
+    im.onerror = () => { URL.revokeObjectURL(url); window.gtToast?.(T("That picture couldn't be read")); };
     im.src = url;
   });
   title.addEventListener("input", () => { st.title = title.value; save(); });
   names.addEventListener("change", () => { st.names = names.checked; save(); draw(); });
   root.querySelectorAll("[data-g3-title]").forEach((b) => b.addEventListener("click", () => { title.value = st.title = b.dataset.g3Title; save(); }));
-  $id("g3Clear").addEventListener("click", () => { if (!confirm("Empty all nine squares?")) return; st.cells = Array(9).fill(null); save(); draw(); });
+  $id("g3Clear").addEventListener("click", () => { if (!confirm(T("Empty all nine squares?"))) return; st.cells = Array(9).fill(null); save(); draw(); });
   $id("g3Fill").addEventListener("change", async (e) => {
     if (!e.target.checked) return;
     const top = await fetch("/grid?top=1", { credentials: "same-origin" }).then((x) => x.json()).catch(() => []);
@@ -9132,24 +9114,24 @@ document.addEventListener("change", (e) => { const c = e.target.closest?.("input
         g.fillText(t, x, y + ch + 12, cw);
       }
     }
-    g.fillStyle = "#6b7080"; g.font = `500 16px ${font}`; g.textBaseline = "bottom"; g.fillText("Made with GoTracker", pad, H - 10);
+    g.fillStyle = "#6b7080"; g.font = `500 16px ${font}`; g.textBaseline = "bottom"; g.fillText(T("Made with GoTracker"), pad, H - 10);
     return new Promise((ok, bad) => { try { cv.toBlob((b) => (b ? ok(b) : bad(new Error("no picture"))), "image/png"); } catch (e) { bad(e); } });
   };
   const fileName = () => (st.title || "3x3").replace(/[\\/:*?"<>|]+/g, "_") + ".png";
   $id("g3Save").addEventListener("click", async () => {
     try { const b = await render(); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = fileName(); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
-    catch (e) { window.gtToast?.("Couldn't make the picture: " + e.message); }
+    catch (e) { window.gtToast?.(T("Couldn't make the picture: %s", e.message)); }
   });
   $id("g3Copy").addEventListener("click", async () => {
-    try { const b = await render(); await navigator.clipboard.write([new ClipboardItem({ "image/png": b })]); window.gtToast?.("Copied: paste it anywhere"); }
-    catch (e) { window.gtToast?.("This browser can't copy pictures here: use Save picture"); }
+    try { const b = await render(); await navigator.clipboard.write([new ClipboardItem({ "image/png": b })]); window.gtToast?.(T("Copied: paste it anywhere")); }
+    catch (e) { window.gtToast?.(T("This browser can't copy pictures here: use Save picture")); }
   });
   const sh = $id("g3Share");
   if (navigator.canShare && navigator.canShare({ files: [new File([new Blob()], "x.png", { type: "image/png" })] })) {
     sh.hidden = false;
     sh.addEventListener("click", async () => {
       try { const b = await render(); await navigator.share({ files: [new File([b], fileName(), { type: "image/png" })], title: st.title || "3×3" }); }
-      catch (e) { if (e.name !== "AbortError") window.gtToast?.("Couldn't share: " + e.message); }
+      catch (e) { if (e.name !== "AbortError") window.gtToast?.(T("Couldn't share: %s", e.message)); }
     });
   }
   draw();
@@ -9216,16 +9198,16 @@ document.addEventListener("change", (e) => { const c = e.target.closest?.("input
             if (h.img) { pic = new Image(); pic.src = h.img; pic.alt = ""; } else { pic = document.createElement("span"); pic.className = "fran-blank"; }
             const tx = document.createElement("span"); tx.className = "fe-t";
             const tt = document.createElement("b"); tt.className = "clamp1"; tt.textContent = h.title;
-            const ts = document.createElement("small"); ts.className = "muted"; ts.textContent = (h.sub ? h.sub + " · " : "") + "you're adding it";
+            const ts = document.createElement("small"); ts.className = "muted"; ts.textContent = T("%syou're adding it", h.sub ? h.sub + " · " : "");
             tx.append(tt, ts);
-            const sel = document.createElement("select"); sel.name = "place"; sel.setAttribute("aria-label", "Where " + h.title + " goes");
-            [["after", "After"], ["before", "Before"], ["beside", "Beside it"], ["auto", "Don't add it"]].forEach(([v, l]) => sel.add(new Option(l, v)));
+            const sel = document.createElement("select"); sel.name = "place"; sel.setAttribute("aria-label", T("Where %s goes", h.title));
+            [["after", T("After")], ["before", T("Before")], ["beside", T("Beside it")], ["auto", T("Don't add it")]].forEach(([v, l]) => sel.add(new Option(l, v)));
             li.append(k, pic, tx, sel); rows.append(li); li.scrollIntoView({ block: "nearest" });
             find.value = ""; hits.textContent = ""; sel.focus();
           });
           hits.append(b);
         });
-        if (!hits.childElementCount) { const p = document.createElement("span"); p.className = "muted small"; p.textContent = "Nothing else in your library matches"; hits.append(p); }
+        if (!hits.childElementCount) { const p = document.createElement("span"); p.className = "muted small"; p.textContent = T("Nothing else in your library matches"); hits.append(p); }
       }, 200);
     });
     find.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); hits.querySelector("button")?.click(); } });
@@ -9262,9 +9244,9 @@ document.addEventListener("change", (e) => { const c = e.target.closest?.("input
       const id = b.dataset.gamePlay;
       const r = await fetch(`/entry/${id}/launch`, { credentials: "same-origin" });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || "The game couldn't be started");
-      if (j.run) { const o = await window.gtPost(`/entry/${id}/open`, { action: "open" }); say(o.ok || "Started"); }
-      else { say("Opening the game's launcher"); window.location.href = j.url; }
+      if (!r.ok) throw new Error(j.error || T("The game couldn't be started"));
+      if (j.run) { const o = await window.gtPost(`/entry/${id}/open`, { action: "open" }); say(o.ok || T("Started")); }
+      else { say(T("Opening the game's launcher")); window.location.href = j.url; }
     } catch (e) { say(e.message); }
     setTimeout(() => { b.disabled = false; }, 1500); // a second click shouldn't start it twice
   }, true);
@@ -9277,17 +9259,17 @@ document.addEventListener("change", (e) => { const c = e.target.closest?.("input
     const d = b.dataset, el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text) x.textContent = text; return x; };
     dlg?.remove();
     dlg = el("dialog", "modal ot-dlg");
-    dlg.setAttribute("aria-label", "Other titles with " + d.name);
+    dlg.setAttribute("aria-label", T("Other titles with %s", d.name));
     const box = el("div", "stack"), head = el("div", "row between gap"), list = el("div", "ot-list"), find = el("input");
-    const x = el("button", "icon-btn"); x.type = "button"; x.setAttribute("aria-label", "Close"); x.innerHTML = window.gtSvg("x");
+    const x = el("button", "icon-btn"); x.type = "button"; x.setAttribute("aria-label", T("Close")); x.innerHTML = window.gtSvg("x");
     x.addEventListener("click", () => dlg.close());
-    head.append(el("b", "", "Other titles with " + d.name), x);
-    find.type = "search"; find.placeholder = "Search these titles"; find.setAttribute("aria-label", "Search these titles");
-    const more = el("a", "btn small ghost", "Open " + d.name + "'s page");
+    head.append(el("b", "", T("Other titles with %s", d.name)), x);
+    find.type = "search"; find.placeholder = T("Search these titles"); find.setAttribute("aria-label", T("Search these titles"));
+    const more = el("a", "btn small ghost", T("Open %s's page", d.name));
     const q = new URLSearchParams({ kind: d.kind, name: d.name, from: d.from });
     more.href = "/people/view?" + q;
     const foot = el("div", "row"); foot.append(more);
-    list.append(el("p", "muted small", "Looking…"));
+    list.append(el("p", "muted small", T("Looking…")));
     box.append(head, find, list, foot); dlg.append(box); document.body.append(dlg);
     dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
     dlg.showModal(); find.focus();
@@ -9303,14 +9285,14 @@ document.addEventListener("change", (e) => { const c = e.target.closest?.("input
         const st = el("em", "", t.status); if (t.color) st.style.setProperty("--st", t.color);
         a.append(pic, tx, st); return a;
       }));
-      if (!hit.length) list.append(el("p", "muted small", all.length ? "None of these match" : `${d.name} isn't in any other title in your library`));
+      if (!hit.length) list.append(el("p", "muted small", all.length ? T("None of these match") : T("%s isn't in any other title in your library", d.name)));
     };
     find.addEventListener("input", draw);
     try {
       const r = await fetch("/people/titles?" + q, { credentials: "same-origin" });
       if (!r.ok) throw new Error();
       all = (await r.json()).titles || []; draw();
-    } catch (e) { list.replaceChildren(el("p", "muted small", "The list couldn't be loaded. Close this and try again.")); }
+    } catch (e) { list.replaceChildren(el("p", "muted small", T("The list couldn't be loaded. Close this and try again."))); }
   });
 })();
 
@@ -9343,7 +9325,7 @@ document.addEventListener("change", (e) => { const c = e.target.closest?.("input
           const t = document.createElement("span"), n = document.createElement("b"), s = document.createElement("small");
           n.textContent = h.title; s.textContent = h.sub; t.append(n, s); b.append(pic, t); return b;
         }));
-        if (!hits.length) { const p = document.createElement("p"); p.className = "muted small"; p.textContent = "Nothing in your library by that name"; list.append(p); }
+        if (!hits.length) { const p = document.createElement("p"); p.className = "muted small"; p.textContent = T("Nothing in your library by that name"); list.append(p); }
       }, 200);
     });
   }
@@ -9364,9 +9346,9 @@ document.addEventListener("change", (e) => { const c = e.target.closest?.("input
     document.querySelector(".disc-note")?.remove();
     const n = document.createElement("div"); n.className = "disc-note"; n.setAttribute("role", "status");
     const t = document.createElement("span"), b = document.createElement("b"); b.textContent = d.name;
-    t.append(b, document.createTextNode(d.kind ? ` (${d.kind}) is in the drive` : " is in the drive"));
-    const a = document.createElement("a"); a.className = "btn small"; a.href = "/disc?drive=" + encodeURIComponent(d.drive); a.textContent = "Open";
-    const x = document.createElement("button"); x.type = "button"; x.className = "icon-btn"; x.setAttribute("aria-label", "Close"); x.innerHTML = window.gtSvg("x");
+    t.append(b, document.createTextNode(d.kind ? ` ${T("(%s) is in the drive", d.kind)}` : " is in the drive"));
+    const a = document.createElement("a"); a.className = "btn small"; a.href = "/disc?drive=" + encodeURIComponent(d.drive); a.textContent = T("Open");
+    const x = document.createElement("button"); x.type = "button"; x.className = "icon-btn"; x.setAttribute("aria-label", T("Close")); x.innerHTML = window.gtSvg("x");
     x.addEventListener("click", () => n.remove());
     n.append(t, a, x); document.body.append(n);
   };
@@ -9409,17 +9391,17 @@ document.addEventListener("click", async (e) => {
   try {
     const j = await window.gtPost("/book/send", { entry: b.dataset.bookSend, f: b.dataset.f || 0 });
     const dlg = el("dialog", "", "modal send-dlg"), base = (j.urls || [])[0] || location.origin;
-    const ol = el("ol", "", "steps"), one = el("li", "On the other device, open its web browser and go to "), a = el("code", (base + "/get").replace(/^http:\/\//, ""), "big");
+    const ol = el("ol", "", "steps"), one = el("li", `${T("On the other device, open its web browser and go to")} `), a = el("code", (base + "/get").replace(/^http:\/\//, ""), "big");
     one.append(a);
-    if ((j.urls || []).length > 1) one.append(el("small", "If that doesn't open, try " + j.urls.slice(1).map((u) => (u + "/get").replace(/^http:\/\//, "")).join(" or "), "muted"));
-    const two = el("li", "Type this code: "); two.append(el("code", j.code, "big send-code")); ol.append(one, two);
-    dlg.append(el("h2", "Send to a device"), el("p", j.name, "muted"));
-    if (!j.network) dlg.append(el("p", "GoTracker only answers on this computer right now, so another device can't reach it. An admin can change that under Admin → Server hosting.", "warn"));
-    dlg.append(ol, el("p", `The code works for ${j.minutes} minutes, for this file only, on the same network.`, "muted small"));
-    if (j.ext !== "azw3" && j.ext !== "mobi") dlg.append(el("p", "Kindles don't take EPUB files from their browser. Use Amazon's Send to Kindle for those.", "muted small"));
-    const row = el("div", "", "form-actions"), copy = el("button", "Copy the direct link", "btn small ghost"), ok = el("button", "Done", "btn primary");
+    if ((j.urls || []).length > 1) one.append(el("small", T("If that doesn't open, try %s", j.urls.slice(1).map((u) => (u + "/get").replace(/^http:\/\//, "")).join(" or ")), "muted"));
+    const two = el("li", `${T("Type this code:")} `); two.append(el("code", j.code, "big send-code")); ol.append(one, two);
+    dlg.append(el("h2", T("Send to a device")), el("p", j.name, "muted"));
+    if (!j.network) dlg.append(el("p", T("GoTracker only answers on this computer right now, so another device can't reach it. An admin can change that under Admin → Server hosting."), "warn"));
+    dlg.append(ol, el("p", T("The code works for %s minutes, for this file only, on the same network.", j.minutes), "muted small"));
+    if (j.ext !== "azw3" && j.ext !== "mobi") dlg.append(el("p", T("Kindles don't take EPUB files from their browser. Use Amazon's Send to Kindle for those."), "muted small"));
+    const row = el("div", "", "form-actions"), copy = el("button", T("Copy the direct link"), "btn small ghost"), ok = el("button", T("Done"), "btn primary");
     copy.type = ok.type = "button";
-    copy.addEventListener("click", async () => { try { await navigator.clipboard.writeText(base + "/get/" + j.code); window.gtToast("Copied"); } catch (err) { window.gtToast(base + "/get/" + j.code); } });
+    copy.addEventListener("click", async () => { try { await navigator.clipboard.writeText(base + "/get/" + j.code); window.gtToast(T("Copied")); } catch (err) { window.gtToast(base + "/get/" + j.code); } });
     ok.addEventListener("click", () => dlg.close()); dlg.addEventListener("close", () => dlg.remove());
     row.append(copy, ok); dlg.append(row); document.body.append(dlg); dlg.showModal();
   } catch (err) { window.gtToast?.(err.message); }
@@ -9476,7 +9458,7 @@ document.addEventListener("click", async (e) => {
     try {
       const r = await fetch("/inventory/bulk", { method: "POST", body: fd, credentials: "same-origin", headers: { Accept: "application/json", "X-CSRF-Token": document.body.dataset.csrf || "" } });
       const j = await r.json();
-      if (!r.ok) throw new Error(j.error || "That didn't work");
+      if (!r.ok) throw new Error(j.error || T("That didn't work"));
       window.gtKeepUndo?.(j);
       try { sessionStorage.setItem("gt.inv.y", String(scrollY)); } catch (e) {}
       location.reload();
@@ -9491,7 +9473,7 @@ document.addEventListener("click", async (e) => {
     if (!ids.length) return;
     if (act !== "out") { send({ ids: ids.join(","), do: act }); return; }
     outIds = ids;
-    out.querySelector("[data-inv-what]").textContent = row ? row.querySelector("b").textContent : `${ids.length} copies`;
+    out.querySelector("[data-inv-what]").textContent = row ? row.querySelector("b").textContent : T("%s copies", ids.length);
     out.returnValue = ""; out.showModal(); out.querySelector("[name=lent_to]").focus();
   });
   out.addEventListener("close", () => {
@@ -9534,7 +9516,7 @@ document.addEventListener("click", async (e) => {
         const x = document.createElement("span"), n = document.createElement("b"), sm = document.createElement("small"); x.className = "tp-text"; n.textContent = h.title; sm.textContent = h.sub; x.append(n, sm); b.append(x);
         return b;
       }));
-      if (!list.length) hits.textContent = `None of your titles match "${q}".`;
+      if (!list.length) hits.textContent = T("None of your titles match \"%s\".", q);
     }, 180);
   });
   find.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); hits.querySelector("button")?.click(); } });
@@ -9567,7 +9549,7 @@ document.addEventListener("click", async (e) => {
       if (!r.ok || r.redirected) throw new Error(r.status);
       const doc = new DOMParser().parseFromString(await r.text(), "text/html");
       if (my === seq) peek.replaceChildren(...[...doc.body.childNodes].map((n) => document.importNode(n, true)));
-    } catch (e) { if (my === seq) peek.textContent = "They couldn't be shown."; }
+    } catch (e) { if (my === seq) peek.textContent = T("They couldn't be shown."); }
   };
   document.addEventListener("click", (e) => {
     const row = e.target.closest("tr[data-person]");

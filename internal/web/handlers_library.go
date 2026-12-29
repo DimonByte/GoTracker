@@ -628,6 +628,7 @@ func (s *Server) finishLib(d *libData, f core.EntryFilter) {
 	}
 }
 
+// i18n: text
 func (s *Server) libraryPage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	t := core.MediaType(r.PathValue("type"))
@@ -767,16 +768,16 @@ func (s *Server) allLibrariesPage(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Chips = s.filterChips(u, d.BaseURL, r.URL.RequestURI())
 	if d.Query != "" {
-		d.Heading = "“" + d.Query + "” in your libraries"
+		d.Heading = uiText(fmt.Sprintf("“%s” in your libraries", d.Query))
 	}
 	nav := "all"
 	if similarTo != nil {
 		d.Heading = "Similar to " + u.Settings.DisplayTitle(similarTo.Media)
 	}
 	if d.Hidden {
-		d.Heading, nav = "Hidden", "hidden"
+		d.Heading, nav = uiText("Hidden"), "hidden"
 		if d.Query != "" {
-			d.Heading = "“" + d.Query + "” in Hidden"
+			d.Heading = uiText(fmt.Sprintf("“%s” in Hidden", d.Query))
 		}
 	}
 	p := s.page(r, d.Heading, nav, d)
@@ -1071,7 +1072,7 @@ func (s *Server) searchResults(w http.ResponseWriter, r *http.Request) {
 	p := s.page(r, "", string(t), g)
 	p.Type = t
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := s.pages["search"].ExecuteTemplate(w, "group", p); err != nil {
+	if err := s.tmpl(s.langOf(r), "search").ExecuteTemplate(w, "group", p); err != nil {
 		log.Printf("search fragment: %v", err)
 	}
 }
@@ -1483,7 +1484,7 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 	}
 	// each community rating links to the site it came from
 	for name, rt := range e.Media.Ratings {
-		srcs = append(srcs, srcLink{"Rating on " + name, name, rt.URL})
+		srcs = append(srcs, srcLink{uiText("Rating on " + name), name, rt.URL})
 	}
 	sort.SliceStable(srcs[len(seen):], func(i, j int) bool { return srcs[len(seen)+i].Provider < srcs[len(seen)+j].Provider })
 	type rating struct {
@@ -1606,7 +1607,7 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 	if acc, err := s.Store.GetSyncAccount(u.ID, "anilist"); err == nil && acc.Token != "" && acc.Push && e.Media.ExtID("anilist") != "" {
 		data["AniListPush"] = true
 	}
-	p := s.page(r, e.Media.Title+" · "+e.Media.Type.Info().Name, string(e.Media.Type), data) // "Title · Anime · GoTracker"
+	p := s.pageNamed(r, e.Media.Title+" · "+TText(s.langOf(r), e.Media.Type.Info().Name), string(e.Media.Type), data) // "Title · Anime · GoTracker"
 	p.Type = e.Media.Type
 	p.Desc = metaDesc(e.Media.Description)
 	s.render(w, "entry", p)
@@ -2027,7 +2028,7 @@ func (s *Server) listPage(w http.ResponseWriter, r *http.Request) {
 	f.ListID = l.ID
 	s.finishLib(d, f)
 	d.BaseURL, d.Heading, d.ShowType, d.List = fmt.Sprintf("/lists/%d", l.ID), l.Name, true, l
-	s.render(w, "library", s.page(r, l.Name, "lists", d))
+	s.render(w, "library", s.pageNamed(r, l.Name, "lists", d))
 }
 
 func (s *Server) listUpdate(w http.ResponseWriter, r *http.Request) {
@@ -2213,6 +2214,7 @@ type favGroup struct {
 
 // favGroups sorts favourites into Movies, Anime, … and Characters, Actors &
 // voice actors, Musicians and Staff.
+// i18n: text
 func favGroups(es []*core.Entry, people []core.FavPerson) []favGroup {
 	var out []favGroup
 	byType := map[core.MediaType]int{}
@@ -2277,6 +2279,7 @@ var companySuffix = map[string]bool{"ltd": true, "inc": true, "llc": true, "co":
 
 // favTabs: the tabs of Favourites — everything, characters, staff, the
 // studios / tags / genres your favourite titles share, and each library.
+// i18n: text
 func (s *Server) favTabs(u *core.User, d *libData, tab string) {
 	all, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Favorite: true, NoAdult: !u.Settings.ShowAdult, Limit: 100000})
 	var chars, staff []core.FavPerson
@@ -2385,6 +2388,7 @@ func sameCast(a, b []core.Person) bool {
 
 // pickedFilters names the season, country, store… the page is filtered
 // by; each one's URL is this page without it.
+// i18n: text
 func pickedFilters(at *url.URL, adv map[string]string) []filterChip {
 	var out []filterChip
 	for _, k := range []string{"season", "country", "age_only", "store", "platform", "installed"} {
@@ -2418,7 +2422,7 @@ func pickedFilters(at *url.URL, adv map[string]string) []filterChip {
 			if v == "0" {
 				v = "All ages"
 			} else {
-				v = "Ages " + v + "+"
+				v = uiText("Ages " + v + "+")
 			}
 		}
 		out = append(out, filterChip{Name: v, URL: link})

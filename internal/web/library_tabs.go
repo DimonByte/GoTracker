@@ -53,6 +53,7 @@ func tabOrder(st core.UserSettings) []string {
 }
 
 // tabLabel names a tab for Settings → Statuses.
+// i18n: text
 func tabLabel(st core.UserSettings, key string) string {
 	switch key {
 	case "all":
@@ -68,6 +69,7 @@ func tabLabel(st core.UserSettings, key string) string {
 }
 
 // buildTabs makes the status tabs for a library in the user's order.
+// i18n: text
 func buildTabs(st core.UserSettings, t core.MediaType, d *libData, noScore, strayEnd int) []libTab {
 	keep := string(d.Keep)
 	href := func(status string) template.URL {
@@ -110,7 +112,7 @@ func buildTabs(st core.UserSettings, t core.MediaType, d *libData, noScore, stra
 				}
 				key := string(c.Base) + ":" + c.Key
 				out = append(out, libTab{Key: key, Kind: "custom", Label: c.Label, Href: href(key), Color: safeColor(c.Color), Count: d.Counts[key],
-					Active: d.Status == key, Drop: true, Tip: "Custom status inside " + st.StatusLabelFor(s, t, "")})
+					Active: d.Status == key, Drop: true, Tip: uiText("Custom status inside " + st.StatusLabelFor(s, t, ""))})
 			}
 		}
 	}
@@ -118,6 +120,7 @@ func buildTabs(st core.UserSettings, t core.MediaType, d *libData, noScore, stra
 }
 
 // meanGrade describes a mean score (0-100) in a friendly way.
+// i18n: text
 func meanGrade(mean float64) string {
 	switch {
 	case mean <= 0:

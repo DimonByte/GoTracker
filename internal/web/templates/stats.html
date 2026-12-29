@@ -1,66 +1,66 @@
 {{define "content"}}{{$p := .}}{{$s := .Data.S}}{{$d := .Data}}
 <div class="page-head">
-  <div><h1>{{icon "chart"}} Statistics</h1><p class="muted">{{if $d.Filter}}{{icon (typeInfo $d.Filter).Icon}} {{(typeInfo $d.Filter).Name}}{{else}}Everything you track{{end}}</p></div>
+  <div><h1>{{icon "chart"}} {{tr "Statistics"}}</h1><p class="muted">{{if $d.Filter}}{{icon (typeInfo $d.Filter).Icon}} {{(typeInfo $d.Filter).Name}}{{else}}{{tr "Everything you track"}}{{end}}</p></div>
   {{$bn := list}}{{range $d.X.Badges}}{{$bn = append $bn .Name}}{{end}}
-  <button type="button" class="btn ghost" data-share="{{json (dict "kind" "stats" "title" (printf "%s's statistics" $p.User.Username) "sub" (or (and $d.Filter (typeInfo $d.Filter).Name) "Everything I track") "tiles" (list (printf "%d" $s.TotalEntries) "Entries" (printf "%d" $s.TotalCompleted) "Completed" (days $s.TotalMinutes) "Days spent" (or (and $s.MeanScore $d.MeanFmt) "–") "Mean score" (printf "%d" $s.LongestStreak) "Longest streak" (printf "%d%%" $d.X.CompletionRate) "Completion rate") "badges" $bn "badgeCount" (printf "%d of %d badges" $d.X.EarnedCount $d.X.TotalCount))}}" title="Make a picture of your statistics and badges to share">{{icon "export"}} Share</button>
+  <button type="button" class="btn ghost" data-share="{{json (dict "kind" "stats" "title" (printf "%s's statistics" $p.User.Username) "sub" (or (and $d.Filter (typeInfo $d.Filter).Name) (tr "Everything I track")) "tiles" (list (printf "%d" $s.TotalEntries) (tr "Entries") (printf "%d" $s.TotalCompleted) (tr "Completed") (days $s.TotalMinutes) (tr "Days spent") (or (and $s.MeanScore $d.MeanFmt) "–") (tr "Mean score") (printf "%d" $s.LongestStreak) (tr "Longest streak") (printf "%d%%" $d.X.CompletionRate) (tr "Completion rate")) "badges" $bn "badgeCount" (printf "%d of %d badges" $d.X.EarnedCount $d.X.TotalCount))}}" title="{{tr "Make a picture of your statistics and badges to share"}}">{{icon "export"}} {{tr "Share"}}</button>
 </div>
 <nav class="tabs">
-  <a href="/stats" class="{{if not $d.Filter}}active{{end}}">{{icon "layers"}} All</a>
-  {{range $p.Types}}<a href="/stats?type={{.Key}}" class="{{if eq $d.Filter .Key}}active{{end}}{{if not (index $p.Counts .Key)}} dim{{end}}">{{icon .Icon}} {{.Name}}{{with index $p.Counts .Key}} <em>{{.}}</em>{{end}}</a>{{end}}
+  <a href="/stats" class="{{if not $d.Filter}}active{{end}}">{{icon "layers"}} {{tr "All"}}</a>
+  {{range $p.Types}}<a href="/stats?type={{.Key}}" class="{{if eq $d.Filter .Key}}active{{end}}{{if not (index $p.Counts .Key)}} dim{{end}}">{{icon .Icon}} {{trv .Name}}{{with index $p.Counts .Key}} <em>{{.}}</em>{{end}}</a>{{end}}
 </nav>
-{{if $d.Filter}}<p class="muted small lib-storage" data-lib-storage="{{$d.Filter}}" title="Metadata in the database, downloaded covers and backgrounds, cached pictures, and the local files linked to entries">{{icon "db"}} <span>Working out storage…</span></p>{{end}}
+{{if $d.Filter}}<p class="muted small lib-storage" data-lib-storage="{{$d.Filter}}" title="{{tr "Metadata in the database, downloaded covers and backgrounds, cached pictures, and the local files linked to entries"}}">{{icon "db"}} <span>{{tr "Working out storage…"}}</span></p>{{end}}
 
 <div class="stat-groups">
-<section class="stat-group" aria-label="Your library"><h3>{{icon "layers"}} Your library</h3>
+<section class="stat-group" aria-label="{{tr "Your library"}}"><h3>{{icon "layers"}} {{tr "Your library"}}</h3>
 <div class="tiles">
-  <div class="tile"><b>{{$s.TotalEntries}}</b><span>Entries</span></div>
-  <div class="tile"><b>{{$s.TotalCompleted}}</b><span>Completed</span></div>
-  <div class="tile"><b>{{if $s.MeanScore}}{{$d.MeanFmt}}{{else}}–{{end}}</b><span>Mean score</span></div>
-  <div class="tile"><b>{{$s.Owned}}</b><span>Owned</span></div>
-  {{if $d.Filter}}{{with (typeInfo $d.Filter).Unit}}<div class="tile"><b>{{$s.UnitsTotal}}</b><span>{{.}} {{(typeInfo $d.Filter).DoneLabel | lower}}</span></div>{{end}}{{end}}
+  <div class="tile"><b>{{$s.TotalEntries}}</b><span>{{tr "Entries"}}</span></div>
+  <div class="tile"><b>{{$s.TotalCompleted}}</b><span>{{tr "Completed"}}</span></div>
+  <div class="tile"><b>{{if $s.MeanScore}}{{$d.MeanFmt}}{{else}}–{{end}}</b><span>{{tr "Mean score"}}</span></div>
+  <div class="tile"><b>{{$s.Owned}}</b><span>{{tr "Owned"}}</span></div>
+  {{if $d.Filter}}{{with (typeInfo $d.Filter).Unit}}<div class="tile"><b>{{$s.UnitsTotal}}</b><span>{{trv .}} {{(typeInfo $d.Filter).DoneLabel | lower}}</span></div>{{end}}{{end}}
 </div></section>
-<section class="stat-group" aria-label="Activity"><h3>{{icon "calendar"}} Activity</h3>
+<section class="stat-group" aria-label="{{tr "Activity"}}"><h3>{{icon "calendar"}} {{tr "Activity"}}</h3>
 <div class="tiles">
-  <div class="tile"><b>{{$s.Streak}}</b><span>Current streak (days)</span></div>
-  <div class="tile"><b>{{$s.LongestStreak}}</b><span>Longest streak</span></div>
-  <div class="tile"><b>{{$s.ActiveDays}}</b><span>Active days</span></div>
-  <div class="tile"><b>{{days $s.TotalMinutes}}</b><span>Days spent ({{minutes $s.TotalMinutes}})</span></div>
+  <div class="tile"><b>{{$s.Streak}}</b><span>{{tr "Current streak (days)"}}</span></div>
+  <div class="tile"><b>{{$s.LongestStreak}}</b><span>{{tr "Longest streak"}}</span></div>
+  <div class="tile"><b>{{$s.ActiveDays}}</b><span>{{tr "Active days"}}</span></div>
+  <div class="tile"><b>{{days $s.TotalMinutes}}</b><span>{{tr "Days spent (%s)" (minutes $s.TotalMinutes)}}</span></div>
 </div>
 </section>
 {{$x := $d.X}}{{$ti := typeInfo $d.Filter}}
-<section class="stat-group" aria-label="Progress"><h3>{{icon "check"}} Progress</h3>
+<section class="stat-group" aria-label="{{tr "Progress"}}"><h3>{{icon "check"}} {{tr "Progress"}}</h3>
 <div class="tiles">
-  <div class="tile" title="Entries you watched, read or played more than once"><b>{{$x.Rewatched}}</b><span>Rewatched ({{$x.Rewatches}} times)</span></div>
-  <div class="tile" title="Episodes / chapters in everything you track (where the count is known)"><b>{{$x.UnitsTotal}}</b><span>{{if $ti.Unit}}{{$ti.Unit}}{{else}}Episodes &amp; chapters{{end}} in total</span></div>
-  <div class="tile" title="Episodes / chapters you've actually got through, rewatches included"><b>{{$x.UnitsDone}}</b><span>{{if $ti.Unit}}{{$ti.Unit}}{{else}}Episodes &amp; chapters{{end}} {{if $ti.DoneLabel}}{{lower $ti.DoneLabel}}{{else}}done{{end}}</span></div>
-  <div class="tile" title="Of everything you finished or dropped, how much you finished"><b>{{$x.CompletionRate}}%</b><span>Completion rate ({{$x.Dropped}} dropped)</span></div>
+  <div class="tile" title="{{tr "Entries you watched, read or played more than once"}}"><b>{{$x.Rewatched}}</b><span>{{tr "Rewatched (%s times)" $x.Rewatches}}</span></div>
+  <div class="tile" title="{{tr "Episodes / chapters in everything you track (where the count is known)"}}"><b>{{$x.UnitsTotal}}</b><span>{{if $ti.Unit}}{{$ti.Unit}}{{else}}{{tr "Episodes & chapters"}}{{end}} {{tr "in total"}}</span></div>
+  <div class="tile" title="{{tr "Episodes / chapters you've actually got through, rewatches included"}}"><b>{{$x.UnitsDone}}</b><span>{{if $ti.Unit}}{{$ti.Unit}}{{else}}{{tr "Episodes & chapters"}}{{end}} {{if $ti.DoneLabel}}{{unitWord $ti.DoneLabel}}{{else}}{{tr "done"}}{{end}}</span></div>
+  <div class="tile" title="{{tr "Of everything you finished or dropped, how much you finished"}}"><b>{{$x.CompletionRate}}%</b><span>{{tr "Completion rate (%s dropped)" $x.Dropped}}</span></div>
 </div></section>
-<section class="stat-group" aria-label="Time"><h3>{{icon "clock"}} Time</h3>
+<section class="stat-group" aria-label="{{tr "Time"}}"><h3>{{icon "clock"}} {{tr "Time"}}</h3>
 <div class="tiles">
-  <div class="tile" title="Time spent on entries you completed"><b>{{days $x.CompletedMins}}</b><span>Days on completed ({{minutes $x.CompletedMins}})</span></div>
-  <div class="tile" title="Time spent so far on what you're in the middle of"><b>{{minutes $x.InProgressMins}}</b><span>On things in progress</span></div>
-  <div class="tile" title="Time left to finish what you're watching / reading now (from episode counts and runtimes)"><b>{{minutes $x.LeftMins}}</b><span>Left on current titles</span></div>
-  <div class="tile" title="Time it would take to get through everything you plan to watch or read"><b>{{days $x.BacklogMins}}</b><span>Days of backlog</span></div>
+  <div class="tile" title="{{tr "Time spent on entries you completed"}}"><b>{{days $x.CompletedMins}}</b><span>{{tr "Days on completed (%s)" (minutes $x.CompletedMins)}}</span></div>
+  <div class="tile" title="{{tr "Time spent so far on what you're in the middle of"}}"><b>{{minutes $x.InProgressMins}}</b><span>{{tr "On things in progress"}}</span></div>
+  <div class="tile" title="{{tr "Time left to finish what you're watching / reading now (from episode counts and runtimes)"}}"><b>{{minutes $x.LeftMins}}</b><span>{{tr "Left on current titles"}}</span></div>
+  <div class="tile" title="{{tr "Time it would take to get through everything you plan to watch or read"}}"><b>{{days $x.BacklogMins}}</b><span>{{tr "Days of backlog"}}</span></div>
 </div></section>
 </div>
-{{with $x.Shares}}<div class="tiles shares">{{range .}}<a class="tile" href="/library/{{if $d.Filter}}{{$d.Filter}}{{else}}all{{end}}?status={{.Status}}" title="{{.N}} entries are {{.Label}}"><b style="color:{{statusColor $p.User.Settings .Status ""}}">{{.Pct}}%</b><span>{{.Label}} ({{.N}})</span></a>{{end}}</div>{{end}}
-<div class="row gap wrap"><a class="btn small" href="/wrapped">{{icon "star"}} See your Wrapped</a><a class="btn small ghost" href="/history">{{icon "clock"}} Full history</a></div>
+{{with $x.Shares}}<div class="tiles shares">{{range .}}<a class="tile" href="/library/{{if $d.Filter}}{{$d.Filter}}{{else}}all{{end}}?status={{.Status}}" title="{{tr "%s entries are %s" .N (trv .Label)}}"><b style="color:{{statusColor $p.User.Settings .Status ""}}">{{.Pct}}%</b><span>{{trv .Label}} ({{.N}})</span></a>{{end}}</div>{{end}}
+<div class="row gap wrap"><a class="btn small" href="/wrapped">{{icon "star"}} {{tr "See your Wrapped"}}</a><a class="btn small ghost" href="/history">{{icon "clock"}} {{tr "Full history"}}</a></div>
 
 <div class="stats-top{{if not $d.Pie}} solo{{end}}">
 <section class="panel">
-  <div class="panel-head"><h2>{{icon "calendar"}} Activity</h2>
-    <nav class="seg years"><a href="?{{with $d.Filter}}type={{.}}{{end}}" class="{{if not $d.Year}}on{{end}}">Last 12 months</a>{{range $d.Years}}<a href="?year={{.}}{{with $d.Filter}}&type={{.}}{{end}}" class="{{if eq . $d.Year}}on{{end}}">{{.}}</a>{{end}}</nav></div>
+  <div class="panel-head"><h2>{{icon "calendar"}} {{tr "Activity"}}</h2>
+    <nav class="seg years"><a href="?{{with $d.Filter}}type={{.}}{{end}}" class="{{if not $d.Year}}on{{end}}">{{tr "Last 12 months"}}</a>{{range $d.Years}}<a href="?year={{.}}{{with $d.Filter}}&type={{.}}{{end}}" class="{{if eq . $d.Year}}on{{end}}">{{.}}</a>{{end}}</nav></div>
   {{template "heatmap" $d.Weeks}}
 </section>
 {{with $d.Pie}}
 <section class="panel pie-panel">
-  <div class="panel-head"><h2>{{icon "chart"}} {{.Title}}</h2><span class="muted small">{{.Total}} entries</span></div>
+  <div class="panel-head"><h2>{{icon "chart"}} {{trv .Title}}</h2><span class="muted small">{{tr "%s entries" .Total}}</span></div>
   <div class="pie-wrap">
-    <svg class="donut" viewBox="0 0 200 200" role="img" aria-label="{{.Title}}: {{range $i, $s := .Slices}}{{if $i}}, {{end}}{{.Label}} {{.N}} ({{.Pct}}%){{end}}">
-      {{range .Slices}}<path d="{{.Path}}" fill="{{.Color}}" data-tip="{{.Label}}: {{.N}} entries ({{.Pct}}%)"><title>{{.Label}}: {{.N}} ({{.Pct}}%)</title></path>{{end}}
-      <text x="100" y="98" text-anchor="middle" class="donut-total">{{.Total}}</text><text x="100" y="118" text-anchor="middle" class="donut-sub">entries</text>
+    <svg class="donut" viewBox="0 0 200 200" role="img" aria-label="{{trv .Title}}: {{range $i, $s := .Slices}}{{if $i}}, {{end}}{{trv .Label}} {{.N}} ({{.Pct}}%){{end}}">
+      {{range .Slices}}<path d="{{.Path}}" fill="{{.Color}}" data-tip="{{trv .Label}}: {{.N}} entries ({{.Pct}}%)"><title>{{trv .Label}}: {{.N}} ({{.Pct}}%)</title></path>{{end}}
+      <text x="100" y="98" text-anchor="middle" class="donut-total">{{.Total}}</text><text x="100" y="118" text-anchor="middle" class="donut-sub">{{tr "entries"}}</text>
     </svg>
-    <ul class="pie-legend">{{range .Slices}}<li>{{if .Href}}<a href="{{.Href}}">{{end}}<i style="background:{{.Color}}"></i>{{icon .Icon}}<span class="pl-name">{{.Label}}</span><b>{{.N}}</b><span class="muted small">{{.Pct}}%</span>{{if .Href}}</a>{{end}}</li>{{end}}</ul>
+    <ul class="pie-legend">{{range .Slices}}<li>{{if .Href}}<a href="{{.Href}}">{{end}}<i style="background:{{.Color}}"></i>{{icon .Icon}}<span class="pl-name">{{trv .Label}}</span><b>{{.N}}</b><span class="muted small">{{.Pct}}%</span>{{if .Href}}</a>{{end}}</li>{{end}}</ul>
   </div>
 </section>
 {{end}}
@@ -68,75 +68,75 @@
 
 <div class="two-col">
   <section class="panel">
-    <div class="panel-head"><h2>Time spent per month</h2><span class="muted small">last 12 months</span></div>
-    <div class="vbars" role="img" aria-label="Time spent per month">
+    <div class="panel-head"><h2>{{tr "Time spent per month"}}</h2><span class="muted small">{{tr "last 12 months"}}</span></div>
+    <div class="vbars" role="img" aria-label="{{tr "Time spent per month"}}">
       {{range $s.MinutesByMonth}}<div class="vbar" data-tip="{{monthShort .Key}} {{.Key}}: {{minutes .Value}}">
         <span class="vbar-val">{{if .Value}}{{hours .Value}}h{{end}}</span>
         <i style="height:{{pct .Value $d.MaxMonth}}%"></i><span class="vbar-label">{{monthShort .Key}}</span></div>{{end}}
     </div>
   </section>
   <section class="panel">
-    <div class="panel-head"><h2>Score distribution</h2><span class="muted small">{{$p.RS.Name}}</span></div>
+    <div class="panel-head"><h2>{{tr "Score distribution"}}</h2><span class="muted small">{{trv $p.RS.Name}}</span></div>
     {{$mx := maxArr $s.ScoreDist}}
-    <div class="vbars" role="img" aria-label="Score distribution">
-      {{range $d.Buckets}}<a class="vbar" href="{{.Href}}" data-tip="{{.N}} entries scored {{.Range}} — click to see them"><span class="vbar-val">{{if .N}}{{.N}}{{end}}</span><i style="height:{{pct .N $mx}}%"></i><span class="vbar-label">{{.Label}}</span></a>{{end}}
+    <div class="vbars" role="img" aria-label="{{tr "Score distribution"}}">
+      {{range $d.Buckets}}<a class="vbar" href="{{.Href}}" data-tip="{{tr "%s entries scored %s — click to see them" .N .Range}}"><span class="vbar-val">{{if .N}}{{.N}}{{end}}</span><i style="height:{{pct .N $mx}}%"></i><span class="vbar-label">{{trv .Label}}</span></a>{{end}}
     </div>
   </section>
 </div>
 
 
 <section class="panel">
-  <div class="panel-head"><h2>By type</h2></div>
+  <div class="panel-head"><h2>{{tr "By type"}}</h2></div>
   <div class="table-wrap"><table class="table">
-    <thead><tr><th>Type</th><th class="num">Entries</th><th class="num">Completed</th><th class="num">Episodes / chapters / pages</th><th class="num">Time</th><th class="num">Mean score</th><th class="num" title="Metadata, covers, cached pictures and local files">Storage</th></tr></thead>
+    <thead><tr><th>{{tr "Type"}}</th><th class="num">{{tr "Entries"}}</th><th class="num">{{tr "Completed"}}</th><th class="num">{{tr "Episodes / chapters / pages"}}</th><th class="num">{{tr "Time"}}</th><th class="num">{{tr "Mean score"}}</th><th class="num" title="{{tr "Metadata, covers, cached pictures and local files"}}">{{tr "Storage"}}</th></tr></thead>
     <tbody>{{range $s.ByType}}<tr><td><a href="/library/{{.Type}}">{{icon (typeInfo .Type).Icon}} {{(typeInfo .Type).Name}}</a></td><td class="num">{{.Count}}</td><td class="num">{{.Completed}}</td><td class="num">{{if (typeInfo .Type).Unit}}{{.Units}}{{else}}–{{end}}</td><td class="num">{{minutes .Minutes}}</td><td class="num">{{if .Scored}}{{scoreF $p.RS .MeanScore}}{{else}}–{{end}}</td><td class="num" data-lib-storage="{{.Type}}" data-short><span class="muted">…</span></td></tr>{{end}}</tbody>
   </table></div>
 </section>
 
 <div class="two-col">
   <section class="panel">
-    <div class="panel-head"><h2>Status</h2></div>
+    <div class="panel-head"><h2>{{tr "Status"}}</h2></div>
     {{$tot := $s.TotalEntries}}
     <div class="hbars">{{range statuses}}{{$n := index $s.ByStatus .}}{{if $n}}
-      <div class="hbar" data-tip="{{$n}} entries"><span class="hbar-label">{{statusLabel . $d.Filter}}</span><span class="hbar-track"><i style="width:{{pct $n $tot}}%"></i></span><span class="hbar-val">{{$n}}</span></div>{{end}}{{end}}</div>
+      <div class="hbar" data-tip="{{tr "%s entries" $n}}"><span class="hbar-label">{{statusLabel . $d.Filter}}</span><span class="hbar-track"><i style="width:{{pct $n $tot}}%"></i></span><span class="hbar-val">{{$n}}</span></div>{{end}}{{end}}</div>
   </section>
   <section class="panel">
-    <div class="panel-head"><h2>Top genres</h2></div>
+    <div class="panel-head"><h2>{{tr "Top genres"}}</h2></div>
     {{$mg := maxKV $s.TopGenres}}
-    <div class="hbars">{{range $s.TopGenres}}<a class="hbar" href="/library/{{if $d.Filter}}{{$d.Filter}}{{else}}all{{end}}?genre={{.Key}}" data-tip="{{.Value}} entries"><span class="hbar-label">{{.Key}}</span><span class="hbar-track"><i style="width:{{pct .Value $mg}}%"></i></span><span class="hbar-val">{{.Value}}</span></a>{{else}}<p class="muted">No genre data yet.</p>{{end}}</div>
+    <div class="hbars">{{range $s.TopGenres}}<a class="hbar" href="/library/{{if $d.Filter}}{{$d.Filter}}{{else}}all{{end}}?genre={{.Key}}" data-tip="{{tr "%s entries" .Value}}"><span class="hbar-label">{{.Key}}</span><span class="hbar-track"><i style="width:{{pct .Value $mg}}%"></i></span><span class="hbar-val">{{.Value}}</span></a>{{else}}<p class="muted">{{tr "No genre data yet."}}</p>{{end}}</div>
   </section>
 </div>
 
 <div class="two-col">
   <section class="panel">
-    <div class="panel-head"><h2>Top creators</h2></div>
+    <div class="panel-head"><h2>{{tr "Top creators"}}</h2></div>
     {{$mc := maxKV $s.TopCreators}}
-    <div class="hbars">{{range $s.TopCreators}}<div class="hbar" data-tip="{{.Value}} entries"><span class="hbar-label">{{.Key}}</span><span class="hbar-track"><i style="width:{{pct .Value $mc}}%"></i></span><span class="hbar-val">{{.Value}}</span></div>{{else}}<p class="muted">No data yet.</p>{{end}}</div>
+    <div class="hbars">{{range $s.TopCreators}}<div class="hbar" data-tip="{{tr "%s entries" .Value}}"><span class="hbar-label">{{.Key}}</span><span class="hbar-track"><i style="width:{{pct .Value $mc}}%"></i></span><span class="hbar-val">{{.Value}}</span></div>{{else}}<p class="muted">{{tr "No data yet."}}</p>{{end}}</div>
   </section>
   <section class="panel">
-    <div class="panel-head"><h2>Top studios / publishers</h2></div>
+    <div class="panel-head"><h2>{{tr "Top studios / publishers"}}</h2></div>
     {{$ms := maxKV $s.TopStudios}}
-    <div class="hbars">{{range $s.TopStudios}}<div class="hbar" data-tip="{{.Value}} entries"><span class="hbar-label">{{.Key}}</span><span class="hbar-track"><i style="width:{{pct .Value $ms}}%"></i></span><span class="hbar-val">{{.Value}}</span></div>{{else}}<p class="muted">No data yet.</p>{{end}}</div>
+    <div class="hbars">{{range $s.TopStudios}}<div class="hbar" data-tip="{{tr "%s entries" .Value}}"><span class="hbar-label">{{.Key}}</span><span class="hbar-track"><i style="width:{{pct .Value $ms}}%"></i></span><span class="hbar-val">{{.Value}}</span></div>{{else}}<p class="muted">{{tr "No data yet."}}</p>{{end}}</div>
   </section>
 </div>
 
 {{if $s.ByYearFinished}}
 <section class="panel">
-  <div class="panel-head"><h2>Completed per year</h2></div>
+  <div class="panel-head"><h2>{{tr "Completed per year"}}</h2></div>
   {{$my := maxKV $s.ByYearFinished}}
-  <div class="vbars" role="img" aria-label="Completed per year">{{range $s.ByYearFinished}}<div class="vbar" data-tip="{{.Key}}: {{.Value}} completed"><span class="vbar-val">{{.Value}}</span><i style="height:{{pct .Value $my}}%"></i><span class="vbar-label">{{.Key}}</span></div>{{end}}</div>
+  <div class="vbars" role="img" aria-label="{{tr "Completed per year"}}">{{range $s.ByYearFinished}}<div class="vbar" data-tip="{{tr "%s: %s completed" .Key .Value}}"><span class="vbar-val">{{.Value}}</span><i style="height:{{pct .Value $my}}%"></i><span class="vbar-label">{{.Key}}</span></div>{{end}}</div>
 </section>
 {{end}}
 
 {{with $d.Drift}}
 <section class="panel" id="drift">
-  <div class="panel-head"><h2>{{icon "trend"}} How your taste changed</h2><span class="muted small">By the year you finished things: top genres and your average score</span></div>
+  <div class="panel-head"><h2>{{icon "trend"}} {{tr "How your taste changed"}}</h2><span class="muted small">{{tr "By the year you finished things: top genres and your average score"}}</span></div>
   <div class="drift">{{range .}}
     <div class="drift-row">
       <b class="drift-y num">{{.Year}}</b>
-      <span class="drift-n muted small">{{.Finished}} finished</span>
-      <span class="drift-g">{{range .Genres}}<a class="tag{{if .New}} new{{end}}" href="/library/all?genre={{urlquery .Name}}"{{if .New}} title="New in your top three this year"{{end}}>{{.Name}} <em>{{.Pct}}%</em></a>{{end}}</span>
-      <span class="drift-s">{{if .Mean}}<span class="hbar-track"><i style="width:{{printf "%.0f" .MeanPct}}%;background:{{scoreColorF .MeanPct}}"></i></span><b class="num">{{.Mean}}</b>{{else}}<span class="muted small">not scored</span>{{end}}</span>
+      <span class="drift-n muted small">{{tr "%s finished" .Finished}}</span>
+      <span class="drift-g">{{range .Genres}}<a class="tag{{if .New}} new{{end}}" href="/library/all?genre={{urlquery .Name}}"{{if .New}} title="{{tr "New in your top three this year"}}"{{end}}>{{.Name}} <em>{{.Pct}}%</em></a>{{end}}</span>
+      <span class="drift-s">{{if .Mean}}<span class="hbar-track"><i style="width:{{printf "%.0f" .MeanPct}}%;background:{{scoreColorF .MeanPct}}"></i></span><b class="num">{{.Mean}}</b>{{else}}<span class="muted small">{{tr "not scored"}}</span>{{end}}</span>
     </div>{{end}}
   </div>
 </section>
@@ -144,52 +144,52 @@
 
 <div class="two-col">
   <section class="panel">
-    <div class="panel-head"><h2>Activity by weekday</h2></div>
+    <div class="panel-head"><h2>{{tr "Activity by weekday"}}</h2></div>
     {{$mw := maxArr7 $s.ByWeekday}}
-    <div class="vbars short" role="img" aria-label="Activity by weekday">{{range $i, $n := $s.ByWeekday}}<div class="vbar" data-tip="{{weekday $i}}: {{$n}} updates"><span class="vbar-val">{{if $n}}{{$n}}{{end}}</span><i style="height:{{pct $n $mw}}%"></i><span class="vbar-label">{{weekday $i}}</span></div>{{end}}</div>
+    <div class="vbars short" role="img" aria-label="{{tr "Activity by weekday"}}">{{range $i, $n := $s.ByWeekday}}<div class="vbar" data-tip="{{tr "%s: %s updates" (weekday $i) $n}}"><span class="vbar-val">{{if $n}}{{$n}}{{end}}</span><i style="height:{{pct $n $mw}}%"></i><span class="vbar-label">{{weekday $i}}</span></div>{{end}}</div>
   </section>
   <section class="panel">
-    <div class="panel-head"><h2>Release decade</h2></div>
+    <div class="panel-head"><h2>{{tr "Release decade"}}</h2></div>
     {{$md := maxKV $s.ByDecade}}
-    <div class="vbars short" role="img" aria-label="By release decade">{{range $s.ByDecade}}<div class="vbar" data-tip="{{.Key}}: {{.Value}}"><span class="vbar-val">{{.Value}}</span><i style="height:{{pct .Value $md}}%"></i><span class="vbar-label">{{.Key}}</span></div>{{else}}<p class="muted">No data yet.</p>{{end}}</div>
+    <div class="vbars short" role="img" aria-label="{{tr "By release decade"}}">{{range $s.ByDecade}}<div class="vbar" data-tip="{{.Key}}: {{.Value}}"><span class="vbar-val">{{.Value}}</span><i style="height:{{pct .Value $md}}%"></i><span class="vbar-label">{{.Key}}</span></div>{{else}}<p class="muted">{{tr "No data yet."}}</p>{{end}}</div>
   </section>
 </div>
 <div class="two-col">
   <section class="panel">
-    <div class="panel-head"><h2>Formats</h2></div>
+    <div class="panel-head"><h2>{{tr "Formats"}}</h2></div>
     {{$mf := maxKV $s.ByFormat}}
-    <div class="hbars">{{range $s.ByFormat}}<div class="hbar" data-tip="{{.Value}} entries"><span class="hbar-label">{{.Key}}</span><span class="hbar-track"><i style="width:{{pct .Value $mf}}%"></i></span><span class="hbar-val">{{.Value}}</span></div>{{else}}<p class="muted">No data yet.</p>{{end}}</div>
+    <div class="hbars">{{range $s.ByFormat}}<div class="hbar" data-tip="{{tr "%s entries" .Value}}"><span class="hbar-label">{{.Key}}</span><span class="hbar-track"><i style="width:{{pct .Value $mf}}%"></i></span><span class="hbar-val">{{.Value}}</span></div>{{else}}<p class="muted">{{tr "No data yet."}}</p>{{end}}</div>
   </section>
   <section class="panel">
-    <div class="panel-head"><h2>Age ratings</h2></div>
+    <div class="panel-head"><h2>{{tr "Age ratings"}}</h2></div>
     {{$ma := maxKV $s.ByAge}}
-    <div class="hbars">{{range $s.ByAge}}<div class="hbar" data-tip="{{.Value}} entries"><span class="hbar-label">{{.Key}}</span><span class="hbar-track"><i style="width:{{pct .Value $ma}}%"></i></span><span class="hbar-val">{{.Value}}</span></div>{{else}}<p class="muted">No age ratings yet.</p>{{end}}</div>
-    {{if $s.ByCountry}}<div class="panel-head mt16"><h2>Countries</h2></div>
+    <div class="hbars">{{range $s.ByAge}}<div class="hbar" data-tip="{{tr "%s entries" .Value}}"><span class="hbar-label">{{.Key}}</span><span class="hbar-track"><i style="width:{{pct .Value $ma}}%"></i></span><span class="hbar-val">{{.Value}}</span></div>{{else}}<p class="muted">{{tr "No age ratings yet."}}</p>{{end}}</div>
+    {{if $s.ByCountry}}<div class="panel-head mt16"><h2>{{tr "Countries"}}</h2></div>
     {{$mc2 := maxKV $s.ByCountry}}
-    <div class="hbars">{{range $s.ByCountry}}<div class="hbar" data-tip="{{.Value}} entries"><span class="hbar-label">{{.Key}}</span><span class="hbar-track"><i style="width:{{pct .Value $mc2}}%"></i></span><span class="hbar-val">{{.Value}}</span></div>{{end}}</div>{{end}}
+    <div class="hbars">{{range $s.ByCountry}}<div class="hbar" data-tip="{{tr "%s entries" .Value}}"><span class="hbar-label">{{.Key}}</span><span class="hbar-track"><i style="width:{{pct .Value $mc2}}%"></i></span><span class="hbar-val">{{.Value}}</span></div>{{end}}</div>{{end}}
   </section>
 </div>
 
 {{if $d.X.Compared}}
-<section class="taste-head" id="taste"><h2>You and everyone else</h2>
+<section class="taste-head" id="taste"><h2>{{tr "You and everyone else"}}</h2>
   <form method="post" action="/settings/taste-gap" class="row gap" data-autosubmit>{{template "csrf" $p}}<input type="hidden" name="type" value="{{$d.Filter}}">
-    <label class="row gap small" for="tasteGap">List titles where your score differs by at least</label><select name="gap" id="tasteGap">{{range $d.Gaps}}<option value="{{.}}"{{if eq . $d.X.Gap}} selected{{end}}>{{.}} out of 10</option>{{end}}</select></form></section>
-{{if not (or $d.X.Higher $d.X.Lower)}}<p class="muted small">None of your {{$d.X.Compared}} scored titles are that far from the average. Pick a smaller difference to see more.</p>{{end}}
+    <label class="row gap small" for="tasteGap">{{tr "List titles where your score differs by at least"}}</label><select name="gap" id="tasteGap">{{range $d.Gaps}}<option value="{{.}}"{{if eq . $d.X.Gap}} selected{{end}}>{{tr "%s out of 10" .}}</option>{{end}}</select></form></section>
+{{if not (or $d.X.Higher $d.X.Lower)}}<p class="muted small">{{tr "None of your %s scored titles are that far from the average. Pick a smaller difference to see more." $d.X.Compared}}</p>{{end}}
 <div class="two-col">
-  {{with $d.X.Higher}}<section class="panel"><div class="panel-head"><h2>{{icon "heart"}} You liked these more than most</h2></div>
-    <ul class="disagree">{{range $i, $_ := .}}<li{{if ge $i 5}} class="more-row" hidden{{end}}><a href="/entry/{{.E.ID}}">{{.E.Media.Title}}</a><span class="muted small">You {{.You}}, average {{.Avg}}</span></li>{{end}}</ul>{{if gt (len .) 5}}<button type="button" class="link-btn small" data-show-all>Show all ({{len .}})</button>{{end}}</section>{{end}}
-  {{with $d.X.Lower}}<section class="panel"><div class="panel-head"><h2>{{icon "users"}} Everyone loved these; you didn't</h2></div>
-    <ul class="disagree">{{range $i, $_ := .}}<li{{if ge $i 5}} class="more-row" hidden{{end}}><a href="/entry/{{.E.ID}}">{{.E.Media.Title}}</a><span class="muted small">You {{.You}}, average {{.Avg}}</span></li>{{end}}</ul>{{if gt (len .) 5}}<button type="button" class="link-btn small" data-show-all>Show all ({{len .}})</button>{{end}}</section>{{end}}
+  {{with $d.X.Higher}}<section class="panel"><div class="panel-head"><h2>{{icon "heart"}} {{tr "You liked these more than most"}}</h2></div>
+    <ul class="disagree">{{range $i, $_ := .}}<li{{if ge $i 5}} class="more-row" hidden{{end}}><a href="/entry/{{.E.ID}}">{{.E.Media.Title}}</a><span class="muted small">{{tr "You %s, average %s" .You .Avg}}</span></li>{{end}}</ul>{{if gt (len .) 5}}<button type="button" class="link-btn small" data-show-all>{{tr "Show all (%s)" (len .)}}</button>{{end}}</section>{{end}}
+  {{with $d.X.Lower}}<section class="panel"><div class="panel-head"><h2>{{icon "users"}} {{tr "Everyone loved these; you didn't"}}</h2></div>
+    <ul class="disagree">{{range $i, $_ := .}}<li{{if ge $i 5}} class="more-row" hidden{{end}}><a href="/entry/{{.E.ID}}">{{.E.Media.Title}}</a><span class="muted small">{{tr "You %s, average %s" .You .Avg}}</span></li>{{end}}</ul>{{if gt (len .) 5}}<button type="button" class="link-btn small" data-show-all>{{tr "Show all (%s)" (len .)}}</button>{{end}}</section>{{end}}
 </div>
 {{end}}
 {{if or $d.X.Badges $d.X.NextBadges}}
 <section class="panel" id="badges">
-  <div class="panel-head"><h2>{{icon "star"}} Badges</h2><span class="muted small">Turn these off in Settings → Preferences</span></div>
-  {{with $d.X.Badges}}<div class="badges">{{range .}}<div class="badge-award r-{{.RarityKey}}" title="{{.RarityName}}. {{.Desc}} — earned"><span class="ba-icon">{{icon .Icon}}</span><b>{{.Name}}</b><small class="ba-rar">{{tx $p .RarityName}}</small>{{if .Day}}<small class="muted ba-date">{{if .Approx}}{{tx $p "Achieved by"}}{{else}}{{tx $p "Achieved"}}{{end}} {{date .Day}}</small>{{end}}</div>{{end}}</div>{{else}}<p class="muted small">No badges yet — the first ones come quickly.</p>{{end}}
-  {{with $d.X.NextBadges}}<h3>Next up</h3>
-  <div class="badges next">{{range .}}<div class="badge-award locked" title="{{.Desc}}: {{.Have}} of {{.Need}}"><span class="ba-icon">{{icon .Icon}}</span><b>{{.Name}}</b><span class="ba-prog"><i style="width:{{.Pct}}%"></i></span><small class="muted">{{.Have}} / {{.Need}}</small></div>{{end}}</div>{{end}}
-  {{with $d.X.AllBadges}}<details class="all-badges" id="all-badges"><summary class="btn small ghost">{{icon "star"}} All badges — {{$d.X.EarnedCount}} of {{$d.X.TotalCount}} earned</summary>
-    {{range .}}<div class="badge-group"><h3>{{.Name}}</h3><div class="badges mini">{{range .Badges}}<div class="badge-award r-{{.RarityKey}}{{if not .Earned}} locked{{end}}" title="{{.RarityName}}. {{.Desc}}{{if not .Earned}} — {{.Have}} of {{.Need}}{{else}} — earned{{end}}"><span class="ba-icon">{{if .Earned}}{{icon .Icon}}{{else}}{{icon "lock"}}{{end}}</span><b>{{.Name}}</b><small class="ba-rar">{{tx $p .RarityName}}</small>{{if .Day}}<small class="muted ba-date">{{if .Approx}}{{tx $p "Achieved by"}}{{else}}{{tx $p "Achieved"}}{{end}} {{date .Day}}</small>{{end}}{{if not .Earned}}<small class="muted">{{.Desc}}</small><span class="ba-prog"><i style="width:{{.Pct}}%"></i></span>{{end}}</div>{{end}}</div></div>{{end}}
+  <div class="panel-head"><h2>{{icon "star"}} {{tr "Badges"}}</h2><span class="muted small">{{tr "Turn these off in Settings → Preferences"}}</span></div>
+  {{with $d.X.Badges}}<div class="badges">{{range .}}<div class="badge-award r-{{.RarityKey}}" title="{{tr "%s. %s — earned" (trv .RarityName) .Desc}}"><span class="ba-icon">{{icon .Icon}}</span><b>{{trv .Name}}</b><small class="ba-rar">{{tr .RarityName}}</small>{{if .Day}}<small class="muted ba-date">{{if .Approx}}{{tr "Achieved by"}}{{else}}{{tr "Achieved"}}{{end}} {{date .Day}}</small>{{end}}</div>{{end}}</div>{{else}}<p class="muted small">{{tr "No badges yet — the first ones come quickly."}}</p>{{end}}
+  {{with $d.X.NextBadges}}<h3>{{tr "Next up"}}</h3>
+  <div class="badges next">{{range .}}<div class="badge-award locked" title="{{tr "%s: %s of %s" .Desc .Have .Need}}"><span class="ba-icon">{{icon .Icon}}</span><b>{{trv .Name}}</b><span class="ba-prog"><i style="width:{{.Pct}}%"></i></span><small class="muted">{{.Have}} / {{.Need}}</small></div>{{end}}</div>{{end}}
+  {{with $d.X.AllBadges}}<details class="all-badges" id="all-badges"><summary class="btn small ghost">{{icon "star"}} {{tr "All badges — %s of %s earned" $d.X.EarnedCount $d.X.TotalCount}}</summary>
+    {{range .}}<div class="badge-group"><h3>{{trv .Name}}</h3><div class="badges mini">{{range .Badges}}<div class="badge-award r-{{.RarityKey}}{{if not .Earned}} locked{{end}}" title="{{trv .RarityName}}. {{trv .Desc}}{{if not .Earned}} {{tr "— %s of %s" .Have .Need}}{{else}} {{tr "— earned"}}{{end}}"><span class="ba-icon">{{if .Earned}}{{icon .Icon}}{{else}}{{icon "lock"}}{{end}}</span><b>{{trv .Name}}</b><small class="ba-rar">{{tr .RarityName}}</small>{{if .Day}}<small class="muted ba-date">{{if .Approx}}{{tr "Achieved by"}}{{else}}{{tr "Achieved"}}{{end}} {{date .Day}}</small>{{end}}{{if not .Earned}}<small class="muted">{{trv .Desc}}</small><span class="ba-prog"><i style="width:{{.Pct}}%"></i></span>{{end}}</div>{{end}}</div></div>{{end}}
   </details>{{end}}
 </section>
 {{end}}

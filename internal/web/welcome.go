@@ -61,7 +61,7 @@ func (s *Server) welcomePost(w http.ResponseWriter, r *http.Request) {
 		st := u.Settings
 		if r.Form.Has("rating_system") {
 			st.RatingSystem = r.FormValue("rating_system")
-			if v := r.FormValue("ui_language"); v == "" || T(v, "_name") != "_name" {
+			if v := r.FormValue("ui_language"); v == "" || hasLanguage(v) {
 				st.Language = v
 			}
 			st.TitleLanguage = r.FormValue("title_language")

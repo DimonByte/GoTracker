@@ -1,91 +1,91 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}{{$s := $d.S}}
-<div class="page-head wiz-head"><div><h1>{{icon "wand"}} Set up GoTracker</h1>
-  <p class="muted">{{if $d.Done}}You've done this before: it's safe to run again. {{end}}Every step saves by itself, can be skipped, and can be changed later in Settings.</p></div></div>
+<div class="page-head wiz-head"><div><h1>{{icon "wand"}} {{tr "Set up GoTracker"}}</h1>
+  <p class="muted">{{if $d.Done}}{{tr "You've done this before: it's safe to run again."}} {{end}}{{tr "Every step saves by itself, can be skipped, and can be changed later in Settings."}}</p></div></div>
 <ol class="wiz-nav">
-  <li><a href="#step-prefs">You</a></li><li><a href="#step-look">Look and libraries</a></li>
-  {{if $p.User.IsAdmin}}<li><a href="#step-meta">Metadata sites</a></li><li><a href="#step-keys">Keys and folders</a></li>{{end}}
-  <li><a href="#step-import">Bring your lists</a></li><li><a href="#step-done">Done</a></li>
+  <li><a href="#step-prefs">{{tr "You"}}</a></li><li><a href="#step-look">{{tr "Look and libraries"}}</a></li>
+  {{if $p.User.IsAdmin}}<li><a href="#step-meta">{{tr "Metadata sites"}}</a></li><li><a href="#step-keys">{{tr "Keys and folders"}}</a></li>{{end}}
+  <li><a href="#step-import">{{tr "Bring your lists"}}</a></li><li><a href="#step-done">{{tr "Done"}}</a></li>
 </ol>
 <div class="wiz" data-wizard>
 <section class="panel" id="step-prefs" data-step>
-  <h2>Language and scores</h2><p class="muted">Just for your account.</p>
+  <h2>{{tr "Language and scores"}}</h2><p class="muted">{{tr "Just for your account."}}</p>
   <form method="post" action="/welcome" class="stack">{{template "csrf" $p}}<input type="hidden" name="step" value="prefs">
     <div class="form-grid">
       <label>{{t $p "settings.language"}}<select name="ui_language">{{range languages}}<option value="{{.Code}}" {{if or (eq .Code $s.Language) (and (eq .Code "en") (not $s.Language))}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
-      <label>Region<span class="hint">Age ratings, “Where to watch”</span><select name="region">{{range $k, $v := dict "" "United States" "GB" "United Kingdom" "CA" "Canada" "AU" "Australia" "DE" "Germany" "FR" "France" "ES" "Spain" "IT" "Italy" "NL" "Netherlands" "JP" "Japan" "KR" "South Korea" "BR" "Brazil" "IN" "India"}}<option value="{{$k}}" {{if eq $k $s.Region}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
-      <label>Date format<select name="date_format">{{range $k, $v := dict "" "May 24, 2026" "dmy" "24 May 2026" "iso" "2026-05-24" "dmy-num" "24/05/2026" "mdy-num" "05/24/2026" "dmy-dot" "24.05.2026"}}<option value="{{$k}}" {{if eq $k $s.DateFormat}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
-      <label>Rating system<select name="rating_system">{{range $d.RatingSystems}}<option value="{{.Key}}" {{if eq .Key $s.RatingSystem}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
-      <label>Title language<span class="hint">Anime &amp; manga</span><select name="title_language">{{range $k, $v := dict "english" "English (when available)" "romaji" "Romaji" "native" "Native (日本語…)"}}<option value="{{$k}}" {{if eq $k $s.TitleLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
-      <label>Metadata language<span class="hint">Titles and descriptions, where the sites have it</span><select name="meta_language">{{range $k, $v := dict "" "English" "de" "Deutsch" "fr" "Français" "es" "Español" "it" "Italiano" "pt" "Português" "nl" "Nederlands" "ja" "日本語" "ko" "한국어" "zh" "中文"}}<option value="{{$k}}" {{if eq $k $s.MetaLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+      <label>{{tr "Region"}}<span class="hint">{{tr "Age ratings, “Where to watch”"}}</span><select name="region">{{range $k, $v := dict "" (tr "United States") "GB" (tr "United Kingdom") "CA" (tr "Canada") "AU" (tr "Australia") "DE" (tr "Germany") "FR" (tr "France") "ES" (tr "Spain") "IT" (tr "Italy") "NL" (tr "Netherlands") "JP" (tr "Japan") "KR" (tr "South Korea") "BR" (tr "Brazil") "IN" (tr "India")}}<option value="{{$k}}" {{if eq $k $s.Region}}selected{{end}}>{{trv $v}}</option>{{end}}</select></label>
+      <label>{{tr "Date format"}}<select name="date_format">{{range $k, $v := dict "" "May 24, 2026" "dmy" "24 May 2026" "iso" "2026-05-24" "dmy-num" "24/05/2026" "mdy-num" "05/24/2026" "dmy-dot" "24.05.2026"}}<option value="{{$k}}" {{if eq $k $s.DateFormat}}selected{{end}}>{{trv $v}}</option>{{end}}</select></label>
+      <label>{{tr "Rating system"}}<select name="rating_system">{{range $d.RatingSystems}}<option value="{{.Key}}" {{if eq .Key $s.RatingSystem}}selected{{end}}>{{trv .Name}}</option>{{end}}</select></label>
+      <label>{{tr "Title language"}}<span class="hint">{{tr "Anime & manga"}}</span><select name="title_language">{{range $k, $v := dict "english" (tr "English (when available)") "romaji" (tr "Romaji") "native" (tr "Native (日本語…)")}}<option value="{{$k}}" {{if eq $k $s.TitleLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
+      <label>{{tr "Metadata language"}}<span class="hint">{{tr "Titles and descriptions, where the sites have it"}}</span><select name="meta_language">{{range $k, $v := dict "" (tr "English") "de" "Deutsch" "fr" "Français" "es" "Español" "it" "Italiano" "pt" "Português" "nl" "Nederlands" "ja" "日本語" "ko" "한국어" "zh" "中文"}}<option value="{{$k}}" {{if eq $k $s.MetaLanguage}}selected{{end}}>{{$v}}</option>{{end}}</select></label>
     </div>
-    <div class="wiz-foot"><a class="btn ghost" href="#step-look">Skip</a><button class="btn primary">Save and continue</button></div>
+    <div class="wiz-foot"><a class="btn ghost" href="#step-look">{{tr "Skip"}}</a><button class="btn primary">{{tr "Save and continue"}}</button></div>
   </form>
 </section>
 
 <section class="panel" id="step-look" data-step>
-  <h2>Look and libraries</h2><p class="muted">Untick what you'll never track. It can come back later.</p>
+  <h2>{{tr "Look and libraries"}}</h2><p class="muted">{{tr "Untick what you'll never track. It can come back later."}}</p>
   <form method="post" action="/welcome" class="stack">{{template "csrf" $p}}<input type="hidden" name="step" value="look">
-    <div class="tick-grid">{{range types}}<label class="check"><input type="checkbox" name="types" value="{{.Key}}" {{if not ($s.TypeHidden .Key)}}checked{{end}}> {{icon .Icon}} {{.Name}}</label>{{end}}</div>
-    <h3>Theme</h3>
-    <div class="theme-grid">{{range themes}}<label class="theme-opt"><input type="radio" name="theme" value="{{.Key}}" {{if eq .Key $s.Theme}}checked{{end}}><span class="sw" style="background:{{.Swatch}}"></span>{{.Name}}</label>{{end}}</div>
-    {{if lt $p.User.Limits.MaxAge 0}}<label class="check"><input type="checkbox" name="show_adult" {{if $s.ShowAdult}}checked{{end}}> <span>Show adult titles<span class="hint">In my library and in searches</span></span></label>{{end}}
-    <div class="wiz-foot"><button type="button" class="btn ghost" data-step-to="back">Back</button><a class="btn ghost" href="#{{if $p.User.IsAdmin}}step-meta{{else}}step-import{{end}}">Skip</a><button class="btn primary">Save and continue</button></div>
+    <div class="tick-grid">{{range types}}<label class="check"><input type="checkbox" name="types" value="{{.Key}}" {{if not ($s.TypeHidden .Key)}}checked{{end}}> {{icon .Icon}} {{trv .Name}}</label>{{end}}</div>
+    <h3>{{tr "Theme"}}</h3>
+    <div class="theme-grid">{{range themes}}<label class="theme-opt"><input type="radio" name="theme" value="{{.Key}}" {{if eq .Key $s.Theme}}checked{{end}}><span class="sw" style="background:{{.Swatch}}"></span>{{trv .Name}}</label>{{end}}</div>
+    {{if lt $p.User.Limits.MaxAge 0}}<label class="check"><input type="checkbox" name="show_adult" {{if $s.ShowAdult}}checked{{end}}> <span>{{tr "Show adult titles"}}<span class="hint">{{tr "In my library and in searches"}}</span></span></label>{{end}}
+    <div class="wiz-foot"><button type="button" class="btn ghost" data-step-to="back">{{tr "Back"}}</button><a class="btn ghost" href="#{{if $p.User.IsAdmin}}step-meta{{else}}step-import{{end}}">{{tr "Skip"}}</a><button class="btn primary">{{tr "Save and continue"}}</button></div>
   </form>
 </section>
 
 {{if $p.User.IsAdmin}}
 <section class="panel" id="step-meta" data-step>
-  <h2>Where the details come from</h2>
-  <p class="small">Covers, descriptions, cast and episode lists come from metadata sites. <b>All of them are off</b>: nothing is sent to any of them until you turn it on. When one is on, searching and adding titles sends your search words and the titles' IDs to that site (never your library or account).</p>
+  <h2>{{tr "Where the details come from"}}</h2>
+  <p class="small">{{trh "Covers, descriptions, cast and episode lists come from metadata sites. <b>All of them are off</b>: nothing is sent to any of them until you turn it on. When one is on, searching and adding titles sends your search words and the titles' IDs to that site (never your library or account)."}}</p>
   {{with $d.Online}}<form method="post" action="/welcome" class="stack welcome-provs" data-provs>{{template "csrf" $p}}<input type="hidden" name="step" value="providers">
-    <div class="row gap wrap"><button type="button" class="btn small" data-provs-rec>{{icon "check"}} Tick the recommended ones</button><button type="button" class="btn small ghost" data-provs-none>Untick all</button></div>
+    <div class="row gap wrap"><button type="button" class="btn small" data-provs-rec>{{icon "check"}} {{tr "Tick the recommended ones"}}</button><button type="button" class="btn small ghost" data-provs-none>{{tr "Untick all"}}</button></div>
     <div class="table-wrap"><table class="table compact"><tbody>{{range .}}<tr>
       <td class="wp-tick"><input type="checkbox" name="provider" value="{{.Key}}" id="wp-{{.Key}}" {{if not .Disabled}}checked{{end}} {{if and (not .WarnOn) (not .Terms.SiteOnly)}}data-rec{{end}}></td>
-      <td><label for="wp-{{.Key}}" class="strong">{{.Name}}</label>{{if .WarnOn}} <span class="chip inline warn" title="{{.Notice}}">unofficial</span>{{end}}{{if .Terms.SiteOnly}} <span class="chip inline" title="Its terms page couldn't be checked: read its site before turning it on">check its site</span>{{end}}<div class="muted small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}{{with .Terms}} · {{.Licence}}{{end}}</div></td>
-      <td class="small">{{with .Terms}}<a href="{{.Terms}}" target="_blank" rel="noopener">{{if .SiteOnly}}Its site{{else}}Terms{{end}} {{icon "external"}}</a>{{end}}</td></tr>{{end}}
+      <td><label for="wp-{{.Key}}" class="strong">{{trv .Name}}</label>{{if .WarnOn}} <span class="chip inline warn" title="{{trv .Notice}}">{{tr "unofficial"}}</span>{{end}}{{if .Terms.SiteOnly}} <span class="chip inline" title="{{tr "Its terms page couldn't be checked: read its site before turning it on"}}">{{tr "check its site"}}</span>{{end}}<div class="muted small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}{{with .Terms}} · {{trv .Licence}}{{end}}</div></td>
+      <td class="small">{{with .Terms}}<a href="{{.Terms}}" target="_blank" rel="noopener">{{if .SiteOnly}}{{tr "Its site"}}{{else}}{{tr "Terms"}}{{end}} {{icon "external"}}</a>{{end}}</td></tr>{{end}}
     </tbody></table></div>
-    <label class="check"><input type="checkbox" name="agree" value="1" data-provs-agree> <span>I agree to the terms of the <b data-provs-n>0</b> ticked sites (linked above), for how their data is used here</span></label>
-    <div class="row gap wrap"><button type="button" class="btn ghost" data-step-to="back">Back</button><button class="btn primary" data-provs-go>{{icon "check"}} Turn on <span data-provs-n>0</span> sites</button><button class="btn ghost" name="provider" value="" formnovalidate data-provs-skip>Keep them all off</button></div>
-    <p class="muted small">Sites with a key, and every other choice, are under Data Providers. Turning a site off later stops anything more being sent to it.</p>
+    <label class="check"><input type="checkbox" name="agree" value="1" data-provs-agree> <span>{{tr "I agree to the terms of the"}} <b data-provs-n>0</b> {{tr "ticked sites (linked above), for how their data is used here"}}</span></label>
+    <div class="row gap wrap"><button type="button" class="btn ghost" data-step-to="back">{{tr "Back"}}</button><button class="btn primary" data-provs-go>{{icon "check"}} {{tr "Turn on"}} <span data-provs-n>0</span> {{tr "sites"}}</button><button class="btn ghost" name="provider" value="" formnovalidate data-provs-skip>{{tr "Keep them all off"}}</button></div>
+    <p class="muted small">{{tr "Sites with a key, and every other choice, are under Data Providers. Turning a site off later stops anything more being sent to it."}}</p>
   </form>{{end}}
 </section>
 
 <section class="panel" id="step-keys" data-step>
-  <h2>Keys and media folders</h2><p class="muted">Both are optional.</p>
+  <h2>{{tr "Keys and media folders"}}</h2><p class="muted">{{tr "Both are optional."}}</p>
   <form method="post" action="/welcome" class="stack">{{template "csrf" $p}}<input type="hidden" name="step" value="keys">
-    {{with $d.Keys}}<p class="small">A few of the best ones need a free key. Paste the ones you have (you can add the rest later under Data Providers):</p>
+    {{with $d.Keys}}<p class="small">{{tr "A few of the best ones need a free key. Paste the ones you have (you can add the rest later under Data Providers):"}}</p>
     <div class="table-wrap"><table class="table compact"><tbody>{{range .}}<tr>
-      <td class="strong">{{.Name}}<div class="muted small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}{{with .Terms}} · <a href="{{.Terms}}" target="_blank" rel="noopener">{{if .SiteOnly}}its site{{else}}terms{{end}} {{icon "external"}}</a>{{end}}</div></td>
-      <td><input type="password" name="{{.KeySetting}}" placeholder="{{if .Value}}•••••••• (saved){{else}}{{.KeySetting}}{{end}}" autocomplete="off">
-        {{range .Extra}}<input type="password" name="{{.Key}}" placeholder="{{if .Value}}•••••••• (saved){{else}}{{.Key}}{{end}}" autocomplete="off">{{end}}</td></tr>{{end}}
-      <tr><td class="strong">YouTube<div class="muted small">trailers for titles without one</div></td><td><input type="password" name="youtube_api_key" placeholder="{{if $d.YouTubeKey}}•••••••• (saved){{else}}AIza… (optional){{end}}" autocomplete="off"></td></tr>
+      <td class="strong">{{trv .Name}}<div class="muted small">{{range $j, $t := .Types}}{{if $j}}, {{end}}{{(typeInfo $t).Name}}{{end}}{{with .Terms}} · <a href="{{.Terms}}" target="_blank" rel="noopener">{{if .SiteOnly}}{{tr "its site"}}{{else}}{{tr "terms"}}{{end}} {{icon "external"}}</a>{{end}}</div></td>
+      <td><input type="password" name="{{.KeySetting}}" placeholder="{{if .Value}}{{tr "•••••••• (saved)"}}{{else}}{{trv (keyLabel .KeySetting)}}{{end}}" autocomplete="off">
+        {{range .Extra}}<input type="password" name="{{.Key}}" placeholder="{{if .Value}}{{tr "•••••••• (saved)"}}{{else}}{{trv (keyLabel .Key)}}{{end}}" autocomplete="off">{{end}}</td></tr>{{end}}
+      <tr><td class="strong">YouTube<div class="muted small">{{tr "trailers for titles without one"}}</div></td><td><input type="password" name="youtube_api_key" placeholder="{{if $d.YouTubeKey}}{{tr "•••••••• (saved)"}}{{else}}{{tr "AIza… (optional)"}}{{end}}" autocomplete="off"></td></tr>
     </tbody></table></div>
-    <label class="check"><input type="checkbox" name="agree_keys" value="1"> <span>I agree to the terms (linked above) of each site I paste a key for: it's turned on when its key is saved</span></label>
-    <p class="muted small">Boxes left empty keep what's saved. How to get each key: Data Providers → Global metadata.</p>{{end}}
-    <label>Media folders<span class="hint">Where your videos, books, comics and music are; one per line — GoTracker only reads them</span>
-      <textarea name="media_roots" rows="3" data-pick="lines" placeholder="D:\Videos&#10;D:\Books">{{$d.MediaRoots}}</textarea></label>
-    <div class="wiz-foot"><button type="button" class="btn ghost" data-step-to="back">Back</button><a class="btn ghost" href="#step-import">Skip</a><button class="btn primary">Save and continue</button></div>
+    <label class="check"><input type="checkbox" name="agree_keys" value="1"> <span>{{tr "I agree to the terms (linked above) of each site I paste a key for: it's turned on when its key is saved"}}</span></label>
+    <p class="muted small">{{tr "Boxes left empty keep what's saved. How to get each key: Data Providers → Global metadata."}}</p>{{end}}
+    <label>{{tr "Media folders"}}<span class="hint">{{tr "Where your videos, books, comics and music are; one per line — GoTracker only reads them"}}</span>
+      <textarea name="media_roots" rows="3" data-pick="lines" placeholder="{{tr "D:\\Videos D:\\Books"}}">{{$d.MediaRoots}}</textarea></label>
+    <div class="wiz-foot"><button type="button" class="btn ghost" data-step-to="back">{{tr "Back"}}</button><a class="btn ghost" href="#step-import">{{tr "Skip"}}</a><button class="btn primary">{{tr "Save and continue"}}</button></div>
   </form>
 </section>
 {{end}}
 
 <section class="panel" id="step-import" data-step>
-  <h2>Bring in what you already track</h2>
+  <h2>{{tr "Bring in what you already track"}}</h2>
   <div class="welcome-import">
-    <a class="welcome-card" href="/data#import">{{icon "upload"}}<b>Import a file</b><span class="muted small">An export from MyAnimeList, AniList, Trakt, Letterboxd, Goodreads, IMDb lists, Steam, another GoTracker…</span></a>
-    <a class="welcome-card" href="/data#account">{{icon "user"}}<b>From an online account</b><span class="muted small">Connect AniList, Trakt, Simkl and others, or read public lists with just a username</span></a>
-    <a class="welcome-card" href="/data#computer">{{icon "folder"}}<b>From local media</b><span class="muted small">Your media folders, a Calibre library, installed Steam / Epic games, Playnite</span></a>
-    <a class="welcome-card" href="/manual">{{icon "plus"}}<b>Start from scratch</b><span class="muted small">Search for a title and add it, one at a time</span></a>
+    <a class="welcome-card" href="/data#import">{{icon "upload"}}<b>{{tr "Import a file"}}</b><span class="muted small">{{tr "An export from MyAnimeList, AniList, Trakt, Letterboxd, Goodreads, IMDb lists, Steam, another GoTracker…"}}</span></a>
+    <a class="welcome-card" href="/data#account">{{icon "user"}}<b>{{tr "From an online account"}}</b><span class="muted small">{{tr "Connect AniList, Trakt, Simkl and others, or read public lists with just a username"}}</span></a>
+    <a class="welcome-card" href="/data#computer">{{icon "folder"}}<b>{{tr "From local media"}}</b><span class="muted small">{{tr "Your media folders, a Calibre library, installed Steam / Epic games, Playnite"}}</span></a>
+    <a class="welcome-card" href="/manual">{{icon "plus"}}<b>{{tr "Start from scratch"}}</b><span class="muted small">{{tr "Search for a title and add it, one at a time"}}</span></a>
   </div>
-  <p class="muted small">Imports run in the background; the bell at the top tells you when they're done.</p>
-  <div class="wiz-foot"><button type="button" class="btn ghost" data-step-to="back">Back</button><button type="button" class="btn primary" data-step-to="next">Continue</button></div>
+  <p class="muted small">{{tr "Imports run in the background; the bell at the top tells you when they're done."}}</p>
+  <div class="wiz-foot"><button type="button" class="btn ghost" data-step-to="back">{{tr "Back"}}</button><button type="button" class="btn primary" data-step-to="next">{{tr "Continue"}}</button></div>
 </section>
 
 <section class="panel" id="step-done" data-step>
-  <h2>That's it</h2><p>GoTracker is ready. Search for a title in the top bar to add your first one.</p>
+  <h2>{{tr "That's it"}}</h2><p>{{tr "GoTracker is ready. Search for a title in the top bar to add your first one."}}</p>
   <form method="post" action="/welcome" class="stack">{{template "csrf" $p}}<input type="hidden" name="step" value="done">
-    <p class="muted small">You can run this again from Settings → First-time setup.</p>
-    <div class="wiz-foot"><button type="button" class="btn ghost" data-step-to="back">Back</button><button class="btn primary">{{icon "home"}} Go to my home page</button></div></form>
+    <p class="muted small">{{tr "You can run this again from Settings → First-time setup."}}</p>
+    <div class="wiz-foot"><button type="button" class="btn ghost" data-step-to="back">{{tr "Back"}}</button><button class="btn primary">{{icon "home"}} {{tr "Go to my home page"}}</button></div></form>
 </section>
 </div>
 <script src="/static/wizard.js?v={{.AssetV}}" nonce="{{.Nonce}}"></script>

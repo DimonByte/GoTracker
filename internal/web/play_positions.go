@@ -22,6 +22,7 @@ import (
 const spotFrom = 30
 
 // deviceName is a short, readable name for the device a request came from.
+// i18n: text
 func deviceName(ua string, tv bool) string {
 	if tv {
 		return "the TV view"

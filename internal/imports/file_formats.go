@@ -22,6 +22,7 @@ type Format struct {
 }
 
 // Formats lists every import source.
+// i18n: text
 var Formats = []Format{
 	{"auto", "Auto-detect file", "file", "Drop any supported export (CSV, XML, JSON, ZIP, GZ) and GoTracker figures out what it is.", "All"},
 	{"gotracker", "GoTracker backup", "file", "A .zip or entries.csv exported from GoTracker (Import → Export). Restores everything including metadata, history and lists.", "All"},

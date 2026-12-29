@@ -108,7 +108,7 @@ func (s *Server) previewPage(w http.ResponseWriter, r *http.Request) {
 	if m != nil {
 		title = m.Title
 	}
-	p := s.page(r, title, string(t), data)
+	p := s.pageNamed(r, title, string(t), data)
 	p.Type = t
 	s.render(w, "preview", p)
 }

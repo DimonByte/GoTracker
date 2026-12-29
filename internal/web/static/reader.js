@@ -346,9 +346,9 @@
       const p = bookPct(), f = frac();
       $(".rd-title", ep).textContent = heading();
       $(".rd-pct", ep).textContent = Math.round(p * 100) + "%";
-      $(".rd-left", ep).textContent = p >= 1 ? "The end" : `${span((1 - f) * chs[i].s / speed)} left in this chapter`;
-      $(".rd-left", ep).title = `About ${span((1 - p) * total / speed)} left in the book, at your pace`;
-      $(".rd-page", ep).textContent = paged() ? `Page ${page + 1} of ${pages}` : "";
+      $(".rd-left", ep).textContent = p >= 1 ? T("The end") : T("%s left in this chapter", span((1 - f) * chs[i].s / speed));
+      $(".rd-left", ep).title = T("About %s left in the book, at your pace", span((1 - p) * total / speed));
+      $(".rd-page", ep).textContent = paged() ? T("Page %s of %s", page + 1, pages) : "";
       if (document.activeElement !== slider || !slider.matches(":active")) slider.value = String(Math.round(p * 1000));
       slider.style.setProperty("--p", p * 100 + "%");
       const on = !!isMarked(), b = $("[data-rd=bookmark]", ep);
@@ -384,12 +384,12 @@
     if (i === chs.length - 1 && atEnd()) finished();
   };
   let endT = 0;
-  const finished = () => { clearTimeout(endT); endT = setTimeout(() => { if (!ended && i === chs.length - 1 && atEnd()) { ended = true; save(); if (window.gtMarkRead) window.gtMarkRead(true); else toast("That's the end of the book"); } }, 2500); };
+  const finished = () => { clearTimeout(endT); endT = setTimeout(() => { if (!ended && i === chs.length - 1 && atEnd()) { ended = true; save(); if (window.gtMarkRead) window.gtMarkRead(true); else toast(T("That's the end of the book")); } }, 2500); };
   const save = async () => {
     if (!ready || !moved) return;
     const p = placeNow(), k = p.pct + p.loc;
     if (k === lastSaved) return;
-    try { await window.gtPost(url, p); lastSaved = k; } catch (e) { if (navigator.onLine !== false) toast("Your place couldn't be saved: " + e.message); }
+    try { await window.gtPost(url, p); lastSaved = k; } catch (e) { if (navigator.onLine !== false) toast(T("Your place couldn't be saved: %s", e.message)); }
   };
   const saveNow = () => {
     if (!ready || !moved || !doc()?.body) return;
@@ -411,7 +411,7 @@
   const where = (p) => `${Math.round(p.pct * 100)}%`;
   const ask = (st) => {
     const a = $(".rd-ask", ep);
-    $("span", a).textContent = `${st.pos.device || "Another device"} is at ${where(st.pos)}.`;
+    $("span", a).textContent = T("%s is at %s.", st.pos.device || T("Another device"), where(st.pos));
     a.hidden = false;
     $("[data-ask=go]", a).onclick = () => { a.hidden = true; leave(); open(st.pos); };
     $("[data-ask=stay]", a).onclick = () => { a.hidden = true; };
@@ -455,12 +455,12 @@
     const q = $("input", findForm).value.trim(), n = ++findN;
     hitsBox.replaceChildren();
     if (!q) { hitsNote.textContent = ""; return; }
-    hitsNote.textContent = "Searching…";
+    hitsNote.textContent = T("Searching…");
     try {
       const r = await fetch(ep.dataset.base.replace(/zip\/$/, "search") + "?q=" + encodeURIComponent(q), { credentials: "same-origin" }), j = await r.json();
       if (n !== findN) return;
       if (!r.ok) throw new Error(j.error || r.statusText);
-      hitsNote.textContent = j.hits.length ? `${j.hits.length}${j.more ? "+" : ""} ${j.hits.length === 1 ? "place" : "places"}` : "Nothing found. Try fewer words.";
+      hitsNote.textContent = j.hits.length ? `${j.hits.length}${j.more ? "+" : ""} ${j.hits.length === 1 ? "place" : "places"}` : T("Nothing found. Try fewer words.");
       let ch = -1;
       j.hits.forEach((h) => {
         if (h.c !== ch) { ch = h.c; const t = document.createElement("li"); t.className = "rd-ch"; t.textContent = chs[ch].t; hitsBox.append(t); }
@@ -514,10 +514,10 @@
       const li = document.createElement("li"), b = document.createElement("button"), t = document.createElement("small");
       b.type = "button"; b.className = "rd-mk"; b.dataset.colour = m.end ? m.colour || "yellow" : "";
       t.textContent = chs[Math.max(0, chapterOfLoc(m.loc))]?.t || "";
-      const s = document.createElement("span"); s.textContent = m.body || "Bookmark"; b.append(t, s);
+      const s = document.createElement("span"); s.textContent = m.body || T("Bookmark"); b.append(t, s);
       if (m.note) { const n = document.createElement("em"); n.textContent = m.note; b.append(n); }
       b.addEventListener("click", () => { leave(); show(Math.max(0, chapterOfLoc(m.loc)), { loc: m.loc }); if (innerWidth < 800) panel(""); });
-      const x = document.createElement("button"); x.type = "button"; x.className = "rd-mk-x"; x.title = "Remove"; x.setAttribute("aria-label", "Remove"); x.append($("#rdTrash").content.cloneNode(true));
+      const x = document.createElement("button"); x.type = "button"; x.className = "rd-mk-x"; x.title = T("Remove"); x.setAttribute("aria-label", T("Remove")); x.append($("#rdTrash").content.cloneNode(true));
       x.addEventListener("click", () => remove(m));
       li.append(b, x); return li;
     }));
@@ -532,7 +532,7 @@
     const on = isMarked();
     if (on) { await remove(on); return; }
     const h = here(); if (!h) return;
-    if (await add({ loc: locOf(h.node, h.off) })) toast("Bookmarked");
+    if (await add({ loc: locOf(h.node, h.off) })) toast(T("Bookmarked"));
   };
   // the little box over the page: for words you selected, a highlight you
   // clicked, or a footnote
@@ -553,18 +553,18 @@
     if (!doc().body.contains(r.commonAncestorContainer)) return;
     const mk = (colour) => add({ loc: locOf(r.startContainer, r.startOffset), end: locOf(r.endContainer, r.endOffset), body: text, colour });
     const row = document.createElement("div"); row.className = "rd-pop-row";
-    ["yellow", "green", "blue", "pink"].forEach((c) => row.append(button("Highlight in " + c, async () => { await mk(c); doc().getSelection().removeAllRanges(); hidePop(); }, "rd-dot rd-" + c)));
-    row.append(button("Note", async () => { const m = await mk("yellow"); doc().getSelection().removeAllRanges(); if (m) edit(m, r); }),
-      button("Copy", async () => { try { await navigator.clipboard.writeText(text); toast("Copied"); } catch (e) { doc().execCommand("copy"); } hidePop(); }));
+    ["yellow", "green", "blue", "pink"].forEach((c) => row.append(button(T("Highlight in %s", c), async () => { await mk(c); doc().getSelection().removeAllRanges(); hidePop(); }, "rd-dot rd-" + c)));
+    row.append(button(T("Note"), async () => { const m = await mk("yellow"); doc().getSelection().removeAllRanges(); if (m) edit(m, r); }),
+      button(T("Copy"), async () => { try { await navigator.clipboard.writeText(text); toast(T("Copied")); } catch (e) { doc().execCommand("copy"); } hidePop(); }));
     pop.replaceChildren(row);
     const rs = r.getClientRects(); placePop(Array.from(rs).find(inView) || rs[0]);
   };
   const edit = (m, r) => {
     const row = document.createElement("div"), ta = document.createElement("textarea"); row.className = "rd-pop-row";
-    ta.rows = 3; ta.value = m.note || ""; ta.placeholder = "Your note"; ta.maxLength = 8000;
+    ta.rows = 3; ta.value = m.note || ""; ta.placeholder = T("Your note"); ta.maxLength = 8000;
     const put = async (ch) => { try { await window.gtPost("/book/marks/" + m.id, { note: ta.value, colour: m.colour || "yellow", ...ch }); m.note = ta.value; Object.assign(m, ch); paintMarks(); return true; } catch (e) { toast(e.message); return false; } };
     ["yellow", "green", "blue", "pink"].forEach((c) => row.append(button(c[0].toUpperCase() + c.slice(1), () => put({ colour: c }), "rd-dot rd-" + c)));
-    row.append(button("Remove", () => remove(m), "btn small ghost"), button("Save note", async () => { if (await put({})) hidePop(); }, "btn small primary"));
+    row.append(button(T("Remove"), () => remove(m), "btn small ghost"), button(T("Save note"), async () => { if (await put({})) hidePop(); }, "btn small primary"));
     pop.replaceChildren(ta, row);
     const rs = r.getClientRects(); placePop(Array.from(rs).find(inView) || rs[0]);
     ta.focus();
@@ -590,7 +590,7 @@
       if (target && raw.startsWith("#") && (/noteref/.test(a.getAttribute("epub:type") || "") || /^[\[(]?[\d*†‡]{1,4}[\])]?$/.test(a.textContent.trim()))) {
         const p = document.createElement("p"); p.className = "rd-note"; p.textContent = (target.closest("li,aside,p,div") || target).textContent.replace(/\s+/g, " ").trim().slice(0, 1500);
         if (p.textContent) {
-          const row = document.createElement("div"); row.className = "rd-pop-row"; row.append(button("Go to the note", () => { leave(); show(n, { anchor }); }));
+          const row = document.createElement("div"); row.className = "rd-pop-row"; row.append(button(T("Go to the note"), () => { leave(); show(n, { anchor }); }));
           pop.replaceChildren(p, row); placePop(a.getClientRects()[0]); return;
         }
       }
@@ -646,7 +646,7 @@
     if (st.pos) {
       ended = st.pos.pct >= 0.98;
       open(st.pos);
-      if (st.pos.device_id !== dev) toast(`Opened at ${where(st.pos)}, where ${st.pos.device || "another device"} left off`);
+      if (st.pos.device_id !== dev) toast(T("Opened at %s, where %s left off", where(st.pos), st.pos.device || "another device"));
     } else {
       let n = 0;
       try { n = parseInt(localStorage.getItem(ep.dataset.key) || "0", 10) || 0; } catch (e) {} // the chapter, from before places were kept on the server

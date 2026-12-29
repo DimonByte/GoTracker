@@ -4,6 +4,7 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"fmt"
+	"html"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -120,7 +121,7 @@ func TestFavouriteCharactersSamePicture(t *testing.T) {
 	if n := strings.Count(b, `class="person-cell"`); n != 2 {
 		t.Fatalf("%d cards, want 2 (three merged, the namesake apart)", n)
 	}
-	if !strings.Contains(b, "+2 more") {
+	if !strings.Contains(html.UnescapeString(b), "+2 more") {
 		t.Error("the merged card should list its other titles")
 	}
 }

@@ -81,6 +81,7 @@ func nextFile(e *core.Entry, files []MediaFile) int {
 }
 
 // playNowPage: GET /playnow
+// i18n: text
 func (s *Server) playNowPage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	qv := r.URL.Query()
@@ -186,7 +187,7 @@ func (s *Server) playNowFiles(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("html") == "1" && len(files) > 1 {
 		d := s.playListView(u, e, files, next)
 		var b bytes.Buffer
-		if err := s.pages["player"].ExecuteTemplate(&b, "playDlgList", d); err == nil {
+		if err := s.tmpl(s.langOf(r), "player").ExecuteTemplate(&b, "playDlgList", d); err == nil {
 			res["html"] = b.String()
 		} else {
 			core.Logf("Play list: %v", err)

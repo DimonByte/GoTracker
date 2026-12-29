@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -76,7 +77,7 @@ const (
 
 // pairOf puts a person or character beside the first one they play or are played by.
 func (x *peopleIndex) pairOf(p *personAgg) castPair {
-	c := castPair{Name: p.Name, Image: p.Image, Kind: p.Kind, URL: personURL(p.Kind, p.Name, p.Variant, 0), Note: countOf(len(p.Titles), "title", "titles")}
+	c := castPair{Name: p.Name, Image: p.Image, Kind: p.Kind, URL: personURL(p.Kind, p.Name, p.Variant, 0), Note: titleCount(len(p.Titles), uiText("1 title"), uiText("%s titles"))}
 	for _, t := range p.Titles {
 		if len(t.Parts) > 0 {
 			c.Side, c.SideImage, c.SideKind = t.Parts[0].Name, t.Parts[0].Image, otherKind(p.Kind)
@@ -100,7 +101,12 @@ func otherKind(kind string) string {
 	return "character"
 }
 
-func countOf(n int, one, many string) string { return thousands(n) + " " + plural(n, one, many) }
+func titleCount(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return fmt.Sprintf(many, thousands(n))
+}
 
 // castSheets groups characters by title. keep says which of someone's titles count.
 func (x *peopleIndex) castSheets(list []*personAgg, all bool, byName bool, keep func(*personAgg, personTitle) bool) []*castSheet {
@@ -132,7 +138,7 @@ func (x *peopleIndex) castSheets(list []*personAgg, all bool, byName bool, keep 
 						c.SideImage = o.Image
 					}
 					if n := len(o.Titles) - 1; n > 0 {
-						c.Note = "Also in " + thousands(n) + " more of yours"
+						c.Note = uiText("Also in " + thousands(n) + " more of yours")
 					}
 				}
 			}
@@ -195,6 +201,7 @@ func (c *peopleCounts) add(p *personAgg, fav bool) {
 }
 
 // peopleFacets is the Workbench's left column.
+// i18n: text
 func peopleFacets(r *http.Request, kind string, c *peopleCounts, langs []langTab, nChars, nPeople, removed int) []deskGroup {
 	at, link := r.URL.Query(), queryLink(r)
 	toggle := func(name, k, v string, n int) deskFacet {
@@ -349,7 +356,7 @@ func (s *Server) peoplePeek(w http.ResponseWriter, r *http.Request) {
 	}
 	pg := s.page(r, "", "people", map[string]any{"Pick": s.personPeek(u, p, localBack(q.Get("back"), "/people"))})
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := s.pages["peopledesk"].ExecuteTemplate(w, "personPeek", pg); err != nil {
+	if err := s.tmpl(s.langOf(r), "peopledesk").ExecuteTemplate(w, "personPeek", pg); err != nil {
 		core.Logf("Picked person: %v", err)
 	}
 }
@@ -476,7 +483,7 @@ func (x *peopleIndex) together(p *personAgg, least, most int) []castPair {
 	var out []castPair
 	for _, h := range hits[:min(len(hits), most)] {
 		c := x.pairOf(h.p)
-		c.Note = countOf(h.n, "title", "titles") + " together"
+		c.Note = titleCount(h.n, uiText("1 title together"), uiText("%s titles together"))
 		out = append(out, c)
 	}
 	return out

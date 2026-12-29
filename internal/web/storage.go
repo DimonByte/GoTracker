@@ -65,6 +65,7 @@ func fileSize(p string) int64 {
 }
 
 // storageParts measures everything (kept for two minutes).
+// i18n: text
 func (s *Server) storageParts(ctx context.Context, fresh bool) []storagePart {
 	storageAllMu.Lock()
 	if !fresh && storageAll.parts != nil && time.Since(storageAll.at) < 2*time.Minute {
@@ -164,6 +165,7 @@ func (s *Server) storageJSON(w http.ResponseWriter, r *http.Request) {
 }
 
 // storageClear: POST /admin/storage/clear — clears the ticked parts.
+// i18n: text
 func (s *Server) storageClear(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	want := map[string]bool{}

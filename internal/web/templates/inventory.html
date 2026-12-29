@@ -1,60 +1,60 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}
 <div class="page-head inv-head">
-  <div><h1>Owned &amp; inventory</h1><p class="muted small">Every copy you own, where it is and who has it.</p></div>
-  <div class="row gap wrap"><a class="btn ghost" href="/scan" title="Scan the barcode of a book, disc or game">{{icon "barcode"}} Scan a barcode</a>
-    <a class="btn ghost" href="/export/inventory" title="Download every copy as a spreadsheet (CSV)">{{icon "download"}} Export</a>
-    <button type="button" class="btn primary" data-inv-add{{if $d.AddNow}} data-now{{end}}>{{icon "plus"}} Add a copy</button></div>
+  <div><h1>{{tr "Owned & inventory"}}</h1><p class="muted small">{{tr "Every copy you own, where it is and who has it."}}</p></div>
+  <div class="row gap wrap"><a class="btn ghost" href="/scan" title="{{tr "Scan the barcode of a book, disc or game"}}">{{icon "barcode"}} {{tr "Scan a barcode"}}</a>
+    <a class="btn ghost" href="/export/inventory" title="{{tr "Download every copy as a spreadsheet (CSV)"}}">{{icon "download"}} {{tr "Export"}}</a>
+    <button type="button" class="btn primary" data-inv-add{{if $d.AddNow}} data-now{{end}}>{{icon "plus"}} {{tr "Add a copy"}}</button></div>
 </div>
 {{with $d.Gone}}<form method="post" action="/owned/gone-copies" class="panel owned-gone" role="alert">{{template "csrf" $p}}
-  <p><b>{{icon "folder"}} {{len .}} digital {{if eq (len .) 1}}copy was{{else}}copies were{{end}} added from local files that are gone or no longer the whole thing.</b> Remove {{if eq (len .) 1}}it{{else}}them{{end}}, or keep {{if eq (len .) 1}}it{{else}}them{{end}} (you might have the files elsewhere)?</p>
-  <ul class="owned-gone-list">{{range .}}<li><label class="check"><input type="checkbox" name="id" value="{{.ID}}" checked> <a href="/entry/{{.EntryID}}?tab=owned">{{.Title}}</a></label> <span class="muted small">{{.Why}}</span></li>{{end}}</ul>
-  <div class="row gap wrap"><button class="btn small" name="do" value="remove">{{icon "trash"}} Remove the ticked copies</button><button class="btn small ghost" name="do" value="keep">{{icon "check"}} Keep them</button></div>
-  <p class="muted small">Kept copies become ordinary Digital copies: GoTracker won't ask about them again.</p>
+  <p><b>{{icon "folder"}} {{tr "%s digital" (len .)}} {{if eq (len .) 1}}{{tr "copy was"}}{{else}}{{tr "copies were"}}{{end}} {{tr "added from local files that are gone or no longer the whole thing."}}</b> {{tr "Remove"}} {{if eq (len .) 1}}{{tr "it"}}{{else}}{{tr "them"}}{{end}}{{tr ", or keep"}} {{if eq (len .) 1}}{{tr "it"}}{{else}}{{tr "them"}}{{end}} {{tr "(you might have the files elsewhere)?"}}</p>
+  <ul class="owned-gone-list">{{range .}}<li><label class="check"><input type="checkbox" name="id" value="{{.ID}}" checked> <a href="/entry/{{.EntryID}}?tab=owned">{{.Title}}</a></label> <span class="muted small">{{trv .Why}}</span></li>{{end}}</ul>
+  <div class="row gap wrap"><button class="btn small" name="do" value="remove">{{icon "trash"}} {{tr "Remove the ticked copies"}}</button><button class="btn small ghost" name="do" value="keep">{{icon "check"}} {{tr "Keep them"}}</button></div>
+  <p class="muted small">{{tr "Kept copies become ordinary Digital copies: GoTracker won't ask about them again."}}</p>
 </form>{{end}}
-{{if not $d.Any}}<div class="empty"><p>Nothing here yet.</p><p class="muted">Add your first copy: pick one of your titles, then say what it is and where you keep it.</p><button type="button" class="btn primary" data-inv-add>{{icon "plus"}} Add a copy</button></div>
+{{if not $d.Any}}<div class="empty"><p>{{tr "Nothing here yet."}}</p><p class="muted">{{tr "Add your first copy: pick one of your titles, then say what it is and where you keep it."}}</p><button type="button" class="btn primary" data-inv-add>{{icon "plus"}} {{tr "Add a copy"}}</button></div>
 {{else}}
-<dl class="td-facts inv-facts"><div><dt>Copies</dt><dd>{{$d.Copies}}</dd></div><div><dt>Titles</dt><dd>{{$d.Titles}}</dd></div>
-  {{range $cur, $v := $d.Totals}}<div><dt>Paid{{with $cur}} ({{.}}){{end}}</dt><dd>{{moneyN $v}}</dd></div>{{end}}
-  <div><dt>Lent out</dt><dd>{{if $d.Lent}}<a href="{{$d.LentURL}}">{{$d.Lent}}</a>{{else}}0{{end}}{{if $d.Late}} <a class="inv-late" href="{{$d.LateURL}}">{{$d.Late}} overdue</a>{{end}}</dd></div>
-  {{if $d.Bare}}<div><dt>Without details</dt><dd><a href="{{$d.BareURL}}">{{$d.Bare}}</a></dd></div>{{end}}</dl>
+<dl class="td-facts inv-facts"><div><dt>{{tr "Copies"}}</dt><dd>{{$d.Copies}}</dd></div><div><dt>{{tr "Titles"}}</dt><dd>{{$d.Titles}}</dd></div>
+  {{range $cur, $v := $d.Totals}}<div><dt>{{tr "Paid"}}{{with $cur}} ({{.}}){{end}}</dt><dd>{{moneyN $v}}</dd></div>{{end}}
+  <div><dt>{{tr "Lent out"}}</dt><dd>{{if $d.Lent}}<a href="{{$d.LentURL}}">{{$d.Lent}}</a>{{else}}0{{end}}{{if $d.Late}} <a class="inv-late" href="{{$d.LateURL}}">{{tr "%s overdue" $d.Late}}</a>{{end}}</dd></div>
+  {{if $d.Bare}}<div><dt>{{tr "Without details"}}</dt><dd><a href="{{$d.BareURL}}">{{$d.Bare}}</a></dd></div>{{end}}</dl>
 <div class="inv-page">
-<aside class="lw-facets inv-side" aria-label="Filters"><details class="inv-more"><summary class="btn ghost">{{icon "filter"}} Filters</summary></details><div class="inv-groups">{{range $d.Groups}}<section><h3>{{.Name}}</h3>{{range .Items}}{{template "deskFacet" .}}{{end}}{{if .More}}<details{{if .MoreOpen}} open{{end}}><summary>{{len .More}} more</summary>{{range .More}}{{template "deskFacet" .}}{{end}}</details>{{end}}</section>{{end}}
-  {{if or $d.Autos $d.HideAuto}}<section><h3>From local files</h3><a class="lw-f{{if $d.HideAuto}} on{{end}}" href="{{$d.ToggleAuto}}" title="Digital copies GoTracker added by itself because your files are the whole thing"><span>{{if $d.HideAuto}}Hidden: show them{{else}}Hide these copies{{end}}</span><em>{{$d.Autos}}</em></a></section>{{end}}</div></aside>
+<aside class="lw-facets inv-side" aria-label="{{tr "Filters"}}"><details class="inv-more"><summary class="btn ghost">{{icon "filter"}} {{tr "Filters"}}</summary></details><div class="inv-groups">{{range $d.Groups}}<section><h3>{{trv .Name}}</h3>{{range .Items}}{{template "deskFacet" .}}{{end}}{{if .More}}<details{{if .MoreOpen}} open{{end}}><summary>{{tr "%s more" (len .More)}}</summary>{{range .More}}{{template "deskFacet" .}}{{end}}</details>{{end}}</section>{{end}}
+  {{if or $d.Autos $d.HideAuto}}<section><h3>{{tr "From local files"}}</h3><a class="lw-f{{if $d.HideAuto}} on{{end}}" href="{{$d.ToggleAuto}}" title="{{tr "Digital copies GoTracker added by itself because your files are the whole thing"}}"><span>{{if $d.HideAuto}}{{tr "Hidden: show them"}}{{else}}{{tr "Hide these copies"}}{{end}}</span><em>{{$d.Autos}}</em></a></section>{{end}}</div></aside>
 <div class="inv-main">
   <form method="get" action="/owned" class="inv-tools" data-autosubmit>
     {{range $k := (list "show" "state" "type" "place" "format" "store" "sort" "dir" "auto")}}{{with $d.Keep.Get $k}}<input type="hidden" name="{{$k}}" value="{{.}}">{{end}}{{end}}
-    <input type="search" name="q" value="{{$d.Query}}" placeholder="Find by title, place, person or number" aria-label="Find a copy" autocomplete="off">
-    <label>Group by <select name="group"><option value="">Nothing</option><option value="place"{{if eq $d.Group "place"}} selected{{end}}>Place</option><option value="format"{{if eq $d.Group "format"}} selected{{end}}>Format</option><option value="type"{{if eq $d.Group "type"}} selected{{end}}>Library</option></select></label>
-    {{with $d.Clear}}<a class="btn small ghost" href="{{.}}">{{icon "x"}} Clear filters</a>{{end}}</form>
-  {{if $d.Rows}}<div class="inv-scroll"><table class="inv-table"><thead><tr><th class="c"><input type="checkbox" data-inv-all aria-label="Pick every copy listed"></th>
-    {{template "invTh" (dict "D" $d "K" "no" "N" "No.")}}{{template "invTh" (dict "D" $d "K" "title" "N" "Title")}}{{template "invTh" (dict "D" $d "K" "format" "N" "Format")}}{{template "invTh" (dict "D" $d "K" "place" "N" "Place")}}{{template "invTh" (dict "D" $d "K" "condition" "N" "Condition")}}{{template "invTh" (dict "D" $d "K" "bought" "N" "Bought")}}{{template "invTh" (dict "D" $d "K" "price" "N" "Price")}}<th><span class="sr-only">Actions</span></th></tr></thead>
+    <input type="search" name="q" value="{{$d.Query}}" placeholder="{{tr "Find by title, place, person or number"}}" aria-label="{{tr "Find a copy"}}" autocomplete="off">
+    <label>{{tr "Group by"}} <select name="group"><option value="">{{tr "Nothing"}}</option><option value="place"{{if eq $d.Group "place"}} selected{{end}}>{{tr "Place"}}</option><option value="format"{{if eq $d.Group "format"}} selected{{end}}>{{tr "Format"}}</option><option value="type"{{if eq $d.Group "type"}} selected{{end}}>{{tr "Library"}}</option></select></label>
+    {{with $d.Clear}}<a class="btn small ghost" href="{{.}}">{{icon "x"}} {{tr "Clear filters"}}</a>{{end}}</form>
+  {{if $d.Rows}}<div class="inv-scroll"><table class="inv-table"><thead><tr><th class="c"><input type="checkbox" data-inv-all aria-label="{{tr "Pick every copy listed"}}"></th>
+    {{template "invTh" (dict "D" $d "K" "no" "N" (tr "No."))}}{{template "invTh" (dict "D" $d "K" "title" "N" (tr "Title"))}}{{template "invTh" (dict "D" $d "K" "format" "N" (tr "Format"))}}{{template "invTh" (dict "D" $d "K" "place" "N" (tr "Place"))}}{{template "invTh" (dict "D" $d "K" "condition" "N" (tr "Condition"))}}{{template "invTh" (dict "D" $d "K" "bought" "N" (tr "Bought"))}}{{template "invTh" (dict "D" $d "K" "price" "N" (tr "Price"))}}<th><span class="sr-only">{{tr "Actions"}}</span></th></tr></thead>
   <tbody>{{range $d.Rows}}{{if .Group}}<tr class="inv-group"><th colspan="9" scope="rowgroup">{{.Group}} <em>{{index $d.GroupN .Group}}</em></th></tr>{{end}}
   <tr data-inv-row="{{.Key}}"{{if .Bare}} class="bare"{{end}}>
-    <td class="c"><input type="checkbox" class="inv-sel" value="{{.Key}}" aria-label="Pick {{.Title}}"></td>
+    <td class="c"><input type="checkbox" class="inv-sel" value="{{.Key}}" aria-label="{{tr "Pick %s" .Title}}"></td>
     <td class="h-no">{{if not .Bare}}{{.ID}}{{end}}</td>
-    <td class="h-title"><a class="inv-t" href="/entry/{{.EntryID}}?tab=owned">{{if .Cover}}<img loading="lazy" decoding="async" src="{{img .Cover}}" alt="">{{else}}<i></i>{{end}}<span><b>{{.Title}}</b><small>{{(typeInfo .Type).Singular}}{{with .Edition}}, {{.}}{{end}}{{if gt .Quantity 1}}, {{.Quantity}} of them{{end}}</small></span></a></td>
-    <td class="h-format">{{.Format}}{{if .Auto}} <span class="chip inline auto-chip" title="Added by itself: your files are the whole thing">{{icon "folder"}} auto</span>{{end}}</td>
-    <td class="h-place">{{if .Bare}}<span class="muted">No details yet</span>{{else if .LentOut}}<span class="inv-lent{{if .Overdue}} late{{end}}">{{icon "user"}} {{if encrypted .LentTo}}Lent out{{else}}With {{.LentTo}}{{end}}</span><small>{{if .DueAt}}{{if .Overdue}}was due{{else}}back{{end}} {{date .DueAt}}{{else}}since {{date .LentAt}}{{end}}</small>{{else if encrypted .Location}}<span title="Unlock the vault to see it">{{icon "lock"}} Locked</span>{{else}}{{.Location}}{{end}}</td>
-    <td class="h-condition">{{.Condition}}</td><td class="h-bought">{{date .PurchasedAt}}{{if and .Store (not (encrypted .Store))}}<small>{{.Store}}</small>{{end}}</td><td class="h-price">{{money .Price .Currency}}</td>
-    <td class="inv-acts">{{if .Bare}}<a class="btn small" href="/entry/{{.EntryID}}?tab=owned" data-inv-edit="{{.EntryID}}">{{icon "plus"}} Add details</a>{{else}}{{if .LentOut}}<button type="button" class="btn small" data-inv-do="in">Check in</button>{{else if ne (copyKind .Format) "digital"}}<button type="button" class="btn small ghost" data-inv-do="out">Check out</button>{{end}}
-      <a class="mini" href="/entry/{{.EntryID}}?tab=owned" data-inv-edit="{{.EntryID}}" data-inv="{{.ID}}" title="Edit" aria-label="Edit">{{icon "edit"}}</a><button type="button" class="mini" data-inv-do="copy" title="Add another like it" aria-label="Add another like it">{{icon "copy"}}</button>{{end}}<button type="button" class="mini" data-inv-do="remove" title="Remove" aria-label="Remove">{{icon "trash"}}</button></td></tr>{{end}}</tbody></table></div>
-  {{else}}<div class="empty"><p>No copy matches.</p><a class="btn" href="/owned">Clear filters</a></div>{{end}}
+    <td class="h-title"><a class="inv-t" href="/entry/{{.EntryID}}?tab=owned">{{if .Cover}}<img loading="lazy" decoding="async" src="{{img .Cover}}" alt="">{{else}}<i></i>{{end}}<span><b>{{.Title}}</b><small>{{(typeInfo .Type).Singular}}{{with .Edition}}, {{trv .}}{{end}}{{if gt .Quantity 1}}{{tr ", %s of them" .Quantity}}{{end}}</small></span></a></td>
+    <td class="h-format">{{trv .Format}}{{if .Auto}} <span class="chip inline auto-chip" title="{{tr "Added by itself: your files are the whole thing"}}">{{icon "folder"}} {{tr "auto"}}</span>{{end}}</td>
+    <td class="h-place">{{if .Bare}}<span class="muted">{{tr "No details yet"}}</span>{{else if .LentOut}}<span class="inv-lent{{if .Overdue}} late{{end}}">{{icon "user"}} {{if encrypted .LentTo}}{{tr "Lent out"}}{{else}}{{tr "With %s" .LentTo}}{{end}}</span><small>{{if .DueAt}}{{if .Overdue}}{{tr "was due"}}{{else}}{{tr "back"}}{{end}} {{date .DueAt}}{{else}}{{tr "since %s" (date .LentAt)}}{{end}}</small>{{else if encrypted .Location}}<span title="{{tr "Unlock the vault to see it"}}">{{icon "lock"}} {{tr "Locked"}}</span>{{else}}{{trv .Location}}{{end}}</td>
+    <td class="h-condition">{{trv .Condition}}</td><td class="h-bought">{{date .PurchasedAt}}{{if and .Store (not (encrypted .Store))}}<small>{{.Store}}</small>{{end}}</td><td class="h-price">{{money .Price .Currency}}</td>
+    <td class="inv-acts">{{if .Bare}}<a class="btn small" href="/entry/{{.EntryID}}?tab=owned" data-inv-edit="{{.EntryID}}">{{icon "plus"}} {{tr "Add details"}}</a>{{else}}{{if .LentOut}}<button type="button" class="btn small" data-inv-do="in">{{tr "Check in"}}</button>{{else if ne (copyKind .Format) "digital"}}<button type="button" class="btn small ghost" data-inv-do="out">{{tr "Check out"}}</button>{{end}}
+      <a class="mini" href="/entry/{{.EntryID}}?tab=owned" data-inv-edit="{{.EntryID}}" data-inv="{{.ID}}" title="{{tr "Edit"}}" aria-label="{{tr "Edit"}}">{{icon "edit"}}</a><button type="button" class="mini" data-inv-do="copy" title="{{tr "Add another like it"}}" aria-label="{{tr "Add another like it"}}">{{icon "copy"}}</button>{{end}}<button type="button" class="mini" data-inv-do="remove" title="{{tr "Remove"}}" aria-label="{{tr "Remove"}}">{{icon "trash"}}</button></td></tr>{{end}}</tbody></table></div>
+  {{else}}<div class="empty"><p>{{tr "No copy matches."}}</p><a class="btn" href="/owned">{{tr "Clear filters"}}</a></div>{{end}}
 </div></div>
-<div class="inv-bulk" id="invBulk" role="region" aria-label="Change the picked copies" hidden><b><span data-inv-n>0</span> picked</b>
-  <button type="button" class="btn small" data-inv-do="out">Check out</button><button type="button" class="btn small" data-inv-do="in">Check in</button>
-  <span class="inv-set"><select data-inv-field aria-label="What to set">{{range $k, $v := dict "place" "Move to" "format" "Set format" "store" "Set store" "condition" "Set condition"}}<option value="{{$k}}"{{if eq $k "place"}} selected{{end}}>{{$v}}</option>{{end}}</select><input data-inv-value list="invv-place" placeholder="Place" aria-label="New value" maxlength="200"><button type="button" class="btn small" data-inv-set>Apply</button></span>
-  <button type="button" class="btn small ghost" data-inv-do="copy">{{icon "copy"}} Duplicate</button><button type="button" class="btn small danger" data-inv-do="remove">{{icon "trash"}} Remove</button><button type="button" class="mini" data-inv-clear title="Pick none" aria-label="Pick none">{{icon "x"}}</button></div>
+<div class="inv-bulk" id="invBulk" role="region" aria-label="{{tr "Change the picked copies"}}" hidden><b><span data-inv-n>0</span> {{tr "picked"}}</b>
+  <button type="button" class="btn small" data-inv-do="out">{{tr "Check out"}}</button><button type="button" class="btn small" data-inv-do="in">{{tr "Check in"}}</button>
+  <span class="inv-set"><select data-inv-field aria-label="{{tr "What to set"}}">{{range $k, $v := dict "place" (tr "Move to") "format" (tr "Set format") "store" (tr "Set store") "condition" (tr "Set condition")}}<option value="{{$k}}"{{if eq $k "place"}} selected{{end}}>{{$v}}</option>{{end}}</select><input data-inv-value list="invv-place" placeholder="{{tr "Place"}}" aria-label="{{tr "New value"}}" maxlength="200"><button type="button" class="btn small" data-inv-set>{{tr "Apply"}}</button></span>
+  <button type="button" class="btn small ghost" data-inv-do="copy">{{icon "copy"}} {{tr "Duplicate"}}</button><button type="button" class="btn small danger" data-inv-do="remove">{{icon "trash"}} {{tr "Remove"}}</button><button type="button" class="mini" data-inv-clear title="{{tr "Pick none"}}" aria-label="{{tr "Pick none"}}">{{icon "x"}}</button></div>
 {{end}}
 {{range $k, $f := dict "place" "location" "format" "format" "store" "store"}}<datalist id="invv-{{$k}}">{{range index $d.Suggest $f}}<option value="{{.}}">{{end}}</datalist>{{end}}
 <datalist id="invv-condition">{{range (list5)}}<option value="{{.}}">{{end}}</datalist>
-<dialog class="modal inv-win" id="invOut" aria-labelledby="invOutT"><form method="dialog" class="modal-body stack"><h2 id="invOutT">Check out</h2><p class="muted small" data-inv-what></p>
-  <label>Who has it?<input name="lent_to" required maxlength="200" autocomplete="off"></label>
-  <div class="row gap"><label class="grow">Since<input type="date" name="lent_at" value="{{$d.Today}}"></label><label class="grow">Back by (optional)<input type="date" name="due_at"></label></div>
-  <p class="muted small">Only you see this. With the vault on, the name is encrypted.</p>
-  <div class="row gap"><button class="btn primary" value="ok">Check out</button><button class="btn ghost" value="" formnovalidate>Cancel</button></div></form></dialog>
-<dialog class="modal inv-win" id="invAdd" aria-labelledby="invAddT"><div class="modal-body stack"><h2 id="invAddT">Add a copy</h2>
-  <label>Which title?<input type="search" data-inv-find placeholder="Type one of your titles" autocomplete="off"></label><div class="title-pick-list inv-hits" data-inv-hits></div>
-  <p class="muted small">Not in your library yet? <a href="/search">Search online</a> or <a href="/scan">scan its barcode</a>.</p>
-  <div><button type="button" class="btn ghost" data-inv-close>Cancel</button></div></div></dialog>
+<dialog class="modal inv-win" id="invOut" aria-labelledby="invOutT"><form method="dialog" class="modal-body stack"><h2 id="invOutT">{{tr "Check out"}}</h2><p class="muted small" data-inv-what></p>
+  <label>{{tr "Who has it?"}}<input name="lent_to" required maxlength="200" autocomplete="off"></label>
+  <div class="row gap"><label class="grow">{{tr "Since"}}<input type="date" name="lent_at" value="{{$d.Today}}"></label><label class="grow">{{tr "Back by (optional)"}}<input type="date" name="due_at"></label></div>
+  <p class="muted small">{{tr "Only you see this. With the vault on, the name is encrypted."}}</p>
+  <div class="row gap"><button class="btn primary" value="ok">{{tr "Check out"}}</button><button class="btn ghost" value="" formnovalidate>{{tr "Cancel"}}</button></div></form></dialog>
+<dialog class="modal inv-win" id="invAdd" aria-labelledby="invAddT"><div class="modal-body stack"><h2 id="invAddT">{{tr "Add a copy"}}</h2>
+  <label>{{tr "Which title?"}}<input type="search" data-inv-find placeholder="{{tr "Type one of your titles"}}" autocomplete="off"></label><div class="title-pick-list inv-hits" data-inv-hits></div>
+  <p class="muted small">{{trh "Not in your library yet? <1>Search online</1> or <2>scan its barcode</2>." (tags `<a href="/search">` `<a href="/scan">`)}}</p>
+  <div><button type="button" class="btn ghost" data-inv-close>{{tr "Cancel"}}</button></div></div></dialog>
 {{end}}
 {{define "invTh"}}{{$d := .D}}<th class="h-{{.K}}"{{if eq .K $d.By}} aria-sort="{{if $d.Desc}}descending{{else}}ascending{{end}}"{{end}}><a href="{{index $d.Sorts .K}}">{{.N}}{{if eq .K $d.By}} {{if $d.Desc}}{{icon "arrow-down"}}{{else}}{{icon "arrow-up"}}{{end}}{{end}}</a></th>{{end}}

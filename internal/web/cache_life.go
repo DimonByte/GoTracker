@@ -23,6 +23,7 @@ type cacheLife struct {
 }
 
 // cacheLives are the kinds of picture with a lifespan of their own.
+// i18n: text
 var cacheLives = []cacheLife{
 	{Key: "life_library", Label: "Pictures of titles in a library", Hint: "Cast, characters, staff and episode pictures. Downloaded again the next time they're shown"},
 	{Key: "life_other", Label: "Everything else that was looked at", Hint: "Search results, recommendations and pictures of titles nobody has any more", Def: 2},
@@ -34,6 +35,7 @@ var cacheLives = []cacheLife{
 // lifeDays offered in the lists.
 var lifeDays = []int{2, 7, 14, 30, 60, 90, 180, 365, 0}
 
+// i18n: text
 func lifeLabel(d int) string {
 	switch d {
 	case 0:

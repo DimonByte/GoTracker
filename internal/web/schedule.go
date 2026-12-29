@@ -33,6 +33,7 @@ type schedJob struct {
 	Note    string
 }
 
+// i18n: text
 func (s *Server) schedulePage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	st := u.Settings

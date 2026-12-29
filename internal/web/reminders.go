@@ -14,6 +14,7 @@ import (
 // When the time comes the reminder rings in the bell (and as a toast).
 
 // reminderPresets are the ready-made texts on an entry's "Remind me" menu.
+// i18n: text
 var reminderPresets = []string{"Watch / read / play this", "Rate this", "Continue this", "Write a review", "Check for a new episode"}
 
 // reminderDue works out when a reminder is for: a quick choice ("1h",

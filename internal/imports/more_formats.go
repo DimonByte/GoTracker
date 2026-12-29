@@ -18,6 +18,7 @@ import (
 // More file imports: Backloggd, Serializd, Spotify, RateYourMusic, Kindle
 // highlights, Last.fm scrobbles, Discogs, Excel, Notion and plain text lists.
 
+// i18n: text
 func init() {
 	more := []Format{
 		{"backloggd", "Backloggd CSV", "file", "A CSV of your Backloggd games (Backloggd has no export of its own; browser exporters such as “backloggd-exporter” make one). Columns like name/game, status, rating, platform, review are read.", "Games"},

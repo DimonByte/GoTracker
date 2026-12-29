@@ -205,7 +205,7 @@ func (s *Server) tagDesk(w http.ResponseWriter, r *http.Request, u *core.User, d
 // tagStage draws one tag, genre or studio in the Stage design.
 func (s *Server) tagStage(w http.ResponseWriter, r *http.Request, u *core.User, t core.MediaType, kind, name string) {
 	data := map[string]any{"Stage": true, "Filter": t, "Sel": s.tagPicked(u, r, t, kind, name), "Mine": s.myTags(u)}
-	s.render(w, "tagdesk", s.page(r, name, "tags", data))
+	s.render(w, "tagdesk", s.pageNamed(r, name, "tags", data))
 }
 
 // tagsDesk: GET /tags in the Workbench design. "show" is which kind the list
@@ -283,6 +283,7 @@ func deskKinds(show string, all int, n map[string]int, mine, studios int) []desk
 
 // versusUsual compares an average with your usual one: "0.9 above your usual",
 // or nothing when they are about the same.
+// i18n: text
 func versusUsual(rs core.RatingSystem, avg, usual float64) string {
 	if rs.Key == "point3" {
 		return ""

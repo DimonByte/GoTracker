@@ -151,6 +151,7 @@ func localBack(v, fallback string) string {
 
 // playsPage: GET /entry/{id}/history (?season=n), /lists/{id}/history and
 // /plays — every play, newest first, by day.
+// i18n: text
 func (s *Server) playsPage(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	f := core.PlayFilter{UserID: u.ID, Limit: 2000}

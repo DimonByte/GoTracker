@@ -78,10 +78,10 @@ func (s *Server) limited(pattern string, h http.HandlerFunc) http.HandlerFunc {
 func offText(feat string) string {
 	for _, f := range core.Features {
 		if f.Key == feat {
-			return "An admin has set this account so it can't " + f.Off
+			return uiText("An admin has set this account so it can't " + f.Off)
 		}
 	}
-	return "An admin has turned this off for your account"
+	return uiText("An admin has turned this off for your account")
 }
 
 // refuse says what is turned off: as a page for someone looking at one, as

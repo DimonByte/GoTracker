@@ -33,6 +33,7 @@ func (OMDb) KeyRequired() bool       { return true }
 func (OMDb) DefaultOff() bool { return true }
 
 // Notice says what its terms allow, next to its switch.
+// i18n: text
 func (OMDb) Notice() string {
 	return "OMDb's terms allow personal, non-commercial use only: leave it off on a server run for a business or the public. It adds no posters, since those are for its patrons."
 }

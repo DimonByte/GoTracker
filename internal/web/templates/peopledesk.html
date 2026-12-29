@@ -1,58 +1,58 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}
 <div class="lib-head"><div class="page-head"><div><h1>{{icon "users"}} {{t $p "people.title"}}</h1>
-  <p class="muted small">{{if $d.ByTitle}}{{thousands $d.Total}} {{if eq $d.Total 1}}title{{else}}titles{{end}} with characters{{else}}{{thousands $d.Total}} found{{end}}. They come from the titles you track; nothing is looked up online here.</p></div></div>
-{{if eq $d.Design "c"}}<nav class="tabs status-tabs" aria-label="Show">
-    <a href="/people?by=title" class="{{if $d.ByTitle}}active{{end}}">{{icon "layers"}} By title</a>
-    <a href="/people?kind=person" class="{{if and (eq $d.Kind "person") (not $d.Fav)}}active{{end}}">{{icon "user"}} By person <em>{{thousands $d.NPeople}}</em></a>
-    <a href="/people?kind=character" class="{{if and (eq $d.Kind "character") (not $d.ByTitle) (not $d.Fav)}}active{{end}}">{{icon "mask"}} By character <em>{{thousands $d.NChars}}</em></a>
-    <a href="/people?kind=all&amp;fav=1" class="{{if and $d.Fav (not $d.ByTitle)}}active{{end}}">{{icon "star"}} Favourites</a>
-    {{if $d.ShowHidden}}<a href="/people">{{icon "eye"}} Back to the list</a>{{else if $d.Hidden}}<a href="/people?kind=all&amp;hidden=1" title="People and characters you removed from this list">{{icon "eye-off"}} Removed <em>{{$d.Hidden}}</em></a>{{end}}
+  <p class="muted small">{{if $d.ByTitle}}{{thousands $d.Total}} {{if eq $d.Total 1}}{{tr "title"}}{{else}}{{tr "titles"}}{{end}} {{tr "with characters"}}{{else}}{{tr "%s found" (thousands $d.Total)}}{{end}}{{tr ". They come from the titles you track; nothing is looked up online here."}}</p></div></div>
+{{if eq $d.Design "c"}}<nav class="tabs status-tabs" aria-label="{{tr "Show"}}">
+    <a href="/people?by=title" class="{{if $d.ByTitle}}active{{end}}">{{icon "layers"}} {{tr "By title"}}</a>
+    <a href="/people?kind=person" class="{{if and (eq $d.Kind "person") (not $d.Fav)}}active{{end}}">{{icon "user"}} {{trh "By person <em>%s</em>" (tags) (thousands $d.NPeople)}}</a>
+    <a href="/people?kind=character" class="{{if and (eq $d.Kind "character") (not $d.ByTitle) (not $d.Fav)}}active{{end}}">{{icon "mask"}} {{trh "By character <em>%s</em>" (tags) (thousands $d.NChars)}}</a>
+    <a href="/people?kind=all&amp;fav=1" class="{{if and $d.Fav (not $d.ByTitle)}}active{{end}}">{{icon "star"}} {{tr "Favourites"}}</a>
+    {{if $d.ShowHidden}}<a href="/people">{{icon "eye"}} {{tr "Back to the list"}}</a>{{else if $d.Hidden}}<a href="/people?kind=all&amp;hidden=1" title="{{tr "People and characters you removed from this list"}}">{{icon "eye-off"}} {{tr "Removed"}} <em>{{$d.Hidden}}</em></a>{{end}}
   </nav>{{end}}
 </div>
 {{if eq $d.Design "b"}}{{template "peopleTable" .}}{{else}}{{template "peopleBoard" .}}{{end}}
 {{end}}
 
 {{/* nobody to show */}}
-{{define "peopleNone"}}{{$d := .Data}}<div class="empty"><p>{{if or $d.Q $d.Adv $d.Title $d.Lang}}Nobody matches. Take a filter away, or search for something else.{{else if $d.ShowHidden}}Nobody is removed from your list.{{else}}No cast or crew yet: they come with the metadata of your titles (TMDB, AniList, IGDB…).{{end}}</p></div>{{end}}
+{{define "peopleNone"}}{{$d := .Data}}<div class="empty"><p>{{if or $d.Q $d.Adv $d.Title $d.Lang}}{{tr "Nobody matches. Take a filter away, or search for something else."}}{{else if $d.ShowHidden}}{{tr "Nobody is removed from your list."}}{{else}}{{tr "No cast or crew yet: they come with the metadata of your titles (TMDB, AniList, IGDB…)."}}{{end}}</p></div>{{end}}
 
 {{/* ---------- Workbench: filters, table, the picked one ---------- */}}
 {{define "peopleTable"}}{{$p := .}}{{$d := .Data}}<div class="lw pw">
-<details class="lw-facets pw-side" open><summary class="btn small ghost">{{icon "list"}} Browse</summary>
-  {{range $g := $d.Groups}}<section><h3>{{.Name}}</h3>{{range .Items}}{{template "deskFacet" .}}{{end}}
-    {{if .More}}<details{{if .MoreOpen}} open{{end}}><summary>{{len .More}} more</summary>{{range .More}}{{template "deskFacet" .}}{{end}}</details>{{end}}</section>{{end}}
+<details class="lw-facets pw-side" open><summary class="btn small ghost">{{icon "list"}} {{tr "Browse"}}</summary>
+  {{range $g := $d.Groups}}<section><h3>{{trv .Name}}</h3>{{range .Items}}{{template "deskFacet" .}}{{end}}
+    {{if .More}}<details{{if .MoreOpen}} open{{end}}><summary>{{tr "%s more" (len .More)}}</summary>{{range .More}}{{template "deskFacet" .}}{{end}}</details>{{end}}</section>{{end}}
 </details>
 <div class="lw-mid">{{template "peopleBar" .}}
 {{if $d.List}}<table class="inv-table pw-table"><thead><tr>
-  {{template "peopleTh" (dict "D" $d "K" "name" "L" "Name" "C" "")}}<th class="pw-for">Known to you for</th>{{template "peopleTh" (dict "D" $d "K" "titles" "L" "Titles" "C" "h-price")}}{{template "peopleTh" (dict "D" $d "K" "score" "L" "Your average" "C" "h-price")}}</tr></thead>
+  {{template "peopleTh" (dict "D" $d "K" "name" "L" (tr "Name") "C" "")}}<th class="pw-for">{{tr "Known to you for"}}</th>{{template "peopleTh" (dict "D" $d "K" "titles" "L" (tr "Titles") "C" "h-price")}}{{template "peopleTh" (dict "D" $d "K" "score" "L" (tr "Your average") "C" "h-price")}}</tr></thead>
 <tbody>{{range $i, $x := $d.List}}<tr data-person="{{$x.Query}}"{{if eq $i 0}} class="peeked" tabindex="0"{{end}}>
-  <td><a class="pw-who" href="/people/view?{{$x.Query}}">{{template "facePic" $x}}<span><b>{{$x.Name}}</b><small>{{if eq $x.Kind "character"}}{{with index $x.Titles 0}}{{.Role}}{{end}}{{with $x.Others}}, {{index . 0}}{{end}}{{else}}{{range $n, $r := $x.Roles}}{{if lt $n 2}}{{if $n}}, {{end}}{{$r}}{{end}}{{end}}{{end}}</small></span></a></td>
+  <td><a class="pw-who" href="/people/view?{{$x.Query}}">{{template "facePic" $x}}<span><b>{{$x.Name}}</b><small>{{if eq $x.Kind "character"}}{{with index $x.Titles 0}}{{trv .Role}}{{end}}{{with $x.Others}}, {{index . 0}}{{end}}{{else}}{{range $n, $r := $x.Roles}}{{if lt $n 2}}{{if $n}}, {{end}}{{trv $r}}{{end}}{{end}}{{end}}</small></span></a></td>
   <td class="pw-for">{{range $n, $t := $x.BestTitles 2}}{{if $n}}, {{end}}<a href="/entry/{{$t.EntryID}}">{{$t.Title}}</a>{{end}}</td>
-  <td class="h-price">{{len $x.Titles}}<span class="pw-w"> {{if eq (len $x.Titles) 1}}title{{else}}titles{{end}}</span></td><td class="h-price">{{template "avgPill" (dict "V" $x.Mean "RS" $p.RS)}}</td></tr>{{end}}</tbody></table>
+  <td class="h-price">{{len $x.Titles}}<span class="pw-w"> {{if eq (len $x.Titles) 1}}{{tr "title"}}{{else}}{{tr "titles"}}{{end}}</span></td><td class="h-price">{{template "avgPill" (dict "V" $x.Mean "RS" $p.RS)}}</td></tr>{{end}}</tbody></table>
 {{template "peoplePager" .}}{{else}}{{template "peopleNone" .}}{{end}}</div>
-<aside class="lw-peek" data-person-peek aria-label="The one you picked">{{if $d.Pick}}{{template "personPeek" .}}{{end}}</aside>
+<aside class="lw-peek" data-person-peek aria-label="{{tr "The one you picked"}}">{{if $d.Pick}}{{template "personPeek" .}}{{end}}</aside>
 </div>{{end}}
 
-{{define "peopleTh"}}{{$on := eq .D.Sort .K}}<th class="{{.C}}"{{if $on}} aria-sort="{{if .D.Desc}}descending{{else}}ascending{{end}}"{{end}}><a href="{{index .D.SortURL .K}}" title="Sort by {{.L}}{{if $on}}, the other way round{{end}}">{{.L}}{{if $on}} <span class="pw-dir{{if not .D.Desc}} up{{end}}">{{icon "chevron"}}</span>{{end}}</a></th>{{end}}
+{{define "peopleTh"}}{{$on := eq .D.Sort .K}}<th class="{{.C}}"{{if $on}} aria-sort="{{if .D.Desc}}descending{{else}}ascending{{end}}"{{end}}><a href="{{index .D.SortURL .K}}" title="{{tr "Sort by %s" (trv .L)}}{{if $on}}{{tr ", the other way round"}}{{end}}">{{trv .L}}{{if $on}} <span class="pw-dir{{if not .D.Desc}} up{{end}}">{{icon "chevron"}}</span>{{end}}</a></th>{{end}}
 
 {{define "personPeek"}}{{$p := .}}{{$k := .Data.Pick}}{{$x := $k.P}}{{$f := $k.Facts}}<div class="lw-card pw-card"><div class="lw-in">
-  <div class="pw-top">{{template "facePic" $x}}<div><h2><a href="{{$k.URL}}">{{$x.Name}}</a></h2><p class="muted small">{{if eq $x.Kind "character"}}{{with $x.Others}}Played by {{index . 0}}{{else}}Character{{end}}{{else}}{{range $n, $r := $x.Roles}}{{if lt $n 3}}{{if $n}}, {{end}}{{$r}}{{end}}{{end}}{{end}}</p></div></div>
-  <div class="row gap">{{if $k.CanFollow}}<form method="post" action="/follow">{{template "csrf" $p}}<input type="hidden" name="kind" value="person"><input type="hidden" name="name" value="{{$x.Name}}"><input type="hidden" name="on" value="{{if $k.Following}}0{{else}}1{{end}}"><input type="hidden" name="back" value="{{$k.Back}}"><button class="btn small{{if $k.Following}} on{{end}}" title="Hear about their new work on the release radar">{{icon "radar"}} {{if $k.Following}}Following{{else}}Follow{{end}}</button></form>{{end}}
-    <button type="button" class="btn small ghost fav-star-btn{{if $k.Fav}} on{{end}}" data-fav-person data-kind="{{$x.Kind}}" data-name="{{$x.Name}}" data-native="{{$x.Native}}" data-image="{{$x.Image}}" data-url="{{$x.URL}}" data-media="{{$k.FavMedia}}"{{with $x.MainRole}} data-role="{{.}}"{{end}} title="Favourite" aria-label="Favourite">{{icon "star"}}</button>
-    <a class="btn small grow" href="{{$k.URL}}">Open page</a></div>
-  <p class="small pw-say">{{$f.Done}} of {{$f.Titles}} finished.{{with $f.Avg}} You give them <b>{{.}}</b>{{with $f.Versus}}, which is {{.}}{{end}}.{{end}}</p>
-  <div class="pw-mini">{{range $k.Titles}}<a href="/entry/{{.EntryID}}">{{template "facePic" (dict "Kind" "title" "Image" .Cover)}}<span><b>{{.Title}}</b><small class="muted">{{with .Other}}{{.}}{{else}}{{.Role}}{{end}}</small></span>{{template "avgPill" (dict "V" .Score "RS" $p.RS)}}</a>{{end}}</div>
-  {{if gt $f.Titles (len $k.Titles)}}<a class="small" href="{{$k.URL}}">All {{$f.Titles}} titles</a>{{end}}
+  <div class="pw-top">{{template "facePic" $x}}<div><h2><a href="{{$k.URL}}">{{$x.Name}}</a></h2><p class="muted small">{{if eq $x.Kind "character"}}{{with $x.Others}}{{tr "Played by %s" (index . 0)}}{{else}}{{tr "Character"}}{{end}}{{else}}{{range $n, $r := $x.Roles}}{{if lt $n 3}}{{if $n}}, {{end}}{{trv $r}}{{end}}{{end}}{{end}}</p></div></div>
+  <div class="row gap">{{if $k.CanFollow}}<form method="post" action="/follow">{{template "csrf" $p}}<input type="hidden" name="kind" value="person"><input type="hidden" name="name" value="{{$x.Name}}"><input type="hidden" name="on" value="{{if $k.Following}}0{{else}}1{{end}}"><input type="hidden" name="back" value="{{$k.Back}}"><button class="btn small{{if $k.Following}} on{{end}}" title="{{tr "Hear about their new work on the release radar"}}">{{icon "radar"}} {{if $k.Following}}{{tr "Following"}}{{else}}{{tr "Follow"}}{{end}}</button></form>{{end}}
+    <button type="button" class="btn small ghost fav-star-btn{{if $k.Fav}} on{{end}}" data-fav-person data-kind="{{$x.Kind}}" data-name="{{$x.Name}}" data-native="{{$x.Native}}" data-image="{{$x.Image}}" data-url="{{$x.URL}}" data-media="{{$k.FavMedia}}"{{with $x.MainRole}} data-role="{{.}}"{{end}} title="{{tr "Favourite"}}" aria-label="{{tr "Favourite"}}">{{icon "star"}}</button>
+    <a class="btn small grow" href="{{$k.URL}}">{{tr "Open page"}}</a></div>
+  <p class="small pw-say">{{tr "%s of %s finished." $f.Done $f.Titles}}{{with $f.Avg}} {{trh "You give them <b>%s</b>" (tags) .}}{{with $f.Versus}}{{tr ", which is %s" (trv .)}}{{end}}.{{end}}</p>
+  <div class="pw-mini">{{range $k.Titles}}<a href="/entry/{{.EntryID}}">{{template "facePic" (dict "Kind" "title" "Image" .Cover)}}<span><b>{{.Title}}</b><small class="muted">{{with .Other}}{{.}}{{else}}{{trv .Role}}{{end}}</small></span>{{template "avgPill" (dict "V" .Score "RS" $p.RS)}}</a>{{end}}</div>
+  {{if gt $f.Titles (len $k.Titles)}}<a class="small" href="{{$k.URL}}">{{tr "All %s titles" $f.Titles}}</a>{{end}}
 </div></div>{{end}}
 
 {{/* ---------- Casting board ---------- */}}
 {{define "peopleBoard"}}{{$p := .}}{{$d := .Data}}
-{{if or (gt (len $d.Langs) 1) $d.Lang}}<nav class="lang-tabs" aria-label="{{tx $p "Language"}}"><a href="?{{withQuery $p.Req "lang" ""}}" class="{{if not $d.Lang}}on{{end}}">{{icon "globe"}} {{tx $p "Any language"}}</a>{{range $d.Langs}}<a href="?{{withQuery $p.Req "lang" .Lang}}" class="{{if .On}}on{{end}}">{{if .Flag}}{{.Flag}}{{else}}{{icon "globe"}}{{end}} {{tx $p .Lang}} <em>{{.N}}</em></a>{{end}}</nav>{{end}}
+{{if or (gt (len $d.Langs) 1) $d.Lang}}<nav class="lang-tabs" aria-label="{{tr "Language"}}"><a href="?{{withQuery $p.Req "lang" ""}}" class="{{if not $d.Lang}}on{{end}}">{{icon "globe"}} {{tr "Any language"}}</a>{{range $d.Langs}}<a href="?{{withQuery $p.Req "lang" .Lang}}" class="{{if .On}}on{{end}}">{{if .Flag}}{{.Flag}}{{else}}{{icon "globe"}}{{end}} {{tr .Lang}} <em>{{.N}}</em></a>{{end}}</nav>{{end}}
 {{template "peopleBar" .}}
 {{if $d.ByTitle}}{{if $d.Sheets}}<div class="cb">{{range $s := $d.Sheets}}<section class="cb-sheet">
   <a class="cb-cover" href="/entry/{{.EntryID}}" tabindex="-1" aria-hidden="true">{{template "facePic" (dict "Kind" "title" "Image" .Cover)}}</a>
-  <div><h2><a href="/entry/{{.EntryID}}">{{.Title}}</a></h2><p class="muted small">{{(typeInfo .Type).Singular}}{{with .Year}}, {{.}}{{end}}{{if .Score}}. You gave it {{score $p.RS .Score}}{{end}}</p>
+  <div><h2><a href="/entry/{{.EntryID}}">{{.Title}}</a></h2><p class="muted small">{{(typeInfo .Type).Singular}}{{with .Year}}, {{.}}{{end}}{{if .Score}}{{tr ". You gave it %s" (score $p.RS .Score)}}{{end}}</p>
     <div class="cb-pairs">{{range .Pairs}}{{template "castPair" .}}{{end}}</div>
-    {{if .More}}<a class="btn small ghost" href="/people?by=title&amp;title={{.EntryID}}">{{.More}} more</a>{{end}}</div></section>{{end}}</div>
+    {{if .More}}<a class="btn small ghost" href="/people?by=title&amp;title={{.EntryID}}">{{tr "%s more" .More}}</a>{{end}}</div></section>{{end}}</div>
   {{template "peoplePager" .}}{{else}}{{template "peopleNone" .}}{{end}}
 {{else if $d.Pairs}}<div class="cb-pairs">{{range $d.Pairs}}{{template "castPair" .}}{{end}}</div>{{template "peoplePager" .}}
 {{else}}{{template "peopleNone" .}}{{end}}{{end}}

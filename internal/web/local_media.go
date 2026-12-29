@@ -526,7 +526,7 @@ func (s *Server) playerPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data := s.playerData(u, e, files, r)
-	p := s.page(r, e.Media.Title, string(e.Media.Type), data)
+	p := s.pageNamed(r, e.Media.Title, string(e.Media.Type), data)
 	p.Type = e.Media.Type
 	s.render(w, "player", p)
 }

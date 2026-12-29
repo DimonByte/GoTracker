@@ -1,43 +1,43 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}
 <div class="page-head">
-  <div><h1>{{icon "game"}} Installed games</h1>
-  <p class="muted">Find the games installed through <b>Steam</b>, the <b>Epic Games Launcher</b> and <b>GOG</b> on this computer and add them to your library: owned, with their install folder under Local files. Games from <b>Ubisoft Connect</b>, <b>Amazon Games</b>, <b>itch.io</b> and the <b>Xbox app</b> are found by themselves when an admin scans. Only the launchers' game lists are read.</p></div>
-  <a class="btn ghost" href="/data#computer">{{icon "arrow-left"}} Data Providers</a>
+  <div><h1>{{icon "game"}} {{tr "Installed games"}}</h1>
+  <p class="muted">{{trh "Find the games installed through <b>Steam</b>, the <b>Epic Games Launcher</b> and <b>GOG</b> on this computer and add them to your library: owned, with their install folder under Local files. Games from <b>Ubisoft Connect</b>, <b>Amazon Games</b>, <b>itch.io</b> and the <b>Xbox app</b> are found by themselves when an admin scans. Only the launchers' game lists are read."}}</p></div>
+  <a class="btn ghost" href="/data#computer">{{icon "arrow-left"}} {{tr "Data Providers"}}</a>
 </div>
 
 <form method="post" action="/import/games" class="panel form-grid">{{template "csrf" $p}}
-  <label>{{icon "folder"}} Steam folder <span class="muted small">(the one with <code>steamapps</code> in it; other Steam libraries are found from there)</span>
-    <input name="steam_dir" data-pick="folder" value="{{$d.Steam}}" placeholder="C:\Program Files (x86)\Steam"></label>
-  <label>{{icon "folder"}} Epic Games Launcher manifests folder<span class="hint">Leave empty to skip Epic</span>
-    <input name="epic_dir" data-pick="folder" value="{{$d.Epic}}" placeholder="C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests"></label>
-  <label>{{icon "folder"}} GOG Galaxy games folder<span class="hint">Where GOG installs games; leave empty to skip GOG</span>
-    <input name="gog_dir" data-pick="folder" value="{{$d.GOG}}" placeholder="C:\Program Files (x86)\GOG Galaxy\Games"></label>
-  {{if not $p.User.IsAdmin}}<p class="muted small span2">{{icon "info"}} These folders must be inside a media folder an admin allowed (Data Providers → Media folders).</p>{{end}}
-  <div class="span2"><button class="btn primary">{{icon "scan"}} Save folders &amp; scan</button></div>
+  <label>{{icon "folder"}} {{tr "Steam folder"}} <span class="muted small">{{trh "(the one with <code>steamapps</code> in it; other Steam libraries are found from there)"}}</span>
+    <input name="steam_dir" data-pick="folder" value="{{$d.Steam}}" placeholder="{{tr "C:\\Program Files (x86)\\Steam"}}"></label>
+  <label>{{icon "folder"}} {{tr "Epic Games Launcher manifests folder"}}<span class="hint">{{tr "Leave empty to skip Epic"}}</span>
+    <input name="epic_dir" data-pick="folder" value="{{$d.Epic}}" placeholder="{{tr "C:\\ProgramData\\Epic\\EpicGamesLauncher\\Data\\Manifests"}}"></label>
+  <label>{{icon "folder"}} {{tr "GOG Galaxy games folder"}}<span class="hint">{{tr "Where GOG installs games; leave empty to skip GOG"}}</span>
+    <input name="gog_dir" data-pick="folder" value="{{$d.GOG}}" placeholder="{{tr "C:\\Program Files (x86)\\GOG Galaxy\\Games"}}"></label>
+  {{if not $p.User.IsAdmin}}<p class="muted small span2">{{icon "info"}} {{tr "These folders must be inside a media folder an admin allowed (Data Providers → Media folders)."}}</p>{{end}}
+  <div class="span2"><button class="btn primary">{{icon "scan"}} {{tr "Save folders & scan"}}</button></div>
 </form>
 
 {{if $d.Scanned}}
 {{range $d.Errors}}<div class="flash err">{{icon "x"}} {{.}}</div>{{end}}
-{{if not $d.Found}}{{template "empty" "No installed games were found in these folders."}}{{else}}
+{{if not $d.Found}}{{template "empty" (tr "No installed games were found in these folders.")}}{{else}}
 <form method="post" action="/import/games/add" class="panel stack">{{template "csrf" $p}}
   <div class="row between wrap gap">
-    <b>{{len $d.Found}} installed games</b>
+    <b>{{tr "%s installed games" (len $d.Found)}}</b>
     <div class="row gap wrap">
-      <button type="button" class="btn small ghost" data-check-all=".game-picks" data-v="1">Tick all new</button>
-      <button type="button" class="btn small ghost" data-check-all=".game-picks" data-v="0">Untick all</button>
-      <label>Add as<select name="status">{{range $d.Statuses}}<option value="{{.}}" {{if eq . "planned"}}selected{{end}}>{{statusLabel . "game"}}</option>{{end}}</select></label>
-      <button class="btn primary">{{icon "plus"}} Add ticked games</button>
+      <button type="button" class="btn small ghost" data-check-all=".game-picks" data-v="1">{{tr "Tick all new"}}</button>
+      <button type="button" class="btn small ghost" data-check-all=".game-picks" data-v="0">{{tr "Untick all"}}</button>
+      <label>{{tr "Add as"}}<select name="status">{{range $d.Statuses}}<option value="{{.}}" {{if eq . "planned"}}selected{{end}}>{{statusLabel . "game"}}</option>{{end}}</select></label>
+      <button class="btn primary">{{icon "plus"}} {{tr "Add ticked games"}}</button>
     </div>
   </div>
   <div class="table-wrap"><table class="table game-picks">
-    <thead><tr><th></th><th>Game</th><th>Store</th><th>Folder</th><th></th></tr></thead>
+    <thead><tr><th></th><th>{{tr "Game"}}</th><th>{{tr "Store"}}</th><th>{{tr "Folder"}}</th><th></th></tr></thead>
     <tbody>{{range $d.Found}}<tr>
-      <td>{{if not .EntryID}}<input type="checkbox" name="pick" value="{{.Key}}" checked aria-label="Add {{.Name}}">{{end}}
+      <td>{{if not .EntryID}}<input type="checkbox" name="pick" value="{{.Key}}" checked aria-label="{{tr "Add %s" .Name}}">{{end}}
         <input type="hidden" name="name_{{.Key}}" value="{{.Name}}"><input type="hidden" name="dir_{{.Key}}" value="{{.InstallTo}}"></td>
       <td class="strong">{{.Name}}</td>
-      <td><span class="chip inline">{{.Store}}</span></td>
-      <td class="small muted">{{.InstallTo}}{{if and .InstallTo (not .CanLink)}} <span title="Outside the media folders an admin allowed, so it won't be linked">(not linked)</span>{{end}}</td>
-      <td>{{if .EntryID}}<a class="small" href="/entry/{{.EntryID}}">{{icon "check"}} In your library</a>{{with .Other}}<div class="warn small">{{icon "info"}} Also yours on {{.}}</div>{{end}}{{end}}</td>
+      <td><span class="chip inline">{{trv .Store}}</span></td>
+      <td class="small muted">{{.InstallTo}}{{if and .InstallTo (not .CanLink)}} <span title="{{tr "Outside the media folders an admin allowed, so it won't be linked"}}">{{tr "(not linked)"}}</span>{{end}}</td>
+      <td>{{if .EntryID}}<a class="small" href="/entry/{{.EntryID}}">{{icon "check"}} {{tr "In your library"}}</a>{{with .Other}}<div class="warn small">{{icon "info"}} {{tr "Also yours on %s" .}}</div>{{end}}{{end}}</td>
     </tr>{{end}}</tbody>
   </table></div>
 </form>

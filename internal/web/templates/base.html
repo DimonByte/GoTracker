@@ -23,6 +23,7 @@
   <!-- the cover you clicked grows into the entry page's cover (a view transition, kit §11); the rest of the page keeps its own fade -->
   <script nonce="{{.Nonce}}">addEventListener("pagereveal",function(e){if(!e.viewTransition)return;var q=function(){};e.viewTransition.ready.catch(q);e.viewTransition.finished.catch(q);e.viewTransition.updateCallbackDone&&e.viewTransition.updateCallbackDone.catch(q);var on=sessionStorage.getItem("gt-vt"),tab=sessionStorage.getItem("gt-tabvt"),nv=sessionStorage.getItem("gt-navvt");sessionStorage.removeItem("gt-navvt");sessionStorage.removeItem("gt-vt");sessionStorage.removeItem("gt-tabvt");var d=document.documentElement,b=document.body,c=b?b.classList:{contains:function(){return false}};var off=c.contains("no-anim")||c.contains("no-anim-page")||(matchMedia("(prefers-reduced-motion: reduce)").matches&&!c.contains("force-motion"));if(nv&&!off){var ac=window.navigation&&navigation.activation,k=ac&&ac.from&&ac.entry&&ac.entry.index>ac.from.index?"gt-navfwd":"gt-navback";d.classList.remove("gt-leaving","gt-navfwd","gt-navback");d.classList.add("gt-swap","gt-navvt",k);e.viewTransition.finished.finally(function(){d.classList.remove("gt-swap","gt-navvt",k)});return}if(tab&&!off)return;var img=document.querySelector(".detail-cover img");if(!on||off||!img){e.viewTransition.skipTransition();return}d.classList.add("gt-vt");img.style.viewTransitionName="gt-cover";var f=null;try{f=JSON.parse(on)}catch(x){}e.viewTransition.ready.then(function(){var n=img.getBoundingClientRect();if(!f||!f.w||!n.width)return;d.animate([{transform:"translate("+f.x+"px,"+f.y+"px) scale("+f.w/n.width+","+f.h/n.height+")"},{transform:"translate("+n.left+"px,"+n.top+"px)"}],{duration:340,easing:"cubic-bezier(.2,.7,.2,1)",fill:"both",pseudoElement:"::view-transition-group(gt-cover)"})}).catch(q);e.viewTransition.finished.finally(function(){img.style.viewTransitionName=""})});</script>
   <script type="speculationrules" nonce="{{.Nonce}}">{"prefetch":[{"where":{"href_matches":"/entry/:id"},"eagerness":"moderate"},{"where":{"selector_matches":"nav.tabs a, .lib-quick a"},"eagerness":"conservative"}]}</script>
+<script src="{{scriptURL}}"></script>
 </head>
 {{if .Bare}}
 <body class="bare">
@@ -58,61 +59,61 @@ addEventListener("pagehide",function(){if(t){clearTimeout(t);send()}})})();</scr
 try{var b=document.body.classList,hc=document.documentElement.classList;if(!hc.contains("gt-backin")&&!hc.contains("gt-fwdin")&&!hc.contains("gt-histnav")&&!b.contains("no-anim")&&!b.contains("no-anim-page")&&!hc.contains("gt-tabin")&&"IntersectionObserver"in window&&(!matchMedia("(prefers-reduced-motion: reduce)").matches||b.contains("force-motion"))){document.documentElement.classList.add("gt-rise");setTimeout(function(){if(!window.gtRiseOn)document.documentElement.classList.remove("gt-rise")},3000)}}catch(e){}</script>
 <aside class="sidebar" id="sidebar">
   <div class="brand-row"><a class="brand" href="/" title="GoTracker {{.Version}}"><img loading="lazy" decoding="async" src="/static/logo.svg" alt="" class="brand-logo"><span class="brand-text">GoTracker<small class="brand-ver">v{{.Version}}</small></span></a>
-    <button type="button" class="icon-btn side-toggle" id="sideToggle" title="Collapse / expand the sidebar" aria-label="Collapse sidebar">{{icon "sidebar"}}</button></div>
+    <button type="button" class="icon-btn side-toggle" id="sideToggle" title="{{tr "Collapse / expand the sidebar"}}" aria-label="{{tr "Collapse sidebar"}}">{{icon "sidebar"}}</button></div>
   {{$barTop := or (eq $s.SidePos "top") (eq $s.SidePos "pill")}}<nav>
     <a href="/" data-ic="home" class="{{if eq .Nav "home"}}active{{end}}">{{icon "home"}}<span>{{t $ "nav.home"}}</span></a>
-    <div class="nav-group"><div class="nav-label"{{if not $barTop}} tabindex="0"{{end}}>{{if $barTop}}<a class="nav-go" href="/library/all">{{icon "layers"}}<span>{{t $ "nav.library"}}</span></a>{{else}}{{icon "layers"}}<span>{{t $ "nav.library"}}</span>{{end}}{{if .User.IsAdmin}}<a class="nav-add" href="/admin#addLibrary" title="Add a custom library (Light Novels, Audio Dramas…)" aria-label="Add a custom library">{{icon "plus"}}</a>{{else}}<a class="nav-add" href="/settings#appearance" title="Choose which libraries show here (an admin can add new ones)" aria-label="Choose libraries">{{icon "plus"}}</a>{{end}}</div><div class="nav-items">
+    <div class="nav-group"><div class="nav-label"{{if not $barTop}} tabindex="0"{{end}}>{{if $barTop}}<a class="nav-go" href="/library/all">{{icon "layers"}}<span>{{t $ "nav.library"}}</span></a>{{else}}{{icon "layers"}}<span>{{t $ "nav.library"}}</span>{{end}}{{if .User.IsAdmin}}<a class="nav-add" href="/admin#addLibrary" title="{{tr "Add a custom library (Light Novels, Audio Dramas…)"}}" aria-label="{{tr "Add a custom library"}}">{{icon "plus"}}</a>{{else}}<a class="nav-add" href="/settings#appearance" title="{{tr "Choose which libraries show here (an admin can add new ones)"}}" aria-label="{{tr "Choose libraries"}}">{{icon "plus"}}</a>{{end}}</div><div class="nav-items">
     {{$empty := 0}}{{if not .User.Settings.ShowEmptyTypes}}{{$empty = emptyTypes .Types .Counts}}{{end}}
     {{range .Types}}
-      <a href="/library/{{.Key}}" data-ic="{{.Key}}" data-movetype="{{.Key}}" class="{{if and (eq $.Nav (printf "%s" .Key)) (not (and $s.AnimeSplit $.Kind))}}active{{else if and $empty (not (index $.Counts .Key))}}nav-empty{{end}}">{{icon .Icon}}<span>{{tx $ .Name}}</span>{{with index $.Counts .Key}}<em>{{.}}</em>{{end}}</a>
-      {{if and $s.AnimeSplit (eq (printf "%s" .Key) "anime") (index $.Counts .Key)}}<a href="/library/anime?kind=shows" data-ic="tv" class="nav-sub{{if and (eq $.Nav "anime") (eq $.Kind "shows")}} active{{end}}" title="Anime with more than one episode">{{icon "tv"}}<span>{{tx $ "Shows"}}</span><em>{{index $.Side "anime-shows"}}</em></a>
-      <a href="/library/anime?kind=movies" data-ic="movie" class="nav-sub{{if and (eq $.Nav "anime") (eq $.Kind "movies")}} active{{end}}" title="Anime movies">{{icon "film"}}<span>{{tx $ "Movies"}}</span><em>{{index $.Side "anime-movies"}}</em></a>{{end}}
+      <a href="/library/{{.Key}}" data-ic="{{.Key}}" data-movetype="{{.Key}}" class="{{if and (eq $.Nav (printf "%s" .Key)) (not (and $s.AnimeSplit $.Kind))}}active{{else if and $empty (not (index $.Counts .Key))}}nav-empty{{end}}">{{icon .Icon}}<span>{{tr .Name}}</span>{{with index $.Counts .Key}}<em>{{.}}</em>{{end}}</a>
+      {{if and $s.AnimeSplit (eq (printf "%s" .Key) "anime") (index $.Counts .Key)}}<a href="/library/anime?kind=shows" data-ic="tv" class="nav-sub{{if and (eq $.Nav "anime") (eq $.Kind "shows")}} active{{end}}" title="{{tr "Anime with more than one episode"}}">{{icon "tv"}}<span>{{tr "Shows"}}</span><em>{{index $.Side "anime-shows"}}</em></a>
+      <a href="/library/anime?kind=movies" data-ic="movie" class="nav-sub{{if and (eq $.Nav "anime") (eq $.Kind "movies")}} active{{end}}" title="{{tr "Anime movies"}}">{{icon "film"}}<span>{{tr "Movies"}}</span><em>{{index $.Side "anime-movies"}}</em></a>{{end}}
     {{end}}
-    {{if not .User.Settings.SeasonsLibOff}}<a href="/seasons" data-ic="seasons" class="{{if eq .Nav "seasons"}}active{{end}}">{{icon "seasons"}}<span>{{tx $ "Seasons"}}</span></a>{{end}}
-    {{if $empty}}<button type="button" class="nav-show-empty" data-show-empty aria-expanded="false" title="Libraries with no entries yet (Settings → Appearance lists them always)">{{icon "plus"}}<span data-se-label>Show {{$empty}} empty</span></button>{{end}}
+    {{if not .User.Settings.SeasonsLibOff}}<a href="/seasons" data-ic="seasons" class="{{if eq .Nav "seasons"}}active{{end}}">{{icon "seasons"}}<span>{{tr "Seasons"}}</span></a>{{end}}
+    {{if $empty}}<button type="button" class="nav-show-empty" data-show-empty aria-expanded="false" title="{{tr "Libraries with no entries yet (Settings → Appearance lists them always)"}}">{{icon "plus"}}<span data-se-label>{{tr "Show %s empty" $empty}}</span></button>{{end}}
     </div></div>
-    <div class="nav-group"><div class="nav-label"{{if not $barTop}} tabindex="0"{{end}}>{{if $barTop}}<a class="nav-go" href="/playnow">{{icon "play"}}<span>{{tx $ "Local media"}}</span></a>{{else}}{{icon "play"}}<span>{{tx $ "Local media"}}</span>{{end}}</div><div class="nav-items">
+    <div class="nav-group"><div class="nav-label"{{if not $barTop}} tabindex="0"{{end}}>{{if $barTop}}<a class="nav-go" href="/playnow">{{icon "play"}}<span>{{tr "Local media"}}</span></a>{{else}}{{icon "play"}}<span>{{tr "Local media"}}</span>{{end}}</div><div class="nav-items">
     <a href="/playnow" data-ic="playnow" class="{{if eq .Nav "playnow"}}active{{end}}">{{icon "play"}}<span>{{t $ "nav.playnow"}}</span></a>
-    {{if .DiscDrive}}<a href="/disc" data-ic="disc" class="{{if eq .Nav "disc"}}active{{end}}">{{icon "disc"}}<span>{{tx $ "Disc"}}</span></a>{{end}}
+    {{if .DiscDrive}}<a href="/disc" data-ic="disc" class="{{if eq .Nav "disc"}}active{{end}}">{{icon "disc"}}<span>{{tr "Disc"}}</span></a>{{end}}
     <a href="/music" data-ic="music" class="{{if eq .Nav "music-player"}}active{{end}}">{{icon "music"}}<span>{{t $ "nav.music"}}</span></a>
     <a href="/local" data-ic="local" class="{{if eq .Nav "local"}}active{{end}}">{{icon "folder"}}<span>{{t $ "nav.local"}}</span>{{with index $.Side "local"}}<em>{{.}}</em>{{end}}</a>
     </div></div>
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "box"}}<span>{{t $ "nav.collections"}}</span></div><div class="nav-items">
     <a href="/favorites" data-ic="favorites" class="{{if eq .Nav "favorites"}}active{{end}}">{{icon "heart"}}<span>{{t $ "nav.favorites"}}</span>{{with index $.Side "favorites"}}<em>{{.}}</em>{{end}}</a>
     <a href="/lists" data-ic="lists" class="{{if eq .Nav "lists"}}active{{end}}">{{icon "list"}}<span>{{t $ "nav.lists"}}</span>{{with index $.Side "lists"}}<em>{{.}}</em>{{end}}</a>
-    <a href="/watch-orders" data-ic="watchorders" class="{{if eq .Nav "watchorders"}}active{{end}}">{{icon "order"}}<span>{{tx $ "Watch order"}}</span></a>
+    <a href="/watch-orders" data-ic="watchorders" class="{{if eq .Nav "watchorders"}}active{{end}}">{{icon "order"}}<span>{{tr "Watch order"}}</span></a>
     <a href="/owned" data-ic="owned" class="{{if eq .Nav "owned"}}active{{end}}">{{icon "owned"}}<span>{{t $ "nav.owned"}}</span>{{with index $.Side "owned"}}<em>{{.}}</em>{{end}}</a>
     <a href="/screenshots" data-ic="screenshots" class="{{if eq .Nav "screenshots"}}active{{end}}">{{icon "photo"}}<span>{{t $ "nav.screenshots"}}</span></a>
-    <a href="/comments" data-ic="comments" class="{{if eq .Nav "comments"}}active{{end}}" title="Comments, markers and screenshots">{{icon "chat"}}<span>{{tx $ "Comments"}}</span></a>
-    {{if not $s.HideHiddenNav}}<a href="/library/all?hidden=1" data-ic="hidden" class="{{if eq .Nav "hidden"}}active{{end}}" title="Entries you've hidden, and adult titles">{{icon "eye-off"}}<span>{{t $ "nav.hidden"}}</span></a>{{end}}
+    <a href="/comments" data-ic="comments" class="{{if eq .Nav "comments"}}active{{end}}" title="{{tr "Comments, markers and screenshots"}}">{{icon "chat"}}<span>{{tr "Comments"}}</span></a>
+    {{if not $s.HideHiddenNav}}<a href="/library/all?hidden=1" data-ic="hidden" class="{{if eq .Nav "hidden"}}active{{end}}" title="{{tr "Entries you've hidden, and adult titles"}}">{{icon "eye-off"}}<span>{{t $ "nav.hidden"}}</span></a>{{end}}
     </div></div>
-    <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "g-compass"}}<span>{{tx $ "Discover"}}</span></div><div class="nav-items">
-    <a href="/people" data-ic="people" class="{{if eq .Nav "people"}}active{{end}}">{{icon "users"}}<span>{{tx $ "Characters & people"}}</span></a>
+    <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "g-compass"}}<span>{{tr "Discover"}}</span></div><div class="nav-items">
+    <a href="/people" data-ic="people" class="{{if eq .Nav "people"}}active{{end}}">{{icon "users"}}<span>{{tr "Characters & people"}}</span></a>
     <a href="/studios" data-ic="studios" class="{{if eq .Nav "studios"}}active{{end}}">{{icon "building"}}<span>{{t $ "nav.studios"}}</span></a>
     <a href="/tags" data-ic="tags" class="{{if eq .Nav "tags"}}active{{end}}">{{icon "tag"}}<span>{{t $ "nav.tags"}}</span></a>
-    <a href="/seasonal" data-ic="seasonal" class="{{if eq .Nav "seasonal"}}active{{end}}">{{icon "leaf"}}<span>{{tx $ "Seasonal anime"}}</span></a>
+    <a href="/seasonal" data-ic="seasonal" class="{{if eq .Nav "seasonal"}}active{{end}}">{{icon "leaf"}}<span>{{tr "Seasonal anime"}}</span></a>
     </div></div>
-    <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "upcoming"}}<span>{{tx $ "Coming up"}}</span>{{$up := index $.Side "upcoming"}}{{$rd := index $.Side "radar"}}{{if or $up $rd}}<em class="nav-n" title="{{if $up}}{{$up}} coming up soon{{end}}{{if and $up $rd}}, {{end}}{{if $rd}}{{$rd}} new on the release radar{{end}}">{{add (or $up 0) (or $rd 0)}}</em>{{end}}</div><div class="nav-items">
+    <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "upcoming"}}<span>{{tr "Coming up"}}</span>{{$up := index $.Side "upcoming"}}{{$rd := index $.Side "radar"}}{{if or $up $rd}}<em class="nav-n" title="{{if $up}}{{tr "%s coming up soon" $up}}{{end}}{{if and $up $rd}}, {{end}}{{if $rd}}{{tr "%s new on the release radar" $rd}}{{end}}">{{add (or $up 0) (or $rd 0)}}</em>{{end}}</div><div class="nav-items">
     <a href="/upcoming" data-ic="upcoming" class="{{if eq .Nav "upcoming"}}active{{end}}">{{icon "upcoming"}}<span>{{t $ "nav.upcoming"}}</span>{{with index $.Side "upcoming"}}<em>{{.}}</em>{{end}}</a>
     <a href="/calendar" data-ic="calendar" class="{{if eq .Nav "calendar"}}active{{end}}">{{icon "calendar"}}<span>{{t $ "nav.calendar"}}</span></a>
-    <a href="/radar" data-ic="radar" class="{{if eq .Nav "radar"}}active{{end}}">{{icon "radar"}}<span>{{tx $ "Release radar"}}</span>{{with index $.Side "radar"}}<em>{{.}}</em>{{end}}</a>
-    <a href="/reminders" data-ic="bell" class="{{if eq .Nav "reminders"}}active{{end}}">{{icon "bell"}}<span>{{tx $ "Reminders"}}</span></a>
+    <a href="/radar" data-ic="radar" class="{{if eq .Nav "radar"}}active{{end}}">{{icon "radar"}}<span>{{tr "Release radar"}}</span>{{with index $.Side "radar"}}<em>{{.}}</em>{{end}}</a>
+    <a href="/reminders" data-ic="bell" class="{{if eq .Nav "reminders"}}active{{end}}">{{icon "bell"}}<span>{{tr "Reminders"}}</span></a>
     </div></div>
     <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "chart"}}<span>{{t $ "nav.insights"}}</span></div><div class="nav-items">
     <a href="/stats" data-ic="stats" class="{{if eq .Nav "stats"}}active{{end}}">{{icon "chart"}}<span>{{t $ "nav.stats"}}</span></a>
     <a href="/history" data-ic="history" class="{{if eq .Nav "history"}}active{{end}}">{{icon "clock"}}<span>{{t $ "nav.history"}}</span></a>
     <a href="/wrapped" data-ic="wrapped" class="{{if eq .Nav "wrapped"}}active{{end}}">{{icon "star"}}<span>{{t $ "nav.wrapped"}}</span></a>
-    <a href="/grid" data-ic="grid" class="{{if eq .Nav "grid"}}active{{end}}">{{icon "grid"}}<span>{{tx $ "3×3 grid"}}</span></a>
-    <a href="/goals" data-ic="goals" class="{{if eq .Nav "goals"}}active{{end}}">{{icon "flag"}}<span>{{tx $ "Goals"}}</span></a>
+    <a href="/grid" data-ic="grid" class="{{if eq .Nav "grid"}}active{{end}}">{{icon "grid"}}<span>{{tr "3×3 grid"}}</span></a>
+    <a href="/goals" data-ic="goals" class="{{if eq .Nav "goals"}}active{{end}}">{{icon "flag"}}<span>{{tr "Goals"}}</span></a>
     </div></div>
-    <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "wrench"}}<span>{{t $ "nav.tools"}}</span>{{$du := or (index $.Side "duplicates") 0}}{{$tn := add .ErrNew $du}}{{if .Update}}{{$tn = add $tn 1}}{{end}}{{if $tn}}<em class="nav-n{{if .ErrNew}} err{{else if $du}} warn{{end}}" title="{{if .ErrNew}}{{.ErrNew}} new error{{if ne .ErrNew 1}}s{{end}}. {{end}}{{if $du}}{{$du}} possible duplicate{{if ne $du 1}}s{{end}}. {{end}}{{if .Update}}A new version is available.{{end}}">{{$tn}}</em>{{end}}</div><div class="nav-items">
+    <div class="nav-group"><div class="nav-label" tabindex="0">{{icon "wrench"}}<span>{{t $ "nav.tools"}}</span>{{$du := or (index $.Side "duplicates") 0}}{{$tn := add .ErrNew $du}}{{if .Update}}{{$tn = add $tn 1}}{{end}}{{if $tn}}<em class="nav-n{{if .ErrNew}} err{{else if $du}} warn{{end}}" title="{{if .ErrNew}}{{trn (eq .ErrNew 1) "%s new error." "%s new errors." .ErrNew}} {{end}}{{if $du}}{{trn (eq $du 1) "%s possible duplicate." "%s possible duplicates." $du}} {{end}}{{if .Update}}{{tr "A new version is available."}}{{end}}">{{$tn}}</em>{{end}}</div><div class="nav-items">
     <a href="/data" data-ic="import" class="{{if eq .Nav "import"}}active{{end}}">{{icon "db"}}<span>{{t $ "nav.import"}}</span></a>
-    <a href="/library/health" data-ic="health" class="{{if eq .Nav "health"}}active{{end}}">{{icon "check"}}<span>{{tx $ "Library health"}}</span></a>
-    <a href="/schedule" data-ic="schedule" class="{{if eq .Nav "schedule"}}active{{end}}">{{icon "clock"}}<span>{{tx $ "Scheduled jobs"}}</span></a>
+    <a href="/library/health" data-ic="health" class="{{if eq .Nav "health"}}active{{end}}">{{icon "check"}}<span>{{tr "Library health"}}</span></a>
+    <a href="/schedule" data-ic="schedule" class="{{if eq .Nav "schedule"}}active{{end}}">{{icon "clock"}}<span>{{tr "Scheduled jobs"}}</span></a>
     <a href="/metadata" data-ic="scanner" class="{{if eq .Nav "scanner"}}active{{end}}">{{icon "wand"}}<span>{{t $ "nav.metadata"}}</span></a>
-    <a href="/duplicates" data-ic="duplicates" class="{{if eq .Nav "duplicates"}}active{{end}}{{if index $.Side "duplicates"}} has-dups{{end}}">{{icon "copy"}}<span>{{t $ "nav.duplicates"}}</span>{{with index $.Side "duplicates"}}<em class="dot warn" title="{{.}} possible duplicate(s) to look at">{{.}}</em>{{end}}</a>
-    {{if .User.IsAdmin}}<a href="/errors" data-ic="errors" class="nav-errors{{if eq .Nav "errors"}} active{{end}}{{if .ErrNew}} has-new{{end}}" title="{{if .ErrNew}}{{.ErrNew}} new problem(s) — click to see them{{else}}Problems GoTracker ran into{{end}}">{{icon "info"}}<span>{{tx $ "Errors"}}</span>{{with .ErrNew}}<em class="dot err">{{.}}</em>{{end}}</a>{{end}}
-    {{if .User.IsAdmin}}<a href="/admin" data-ic="admin" class="{{if eq .Nav "admin"}}active{{end}}">{{icon "shield"}}<span>{{t $ "nav.admin"}}</span>{{if .Update}}<em class="dot" title="Update available">1</em>{{end}}</a>{{end}}
+    <a href="/duplicates" data-ic="duplicates" class="{{if eq .Nav "duplicates"}}active{{end}}{{if index $.Side "duplicates"}} has-dups{{end}}">{{icon "copy"}}<span>{{t $ "nav.duplicates"}}</span>{{with index $.Side "duplicates"}}<em class="dot warn" title="{{tr "%s possible duplicate(s) to look at" .}}">{{.}}</em>{{end}}</a>
+    {{if .User.IsAdmin}}<a href="/errors" data-ic="errors" class="nav-errors{{if eq .Nav "errors"}} active{{end}}{{if .ErrNew}} has-new{{end}}" title="{{if .ErrNew}}{{tr "%s new problem(s) — click to see them" .ErrNew}}{{else}}{{tr "Problems GoTracker ran into"}}{{end}}">{{icon "info"}}<span>{{tr "Errors"}}</span>{{with .ErrNew}}<em class="dot err">{{.}}</em>{{end}}</a>{{end}}
+    {{if .User.IsAdmin}}<a href="/admin" data-ic="admin" class="{{if eq .Nav "admin"}}active{{end}}">{{icon "shield"}}<span>{{t $ "nav.admin"}}</span>{{if .Update}}<em class="dot" title="{{tr "Update available"}}">1</em>{{end}}</a>{{end}}
     </div></div>
   </nav>
 </aside>
@@ -141,56 +142,56 @@ gh.addEventListener("transitionend",end);setTimeout(end,700);
 <div class="scrim" id="scrim"></div>
 <div class="main">
   <header class="topbar">
-    <button class="icon-btn menu-btn" id="menuBtn" aria-label="Menu">{{icon "menu"}}</button>
-    <form class="search" action="/search" method="{{if .PrivSearch}}post{{else}}get{{end}}"{{if .PrivSearch}} title="Private search: what you type isn't kept in the address bar or the browser's history"{{end}}>{{if .PrivSearch}}{{template "csrf" .}}{{end}}
+    <button class="icon-btn menu-btn" id="menuBtn" aria-label="{{tr "Menu"}}">{{icon "menu"}}</button>
+    <form class="search" action="/search" method="{{if .PrivSearch}}post{{else}}get{{end}}"{{if .PrivSearch}} title="{{tr "Private search: what you type isn't kept in the address bar or the browser's history"}}"{{end}}>{{if .PrivSearch}}{{template "csrf" .}}{{end}}
       {{$mine := false}}{{with .User}}{{$mine = .Settings.SearchLibrary}}{{end}}{{if eq .Nav "home"}}{{$mine = true}}{{end}}
-      {{if or .Offline (not (.User.Can "online"))}}<input type="hidden" name="type" value="local"><span class="search-scope" title="Search looks in your library only">{{icon "db"}} {{t $ "top.search_mine"}}</span>
-      {{else}}<span class="search-ic" aria-hidden="true">{{icon "search"}}</span><template id="searchIcons">{{range .Types}}<i data-k="{{.Key}}">{{icon .Icon}}</i>{{end}}<i data-k="local">{{icon "db"}}</i><i data-k="studios">{{icon "building"}}</i><i data-k="people">{{icon "user"}}</i><i data-k="tags">{{icon "tag"}}</i><i data-k="web">{{icon "globe"}}</i></template><select name="type" aria-label="Search in">
-        {{range .Types}}<option value="{{.Key}}" {{if and (not $mine) (eq $.Type .Key)}}selected{{end}}>{{tx $ .Name}}</option>{{end}}
+      {{if or .Offline (not (.User.Can "online"))}}<input type="hidden" name="type" value="local"><span class="search-scope" title="{{tr "Search looks in your library only"}}">{{icon "db"}} {{t $ "top.search_mine"}}</span>
+      {{else}}<span class="search-ic" aria-hidden="true">{{icon "search"}}</span><template id="searchIcons">{{range .Types}}<i data-k="{{.Key}}">{{icon .Icon}}</i>{{end}}<i data-k="local">{{icon "db"}}</i><i data-k="studios">{{icon "building"}}</i><i data-k="people">{{icon "user"}}</i><i data-k="tags">{{icon "tag"}}</i><i data-k="web">{{icon "globe"}}</i></template><select name="type" aria-label="{{tr "Search in"}}">
+        {{range .Types}}<option value="{{.Key}}" {{if and (not $mine) (eq $.Type .Key)}}selected{{end}}>{{tr .Name}}</option>{{end}}
         <option value="local" {{if or $mine (eq .Nav "all")}}selected{{end}}>{{t $ "top.search_mine"}}</option>
-        <optgroup label="The web (opens a new tab)">{{range webEngines $s}}<option value="web:{{.Key}}" data-web="{{.URL}}">{{.Name}}</option>{{end}}</optgroup>
+        <optgroup label="{{tr "The web (opens a new tab)"}}">{{range webEngines $s}}<option value="web:{{.Key}}" data-web="{{.URL}}">{{trv .Name}}</option>{{end}}</optgroup>
       </select>{{end}}
-      <span class="search-cmd" hidden></span><input name="q" value="{{.Q}}" title="Quick commands: type / for the list (/a anime, /b books, /s studios, /c characters &amp; staff, /off your library…)" placeholder="{{if or .Offline $mine}}Search your library…{{else}}Search {{if .Type}}{{(typeInfo .Type).Name}}{{else}}anime, movies, books…{{end}} online{{end}}" autocomplete="off">
-      <button class="icon-btn" aria-label="Search">{{icon "search"}}</button>
+      <span class="search-cmd" hidden></span><input name="q" value="{{.Q}}" title="{{tr "Quick commands: type / for the list (/a anime, /b books, /s studios, /c characters & staff, /off your library…)"}}" placeholder="{{if or .Offline $mine}}{{tr "Search your library…"}}{{else}}{{if .Type}}{{tr "Search %s online" (typeInfo .Type).Name}}{{else}}{{tr "Search anime, movies, books… online"}}{{end}}{{end}}" autocomplete="off">
+      <button class="icon-btn" aria-label="{{tr "Search"}}">{{icon "search"}}</button>
       <div class="find-results" id="findResults" hidden></div>
     </form>
-    <a class="btn ghost" href="/manual{{if .Type}}?type={{.Type}}{{end}}" title="Add an entry: look it up on a metadata site, or type it in yourself">{{icon "plus"}}<span class="hide-sm">{{t $ "top.manual"}}</span></a>
+    <a class="btn ghost" href="/manual{{if .Type}}?type={{.Type}}{{end}}" title="{{tr "Add an entry: look it up on a metadata site, or type it in yourself"}}">{{icon "plus"}}<span class="hide-sm">{{t $ "top.manual"}}</span></a>
     {{if .User.IsAdmin}}{{$mode := "local"}}{{if hosting}}{{$mode = "server"}}{{end}}<details class="netmenu" data-mode="{{$mode}}">
-      <summary class="btn ghost net-status" data-net-status data-mode="{{if hosting}}hosting{{else}}local{{end}}" data-online="{{if .Offline}}0{{else}}1{{end}}" title="Network: who can open GoTracker, and whether it uses the internet"><span class="net-who">{{if hosting}}{{icon "tv"}}{{else}}{{icon "monitor"}}{{end}}</span><span class="net-web">{{if .Offline}}{{icon "globe-off"}}{{else}}{{icon "globe"}}{{end}}</span><span class="hide-sm net-label">{{if hosting}}Hosting{{else}}Local PC{{end}}</span>{{icon "chevron"}}</summary>
+      <summary class="btn ghost net-status" data-net-status data-mode="{{if hosting}}hosting{{else}}local{{end}}" data-online="{{if .Offline}}0{{else}}1{{end}}" title="{{tr "Network: who can open GoTracker, and whether it uses the internet"}}"><span class="net-who">{{if hosting}}{{icon "tv"}}{{else}}{{icon "monitor"}}{{end}}</span><span class="net-web">{{if .Offline}}{{icon "globe-off"}}{{else}}{{icon "globe"}}{{end}}</span><span class="hide-sm net-label">{{if hosting}}{{tr "Hosting"}}{{else}}{{tr "Local PC"}}{{end}}</span>{{icon "chevron"}}</summary>
       <div class="menu net-menu">
-        <div class="menu-head"><b>Network</b><span class="muted small">Who can open GoTracker, and if it uses the internet</span></div>
+        <div class="menu-head"><b>{{tr "Network"}}</b><span class="muted small">{{tr "Who can open GoTracker, and if it uses the internet"}}</span></div>
         <form method="post" action="/net/mode">{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}">
-          <button class="net-opt{{if eq $mode "local"}} on{{end}}" name="mode" value="local"{{if and (addrFixed) hosting}} disabled{{end}}{{if hosting}} data-confirm="Switch to Local PC only? GoTracker restarts, and phones, TVs and other computers on your network lose it straight away. If you're using GoTracker from another device right now, this page stops working too: you'd switch back on the computer that runs it."{{end}}>{{icon "monitor"}}<span><b>Local PC only</b><small>Only this computer can open GoTracker.</small></span></button>
+          <button class="net-opt{{if eq $mode "local"}} on{{end}}" name="mode" value="local"{{if and (addrFixed) hosting}} disabled{{end}}{{if hosting}} data-confirm="{{tr "Switch to Local PC only? GoTracker restarts, and phones, TVs and other computers on your network lose it straight away. If you're using GoTracker from another device right now, this page stops working too: you'd switch back on the computer that runs it."}}"{{end}}>{{icon "monitor"}}<span><b>{{tr "Local PC only"}}</b><small>{{tr "Only this computer can open GoTracker."}}</small></span></button>
         </form>
         <details class="net-server"{{if eq $mode "server"}} open{{end}}>
-          <summary class="net-opt{{if eq $mode "server"}} on{{end}}">{{icon "tv"}}<span><b>Server</b><small>Host GoTracker for other devices on your network.</small></span></summary>
-          {{if eq $mode "server"}}<p class="muted small">On now, at {{.Req.Host}}. Devices on your network sign in with their own account.</p>
-          {{else if addrFixed}}<p class="muted small">The address was set with -addr or GOTRACKER_ADDR when GoTracker started, so change it there.</p>
+          <summary class="net-opt{{if eq $mode "server"}} on{{end}}">{{icon "tv"}}<span><b>{{tr "Server"}}</b><small>{{tr "Host GoTracker for other devices on your network."}}</small></span></summary>
+          {{if eq $mode "server"}}<p class="muted small">{{tr "On now, at %s. Devices on your network sign in with their own account." .Req.Host}}</p>
+          {{else if addrFixed}}<p class="muted small">{{tr "The address was set with -addr or GOTRACKER_ADDR when GoTracker started, so change it there."}}</p>
           {{else}}<form method="post" action="/net/mode" class="stack">{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}"><input type="hidden" name="mode" value="server">
-            <p class="muted small">Anyone on your network can reach the sign-in page, so use strong passwords. GoTracker restarts to switch.</p>
-            <label class="check small"><input type="checkbox" name="understood" required> I understand</label>
-            <button class="btn primary small">Switch and restart</button></form>{{end}}
+            <p class="muted small">{{tr "Anyone on your network can reach the sign-in page, so use strong passwords. GoTracker restarts to switch."}}</p>
+            <label class="check small"><input type="checkbox" name="understood" required> {{tr "I understand"}}</label>
+            <button class="btn primary small">{{tr "Switch and restart"}}</button></form>{{end}}
         </details>
         <form method="post" action="/net/online" class="net-online" data-noscroll>{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}">
-          <label class="net-opt"><input type="checkbox" name="online" value="1" data-submit-on-change{{if not .Offline}} checked{{end}}><span><b>Use online services</b><small>Metadata, pictures, trailers and syncing. Untick it and GoTracker sends nothing to the internet and gets nothing from it; {{if hosting}}devices on your network stay connected{{else}}your library works as before{{end}}.</small></span></label>
+          <label class="net-opt"><input type="checkbox" name="online" value="1" data-submit-on-change{{if not .Offline}} checked{{end}}><span><b>{{tr "Use online services"}}</b><small>{{tr "Metadata, pictures, trailers and syncing. Untick it and GoTracker sends nothing to the internet and gets nothing from it;"}} {{if hosting}}{{tr "devices on your network stay connected"}}{{else}}{{tr "your library works as before"}}{{end}}.</small></span></label>
         </form>
       </div>
     </details>
-    {{else if .Offline}}<span class="chip inline offline-pill" title="An admin turned the online services off: nothing goes to or comes from the internet">{{icon "globe-off"}} No online services</span>{{end}}
-    {{if .Incognito}}<span class="icon-btn incog-btn on" title="Incognito is on (turn it off in your user menu)" aria-label="Incognito is on">{{icon "eye-off"}}</span>{{end}}
+    {{else if .Offline}}<span class="chip inline offline-pill" title="{{tr "An admin turned the online services off: nothing goes to or comes from the internet"}}">{{icon "globe-off"}} {{tr "No online services"}}</span>{{end}}
+    {{if .Incognito}}<span class="icon-btn incog-btn on" title="{{tr "Incognito is on (turn it off in your user menu)"}}" aria-label="{{tr "Incognito is on"}}">{{icon "eye-off"}}</span>{{end}}
     <details class="act-ind" id="actInd">
-      <summary class="icon-btn" title="Activity" aria-label="What GoTracker is doing"><span class="act-spin" aria-hidden="true"></span><span class="act-done" aria-hidden="true">{{icon "check"}}</span><span class="act-warn" hidden></span></summary>
+      <summary class="icon-btn" title="{{tr "Activity"}}" aria-label="{{tr "What GoTracker is doing"}}"><span class="act-spin" aria-hidden="true"></span><span class="act-done" aria-hidden="true">{{icon "check"}}</span><span class="act-warn" hidden></span></summary>
       <div class="menu act-menu">
         <div class="menu-head bell-head"><b>{{t $ "act.title"}}</b><span class="muted small act-state"></span></div>
         <div class="act-items"><p class="muted small bell-empty">{{t $ "act.idle"}}</p></div>
       </div>
     </details>
     {{if not .User.Settings.NotifyOff}}<details class="bell" id="bell">
-      <summary class="icon-btn" title="Notifications" aria-label="Notifications">{{icon "bell"}}<span class="bell-count" hidden title="New notifications"></span><span class="bell-errs" hidden title="New errors"></span></summary>
+      <summary class="icon-btn" title="{{tr "Notifications"}}" aria-label="{{tr "Notifications"}}">{{icon "bell"}}<span class="bell-count" hidden title="{{tr "New notifications"}}"></span><span class="bell-errs" hidden title="{{tr "New errors"}}"></span></summary>
       <div class="menu">
-        <div class="menu-head bell-head"><b>Notifications</b><button type="button" class="small" data-nclear>Clear all</button></div>
-        <div class="bell-items"><p class="muted small bell-empty">Nothing new. Finished syncs and imports{{if .User.IsAdmin}}, errors{{end}} and upcoming releases show up here.</p></div>
-        <a href="/settings#notifications" class="small">{{icon "settings"}} Notification settings</a>
+        <div class="menu-head bell-head"><b>{{tr "Notifications"}}</b><button type="button" class="small" data-nclear>{{tr "Clear all"}}</button></div>
+        <div class="bell-items"><p class="muted small bell-empty">{{tr "Nothing new. Finished syncs and imports"}}{{if .User.IsAdmin}}{{tr ", errors"}}{{end}} {{tr "and upcoming releases show up here."}}</p></div>
+        <a href="/settings#notifications" class="small">{{icon "settings"}} {{tr "Notification settings"}}</a>
       </div>
     </details>{{end}}
     <details class="usermenu">
@@ -199,19 +200,19 @@ gh.addEventListener("transitionend",end);setTimeout(end,700);
         <span class="hide-sm">{{.User.DisplayName}}</span>{{icon "chevron"}}
       </summary>
       <div class="menu">
-        <div class="menu-head"><b>{{.User.DisplayName}}</b><span class="muted small">@{{.User.Username}}{{if .User.IsAdmin}} · admin{{end}}</span></div>
+        <div class="menu-head"><b>{{.User.DisplayName}}</b><span class="muted small">@{{.User.Username}}{{if .User.IsAdmin}} · {{tr "admin"}}{{end}}</span></div>
         <a href="/profile">{{icon "user"}} {{t $ "menu.profile"}}</a>
         <a href="/settings#appearance">{{icon "palette"}} {{t $ "menu.appearance"}}</a>
-        <label class="menu-view" title="PC view, or TV view: big, and moved around with the arrow keys, a TV remote or a game controller (saved on this device)">{{icon "tv"}}<span>View</span><select data-view-pick aria-label="View"><option value="pc">PC view</option><option value="tv">TV view</option></select></label>
+        <label class="menu-view" title="{{tr "PC view, or TV view: big, and moved around with the arrow keys, a TV remote or a game controller (saved on this device)"}}">{{icon "tv"}}<span>{{tr "View"}}</span><select data-view-pick aria-label="{{tr "View"}}"><option value="pc">{{tr "PC view"}}</option><option value="tv">{{tr "TV view"}}</option></select></label>
         <a href="/settings">{{icon "settings"}} {{t $ "menu.settings"}}</a>
         {{if .User.IsAdmin}}<a href="/admin">{{icon "shield"}} {{t $ "menu.admin"}}</a>{{end}}
-        <a href="/data">{{icon "db"}} {{tx $ "Data Providers"}}</a>
+        <a href="/data">{{icon "db"}} {{tr "Data Providers"}}</a>
         <a href="/about">{{icon "info"}} {{t $ "menu.about"}}</a>
         <form method="post" action="/incognito" class="menu-incog">{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}"><input type="hidden" name="on" value="{{if .Incognito}}0{{else}}1{{end}}">
-          <button class="{{if .Incognito}}on{{end}}" title="{{if .Incognito}}Incognito is ON for this browser: searches and previews aren't remembered and their pictures are deleted when you turn it off.{{else}}Searches and previews aren't remembered, and their pictures are deleted afterwards. Lasts until you turn it off or close the browser.{{end}}" aria-pressed="{{if .Incognito}}true{{else}}false{{end}}">{{icon "eye-off"}} Incognito{{if .Incognito}} <span class="chip inline">On</span>{{end}}</button></form>
+          <button class="{{if .Incognito}}on{{end}}" title="{{if .Incognito}}{{tr "Incognito is ON for this browser: searches and previews aren't remembered and their pictures are deleted when you turn it off."}}{{else}}{{tr "Searches and previews aren't remembered, and their pictures are deleted afterwards. Lasts until you turn it off or close the browser."}}{{end}}" aria-pressed="{{if .Incognito}}true{{else}}false{{end}}">{{icon "eye-off"}} {{tr "Incognito"}}{{if .Incognito}} <span class="chip inline">{{tr "On"}}</span>{{end}}</button></form>
         <a href="/history">{{icon "clock"}} {{t $ "menu.history"}}</a>
         <form method="post" action="/settings/language" class="menu-lang" data-autosubmit>{{template "csrf" .}}<input type="hidden" name="back" value="{{.Req.URL.RequestURI}}">
-          <label title="Interface language">{{icon "globe"}}<select name="lang" aria-label="Interface language">{{$cur := .User.Settings.Language}}{{range languages}}<option value="{{.Code}}" {{if or (eq .Code $cur) (and (eq .Code "en") (not $cur))}}selected{{end}}>{{.Name}}</option>{{end}}</select></label></form>
+          <label title="{{tr "Interface language"}}">{{icon "globe"}}<select name="lang" aria-label="{{tr "Interface language"}}">{{$cur := .User.Settings.Language}}{{range languages}}<option value="{{.Code}}" {{if or (eq .Code $cur) (and (eq .Code "en") (not $cur))}}selected{{end}}>{{.Name}}</option>{{end}}</select></label></form>
         <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>{{icon "logout"}} {{t $ "menu.signout"}}</button></form>
       </div>
     </details>
@@ -221,34 +222,34 @@ gh.addEventListener("transitionend",end);setTimeout(end,700);
 if(s&&t&&b.classList.contains("side-top")&&matchMedia("(min-width: 861px)").matches){s.append(t);b.classList.add("top-merged");var n=s.querySelector("nav");if(n&&n.scrollWidth>n.clientWidth+1)b.classList.add("top-icons")}
 }catch(e){}r.classList.remove("gt-bar-wait")})();</script>
   <div class="content">
-    {{with .Update}}<div class="flash info">{{icon "rocket"}} GoTracker {{.Latest}} is available (you have {{$.Version}}). <a href="{{safeURL .URL}}" target="_blank" rel="noopener">Release notes &amp; download</a></div>{{end}}
-    {{if .VaultLocked}}<div class="flash info">{{icon "lock"}} Your private vault is locked, so notes, inventory details and linked-account tokens are hidden. <a href="/settings#privacy">Unlock it</a></div>{{end}}
+    {{with .Update}}<div class="flash info">{{icon "rocket"}} {{tr "GoTracker %s is available (you have %s)." .Latest $.Version}} <a href="{{safeURL .URL}}" target="_blank" rel="noopener">{{tr "Release notes & download"}}</a></div>{{end}}
+    {{if .VaultLocked}}<div class="flash info">{{icon "lock"}} {{trh "Your private vault is locked, so notes, inventory details and linked-account tokens are hidden. <1>Unlock it</1>" (tags `<a href="/settings#privacy">`)}}</div>{{end}}
     {{if .Flash}}<div class="flash ok" data-flash-auto role="status">{{icon "check"}} {{.Flash}}</div>{{end}}
     {{if .Error}}<div class="flash err">{{icon "x"}} {{.Error}}</div>{{end}}
     {{template "content" .}}
   </div>
-  <footer class="foot">GoTracker {{.Version}} · your data stays on this machine · metadata from the sites linked on each page</footer>
+  <footer class="foot">GoTracker {{.Version}} · {{tr "your data stays on this machine"}} · {{tr "metadata from the sites linked on each page"}}</footer>
 </div>
 <dialog class="modal" id="modal"><div class="modal-body" id="modalBody"></div></dialog>
-<div class="lightbox" id="lightbox" hidden><img loading="lazy" decoding="async" alt=""><button class="icon-btn" aria-label="Close">{{icon "x"}}</button></div>
+<div class="lightbox" id="lightbox" hidden><img loading="lazy" decoding="async" alt=""><button class="icon-btn" aria-label="{{tr "Close"}}">{{icon "x"}}</button></div>
 <div class="bulkbar" id="bulkbar" hidden>
-  <b><span id="bulkCount">0</span> selected</b>
-  <select id="bulkOp" aria-label="Bulk action">
-    <option value="">Choose an action…</option>
-    <optgroup label="Status">{{range statuses}}<option value="status|{{.}}">Set status: {{statusText $s . "" ""}}</option>{{range customFor $s .}}<option value="status|{{.Base}}:{{.Key}}">Set status: {{.Label}}</option>{{end}}{{end}}</optgroup>
-    <optgroup label="Priority"><option value="priority|3">Priority: High</option><option value="priority|2">Priority: Medium</option><option value="priority|1">Priority: Low</option><option value="priority|0">Priority: None</option></optgroup>
-    <optgroup label="Flags"><option value="owned|1">Mark owned</option><option value="owned|0">Mark not owned</option><option value="favorite|1">Add to favorites</option><option value="favorite|0">Remove from favorites</option></optgroup>
-    <optgroup label="Add an owned copy (Owned &amp; Inventory)"><option value="inventory|digital">Add a copy: Digital</option>{{range $i, $t := $s.InvTemplates}}<option value="inventory|{{$i}}">Add a copy using “{{$t.Name}}”</option>{{end}}</optgroup>
-    <optgroup label="Move to category">{{range types}}<option value="move|{{.Key}}">Move to {{.Name}}</option>{{end}}</optgroup>
-    <option value="tag|">Add a tag…</option>
-    <option value="untag|">Take a tag off…</option>
-    <option value="score|">Set score…</option>
-    <option value="clearmeta|">Clear metadata (fetch it again later)…</option>
-    <option value="delete|">Remove from library…</option>
+  <b><span id="bulkCount">0</span> {{tr "selected"}}</b>
+  <select id="bulkOp" aria-label="{{tr "Bulk action"}}">
+    <option value="">{{tr "Choose an action…"}}</option>
+    <optgroup label="{{tr "Status"}}">{{range statuses}}<option value="status|{{.}}">{{tr "Set status: %s" (statusText $s . "" "")}}</option>{{range customFor $s .}}<option value="status|{{.Base}}:{{.Key}}">{{tr "Set status: %s" (trv .Label)}}</option>{{end}}{{end}}</optgroup>
+    <optgroup label="{{tr "Priority"}}"><option value="priority|3">{{tr "Priority: High"}}</option><option value="priority|2">{{tr "Priority: Medium"}}</option><option value="priority|1">{{tr "Priority: Low"}}</option><option value="priority|0">{{tr "Priority: None"}}</option></optgroup>
+    <optgroup label="{{tr "Flags"}}"><option value="owned|1">{{tr "Mark owned"}}</option><option value="owned|0">{{tr "Mark not owned"}}</option><option value="favorite|1">{{tr "Add to favorites"}}</option><option value="favorite|0">{{tr "Remove from favorites"}}</option></optgroup>
+    <optgroup label="{{tr "Add an owned copy (Owned & Inventory)"}}"><option value="inventory|digital">{{tr "Add a copy: Digital"}}</option>{{range $i, $t := $s.InvTemplates}}<option value="inventory|{{$i}}">{{tr "Add a copy using “%s”" $t.Name}}</option>{{end}}</optgroup>
+    <optgroup label="{{tr "Move to category"}}">{{range types}}<option value="move|{{.Key}}">{{tr "Move to %s" (trv .Name)}}</option>{{end}}</optgroup>
+    <option value="tag|">{{tr "Add a tag…"}}</option>
+    <option value="untag|">{{tr "Take a tag off…"}}</option>
+    <option value="score|">{{tr "Set score…"}}</option>
+    <option value="clearmeta|">{{tr "Clear metadata (fetch it again later)…"}}</option>
+    <option value="delete|">{{tr "Remove from library…"}}</option>
   </select>
-  <button class="btn primary small" id="bulkApply">{{icon "check"}} Apply</button>
-  <button class="btn ghost small" id="bulkAll" title="Select every title shown on this page (Shift+click selects everything between two)">{{icon "select"}} Select all</button>
-  <button class="btn ghost small" id="bulkClear">Clear</button>
+  <button class="btn primary small" id="bulkApply">{{icon "check"}} {{tr "Apply"}}</button>
+  <button class="btn ghost small" id="bulkAll" title="{{tr "Select every title shown on this page (Shift+click selects everything between two)"}}">{{icon "select"}} {{tr "Select all"}}</button>
+  <button class="btn ghost small" id="bulkClear">{{tr "Clear"}}</button>
 </div>
 {{template "limitsNotice" .}}
 <div class="toast" id="toast"></div>

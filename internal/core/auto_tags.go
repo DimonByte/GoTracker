@@ -16,6 +16,7 @@ type AutoTagRule struct {
 }
 
 // AutoTagFields names the fields a rule can look at, in the order the form lists them.
+// i18n: text
 var AutoTagFields = [][2]string{
 	{"runtime", "Length (minutes per episode / the film)"}, {"total", "Episodes / chapters"}, {"year", "Year"},
 	{"genre", "Genre"}, {"tag", "Metadata tag"}, {"studio", "Studio / publisher"}, {"type", "Library"},

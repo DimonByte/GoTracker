@@ -2,33 +2,33 @@
 <div class="lib-head">
   <div class="page-head">
     <div><h1>{{icon "building"}} {{t $p "nav.studios"}}</h1>
-    <p class="muted small">Who made the titles you track: studios, networks, publishers and developers ("produced by"). {{$d.Total}} {{if eq $d.Total 1}}studio{{else}}studios{{end}}{{if ne $d.Total $d.All}} of {{$d.All}}{{end}}.</p></div>
+    <p class="muted small">{{tr "Who made the titles you track: studios, networks, publishers and developers (\"produced by\"). %s" $d.Total}} {{if eq $d.Total 1}}{{tr "studio"}}{{else}}{{tr "studios"}}{{end}}{{if ne $d.Total $d.All}} {{tr "of %s" $d.All}}{{end}}.</p></div>
   </div>
-  {{if $d.Libs}}<nav class="tabs status-tabs" aria-label="Library">
-    <a href="/studios" class="{{if not $d.Lib}}active{{end}}"{{if not $d.Lib}} aria-current="page"{{end}}>{{icon "layers"}} All <em>{{$d.All}}</em></a>
-    {{range $d.Libs}}<a href="/studios?type={{.Key}}" class="{{if eq (printf "%s" .Key) $d.Lib}}active{{end}}"{{if eq (printf "%s" .Key) $d.Lib}} aria-current="page"{{end}}>{{icon .Icon}} {{.Name}} <em>{{.N}}</em></a>{{end}}
+  {{if $d.Libs}}<nav class="tabs status-tabs" aria-label="{{tr "Library"}}">
+    <a href="/studios" class="{{if not $d.Lib}}active{{end}}"{{if not $d.Lib}} aria-current="page"{{end}}>{{icon "layers"}} {{tr "All"}} <em>{{$d.All}}</em></a>
+    {{range $d.Libs}}<a href="/studios?type={{.Key}}" class="{{if eq (printf "%s" .Key) $d.Lib}}active{{end}}"{{if eq (printf "%s" .Key) $d.Lib}} aria-current="page"{{end}}>{{icon .Icon}} {{trv .Name}} <em>{{.N}}</em></a>{{end}}
   </nav>{{end}}
-  {{if $d.Games}}<div class="seg studio-role" role="group" aria-label="Show">{{range $k, $v := dict "" "Everyone" "dev" "Developers" "pub" "Publishers"}}<a href="/studios?type={{$d.Lib}}{{with $k}}&amp;role={{.}}{{end}}" class="{{if eq $k $d.Role}}on{{end}}"{{if eq $k $d.Role}} aria-current="true"{{end}}>{{$v}}</a>{{end}}</div>{{end}}
+  {{if $d.Games}}<div class="seg studio-role" role="group" aria-label="{{tr "Show"}}">{{range $k, $v := dict "" (tr "Everyone") "dev" (tr "Developers") "pub" (tr "Publishers")}}<a href="/studios?type={{$d.Lib}}{{with $k}}&amp;role={{.}}{{end}}" class="{{if eq $k $d.Role}}on{{end}}"{{if eq $k $d.Role}} aria-current="true"{{end}}>{{$v}}</a>{{end}}</div>{{end}}
 </div>
 
 {{if $d.All}}
 <form class="toolbar" method="get" action="/studios" id="libFilters" data-autosubmit>
   {{if $d.Lib}}<input type="hidden" name="type" value="{{$d.Lib}}">{{end}}
   {{if $d.Role}}<input type="hidden" name="role" value="{{$d.Role}}">{{end}}
-  <input name="q" value="{{$d.Q}}" placeholder="Filter studios, networks, publishers, or #tag…" class="grow" aria-label="Filter studios" autocomplete="off">
-  <select name="sort" aria-label="Sort">
-    {{range $k, $v := dict "titles" "Most titles" "name" "Name" "score" "My mean score" "recent" "Recently changed"}}<option value="{{$k}}" {{if eq $k $d.Sort}}selected{{end}}>{{$v}}</option>{{end}}
+  <input name="q" value="{{$d.Q}}" placeholder="{{tr "Filter studios, networks, publishers, or #tag…"}}" class="grow" aria-label="{{tr "Filter studios"}}" autocomplete="off">
+  <select name="sort" aria-label="{{tr "Sort"}}">
+    {{range $k, $v := dict "titles" (tr "Most titles") "name" (tr "Name") "score" (tr "My mean score") "recent" (tr "Recently changed")}}<option value="{{$k}}" {{if eq $k $d.Sort}}selected{{end}}>{{$v}}</option>{{end}}
   </select>
-  <select name="dir" aria-label="Direction"><option value="desc" {{if $d.Desc}}selected{{end}}>Descending</option><option value="asc" {{if not $d.Desc}}selected{{end}}>Ascending</option></select>
-  <select name="per" aria-label="Per page">{{range (list "24" "48" "96" "all")}}<option value="{{.}}" {{if eq . $d.Per}}selected{{end}}>{{if eq . "all"}}All{{else}}{{.}}{{end}} per page</option>{{end}}</select>
-  <button type="button" class="btn ghost{{if $d.Adv}} on{{end}}" data-toggle="advFilters">{{icon "filter"}} Filters{{if $d.Adv}} • {{$d.Adv}}{{end}}</button>
-  <div class="adv-filters" id="advFilters" hidden role="dialog" aria-modal="true" aria-label="Filters">
-    <div class="adv-head span-all"><h2>{{icon "filter"}} Filters</h2><button type="button" class="icon-btn" data-adv-close aria-label="Close filters">{{icon "x"}}</button></div>
-    <label>{{icon "flag"}} Has titles that are<select name="status"><option value="">any status</option>{{range $d.Statuses}}<option value="{{.}}" {{if eq (printf "%s" .) $d.Status}}selected{{end}}>{{statusLabel . $d.Lib}}</option>{{end}}</select></label>
-    <label>{{icon "tag"}} Made titles with the tag or genre<input name="tag" value="{{$d.Tag}}" placeholder="e.g. Comfort, Fantasy" list="sg-stags" autocomplete="off"><datalist id="sg-stags">{{range suggest $p.User.ID "tags"}}<option value="{{.}}">{{end}}</datalist></label>
-    <label>{{icon "layers"}} Made at least<select name="min"><option value="">any number of titles</option>{{range (list "2" "3" "5" "10")}}<option value="{{.}}" {{if eq . (printf "%d" $d.Min)}}selected{{end}}>{{.}} of my titles</option>{{end}}</select></label>
-    <div class="adv-foot span-all"><a class="btn ghost small" href="/studios{{if $d.Lib}}?type={{$d.Lib}}{{end}}">{{icon "x"}} Clear filters</a>
-      <button class="btn primary">{{icon "check"}} Apply filters</button></div>
+  <select name="dir" aria-label="{{tr "Direction"}}"><option value="desc" {{if $d.Desc}}selected{{end}}>{{tr "Descending"}}</option><option value="asc" {{if not $d.Desc}}selected{{end}}>{{tr "Ascending"}}</option></select>
+  <select name="per" aria-label="{{tr "Per page"}}">{{range (list "24" "48" "96" "all")}}<option value="{{.}}" {{if eq . $d.Per}}selected{{end}}>{{if eq . "all"}}{{tr "All"}}{{else}}{{.}}{{end}} {{tr "per page"}}</option>{{end}}</select>
+  <button type="button" class="btn ghost{{if $d.Adv}} on{{end}}" data-toggle="advFilters">{{icon "filter"}} {{tr "Filters"}}{{if $d.Adv}} • {{$d.Adv}}{{end}}</button>
+  <div class="adv-filters" id="advFilters" hidden role="dialog" aria-modal="true" aria-label="{{tr "Filters"}}">
+    <div class="adv-head span-all"><h2>{{icon "filter"}} {{tr "Filters"}}</h2><button type="button" class="icon-btn" data-adv-close aria-label="{{tr "Close filters"}}">{{icon "x"}}</button></div>
+    <label>{{icon "flag"}} {{tr "Has titles that are"}}<select name="status"><option value="">{{tr "any status"}}</option>{{range $d.Statuses}}<option value="{{.}}" {{if eq (printf "%s" .) $d.Status}}selected{{end}}>{{statusLabel . $d.Lib}}</option>{{end}}</select></label>
+    <label>{{icon "tag"}} {{tr "Made titles with the tag or genre"}}<input name="tag" value="{{$d.Tag}}" placeholder="{{tr "e.g. Comfort, Fantasy"}}" list="sg-stags" autocomplete="off"><datalist id="sg-stags">{{range suggest $p.User.ID "tags"}}<option value="{{.}}">{{end}}</datalist></label>
+    <label>{{icon "layers"}} {{tr "Made at least"}}<select name="min"><option value="">{{tr "any number of titles"}}</option>{{range (list "2" "3" "5" "10")}}<option value="{{.}}" {{if eq . (printf "%d" $d.Min)}}selected{{end}}>{{tr "%s of my titles" .}}</option>{{end}}</select></label>
+    <div class="adv-foot span-all"><a class="btn ghost small" href="/studios{{if $d.Lib}}?type={{$d.Lib}}{{end}}">{{icon "x"}} {{tr "Clear filters"}}</a>
+      <button class="btn primary">{{icon "check"}} {{tr "Apply filters"}}</button></div>
   </div>
 </form>
 {{end}}
@@ -37,14 +37,14 @@
 <div class="studio-grid">{{range $d.Studios}}
   <a class="studio-tile" href="{{.Link}}">
     <span class="studio-covers">{{range .Shown}}<img loading="lazy" decoding="async" width="60" height="90" src="{{img .}}" alt="">{{end}}</span>
-    <span class="studio-text"><span class="st-logo">{{if .Logo}}<img src="{{img .Logo}}" alt="" loading="lazy" decoding="async">{{else}}<span class="st-init" data-studio-logo="{{.Name}}" aria-hidden="true">{{.Init}}</span>{{end}}</span><span class="st-t"><b title="{{.Name}}">{{.Name}}</b><small class="muted">{{.N}} {{if eq .N 1}}title{{else}}titles{{end}}{{if not $d.Lib}}{{range $t, $n := .Types}} · {{$n}} {{(typeInfo $t).Name}}{{end}}{{end}}{{with .Mean}} · {{icon "star"}} {{.}}{{end}}</small></span></span>
+    <span class="studio-text"><span class="st-logo">{{if .Logo}}<img src="{{img .Logo}}" alt="" loading="lazy" decoding="async">{{else}}<span class="st-init" data-studio-logo="{{.Name}}" aria-hidden="true">{{.Init}}</span>{{end}}</span><span class="st-t"><b title="{{.Name}}">{{.Name}}</b><small class="muted">{{.N}} {{if eq .N 1}}{{tr "title"}}{{else}}{{tr "titles"}}{{end}}{{if not $d.Lib}}{{range $t, $n := .Types}} · {{$n}} {{(typeInfo $t).Name}}{{end}}{{end}}{{with .Mean}} · {{icon "star"}} {{.}}{{end}}</small></span></span>
   </a>{{end}}
 </div>
 {{if gt $d.Pages 1}}<div class="pager">
-  {{if gt $d.Page 1}}<a class="btn" href="?{{pageQuery $p.Req (sub $d.Page 1)}}">{{icon "arrow-left"}} Previous</a>{{end}}
-  <span class="muted">Page {{$d.Page}} of {{$d.Pages}}</span>
-  {{if lt $d.Page $d.Pages}}<a class="btn" href="?{{pageQuery $p.Req (add $d.Page 1)}}" data-next>Next {{icon "arrow-right"}}</a>{{end}}
+  {{if gt $d.Page 1}}<a class="btn" href="?{{pageQuery $p.Req (sub $d.Page 1)}}">{{icon "arrow-left"}} {{tr "Previous"}}</a>{{end}}
+  <span class="muted">{{tr "Page %s of %s" $d.Page $d.Pages}}</span>
+  {{if lt $d.Page $d.Pages}}<a class="btn" href="?{{pageQuery $p.Req (add $d.Page 1)}}" data-next>{{tr "Next"}} {{icon "arrow-right"}}</a>{{end}}
 </div>{{end}}
-{{else if $d.All}}<div class="empty"><p>No studio matches. <a href="/studios">Clear the filters</a></p></div>
-{{else}}<div class="empty"><p>No studios yet: they come with the metadata of your titles (TMDB, AniList, IGDB…).</p></div>{{end}}
+{{else if $d.All}}<div class="empty"><p>{{trh "No studio matches. <1>Clear the filters</1>" (tags `<a href="/studios">`)}}</p></div>
+{{else}}<div class="empty"><p>{{tr "No studios yet: they come with the metadata of your titles (TMDB, AniList, IGDB…)."}}</p></div>{{end}}
 {{end}}

@@ -36,6 +36,7 @@ const autoTrailerKey = "auto_trailer"
 
 // defaultTrailerSuffix are the words added to the title when the user hasn't
 // chosen any for that library.
+// i18n: text
 func defaultTrailerSuffix(t core.MediaType) string {
 	if like := t.Info().Like; like != "" {
 		t = like

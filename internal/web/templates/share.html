@@ -1,45 +1,45 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}
-<div class="page-head"><div><p class="muted small"><a href="{{$d.Back}}">{{icon "arrow-left"}} Back to the library</a></p>
-  <h1>Share a list</h1><p class="muted">Save it as a file and send it to anyone. They don't need GoTracker.</p></div></div>
-{{if not $d.Items}}<div class="empty"><p>Nothing in this list yet.</p></div>{{end}}
+<div class="page-head"><div><p class="muted small"><a href="{{$d.Back}}">{{icon "arrow-left"}} {{tr "Back to the library"}}</a></p>
+  <h1>{{tr "Share a list"}}</h1><p class="muted">{{tr "Save it as a file and send it to anyone. They don't need GoTracker."}}</p></div></div>
+{{if not $d.Items}}<div class="empty"><p>{{tr "Nothing in this list yet."}}</p></div>{{end}}
 <div class="share"{{if not $d.Items}} hidden{{end}} data-share data-user="{{$p.User.Username}}">
   <div class="share-opts panel stack">
     <form method="get" class="stack" data-share-list>
       {{range $k, $v := $d.Keep}}<input type="hidden" name="{{$k}}" value="{{index $v 0}}">{{end}}
-      <label>Which list<select name="status"><option value="all">Everything</option>{{range $d.Statuses}}<option value="{{.Key}}"{{if eq .Key $d.Status}} selected{{end}}>{{.Name}} ({{.N}})</option>{{end}}
-        {{$known := false}}{{range $d.Statuses}}{{if eq .Key $d.Status}}{{$known = true}}{{end}}{{end}}{{if and $d.Status (not $known)}}<option value="{{$d.Status}}" selected>The tab you came from</option>{{end}}</select></label>
-      {{if $d.Filtered}}<p class="muted small">{{icon "sliders"}} The library's filters are on, so only what matches is here.</p>{{end}}
+      <label>{{tr "Which list"}}<select name="status"><option value="all">{{tr "Everything"}}</option>{{range $d.Statuses}}<option value="{{.Key}}"{{if eq .Key $d.Status}} selected{{end}}>{{trv .Name}} ({{.N}})</option>{{end}}
+        {{$known := false}}{{range $d.Statuses}}{{if eq .Key $d.Status}}{{$known = true}}{{end}}{{end}}{{if and $d.Status (not $known)}}<option value="{{$d.Status}}" selected>{{tr "The tab you came from"}}</option>{{end}}</select></label>
+      {{if $d.Filtered}}<p class="muted small">{{icon "sliders"}} {{tr "The library's filters are on, so only what matches is here."}}</p>{{end}}
     </form>
     <form class="stack" data-share-form>
-      <label>Heading<input name="title" value="{{$d.Heading}}" maxlength="80" autocomplete="off"></label>
-      <label>Order<select name="order"><option value="">As in your library</option><option value="title">Title</option><option value="score">Highest score</option><option value="end">Last finished</option><option value="year">Newest</option></select></label>
-      <fieldset class="share-pick"><legend>Layout</legend>
-        <label class="radio"><input type="radio" name="layout" value="covers" checked> Covers</label><label class="radio"><input type="radio" name="layout" value="list"> List</label></fieldset>
-      <fieldset class="share-pick"><legend>Colours</legend>
-        <label class="radio"><input type="radio" name="look" value="dark" checked> Dark</label><label class="radio"><input type="radio" name="look" value="light"> Light</label></fieldset>
-      <fieldset class="stack share-show"><legend>Show</legend>
-        <label class="check"><input type="checkbox" name="score" checked> Scores</label>
-        <label class="check"><input type="checkbox" name="year" checked> Year</label>
-        <label class="check"><input type="checkbox" name="progress"> Progress</label>
-        <label class="check"><input type="checkbox" name="end"> Date finished</label>
-        <label class="check"><input type="checkbox" name="fav"> Favourites</label>
-        <label class="check"><input type="checkbox" name="group" checked> A heading for each status</label>
-        <label class="check"><input type="checkbox" name="user"> Your username</label>
-        <label class="check"><input type="checkbox" name="when" checked> Date and time shared</label>
-        {{if $d.Adult}}<label class="check"><input type="checkbox" name="adult"> Adult titles ({{$d.Adult}})</label>{{end}}
+      <label>{{tr "Heading"}}<input name="title" value="{{trv $d.Heading}}" maxlength="80" autocomplete="off"></label>
+      <label>{{tr "Order"}}<select name="order"><option value="">{{tr "As in your library"}}</option><option value="title">{{tr "Title"}}</option><option value="score">{{tr "Highest score"}}</option><option value="end">{{tr "Last finished"}}</option><option value="year">{{tr "Newest"}}</option></select></label>
+      <fieldset class="share-pick"><legend>{{tr "Layout"}}</legend>
+        <label class="radio"><input type="radio" name="layout" value="covers" checked> {{tr "Covers"}}</label><label class="radio"><input type="radio" name="layout" value="list"> {{tr "List"}}</label></fieldset>
+      <fieldset class="share-pick"><legend>{{tr "Colours"}}</legend>
+        <label class="radio"><input type="radio" name="look" value="dark" checked> {{tr "Dark"}}</label><label class="radio"><input type="radio" name="look" value="light"> {{tr "Light"}}</label></fieldset>
+      <fieldset class="stack share-show"><legend>{{tr "Show"}}</legend>
+        <label class="check"><input type="checkbox" name="score" checked> {{tr "Scores"}}</label>
+        <label class="check"><input type="checkbox" name="year" checked> {{tr "Year"}}</label>
+        <label class="check"><input type="checkbox" name="progress"> {{tr "Progress"}}</label>
+        <label class="check"><input type="checkbox" name="end"> {{tr "Date finished"}}</label>
+        <label class="check"><input type="checkbox" name="fav"> {{tr "Favourites"}}</label>
+        <label class="check"><input type="checkbox" name="group" checked> {{tr "A heading for each status"}}</label>
+        <label class="check"><input type="checkbox" name="user"> {{tr "Your username"}}</label>
+        <label class="check"><input type="checkbox" name="when" checked> {{tr "Date and time shared"}}</label>
+        {{if $d.Adult}}<label class="check"><input type="checkbox" name="adult"> {{tr "Adult titles (%s)" $d.Adult}}</label>{{end}}
       </fieldset>
     </form>
     <div class="share-save">
-      <button type="button" class="btn primary" data-share-save="html">{{icon "globe"}} Web page</button>
-      <button type="button" class="btn" data-share-save="pdf">{{icon "book"}} PDF</button>
-      <button type="button" class="btn" data-share-save="jpg" title="A smaller file, made for posting online and chats">{{icon "photo"}} JPG</button>
-      <button type="button" class="btn" data-share-save="png" title="The sharpest picture, and a larger file">{{icon "photo"}} PNG</button></div>
-    <p class="muted small">Web page: one file with the covers inside. JPG: small, for posting online. PNG: sharpest, but larger.</p>
+      <button type="button" class="btn primary" data-share-save="html">{{icon "globe"}} {{tr "Web page"}}</button>
+      <button type="button" class="btn" data-share-save="pdf">{{icon "book"}} {{tr "PDF"}}</button>
+      <button type="button" class="btn" data-share-save="jpg" title="{{tr "A smaller file, made for posting online and chats"}}">{{icon "photo"}} {{tr "JPG"}}</button>
+      <button type="button" class="btn" data-share-save="png" title="{{tr "The sharpest picture, and a larger file"}}">{{icon "photo"}} {{tr "PNG"}}</button></div>
+    <p class="muted small">{{tr "Web page: one file with the covers inside. JPG: small, for posting online. PNG: sharpest, but larger."}}</p>
     <p class="small" data-share-say role="status"></p>
-    <p class="muted small">{{icon "lock"}} The file is made in this browser and stays yours to send. Notes, tags and files are never in it.</p>
+    <p class="muted small">{{icon "lock"}} {{tr "The file is made in this browser and stays yours to send. Notes, tags and files are never in it."}}</p>
   </div>
-  <div class="share-prev"><canvas data-share-canvas role="img" aria-label="Preview of the list"></canvas>
-    {{if gt $d.Total (len $d.Items)}}<p class="muted small">Only the first {{len $d.Items}} of {{$d.Total}} titles fit. Pick a status to share the rest separately.</p>{{end}}</div>
+  <div class="share-prev"><canvas data-share-canvas role="img" aria-label="{{tr "Preview of the list"}}"></canvas>
+    {{if gt $d.Total (len $d.Items)}}<p class="muted small">{{tr "Only the first %s of %s titles fit. Pick a status to share the rest separately." (len $d.Items) $d.Total}}</p>{{end}}</div>
 </div>
 <script type="application/json" id="shareData">{{$d.Items}}</script>
 <script src="/static/share.js?v={{.AssetV}}" nonce="{{.Nonce}}"></script>

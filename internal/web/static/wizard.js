@@ -10,7 +10,7 @@
   const valid = (s) => {
     s.querySelectorAll("[data-need]").forEach((x) => { x.required = !!x.offsetParent; }); // asked for only while it shows
     const p1 = s.querySelector("[data-same]");
-    s.querySelectorAll("[data-same]").forEach((x) => x.setCustomValidity(x.value !== s.querySelector(`[name="${x.dataset.same}"]`).value && x.offsetParent ? "The two don't match" : ""));
+    s.querySelectorAll("[data-same]").forEach((x) => x.setCustomValidity(x.value !== s.querySelector(`[name="${x.dataset.same}"]`).value && x.offsetParent ? T("The two don't match") : ""));
     for (const x of s.querySelectorAll("input, select, textarea")) if (x.offsetParent && !x.checkValidity()) { x.reportValidity(); return false; }
     return !p1 || p1.checkValidity() || !p1.offsetParent;
   };

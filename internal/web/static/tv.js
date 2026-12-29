@@ -34,7 +34,7 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
 
   // ---------- requests: only ever to this site ----------
   async function post(path, data) {
-    if (!/^\/entry\/\d+\/(quick|open)$|^\/settings\/player-auto-(skip|next)$/.test(path)) throw new Error("blocked request");
+    if (!/^\/entry\/\d+\/(quick|open)$|^\/settings\/player-auto-(skip|next)$/.test(path)) throw new Error(T("blocked request"));
     const body = new URLSearchParams(data); body.set("csrf", csrf);
     const r = await fetch(path, { method: "POST", body, headers: { "X-CSRF-Token": csrf, Accept: "application/json" }, credentials: "same-origin" });
     const j = await r.json().catch(() => ({}));
@@ -435,7 +435,7 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
       let score = +rateDlg.dataset.score || 0, saveT = 0;
       const tidyN = (x) => Math.round(x * 100) / 100;
       const paintRate = () => {
-        $("#tvpRateOut").textContent = score ? tidyN(score) : "–"; $("#tvpRateLabel").textContent = score ? tidyN(score) : "Rate";
+        $("#tvpRateOut").textContent = score ? tidyN(score) : "–"; $("#tvpRateLabel").textContent = score ? tidyN(score) : T("Rate");
         $$("[data-rate]", rateDlg).forEach((b) => b.classList.toggle("on", score > 0 && +b.dataset.rate === tidyN(score)));
       };
       const saveRate = () => { clearTimeout(saveT); saveT = setTimeout(() => post(`/entry/${tvp.dataset.entry}/episode`, { episode: rateDlg.dataset.episode, score: score || "" }).catch((err) => toast(err.message)), 400); };
@@ -461,19 +461,19 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
     const skipLabel = (txt) => { const l = skipBtn && $("[data-l]", skipBtn); if (l) l.textContent = txt; };
     const noSkip = $("#tvpNoSkip");
     // the Cancel button beside a counting Skip: this part plays on
-    const dontSkip = () => { if (!skipCount) return; const credits = skipCount.what === "credits"; cancelCount(); if (skipBtn) { skipBtn.hidden = credits; if (!credits) skipBtn.focus({ preventScroll: true }); } showFlash("Not skipping"); };
+    const dontSkip = () => { if (!skipCount) return; const credits = skipCount.what === "credits"; cancelCount(); if (skipBtn) { skipBtn.hidden = credits; if (!credits) skipBtn.focus({ preventScroll: true }); } showFlash(T("Not skipping")); };
     const cancelCount = () => {
       if (!skipCount) return;
       clearInterval(skipCount.t); skipCount = null;
       if (noSkip) noSkip.hidden = true;
-      if (skipBtn) { skipBtn.classList.remove("counting"); skipBtn.style.removeProperty("--count"); skipLabel("Skip intro"); }
+      if (skipBtn) { skipBtn.classList.remove("counting"); skipBtn.style.removeProperty("--count"); skipLabel(T("Skip intro")); }
     };
     const countSkip = (what, done) => {
       if (!skipBtn || skipCount) return;
       let n = 5;
       skipBtn.hidden = false; skipBtn.classList.add("counting");
       if (noSkip) noSkip.hidden = false;
-      const paintN = () => { skipLabel(`Skipping ${what} in ${n} s`); skipBtn.style.setProperty("--count", `${((5 - n) / 5) * 100}%`); };
+      const paintN = () => { skipLabel(T("Skipping %s in %s s", what, n)); skipBtn.style.setProperty("--count", `${((5 - n) / 5) * 100}%`); };
       paintN(); wake(skipBtn);
       skipCount = { what, done, t: setInterval(() => {
         if (v.paused) return; // paused: the count waits
@@ -488,7 +488,7 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
         const inIntro = t >= marks.intro_start - lead && t < marks.intro_end - 2;
         if (inIntro && tvp.dataset.autoSkip && !autoDone) {
           autoDone = true;
-          countSkip("intro", () => { if (v.currentTime < marks.intro_end) { v.currentTime = marks.intro_end; showFlash("Intro skipped"); } if (skipBtn) skipBtn.hidden = true; });
+          countSkip("intro", () => { if (v.currentTime < marks.intro_end) { v.currentTime = marks.intro_end; showFlash(T("Intro skipped")); } if (skipBtn) skipBtn.hidden = true; });
           return;
         }
         if (skipCount) return;
@@ -541,7 +541,7 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
     }
     window.gtTvSkip = () => {
       if (skipCount) { const f = skipCount.done; cancelCount(); f(); return; }
-      if (marks && marks.intro_end > 0 && v.currentTime < marks.intro_end) { v.currentTime = marks.intro_end; showFlash("Intro skipped"); }
+      if (marks && marks.intro_end > 0 && v.currentTime < marks.intro_end) { v.currentTime = marks.intro_end; showFlash(T("Intro skipped")); }
       else v.currentTime = Math.min(v.duration - 1, v.currentTime + (+tvp.dataset.skip || 85));
       if (skipBtn) skipBtn.hidden = true;
     };
@@ -586,7 +586,7 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
       const to = Math.min(v.duration - 0.5, t + hop); hopAt = t; hop = Math.min(hop * 2, 16); skips++;
       const go = () => { v.currentTime = to; v.play().catch(() => {}); };
       if (reload) { const src = v.currentSrc || v.src; v.addEventListener("loadedmetadata", go, { once: true }); v.src = src; v.load(); } else go();
-      toast(`Skipped a damaged part of the file (${fmtS(t)} to ${fmtS(to)})`);
+      toast(T("Skipped a damaged part of the file (%s to %s)", fmtS(t), fmtS(to)));
       { const csrf = document.body.dataset.csrf || "";
         if (tvp.dataset.entry && tvp.dataset.fileRel) fetch("/play/damaged", { method: "POST", credentials: "same-origin", headers: { "X-CSRF-Token": csrf },
           body: new URLSearchParams({ csrf, entry: tvp.dataset.entry, file: tvp.dataset.fileRel, f: tvp.dataset.f || "0", at: String(t), to: String(to), tv: "1" }) }).catch(() => {}); }
@@ -600,7 +600,7 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
     v.addEventListener("error", () => {
       const e = v.error;
       if (played && e && e.code === 3 && skipFrom(lastT >= 0 ? lastT : v.currentTime, true)) return;
-      toast("This file can't play in the browser. Try another version, or open it on the PC.");
+      toast(T("This file can't play in the browser. Try another version, or open it on the PC."));
     });
     v.addEventListener("click", toggle);
     seek.addEventListener("pointerdown", (e) => {
@@ -637,7 +637,7 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
     const saved = parseFloat(store.get(spotKey) || "") || (tvp.dataset.spotDev && tvp.dataset.spotDev === store.get("gt-device-id") ? parseFloat(tvp.dataset.spot) || 0 : 0);
     v.addEventListener("loadedmetadata", () => {
       if (startAt > 0 && startAt < v.duration) v.currentTime = startAt;
-      else if (tvp.dataset.resume && saved > 30 && saved < v.duration - 30 && saved / v.duration * 100 >= (+tvp.dataset.resumeMin || 0) && saved / v.duration * 100 <= (+tvp.dataset.resumeMax || 100)) { v.currentTime = saved; toast(`Resumed at ${clockOf(saved)}`); }
+      else if (tvp.dataset.resume && saved > 30 && saved < v.duration - 30 && saved / v.duration * 100 >= (+tvp.dataset.resumeMin || 0) && saved / v.duration * 100 <= (+tvp.dataset.resumeMax || 100)) { v.currentTime = saved; toast(T("Resumed at %s", clockOf(saved))); }
     }, { once: true });
     let lastSave = 0;
     v.addEventListener("timeupdate", () => { if (Date.now() - lastSave > 5000) { lastSave = Date.now(); if (v.currentTime >= 30 || saved <= 30) { store.set(spotKey, String(v.currentTime)); store.set(key, String(v.currentTime)); } } });
@@ -678,15 +678,15 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
         const t = document.createElement("p"); t.textContent = text;
         const acts = document.createElement("div"); acts.className = "tv-acts";
         const b1 = document.createElement("button"); b1.type = "button"; b1.className = "tv-btn lead"; b1.textContent = yesLabel;
-        const b2 = document.createElement("button"); b2.type = "button"; b2.className = "tv-btn"; b2.textContent = "Stay here";
+        const b2 = document.createElement("button"); b2.type = "button"; b2.className = "tv-btn"; b2.textContent = T("Stay here");
         const done = () => { box.remove(); playBtn?.focus({ preventScroll: true }); };
         b1.addEventListener("click", () => { yes(); done(); });
         b2.addEventListener("click", done);
         // it goes by itself after 10 s: the seconds and a draining bar show when
         const secs = document.createElement("span"); secs.className = "vc-secs"; secs.setAttribute("aria-hidden", "true"); secs.textContent = "10 s";
         const bar = document.createElement("i"); bar.className = "vc-bar"; bar.setAttribute("aria-hidden", "true");
-        const b3 = document.createElement("button"); b3.type = "button"; b3.className = "tv-btn never"; b3.textContent = "Don't ask again";
-        b3.addEventListener("click", async () => { done(); try { await post("/settings/player-auto-skip", { on: "", part: "ask" }); tvp.dataset.ask = ""; showFlash("Won't ask again"); } catch (e) { showFlash(e.message); } });
+        const b3 = document.createElement("button"); b3.type = "button"; b3.className = "tv-btn never"; b3.textContent = T("Don't ask again");
+        b3.addEventListener("click", async () => { done(); try { await post("/settings/player-auto-skip", { on: "", part: "ask" }); tvp.dataset.ask = ""; showFlash(T("Won't ask again")); } catch (e) { showFlash(e.message); } });
         acts.append(b1, b2, b3, secs); box.append(t, acts, bar); tvp.append(box);
         b1.focus({ preventScroll: true }); sound("tv-panel");
         const total = 10000, t0 = performance.now();
@@ -704,11 +704,11 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
         fetch(`/play/pos?entry=${encodeURIComponent(entry)}&file=${encodeURIComponent(file)}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : {})).then((j) => {
           const h = j.here, l = j.latest;
           if (l && l.file !== file && l.device_id !== dev && (!h || l.updated > h.updated) && l.pos > 30 && l.pos < l.dur - 30) {
-            ask(`${l.ep ? "Episode " + l.ep : "Another file"} was left at ${clockOf(l.pos)} on ${l.device} (${j.latest_ago}).`, "Go there", () => go(`/tv/play/${entry}?f=${l.f}&t=${Math.floor(l.pos)}`));
+            ask(T("%s was left at %s on %s (%s).", l.ep ? T("Episode %s", l.ep) : T("Another file"), clockOf(l.pos), l.device, j.latest_ago), T("Go there"), () => go(`/tv/play/${entry}?f=${l.f}&t=${Math.floor(l.pos)}`));
             return;
           }
           if (!h || h.pos < 30 || h.pos > v.duration - 30 || Math.abs(h.pos - v.currentTime) < 20) return;
-          ask(h.device_id === dev ? `Resume where you left off (${clockOf(h.pos)})?` : `Continue from ${clockOf(h.pos)}? You stopped there on ${h.device} (${j.ago}).`, "Continue", () => { v.currentTime = h.pos; v.play().catch(() => {}); });
+          ask(h.device_id === dev ? T("Resume where you left off (%s)?", clockOf(h.pos)) : T("Continue from %s? You stopped there on %s (%s).", clockOf(h.pos), h.device, j.ago), T("Continue"), () => { v.currentTime = h.pos; v.play().catch(() => {}); });
         }).catch(() => {});
       }, { once: true });
     }
@@ -721,8 +721,8 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
       marked = true;
       const prog = parseInt(tvp.dataset.progress, 10) || 0, id = tvp.dataset.entry;
       try {
-        if (ep > prog) { await post(`/entry/${id}/quick`, { action: "progress", value: ep }); toast(`Episode ${ep} watched`); sound("tv-watched"); }
-        else if (!ep) { await post(`/entry/${id}/quick`, { action: "inc" }); toast("Marked as watched"); }
+        if (ep > prog) { await post(`/entry/${id}/quick`, { action: "progress", value: ep }); toast(T("Episode %s watched", ep)); sound("tv-watched"); }
+        else if (!ep) { await post(`/entry/${id}/quick`, { action: "inc" }); toast(T("Marked as watched")); }
       } catch (err) { toast(err.message); }
     });
 
@@ -753,17 +753,17 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
     // subtitles: the setting's choice first (Settings → Video player)
     const tracks = Array.from(v.textTracks || []);
     const subsList = $("#tvpSubsList");
-    tracks.forEach((t, i) => { const b = document.createElement("button"); b.type = "button"; b.dataset.sub = i; b.textContent = t.label || `Track ${i + 1}`; subsList.append(b); });
+    tracks.forEach((t, i) => { const b = document.createElement("button"); b.type = "button"; b.dataset.sub = i; b.textContent = t.label || T("Track %s", i + 1); subsList.append(b); });
     let subIdx = -1;
     const setSub = (i, say) => {
       subIdx = i;
       tracks.forEach((t, j) => { t.mode = j === i ? "showing" : "disabled"; });
       $$("[data-sub]", tvp).forEach((b) => b.classList.toggle("on", +b.dataset.sub === i));
       // the button stays short: the language when the track has a short name, else "Subtitles on"
-      const lab = i < 0 ? "Subtitles off" : (tracks[i].label || "").length <= 14 && tracks[i].label ? tracks[i].label : (tracks[i].language || "Subtitles on");
+      const lab = i < 0 ? T("Subtitles off") : (tracks[i].label || "").length <= 14 && tracks[i].label ? tracks[i].label : (tracks[i].language || T("Subtitles on"));
       $("#tvpSubsLabel").textContent = lab;
-      $("#tvpSubsBtn").title = i < 0 ? "Subtitles off" : tracks[i].label || "Subtitles";
-      if (say) showFlash(i < 0 ? "Subtitles off" : tracks[i].label || "Subtitles on");
+      $("#tvpSubsBtn").title = i < 0 ? T("Subtitles off") : tracks[i].label || T("Subtitles");
+      if (say) showFlash(i < 0 ? T("Subtitles off") : tracks[i].label || T("Subtitles on"));
       // a track you pick (or Off) is remembered for this title; the PC player shares it
       if (say) store.set(pickKey, JSON.stringify(i < 0 ? { off: 1 } : { label: tracks[i].label || "", lang: tracks[i].language || "" }));
     };
@@ -800,9 +800,9 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
     const volOut = $("#tvpVolOut"), volLabel = $("#tvpVolLabel"), volBar = $("#tvpVolBar"), muteBtn = $("#tvpMuteBtn");
     const paintVol = () => {
       const pct = Math.round(level() * 100);
-      volOut.textContent = v.muted ? "Muted" : pct + "%"; volLabel.textContent = v.muted ? "Muted" : pct + "%";
+      volOut.textContent = v.muted ? T("Muted") : pct + "%"; volLabel.textContent = v.muted ? T("Muted") : pct + "%";
       volBar.style.width = pct / 2 + "%"; volBar.classList.toggle("boosted", pct > 100); tvp.classList.toggle("muted", v.muted || pct === 0);
-      muteBtn.textContent = v.muted ? "Sound on" : "Mute"; muteBtn.classList.toggle("on", v.muted);
+      muteBtn.textContent = v.muted ? T("Sound on") : T("Mute"); muteBtn.classList.toggle("on", v.muted);
     };
     // past 100% (up to 200%) the sound goes through a Web Audio gain, made on
     // first use; the boost isn't remembered, so the player never opens louder than 100%
@@ -828,7 +828,7 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
       if (d === "mute") { v.muted = !v.muted; paintVol(); }
       else if (b.closest(".tvp-vol")) setVol(level() + parseFloat(d));
       else setVol(parseFloat(d));
-      showFlash(v.muted ? "Muted" : Math.round(level() * 100) + "%");
+      showFlash(v.muted ? T("Muted") : Math.round(level() * 100) + "%");
     }));
 
     // speed and picture
@@ -859,7 +859,7 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
         const ds = k === "auto-skip" ? "autoSkip" : "autoNext";
         if (on) tvp.dataset[ds] = "1"; else delete tvp.dataset[ds];
         if (k === "auto-next") { if (on) stayed = false; else { clearInterval(countT); countT = 0; } }
-        post(`/settings/player-${k}`, { on: on ? "1" : "" }).then(() => showFlash(on ? "On" : "Off")).catch((err) => toast(err.message));
+        post(`/settings/player-${k}`, { on: on ? "1" : "" }).then(() => showFlash(on ? T("On") : T("Off"))).catch((err) => toast(err.message));
         return;
       }
       const b = e.target.closest("[data-p], [data-sub], [data-subsize], [data-subpos], [data-subbg], [data-speed], [data-fit], [data-same-time]");
@@ -878,7 +878,7 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
         else if (p === "fwd") jump(10);
         else if (p === "full") toggleFull();
         else if (p === "stay") stay();
-        else if (p === "hide") { sleep(true); showFlash("Any button brings the controls back"); return; }
+        else if (p === "hide") { sleep(true); showFlash(T("Any button brings the controls back")); return; }
         else if (p === "noskip") { dontSkip(); return; }
         else if (p === "skip") window.gtTvSkip();
         wake();
@@ -938,7 +938,7 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
     bgv.addEventListener("playing", () => bgv.closest(".tv-hero-bg")?.classList.add("has-video"));
     bgv.play().catch(() => {});
     if (bgBtn) {
-      const paintBg = () => { const on = !bgv.muted; bgBtn.classList.toggle("on", on); bgBtn.setAttribute("aria-pressed", String(on)); $("[data-l]", bgBtn).textContent = on ? "Sound on" : "Sound off"; };
+      const paintBg = () => { const on = !bgv.muted; bgBtn.classList.toggle("on", on); bgBtn.setAttribute("aria-pressed", String(on)); $("[data-l]", bgBtn).textContent = on ? T("Sound on") : T("Sound off"); };
       bgBtn.addEventListener("click", () => {
         bgv.muted = !bgv.muted;
         if (!bgv.muted) bgv.play().catch(() => { bgv.muted = true; paintBg(); });
@@ -958,7 +958,7 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
       set("progress", j.progress ?? "");
       $$('[data-q="status"]', det).forEach((b) => { const on = b.dataset.v === j.status_value; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
       const fav = $('[data-q="favorite"]', det);
-      if (fav) { fav.classList.toggle("on", !!j.favorite); fav.setAttribute("aria-pressed", !!j.favorite); $("[data-fav-label]", fav).textContent = j.favorite ? "Favourite" : "Add to favourites"; }
+      if (fav) { fav.classList.toggle("on", !!j.favorite); fav.setAttribute("aria-pressed", !!j.favorite); $("[data-fav-label]", fav).textContent = j.favorite ? T("Favourite") : T("Add to favourites"); }
     };
     det.addEventListener("click", async (e) => {
       const b = e.target.closest("[data-q]");
@@ -969,14 +969,14 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
       try {
         const j = await post(`/entry/${id}/quick`, data);
         apply(j);
-        if (b.dataset.q === "status") { toast(`Moved to ${j.status_text || b.textContent.trim()}`); sound("tv-watched"); }
-        else if (b.dataset.q === "score_step") { sound("tv-rate"); toast(j.score_display ? `Score: ${j.score_display}` : "Score cleared"); }
-        else if (b.dataset.q === "favorite") toast(j.favorite ? "Added to favourites" : "Removed from favourites");
-        else if (j.total) toast(`${j.progress} of ${j.total}`);
+        if (b.dataset.q === "status") { toast(T("Moved to %s", j.status_text || b.textContent.trim())); sound("tv-watched"); }
+        else if (b.dataset.q === "score_step") { sound("tv-rate"); toast(j.score_display ? T("Score: %s", j.score_display) : T("Score cleared")); }
+        else if (b.dataset.q === "favorite") toast(j.favorite ? T("Added to favourites") : T("Removed from favourites"));
+        else if (j.total) toast(T("%s of %s", j.progress, j.total));
       } catch (err) { sound("tv-error"); toast(err.message); }
     });
     $$("[data-open]", det).forEach((b) => b.addEventListener("click", async () => {
-      try { await post(`/entry/${b.dataset.open}/open`, {}); toast("Opening…"); } catch (err) { toast(err.message); }
+      try { await post(`/entry/${b.dataset.open}/open`, {}); toast(T("Opening…")); } catch (err) { toast(err.message); }
     }));
     const dlg = $("#tvTrailer");
     $$("[data-trailer]", det).forEach((b) => b.addEventListener("click", () => {
@@ -1064,12 +1064,12 @@ window.gtSmooth = () => { const b = document.body.classList; return b.contains("
     } else if (d && ytOK(d.trailer)) {
       // YouTube's terms: hovering or focusing may not start a video, so it waits for a click / OK
       const b = document.createElement("button");
-      b.type = "button"; b.className = "hc-video hc-play"; b.setAttribute("aria-label", "Play the trailer (YouTube)");
+      b.type = "button"; b.className = "hc-video hc-play"; b.setAttribute("aria-label", T("Play the trailer (YouTube)"));
       b.innerHTML = `<span class="hp-play-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5 19 12 8 18.5z" fill="currentColor"/></svg></span>`;
       b.addEventListener("click", (e) => {
         e.preventDefault(); e.stopPropagation();
         const f = document.createElement("iframe");
-        f.className = "hc-video"; f.title = "Trailer"; f.allow = "autoplay; encrypted-media; fullscreen"; f.allowFullscreen = true; f.referrerPolicy = "strict-origin";
+        f.className = "hc-video"; f.title = T("Trailer"); f.allow = "autoplay; encrypted-media; fullscreen"; f.allowFullscreen = true; f.referrerPolicy = "strict-origin";
         const vid = d.trailer.split("/").pop();
         f.src = `${d.trailer}?autoplay=1&playsinline=1&rel=0&controls=1&loop=1&playlist=${encodeURIComponent(vid)}`;
         b.replaceWith(f);

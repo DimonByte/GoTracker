@@ -43,6 +43,7 @@ const epChunk = 100
 // epTabs sorts episodes into tabs: by season when there are several, by the
 // hundred when a long show has none, and none at all for a short list. The one
 // with the next episode is open. keys says which tab each episode is in.
+// i18n: text
 func epTabs(list []epPlace) (tabs []epTab, keys []string) {
 	seasons := map[int]bool{}
 	for _, p := range list {

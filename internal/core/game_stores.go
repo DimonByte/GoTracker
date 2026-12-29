@@ -121,6 +121,7 @@ type NameCount struct {
 
 // GameFacets lists the stores and platforms of the games in one library, most
 // titles first, for its filters.
+// i18n: text
 func (s *Store) GameFacets(userID int64, t MediaType, adult bool) (stores, platforms []NameCount) {
 	ad := ""
 	if !adult {

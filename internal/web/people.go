@@ -701,7 +701,7 @@ func (s *Server) personPage(w http.ResponseWriter, r *http.Request) {
 		view = "persondesk"
 		s.personDesk(u, x, p, titles, heard, data)
 	}
-	s.render(w, view, s.page(r, p.Name, "people", data))
+	s.render(w, view, s.pageNamed(r, p.Name, "people", data))
 }
 
 // hashTag reads a search for "#tag" (the tag, and true).
@@ -887,4 +887,14 @@ func doneCount(ts []personTitle) int {
 		}
 	}
 	return n
+}
+
+// roleNames are what people do on a title, the way the sites call it. They are
+// here for the language files; a role that isn't is shown as the site wrote it.
+// i18n: text
+var _ = []string{
+	"Main", "Supporting", "Background", "Main character", "Supporting character", "Character", "Voice actor", "Actor",
+	"Director", "Writer", "Author", "Artist", "Story", "Art", "Story & Art", "Original Creator", "Creator", "Producer", "Executive Producer",
+	"Music", "Composer", "Animation", "Character Design", "Series Composition", "Script", "Screenplay", "Editor", "Editing", "Illustrator", "Translator",
+	"Narrator", "Developer", "Publisher", "Designer", "Studio", "Host", "Host / Publisher", "Network", "Record label", "Cinematography",
 }

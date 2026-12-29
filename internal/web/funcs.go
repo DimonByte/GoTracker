@@ -157,6 +157,7 @@ func iconHTML(name string, class ...string) template.HTML {
 	return template.HTML(`<svg class="` + c + `" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">` + p + `</svg>`)
 }
 
+// i18n: text
 var funcs = template.FuncMap{
 	"icon":      iconHTML,
 	"genreIcon": genreIcon,
@@ -177,9 +178,7 @@ var funcs = template.FuncMap{
 		t, err := time.Parse(time.RFC3339, ts)
 		return err == nil && t.Local().Format("2006-01-02") == day
 	},
-	"typeInfo":    func(t core.MediaType) core.TypeInfo { return t.Info() },
-	"mediaType":   func(t string) core.MediaType { return core.MediaType(t) },
-	"statusLabel": func(s core.Status, t core.MediaType) string { return s.Label(t) },
+	"mediaType": func(t string) core.MediaType { return core.MediaType(t) },
 	// countries: "JP" or "China, South Korea" shown as names
 	"countryViews": countryViews,
 	"lifeLabel":    lifeLabel,
@@ -193,7 +192,6 @@ var funcs = template.FuncMap{
 	"topTags":       topTags,
 	"countries":     countryNames,
 	"statuses":      func() []core.Status { return core.Statuses },
-	"types":         func() []core.TypeInfo { return core.AllTypes() },
 	"score": func(rs core.RatingSystem, v *float64) string {
 		if v == nil {
 			return ""
@@ -427,68 +425,12 @@ var funcs = template.FuncMap{
 		}
 		return false
 	},
-	// date shows a date; the page re-formats it in the user's date format.
-	"date": func(s string) template.HTML {
-		d := core.NormDate(s)
-		if d == "" {
-			return template.HTML(template.HTMLEscapeString(s)) // #nosec G203 -- escaped above
-		}
-		t, _ := time.Parse("2006-01-02", d)
-		return template.HTML(`<time data-d="` + d + `">` + t.Format("Jan 2, 2006") + `</time>`) // #nosec G203 -- built from a parsed date only
-	},
-	// dateText is date for attribute values (plain text, default format).
-	"dateText": fmtDate,
-	"ago": func(s string) string {
-		t, err := time.Parse(time.RFC3339, s)
-		if err != nil {
-			if t2, err2 := time.Parse("2006-01-02", s); err2 == nil {
-				t = t2
-			} else {
-				return s
-			}
-		}
-		d := time.Since(t)
-		switch {
-		case d < time.Minute:
-			return "just now"
-		case d < time.Hour:
-			return fmt.Sprintf("%dm ago", int(d.Minutes()))
-		case d < 24*time.Hour:
-			return fmt.Sprintf("%dh ago", int(d.Hours()))
-		case d < 30*24*time.Hour:
-			return fmt.Sprintf("%dd ago", int(d.Hours()/24))
-		}
-		return t.Format("Jan 2, 2006")
-	},
 	"ffmpeg": func() bool { return intro.FFmpeg() != "" },
 	"ffmpegError": func() string {
 		if stopped, why := intro.Stopped(); stopped {
 			return why
 		}
 		return ""
-	},
-	"until": func(s string) string {
-		t, err := time.Parse(time.RFC3339, s)
-		if err != nil {
-			return ""
-		}
-		d := time.Until(t)
-		if d < 0 {
-			return "aired"
-		}
-		days := int(d.Hours() / 24)
-		h := int(d.Hours()) % 24
-		if days > 0 {
-			return fmt.Sprintf("in %dd %dh", days, h)
-		}
-		return fmt.Sprintf("in %dh %dm", h, int(d.Minutes())%60)
-	},
-	"localTime": func(s string) string {
-		t, err := time.Parse(time.RFC3339, s)
-		if err != nil {
-			return s
-		}
-		return t.Local().Format("Mon Jan 2, 15:04")
 	},
 	"bytes": func(n int64) string {
 		f := float64(n)
@@ -527,56 +469,10 @@ var funcs = template.FuncMap{
 		}
 		return ""
 	},
-	"urlq":     url.QueryEscape,
-	"query":    func(r interface{ URLQuery() url.Values }, k string) string { return r.URLQuery().Get(k) },
-	"round":    func(f float64) int { return int(math.Round(f)) },
-	"fmtf":     func(f float64) string { return strings.TrimSuffix(fmt.Sprintf("%.1f", f), ".0") },
-	"homeName": func(k string) string { return core.HomeSectionNames[k] },
-	"heatTitle": func(h core.HeatDay) string {
-		t, _ := time.Parse("2006-01-02", h.Day)
-		s := t.Format("Mon, Jan 2 2006")
-		if h.Count == 0 {
-			return "No activity · " + s
-		}
-		x := fmt.Sprintf("%d updates", h.Count)
-		if h.Count == 1 {
-			x = "1 update"
-		}
-		if h.Minutes > 0 {
-			x += " · " + core.FormatMinutes(h.Minutes)
-		}
-		return x + " · " + s
-	},
-	"monthLabels": func(weeks [][]core.HeatDay) []string {
-		out := make([]string, len(weeks))
-		last, lastCol := "", -10
-		for i, w := range weeks {
-			if len(w) == 0 {
-				continue
-			}
-			// label a column by the month of its last day so a label sits over
-			// the week the month actually starts in
-			t, _ := time.Parse("2006-01-02", w[len(w)-1].Day)
-			m := t.Format("Jan")
-			if m != last {
-				// a label is ~3 columns wide: skip it when it would collide with the
-				// previous one or run off the right edge
-				if i-lastCol >= 3 && i < len(weeks)-2 {
-					out[i] = m
-					lastCol = i
-				}
-				last = m
-			}
-		}
-		return out
-	},
-	"monthShort": func(k string) string {
-		t, err := time.Parse("2006-01", k)
-		if err != nil {
-			return k
-		}
-		return t.Format("Jan")
-	},
+	"urlq":  url.QueryEscape,
+	"query": func(r interface{ URLQuery() url.Values }, k string) string { return r.URLQuery().Get(k) },
+	"round": func(f float64) int { return int(math.Round(f)) },
+	"fmtf":  func(f float64) string { return strings.TrimSuffix(fmt.Sprintf("%.1f", f), ".0") },
 	"providerURL": func(m *core.Media, provider string) string {
 		for _, id := range m.IDs {
 			if id.Provider == provider {
@@ -611,12 +507,6 @@ var funcs = template.FuncMap{
 	},
 	"personName": func(st core.UserSettings, p core.Person) string { return st.PersonName(p) },
 	"titleOf":    func(st core.UserSettings, m *core.Media) string { return st.DisplayTitle(m) },
-	"priority": func(p int) string {
-		if p < 0 || p >= len(core.PriorityLabels) {
-			return ""
-		}
-		return core.PriorityLabels[p]
-	},
 	// score colours go into style attributes, so they are returned as (safe) CSS
 	"scoreColor": func(v *float64) template.CSS {
 		if v == nil {
@@ -637,11 +527,9 @@ var funcs = template.FuncMap{
 		}
 		return fmt.Sprintf("%.2f %s", *v, cur)
 	},
-	"moneyN":     func(v float64) string { return fmt.Sprintf("%.2f", v) },
-	"copyKind":   core.CopyKind,
-	"moneyF":     func(v float64, cur string) string { return fmt.Sprintf("%.2f %s", v, cur) },
-	"issueLabel": func(k string) string { return core.IssueLabels[k] },
-	"notice":     meta.Notice,
+	"moneyN": func(v float64) string { return fmt.Sprintf("%.2f", v) },
+	"moneyF": func(v float64, cur string) string { return fmt.Sprintf("%.2f %s", v, cur) },
+	"notice": meta.Notice,
 	"until1": func(n int) []int {
 		out := make([]int, n)
 		for i := range out {
@@ -679,7 +567,6 @@ var funcs = template.FuncMap{
 		return out
 	},
 	"defaultColor": func(s core.Status) string { return core.DefaultStatusColors[string(s)] },
-	"list4":        func() []string { return core.PriorityLabels },
 	"seasonsOf":    func(m *core.Media) string { return seasonsString(m.Seasons) },
 	"base":         filepath.Base,
 	"list":         func(v ...string) []string { return v },
@@ -697,18 +584,11 @@ var funcs = template.FuncMap{
 		b, _ := json.Marshal(v)
 		return string(b)
 	},
-	"fieldLabel": func(f string) string {
-		if l, ok := fieldLabels[f]; ok {
-			return l
-		}
-		return f
-	},
 	"themes":    func() any { return Themes },
 	"suggest":   suggestions,
 	"encrypted": core.IsEncrypted,
 	"favKey":    core.FavKey,
 	"t":         func(p *Page, key string) string { return T(pageLang(p), key) },
-	"tx":        func(p *Page, text string) string { return TText(pageLang(p), text) },
 	"languages": Languages,
 	// scoreDetail formats a score stored in an activity's detail (0-100)
 	"scoreDetail": func(rs core.RatingSystem, s string) string {
@@ -761,7 +641,6 @@ var funcs = template.FuncMap{
 		}
 		return out
 	},
-	"weekday": func(i int) string { return [...]string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}[i%7] },
 	"maxArr7": func(a [7]int) int {
 		m := 0
 		for _, x := range a {
@@ -772,14 +651,6 @@ var funcs = template.FuncMap{
 		return m
 	},
 	"hosting": hosting,
-	// units: "1 episode", "12 episodes" (the unit names are plural)
-	"units": func(n int, unit string) string {
-		u := strings.ToLower(unit)
-		if n == 1 {
-			u = strings.TrimSuffix(u, "s")
-		}
-		return strconv.Itoa(n) + " " + u
-	},
 	// langTag: a locale code as an HTML language tag ("en_gb" → "en-GB")
 	"langTag": func(code string) string {
 		if code == "" {
@@ -903,4 +774,29 @@ func thousands(n int) string {
 		s = s[:i] + "," + s[i:]
 	}
 	return s
+}
+
+// monthLabels names the columns of the activity calendar where a month starts.
+func monthLabels(weeks [][]core.HeatDay) []string {
+	out := make([]string, len(weeks))
+	last, lastCol := "", -10
+	for i, w := range weeks {
+		if len(w) == 0 {
+			continue
+		}
+		// label a column by the month of its last day so a label sits over
+		// the week the month actually starts in
+		t, _ := time.Parse("2006-01-02", w[len(w)-1].Day)
+		m := t.Format("Jan")
+		if m != last {
+			// a label is ~3 columns wide: skip it when it would collide with the
+			// previous one or run off the right edge
+			if i-lastCol >= 3 && i < len(weeks)-2 {
+				out[i] = m
+				lastCol = i
+			}
+			last = m
+		}
+	}
+	return out
 }

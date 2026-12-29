@@ -11,6 +11,7 @@ import (
 
 var suggestStore *core.Store
 
+// i18n: text
 var commonSuggest = map[string][]string{
 	"country":    {"US", "JP", "GB", "KR", "CN", "TW", "FR", "DE", "CA", "AU", "IT", "ES", "IN", "SE", "DK", "NO", "BR", "MX", "NZ", "IE", "NL", "BE", "PL", "RU", "TH", "HK", "PH"},
 	"language":   {"en", "ja", "ko", "zh", "fr", "de", "es", "it", "pt", "ru", "sv", "da", "no", "pl", "nl", "hi", "th", "tr", "ar"},

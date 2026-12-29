@@ -15,6 +15,7 @@ go test ./test/web -run 'TestCommentReplies$' -v    # one test
 node --check internal/web/static/app.js     # the only check on the JavaScript
 gosec -quiet ./...                         # CI fails on findings
 govulncheck ./...
+go run ./tools/genlocales                   # after adding or changing any text; CI fails when locales/en.json is stale
 go run ./tools/genlicenses                  # after any go.mod change; CI fails when THIRD_PARTY_LICENSES.txt is stale
 ```
 
@@ -40,7 +41,12 @@ Dependencies go one way: `web` → `apis` → `imports` → `meta` → `core`; `
 - **CSP allows no inline event handlers, and inline scripts only with a nonce**: use `<script nonce="{{.Nonce}}">`, or data attributes with delegated listeners in `app.js`. Every link is a full page load; the smooth change between pages is a cross-document view transition (`pageswap` in `app.js`, `pagereveal` in `base.html`). Parts of a page are replaced in place, though, so listeners belong on `document`, not on elements found once.
 - Every POST form needs `{{template "csrf" $p}}`. Finish with `redirectMsg(w, r, to, ok, err)`; pass a user-supplied return address through `localBack`.
 - Paths from a request go through `localFile` (`safe_path.go`) and the media folder check before being opened. Starting a program needs `isLocalRequest(r)`.
-- Text is English in the templates: `{{tx $ "English text"}}` or `{{t $ "key"}}`, with translations in `locales/*.json`.
+- **No hard-coded text.** Every label, button, heading, tooltip, placeholder, `aria-label`, empty state, toast and error a person can see goes through the language files, also in new elements. The English wording is the key; the person's language is tried first, then `locales/en.json` (English US), which is the fallback for everything:
+  - Templates: `{{tr "Added %s" .When}}`, `{{trn (eq .N 1) "%s title" "%s titles" .N}}`, `{{trh "Open <1>Settings</1> and press <b>Save</b>" (tags `<a href="/settings">`)}}` for markup inside a sentence, and `{{trv .Label}}` for a label or message that Go made. Never `trv` a title, a person's name, a tag or anything else that is somebody's data.
+  - Scripts: `T("Saved")`, `TN(n === 1, "%s title", "%s titles", n)`; `TH` / `THN` when the result goes into HTML (they escape the words, you escape the values).
+  - Go: write messages in English. `redirectMsg`, errors, JSON `error`/`msg`, page titles and job log lines are looked up when shown. A table or function of labels gets the comment `i18n: text`; a single string can use `uiText("…")`.
+  - Write whole sentences with `%s` in them, never pieces joined together: other languages need another order.
+  - Then run `go run ./tools/genlocales` (it collects the texts into `en.json`) and translate the new ones in the other files where you can: `go run ./tools/genlocales -missing=de` lists the gaps. `TestEveryPageRenders` fails on text that skipped the files, CI on an `en.json` that is out of date. More in `docs/translating.md`.
 - User preferences live in `core.UserSettings` (JSON on the user). Each Settings tab saves only its own part. Server-wide ones use `Store.GetSetting` / `SetSetting`.
 
 ### Tests

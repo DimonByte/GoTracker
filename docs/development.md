@@ -20,6 +20,8 @@ No C compiler is needed, because the SQLite engine is pure Go.
 ```powershell
 go run ./tools/genlicenses            # writes THIRD_PARTY_LICENSES.txt
 go run ./tools/genlicenses -check     # what CI runs
+go run ./tools/genlocales             # after adding or changing text: writes internal/web/locales/en.json
+go run ./tools/genlocales -check      # what CI runs
 ```
 
 If Windows' Controlled Folder Access blocks the write (`go run` builds a new temporary program each time), use `go run ./tools/genlicenses -stdout > THIRD_PARTY_LICENSES.txt`.
@@ -100,6 +102,7 @@ internal/web/                   HTTP server, templates, static assets (embedded)
   cache_keep.go                 keep / refresh cached pictures of library titles (Admin → Storage)
   safe_path.go                  the guard every local file path goes through before it is opened
 tools/genlicenses/              writes THIRD_PARTY_LICENSES.txt
+tools/genlocales/               collects the interface text into locales/en.json
 test/                           tests, one folder per package; files are named by feature
                                 (test/web: settings, data_providers, entry, library, people…)
 ```

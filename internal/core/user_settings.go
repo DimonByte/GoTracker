@@ -53,6 +53,7 @@ type HomeSection struct {
 var HomeWidths = map[string]int{"": 6, "twothird": 4, "half": 3, "third": 2}
 
 // FeaturedModes are what the featured banner can show; "" is random.
+// i18n: text
 var FeaturedModes = []struct{ Key, Name, Kicker string }{
 	{"", "Random listings", ""},
 	{"suggest", "You should watch… (planned, best rated first)", "You should watch…"},
@@ -65,6 +66,7 @@ var FeaturedModes = []struct{ Key, Name, Kicker string }{
 
 // HomeSectionNames maps keys to display names (short: they are the titles on
 // the home page; HomeSectionHints says what each one shows).
+// i18n: text
 var HomeSectionNames = map[string]string{
 	"featured":   "Featured",
 	"nextup":     "Next up",
@@ -86,6 +88,7 @@ var HomeSectionNames = map[string]string{
 }
 
 // HomeSectionHints explains each home section (hover text and Customize home).
+// i18n: text
 var HomeSectionHints = map[string]string{
 	"featured":   "A rotating banner",
 	"nextup":     "The next episode or chapter of what you're watching or reading (only what has files on this computer, when some do)",
@@ -507,6 +510,7 @@ func (s UserSettings) DisplayTitle(m *Media) string {
 }
 
 // DefaultScoreCategories are AniList's advanced-scoring categories.
+// i18n: text
 var DefaultScoreCategories = []string{"Story", "Characters", "Visuals", "Audio", "Enjoyment"}
 
 // Categories returns the user's score categories (or the defaults).

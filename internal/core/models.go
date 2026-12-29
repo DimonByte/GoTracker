@@ -274,6 +274,7 @@ func HasAgeRatings(t MediaType) bool {
 }
 
 // AgeOptions are the age ratings offered when editing (label → minimum age).
+// i18n: text
 var AgeOptions = []struct {
 	Label string
 	Min   int

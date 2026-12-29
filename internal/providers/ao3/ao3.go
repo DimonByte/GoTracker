@@ -39,6 +39,7 @@ func (Provider) KeyRequired() bool       { return false }
 func (Provider) Caps() meta.Caps         { return meta.Caps{KeyFree: true, Scrape: true} }
 
 // Notice is shown next to the provider: AO3 has no API.
+// i18n: text
 func (Provider) Notice() string {
 	return "AO3 has no API: GoTracker reads a work's public page (never the story text), only when you search, add or refresh, at most one page every 5 seconds. AO3 often turns apps away when it's busy; GoTracker then waits 10 minutes."
 }

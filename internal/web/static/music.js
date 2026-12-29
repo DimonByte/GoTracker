@@ -38,7 +38,7 @@
     rpBtn.dataset.mode = repeat;
     rpBtn.classList.toggle("on", repeat !== "off");
     rpBtn.innerHTML = mpIcon(repeat === "one" ? "repeat-one" : "repeat");
-    rpBtn.title = "Repeat: " + { off: "off", all: "the album", one: "this track" }[repeat] + " (R)";
+    rpBtn.title = T("Repeat: %s (R)", { off: "off", all: T("the album"), one: "this track" }[repeat]);
   };
   shBtn.addEventListener("click", () => {
     shuffle = !shuffle; store("shuffle", shuffle ? "1" : "0");
@@ -79,7 +79,7 @@
     if (!songs) {
       songsBox.innerHTML = Array.from({ length: 8 }, () => '<li class="gh-row"><i class="gh gh-line"></i><i class="gh gh-line short"></i></li>').join("");
       try { const r = await fetch("/music/songs", { credentials: "same-origin" }); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); songs = j.songs || []; }
-      catch (e) { songsBox.textContent = "Couldn't list the songs: " + e.message; return; }
+      catch (e) { songsBox.textContent = T("Couldn't list the songs: %s", e.message); return; }
       songs.sort((a, b) => a.title.localeCompare(b.title));
     }
     if (view !== "songs") return;
@@ -101,7 +101,7 @@
       });
       li.append(b); songsBox.append(li);
     }
-    if (!shown) songsBox.textContent = q ? "No songs match." : "No songs yet.";
+    if (!shown) songsBox.textContent = q ? T("No songs match.") : T("No songs yet.");
   }
   function applyView() {
     root.querySelectorAll("[data-mp-view]").forEach((b) => { const on = b.dataset.mpView === view; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); });
@@ -120,7 +120,7 @@
       }
     }
     if (songsBox) { songsBox.hidden = view !== "songs"; if (view === "songs") showSongs(); }
-    if (layoutBtn) layoutBtn.title = layout === "grid" ? "Show as a list" : "Show as covers";
+    if (layoutBtn) layoutBtn.title = layout === "grid" ? T("Show as a list") : T("Show as covers");
   }
   root.querySelectorAll("[data-mp-view]").forEach((b) => b.addEventListener("click", () => { view = b.dataset.mpView; store("view", view); applyView(); }));
   sortSel?.addEventListener("change", () => { store("sort", sortSel.value); applyView(); });
@@ -143,7 +143,7 @@
       const r = await fetch(`/music/album/${encodeURIComponent(id)}`, { credentials: "same-origin" });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || r.statusText);
-      if (!j.tracks || !j.tracks.length) throw new Error("No audio files in this album's folder");
+      if (!j.tracks || !j.tracks.length) throw new Error(T("No audio files in this album's folder"));
       album = j;
       root.querySelectorAll(".mp-album").forEach((b) => b.classList.toggle("active", b.dataset.album === String(id)));
       $("#mpAlbumName").textContent = j.title + (j.year ? ` · ${j.year}` : "");
@@ -172,14 +172,14 @@
       li.append(b);
       ol.append(li);
     });
-    $("#mpQueueInfo").textContent = queue.length ? `${pos + 1} of ${queue.length}${shuffle ? " · shuffled" : ""}` : "";
+    $("#mpQueueInfo").textContent = queue.length ? T("%s of %s%s", pos + 1, queue.length, shuffle ? " · shuffled" : "") : "";
   }
 
   function showTrack() {
     const t = queue[pos];
-    $("#mpTitle").textContent = t ? t.title : "Nothing playing";
+    $("#mpTitle").textContent = t ? t.title : T("Nothing playing");
     $("#mpArtist").textContent = t ? (t.artist || album.artist || "") : "";
-    document.title = t ? `${t.title} · ${album.title} · GoTracker` : "Music player · GoTracker";
+    document.title = t ? `${t.title} · ${album.title} · GoTracker` : `${T("Music player")} · GoTracker`;
     renderQueue();
     if ("mediaSession" in navigator && t) {
       navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist || album.artist || "", album: album.title, artwork: album.cover ? [{ src: album.cover, sizes: "512x512" }] : [] });
@@ -238,7 +238,7 @@
   audio.addEventListener("ended", () => next(true));
   audio.addEventListener("play", () => { $("#mpPlay").innerHTML = mpIcon("pause"); root.classList.add("playing"); });
   audio.addEventListener("pause", () => { $("#mpPlay").innerHTML = mpIcon("play"); root.classList.remove("playing"); });
-  audio.addEventListener("error", () => { toast("Can't play this file in the browser — skipping"); setTimeout(() => next(true), 800); });
+  audio.addEventListener("error", () => { toast(T("Can't play this file in the browser — skipping")); setTimeout(() => next(true), 800); });
   audio.addEventListener("loadedmetadata", () => { $("#mpDur").textContent = fmt(audio.duration); });
   audio.addEventListener("timeupdate", () => {
     $("#mpCur").textContent = fmt(audio.currentTime);

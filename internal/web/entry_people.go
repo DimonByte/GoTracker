@@ -251,7 +251,7 @@ func (s *Server) entryPeople(w http.ResponseWriter, r *http.Request, part string
 		name = part + "cells"
 	}
 	var b bytes.Buffer
-	if err := s.pages["entry"].ExecuteTemplate(&b, name, s.page(r, "", "", data)); err != nil {
+	if err := s.tmpl(s.langOf(r), "entry").ExecuteTemplate(&b, name, s.page(r, "", "", data)); err != nil {
 		core.Logf("People of a title: %v", err)
 		http.Error(w, "The list couldn't be shown", http.StatusInternalServerError)
 		return
