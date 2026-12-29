@@ -492,6 +492,11 @@ func dateWords(lang string, t time.Time, layout string) string {
 
 // ---------- pages in a language ----------
 
+var (
+	langMu    sync.Mutex
+	langPages = map[string]*template.Template{} // "de/entry": pages in other languages
+)
+
 // tmpl is a page's template in a language. English is ready from the start;
 // another language's copy is made the first time somebody opens the page in it.
 func (s *Server) tmpl(lang, name string) *template.Template {
@@ -502,20 +507,17 @@ func (s *Server) tmpl(lang, name string) *template.Template {
 	if s.pages[name] == nil || lang == "en" || !known {
 		return s.pages[name]
 	}
-	s.langMu.Lock()
-	defer s.langMu.Unlock()
+	langMu.Lock()
+	defer langMu.Unlock()
 	key := lang + "/" + name
-	if t := s.langPages[key]; t != nil {
+	if t := langPages[key]; t != nil {
 		return t
 	}
 	t, err := parsePage(lang, name)
 	if err != nil {
 		return s.pages[name]
 	}
-	if s.langPages == nil {
-		s.langPages = map[string]*template.Template{}
-	}
-	s.langPages[key] = t
+	langPages[key] = t
 	return t
 }
 

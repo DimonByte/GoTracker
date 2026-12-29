@@ -55,8 +55,6 @@ type Server struct {
 	upCache      map[int64]upCount // the sidebar's Upcoming number (see upcomingCount)
 	voicesBusy   sync.Map          // titles whose people are being looked up
 	peopleFailed sync.Map          // titles whose people couldn't be looked up, and when
-	langMu       sync.Mutex
-	langPages    map[string]*template.Template // "de/entry": pages in other languages (see tmpl)
 	cmpMu        sync.Mutex
 	cmpFiles     map[int64]*cmpFiles    // lists chosen on the Compare page, in memory only
 	peopleCache  map[int64]*peopleIndex // each user's people list, kept for a minute
@@ -1100,12 +1098,18 @@ func formInt(r *http.Request, k string) int {
 	return n
 }
 
-func (s *Server) loadTemplates() error {
-	s.pages = map[string]*template.Template{}
-	s.langPages = nil
+func (s *Server) loadTemplates() (err error) {
+	s.pages, err = englishPages()
+	return err
+}
+
+// englishPages parses every page, once: nothing in them belongs to one server,
+// and they take some 27 MB (the tests start a server each).
+var englishPages = sync.OnceValues(func() (map[string]*template.Template, error) {
+	pages := map[string]*template.Template{}
 	entries, err := templateFS.ReadDir("templates")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, e := range entries {
 		n := e.Name()
@@ -1114,12 +1118,12 @@ func (s *Server) loadTemplates() error {
 		}
 		t, err := parsePage("en", strings.TrimSuffix(n, ".html"))
 		if err != nil {
-			return fmt.Errorf("template %s: %w", n, err)
+			return nil, fmt.Errorf("template %s: %w", n, err)
 		}
-		s.pages[strings.TrimSuffix(n, ".html")] = t
+		pages[strings.TrimSuffix(n, ".html")] = t
 	}
-	return nil
-}
+	return pages, nil
+})
 
 // serveImage serves a cached cover/backdrop.
 func (s *Server) serveImage(w http.ResponseWriter, r *http.Request) {
