@@ -137,7 +137,7 @@
   </form>
 
   <div class="tabs-row" id="tabsRow">
-  <nav class="tabs entry-tabs" data-tabs{{if eq $des "b"}} data-first="episodes"{{end}}>
+  <nav class="tabs entry-tabs" data-tabs>
     <a href="#overview" data-tab="overview">{{icon "info"}} {{tr "Overview"}}</a>
     {{if or $ti.Unit $d.Seasons}}<a href="#episodes" data-tab="episodes">{{icon "layers"}} {{if eq $ti.ConsumeWord "read"}}{{tr "Chapters"}}{{else}}{{tr "Episodes"}}{{end}}{{with $d.EpTotal}} <em>{{.}}</em>{{else}}{{with $m.TotalUnits}} <em>{{.}}</em>{{end}}{{end}}</a>{{end}}
     {{if $d.SeasonTab}}<a href="#seasons" data-tab="seasons">{{icon "layers"}} {{tr "Seasons"}}{{with $d.SeasonInfo}} <em>{{len .}}</em>{{end}}</a>{{end}}
@@ -355,6 +355,9 @@
             </li>{{end}}{{end}}</ul>
             {{end}}
           {{else}}<p class="muted small">{{tr "Link the file or folder where this lives on your computer to play/read it here or open it in VLC, Calibre, etc."}}</p>{{end}}
+          {{with $d.Links}}<h3>{{tr "Linked to this title"}}</h3>
+          <ul class="filelist ent-links">{{range .}}<li>{{if .Path}}{{icon "folder"}} <code class="fn" title="{{.Path}}">{{.Path}}</code>{{else}}{{icon "game"}} <code class="fn">{{.Key}}</code>{{end}}
+            <form method="post" action="/entry/{{$e.ID}}/links/remove" data-confirm="{{tr "Unlink it? The next scan can add it as a title of its own. Your files stay where they are."}}">{{template "csrf" $p}}<input type="hidden" name="link" value="{{.ID}}"><button class="btn small ghost">{{icon "x"}} {{tr "Unlink"}}</button></form></li>{{end}}</ul>{{end}}
           <form method="post" action="/entry/{{$e.ID}}/local" class="row gap wrap">{{template "csrf" $p}}
             <input name="local_path" data-pick="any" value="{{$e.LocalPath}}" placeholder="{{tr "D:\\Anime\\Darling in the FranXX (2018)"}}" class="grow" list="localHits" aria-label="{{tr "Path"}}">
             <datalist id="localHits"></datalist>
@@ -836,6 +839,7 @@ Darling in the FranXX E08.mp4</pre>
             <label>{{tr "Move to another library"}}<select name="type" aria-label="{{tr "Category"}}">{{range types}}<option value="{{.Key}}" {{if eq .Key $m.Type}}selected{{end}}>{{trv .Name}}</option>{{end}}</select></label>
             <button class="btn small primary">{{icon "move"}} {{tr "Move"}}</button>
           </form></details>
+        {{if $d.Scannable}}<button type="button" class="more-item" data-link-entry="{{$e.ID}}" data-title="{{titleOf $u $m}}" title="{{tr "Make its files part of a title you already have"}}">{{icon "link"}} {{tr "Link to another title…"}}</button>{{end}}
         <details class="more-sub"><summary class="more-item" title="{{tr "Make a copy of this entry"}}">{{icon "copy"}} {{tr "Duplicate"}}</summary>
           <form method="post" action="/entry/{{$e.ID}}/duplicate" class="more-body stack">{{template "csrf" $p}}
             <label>{{tr "Title of the copy"}}<input name="title" value="{{$m.Title}} (copy)"></label>
@@ -847,6 +851,7 @@ Darling in the FranXX E08.mp4</pre>
           <div class="more-body stack">
             <form method="post" action="/entry/{{$e.ID}}/delete" class="stack" data-confirm="{{tr "Remove “%s” and its history from your library? (Local media files are not affected.)" $m.Title}}">{{template "csrf" $p}}
               {{if $d.AniListPush}}<label class="check small"><input type="checkbox" name="remote"> {{tr "Also remove from AniList"}}</label>{{end}}
+              {{if $d.Scannable}}<label class="check small"><input type="checkbox" name="ignore" checked> {{tr "Don't add it again when scanning"}}</label>{{end}}
               <button class="btn danger wide">{{icon "trash"}} {{tr "Remove from library"}}</button>
             </form>
             {{if $p.Purge}}<details class="purge"><summary class="muted small">{{icon "flame"}} {{tr "Purge — remove every trace"}}</summary>

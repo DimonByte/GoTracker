@@ -56,6 +56,7 @@ func (s *Server) localClear(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if _, err := s.Store.DB.Exec(`UPDATE entries SET local_path='' WHERE id=? AND user_id=?`, e.ID, u.ID); err == nil {
+			_ = s.Store.ClearEntryLinks(u.ID, e.ID)
 			n++
 		}
 	}

@@ -78,7 +78,7 @@ func variantKey(f MediaFile) string {
 // only it has, else "Version n".
 func guessVariantLabel(f MediaFile, others []MediaFile, n int) string {
 	text := func(x MediaFile) string {
-		return strings.TrimSuffix(x.Name, filepath.Ext(x.Name)) + " " + filepath.Base(filepath.Dir(x.Rel))
+		return strings.TrimSuffix(x.Name, filepath.Ext(x.Name)) + " " + filepath.Base(filepath.Dir(x.Rel)) + linkedFolderName(x, append(others, f))
 	}
 	mine := text(f)
 	for _, w := range variantWords {

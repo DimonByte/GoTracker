@@ -2,7 +2,7 @@
 <div class="lib-head">
   <div class="page-head">
     <div><h1>{{icon "users"}} {{t $p "people.title"}}</h1>
-    <p class="muted small">{{tr "%s found" $d.Total}} · {{tr "everyone in the cast and crew of the titles you track, from the metadata GoTracker keeps with each title — nothing is looked up online here."}}</p></div>
+    <p class="muted small">{{tr "%s found" $d.Total}} · {{tr "everyone in the cast and crew of the titles you track, from the metadata GoTracker keeps with each title. A missing picture is looked up once, by name."}}</p></div>
   </div>
   <nav class="tabs status-tabs" aria-label="{{tr "Show"}}">
     <a href="/people?kind=character{{if $d.ShowHidden}}&amp;hidden=1{{end}}" class="{{if eq $d.Kind "character"}}active{{end}}">{{icon "mask"}} {{tr "Characters"}} <em>{{$d.NChars}}</em></a>
@@ -21,7 +21,7 @@
 {{if $d.List}}
 <div class="people-grid">{{range $d.List}}
   <a class="people-tile k-{{.Kind}}" href="/people/view?kind={{.Kind}}&amp;name={{.Name}}{{with .Variant}}&amp;v={{.}}{{end}}">
-    {{if .Image}}<img loading="lazy" decoding="async" src="{{img .Image}}" alt="" width="72" height="96">{{else}}<span class="avatar">{{icon "user"}}</span>{{end}}
+    {{if .Image}}<img loading="lazy" decoding="async" src="{{img .Image}}" alt="" width="72" height="96">{{else}}<span class="avatar" data-face="{{.Kind}}|{{.Name}}">{{icon "user"}}</span>{{end}}
     <span class="pt-text"><b>{{.Name}}</b>{{with .Native}}<small class="muted">{{.}}</small>{{end}}
       <small class="muted">{{if eq .Kind "character"}}{{tr "Character"}}{{$by := .Others}}{{if $d.Lang}}{{$by = index .Langs $d.Lang}}{{end}}{{with $by}} · {{index . 0}}{{end}}{{else}}{{range $i, $r := .Roles}}{{if lt $i 2}}{{if $i}}, {{end}}{{trv $r}}{{end}}{{end}}{{end}}</small>
       <small><em>{{len .Titles}}</em> {{if eq (len .Titles) 1}}{{tr "title"}}{{else}}{{tr "titles"}}{{end}}{{with index .Titles 0}} · {{.Title}}{{end}}</small></span>

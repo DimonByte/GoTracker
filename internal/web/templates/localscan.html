@@ -44,6 +44,7 @@
     <label class="check"><input type="checkbox" name="fetch" checked> {{tr "Look each one up online (cover, description, links)"}}</label>
     <label class="check" title="{{tr "Only for music: fills in album, artist, year, genre and cover where the file has none. MP3 and FLAC only."}}"><input type="checkbox" name="write_tags"> {{tr "Music: save what was found into the files' tags"}}</label>
     <button class="btn primary">{{icon "plus"}} {{tr "Add selected"}}</button>
+    <button class="btn ghost" formaction="/local/ignore" title="{{tr "Scans skip the ticked items from now on. Undo it under Added by scans → Left alone."}}">{{icon "eye-off"}} {{tr "Never add selected"}}</button>
   </div>
 </form>
 {{end}}

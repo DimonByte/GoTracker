@@ -23,6 +23,8 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"sync/atomic"
+	"time"
 
 	"gotracker/internal/core"
 	"gotracker/internal/meta"
@@ -97,6 +99,11 @@ var sources = []struct{ base, name string }{
 	{"https://api.tenrai.org/v1", "Tenrai"},
 }
 
+// Jikan gets this long to answer, then is left alone for a few minutes.
+var firstWait = 15 * time.Second // (shorter in a test)
+
+var restUntil atomic.Int64
+
 // fetch gets path (e.g. "/anime/52991/full") from Jikan, or from Tenrai
 // when Jikan is down or failing. A "not found" or a bad request is an
 // answer, not an outage, so it isn't asked again elsewhere. The name of the
@@ -104,9 +111,21 @@ var sources = []struct{ base, name string }{
 func fetch(ctx context.Context, path string, out any) (string, error) {
 	var first error
 	for i, s := range sources {
-		err := meta.GetJSON(ctx, s.base+path, out, nil)
+		if i == 0 && time.Now().UnixNano() < restUntil.Load() {
+			continue
+		}
+		one, cancel := ctx, context.CancelFunc(func() {})
+		if i == 0 { // hanging counts as down: leave time for the other one
+			one, cancel = context.WithTimeout(ctx, firstWait)
+		}
+		err := meta.GetJSON(one, s.base+path, out, nil)
+		hung := one.Err() != nil && ctx.Err() == nil
+		cancel()
 		if err == nil {
 			return s.name, nil
+		}
+		if hung {
+			restUntil.Store(time.Now().Add(5 * time.Minute).UnixNano())
 		}
 		if ctx.Err() != nil {
 			return "", err
@@ -115,7 +134,7 @@ func fetch(ctx context.Context, path string, out any) (string, error) {
 		if errors.As(err, &he) && he.Status >= 400 && he.Status < 500 && he.Status != 429 {
 			return "", err
 		}
-		if i == 0 {
+		if first == nil {
 			first = err
 		}
 	}

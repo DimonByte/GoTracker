@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -109,6 +110,8 @@ func (s *Server) gameScanAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	job := s.Jobs.Start(u.ID, "Add installed games", func(ctx context.Context, j *core.Job) error {
+		before := s.scannedNow(u)
+		defer s.scannedNext(u, j, before)
 		added := s.addInstalledGames(ctx, u, picks, status, j)
 		j.Logf("Added %d of %d games.", added, len(picks))
 		return nil
@@ -188,7 +191,15 @@ func (s *Server) findInstalledGames(u *core.User) ([]foundGame, []string) {
 	for _, e := range entries {
 		byTitle[core.NormTitle(e.Media.Title)] = e.ID
 	}
+	links := map[string]int64{}
+	for _, l := range s.Store.EntryLinks(u.ID, 0) {
+		links[l.Key] = l.EntryID
+	}
 	for i, g := range found {
+		if id := links[core.ScanGameKey(g.Store, g.ID)]; id > 0 { // linked to another entry
+			found[i].EntryID = id
+			continue
+		}
 		if p := storeIDs[g.Store]; p != "xbox" {
 			if m, err := s.Store.FindMediaByExternal(p, g.ID); err == nil && m != nil {
 				if e, err := s.Store.GetEntryByMedia(u.ID, m.ID); err == nil && e != nil {
@@ -210,7 +221,9 @@ func (s *Server) findInstalledGames(u *core.User) ([]foundGame, []string) {
 			}
 		}
 	}
-	return found, errs
+	// games you told scans to leave alone, unless they're in the library after all
+	ig := s.scanIgnores(u)
+	return slices.DeleteFunc(found, func(g foundGame) bool { return g.EntryID == 0 && ig.game(g.InstalledGame) }), errs
 }
 
 // storeIDs: the outside id a store's games are saved with. Xbox games start
@@ -328,6 +341,7 @@ func (s *Server) addInstalledGames(ctx context.Context, u *core.User, picks []ga
 			continue
 		}
 		added++
+		s.noteScanned(u, core.ScanGameKey(p.store, p.id), p.dir, e)
 		j.Logf("✓ %s (%s)", p.name, p.store)
 	}
 	return added

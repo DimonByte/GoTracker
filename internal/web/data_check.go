@@ -56,7 +56,7 @@ func (r *dataCheckResult) summary() string {
 // It reads the header and checks that the file ends the way its format ends,
 // which finds empty, cut-off and overwritten files without decoding every pixel.
 func checkImageFile(p string) string {
-	f, err := os.Open(p) // #nosec G304 -- a file inside the data folder, from the database or a walk of it
+	f, err := os.Open(p) // #nosec G304 G703 -- a file inside the data folder, from the database or a walk of it
 	if err != nil {
 		if os.IsNotExist(err) {
 			return "the file is missing"

@@ -29,7 +29,10 @@ Tables are in `gotracker.db`. *Vault* means the optional per-account encryption 
 | Limits on an account: age limit (no date of birth), features off, the admin's message, when it was read | `user_limits` | no | That account and admins |
 | Linked accounts: names and sign-in tokens | `sync_accounts` | **yes** (tokens) | You |
 | Local files: folders, linked paths, game sizes | `settings`, `entries`, `disk_sizes` | no | You and admins |
+| What scans added, and what they should skip: folder or game, title, when | `scan_items` | no | You |
+| Folders and games you linked to another title | `entry_links` | no | You |
 | Titles, covers, cast, voice actors, ratings | `media`, `media_ids`, `media_voices`, `media_lookups`, `images/`, `cache/` | no | Shared by every account: it is public information |
+| Studio logos and pictures of people found by name: the name, the picture's address, when | `studio_logos`, `person_pictures`, `cache/` | no | Shared by every account: it is public information |
 | HTTPS choice, certificate and its private key | `tls/` | no | Admins see the choice; the key never leaves the folder |
 | Error log | `err.log` | no | Admins |
 | Backups | `backups/`, and a second place if set | as the database | Whoever can open the folder |
@@ -60,6 +63,7 @@ What GoTracker looks up without a search. Only sites that are on are asked, and 
 - **Opening a title**: its id, for where to watch and its film series (TMDB). For an anime, its AniList or MyAnimeList id, for theme songs (AnimeThemes). The first time an anime or manga is opened, its AniList id, for its voice actors. The first time any title is opened, its id at the site its cast came from (AniList, TMDB, TVmaze or VNDB), for everyone in it. Theme songs and people are kept, so they are not asked for again every time.
 - **Adding, refreshing or scanning a title**: its ids, for ratings and age ratings from the other sites, with ARM matching an anime's ids between them. For an anime's episode list, its title and ids, for missing pictures (AniList, TVmaze).
 - **A studio shown for the first time**, on a page or a hover card: its name, for its logo (Jikan, TMDB or IGDB).
+- **A character, voice actor, actor or crew member without a picture**, when they are on screen under Characters & people: their name, for a picture (characters, voice actors and staff on AniList; actors and film crew on TMDB). Asked once, and again after a month if nobody had one. People in titles you made up by hand are never looked up.
 - **Titles still coming out**: their ids, about once a day each, for the next episode. Tools → Scheduled jobs shows when this last ran.
 - **Every 12 hours**: the names of studios and people you follow, for the release radar (AniList, Open Library).
 

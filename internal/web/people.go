@@ -178,6 +178,7 @@ func (s *Server) peopleOf(u *core.User) *peopleIndex {
 			}
 		}
 	}
+	s.facePictures(x)
 	// what's been changed by hand (Edit on a person's page)
 	for k, pe := range s.personEdits() {
 		if p := x.by[k]; p != nil {

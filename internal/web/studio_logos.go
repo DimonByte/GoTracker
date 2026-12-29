@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
 	"slices"
@@ -22,6 +23,9 @@ import (
 // TV, Jikan for anime studios, IGDB for game companies). A studio nobody has
 // a logo for shows its initials, and is asked about again after a month.
 
+// logoSiteRest is how long a site that didn't answer is left alone.
+const logoSiteRest = 5 * time.Minute
+
 type logoWant struct {
 	name string
 	typ  core.MediaType
@@ -34,12 +38,14 @@ type logoBook struct {
 	known   map[string]core.StudioLogo
 	pending map[string]bool
 	ch      chan logoWant
+	silent  map[string]time.Time // sites that didn't answer, and when (only the worker reads it)
 }
 
 func (s *Server) logosReady() {
 	s.logos.once.Do(func() {
 		s.logos.known = s.Store.StudioLogos()
 		s.logos.pending = map[string]bool{}
+		s.logos.silent = map[string]time.Time{}
 		s.logos.ch = make(chan logoWant, 400)
 		go s.logoWorker()
 	})
@@ -53,34 +59,51 @@ func (s *Server) studioLogo(name string) string {
 	return s.logos.known[core.StudioLogoKey(name)].URL
 }
 
-// wantLogo asks for a studio's logo to be looked up if it hasn't been lately.
-func (s *Server) wantLogo(r *http.Request, name string, t core.MediaType) {
+// mainLib is the library to look a studio up in: the one being looked at, or
+// where it made the most of your titles.
+func mainLib(lib core.MediaType, types map[core.MediaType]int) core.MediaType {
+	if lib != "" {
+		return lib
+	}
+	for k, n := range types {
+		if n > types[lib] || n == types[lib] && k < lib {
+			lib = k
+		}
+	}
+	return lib
+}
+
+// wantLogo asks for a studio's logo to be looked up if it hasn't been lately,
+// and says whether it is on its way.
+func (s *Server) wantLogo(r *http.Request, name string, t core.MediaType) bool {
 	if strings.TrimSpace(name) == "" || meta.Offline() || incognito(r) || !meta.LookupOn(r.Context(), "logos") {
-		return
+		return false
 	}
 	s.logosReady()
 	k := core.StudioLogoKey(name)
 	s.logos.mu.Lock()
 	defer s.logos.mu.Unlock()
 	if s.logos.pending[k] {
-		return
+		return true
 	}
 	if l, ok := s.logos.known[k]; ok {
 		at, _ := time.Parse(time.RFC3339, l.CheckedAt)
 		if l.URL != "" || time.Since(at) < 30*24*time.Hour {
-			return
+			return false
 		}
 	}
 	select {
 	case s.logos.ch <- logoWant{name, t, context.WithoutCancel(r.Context())}:
 		s.logos.pending[k] = true
+		return true
 	default: // plenty waiting already; the next visit asks again
+		return false
 	}
 }
 
 func (s *Server) logoWorker() {
 	for w := range s.logos.ch {
-		ctx, cancel := context.WithTimeout(w.ctx, 25*time.Second)
+		ctx, cancel := context.WithTimeout(w.ctx, 60*time.Second)
 		l, asked, err := s.findLogo(ctx, w.name, w.typ)
 		cancel()
 		k := core.StudioLogoKey(w.name)
@@ -119,8 +142,8 @@ func (s *Server) findLogo(ctx context.Context, name string, t core.MediaType) (l
 	switch t {
 	case core.Anime, core.Manga:
 		from = []src{jk, tm}
-	case core.Movie, core.TV:
-		from = []src{tm}
+	case core.Movie, core.TV: // MyAnimeList knows the networks and streaming services too
+		from = []src{tm, jk}
 	case core.Game, core.VN:
 		from = []src{ig}
 	}
@@ -130,9 +153,19 @@ func (s *Server) findLogo(ctx context.Context, name string, t core.MediaType) (l
 			continue
 		}
 		asked = true
-		u, e := f.find(ctx, name)
+		// a site that is down must not hold up the others, or everybody in the queue
+		if time.Since(s.logos.silent[f.key]) < logoSiteRest {
+			err = errors.New(f.name + " didn't answer a moment ago")
+			continue
+		}
+		one, cancel := context.WithTimeout(ctx, 30*time.Second)
+		u, e := f.find(one, name)
+		slow := one.Err() != nil
+		cancel()
 		if e != nil {
-			err = e
+			if err = e; slow {
+				s.logos.silent[f.key] = time.Now()
+			}
 			continue
 		}
 		if u != "" {

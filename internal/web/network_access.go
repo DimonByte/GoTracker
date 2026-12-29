@@ -34,7 +34,7 @@ var (
 
 // SavedListenAddr returns the address saved in the data folder, if any.
 func SavedListenAddr(dataDir string) string {
-	b, err := os.ReadFile(filepath.Join(filepath.Clean(dataDir), listenFile)) // #nosec G304 -- GoTracker's own data folder
+	b, err := os.ReadFile(filepath.Join(filepath.Clean(dataDir), listenFile)) // #nosec G304 G703 -- a fixed file name in GoTracker's own data folder, which whoever starts the program chose
 	if err != nil {
 		return ""
 	}

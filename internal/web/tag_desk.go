@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"html/template"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"slices"
@@ -13,16 +14,21 @@ import (
 )
 
 // The tag and studio pages' own designs (Settings → Appearance → Page designs).
-// Workbench, the one a new account gets, is one page for both: every tag,
-// genre and studio down the side and the picked one beside it. Stage opens a
+// Workbench, the one a new account gets, has them as tiles down the side and
+// the picked one beside it: tags and genres on one page, studios on the other,
+// both drawn by tagdesk.html. Stage opens a
 // tag or studio as a page of its own under a wall of its covers. Classic is
 // tags.html and studios.html as they were.
 
 // deskRow is one tag, genre or studio in the list down the side.
 type deskRow struct {
 	Name, Leaf, Kind, Icon string
-	N, Pct, Depth          int
-	Virtual, On            bool // Virtual: a parent only through the tags under it
+	Logo                   string // a studio's, when it's known
+	Covers                 []string
+	N, Depth               int
+	Virtual, On            bool           // Virtual: a parent only through the tags under it
+	Lib                    core.MediaType // a studio's: the library it is looked up in
+	LogoSoon               bool           // its logo is being looked up (app.js puts it in)
 	URL                    template.URL
 }
 
@@ -128,7 +134,7 @@ func (s *Server) tagPicked(u *core.User, r *http.Request, t core.MediaType, kind
 	for n := len(wall); n > 0 && len(wall) < 18; { // few titles: go round again
 		wall = append(wall, wall[len(wall)-n])
 	}
-	d["Wall"] = wall
+	d["Wall"], d["Art"] = wall, deskBack(es)
 	by := r.URL.Query().Get("by")
 	list := append([]*core.Entry(nil), es...)
 	switch by {
@@ -146,7 +152,7 @@ func (s *Server) tagPicked(u *core.User, r *http.Request, t core.MediaType, kind
 	d["By"], d["Shown"] = by, list[:min(len(list), deskCardsMax)]
 	switch kind {
 	case "studio":
-		s.wantLogo(r, name, t)
+		s.wantLogo(r, name, mainLib(t, byType))
 		d["Logo"], d["Init"], d["Following"] = s.studioLogo(name), initials(name), s.Store.IsFollowing(u.ID, "studio", name)
 	case "mine":
 		var rules []string
@@ -160,6 +166,29 @@ func (s *Server) tagPicked(u *core.User, r *http.Request, t core.MediaType, kind
 	return d
 }
 
+// deskBack picks a picture to blur behind the page: one of the titles'
+// backgrounds, or a cover when none has one. Another one each time.
+func deskBack(es []*core.Entry) string {
+	var backs, covers []string
+	for _, e := range es {
+		if e.Visibility == "blur" || e.Media.IsAdult {
+			continue
+		}
+		if b := e.Backdrop(); b != "" {
+			backs = append(backs, b)
+		} else if c := e.Cover(); c != "" {
+			covers = append(covers, c)
+		}
+	}
+	if len(backs) == 0 {
+		backs = covers
+	}
+	if len(backs) == 0 {
+		return ""
+	}
+	return backs[rand.IntN(len(backs))] // #nosec G404 -- picking a picture, not security
+}
+
 // tagDesk draws the Workbench page: rows down the side, the picked one beside it.
 func (s *Server) tagDesk(w http.ResponseWriter, r *http.Request, u *core.User, data map[string]any, rows []deskRow, t core.MediaType, kind, name string) {
 	if name == "" { // nothing picked: the first one
@@ -171,9 +200,8 @@ func (s *Server) tagDesk(w http.ResponseWriter, r *http.Request, u *core.User, d
 		}
 	}
 	data["RowsLeft"] = 0
-	most, on := 1, -1
+	on := -1
 	for i, x := range rows {
-		most = max(most, x.N)
 		if on < 0 && x.Kind == kind && strings.EqualFold(x.Name, name) {
 			on = i
 		}
@@ -188,24 +216,94 @@ func (s *Server) tagDesk(w http.ResponseWriter, r *http.Request, u *core.User, d
 		}
 		rows = rows[:deskRowsMax]
 	}
-	for i := range rows {
-		rows[i].Pct = rows[i].N * 100 / most
-	}
-	data["Rows"], data["Filter"] = rows, t
-	if name != "" {
+	data["Filter"] = t
+	if name != "" { // before the list, so its logo is looked up first
 		data["Sel"] = s.tagPicked(u, r, t, kind, name)
 	}
-	title := "Tags & studios"
+	s.deskArt(u, r, t, rows)
+	data["Rows"] = rows
+	title, nav := "Tags & genres", "tags"
+	if data["Show"] == "studio" {
+		title, nav = "Studios", "studios"
+	}
 	if name != "" {
 		title = name
 	}
-	s.render(w, "tagdesk", s.page(r, title, "tags", data))
+	s.render(w, "tagdesk", s.page(r, title, nav, data))
+}
+
+// deskCovers is how many covers fade in behind a tile in the list.
+const deskCovers = 2
+
+// deskLogosMax is how many missing logos one visit has looked up.
+const deskLogosMax = 100
+
+// deskArt gives the tiles in the list their icons and covers. Studios bring
+// their covers along; for tags it's one pass over the library, best scores first.
+func (s *Server) deskArt(u *core.User, r *http.Request, t core.MediaType, rows []deskRow) {
+	soon := 0
+	key := func(kind, name string) string { return kind + "\x00" + strings.ToLower(name) }
+	want := map[string]int{}
+	for i := range rows {
+		x := &rows[i]
+		switch x.Kind {
+		case "studio":
+			x.Icon, x.Logo = "building", s.studioLogo(x.Name)
+			// the ones nobody looked up yet, some at a time: the next visit asks for more
+			if x.Logo == "" && soon < deskLogosMax && s.wantLogo(r, x.Name, x.Lib) {
+				x.LogoSoon = true
+				soon++
+			}
+			x.Covers = x.Covers[:min(len(x.Covers), deskCovers)]
+			continue
+		}
+		if x.Icon = genreIcon(x.Name); x.Icon == "" {
+			x.Icon = "tag"
+		}
+		want[key(x.Kind, x.Name)] = i
+	}
+	if len(want) == 0 {
+		return
+	}
+	// a cover shows on one tile only while there are others to choose from
+	used, again := map[string]bool{}, false
+	add := func(kind, name, cover string) {
+		i, ok := want[key(kind, name)]
+		if ok && len(rows[i].Covers) < deskCovers && !slices.Contains(rows[i].Covers, cover) && (again || !used[cover]) {
+			rows[i].Covers, used[cover] = append(rows[i].Covers, cover), true
+		}
+	}
+	es, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: t, Sort: "score", Desc: true, NoAdult: !u.Settings.ShowAdult, NoHidden: true})
+	for i := range 2 * len(es) {
+		e := es[i%len(es)]
+		again = i >= len(es)
+		c := e.Cover()
+		if c == "" || e.Visibility == "blur" {
+			continue
+		}
+		for _, n := range e.Media.Genres {
+			add("genre", n, c)
+		}
+		for _, n := range e.Media.Tags {
+			add("tag", n, c)
+		}
+		for _, n := range e.Tags { // "Mood/Rainy day" counts for "Mood" too
+			for n != "" {
+				add("mine", n, c)
+				n = n[:max(strings.LastIndex(n, "/"), 0)]
+			}
+		}
+	}
 }
 
 // tagStage draws one tag, genre or studio in the Stage design.
 func (s *Server) tagStage(w http.ResponseWriter, r *http.Request, u *core.User, t core.MediaType, kind, name string) {
 	data := map[string]any{"Stage": true, "Filter": t, "Sel": s.tagPicked(u, r, t, kind, name), "Mine": s.myTags(u)}
-	s.render(w, "tagdesk", s.pageNamed(r, name, "tags", data))
+	nav := "tags"
+	if kind == "studio" {
+		nav = "studios"
+	}
+	s.render(w, "tagdesk", s.pageNamed(r, name, nav, data))
 }
 
 // tagsDesk: GET /tags in the Workbench design. "show" is which kind the list
@@ -266,19 +364,19 @@ func (s *Server) tagsDesk(w http.ResponseWriter, r *http.Request, u *core.User, 
 	}
 	s.tagDesk(w, r, u, map[string]any{"Show": show, "Query": q.Get("q"), "Sort": order, "Libs": s.tagLibTabs(u), "Mine": mine,
 		"AutoPrune": u.Settings.AutoPruneTags, "Rules": u.Settings.AutoTags, "RuleFields": core.AutoTagFields,
-		"Kinds": deskKinds(show, len(all), count, len(mine), len(s.Store.StudioCounts(u.ID, u.Settings.ShowAdult, "", "")))}, rows, t, kind, name)
+		"Kinds": deskKinds(show, len(all), count, len(mine))}, rows, t, kind, name)
 }
 
-// deskKind is one of the choices over the list: all tags, genres, … studios.
+// deskKind is one of the choices over the list: all tags, your own, genres, the rest.
 type deskKind struct {
 	Name, URL string
 	N         int
 	On        bool
 }
 
-func deskKinds(show string, all int, n map[string]int, mine, studios int) []deskKind {
+func deskKinds(show string, all int, n map[string]int, mine int) []deskKind {
 	return []deskKind{{"All tags", "/tags", all, show == ""}, {"Mine", "/tags?kind=mine", mine, show == "mine"}, {"Genres", "/tags?kind=genre", n["genre"], show == "genre"},
-		{"Metadata", "/tags?kind=tag", n["tag"], show == "tag"}, {"Studios", "/studios", studios, show == "studio"}}
+		{"Metadata", "/tags?kind=tag", n["tag"], show == "tag"}}
 }
 
 // versusUsual compares an average with your usual one: "0.9 above your usual",

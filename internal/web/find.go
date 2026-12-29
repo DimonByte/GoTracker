@@ -318,19 +318,10 @@ func (s *Server) studiosPage(w http.ResponseWriter, r *http.Request) {
 					v.Set(k, y)
 				}
 			}
-			rows = append(rows, deskRow{Name: x.Name, Leaf: x.Name, Kind: "studio", N: x.N, URL: template.URL("/studios?" + v.Encode())}) // #nosec G203 -- produced by url.Values.Encode, so every value is escaped
-		}
-		tags, n := s.Store.TagCounts(u.ID, ""), map[string]int{}
-		for _, c := range tags {
-			n[c.Kind]++
-		}
-		every := all
-		if tag != "" {
-			every = s.Store.StudioCounts(u.ID, u.Settings.ShowAdult, "", "")
+			rows = append(rows, deskRow{Name: x.Name, Leaf: x.Name, Kind: "studio", N: x.N, Covers: x.Shown, Lib: mainLib(lib, x.Types), URL: template.URL("/studios?" + v.Encode())}) // #nosec G203 -- produced by url.Values.Encode, so every value is escaped
 		}
 		s.tagDesk(w, r, u, map[string]any{"Show": "studio", "Query": qv.Get("q"), "Sort": sortBy, "Libs": libs, "Lib": lib, "Role": role, "Games": core.GameType(lib),
-			"Min": minN, "Status": string(status), "Statuses": core.Statuses, "Adv": adv, "Tag": strings.TrimSpace(qv.Get("tag")),
-			"Kinds": deskKinds("studio", len(tags), n, len(s.myTags(u)), len(every))}, rows, lib, "studio", picked)
+			"Min": minN, "Status": string(status), "Statuses": core.Statuses, "Adv": adv, "Tag": strings.TrimSpace(qv.Get("tag"))}, rows, lib, "studio", picked)
 		return
 	}
 	total := len(list)
@@ -345,15 +336,7 @@ func (s *Server) studiosPage(w http.ResponseWriter, r *http.Request) {
 		page = 1
 	}
 	for i := range list {
-		t := lib
-		if t == "" { // the library it made the most of your titles in
-			for k, n := range list[i].Types {
-				if n > list[i].Types[t] || n == list[i].Types[t] && k < t {
-					t = k
-				}
-			}
-		}
-		s.wantLogo(r, list[i].Name, t)
+		s.wantLogo(r, list[i].Name, mainLib(lib, list[i].Types))
 		list[i].Logo, list[i].Init = s.studioLogo(list[i].Name), initials(list[i].Name)
 	}
 	s.render(w, "studios", s.page(r, "Studios", "studios", map[string]any{

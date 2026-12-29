@@ -103,6 +103,7 @@ type Options struct {
 	Mode      string // merge (default), skip, overwrite
 	FetchMeta bool   // fetch full metadata for new titles when an exact external id is known
 	ImagesDir string
+	OnAdded   func(it Item, e *core.Entry) // called for each entry that is new
 }
 
 // Summary counts the outcome of an import.
@@ -536,6 +537,9 @@ func applyOne(ctx context.Context, st *core.Store, it Item, pre *core.Media, opt
 	}
 	// history
 	e.Media = media
+	if isNew && opt.OnAdded != nil {
+		opt.OnAdded(it, e)
+	}
 	if len(it.Activity) > 0 && isNew {
 		for _, a := range it.Activity {
 			a.UserID, a.EntryID, a.MediaID = opt.UserID, e.ID, media.ID

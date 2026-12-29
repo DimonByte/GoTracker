@@ -655,4 +655,43 @@ ALTER TABLE inventory ADD COLUMN lent_to TEXT NOT NULL DEFAULT '';
 ALTER TABLE inventory ADD COLUMN lent_at TEXT NOT NULL DEFAULT '';
 ALTER TABLE inventory ADD COLUMN due_at TEXT NOT NULL DEFAULT '';
 `,
+	// what scans added for an account, and what they should leave alone
+	`
+CREATE TABLE IF NOT EXISTS scan_items(
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	key TEXT NOT NULL,
+	path TEXT NOT NULL DEFAULT '',
+	title TEXT NOT NULL DEFAULT '',
+	type TEXT NOT NULL DEFAULT '',
+	entry_id INTEGER REFERENCES entries(id) ON DELETE SET NULL,
+	ignored INTEGER NOT NULL DEFAULT 0,
+	at TEXT NOT NULL,
+	UNIQUE(user_id, key)
+);
+CREATE INDEX IF NOT EXISTS scan_items_entry ON scan_items(entry_id);
+`,
+	// pictures of characters and people, looked up by name
+	`
+CREATE TABLE IF NOT EXISTS person_pictures(
+	key TEXT PRIMARY KEY,
+	url TEXT NOT NULL,
+	source TEXT NOT NULL DEFAULT '',
+	checked_at TEXT NOT NULL
+);
+`,
+	// more folders, files and installed games of an entry: scanned titles linked to it
+	`
+CREATE TABLE IF NOT EXISTS entry_links(
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+	key TEXT NOT NULL,
+	path TEXT NOT NULL DEFAULT '',
+	label TEXT NOT NULL DEFAULT '',
+	at TEXT NOT NULL,
+	UNIQUE(user_id, key)
+);
+CREATE INDEX IF NOT EXISTS entry_links_entry ON entry_links(entry_id);
+`,
 }

@@ -178,6 +178,7 @@ func (s *Server) libraryHealthAct(w http.ResponseWriter, r *http.Request) {
 			switch r.FormValue("act") {
 			case "unlink":
 				e.LocalPath = ""
+				_ = s.Store.ClearEntryLinks(u.ID, e.ID)
 				msg = "Unlinked the missing files"
 			case "planned":
 				e.Status = core.Planned

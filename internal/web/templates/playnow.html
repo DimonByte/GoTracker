@@ -1,24 +1,29 @@
-{{define "content"}}{{$p := .}}{{$d := .Data}}
+{{define "content"}}{{$p := .}}{{$d := .Data}}{{$u := .User.Settings}}
 <div class="page-head">
   <div><h1>{{icon "play"}} {{tr "Play now"}}</h1>
-  <p class="muted">{{tr "Every title with local videos or music. Pick one to choose an episode or track — the next one you haven't watched is first."}}</p></div>
-  <a class="btn ghost" href="/local">{{icon "folder"}} {{tr "Local files"}}</a>
+  <p class="muted">{{tr "Videos and music on this computer. Press a cover to play what's next, or the list button to choose an episode."}}</p></div>
+  <div class="row gap">{{if $d.Total}}<div class="seg" role="group" aria-label="{{tr "View"}}">
+    <a href="?view=basic{{with $d.Type}}&amp;type={{.}}{{end}}" class="{{if ne $d.View "theatre"}}on{{end}}" title="{{tr "Every title as a cover"}}" aria-label="{{tr "Basic view"}}" {{if ne $d.View "theatre"}}aria-current="true"{{end}}>{{icon "grid"}}</a>
+    <a href="?view=theatre{{with $d.Type}}&amp;type={{.}}{{end}}" class="{{if eq $d.View "theatre"}}on{{end}}" title="{{tr "Rows: Continue, Because you watched…, your genres"}}" aria-label="{{tr "Theatre view"}}" {{if eq $d.View "theatre"}}aria-current="true"{{end}}>{{icon "film"}}</a>
+  </div>{{end}}<a class="btn ghost" href="/local">{{icon "folder"}} {{tr "Local files"}}</a></div>
 </div>
-<nav class="tabs">
-  <a href="/playnow" class="{{if not $d.Type}}active{{end}}">{{icon "layers"}} {{tr "All"}} <em>{{$d.Total}}</em></a>
-  {{range $p.Types}}{{$n := index $d.Counts (printf "%s" .Key)}}{{if $n}}<a href="/playnow?type={{.Key}}" class="{{if eq $d.Type (printf "%s" .Key)}}active{{end}}">{{icon .Icon}} {{trv .Name}} <em>{{$n}}</em></a>{{end}}{{end}}
-</nav>
 {{if not $d.Total}}{{template "empty" (tr "No videos or music linked yet. Scan your media folders (Local files → Scan media folders), or link a folder from an entry's Files tab.")}}{{else}}
-<form class="toolbar" method="get" action="/playnow" data-autosubmit>
+<div class="pn-bar">
+<nav class="tabs">
+  <a href="/playnow" class="{{if not $d.Type}}active{{end}}"{{if not $d.Type}} aria-current="page"{{end}}>{{icon "layers"}} {{tr "All"}} <em>{{$d.Total}}</em></a>
+  {{range $p.Types}}{{$n := index $d.Counts (printf "%s" .Key)}}{{if $n}}<a href="/playnow?type={{.Key}}" class="{{if eq $d.Type (printf "%s" .Key)}}active{{end}}"{{if eq $d.Type (printf "%s" .Key)}} aria-current="page"{{end}}>{{icon .Icon}} {{trv .Name}} <em>{{$n}}</em></a>{{end}}{{end}}
+</nav>
+<form class="pn-find" method="get" action="/playnow" data-autosubmit>
   {{with $d.Type}}<input type="hidden" name="type" value="{{.}}">{{end}}
-  <input name="q" value="{{$d.Q}}" placeholder="{{tr "Filter by title…"}}" class="grow" aria-label="{{tr "Filter by title"}}" autocomplete="off">
+  <input name="q" value="{{$d.Q}}" placeholder="{{tr "Filter by title…"}}" aria-label="{{tr "Filter by title"}}" autocomplete="off">
   <select name="sort" aria-label="{{tr "Sort"}}"><option value="">{{tr "Recently played"}}</option><option value="changed" {{if eq $d.Sort "changed"}}selected{{end}}>{{tr "Recently changed"}}</option><option value="title" {{if eq $d.Sort "title"}}selected{{end}}>{{tr "Title"}}</option></select>
-  <input type="hidden" name="view" value="{{if eq $d.View "theatre"}}theatre{{else}}basic{{end}}">
-  <div class="seg" role="group" aria-label="{{tr "View"}}">
-    <a href="?view=basic{{with $d.Type}}&amp;type={{.}}{{end}}" class="{{if ne $d.View "theatre"}}on{{end}}" title="{{tr "Every title as a cover"}}" aria-label="{{tr "Basic view"}}" {{if ne $d.View "theatre"}}aria-current="true"{{end}}>{{icon "grid"}} {{tr "Basic"}}</a>
-    <a href="?view=theatre{{with $d.Type}}&amp;type={{.}}{{end}}" class="{{if eq $d.View "theatre"}}on{{end}}" title="{{tr "Rows: Continue, Because you watched…, your genres"}}" aria-label="{{tr "Theatre view"}}" {{if eq $d.View "theatre"}}aria-current="true"{{end}}>{{icon "film"}} {{tr "Theatre"}}</a>
-  </div>
-</form>
+</form></div>
+{{with $d.Cont}}<section class="pn-sec"><h2>{{tr "Continue"}}</h2><div class="pn-shelf wide">{{range .}}{{$e := .E}}{{$m := $e.Media}}
+  <article class="pn-cont"><a class="pn-go" href="{{.URL}}" aria-label="{{tr "Continue %s" (titleOf $u $m)}}">
+    <span class="play-art">{{if $e.Backdrop}}<img decoding="async" src="{{img $e.Backdrop}}" alt="">{{else if $e.Cover}}<img decoding="async" src="{{img $e.Cover}}" alt="">{{else}}<span class="noimg">{{icon (typeInfo $m.Type).Icon}}</span>{{end}}<span class="play-go">{{icon "play"}}</span>
+      {{if .Pct}}<span class="play-prog"><i style="width:{{.Pct}}%"></i></span>{{end}}</span></a>
+    <div class="play-meta"><div><a href="/entry/{{$e.ID}}" title="{{titleOf $u $m}}">{{titleOf $u $m}}</a><small>{{trv .What}}{{.File}}{{if and (or .What .File) .Left}}, {{end}}{{with .Left}}{{tr "%s min left" .}}{{end}}</small></div>
+      {{if gt .Files 1}}<button type="button" class="mini" data-playnow="{{$e.ID}}" data-next="{{.URL}}" title="{{tr "Choose what to play"}}" aria-label="{{tr "Choose what to play from %s" (titleOf $u $m)}}">{{icon "list"}}</button>{{end}}</div></article>{{end}}</div></section>{{end}}
 {{if eq $d.View "theatre"}}{{if $d.Tiles}}{{template "theatre" (dict "U" $p.User.Settings "Hero" $d.Hero "Rows" $d.Rows)}}{{end}}{{else if $d.Artists}}
 <div class="pn-music">{{range $d.Artists}}
   <section class="pn-artist"><h2 class="pn-artist-name">{{icon "user"}} {{.Name}} <em>{{tr "%s album" (len .Albums)}}{{if gt (len .Albums) 1}}s{{end}}</em></h2>
@@ -30,17 +35,20 @@
   </section>{{end}}
 </div>
 {{else}}
-<div class="play-grid">{{range $i, $t := $d.Tiles}}{{$e := $t.E}}{{$m := $e.Media}}
-  <button type="button" class="play-tile" data-playnow="{{$e.ID}}" data-next="/play/{{$e.ID}}?f={{$t.Next}}" title="{{$m.Title}}">
-    <span class="play-art">{{if $e.Cover}}<img {{if lt $i 18}}fetchpriority="high"{{else}}loading="lazy"{{end}} decoding="async" src="{{img $e.Cover}}" alt="">{{else}}<span class="noimg">{{icon (typeInfo $m.Type).Icon}}</span>{{end}}
-      <span class="play-go">{{icon "play"}}</span>
-      {{if and $m.TotalUnits (gt $e.Progress 0)}}<span class="play-prog"><i style="width:{{$e.ProgressPct}}%"></i></span>{{end}}</span>
-    <span class="play-meta"><b>{{$m.Title}}</b><span class="muted small">{{(typeInfo $m.Type).Singular}} · {{if $t.Videos}}{{tr "%s video" $t.Videos}}{{if gt $t.Videos 1}}s{{end}}{{end}}{{if and $t.Videos $t.Audio}} · {{end}}{{if $t.Audio}}{{tr "%s track" $t.Audio}}{{if gt $t.Audio 1}}s{{end}}{{end}}{{if $t.Subbed}} <span class="sub-ic" title="{{if eq $t.Subbed $t.Videos}}{{tr "Subtitles for every video"}}{{else}}{{tr "Subtitles for %s of %s videos" $t.Subbed $t.Videos}}{{end}}" aria-label="{{tr "Has subtitles"}}">{{icon "subtitles"}}</span>{{end}}</span>
-      <span class="play-label">{{icon "play"}} {{trv $t.Label}}</span></span>
-  </button>{{end}}
-</div>
+{{if $d.Groups}}{{range $d.Groups}}{{$ti := typeInfo .Type}}<section class="pn-sec"><h2><a href="/playnow?type={{.Type}}">{{icon $ti.Icon}} {{trv $ti.Name}} <em>{{.N}}</em></a>{{if gt .N (len .Tiles)}}<a class="pn-all" href="/playnow?type={{.Type}}">{{tr "See all"}}</a>{{end}}</h2>
+  <div class="pn-shelf">{{range .Tiles}}{{template "playTile" (dict "U" $u "T" .)}}{{end}}</div></section>{{end}}
+{{else if $d.Tiles}}<section class="pn-sec">{{if $d.Cont}}<h2>{{tr "Everything"}}</h2>{{end}}<div class="play-grid">{{range $i, $t := $d.Tiles}}{{template "playTile" (dict "U" $u "T" $t "First" (lt $i 18))}}{{end}}</div></section>{{end}}
 {{end}}
 {{if not $d.Tiles}}{{template "empty" (tr "Nothing matches the filter.")}}{{end}}
 {{end}}
 {{template "playDlg"}}
 {{end}}
+
+{{/* one title: the cover plays what's next, the list button chooses */}}
+{{define "playTile"}}{{$t := .T}}{{$e := $t.E}}{{$m := $e.Media}}{{$name := titleOf .U $m}}<article class="play-tile{{if not $t.Videos}} sq{{end}}">
+  <a class="pn-go" href="/play/{{$e.ID}}?f={{$t.Next}}" aria-label="{{if $t.Ep}}{{tr "Play %s, episode %s" $name $t.Ep}}{{else}}{{tr "Play %s" $name}}{{end}}"><span class="play-art">{{if $e.Cover}}<img {{if .First}}fetchpriority="high"{{else}}loading="lazy"{{end}} decoding="async" src="{{img $e.Cover}}" alt="">{{else}}<span class="noimg">{{icon (typeInfo $m.Type).Icon}}</span>{{end}}
+    <span class="play-go">{{icon "play"}}</span>
+    {{if and $m.TotalUnits (gt $e.Progress 0)}}<span class="play-prog"><i style="width:{{$e.ProgressPct}}%"></i></span>{{end}}</span></a>
+  <div class="play-meta"><div><a href="/entry/{{$e.ID}}" title="{{$name}}">{{$name}}</a><small>{{if $t.Ep}}{{tr "Next: episode %s" $t.Ep}}{{else if gt $t.Videos 1}}{{tr "%s videos" $t.Videos}}{{else if $t.Videos}}{{with $m.Year}}{{.}}{{end}}{{else}}{{trn (eq $t.Audio 1) "%s track" "%s tracks" $t.Audio}}{{end}}{{if $t.Subbed}} <span class="sub-ic" title="{{if eq $t.Subbed $t.Videos}}{{tr "Subtitles for every video"}}{{else}}{{tr "Subtitles for %s of %s videos" $t.Subbed $t.Videos}}{{end}}" aria-label="{{tr "Has subtitles"}}">{{icon "subtitles"}}</span>{{end}}</small></div>
+    {{if gt $t.Files 1}}<button type="button" class="mini" data-playnow="{{$e.ID}}" data-next="/play/{{$e.ID}}?f={{$t.Next}}" title="{{tr "Choose what to play"}}" aria-label="{{tr "Choose what to play from %s" $name}}">{{icon "list"}}</button>{{end}}</div>
+</article>{{end}}

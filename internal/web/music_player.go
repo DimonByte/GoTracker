@@ -91,6 +91,7 @@ func (s *Server) musicAlbumJSON(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 404, map[string]string{"error": err.Error()})
 		return
 	}
+	files = s.linkedFiles(e, files)
 	artist := ""
 	if len(e.Media.Creators) > 0 {
 		artist = e.Media.Creators[0].Name
@@ -174,6 +175,7 @@ func (s *Server) musicSongsJSON(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			continue
 		}
+		files = s.linkedFiles(e, files)
 		artist := ""
 		if len(e.Media.Creators) > 0 {
 			artist = e.Media.Creators[0].Name

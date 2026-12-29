@@ -378,6 +378,9 @@ func (s *Server) entryLocalSave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	e.LocalPath = p
+	if p == "" {
+		_ = s.Store.ClearEntryLinks(u.ID, e.ID)
+	}
 	if err := s.Store.UpdateEntry(e); err != nil {
 		redirectMsg(w, r, fmt.Sprintf("/entry/%d#files", e.ID), "", err.Error())
 		return
@@ -1097,6 +1100,7 @@ func (s *Server) entryFileList(e *core.Entry) ([]MediaFile, error) {
 	if err != nil {
 		return nil, err
 	}
+	files = s.linkedFiles(e, files)
 	absolutize(files, s.Store.MediaEpisodes(e.MediaID))
 	return files, nil
 }

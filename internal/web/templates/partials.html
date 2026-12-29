@@ -1,5 +1,5 @@
 {{define "card"}}{{$e := .E}}{{$m := $e.Media}}{{$ti := typeInfo $m.Type}}{{$u := .U}}
-<div class="card{{if $m.IsAdult}} adult{{end}}{{if eq $e.Visibility "blur"}} ent-blur{{end}}" data-id="{{$e.ID}}" draggable="true" data-status="{{$e.Status}}">
+<div class="card{{if $m.IsAdult}} adult{{end}}{{if eq $e.Visibility "blur"}} ent-blur{{end}}" data-id="{{$e.ID}}"{{if fromScan $e}} data-scan="1"{{end}} draggable="true" data-status="{{$e.Status}}">
   <label class="card-check" title="{{tr "Select"}}"><input type="checkbox" class="sel" value="{{$e.ID}}" aria-label="{{tr "Select %s" $m.Title}}"></label>
   <a class="poster" href="/entry/{{$e.ID}}" draggable="false">
     {{if $e.Cover}}<img {{if .Eager}}fetchpriority="high" decoding="sync"{{else}}loading="lazy" decoding="async"{{end}} src="{{img $e.Cover}}" alt="" draggable="false">{{else}}<div class="noimg">{{icon $ti.Icon}}<span>{{$m.Title}}</span></div>{{end}}
@@ -34,7 +34,7 @@
 {{end}}
 
 {{define "row"}}{{$e := .E}}{{$m := $e.Media}}{{$ti := typeInfo $m.Type}}{{$u := .U}}
-<tr class="{{if $m.IsAdult}}adult{{end}}" data-id="{{$e.ID}}" draggable="true">
+<tr class="{{if $m.IsAdult}}adult{{end}}" data-id="{{$e.ID}}"{{if fromScan $e}} data-scan="1"{{end}} draggable="true">
   <td class="selcell"><input type="checkbox" class="sel" value="{{$e.ID}}" aria-label="{{tr "Select"}}"></td>
   <td class="thumb"><a href="/entry/{{$e.ID}}">{{if $e.Cover}}<img decoding="async" loading="lazy" src="{{img $e.Cover}}" alt="">{{end}}</a></td>
   <td><a href="/entry/{{$e.ID}}" class="strong">{{if $u}}{{titleOf $u $m}}{{else}}{{$m.Title}}{{end}}</a> <button class="mini" data-edit="{{$e.ID}}" title="{{tr "Edit"}}">{{icon "edit"}}</button>{{if .ShowType}}<div class="muted small">{{$ti.Singular}}</div>{{end}}</td>
@@ -184,7 +184,7 @@
         <li>{{trh "<b>Public profile</b> (off until you turn it on): other accounts here with one see your name, picture and scores for titles they have scored too. A list file you compare with stays in memory for up to two hours and is never saved"}}</li>
         <li>{{trh "<b>Settings</b> and the provider keys you or an admin enter"}}</li>
         <li>{{trh "<b>Linked accounts:</b> the sign-in tokens of the services you connect for import or sync (AniList, MyAnimeList, Trakt and others)"}}</li>
-        <li>{{trh "<b>Local files:</b> the folders you point it at, what it found there and where you stopped watching"}}</li>
+        <li>{{trh "<b>Local files:</b> the folders you point it at, what scans added or should skip, and where you stopped watching"}}</li>
         <li>{{trh "<b>Books:</b> how far you are, your highlights and their notes, and the name of the device you last read on. An e-reader signs in with a key of its own, kept only as a hash"}}</li>
         <li>{{trh "<b>A cache</b> of details and pictures fetched from online services, and your backups"}}</li>
       </ul>
@@ -193,7 +193,7 @@
     <div>
       <h3>{{icon "globe"}} {{tr "What leaves this computer"}}</h3>
       <ul class="checklist">
-        <li>{{trh "<b>Look-ups:</b> what you search for, and the titles' ids, go to the online services that are on, when you search, add, refresh or scan, and the first time you open a title (everyone in it, and an anime's voice actors and theme songs) or see a studio (its logo). Each of these lookups can be turned off under Data Providers → Other lookups. They see this computer's internet address, as any website does, and a User-Agent that names GoTracker. Your library, notes and scores aren't sent."}}</li>
+        <li>{{trh "<b>Look-ups:</b> what you search for, and the titles' ids, go to the online services that are on, when you search, add, refresh or scan, and the first time you open a title (everyone in it, and an anime's voice actors and theme songs) or see a studio (its logo) or somebody without a picture (their name). Each of these lookups can be turned off under Data Providers → Other lookups. They see this computer's internet address, as any website does, and a User-Agent that names GoTracker. Your library, notes and scores aren't sent."}}</li>
         <li>{{trh "<b>Pictures</b> are downloaded by GoTracker and kept in its cache, so your browser doesn't contact the services for them (unless an admin turns the image cache off). None are fetched from a site that is off."}}</li>
         <li>{{trh "<b>Videos</b> (trailers, anime openings) play from YouTube, Niconico or AnimeThemes only when you press play; those sites then see your browser. YouTube's player is loaded from youtube-nocookie.com and collects data as <1>Google's Privacy Policy</1> describes. GoTracker uses the YouTube API Services for trailer look-ups when an admin adds a key." (tags `<a href="https://policies.google.com/privacy" target="_blank" rel="noopener">`)}}</li>
         <li>{{trh "<b>Sync and import</b> send your list changes to the accounts you connect, and only those. From Komga and Kavita, GoTracker only reads."}}</li>
@@ -401,7 +401,7 @@
 {{define "personPic"}}{{$p := .}}{{$d := .Data}}{{$x := $d.P}}<div class="person-pic-wrap">
     {{if $x.Image}}<img decoding="async" class="person-pic" src="{{img $x.Image}}" alt="{{$x.Name}}" width="150" height="210" data-zoom title="{{tr "Click to view it full size"}}">
     <button type="button" class="btn small ghost person-zoom" data-zoom-src="{{img $x.Image}}" title="{{tr "View the picture full size"}}" aria-label="{{tr "View the picture full size"}}">{{icon "zoom"}}</button>
-    {{else}}<span class="person-pic avatar">{{if eq $x.Kind "character"}}{{icon "mask"}}{{else}}{{icon "user"}}{{end}}</span>{{end}}
+    {{else}}<span class="person-pic avatar" data-face="{{$x.Kind}}|{{$x.Name}}">{{if eq $x.Kind "character"}}{{icon "mask"}}{{else}}{{icon "user"}}{{end}}</span>{{end}}
     <details class="pop person-img-pop"><summary class="btn small ghost wide" title="{{tr "Choose another picture"}}">{{icon "photo"}} {{tr "Change picture"}}</summary>
       <div class="pop-body stack">
         <form method="post" action="/people/edit" enctype="multipart/form-data" class="stack">{{template "csrf" $p}}
@@ -455,9 +455,9 @@
       <span class="gt-label">{{if .Icon}}{{icon .Icon}}{{else}}{{icon "tag"}}{{end}}<b>{{.Name}}</b><small>{{.Count}} {{if eq .Count 1}}{{tr "title"}}{{else}}{{tr "titles"}}{{end}}</small></span></a>{{end}}</div>
 </section>{{end}}{{end}}
 {{/* a portrait, or a mask or a figure where there is none (Kind title: a cover) */}}
-{{define "facePic"}}<span class="fp k-{{.Kind}}">{{if .Image}}<img src="{{img .Image}}" alt="" loading="lazy" decoding="async">{{else}}{{if eq .Kind "character"}}{{icon "mask"}}{{else if eq .Kind "title"}}{{icon "layers"}}{{else}}{{icon "user"}}{{end}}{{end}}</span>{{end}}
+{{define "facePic"}}<span class="fp k-{{.Kind}}"{{if and .Name (not .Image) (ne .Kind "title")}} data-face="{{.Kind}}|{{.Name}}"{{end}}>{{if .Image}}<img src="{{img .Image}}" alt="" loading="lazy" decoding="async">{{else}}{{if eq .Kind "character"}}{{icon "mask"}}{{else if eq .Kind "title"}}{{icon "layers"}}{{else}}{{icon "user"}}{{end}}{{end}}</span>{{end}}
 {{define "avgPill"}}{{if .V}}<span class="scorepill" style="--sc:{{scoreColor .V}}">{{score .RS .V}}</span>{{else}}<span class="muted">–</span>{{end}}{{end}}
 {{define "castPair"}}<div class="cp{{if not .Side}} one{{end}}">
   <a class="cp-a" href="{{.URL}}">{{template "facePic" .}}<b>{{.Name}}</b></a>
-  {{if .Side}}<a class="cp-b" href="{{.SideURL}}">{{template "facePic" (dict "Kind" .SideKind "Image" .SideImage)}}<span>{{.Side}}</span></a>{{end}}
+  {{if .Side}}<a class="cp-b" href="{{.SideURL}}">{{template "facePic" (dict "Kind" .SideKind "Name" .Side "Image" .SideImage)}}<span>{{.Side}}</span></a>{{end}}
   {{with .Note}}<small>{{trv .}}</small>{{end}}</div>{{end}}

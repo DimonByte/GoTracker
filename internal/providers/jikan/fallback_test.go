@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"gotracker/internal/core"
 	"gotracker/internal/meta"
@@ -27,7 +28,8 @@ func serve(t *testing.T, status int, body string) (*httptest.Server, *int32) {
 func withSources(t *testing.T, a, b string) {
 	old := sources
 	sources = []struct{ base, name string }{{a, "Jikan"}, {b, "Tenrai"}}
-	t.Cleanup(func() { sources = old })
+	restUntil.Store(0)
+	t.Cleanup(func() { sources = old; restUntil.Store(0) })
 }
 
 const frieren = `{"data":{"mal_id":52991,"url":"https://myanimelist.net/anime/52991","title":"Sousou no Frieren","title_english":"Frieren","episodes":28}}`
@@ -63,5 +65,32 @@ func TestNotFoundIsNotRetried(t *testing.T) {
 	}
 	if atomic.LoadInt32(tn) != 0 {
 		t.Fatalf("Tenrai was asked %d times after a 404", *tn)
+	}
+}
+
+// Jikan hanging counts as down: Tenrai is asked, and Jikan is left alone for a while.
+func TestHangingJikanIsSkipped(t *testing.T) {
+	var jn int32
+	stop := make(chan bool)
+	j := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&jn, 1)
+		select {
+		case <-stop:
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(func() { close(stop); j.Close() })
+	tr, tn := serve(t, 200, frieren)
+	withSources(t, j.URL, tr.URL)
+	old := firstWait
+	firstWait = 300 * time.Millisecond
+	t.Cleanup(func() { firstWait = old })
+	for range 2 {
+		if m, err := (Jikan{}).Get(meta.AllowLocal(context.Background()), "52991", core.Anime); err != nil || m.Title != "Frieren" {
+			t.Fatalf("%v, %v", m, err)
+		}
+	}
+	if atomic.LoadInt32(&jn) != 1 || atomic.LoadInt32(tn) != 2 {
+		t.Fatalf("calls: jikan %d, tenrai %d", jn, *tn)
 	}
 }

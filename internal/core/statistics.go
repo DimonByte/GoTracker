@@ -480,6 +480,43 @@ func (s *Store) IgnoreDuplicate(userID int64, ids []int64) {
 	}
 }
 
+// combineEntry gives keep what is further along or missing from o: progress,
+// score, status, dates, owned, favourite and notes.
+func combineEntry(keep, o *Entry) {
+	if o.Progress > keep.Progress {
+		keep.Progress = o.Progress
+	}
+	if keep.Score == nil && o.Score != nil {
+		keep.Score = o.Score
+	}
+	if statusRank(o.Status) > statusRank(keep.Status) {
+		keep.Status = o.Status
+	}
+	if o.StartDate != "" && (keep.StartDate == "" || o.StartDate < keep.StartDate) {
+		keep.StartDate = o.StartDate
+	}
+	if o.EndDate != "" && (keep.EndDate == "" || o.EndDate > keep.EndDate) {
+		keep.EndDate = o.EndDate
+	}
+	if o.Repeats > keep.Repeats {
+		keep.Repeats = o.Repeats
+	}
+	if o.PlaytimeMin > keep.PlaytimeMin {
+		keep.PlaytimeMin = o.PlaytimeMin
+	}
+	keep.Owned = keep.Owned || o.Owned
+	keep.Favorite = keep.Favorite || o.Favorite
+	if o.OwnedFormat != "" && keep.OwnedFormat == "" {
+		keep.OwnedFormat = o.OwnedFormat
+	}
+	if strings.TrimSpace(o.Notes) != "" && !strings.Contains(keep.Notes, o.Notes) {
+		if keep.Notes != "" {
+			keep.Notes += "\n\n"
+		}
+		keep.Notes += o.Notes
+	}
+}
+
 // MergeEntries merges other entries into keep: combining progress, scores, dates,
 // notes, lists, activity and external ids, then deletes the others.
 func (s *Store) MergeEntries(userID, keepID int64, otherIDs []int64) error {
@@ -495,38 +532,7 @@ func (s *Store) MergeEntries(userID, keepID int64, otherIDs []int64) error {
 		if err != nil {
 			continue
 		}
-		if o.Progress > keep.Progress {
-			keep.Progress = o.Progress
-		}
-		if keep.Score == nil && o.Score != nil {
-			keep.Score = o.Score
-		}
-		if statusRank(o.Status) > statusRank(keep.Status) {
-			keep.Status = o.Status
-		}
-		if o.StartDate != "" && (keep.StartDate == "" || o.StartDate < keep.StartDate) {
-			keep.StartDate = o.StartDate
-		}
-		if o.EndDate != "" && (keep.EndDate == "" || o.EndDate > keep.EndDate) {
-			keep.EndDate = o.EndDate
-		}
-		if o.Repeats > keep.Repeats {
-			keep.Repeats = o.Repeats
-		}
-		if o.PlaytimeMin > keep.PlaytimeMin {
-			keep.PlaytimeMin = o.PlaytimeMin
-		}
-		keep.Owned = keep.Owned || o.Owned
-		keep.Favorite = keep.Favorite || o.Favorite
-		if o.OwnedFormat != "" && keep.OwnedFormat == "" {
-			keep.OwnedFormat = o.OwnedFormat
-		}
-		if strings.TrimSpace(o.Notes) != "" && !strings.Contains(keep.Notes, o.Notes) {
-			if keep.Notes != "" {
-				keep.Notes += "\n\n"
-			}
-			keep.Notes += o.Notes
-		}
+		combineEntry(keep, o)
 		// fill missing metadata from the other media
 		km, om := keep.Media, o.Media
 		if km.ID != om.ID {

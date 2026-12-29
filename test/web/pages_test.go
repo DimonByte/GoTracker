@@ -116,7 +116,7 @@ func TestEveryPageRenders(t *testing.T) {
 	st.SaveUserSettings(u.ID, set)
 	skipped := map[string]string{}
 	more := []string{"/disc", "/goals", "/grid", "/library/health", "/limits", "/lists/1", "/party", "/people", "/people?kind=character", "/people/view?kind=person&name=Jane+Actor", "/people/view?kind=character&name=Hero",
-		"/people/peek?kind=person&name=Jane+Actor", "/playnow", "/plays", "/radar", "/rank", "/rank?type=tv", "/scan", "/schedule", "/screenshots", "/seasons", "/seasons?view=list", "/studios",
+		"/people/peek?kind=person&name=Jane+Actor", "/playnow", "/plays", "/radar", "/rank", "/rank?type=tv", "/scan", "/schedule", "/local/added", "/local/added?show=ignored", "/screenshots", "/seasons", "/seasons?view=list", "/studios",
 		"/tv", "/tv/library/tv", fmt.Sprintf("/tv/entry/%d", e.ID), "/tv/playnow", "/tv/search?q=test", "/tv/recommendations", "/watch-orders", "/welcome", "/welcome?step=2", "/favorites/tiers", "/admin/errlog",
 		fmt.Sprintf("/entry/%d/cast", e.ID), fmt.Sprintf("/entry/%d/staff", e.ID), fmt.Sprintf("/entry/%d/history", e.ID), "/tags/peek?name=Drama&kind=genre", "/cache", "/library/all?hidden=1", "/library/tv?tab=stats", "/library/tv?similar=1"}
 	for _, design := range [][4]string{{}, {"a", "b", "a", "b"}, {"b", "b", "classic", "c"}} {

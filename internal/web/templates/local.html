@@ -2,8 +2,9 @@
 <div class="page-head">
   <div><h1>{{icon "folder"}} {{tr "Local files"}}</h1>
   <p class="muted">{{if $d.Total}}{{trn (eq $d.Total 1) "%s title linked to files on this server" "%s titles linked to files on this server" $d.Total}}{{if $d.Files}}{{tr ", %s files (%s)" $d.Files (bytes $d.Size)}}{{if or $d.Type $d.Q}} {{tr "in this list"}}{{end}}{{end}}.{{else}}{{tr "The videos, books, comics and games on this server that belong to your titles."}}{{end}}</p></div>
+  <div class="row gap wrap"><a class="btn ghost" href="/local/added">{{icon "clock"}} {{tr "Added by scans"}}</a>
   {{if $d.Folders}}<form method="post" action="/local/scan" class="row gap" data-busy="{{tr "Looking through your media folders…"}}">{{template "csrf" $p}}<input type="hidden" name="type" value="{{$d.Type}}">
-    <button class="btn primary" title="{{tr "Look through the media folders for files that aren't linked yet"}}">{{icon "scan"}} {{tr "Find new files"}}{{with $d.Type}} {{tr "for %s" ((typeInfo .).Name)}}{{end}}</button></form>{{end}}
+    <button class="btn primary" title="{{tr "Look through the media folders for files that aren't linked yet"}}">{{icon "scan"}} {{tr "Find new files"}}{{with $d.Type}} {{tr "for %s" ((typeInfo .).Name)}}{{end}}</button></form>{{end}}</div>
 </div>
 {{with $d.Moved}}<div class="flash ok">{{icon "check"}} {{tr "%s title" .}}{{if gt . 1}}s{{end}} {{tr "had moved to another media folder and"}} {{if gt . 1}}{{tr "were"}}{{else}}{{tr "was"}}{{end}} {{tr "relinked to the new location."}}</div>{{end}}
 <section class="lf-folders" aria-label="{{tr "Media folders"}}">
@@ -33,10 +34,12 @@
     </div>
   </details>
 </form>
-<form method="post" action="/local/clear" id="localClear">{{template "csrf" $p}}<input type="hidden" name="type" value="{{$d.Type}}"></form>
+<form method="post" action="/local/clear" id="localClear">{{template "csrf" $p}}<input type="hidden" name="back" value="{{$p.Req.URL.RequestURI}}"><input type="hidden" name="type" value="{{$d.Type}}"></form>
 <div class="bulkbar local-selbar" data-local-selbar hidden>
   <span><b data-sel-count>0</b> {{tr "selected"}}</span>
   <button class="btn small" form="localClear" name="mode" value="selected" data-confirm="{{tr "Unlink the ticked titles? Your files aren't deleted."}}">{{icon "x"}} {{tr "Unlink"}}</button>
+  <button class="btn small" form="localClear" formaction="/local/added" name="do" value="hide" title="{{tr "Move them to the Hidden page. Scans leave them alone."}}">{{icon "eye-off"}} {{tr "Hide"}}</button>
+  <button class="btn small danger" form="localClear" formaction="/local/added" name="do" value="remove" data-confirm="{{tr "Remove the ticked titles and their history from your library? Scans won't add them again, and your files aren't deleted."}}">{{icon "trash"}} {{tr "Remove"}}</button>
   <span class="muted small">{{tr "Your files stay where they are."}}</span>
 </div>
 {{if not $d.Rows}}<div class="empty"><p>{{tr "Nothing matches."}} <a href="/local{{with $d.Type}}?type={{.}}{{end}}">{{tr "Clear the filter"}}</a></p></div>{{else}}

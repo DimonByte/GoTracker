@@ -203,6 +203,7 @@ func (s *Server) addLocalJob(u *core.User, byType map[core.MediaType][]string, f
 	}
 	return s.Jobs.Start(u.ID, name, func(ctx context.Context, j *core.Job) error {
 		meta.ResetDown()
+		before := s.scannedNow(u)
 		for _, ti := range core.AllTypes() {
 			ps := byType[ti.Key]
 			if len(ps) == 0 {
@@ -214,13 +215,17 @@ func (s *Server) addLocalJob(u *core.User, byType map[core.MediaType][]string, f
 		if n := s.digitalCopyPass(u); n > 0 {
 			j.Logf("Added a Digital copy to %d entries whose local files are complete", n)
 		}
+		s.scannedNext(u, j, before)
 		return nil
 	})
 }
 
 // addLocalItems adds folders / files from the media folders to one library.
 func (s *Server) addLocalItems(ctx context.Context, u *core.User, t core.MediaType, paths []string, fetch, writeTags bool, j *core.Job) imports.Summary {
-	opt := imports.Options{UserID: u.ID, Mode: "merge", FetchMeta: fetch, ImagesDir: s.Store.ImagesDir()}
+	opt := imports.Options{UserID: u.ID, Mode: "merge", FetchMeta: fetch, ImagesDir: s.Store.ImagesDir(),
+		OnAdded: func(it imports.Item, e *core.Entry) {
+			s.noteScanned(u, core.ScanPathKey(it.LocalPath), it.LocalPath, e)
+		}}
 	var items []imports.Item
 	var tmpCovers []string
 	fresh := false // the local sources were read again for this run
@@ -513,15 +518,15 @@ func (s *Server) autoAddMedia(ctx context.Context, u *core.User, t core.MediaTyp
 		}
 	}
 	entries, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: t, Limit: 100000, Sort: "title"})
-	known := map[string]bool{}
-	for _, e := range entries {
-		if e.LocalPath != "" {
-			known[e.LocalPath] = true
-		}
+	known := map[string]bool{} // in any library: a folder can be linked to an entry of another one
+	placed, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, HasLocal: true, Limit: 100000})
+	for _, e := range placed {
+		known[e.LocalPath] = true
 	}
+	links := s.linkedPaths(u)
 	var fresh []scanCandidate
 	for _, c := range cands {
-		if !known[c.Path] {
+		if !known[c.Path] && !links.path(c.Path) {
 			fresh = append(fresh, c)
 		}
 	}

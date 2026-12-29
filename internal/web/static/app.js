@@ -1216,9 +1216,14 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
         f.referrerPolicy = "strict-origin";
         f.title = d.title || T("Trailer");
         const vid = d.src.split("/").pop();
-        f.src = d.kind === "youtube"
+        const src = d.kind === "youtube"
           ? `${d.src}?${auto ? "autoplay=1&mute=1&" : ""}playsinline=1&rel=0&loop=1&playlist=${encodeURIComponent(vid)}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`
           : d.src + (auto ? "?autoplay=1" : "");
+        // one that starts by itself is loaded once more than half of it is on the screen (YouTube's rule)
+        if (auto && "IntersectionObserver" in window) {
+          const io = new IntersectionObserver((es) => { if (es.some((x) => x.intersectionRatio > 0.5)) { io.disconnect(); f.src = src; } }, { threshold: [0.51] });
+          io.observe(f);
+        } else f.src = src;
         wrap.append(f);
         wrap.classList.add("is-embed"); // nothing may sit on top of a YouTube / Niconico player
         if (d.kind === "youtube") {
@@ -2441,7 +2446,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     item(T("Open"), () => { location.href = `/entry/${id}`; });
     item(T("Open in a new tab"), () => { window.open(`/entry/${id}`, "_blank"); });
     sep();
-    item("+1 progress", async () => { const j = await post(`/entry/${id}/quick`, { action: "inc" }); toast(T("Progress: %s%s", j.progress, j.total ? "/" + j.total : "")); reloadKeep(); });
+    item(T("+1 progress"), async () => { const j = await post(`/entry/${id}/quick`, { action: "inc" }); toast(T("Progress: %s%s", j.progress, j.total ? "/" + j.total : "")); reloadKeep(); });
     item(T("Edit score…"), async () => {
       const v = prompt(T("Score for “%s” (empty clears it):", title));
       if (v === null) return;
@@ -2458,6 +2463,17 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     item(T("Scan for metadata (refresh)"), async () => { toast(T("Refreshing metadata…")); await post(`/entry/${id}/refresh`, {}); toast(T("Metadata refreshed")); reloadKeep(); });
     item(T("Find / replace metadata…"), () => { location.href = `/entry/${id}/enrich`; });
     sep();
+    // hiding, and for what a scan can find (it has files, or is from a game
+    // store) hiding or removing so that scans don't add it again
+    const scanned = host.dataset.scan === "1";
+    if (scanned) item(T("Link to another title…"), () => window.gtLinkEntry([id], title, () => host.remove()));
+    if (new URLSearchParams(location.search).get("hidden") === "1") item(T("Show it again"), async () => { await post(`/entry/${id}/visibility`, { v: "" }); toast(T("Shown normally")); host.remove(); });
+    else if (scanned) item(T("Hide, and skip it in scans"), async () => { const j = await post("/local/added", { do: "hide", ids: id }); toast(j.msg); host.remove(); });
+    else item(T("Hide"), async () => { await post(`/entry/${id}/visibility`, { v: "hidden" }); toast(T("Hidden: it's now only on the Hidden page")); host.remove(); });
+    if (scanned) item(T("Remove, and skip it in scans…"), async () => {
+      if (!confirm(T("Remove “%s” and its history from your library? Scans won't add it again, and your files aren't deleted.", title))) return;
+      const j = await post("/local/added", { do: "remove", ids: id }); toast(j.msg); host.remove();
+    }, "danger");
     item(T("Delete entry…"), async () => {
       if (!confirm(T("Remove “%s” from your library? This can't be undone.", title))) return;
       await post(`/entry/${id}/delete`, {}); toast(T("Removed")); host.remove();
@@ -3074,7 +3090,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeLB(); });
 
   // ---------- library filters apply themselves ----------
-  $$("form[data-autosubmit]").forEach((f) => {
+  window.gtAutosubmit = (f) => {
     let t;
     f.addEventListener("change", (e) => {
       if (e.target.closest(".adv-filters")) return; // the filter window applies with its own button
@@ -3100,7 +3116,8 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
       if (f.id === "libFilters" && window.gtLibGo?.(to.href, "", true)) return;
       (window.gtGo || ((u) => { location.href = u; }))(to.pathname + to.search);
     });
-  });
+  };
+  $$("form[data-autosubmit]").forEach(window.gtAutosubmit);
   // genre filter: "Search genres…" turns the list into a search box
   $$("[data-genre-select]").forEach((sel) => sel.addEventListener("change", () => {
     if (sel.value !== "__search") return;
@@ -3126,9 +3143,11 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
     bulkbar.hidden = n === 0 && !document.body.classList.contains("selecting");
   };
   document.addEventListener("gt:swapped", () => updateBulk());
-  $("#selectMode")?.addEventListener("click", (e) => {
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest?.("#selectMode");
+    if (!b) return;
     document.body.classList.toggle("selecting");
-    e.currentTarget.classList.toggle("on");
+    b.classList.toggle("on");
     if (!document.body.classList.contains("selecting")) $$(".sel").forEach((c) => (c.checked = false));
     updateBulk();
   });
@@ -4237,7 +4256,7 @@ ${k} = ${g[k]}` : "");
       if (qb) qb.classList.toggle("off-tab", name !== "overview"); // the quick bar belongs to Overview
     };
     tabs.addEventListener("click", (e) => { const a = e.target.closest("a[data-tab]"); if (!a) return; e.preventDefault(); show(a.dataset.tab); history.replaceState(null, "", "#" + a.dataset.tab); });
-    show(new URLSearchParams(location.search).get("tab") || location.hash.slice(1) || tabs.dataset.first || "overview");
+    show(new URLSearchParams(location.search).get("tab") || location.hash.slice(1) || "overview");
     // a link elsewhere on the page that opens a tab (the quick bar's "Season scores")
     document.addEventListener("click", (e) => {
       const a = e.target.closest("a[data-open-tab]");
@@ -4415,30 +4434,41 @@ ${k} = ${g[k]}` : "");
     if (!form || !inp || !box) return;
     const groups = [["titles", T("In your library")], ["people", T("People")], ["characters", T("Characters")], ["studios", T("Studios")], ["tags", T("Genres & tags")]];
     let t = null, seq = 0;
-    // ---- quick commands: "/a Frieren" searches anime, "/s Trigger" studios… ----
+    // ---- quick commands: "/a Frieren" searches anime, "/s Frieren" goes online, "/st Trigger" studios… ----
     const sel = form.querySelector('select[name="type"]');
     const cmdChip = form.querySelector(".search-cmd");
     const icBox = form.querySelector(".search-ic");
     const icons = $("#searchIcons");
     const has = (v) => !!sel?.querySelector(`option[value="${v}"]`);
     const webOpt = sel?.querySelector('option[value^="web:"]'); // your search engine comes first
+    const libM = /^\/library\/([a-z]+)\/?$/.exec(location.pathname); // a library's own page
+    const lib = libM && libM[1] !== "all" ? libM[1] : "";
     const CMDS = [
-      ["a", "anime", T("Anime")], ["m", "movie", T("Movies")], ["tv", "tv", "TV shows"], ["b", "book", T("Books")],
+      ["s", "online", T("Search online")],
+      ["a", "anime", T("Anime")], ["m", "movie", T("Movies")], ["tv", "tv", T("TV shows")], ["b", "book", T("Books")],
       ["ma", "manga", T("Manga")], ["co", "comic", T("Comics")], ["g", "game", T("Games")], ["vn", "vn", T("Visual novels")],
       ["mu", "music", T("Music")], ["p", "podcast", T("Podcasts")], ["bg", "boardgame", T("Board games")], ["f", "fanfic", T("Fanfiction")],
       ["th", "theatre", T("Theatre")], ["cr", "course", T("Courses")], ["mod", "mod", T("Mods")],
       ["off", "local", T("Your library (offline)")], ["l", "local", T("Your library (offline)")],
-      ["s", "studios", T("Studios & publishers")], ["c", "people", T("Characters & staff")], ["t", "tags", T("Genres & tags")],
+      ["st", "studios", T("Studios & publishers")], ["c", "people", T("Characters & staff")], ["t", "tags", T("Genres & tags")],
       ["web", webOpt?.value || "web:google", T("The web (%s)", webOpt?.textContent || T("Google"))], ["ddg", "web:ddg", T("The web (DuckDuckGo)")],
     ];
-    let mode = ""; // studios | people | tags: your library only, one kind of result
+    let mode = ""; // studios | people | tags: your library only, one kind of result; online: the sites, never your library
+    // the library an online search is for: the one chosen, else this page's, else the last one searched
+    const isLib = (v) => !!v && v !== "local" && !v.startsWith("web:") && has(v);
+    const pickOnline = () => {
+      if (!sel || isLib(sel.value)) return;
+      let last = ""; try { last = localStorage.getItem("gt-online-type") || ""; } catch (e) {}
+      const v = [lib, last, sel.options[0]?.value].find(isLib);
+      if (v) sel.value = v;
+    };
     const paintIcon = () => {
       if (!icBox || !icons) return;
-      const k = mode || (sel?.value || "").replace(/^web:.*/, "web");
+      const k = (mode === "online" ? "" : mode) || (sel?.value || "").replace(/^web:.*/, "web");
       const src = icons.content.querySelector(`[data-k="${k}"]`);
       icBox.textContent = "";
       if (src) icBox.append(...[...src.childNodes].map((n) => n.cloneNode(true)));
-      icBox.title = mode ? CMDS.find((c) => c[1] === mode)?.[2] || "" : sel?.selectedOptions[0]?.textContent || "";
+      icBox.title = mode && mode !== "online" ? CMDS.find((c) => c[1] === mode)?.[2] || "" : sel?.selectedOptions[0]?.textContent || "";
     };
     const setMode = (m, label) => {
       mode = m;
@@ -4451,14 +4481,18 @@ ${k} = ${g[k]}` : "");
       const c = CMDS.find((x) => x[0] === m[1].toLowerCase());
       if (!c) return false;
       inp.value = inp.value.slice(m[0].length);
-      if (["studios", "people", "tags"].includes(c[1])) { if (has("local")) sel.value = "local"; setMode(c[1], c[2]); }
-      else if (sel && has(c[1])) { sel.value = c[1]; setMode("", ""); sel.dispatchEvent(new Event("change", { bubbles: true })); }
+      if (c[1] === "online") {
+        if (sel) { pickOnline(); setMode("online", T("Online")); }
+        else toast(T("Online services are off, so this searches your library."));
+      }
+      else if (["studios", "people", "tags"].includes(c[1])) { if (has("local")) sel.value = "local"; setMode(c[1], c[2]); }
+      else if (sel && has(c[1])) { sel.value = c[1]; if (mode !== "online" || !isLib(c[1])) setMode("", ""); sel.dispatchEvent(new Event("change", { bubbles: true })); }
       return true;
     };
     const showHelp = () => {
       box.textContent = "";
       const h = document.createElement("div"); h.className = "fr-head"; h.textContent = T("Quick commands — type one, then a space"); box.append(h);
-      CMDS.filter((c, i) => CMDS.findIndex((x) => x[1] === c[1]) === i && (["studios", "people", "tags"].includes(c[1]) || has(c[1]))).forEach((c) => {
+      CMDS.filter((c, i) => CMDS.findIndex((x) => x[1] === c[1]) === i && (["studios", "people", "tags"].includes(c[1]) || (c[1] === "online" ? !!sel : has(c[1])))).forEach((c) => {
         const b = document.createElement("button"); b.type = "button"; b.className = "fr-hit fr-cmd";
         const k = document.createElement("code"); k.textContent = "/" + c[0];
         const sp = document.createElement("span"); sp.textContent = c[2];
@@ -4468,12 +4502,10 @@ ${k} = ${g[k]}` : "");
       });
       box.hidden = false;
     };
-    sel?.addEventListener("change", () => { if (sel.value !== "local") setMode("", ""); paintIcon(); });
+    sel?.addEventListener("change", () => { if (mode === "online" ? !isLib(sel.value) : sel.value !== "local") setMode("", ""); paintIcon(); });
     cmdChip?.addEventListener("click", () => { setMode("", ""); inp.focus(); });
     inp.addEventListener("keydown", (e) => { if (e.key === "Backspace" && !inp.value && mode) setMode("", ""); });
     // on a library page, search can stay offline (in this library) until you ask for online
-    const libM = /^\/library\/([a-z]+)\/?$/.exec(location.pathname);
-    const lib = libM && libM[1] !== "all" ? libM[1] : "";
     const libOnly = () => { try { return !!lib && localStorage.getItem("gt-lib-offline") !== "0"; } catch (e) { return !!lib; } };
     // the box's hint says what typing does: on a library page that is "this
     // library only" unless the tick box under the results is off
@@ -4485,6 +4517,8 @@ ${k} = ${g[k]}` : "");
     form.addEventListener("submit", (e) => {
       applyCmd();
       const q = inp.value.trim();
+      if (isLib(sel?.value) && (mode === "online" || !libOnly())) try { localStorage.setItem("gt-online-type", sel.value); } catch (er) {}
+      if (mode === "online") return; // sent as it is: the online search page
       if (!mode && q && libOnly() && !form.dataset.online) { e.preventDefault(); goLib(q, lib); return; }
       delete form.dataset.online;
       if (!mode || !q) return;
@@ -4501,6 +4535,11 @@ ${k} = ${g[k]}` : "");
       const q = inp.value.trim();
       if (q.length < 2) { box.hidden = true; return; }
       const my = ++seq;
+      if (mode === "online") { // nothing is looked up until you press Enter or this
+        const b = document.createElement("button"); b.type = "submit"; b.className = "fr-all";
+        b.textContent = T("Search online for “%s” →", q);
+        box.replaceChildren(b); box.hidden = false; return;
+      }
       try {
         // settings come from the same box (there's no second search in the top bar)
         const setsP = mode ? Promise.resolve(null) : fetch(`/settings/find?q=${encodeURIComponent(q)}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -7120,7 +7159,10 @@ ${k} = ${g[k]}` : "");
 
 // ---------- library: the status tabs stay at the top while scrolling (without the banner) ----------
 (() => {
-  const tabs = document.querySelector(".lib-head .status-tabs");
+  // (in the Workbench design they are in the filters down the side, which stay; the bar still
+  // comes, with the buttons from the top of the page, once that top has scrolled away)
+  const side = document.querySelector(".lw-facets .status-tabs");
+  const tabs = document.querySelector(".lib-head .status-tabs") || side;
   if (!tabs || !("IntersectionObserver" in window)) return;
   const bar = document.createElement("div");
   bar.className = "stuck-tabs";
@@ -7139,7 +7181,8 @@ ${k} = ${g[k]}` : "");
   const still = document.body.classList.contains("bar-static");
   const top = () => (still ? 0 : pill()
     ? (document.getElementById("sidebar")?.getBoundingClientRect().bottom || 0) - 1
-    : (document.querySelector(".topbar")?.getBoundingClientRect().bottom || 0));
+    // (with one bar at the top, the search and buttons are inside the menu's bar and lower than it)
+    : (document.querySelector("body.side-top.top-merged .sidebar") || document.querySelector(".topbar"))?.getBoundingClientRect().bottom || 0);
   // the page's own filter box, to hand while scrolling: it filters this list
   // (the search in the top bar looks elsewhere too), and both boxes say the same
   const q = document.querySelector("#libFilters input[name=q]");
@@ -7162,6 +7205,7 @@ ${k} = ${g[k]}` : "");
   }
   const place = () => {
     const c = (pill() ? document.getElementById("sidebar") : document.querySelector(".content")).getBoundingClientRect();
+    if (side) document.body.style.setProperty("--stuck-b", Math.round(top() + bar.offsetHeight + (still && pill() ? 10 : 0)) + "px"); // the columns move below it
     bar.style.top = top() + "px"; bar.style.left = c.left + "px"; bar.style.width = c.width + "px";
     edge();
   };
@@ -7175,8 +7219,9 @@ ${k} = ${g[k]}` : "");
     const show = !en.isIntersecting && en.boundingClientRect.top < top() + 1;
     if (show) place();
     bar.classList.toggle("on", show);
+    if (side) document.body.classList.toggle("lw-stuck", show);
     document.body.classList.toggle("pill-ext", show && pill() && !still);
-  }, { rootMargin: `-${Math.round(top())}px 0px 0px 0px` }).observe(tabs);
+  }, { rootMargin: `-${Math.round(top())}px 0px 0px 0px` }).observe(side ? side.closest(".lw")?.previousElementSibling || tabs : tabs);
   addEventListener("resize", () => bar.classList.contains("on") && place());
 })();
 
@@ -7780,11 +7825,12 @@ document.addEventListener("click", (e) => {
 
 // ---------- pick one of your titles: cover, kind and description as you type ----------
 (() => {
-  document.querySelectorAll("[data-title-pick]").forEach((box) => {
+  // picked(id, title): instead of sending the form it is in
+  window.gtTitlePick = (box, picked) => {
     const hid = box.querySelector("input[type=hidden]"), q = box.querySelector(".title-pick-q"), list = box.querySelector(".title-pick-list");
     if (!hid || !q || !list) return;
     let t = 0, seq = 0;
-    const choose = (id, title) => { hid.value = id; q.value = title; list.hidden = true; hid.form?.requestSubmit(); };
+    const choose = (id, title) => { hid.value = id; q.value = title; list.hidden = true; if (picked) picked(id, title); else hid.form?.requestSubmit(); };
     const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
     q.addEventListener("input", () => {
       clearTimeout(t);
@@ -7822,7 +7868,8 @@ document.addEventListener("click", (e) => {
       if (e.key === "Escape") { list.hidden = true; q.focus(); }
     });
     document.addEventListener("click", (e) => { if (!box.contains(e.target)) list.hidden = true; });
-  });
+  };
+  document.querySelectorAll("[data-title-pick]").forEach((box) => window.gtTitlePick(box));
 })();
 
 // ---------- add / edit entry: cast & characters, with pictures as you type ----------
@@ -7959,7 +8006,7 @@ document.addEventListener("click", (e) => {
     const qb = document.getElementById("quickbar");
     if (qb && qb.dataset.entry) {
       const id = qb.dataset.entry, name = (document.querySelector(".entry-head h1, h1")?.textContent || "this title").trim();
-      out.push({ label: T("Mark the next episode / chapter done"), sub: name, ic: "plus", run: () => quick(id, { action: "inc" }, "+1 progress") });
+      out.push({ label: T("Mark the next episode / chapter done"), sub: name, ic: "plus", run: () => quick(id, { action: "inc" }, T("+1 progress")) });
       out.push({ label: T("Undo one episode / chapter"), sub: name, ic: "minus", run: () => quick(id, { action: "dec" }, "−1 progress") });
       out.push({ label: T("Toggle favourite"), sub: name, ic: "heart", run: () => quick(id, { action: "favorite" }, T("Favourite changed")) });
       out.push({ label: T("Toggle owned"), sub: name, ic: "box", run: () => quick(id, { action: "owned" }, T("Owned changed")) });
@@ -9214,10 +9261,10 @@ document.addEventListener("change", (e) => { const c = e.target.closest?.("input
   }
 
   // logos are looked up in the background the first time: show them as they come
-  let tries = 0;
+  let tries = 0, logoTimer = 0;
   const logos = async () => {
     const want = [...document.querySelectorAll("[data-studio-logo]")];
-    if (!want.length || tries++ > 5) return;
+    if (!want.length || tries++ > 13) return;
     const q = new URLSearchParams(); [...new Set(want.map((x) => x.dataset.studioLogo))].slice(0, 100).forEach((n) => q.append("n", n));
     const got = await fetch("/studios/logos?" + q, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
     want.forEach((x) => {
@@ -9226,9 +9273,10 @@ document.addEventListener("change", (e) => { const c = e.target.closest?.("input
       if (x.classList.contains("kv-logo")) im.className = "kv-logo";
       im.onload = () => x.replaceWith(im); im.src = u;
     });
-    setTimeout(logos, 2500 * tries);
+    logoTimer = setTimeout(logos, Math.min(2500 * tries, 10000));
   };
-  if (document.querySelector("[data-studio-logo]")) setTimeout(logos, 1500);
+  window.gtLogos = () => { clearTimeout(logoTimer); tries = 0; if (document.querySelector("[data-studio-logo]")) logoTimer = setTimeout(logos, 1500); };
+  window.gtLogos();
 })();
 
 // ---------- start a game from its card; the titles a person or character is in ----------
@@ -9408,7 +9456,7 @@ document.addEventListener("click", async (e) => {
   b.disabled = false;
 });
 
-// ---------- tags & studios (Workbench): narrow the list while typing, keep its place ----------
+// ---------- tags & genres, studios (Workbench): narrow the list while typing, keep its place ----------
 (() => {
   const list = document.querySelector("[data-td-list]"), find = document.querySelector("[data-td-find]");
   if (!list) return;
@@ -9417,6 +9465,81 @@ document.addEventListener("click", async (e) => {
   try { at = JSON.parse(sessionStorage.getItem("gt.tdesk") || "null"); } catch (e) {}
   if (at && at.p === location.pathname) list.scrollTop = at.y;
   list.addEventListener("click", (e) => { if (e.target.closest(".td-row")) try { sessionStorage.setItem("gt.tdesk", JSON.stringify({ p: location.pathname, y: list.scrollTop })); } catch (err) {} });
+  // another tag or studio: the outline slides to it and only what is beside the list changes
+  const same = (a, href) => { const x = new URL(a.href).searchParams, y = new URL(href, location.href).searchParams; return x.get("name")?.toLowerCase() === y.get("name")?.toLowerCase() && (x.get("kind") || "") === (y.get("kind") || ""); };
+  const rowFor = (href) => [...list.querySelectorAll(".td-row")].find((a) => same(a, href));
+  const mark = (to) => {
+    const from = list.querySelector(".td-row.on");
+    if (from === to) return;
+    const spot = (el) => ({ x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight });
+    from?.classList.remove("on"); from?.removeAttribute("aria-current");
+    to.classList.add("on"); to.setAttribute("aria-current", "true");
+    list.querySelector(".td-ink")?.remove(); list.classList.remove("moving");
+    if (!from || from.hidden || !from.offsetParent || window.gtMotionOff()) return;
+    const a = spot(from), b = spot(to), ink = document.createElement("i");
+    ink.className = "td-ink"; ink.setAttribute("aria-hidden", "true"); ink.style.cssText = to.style.cssText;
+    Object.assign(ink.style, { left: b.x + "px", top: b.y + "px", width: b.w + "px", height: b.h + "px" });
+    list.append(ink); list.classList.add("moving");
+    const done = () => { if (ink.isConnected) { ink.remove(); list.classList.remove("moving"); } };
+    ink.animate([{ transform: `translate(${a.x - b.x}px, ${a.y - b.y}px)` }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.3,.7,.2,1)" }).finished.then(done, done);
+    setTimeout(done, 600);
+  };
+  let seq = 0, shown = location.pathname + location.search;
+  const home = new URLSearchParams(location.search).has("name") ? null : list.querySelector(".td-row.on"); // the one an address without a name opens
+  const show = async (href, row, push) => {
+    const my = ++seq;
+    mark(row);
+    row.scrollIntoView({ block: "nearest", behavior: window.gtMotionOff() ? "auto" : "smooth" });
+    const main = document.querySelector(".td-main");
+    main.setAttribute("aria-busy", "true");
+    let doc;
+    try {
+      const r = await fetch(href, { credentials: "same-origin" });
+      if (!r.ok || r.redirected) throw new Error(r.status);
+      doc = new DOMParser().parseFromString(await r.text(), "text/html");
+    } catch (e) { if (my === seq) location.href = href; return; }
+    if (my !== seq) return; // another one was picked meanwhile
+    const got = doc.querySelector(".td-main"), head = doc.querySelector(".content > .page-head");
+    if (!got || !head) { location.href = href; return; }
+    const next = document.importNode(got, true);
+    const tools = main.querySelector(".td-tools"); // the same for every tag: stays as it is, open or not
+    if (tools) next.querySelector(".td-tools")?.replaceWith(tools);
+    const covers = [...next.querySelectorAll("img:not([loading=lazy])")].slice(0, 12);
+    await Promise.race([Promise.allSettled(covers.map((im) => im.decode())), new Promise((ok) => setTimeout(ok, 200))]);
+    if (my !== seq) return;
+    if (push) { history.pushState({ gtTag: 1 }, "", href); window.gtTrailAdd?.(); }
+    shown = location.pathname + location.search;
+    document.title = doc.title;
+    if (document.body.classList.contains("selecting")) document.body.classList.remove("selecting");
+    main.replaceWith(next);
+    const oldHead = document.querySelector(".content > .page-head");
+    oldHead?.replaceWith(document.importNode(head, true));
+    // the picture behind the page fades over to the new one
+    const art = doc.querySelector(".td-art"), was = document.querySelectorAll(".td-art");
+    if (art) { const nu = document.importNode(art, true); document.querySelector(".content > .page-head").before(nu); if (!window.gtMotionOff()) nu.classList.add("in"); }
+    was.forEach((x) => { if (window.gtMotionOff()) { x.remove(); return; } x.classList.add("out"); setTimeout(() => x.remove(), 400); });
+    next.querySelectorAll("form[data-autosubmit]").forEach((f) => window.gtAutosubmit?.(f));
+    next.querySelectorAll("[data-title-pick]").forEach((b) => { if (!b.closest(".td-tools")) window.gtTitlePick?.(b); });
+    window.gtPaneIn?.(next);
+    window.gtLogos?.();
+    document.dispatchEvent(new CustomEvent("gt:swapped"));
+    const top = next.getBoundingClientRect().top;
+    if (innerWidth <= 860) next.scrollIntoView({ block: "start" }); else if (top < 0) scrollTo(0, 0);
+  };
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest?.(".td-row, .td-often a");
+    if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const row = a.classList.contains("td-row") ? a : rowFor(a.href);
+    if (!row) return;
+    e.preventDefault();
+    if (row.classList.contains("on") && a === row) return;
+    show(row.href, row, true);
+  }, true);
+  addEventListener("popstate", () => {
+    if (location.pathname + location.search === shown || document.documentElement.classList.contains("shelled")) return;
+    const row = new URLSearchParams(location.search).has("name") ? rowFor(location.href) : home;
+    if (row) show(location.href, row, false); else location.reload();
+  });
   const first = find?.value || "";
   find?.addEventListener("input", () => {
     const q = find.value.trim().toLowerCase();
@@ -9529,6 +9652,47 @@ document.addEventListener("click", async (e) => {
   sync();
 })();
 
+// ---------- Characters & people: pictures that are missing ----------
+// They are looked up when somebody without one is in sight, and put in as they come.
+(() => {
+  if (!("IntersectionObserver" in window)) return;
+  const want = new Map(); // "person|Name" → the empty frames
+  let t = 0, busy = false, tries = 0;
+  const ask = async () => {
+    if (busy || !want.size) return;
+    busy = true;
+    const keys = [...want.keys()].slice(0, 60), q = new URLSearchParams();
+    keys.forEach((k) => q.append("p", k));
+    const got = await fetch("/people/pictures?" + q, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    busy = false;
+    Object.entries(got?.pics || {}).forEach(([k, u]) => {
+      (want.get(k) || []).forEach((x) => {
+        const im = new Image(); im.alt = ""; im.decoding = "async";
+        im.onload = () => {
+          if (x.classList.contains("fp")) { x.replaceChildren(im); return; }
+          if (x.classList.contains("person-pic")) im.className = "person-pic";
+          x.replaceWith(im);
+        };
+        im.src = u;
+      });
+      want.delete(k);
+    });
+    if (got?.wait && tries++ < 14) { again(Math.min(1500 * tries, 8000)); return; }
+    keys.forEach((k) => want.delete(k)); // nobody has one of them
+    if (want.size) again(300);
+  };
+  const again = (ms) => { clearTimeout(t); t = setTimeout(ask, ms); };
+  const io = new IntersectionObserver((list) => list.forEach((en) => {
+    if (!en.isIntersecting) return;
+    io.unobserve(en.target);
+    const k = en.target.dataset.face;
+    want.set(k, [...(want.get(k) || []), en.target]);
+    tries = 0; again(250);
+  }), { rootMargin: "200px" });
+  window.gtFaces = (el) => el.querySelectorAll("[data-face]").forEach((x) => io.observe(x));
+  window.gtFaces(document);
+})();
+
 // ---------- Characters & people (Workbench): the picked one beside the table ----------
 // Pressing a row shows them on the right; their name opens the page. On narrow
 // windows, where nothing is beside the table, a row opens the page.
@@ -9549,6 +9713,7 @@ document.addEventListener("click", async (e) => {
       if (!r.ok || r.redirected) throw new Error(r.status);
       const doc = new DOMParser().parseFromString(await r.text(), "text/html");
       if (my === seq) peek.replaceChildren(...[...doc.body.childNodes].map((n) => document.importNode(n, true)));
+      if (my === seq) window.gtFaces?.(peek);
     } catch (e) { if (my === seq) peek.textContent = T("They couldn't be shown."); }
   };
   document.addEventListener("click", (e) => {
@@ -9564,5 +9729,45 @@ document.addEventListener("click", async (e) => {
     e.preventDefault();
     const all = rows(), to = all[all.indexOf(row) + (e.key === "ArrowDown" ? 1 : -1)];
     if (to) { show(to, 120); to.focus(); to.scrollIntoView({ block: "nearest" }); }
+  });
+})();
+
+// ---------- link a scanned title to one you already have ----------
+(() => {
+  // ids: the entries whose files move over; gone(): takes their cards off the page
+  window.gtLinkEntry = (ids, title, gone) => {
+    const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
+    const dlg = el("dialog", "modal link-dlg"), box = el("div", "stack"), pick = el("span", "title-pick"), hid = el("input"), q = el("input", "title-pick-q"), hits = el("span", "title-pick-list");
+    dlg.setAttribute("aria-label", T("Link to another title"));
+    hid.type = "hidden"; q.type = "search"; q.autocomplete = "off"; q.placeholder = T("Find a title you have…"); q.setAttribute("aria-label", q.placeholder); hits.hidden = true;
+    pick.append(hid, q, hits);
+    const row = el("div", "row gap"), ok = el("button", "btn primary", T("Link")), no = el("button", "btn ghost", T("Cancel"));
+    ok.type = no.type = "button"; ok.disabled = true; row.append(ok, no);
+    box.append(el("h3", "", ids.length === 1 ? T("Link “%s” to another title", title) : TN(false, "Link %s title to another one", "Link %s titles to another one", ids.length)),
+      el("p", "muted small", T("Its files, progress and notes become part of the title you pick, which keeps its own details. Episodes you have twice, such as subbed and dubbed, become types you can switch between. Scans won't add it again, and no file is moved.")), pick, row);
+    dlg.append(box); document.body.append(dlg);
+    window.gtTitlePick(pick, (id) => { ok.disabled = !id || ids.includes(String(id)); if (id && ok.disabled) window.gtToast(T("Pick another title than the one you are linking")); if (!ok.disabled) ok.focus(); });
+    no.addEventListener("click", () => dlg.close());
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+    dlg.addEventListener("close", () => dlg.remove());
+    ok.addEventListener("click", async () => {
+      ok.disabled = true;
+      try {
+        const body = new URLSearchParams({ to: hid.value }); ids.forEach((id) => body.append("ids", id));
+        const r = await fetch("/local/link-to", { method: "POST", credentials: "same-origin", body, headers: { Accept: "application/json", "X-CSRF-Token": document.body.dataset.csrf || "" } });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || T("That didn't work. Try again."));
+        dlg.close();
+        if (gone) { gone(); window.gtToast(j.msg); } else location.href = j.url;
+      } catch (e) { ok.disabled = false; window.gtToast(e.message); }
+    });
+    dlg.showModal(); q.focus();
+  };
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest?.("[data-link-entry], [data-link-ticked]");
+    if (!b) return;
+    if (b.dataset.linkEntry) { const li = b.closest(".scan-added > li"); window.gtLinkEntry([b.dataset.linkEntry], b.dataset.title, li && (() => li.remove())); return; }
+    const ids = [...document.querySelectorAll('#localRows input[name="ids"]:checked')].map((x) => x.value);
+    if (ids.length) window.gtLinkEntry(ids, document.querySelector('#localRows input[name="ids"]:checked')?.closest("li")?.querySelector(".strong")?.textContent || "");
   });
 })();

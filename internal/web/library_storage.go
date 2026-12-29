@@ -127,13 +127,29 @@ func (s *Server) libraryStorage(ctx context.Context, u *core.User, t core.MediaT
 	}
 	deadline := time.Now().Add(15 * time.Second)
 	seen := map[string]bool{}
+	type place struct {
+		media int64
+		path  string
+	}
+	var places []place
+	mediaOf := map[int64]int64{}
 	for _, e := range all {
-		p := e.LocalPath
+		if e.Media != nil {
+			places, mediaOf[e.ID] = append(places, place{e.Media.ID, e.LocalPath}), e.Media.ID
+		}
+	}
+	for _, l := range s.Store.EntryLinks(u.ID, 0) { // and the folders linked to them
+		if id := mediaOf[l.EntryID]; id > 0 {
+			places = append(places, place{id, l.Path})
+		}
+	}
+	for _, x := range places {
+		p := x.path
 		if p == "" || seen[p] || !s.pathAllowed(u, p) {
 			continue
 		}
 		seen[p] = true
-		ts := st.Titles[e.Media.ID]
+		ts := st.Titles[x.media]
 		_ = filepath.WalkDir(p, func(_ string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return nil

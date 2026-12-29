@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -86,7 +87,8 @@ func guessTitle(name string, isFile bool) (string, int) {
 	return s, year
 }
 
-// scanMediaFolders lists candidates under the allowed media folders.
+// scanMediaFolders lists candidates under the allowed media folders, without
+// what the person told scans to leave alone.
 func (s *Server) scanMediaFolders(u *core.User, limit time.Duration) []scanCandidate {
 	deadline := time.Now().Add(limit)
 	byPath := map[string]*scanCandidate{}
@@ -191,7 +193,8 @@ func (s *Server) scanMediaFolders(u *core.User, limit time.Duration) []scanCandi
 		}
 		out = append(out, *c)
 	}
-	return out
+	ig := s.scanIgnores(u) // hidden, removed or turned down before
+	return slices.DeleteFunc(out, func(c scanCandidate) bool { return ig.path(c.Path) })
 }
 
 // isMediaRoot says whether dir is one of the media folders itself.
@@ -371,6 +374,11 @@ func (s *Server) findLocal(u *core.User, want core.MediaType, say func(string)) 
 			linked[strings.ToLower(filepath.Clean(e.LocalPath))] = true
 		}
 	}
+	for _, l := range s.Store.EntryLinks(u.ID, 0) { // and what was linked to one later
+		if l.Path != "" {
+			linked[strings.ToLower(filepath.Clean(l.Path))] = true
+		}
+	}
 	// a folder inside a linked folder is part of that entry's files too
 	// ("Season 1/Dubbed" under a linked show), except under a media root
 	roots := map[string]bool{}
@@ -429,7 +437,8 @@ func linkToID(v string) int64 {
 // linkFolder links a folder (or file) to an entry. An entry has one place
 // for its files, so when it's already linked elsewhere it moves up to the
 // folder that holds both — "Season 1" and "Season 1 (Dubbed)" side by side —
-// when that folder is close by and isn't a whole media folder.
+// when that folder is close by and isn't a whole media folder; otherwise
+// the new one becomes a second folder of the entry (see core/linked_files.go).
 func (s *Server) linkFolder(u *core.User, e *core.Entry, p string) (string, error) {
 	p = filepath.Clean(p)
 	old := filepath.Clean(e.LocalPath)
@@ -465,7 +474,13 @@ func (s *Server) linkFolder(u *core.User, e *core.Entry, p string) (string, erro
 			}
 		}
 		if c == "" || isRoot || filepath.Dir(c) == c || depth(p) > 3 || depth(old) > 3 || !s.pathAllowed(u, c) {
-			return "", fmt.Errorf("%s is already linked to %s, which isn't next to %s: change it on the entry's Files tab", e.Media.Title, old, p)
+			// nowhere near each other, or only the media folder holds both: a second folder of the title
+			if err := s.Store.AddEntryLink(u.ID, e.ID, p); err != nil {
+				return "", err
+			}
+			forgetMediaLists()
+			go s.queueEntryIntros(u, e, false)
+			return "", nil
 		}
 		to = c
 	}

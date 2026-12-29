@@ -1,6 +1,6 @@
 {{define "content"}}{{$p := .}}{{$d := .Data}}
 <div class="lib-head"><div class="page-head"><div><h1>{{icon "users"}} {{t $p "people.title"}}</h1>
-  <p class="muted small">{{if $d.ByTitle}}{{thousands $d.Total}} {{if eq $d.Total 1}}{{tr "title"}}{{else}}{{tr "titles"}}{{end}} {{tr "with characters"}}{{else}}{{tr "%s found" (thousands $d.Total)}}{{end}}{{tr ". They come from the titles you track; nothing is looked up online here."}}</p></div></div>
+  <p class="muted small">{{if $d.ByTitle}}{{thousands $d.Total}} {{if eq $d.Total 1}}{{tr "title"}}{{else}}{{tr "titles"}}{{end}} {{tr "with characters"}}{{else}}{{tr "%s found" (thousands $d.Total)}}{{end}}{{tr ". They come from the titles you track. A missing picture is looked up once, by name."}}</p></div></div>
 {{if eq $d.Design "c"}}<nav class="tabs status-tabs" aria-label="{{tr "Show"}}">
     <a href="/people?by=title" class="{{if $d.ByTitle}}active{{end}}">{{icon "layers"}} {{tr "By title"}}</a>
     <a href="/people?kind=person" class="{{if and (eq $d.Kind "person") (not $d.Fav)}}active{{end}}">{{icon "user"}} {{trh "By person <em>%s</em>" (tags) (thousands $d.NPeople)}}</a>

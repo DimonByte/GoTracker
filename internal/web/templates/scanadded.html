@@ -1,0 +1,38 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}{{$u := $p.User.Settings}}
+<div class="page-head">
+  <div><h1>{{icon "scan"}} {{tr "Added by scans"}}</h1>
+  <p class="muted">{{if $d.Show}}{{tr "Scans skip these. Allow one again and the next scan can add it."}}{{else}}{{tr "The titles that scans of your media folders and installed games added. Link one to a title you already have, such as the dubbed episodes to the subbed ones, or hide or remove what you don't want. Scans remember it, and your files stay where they are."}}{{end}}</p></div>
+  <div class="row gap wrap">{{with $d.Job}}<a class="btn ghost" href="/schedule">{{icon "clock"}} {{tr "Scheduled jobs"}}</a>{{end}}<a class="btn ghost" href="/local">{{icon "arrow-left"}} {{tr "Local files"}}</a></div>
+</div>
+<nav class="tabs">
+  <a href="/local/added" class="{{if not $d.Show}}active{{end}}"{{if not $d.Show}} aria-current="page"{{end}}>{{icon "plus"}} {{tr "Added"}} <em>{{$d.Added}}</em></a>
+  <a href="/local/added?show=ignored" class="{{if $d.Show}}active{{end}}"{{if $d.Show}} aria-current="page"{{end}}>{{icon "eye-off"}} {{tr "Left alone"}} <em>{{$d.Ignored}}</em></a>
+</nav>
+{{if not $d.Rows}}<div class="empty">{{icon (or (and $d.Show "eye-off") "scan") "big"}}<p>{{if $d.Show}}{{tr "Scans don't skip anything yet. What you hide or remove from the Added tab is listed here."}}{{else}}{{tr "Nothing yet. What the next scan adds is listed here."}}{{end}}</p>
+  {{if not $d.Show}}<p class="muted">{{trh "Titles from earlier scans are under <1>Local files</1>, where you can hide or remove them too." (tags `<a href="/local">`)}}</p>{{end}}</div>
+{{else}}
+<form method="post" action="{{if $d.Show}}/local/allow{{else}}/local/added{{end}}" id="scanItems">{{template "csrf" $p}}</form>
+<div class="bulkbar local-selbar" data-local-selbar hidden>
+  <span><b data-sel-count>0</b> {{tr "selected"}}</span>
+  {{if $d.Show}}<button class="btn small" form="scanItems">{{icon "check"}} {{tr "Allow again"}}</button>
+  {{else}}<button class="btn small" form="scanItems" name="do" value="keep" title="{{tr "Take them off this list. They stay in your library."}}">{{icon "check"}} {{tr "Keep"}}</button>
+  <button type="button" class="btn small" data-link-ticked title="{{tr "Make their files part of one title you already have"}}">{{icon "link"}} {{tr "Link…"}}</button>
+  <button class="btn small" form="scanItems" name="do" value="hide" title="{{tr "Move them to the Hidden page. Scans leave them alone."}}">{{icon "eye-off"}} {{tr "Hide"}}</button>
+  <button class="btn small danger" form="scanItems" name="do" value="remove" data-confirm="{{tr "Remove the ticked titles and their history from your library? Scans won't add them again, and your files aren't deleted."}}">{{icon "trash"}} {{tr "Remove"}}</button>{{end}}
+</div>
+<label class="check small lf-all"><input type="checkbox" data-check-all="#localRows" data-v="1"> {{tr "Select all"}}</label>
+<ul class="lf-list scan-added" id="localRows">{{range $d.Rows}}{{$it := .}}{{$e := .E}}{{$name := .Title}}{{if $e}}{{$name = titleOf $u $e.Media}}{{end}}<li>
+  <label class="cell-check"><input type="checkbox" name="{{if $d.Show}}items{{else}}ids{{end}}" value="{{if $d.Show}}{{.ID}}{{else}}{{$e.ID}}{{end}}" form="scanItems" aria-label="{{tr "Select %s" $name}}"></label>
+  <span class="lf-cover" aria-hidden="true">{{if and $e $e.Cover}}<img loading="lazy" decoding="async" src="{{img $e.Cover}}" alt="">{{else if .Type}}{{icon (typeInfo .Type).Icon}}{{else}}{{icon "folder"}}{{end}}</span>
+  <div class="lf-main">{{if $e}}<a class="strong" href="/entry/{{$e.ID}}">{{$name}}</a>{{else}}<b>{{$name}}</b>{{end}}
+    {{with .Path}}<code class="path" data-copy-text="{{.}}" title="{{tr "%s (click to copy)" .}}">{{.}}</code>{{end}}</div>
+  <div class="lf-state">{{if .Type}}<span>{{(typeInfo .Type).Singular}}</span>{{end}}<small>{{if $d.Show}}{{if $e}}{{tr "Hidden %s" (ago .At)}}{{else}}{{tr "Skipped since %s" (ago .At)}}{{end}}{{else}}{{tr "Added %s" (ago .At)}}{{end}}</small></div>
+  <div class="lf-do">{{if $d.Show}}<button class="btn small" form="scanItems" name="items" value="{{.ID}}">{{icon "check"}} {{tr "Allow again"}}</button>
+    {{else}}<a class="btn small" href="/entry/{{$e.ID}}">{{tr "Open"}}</a>
+    <button type="button" class="btn small ghost" data-link-entry="{{$e.ID}}" data-title="{{$name}}" title="{{tr "Make its files part of a title you already have"}}" aria-label="{{tr "Link %s to another title" $name}}">{{icon "link"}}</button>
+    <form method="post" action="/local/added">{{template "csrf" $p}}<input type="hidden" name="ids" value="{{$e.ID}}"><button class="btn small ghost" name="do" value="hide" title="{{tr "Hide it, and don't add it again"}}" aria-label="{{tr "Hide %s" $name}}">{{icon "eye-off"}}</button>
+      <button class="btn small ghost danger" name="do" value="remove" title="{{tr "Remove it, and don't add it again"}}" aria-label="{{tr "Remove %s" $name}}" data-confirm="{{tr "Remove “%s” and its history from your library? Scans won't add it again, and your files aren't deleted." $name}}">{{icon "trash"}}</button></form>{{end}}</div>
+</li>{{end}}</ul>
+{{if $d.More}}<p class="muted small">{{tr "%s more. They show once these are dealt with." $d.More}}</p>{{end}}
+{{end}}
+{{end}}

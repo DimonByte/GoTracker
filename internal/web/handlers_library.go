@@ -392,12 +392,12 @@ type libData struct {
 	Mean         float64      // mean score 0-100 (0 = nothing scored)
 	MeanN        int
 	Done         core.LibraryTotals // episodes, time and rewatches in this library
-	TypeTabs     []libTab   // Owned & inventory: one tab per library
-	StrayEnd     int        // entries with a finish date that aren't completed
-	DefaultTab   string     // the tab this page opens on when no tab is chosen ("" = All)
-	Grouped      bool       // favourites: grouped
-	FavGroups    []favGroup // favourites: one group per library / kind of person
-	Path         string     // this page's path (the default tab is kept per page)
+	TypeTabs     []libTab           // Owned & inventory: one tab per library
+	StrayEnd     int                // entries with a finish date that aren't completed
+	DefaultTab   string             // the tab this page opens on when no tab is chosen ("" = All)
+	Grouped      bool               // favourites: grouped
+	FavGroups    []favGroup         // favourites: one group per library / kind of person
+	Path         string             // this page's path (the default tab is kept per page)
 }
 
 func (s *Server) libraryFilter(r *http.Request, u *core.User) (core.EntryFilter, *libData) {
@@ -1607,6 +1607,7 @@ func (s *Server) entryPage(w http.ResponseWriter, r *http.Request) {
 	if acc, err := s.Store.GetSyncAccount(u.ID, "anilist"); err == nil && acc.Token != "" && acc.Push && e.Media.ExtID("anilist") != "" {
 		data["AniListPush"] = true
 	}
+	data["Scannable"], data["Links"] = s.scannable(e), s.Store.EntryLinks(u.ID, e.ID)
 	p := s.pageNamed(r, e.Media.Title+" · "+TText(s.langOf(r), e.Media.Type.Info().Name), string(e.Media.Type), data) // "Title · Anime · GoTracker"
 	p.Type = e.Media.Type
 	p.Desc = metaDesc(e.Media.Description)
@@ -1890,8 +1891,16 @@ func (s *Server) entryDelete(w http.ResponseWriter, r *http.Request) {
 			cancel()
 		}
 	}
+	msg := fmt.Sprintf("Removed “%s”", e.Media.Title)
+	if r.FormValue("ignore") == "on" { // scans shouldn't bring it back
+		if err := s.Store.IgnoreEntryScan(e, scanKeysOf(e)...); err != nil {
+			redirectMsg(w, r, fmt.Sprintf("/entry/%d", e.ID), "", err.Error())
+			return
+		}
+		msg = fmt.Sprintf("Removed “%s”. Scans leave it alone now.", e.Media.Title)
+	}
 	_ = s.Store.DeleteEntryBy(u.ID, e.ID, "web")
-	redirectMsg(w, r, "/library/"+string(e.Media.Type), "Removed “"+e.Media.Title+"”", "")
+	redirectMsg(w, r, "/library/"+string(e.Media.Type), msg, "")
 }
 
 func (s *Server) entryRefresh(w http.ResponseWriter, r *http.Request) {

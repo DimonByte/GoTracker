@@ -90,7 +90,7 @@
       <div class="design-row"><span class="lbl">{{tr "Library"}}</span><div class="design-opts">
         {{template "designOpt" (dict "N" "library_design" "V" "" "On" (eq $s.LibraryDesign "") "T" (tr "Classic") "H" (tr "The usual page") "Art" "lc")}}
         {{template "designOpt" (dict "N" "library_design" "V" "b" "On" (eq $s.LibraryDesign "b") "T" (tr "Workbench") "H" (tr "Filters with counts, and the picked title beside the list") "Art" "lb")}}</div></div>
-      <div class="design-row"><span class="lbl">{{tr "Tags and studios"}}</span><div class="design-opts">
+      <div class="design-row"><span class="lbl">{{tr "Tags & genres, and studios"}}</span><div class="design-opts">
         {{template "designOpt" (dict "N" "tag_design" "V" "" "On" (eq $s.TagDesign "") "T" (tr "Workbench") "H" (tr "All of them in a list, the picked one beside it") "Art" "tb")}}
         {{template "designOpt" (dict "N" "tag_design" "V" "a" "On" (eq $s.TagDesign "a") "T" (tr "Stage") "H" (tr "A wall of covers and your favourites first") "Art" "ta")}}
         {{template "designOpt" (dict "N" "tag_design" "V" "classic" "On" (eq $s.TagDesign "classic") "T" (tr "Classic") "H" (tr "The pages as they were before") "Art" "tc")}}</div></div>

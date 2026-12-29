@@ -27,6 +27,7 @@
       <button type="button" class="btn small ghost" data-check-all=".game-picks" data-v="0">{{tr "Untick all"}}</button>
       <label>{{tr "Add as"}}<select name="status">{{range $d.Statuses}}<option value="{{.}}" {{if eq . "planned"}}selected{{end}}>{{statusLabel . "game"}}</option>{{end}}</select></label>
       <button class="btn primary">{{icon "plus"}} {{tr "Add ticked games"}}</button>
+      <button class="btn ghost" formaction="/local/ignore" title="{{tr "Scans skip the ticked games from now on. Undo it under Added by scans → Left alone."}}">{{icon "eye-off"}} {{tr "Never add ticked games"}}</button>
     </div>
   </div>
   <div class="table-wrap"><table class="table game-picks">

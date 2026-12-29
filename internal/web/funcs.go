@@ -317,6 +317,7 @@ var funcs = template.FuncMap{
 	// playsHere: libraries whose local files are watched or listened to in GoTracker's player
 	"playsHere": playsHere,
 	"playWay":   playWay,
+	"fromScan":  fromScan,
 	"localIcon": func(t core.MediaType) string {
 		switch t {
 		case core.Movie, core.TV, core.Anime, core.Game, core.VN, core.Music, core.Podcast, core.Course:

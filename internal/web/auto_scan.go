@@ -62,6 +62,8 @@ func (s *Server) startAutoScan(u *core.User) *core.Job {
 	st.LastAutoScan = time.Now().UTC().Format(time.RFC3339)
 	_ = s.Store.SaveUserSettings(u.ID, st)
 	return s.Jobs.Start(u.ID, "Automatic scan", func(ctx context.Context, j *core.Job) error {
+		before := s.scannedNow(u)
+		defer s.scannedNext(u, j, before)
 		if st.AutoScanGames {
 			if n := s.autoAddGames(ctx, u, j); n > 0 {
 				s.Store.LogHistory(core.HistoryEvent{UserID: u.ID, Action: "import", Source: "local", Detail: "Automatic scan: added installed games"})

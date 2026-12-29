@@ -151,7 +151,7 @@ gh.addEventListener("transitionend",end);setTimeout(end,700);
         <option value="local" {{if or $mine (eq .Nav "all")}}selected{{end}}>{{t $ "top.search_mine"}}</option>
         <optgroup label="{{tr "The web (opens a new tab)"}}">{{range webEngines $s}}<option value="web:{{.Key}}" data-web="{{.URL}}">{{trv .Name}}</option>{{end}}</optgroup>
       </select>{{end}}
-      <span class="search-cmd" hidden></span><input name="q" value="{{.Q}}" title="{{tr "Quick commands: type / for the list (/a anime, /b books, /s studios, /c characters & staff, /off your library…)"}}" placeholder="{{if or .Offline $mine}}{{tr "Search your library…"}}{{else}}{{if .Type}}{{tr "Search %s online" (typeInfo .Type).Name}}{{else}}{{tr "Search anime, movies, books… online"}}{{end}}{{end}}" autocomplete="off">
+      <span class="search-cmd" hidden></span><input name="q" value="{{.Q}}" title="{{tr "Quick commands: type / for the list (/s search online, /a anime, /b books, /st studios, /c characters & staff, /off your library…)"}}" placeholder="{{if or .Offline $mine}}{{tr "Search your library…"}}{{else}}{{if .Type}}{{tr "Search %s online" (typeInfo .Type).Name}}{{else}}{{tr "Search anime, movies, books… online"}}{{end}}{{end}}" autocomplete="off">
       <button class="icon-btn" aria-label="{{tr "Search"}}">{{icon "search"}}</button>
       <div class="find-results" id="findResults" hidden></div>
     </form>

@@ -49,11 +49,12 @@ var Version = "1.0.0"
 type Server struct {
 	peopleMu     sync.Mutex
 	upMu         sync.Mutex
-	logos        logoBook               // studio logos (see studio_logos.go)
-	tinyPics     sync.Map               // cached file → its averaged colours (samePicture)
-	upCache      map[int64]upCount      // the sidebar's Upcoming number (see upcomingCount)
-	voicesBusy   sync.Map               // titles whose people are being looked up
-	peopleFailed sync.Map               // titles whose people couldn't be looked up, and when
+	logos        logoBook          // studio logos (see studio_logos.go)
+	faces        faceBook          // pictures of people (see person_pictures.go)
+	tinyPics     sync.Map          // cached file → its averaged colours (samePicture)
+	upCache      map[int64]upCount // the sidebar's Upcoming number (see upcomingCount)
+	voicesBusy   sync.Map          // titles whose people are being looked up
+	peopleFailed sync.Map          // titles whose people couldn't be looked up, and when
 	langMu       sync.Mutex
 	langPages    map[string]*template.Template // "de/entry": pages in other languages (see tmpl)
 	cmpMu        sync.Mutex
@@ -311,6 +312,7 @@ func (s *Server) routes() {
 	a("GET /activity.json", s.activityJSON)
 	a("GET /people/view", s.personPage)
 	a("GET /people/peek", s.peoplePeek)
+	a("GET /people/pictures", s.peoplePicturesJSON)
 	a("GET /people/titles", s.peopleTitles)
 	a("POST /people/edit", s.personEditSave)
 	a("POST /people/hide", s.personHide)
@@ -458,6 +460,12 @@ func (s *Server) routes() {
 	a("POST /local/link", s.localLink)
 	a("POST /local/add", s.localAdd)
 	a("POST /local/clear", s.localClear)
+	a("GET /local/added", s.scanAddedPage)
+	a("POST /local/added", s.scanAddedDo)
+	a("POST /local/ignore", s.scanIgnore)
+	a("POST /local/allow", s.scanAllow)
+	a("POST /local/link-to", s.scanLink)
+	a("POST /entry/{id}/links/remove", s.scanUnlink)
 	a("POST /settings/apps", s.settingsApps)
 	a("GET /duplicates", s.duplicatesPage)
 	a("POST /duplicates", s.duplicatesPost)
