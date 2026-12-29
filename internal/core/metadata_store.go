@@ -242,3 +242,21 @@ func (s *Store) MediaAiringIDs() []int64 {
 	}
 	return out
 }
+
+// LibraryIDs lists the ids other sites know an account's titles by, per title.
+func (s *Store) LibraryIDs(userID int64) map[int64][]ExternalID {
+	out := map[int64][]ExternalID{}
+	rows, err := s.DB.Query(`SELECT i.media_id, i.provider, i.external_id FROM media_ids i JOIN entries e ON e.media_id=i.media_id WHERE e.user_id=? AND i.external_id<>''`, userID)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var x ExternalID
+		if rows.Scan(&id, &x.Provider, &x.ID) == nil {
+			out[id] = append(out[id], x)
+		}
+	}
+	return out
+}

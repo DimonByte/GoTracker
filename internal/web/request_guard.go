@@ -77,7 +77,7 @@ func bodyLimit(path string) int64 {
 		return bodyFiles
 	case "/shots":
 		return bodyShots
-	case "/manual", "/people/edit", "/profile", "/settings/homebg":
+	case "/compare/file", "/manual", "/people/edit", "/profile", "/settings/homebg":
 		return bodyImages
 	}
 	if strings.HasPrefix(path, "/entry/") &&

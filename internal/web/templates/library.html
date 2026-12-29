@@ -27,7 +27,7 @@
           <a class="btn small" href="/library/health">{{icon "check"}} Library health <span class="muted small">(missing files, filed twice, stuck at 0%)</span></a>
           {{if hasPrefix $d.BaseURL "/library/all"}}<a class="btn small" href="/library/all/share?{{pageQuery $p.Req 1}}">{{icon "share"}} Share this list <span class="muted small">(web page, PDF or picture)</span></a>{{end}}
           <a class="btn small" href="/grid">{{icon "grid"}} 3×3 grid <span class="muted small">(favourite or worst, to share)</span></a>
-          <a class="btn small" href="/compare{{$q}}">{{icon "compare"}} Compare with someone <span class="muted small">(on this server)</span></a>
+          <a class="btn small" href="/compare{{$q}}">{{icon "compare"}} Compare scores <span class="muted small">(with an account here, or a MyAnimeList or AniList file)</span></a>
         </div></details>{{end}}
       {{if .Type}}{{$tn := (typeInfo .Type).Name}}
       <details class="pop lib-data"><summary class="btn ghost" title="Export or import this library">{{icon "download"}} Export / Import</summary>

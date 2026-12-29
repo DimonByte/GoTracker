@@ -54,6 +54,8 @@ type Server struct {
 	upCache      map[int64]upCount      // the sidebar's Upcoming number (see upcomingCount)
 	voicesBusy   sync.Map               // titles whose people are being looked up
 	peopleFailed sync.Map               // titles whose people couldn't be looked up, and when
+	cmpMu        sync.Mutex
+	cmpFiles     map[int64]*cmpFiles    // lists chosen on the Compare page, in memory only
 	peopleCache  map[int64]*peopleIndex // each user's people list, kept for a minute
 	sessions     sessionCache           // recently checked sessions, for image requests
 	Store        *core.Store
@@ -299,6 +301,7 @@ func (s *Server) routes() {
 	a("POST /backlog", s.backlogAct)
 	a("GET /compare", s.comparePage)
 	a("POST /compare/allow", s.compareAllow)
+	a("POST /compare/file", s.compareUpload)
 	a("GET /find/people", s.findPeople)
 	a("GET /welcome", s.welcomePage)
 	a("POST /welcome", s.welcomePost)

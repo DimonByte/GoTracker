@@ -317,8 +317,8 @@ type UserSettings struct {
 	PeopleDesign  string `json:"people_design,omitempty"`  // Characters & people: "b" Workbench, "c" Casting board
 	TagDesign     string `json:"tag_design,omitempty"`     // "" Workbench, "a" Stage, "classic"
 	TagsView      string `json:"tags_view,omitempty"`      // Tags & genres page: "" (picture tiles) or "basic" (pills only)
-	// AllowCompare lets other people on this server who also allow it compare
-	// their scores with yours (Compare page); off unless you turn it on.
+	// AllowCompare is a public profile: other accounts here with one too see
+	// your name, picture and scores on the Compare page. Off unless you turn it on.
 	AllowCompare     bool            `json:"allow_compare,omitempty"`
 	EntryVideoClick  bool            `json:"entry_video_click,omitempty"`  // older form of EntryVideoStarts = "click"
 	EntryVideoStarts string          `json:"entry_video_starts,omitempty"` // entry pages: "" everything starts by itself, "local" own files do and YouTube / Niconico wait for play, "click" a Load video button

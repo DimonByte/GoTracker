@@ -636,7 +636,11 @@ type File struct {
 // so a crafted archive (one that contains itself, or a "zip bomb") can't
 // run the server out of memory or stack.
 func Expand(name string, data []byte) []File {
-	budget := int64(1 << 30)
+	return ExpandUpTo(name, data, 1<<30)
+}
+
+// ExpandUpTo is Expand with another limit in bytes.
+func ExpandUpTo(name string, data []byte, budget int64) []File {
 	return expand(name, data, 0, &budget)
 }
 

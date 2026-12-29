@@ -20,6 +20,8 @@ Tables are in `gotracker.db`. *Vault* means the optional per-account encryption 
 | Notes, reviews, your tags | `entries` | **yes** | You |
 | Owned copies: format, price, date; if lent, since when and due back | `inventory` | place, shop, notes and who has it | You |
 | Lists, goals, reminders, follows, tiers | `lists` and tables of those names | no | You, and people you share a list link with |
+| Public profile (off to begin with) | `users.settings` (`allow_compare`) | no | Other accounts here that have one too see your name, picture and scores for titles they have scored, on the Compare page. Hidden and blurred titles are left out |
+| Lists chosen on the Compare page | nowhere: in memory for up to two hours | – | You. Only titles, ids, years and scores are kept from the file; no site is asked about it |
 | **Comments and replies** | `comments` | no | **Every account that has the same title**; admins can delete them. They can stay, by “Deleted user”, when their writer's account is deleted |
 | Markers and screenshots | `shots`, `users/<name>/screenshots/` | no | You |
 | Where you stopped in a file | `play_positions` | no | You |

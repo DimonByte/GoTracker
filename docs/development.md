@@ -84,7 +84,8 @@ internal/web/                   HTTP server, templates, static assets (embedded)
   database_admin.go             Admin → Database (backups, migration) and Admin → Encryption
   anilist_oauth.go plex_signin.go  "Sign in with AniList / Plex"
   history.go stats_badges.go    history, Wrapped, quick edit; statistics and badges
-  library_tools.go              tier list, backlog cleanup, compare with someone
+  library_tools.go              tier list, backlog cleanup
+  compare.go                    scores next to another account's or a list file's
   entry_story.go taste_drift.go  watch orders, finish-by, your history with a title; taste by year
   previously_on.go              the player's "Previously on" card
   local_scan.go subtitles.go    media-folder scan, subtitle discovery

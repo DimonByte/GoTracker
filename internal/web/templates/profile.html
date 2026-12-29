@@ -4,7 +4,8 @@
   {{with $d.Banner}}<div class="prof-banner" aria-hidden="true"><img src="{{img .}}" alt="" style="object-position:center {{$d.BannerY}}%"></div>{{end}}
   <div class="prof-id">
     {{if $pr.Avatar}}<img decoding="async" class="avatar-lg" src="/img/{{$pr.Avatar}}" alt="">{{else}}<span class="avatar-lg initials" aria-hidden="true">{{firstLetter $p.User.DisplayName}}</span>{{end}}
-    <div class="grow"><h1>{{$p.User.DisplayName}}</h1><p class="muted">@{{$p.User.Username}}</p></div>
+    <div class="grow"><h1>{{$p.User.DisplayName}}</h1><p class="muted">@{{$p.User.Username}}, {{if $u.AllowCompare}}public{{else}}private{{end}} profile</p></div>
+    <a class="btn ghost" href="/compare">{{icon "compare"}} Compare</a>
     <a class="btn ghost" href="/profile/edit#background">{{icon "photo"}} Background</a>
     <a class="btn" href="/profile/edit">{{icon "edit"}} Edit profile</a>
   </div>

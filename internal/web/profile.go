@@ -127,5 +127,12 @@ func (s *Server) profileSave(w http.ResponseWriter, r *http.Request) {
 		redirectMsg(w, r, "/profile/edit", "", err.Error())
 		return
 	}
+	if public := r.FormValue("public") == "on"; r.FormValue("public_set") == "1" && public != u.Settings.AllowCompare && u.Can(core.FeatShare) {
+		u.Settings.AllowCompare = public
+		if err := s.Store.SaveUserSettings(u.ID, u.Settings); err != nil {
+			redirectMsg(w, r, "/profile/edit", "", err.Error())
+			return
+		}
+	}
 	redirectMsg(w, r, "/profile", "Profile saved", "")
 }

@@ -1,28 +1,43 @@
-{{define "content"}}{{$p := .}}{{$d := .Data}}{{$u := $p.User.Settings}}
-<div class="page-head"><div><h1>{{icon "compare"}} Compare{{with $d.Them}} with {{.DisplayName}}{{end}}</h1>
-  <p class="muted">Your scores next to someone else's on this server: what you both love and where you disagree most. Only people who turned this on can compare, and only scores are shown.</p></div>
-  <form method="post" action="/compare/allow" class="inline">{{template "csrf" $p}}<input type="hidden" name="on" value="{{if $d.Allow}}0{{else}}1{{end}}">
-    <button class="btn{{if not $d.Allow}} primary{{end}}">{{if $d.Allow}}{{icon "eye-off"}} Stop sharing my scores{{else}}{{icon "eye"}} Let others compare with me{{end}}</button></form>
-</div>
-{{if not $d.Allow}}<div class="empty"><p>Turn it on to compare. Other people can then see your scores for the titles you both have, on this page only. You can turn it off at any time.</p></div>
-{{else if not $d.People}}<div class="empty"><p>No one else on this server has turned it on yet.</p></div>
-{{else}}
-<div class="row gap wrap compare-pick">
-  <form method="get" action="/compare">{{with $d.T}}<input type="hidden" name="type" value="{{.}}">{{end}}<label class="small">Compare with<select name="with" data-submit-on-change aria-label="Person">{{if not $d.Them}}<option value="">Pick someone</option>{{end}}{{range $d.People}}<option value="{{.Username}}"{{if and $d.Them (eq .ID $d.Them.ID)}} selected{{end}}>{{.DisplayName}}</option>{{end}}</select></label></form>
-  {{with $d.Them}}<form method="get" action="/compare"><input type="hidden" name="with" value="{{.Username}}"><label class="small">Library<select name="type" data-submit-on-change aria-label="Library"><option value="">Every library</option>{{range types}}<option value="{{.Key}}"{{if eq (print $d.T) .Key}} selected{{end}}>{{.Name}}</option>{{end}}</select></label></form>{{end}}
-</div>
-{{with $d.Them}}
-<div class="tiles">
-  <div class="tile"><b>{{$d.Both}}</b><span>Titles you both scored</span></div>
-  <div class="tile"><b>{{with $d.Agree}}{{.}}%{{else}}–{{end}}</b><span>How close your scores are</span></div>
-</div>
-{{if $d.Love}}<section class="panel"><div class="panel-head"><h2>{{icon "heart"}} You both love</h2></div>
-  <ul class="cmp">{{range $d.Love}}{{template "cmpRow" (dict "P" . "RS" $p.RS "U" $u "Them" $d.Them)}}{{end}}</ul></section>{{end}}
-{{if $d.Apart}}<section class="panel"><div class="panel-head"><h2>{{icon "compare"}} You disagree most</h2></div>
-  <ul class="cmp">{{range $d.Apart}}{{template "cmpRow" (dict "P" . "RS" $p.RS "U" $u "Them" $d.Them)}}{{end}}</ul></section>{{end}}
-{{if not $d.Both}}<div class="empty"><p>You haven't scored any of the same titles yet.</p></div>{{end}}
-{{end}}{{end}}
-{{end}}
-{{define "cmpRow"}}{{$m := .P.Mine}}<li><a href="/entry/{{$m.ID}}">{{with $m.Cover}}<img decoding="async" loading="lazy" src="{{img .}}" alt="">{{else}}<span class="ph"></span>{{end}}<b class="clamp1">{{.U.DisplayTitle $m.Media}}</b></a>
-  <span class="cmp-s"><span class="muted small">You</span> <b style="color:{{scoreColor $m.Score}}">{{score .RS $m.Score}}</b></span>
-  <span class="cmp-s"><span class="muted small">{{.Them.DisplayName}}</span> <b style="color:{{scoreColor .P.Theirs.Score}}">{{score .RS .P.Theirs.Score}}</b></span></li>{{end}}
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head"><div><h1>{{icon "compare"}} Compare{{with $d.Name}} with {{.}}{{end}}</h1>
+  <p class="muted">{{if $d.Name}}The titles {{if eq $d.You "You"}}you both have{{else}}both lists have{{end}} a score for, side by side.{{else}}Your scores next to somebody else's: another account here, or a list they saved from MyAnimeList, AniList and others.{{end}}</p></div>
+  {{if $d.Name}}<a class="btn ghost" href="/compare">{{icon "arrow-left"}} Compare with someone else</a>{{end}}</div>
+{{if $d.Name}}{{template "cmpResult" .}}{{else}}<div class="cmp-start">
+<section class="panel"><h2>{{icon "users"}} Someone on this server</h2>
+  {{if not $d.Allow}}<p>Accounts can compare when both have a public profile. Yours is private.</p>{{else if not $d.People}}<p class="muted">Your profile is public. Nobody else's is yet.</p>
+  {{else}}<div class="cmp-people">{{range $d.People}}<a href="/compare?with={{.Username}}">{{if .Profile.Avatar}}<img class="avatar-lg" src="/img/{{.Profile.Avatar}}" alt="" decoding="async">{{else}}<span class="avatar-lg initials" aria-hidden="true">{{firstLetter .DisplayName}}</span>{{end}}<b>{{.DisplayName}}</b></a>{{end}}</div>{{end}}
+  <form method="post" action="/compare/allow">{{template "csrf" $p}}<input type="hidden" name="on" value="{{if $d.Allow}}0{{else}}1{{end}}"><button class="btn{{if not $d.Allow}} primary{{end}}">{{if $d.Allow}}{{icon "eye-off"}} Make my profile private{{else}}{{icon "eye"}} Make my profile public{{end}}</button></form>
+  <p class="muted small">Public means: other accounts here with a public profile see your name, your picture, and your scores for titles they have scored too. Nothing else, and never titles you hide or blur. It isn't visible without an account.</p></section>
+<section class="panel"><h2>{{icon "upload"}} A list from another site</h2>
+  <form method="post" action="/compare/file" enctype="multipart/form-data" class="stack">{{template "csrf" $p}}
+    <label>Their list<input type="file" name="theirs" multiple required accept=".xml,.gz,.json,.csv,.zip,.xlsx,.txt"></label>
+    <label>Their name<input name="name" maxlength="40" placeholder="Taken from the file if you leave it empty" autocomplete="off"></label>
+    <details><summary>Compare it with another file instead of my library</summary><div class="stack">
+      <label>The other list<input type="file" name="mine" multiple accept=".xml,.gz,.json,.csv,.zip,.xlsx,.txt"></label>
+      <label>Whose it is<input name="my_name" maxlength="40" placeholder="Taken from the file if you leave it empty" autocomplete="off"></label></div></details>
+    <div class="row gap wrap"><button class="btn primary">{{icon "compare"}} Compare</button>{{if $d.File}}<a class="btn ghost" href="/compare?file=1">Back to {{$d.File.Theirs.Name}}</a>{{end}}</div></form>
+  <details class="small"><summary>Where they get the file</summary><ul class="cmp-how">
+    <li><b>MyAnimeList:</b> the Export page (myanimelist.net/panel.php?go=export). Anime and manga are two files; choose both.</li>
+    <li><b>AniList:</b> the .json from its account data download, or saved with Automail or a backup script.</li>
+    <li><b>GoTracker:</b> a library → Export / Import → MyAnimeList XML, or the CSV.</li>
+    <li><b>Others:</b> Letterboxd, IMDb, Trakt, Simkl, Goodreads, StoryGraph and every other file GoTracker can import.</li></ul></details>
+  <p class="muted small">The file is read on this server, kept in memory for up to two hours and never saved. Nothing is added to your library, and no site is asked about it.</p></section>
+</div>{{end}}{{end}}
+
+{{define "cmpResult"}}{{$p := .}}{{$d := .Data}}
+{{if not $d.Both}}{{if and (not $d.T) (not $d.Show)}}<div class="empty"><p>{{if and $d.IsFile $d.Shared}}{{thousands $d.Shared}} titles are on both lists, but none has a score on both.{{else}}No title has a score on both lists.{{end}}</p></div>{{end}}{{end}}
+<dl class="td-facts cmp-facts"><div><dt>Both scored</dt><dd>{{thousands $d.Both}}{{if and $d.IsFile (not $d.T)}} <small>of {{thousands $d.Shared}} on both lists</small>{{end}}</dd></div>
+  {{with $d.Agree}}<div><dt>How close</dt><dd>{{.}}</dd></div><div><dt>{{if eq $d.You "You"}}You give{{else}}{{$d.You}} gives{{end}}</dt><dd>{{$d.AvgMine}} <small>on average</small></dd></div><div><dt>{{$d.Name}} gives</dt><dd>{{$d.AvgTheirs}} <small>on average</small></dd></div>{{end}}</dl>
+{{if or $d.Both $d.T}}
+<nav class="tabs status-tabs" aria-label="Show">{{range $d.Tabs}}<a href="{{.Href}}" class="{{if .On}}active{{end}}">{{.Name}} <em>{{.N}}</em></a>{{end}}</nav>
+<form class="toolbar" method="get" action="/compare" data-autosubmit>{{if $d.IsFile}}<input type="hidden" name="file" value="1">{{else}}<input type="hidden" name="with" value="{{$d.Them.Username}}">{{end}}{{with $d.Show}}<input type="hidden" name="show" value="{{.}}">{{end}}
+  <input type="hidden" name="sort" value="{{$d.Sort}}"><input type="hidden" name="dir" value="{{if $d.Desc}}desc{{else}}asc{{end}}">
+  <input name="q" value="{{$d.Q}}" class="grow" placeholder="Find a title" aria-label="Find a title" autocomplete="off">
+  <select name="type" aria-label="Library"><option value="">Every library</option>{{range $d.Libs}}<option value="{{.Key}}"{{if eq (print $d.T) (print .Key)}} selected{{end}}>{{.Name}}</option>{{end}}</select></form>
+{{if $d.Rows}}<table class="inv-table cmp-table"><thead><tr>{{template "cmpTh" (dict "D" $d "K" "title" "L" "Title" "C" "")}}{{template "cmpTh" (dict "D" $d "K" "mine" "L" $d.You "C" "h-price")}}{{template "cmpTh" (dict "D" $d "K" "their" "L" $d.Name "C" "h-price")}}{{template "cmpTh" (dict "D" $d "K" "diff" "L" "Difference" "C" "h-price")}}</tr></thead>
+<tbody>{{range $d.Rows}}<tr><td>{{if .Entry}}<a class="pw-who" href="/entry/{{.Entry.ID}}">{{else}}<span class="pw-who">{{end}}{{template "facePic" (dict "Kind" "title" "Image" .Cover)}}<span><b>{{.Title}}</b><small>{{if .Type}}{{(typeInfo .Type).Singular}}{{end}}{{if and .Type .Year}}, {{end}}{{with .Year}}{{.}}{{end}}</small></span>{{if .Entry}}</a>{{else}}</span>{{end}}</td>
+  <td class="h-price" data-who="{{$d.You}}">{{template "avgPill" (dict "V" .Mine "RS" $p.RS)}}</td><td class="h-price" data-who="{{$d.Name}}">{{template "avgPill" (dict "V" .Theirs "RS" $p.RS)}}</td><td class="h-price cmp-diff">{{if .Diff}}{{.DiffText}}{{else}}<span class="muted">Same</span>{{end}}</td></tr>{{end}}</tbody></table>
+{{template "peoplePager" $p}}{{else}}<div class="empty"><p>Nothing here with these filters.</p></div>{{end}}{{end}}
+{{if $d.IsFile}}<form method="post" action="/compare/file" enctype="multipart/form-data" class="cmp-forget">{{template "csrf" $p}}<input type="hidden" name="forget" value="1"><button class="btn small ghost">{{icon "trash"}} Forget this list now</button> <span class="muted small">It is forgotten by itself after two hours, or when GoTracker restarts.</span></form>{{end}}{{end}}
+
+{{define "cmpTh"}}{{$on := eq .D.Sort .K}}<th class="{{.C}}"{{if $on}} aria-sort="{{if .D.Desc}}descending{{else}}ascending{{end}}"{{end}}><a href="{{index .D.SortURL .K}}" title="Sort by {{.L}}">{{.L}}{{if $on}} <span class="pw-dir{{if not .D.Desc}} up{{end}}">{{icon "chevron"}}</span>{{end}}</a></th>{{end}}

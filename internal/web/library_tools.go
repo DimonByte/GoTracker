@@ -1,9 +1,7 @@
 package web
 
 import (
-	"math"
 	"net/http"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -161,122 +159,6 @@ func (s *Server) backlogAct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})
-}
-
-// ---------- compare with someone on this server ----------
-
-type comparePair struct {
-	Mine, Theirs *core.Entry
-	Diff         float64
-}
-
-// comparePage: GET /compare?with=name — scores side by side with someone
-// else on this server. Both people have to turn it on (AllowCompare).
-func (s *Server) comparePage(w http.ResponseWriter, r *http.Request) {
-	u := s.currentUser(r)
-	t := libType(r)
-	data := map[string]any{"Allow": u.Settings.AllowCompare, "T": t}
-	var people []*core.User
-	if u.Settings.AllowCompare {
-		us, _ := s.Store.ListUsers()
-		for _, o := range us {
-			if o.ID != u.ID && o.Settings.AllowCompare {
-				people = append(people, o)
-			}
-		}
-	}
-	data["People"] = people
-	with := r.URL.Query().Get("with")
-	var them *core.User
-	for _, o := range people {
-		if strings.EqualFold(o.Username, with) {
-			them = o
-		}
-	}
-	if them == nil && len(people) == 1 {
-		them = people[0]
-	}
-	if them != nil {
-		data["Them"] = them
-		noAdult := !u.Settings.ShowAdult
-		mine, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: u.ID, Type: t, NoAdult: noAdult, Limit: 20000})
-		theirs, _, _ := s.Store.ListEntries(core.EntryFilter{UserID: them.ID, Type: t, NoAdult: noAdult, NoHidden: true, Limit: 20000})
-		theirs = slices.DeleteFunc(theirs, func(e *core.Entry) bool { return u.Limits.Hides(e.Media) })
-		// the same title: the same media row, the same id on a site, or the
-		// same name, type and year
-		keys := func(e *core.Entry) []string {
-			k := []string{"m" + strconv.FormatInt(e.MediaID, 10), strings.ToLower(string(e.Media.Type) + "|" + e.Media.Title + "|" + strconv.Itoa(e.Media.Year))}
-			for _, id := range e.Media.IDs {
-				k = append(k, id.Provider+":"+id.ID)
-			}
-			return k
-		}
-		byKey := map[string]*core.Entry{}
-		for _, e := range mine {
-			if e.Score != nil {
-				for _, k := range keys(e) {
-					byKey[k] = e
-				}
-			}
-		}
-		var pairs []comparePair
-		both := 0
-		used := map[int64]bool{}
-		for _, o := range theirs {
-			if o.Score == nil {
-				continue
-			}
-			var m *core.Entry
-			for _, k := range keys(o) {
-				if m = byKey[k]; m != nil {
-					break
-				}
-			}
-			if m == nil || used[m.ID] {
-				continue
-			}
-			used[m.ID] = true
-			both++
-			pairs = append(pairs, comparePair{m, o, *m.Score - *o.Score})
-		}
-		var love, apart []comparePair
-		sum := 0.0
-		for _, p := range pairs {
-			sum += math.Abs(p.Diff)
-			if *p.Mine.Score >= 75 && *p.Theirs.Score >= 75 {
-				love = append(love, p)
-			}
-			if math.Abs(p.Diff) >= 20 {
-				apart = append(apart, p)
-			}
-		}
-		sort.SliceStable(love, func(i, j int) bool {
-			return math.Min(*love[i].Mine.Score, *love[i].Theirs.Score) > math.Min(*love[j].Mine.Score, *love[j].Theirs.Score)
-		})
-		sort.SliceStable(apart, func(i, j int) bool { return math.Abs(apart[i].Diff) > math.Abs(apart[j].Diff) })
-		if len(love) > 24 {
-			love = love[:24]
-		}
-		if len(apart) > 24 {
-			apart = apart[:24]
-		}
-		data["Love"], data["Apart"], data["Both"] = love, apart, both
-		if both > 0 {
-			// 100 when every score matches, 0 when they're a whole scale apart on average
-			data["Agree"] = int(math.Round(100 - sum/float64(both)))
-		}
-	}
-	p := s.page(r, "Compare", "compare", data)
-	p.Type = t
-	s.render(w, "compare", p)
-}
-
-// compareAllow: POST /compare/allow — on=1 / 0.
-func (s *Server) compareAllow(w http.ResponseWriter, r *http.Request) {
-	u := s.currentUser(r)
-	u.Settings.AllowCompare = r.FormValue("on") == "1"
-	_ = s.Store.SaveUserSettings(u.ID, u.Settings)
-	http.Redirect(w, r, "/compare", http.StatusSeeOther)
 }
 
 // ---------- favourite characters (and people) in tiers ----------

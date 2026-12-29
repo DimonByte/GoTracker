@@ -35,7 +35,7 @@ var limitRoutes = map[string]string{
 
 	"POST /entry/{id}/comments": core.FeatComment, "POST /comments/{cid}/reply": core.FeatComment,
 
-	"GET /compare": core.FeatShare, "POST /compare/allow": core.FeatShare, "POST /lists/{id}/public": core.FeatShare,
+	"GET /compare": core.FeatShare, "POST /compare/allow": core.FeatShare, "POST /compare/file": core.FeatShare, "POST /lists/{id}/public": core.FeatShare,
 	"GET /shared/lists/{id}": core.FeatShare, "POST /shared/lists/{id}/add": core.FeatShare,
 
 	"GET /search/results": core.FeatOnline, "GET /preview": core.FeatOnline,
