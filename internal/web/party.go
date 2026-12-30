@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,6 +30,7 @@ const (
 	partyPerUser   = 3                // rooms one person can host
 	partyIdle      = 10 * time.Minute // a room with nobody in it closes
 	partyMaxPeople = 20
+	partyPatience  = 15 * time.Second // how long everyone waits for one page to load
 )
 
 type partyMember struct {
@@ -37,6 +39,10 @@ type partyMember struct {
 	Name   string
 	Host   bool
 	ch     chan []byte
+	// its video ran dry (or hasn't loaded): the others wait for it, for a while
+	waiting bool
+	late    bool // waited for long enough: the party goes on until it is ready
+	since   int  // counts the waits, so an old timer doesn't end a new one
 }
 
 type partyRoom struct {
@@ -48,6 +54,7 @@ type partyRoom struct {
 	File     int    // index in the host's file list
 	FileName string // shown to guests
 	Playing  bool
+	Held     bool      // playing, but standing still until everyone has loaded
 	Pos      float64   // seconds, at At
 	At       time.Time // when Pos was true
 	By       string    // who did the last play / pause / seek
@@ -80,10 +87,37 @@ func partyMemberID() string {
 
 // now is the position right now.
 func (p *partyRoom) now() float64 {
-	if !p.Playing {
+	if !p.Playing || p.Held {
 		return p.Pos
 	}
 	return p.Pos + time.Since(p.At).Seconds()
+}
+
+// hold stops the clock while a page loads, and starts it again when they all
+// have (partyMu held). It says whether that changed anything.
+func (p *partyRoom) hold() bool {
+	held := false
+	for _, m := range p.members {
+		held = held || p.Playing && m.waiting && !m.late
+	}
+	if held == p.Held {
+		return false
+	}
+	p.Pos, p.At, p.Held = p.now(), time.Now(), held
+	p.Seq++
+	return true
+}
+
+// waitingFor names the people the party waits for.
+func (p *partyRoom) waitingFor() []string {
+	out := []string{}
+	for _, m := range p.members {
+		if m.waiting && !m.late {
+			out = append(out, m.Name)
+		}
+	}
+	sort.Strings(out)
+	return slices.Compact(out)
 }
 
 // state is what every page is sent after a change.
@@ -119,7 +153,7 @@ func (p *partyRoom) state(kind string) []byte {
 	b, _ := json.Marshal(map[string]any{
 		"type": kind, "code": p.Code, "title": p.Title, "file": p.File, "fileName": p.FileName,
 		"playing": p.Playing, "pos": math.Round(p.now()*1000) / 1000, "by": p.By, "seq": p.Seq,
-		"now": time.Now().UnixMilli(), "people": people,
+		"now": time.Now().UnixMilli(), "people": people, "held": p.Held, "waiting": p.waitingFor(),
 	})
 	return b
 }
@@ -199,6 +233,10 @@ func (p *partyRoom) setFile(f int, name string) {
 		return
 	}
 	p.File, p.FileName, p.Pos, p.At, p.Playing = f, name, 0, time.Now(), false
+	p.Held = false
+	for _, m := range p.members {
+		m.waiting, m.late = false, false
+	}
 	p.Seq++
 	p.broadcast("file")
 }
@@ -257,9 +295,14 @@ func (s *Server) partyState(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.FormValue("action") {
 	case "play":
-		p.Playing = true
+		if p.Held { // "go on without them"
+			for _, m := range p.members {
+				m.late = m.late || m.waiting
+			}
+		}
+		p.Playing, p.Held = true, false
 	case "pause":
-		p.Playing = false
+		p.Playing, p.Held = false, false
 	case "seek":
 	default:
 		writeJSON(w, 400, map[string]any{"error": "unknown action"})
@@ -269,6 +312,59 @@ func (s *Server) partyState(w http.ResponseWriter, r *http.Request) {
 	p.Seq++
 	p.broadcast(r.FormValue("action"))
 	writeJSON(w, 200, map[string]any{"ok": true, "seq": p.Seq})
+}
+
+// partyWait: POST /party/{code}/wait (page, on) — a page's video ran dry
+// (on=1) or can play again. The others stand still meanwhile, as in Jellyfin's
+// SyncPlay, but never longer than partyPatience.
+func (s *Server) partyWait(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	partyMu.Lock()
+	defer partyMu.Unlock()
+	p := getParty(r.PathValue("code"))
+	var m *partyMember
+	if p != nil {
+		m = p.members[r.FormValue("page")]
+	}
+	if m == nil || m.UserID != u.ID {
+		writeJSON(w, 404, map[string]any{"error": "That watch party has ended"})
+		return
+	}
+	on := r.FormValue("on") == "1"
+	if on != m.waiting {
+		m.waiting = on
+		m.since++
+		if !on {
+			m.late = false
+		} else {
+			n := m.since
+			time.AfterFunc(partyPatience, func() {
+				partyMu.Lock()
+				defer partyMu.Unlock()
+				if m.waiting && m.since == n && !m.late {
+					m.late = true
+					if p.hold() {
+						p.broadcast("ready")
+					}
+				}
+			})
+		}
+		if p.hold() {
+			if p.Held {
+				p.broadcast("wait")
+			} else {
+				p.broadcast("ready")
+			}
+		}
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+// partyClock: GET /party/clock — the server's time, so that a page can tell
+// how far its own clock is off and how long a message takes to arrive.
+func (s *Server) partyClock(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, map[string]any{"now": time.Now().UnixMilli()})
 }
 
 func (p *partyRoom) hasUser(id int64) bool {
@@ -325,6 +421,8 @@ func (s *Server) partyEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := &partyMember{ID: partyMemberID(), UserID: u.ID, Name: u.DisplayName(), Host: u.ID == p.HostID, ch: make(chan []byte, 16)}
+	hello, _ := json.Marshal(map[string]string{"type": "hello", "page": m.ID})
+	m.ch <- hello
 	p.members[m.ID] = m
 	p.broadcast("people")
 	partyMu.Unlock()
@@ -344,7 +442,11 @@ func (s *Server) partyEvents(w http.ResponseWriter, r *http.Request) {
 				if len(cur.members) == 0 {
 					cur.empty = time.Now()
 				}
-				cur.broadcast("people")
+				if cur.hold() { // it was the one everybody waited for
+					cur.broadcast("ready")
+				} else {
+					cur.broadcast("people")
+				}
 			}
 		}
 	}

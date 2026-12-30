@@ -635,6 +635,42 @@ func (s *Server) schedulerPass(ctx context.Context) {
 		}
 	}
 	s.refreshAiring(ctx)
+	s.refreshOldTMDB(ctx)
+}
+
+// tmdbRetry: titles that couldn't be refreshed, left alone for a day (only
+// the scheduler uses it).
+var tmdbRetry = map[int64]time.Time{}
+
+// refreshOldTMDB fetches details from TMDB again when they are five months
+// old: TMDB's API terms allow keeping them for six. A few at a time, so a
+// large library is spread over the day.
+func (s *Server) refreshOldTMDB(ctx context.Context) {
+	if !s.Reg.SiteOn("tmdb") || !s.Reg.LookupOn("tmdb_fresh") {
+		return
+	}
+	done := 0
+	for _, id := range s.Store.MediaOldFrom("TMDB", 150, 400) {
+		if done >= 40 || ctx.Err() != nil {
+			break
+		}
+		if time.Since(tmdbRetry[id]) < 24*time.Hour {
+			continue
+		}
+		m, err := s.Store.GetMedia(id)
+		if err != nil {
+			continue
+		}
+		done++
+		c, cancel := context.WithTimeout(ctx, 40*time.Second)
+		if s.refreshMedia(c, m) != nil {
+			tmdbRetry[id] = time.Now()
+		}
+		cancel()
+	}
+	if done > 0 {
+		core.Logf("Refreshed %d titles whose TMDB details were five months old", done)
+	}
 }
 
 // refreshAiring refreshes titles that are airing (next episode dates,

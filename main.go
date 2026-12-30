@@ -373,6 +373,7 @@ func main() {
 	log.Println("shutting down…")
 	sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	web.StopConverting()
 	_ = httpSrv.Shutdown(sctx)
 	stMu.Lock()
 	if st != nil {
@@ -392,6 +393,7 @@ func restartSelf(httpSrv *http.Server, st *core.Store) {
 	go func() {
 		time.Sleep(700 * time.Millisecond)
 		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		web.StopConverting()
 		_ = httpSrv.Shutdown(sctx)
 		cancel()
 		pass := st.Passphrase()

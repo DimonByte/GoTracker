@@ -19,6 +19,7 @@ import (
 var limitRoutes = map[string]string{
 	"GET /play/{id}": core.FeatPlay, "GET /playnow": core.FeatPlay, "GET /playnow/{id}": core.FeatPlay,
 	"GET /tv/play/{id}": core.FeatPlay, "GET /tv/playnow": core.FeatPlay,
+	"GET /media/{id}/{n}/hls/{q}/{file}": core.FeatPlay, "POST /cast/play": core.FeatPlay, "GET /cast/devices": core.FeatPlay,
 	"GET /media/{id}/{n}": core.FeatPlay, "GET /media/{id}/{n}/sub/{k}": core.FeatPlay, "GET /media/{id}/{n}/audio": core.FeatPlay,
 	"GET /media/{id}/{n}/audio/{k}": core.FeatPlay, "GET /media/{id}/{n}/zip/{path...}": core.FeatPlay,
 	"GET /media/{id}/{n}/search": core.FeatPlay, "GET /media/{id}/{n}/strips": core.FeatPlay, "GET /media/{id}/{n}/strips/{i}": core.FeatPlay,
@@ -30,7 +31,7 @@ var limitRoutes = map[string]string{
 
 	"GET /entry/{id}/trailer.json": core.FeatTrailer, "POST /entry/{id}/trailer": core.FeatTrailer, "POST /settings/trailers": core.FeatTrailer,
 
-	"GET /party": core.FeatParty, "GET /party/{code}": core.FeatParty, "POST /party": core.FeatParty, "POST /party/{code}/state": core.FeatParty,
+	"GET /party": core.FeatParty, "GET /party/{code}": core.FeatParty, "POST /party": core.FeatParty, "POST /party/{code}/state": core.FeatParty, "POST /party/{code}/wait": core.FeatParty,
 	"POST /party/{code}/file": core.FeatParty, "GET /party/{code}/events": core.FeatParty, "GET /party/{code}/media": core.FeatParty,
 
 	"POST /entry/{id}/comments": core.FeatComment, "POST /comments/{cid}/reply": core.FeatComment,

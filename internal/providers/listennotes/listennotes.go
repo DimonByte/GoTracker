@@ -7,10 +7,14 @@ package listennotes
 
 import (
 	"context"
+	"errors"
+	"net/url"
+	"strconv"
+	"time"
+
 	"gotracker/internal/core"
 	"gotracker/internal/meta"
-	"net/url"
-	"time"
+	"gotracker/internal/providers/itunes"
 )
 
 // ======================= Listen Notes (free API key) =======================
@@ -64,51 +68,39 @@ func (ListenNotes) Search(ctx context.Context, q string, t core.MediaType, adult
 	return res, nil
 }
 
+// Get finds the podcast behind a Listen Notes id. The Listen API's terms don't
+// let the free and Pro plans keep what it says, except ids and publication
+// dates, so the details that are stored come from Apple Podcasts and the
+// podcast's own feed.
 func (ListenNotes) Get(ctx context.Context, id string, t core.MediaType) (*core.Media, error) {
 	h, err := lnHeaders(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var p struct {
-		ID          string   `json:"id"`
-		Title       string   `json:"title"`
-		Publisher   string   `json:"publisher"`
-		Description string   `json:"description"`
-		Image       string   `json:"image"`
-		Episodes    int      `json:"total_episodes"`
-		Explicit    bool     `json:"explicit_content"`
-		Language    string   `json:"language"`
-		Country     string   `json:"country"`
-		Website     string   `json:"website"`
-		URL         string   `json:"listennotes_url"`
-		RSS         string   `json:"rss"`
-		Earliest    int64    `json:"earliest_pub_date_ms"`
-		GenreIDs    []int    `json:"genre_ids"`
-		Extra       struct{} `json:"extra"`
+		ID       string `json:"id"`
+		URL      string `json:"listennotes_url"`
+		ITunes   int64  `json:"itunes_id"`
+		Earliest int64  `json:"earliest_pub_date_ms"`
 	}
 	if err := meta.GetJSON(ctx, "https://listen-api.listennotes.com/api/v2/podcasts/"+url.PathEscape(id)+"?sort=recent_first", &p, h); err != nil {
 		return nil, err
 	}
-	md := &core.Media{Type: core.Podcast, Title: p.Title, Description: meta.CleanText(p.Description), CoverURL: p.Image, TotalUnits: p.Episodes,
-		IsAdult: p.Explicit, Language: p.Language, Country: p.Country}
+	if p.ITunes == 0 {
+		return nil, errors.New("this podcast isn't on Apple Podcasts, and Listen Notes doesn't let apps keep its own details. Add it by hand instead")
+	}
+	if !meta.On(ctx, "podcasts") {
+		return nil, errors.New("Listen Notes doesn't let apps keep its details. Turn on Apple Podcasts under Data Providers: the details then come from there")
+	}
+	md, err := itunes.Podcasts{}.Get(ctx, strconv.FormatInt(p.ITunes, 10), t)
+	if err != nil {
+		return nil, err
+	}
 	if p.Earliest > 0 {
 		d := time.UnixMilli(p.Earliest).UTC()
 		md.ReleaseDate, md.Year = d.Format("2006-01-02"), d.Year()
 	}
-	if p.Publisher != "" {
-		md.Creators = []core.Person{{Name: p.Publisher, Role: "Publisher"}}
-	}
-	md.Extra = map[string]string{}
-	if p.Website != "" {
-		md.Extra["homepage"] = p.Website
-	}
-	if p.RSS != "" {
-		md.Extra["rss"] = p.RSS
-	}
 	md.AddID("listennotes", p.ID, p.URL)
-	for _, f := range []string{"title", "description", "cover", "total_units"} {
-		md.SetSource(f, "Listen Notes", p.URL)
-	}
 	return md, nil
 }
 

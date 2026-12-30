@@ -85,7 +85,16 @@ func (s *Server) entryExtraSources(w http.ResponseWriter, r *http.Request) {
 			}
 			return map[string]any{"region": region, "providers": list, "link": link}, nil
 		})
-		writeJSON(w, 200, v)
+		out := map[string]any{} // (what is kept is everybody's; the subscriptions are yours)
+		if kept, ok := v.(map[string]any); ok {
+			for k, x := range kept {
+				out[k] = x
+			}
+			if list, ok := kept["providers"].([]tmdb.WatchProvider); ok {
+				out["mine"] = s.myProviders(u, m, list)
+			}
+		}
+		writeJSON(w, 200, out)
 	case "collection":
 		id := m.ExtID("tmdb")
 		if id == "" || m.Type != core.Movie || !tmdbLookup(ctx, "collection") {

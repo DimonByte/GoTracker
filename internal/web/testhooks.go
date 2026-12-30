@@ -1,6 +1,9 @@
 package web
 
-import "gotracker/internal/core"
+import (
+	"gotracker/internal/cast"
+	"gotracker/internal/core"
+)
 
 // Exported for the tests in test/web (Go keeps a package's private names
 // private to its own folder). Nothing in GoTracker itself uses these.
@@ -75,3 +78,10 @@ func SuggestLibraries(c []ScanCandidate, e []*core.Entry, want core.MediaType) {
 	suggestLibraries(c, e, want)
 }
 func LocalFile(p string) (string, bool) { return localFile(p) }
+
+// CastFound adds a TV as if the search had found it.
+func CastFound(d cast.Device) {
+	casting.mu.Lock()
+	casting.found = map[string]cast.Device{d.ID: d}
+	casting.mu.Unlock()
+}

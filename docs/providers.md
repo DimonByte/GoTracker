@@ -39,6 +39,7 @@
 | Tenrai (api.tenrai.org) | ⚠️ Jikan's fallback, so it's on and off with Jikan. When Jikan can't be reached or fails, the same request goes to Tenrai, a separate free, unofficial API (in beta) that serves MyAnimeList's catalogue in Jikan's format from its own copy, so no request reaches MyAnimeList. Its [terms](https://tenrai.org/terms) allow metadata plugins without a key, at up to 4 requests a second and 120 a minute; GoTracker asks at most once a second and backs off for a minute after "too many requests". Fields it fills say "MyAnimeList (Tenrai)". Jellyfin's MyAnimeList metadata plugin uses it too |
 | AnimeThemes | ✅ Public API for anime opening and ending videos. GoTracker links to the videos on AnimeThemes and credits it on the panel. It has a switch under Data Providers → Other lookups |
 | OMDb | ✅ Official API with your own free key (1,000 requests a day). [Its terms](https://www.omdbapi.com/legal.htm) allow **personal, non-commercial** use, and its content is CC BY-NC 4.0, so leave it off on a server run for a business or the public. It gives IMDb, Rotten Tomatoes and Metacritic scores in one request. No posters are taken from it: its poster service is for patrons |
+| Listen Notes | ✅ Official API with your own key, to find podcasts. [Its terms](https://www.listennotes.com/api/terms/) don't allow keeping its details on the free and Pro plans, so GoTracker keeps only the id and dates; the details come from Apple Podcasts (which has to be on) and the podcast's own feed |
 | Bangumi (bgm.tv) | ✅ **Off by default**, because most of its text is Chinese. [Its developer agreement](https://bgm.tv/about/copyright) invites apps built on its API. Title details are CC BY-SA, and each title credits and links to Bangumi. GoTracker only uses the API, only for what you search, add or refresh, and names itself in its User-Agent as Bangumi asks. The agreement also says to delete what came from it once an app stops using the API: clear a title's details, or refresh it from another site |
 | Komga, Kavita | ✅ Open-source servers you run yourself. GoTracker reads your series and progress with your own API key and changes nothing there |
 | RAWG | ✅ Official API with your own free key; RAWG asks for a link back, which every RAWG field and the entry's sources have |
@@ -48,6 +49,18 @@
 | HowLongToBeat | ↗ No public API, and its terms don't allow scraping: GoTracker only links to a search on its site from a game's page. Times to beat come from IGDB's official API instead, or from you |
 | Epic Games, GOG | ✅ No public library APIs. GoTracker reads only files on your own computer: the launchers' install records (installed games) and the Heroic Games Launcher's library cache (games you own there). Nothing is sent anywhere |
 | Open Library (ISBN) | ✅ Barcode scanning looks a book's ISBN up on Open Library's public API. Other barcodes (films, games) have no free lookup that allows this, so you type the title instead |
+
+### Checked in December 2026
+
+- **TMDB** allows keeping details for six months: they are fetched again at five (Other lookups → *Keeping TMDB details up to date*). It also asks for its logo; GoTracker shows the required sentence but no logo yet.
+- **Google Books** and **Listen Notes** ask for a "Powered by" logo; GoTracker credits them in words.
+- **TVmaze** (20 requests every 10 seconds) and **Comic Vine** (200 an hour) have limits that GoTracker keeps by itself.
+- **YouTube** plays in its own player, with the page's address sent as it asks, and only after you press play.
+
+
+## FFmpeg, HLS and Dolby TrueHD
+
+GoTracker is under the MIT licence and contains no video or sound codec. FFmpeg is a separate program that you install (LGPL or GPL, depending on the build); GoTracker only starts it, so its licence doesn't reach GoTracker's code. The Docker image does include FFmpeg, with [its notice](../FFMPEG-NOTICE.txt). HLS is an open specification (RFC 8216). Some formats, H.264 and HEVC among them, are covered by patents: a business that offers GoTracker with FFmpeg should check. "Dolby" and "TrueHD" are Dolby's trademarks, used here only to name the format.
 
 ## Your own providers
 

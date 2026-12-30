@@ -22,6 +22,7 @@ type entryExtras struct {
 	DistSrc   string
 	Links     []extLink
 	Searches  []extLink
+	Mine      []extLink // the services you subscribe to that have this kind of title
 	Recs      []recCard
 	RecsSrc   string    // the site Recs came from
 	RecsFrom  string    // the site to ask when there are none ("" = no site has any for this type)
@@ -101,6 +102,23 @@ func (s *Server) buildExtras(u *core.User, e *core.Entry) entryExtras {
 	}
 	for _, s := range searchSites[m.Type] {
 		x.Searches = append(x.Searches, extLink{s[0], regionalURL(s[1], u.Settings.Region) + q, "search"})
+	}
+
+	x.Mine = s.mySubs(u, m, x.Links)
+	if len(x.Mine) > 0 { // … they come first, and aren't repeated below
+		have := map[string]bool{}
+		for _, l := range x.Mine {
+			have[serviceKey(l.Site)] = true
+		}
+		others := func(in []extLink) (out []extLink) {
+			for _, l := range in {
+				if !have[serviceKey(l.Site)] {
+					out = append(out, l)
+				}
+			}
+			return out
+		}
+		x.Links, x.Searches = others(x.Links), others(x.Searches)
 	}
 
 	// recommendations, marked when they're already in your library

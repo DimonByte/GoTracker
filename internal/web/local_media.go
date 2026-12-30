@@ -1088,6 +1088,7 @@ func (s *Server) serveMediaInfo(w http.ResponseWriter, r *http.Request) {
 		out["probe_error"] = err.Error()
 	} else {
 		out["probe"] = in
+		out["qualities"] = s.convertChoices(in)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

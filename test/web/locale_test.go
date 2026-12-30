@@ -73,6 +73,8 @@ func notLooked(page string) []string {
 // A label of GoTracker's own never belongs here: put it in the language files.
 var dataWords = regexp.MustCompile(`(?i)(?:[^\pL]|^)(?:` + strings.Join([]string{
 	// the test's own library and accounts
+	`HBO Max`, "Hulu", "Peacock", "MUBI", "HIDIVE", "Audible", "BookWalker", "Spotify", "Netflix", "Crunchyroll", "Amazon Prime Video", "YouTube Premium", "Apple Music", "Kindle Unlimited", "Kobo Plus",
+	"Marvel Unlimited", "DC Universe Infinite", "Xbox Game Pass", "PlayStation Plus", "Nintendo Switch Online", "EA Play", `Apple TV\+`, `Disney\+`, `Paramount\+`, "Standard", "12.50 EUR", "https://",
 	"Test Show", "A Movie", "Paused Anime", "Another Show", "Pilot", "Back", "Drama", "comfort", "Hero", "Jane Actor", "Dir Ector",
 	`A show\.`, "Great show", "Second paragraph", "It begins", `\d: "(?:Opening" by Band|Ending" by Singer)`, "Great", "Favs", "tester", "note", "test",
 	"Might Continue", "Planning", "Game · Bedroom", "Shelf",

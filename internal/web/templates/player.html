@@ -51,7 +51,7 @@
               <span class="vov-grow"></span>
               <span class="vov-group">
               {{if $d.Files}}{{if gt (len $d.Files) 1}}<button type="button" class="vov-btn" data-v="list" title="{{tr "Episodes"}}" aria-label="{{tr "Episodes"}}">{{icon "list"}}</button>{{end}}{{end}}
-              <button type="button" class="vov-btn" data-v="cast" title="{{tr "Cast to a TV or speaker (Chromecast, AirPlay…)"}}" aria-label="{{tr "Cast"}}" hidden>{{icon "cast"}}</button>
+              <span class="vov-audio vov-cast"{{if $d.Stream.Cast}} data-tv="1"{{end}}><button type="button" class="vov-btn" data-v="cast" title="{{tr "Play on a TV or speaker"}}" aria-label="{{tr "Cast"}}" aria-haspopup="menu">{{icon "cast"}}</button><span class="vov-audiopop" role="menu" hidden></span></span>
               {{with $d.EpRate}}<button type="button" class="vov-btn vov-rate{{if .Score}} has{{end}}" data-v="rate" title="{{tr "Rate this episode"}}" aria-label="{{tr "Rate this episode"}}" aria-haspopup="true">{{icon "star"}}<b class="num" id="vRateOn">{{if .Score}}{{.Score}}{{end}}</b></button>{{end}}
               <button type="button" class="vov-btn" id="vNote" title="{{tr "Write a note at this moment (O): it shows on the title's page and in its history, and jumps back here"}}" aria-label="{{tr "Note"}}">{{icon "note"}}</button>
               <button type="button" class="vov-btn" id="vMark" title="{{tr "Save this moment as a marker (B)"}}" aria-label="{{tr "Marker"}}">{{icon "marker"}}</button>
@@ -104,19 +104,26 @@
               <div class="row between"><span class="muted small">{{tr "Saved with your account for every video."}}</span><button type="button" class="btn small" id="vsReset">{{tr "Reset"}}</button></div>
             </div>
             <div class="vp-pane" data-vp-pane="pic" hidden>
+              <div class="vp-ctl" role="group" aria-labelledby="vShapeL"><div class="vp-ctl-h"><span id="vShapeL">{{tr "Aspect ratio"}}</span><output id="vShapeOut">{{tr "Original"}}</output></div>
+                <div class="vp-choices" id="vShape">{{range $k := list "16:9" "4:3" "16:10" "2.35:1"}}<button type="button" data-shape="{{$k}}" aria-pressed="false">{{$k}}</button>{{end}}
+                  <button type="button" data-shape="cover" aria-pressed="false" title="{{tr "Fills the player; what doesn't fit is cut off"}}">{{tr "Fill"}}</button><button type="button" data-shape="fill" aria-pressed="false" title="{{tr "Stretches the picture to the player's shape"}}">{{tr "Stretch"}}</button><button type="button" data-shape="contain" aria-pressed="true" title="{{tr "The whole picture in its own shape"}}">{{tr "Original"}}</button></div></div>
+              <div class="vp-ctl"><div class="vp-ctl-h"><label for="vZoom">{{tr "Zoom"}}</label><output for="vZoom" class="num" id="vZoomOut">100%</output></div>
+                <input type="range" id="vZoom" min="50" max="200" step="5" value="100"><div class="vp-ends" aria-hidden="true"><span>{{tr "Smaller"}}</span><span>{{tr "Larger"}}</span></div>
+                <button type="button" class="btn small" id="vZoomReset" disabled>{{tr "Reset zoom"}}</button><p class="muted small">{{tr "Shape and zoom are remembered for this title on this device."}}</p></div>
               <label class="vp-slide">{{tr "Brightness"}} <output class="num" for="vBright" id="vBrightOut">100%</output><input type="range" id="vBright" min="50" max="150" value="100"></label>
               <label class="vp-slide">{{tr "Contrast"}} <output class="num" for="vContrast" id="vContrastOut">100%</output><input type="range" id="vContrast" min="50" max="150" value="100"></label>
               <label class="vp-slide">{{tr "Colour"}} <output class="num" for="vSat" id="vSatOut">100%</output><input type="range" id="vSat" min="0" max="200" value="100"></label>
               <div class="vp-size" title="{{tr "Makes the player's buttons, bar and panels smaller or larger on this device"}}"><span>{{tr "Controls size"}}</span><span class="vp-step"><button type="button" data-ui="-10" aria-label="{{tr "Smaller controls"}}">−</button><output class="num" id="vUiScaleOut" aria-live="polite">100%</output><button type="button" data-ui="10" aria-label="{{tr "Larger controls"}}">+</button></span></div>
-              <label>{{tr "Fit"}}<select id="vFit"><option value="contain">{{tr "Whole picture"}}</option><option value="cover">{{tr "Fill the screen (crops)"}}</option><option value="fill">{{tr "Stretch"}}</option></select></label>
               <label class="check small"><input type="checkbox" id="vAmbient"> {{tr "Ambient light (a soft glow of the picture around the video)"}}</label>
-              <div class="row between"><span class="muted small" id="vHdr" hidden>{{icon "info"}} {{tr "Your screen supports HDR."}}</span><button type="button" class="btn small" id="vPicReset">{{tr "Reset"}}</button></div>
+              <div class="row between"><span class="muted small" id="vHdr" hidden>{{icon "info"}} <span></span></span><button type="button" class="btn small" id="vPicReset">{{tr "Reset"}}</button></div>
             </div>
             <div class="vp-pane" data-vp-pane="play" hidden>
               <div class="vp-quality">
                 <div class="vp-q-head"><b>{{tr "Quality"}}</b><span class="vp-q-now" id="vqInfo">{{tr "Original file"}}</span></div>
                 {{if $d.Versions}}<label>{{tr "Version"}}<select id="vVersion" aria-label="{{tr "Version / quality"}}">{{range $d.Versions}}<option value="/play/{{$e.ID}}?f={{.Index}}" {{if eq .Index $c.Index}}selected{{end}}>{{with fileQuality .Name}}{{.}} · {{end}}{{.Name}} ({{fsize .Size}})</option>{{end}}</select></label>
-                {{else}}<p class="muted small">{{tr "This is the only copy of this episode, so it plays at its own quality. GoTracker doesn't convert videos to lower qualities; another release in the same folder (e.g. a 720p file) shows up here to switch to."}}</p>{{end}}
+                {{end}}
+                <div class="vp-choices" id="vQuality" role="group" aria-label="{{tr "Quality"}}" hidden></div>
+                <p class="muted small" id="vQualityNote">{{if not $d.Stream.Convert}}{{if $d.Stream.ConvertOff}}{{tr "It plays at its own quality: converting videos is turned off on this server."}}{{else}}{{tr "It plays at its own quality. With FFmpeg installed, GoTracker can convert it to 1080p, 720p and so on while it plays."}}{{end}}{{end}}</p>
               </div>
               <label title="{{tr "Playback speed"}}">{{tr "Speed"}}<select id="vSpeed" aria-label="{{tr "Speed"}}">{{range $v := list "0.5" "0.75" "1" "1.25" "1.5" "1.75" "2" "2.5" "3"}}<option value="{{$v}}" {{if eq $v "1"}}selected{{end}}>{{$v}}×</option>{{end}}<option value="custom" hidden>{{tr "Custom"}}</option></select></label>
               {{if $c.Variants}}<label title="{{tr "Play episode type: the other files of this episode (switches at the same point)"}}">{{icon "layers"}} {{tr "Episode type"}} <select id="vType" data-entry="{{$e.ID}}" aria-label="{{tr "Play episode type"}}"><option value="/play/{{$e.ID}}?f={{$c.Index}}" data-label="{{$c.Variant}}" selected>{{$c.Variant}}</option>{{range $c.Variants}}<option value="/play/{{$e.ID}}?f={{.Index}}" data-label="{{.Label}}">{{trv .Label}}</option>{{end}}</select></label>{{end}}

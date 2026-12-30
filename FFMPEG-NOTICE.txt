@@ -1,0 +1,26 @@
+FFmpeg in the GoTracker container image
+=======================================
+
+This image contains FFmpeg (ffmpeg and ffprobe), as packaged by Alpine Linux.
+GoTracker runs it as a separate program, to convert videos, find intros and
+read details of files. It is not part of GoTracker, which is under the MIT
+licence.
+
+FFmpeg is licensed under the GNU Lesser General Public License 2.1 or later;
+Alpine builds it with parts that are under the GNU General Public License,
+version 2 or later, so the program as a whole is under the GPL.
+
+FFmpeg is a trademark of Fabrice Bellard, originator of the FFmpeg project.
+
+Licences:        https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+                 https://ffmpeg.org/legal.html
+Source code:     https://ffmpeg.org/download.html
+Alpine's build:  https://gitlab.alpinelinux.org/alpine/aports/-/tree/3.25-stable/community/ffmpeg
+                 (the exact version is shown by:  apk info ffmpeg)
+
+The other packages in the image come from Alpine Linux too. Their licences are
+shown by:  apk info -L -a <package>
+Their sources are at https://gitlab.alpinelinux.org/alpine/aports
+
+If you publish your own copy of this image, keep this notice with it: the GPL
+asks whoever hands on the program to offer its source as well.

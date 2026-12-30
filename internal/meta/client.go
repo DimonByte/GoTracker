@@ -36,6 +36,7 @@ var (
 		"api.anidb.net":          2500 * time.Millisecond, // AniDB: no more than one request every 2 s
 		"archiveofourown.org":    5 * time.Second,         // AO3: no API; one page every 5 s, only when you ask
 		"arm.haglund.dev":        500 * time.Millisecond,
+		"api.tvmaze.com":         500 * time.Millisecond, // TVmaze: 20 calls every 10 s
 		"musicbrainz.org":        1100 * time.Millisecond,
 		"graphql.anilist.co":     2100 * time.Millisecond, // AniList: 90/min (30/min while degraded)
 		"api.vndb.org":           250 * time.Millisecond,
@@ -126,6 +127,32 @@ func wait(ctx context.Context, host string) error {
 		}
 	}
 	return waitKey(ctx, host)
+}
+
+// Sites that count requests by the hour. Past that they answer with an error
+// or block the key, so GoTracker stops by itself.
+var (
+	hourMax  = map[string]int{"comicvine.gamespot.com": 200} // for each kind of thing asked for; counted together here
+	hourSeen = map[string][]time.Time{}
+)
+
+func hourly(host string, now time.Time) error {
+	most := hourMax[host]
+	if most == 0 {
+		return nil
+	}
+	limMu.Lock()
+	defer limMu.Unlock()
+	seen := hourSeen[host]
+	for len(seen) > 0 && now.Sub(seen[0]) >= time.Hour {
+		seen = seen[1:]
+	}
+	if len(seen) >= most {
+		hourSeen[host] = seen
+		return fmt.Errorf("%s allows %d requests an hour; that many were made, so it's skipped until %s", host, most, seen[0].Add(time.Hour).Format("15:04"))
+	}
+	hourSeen[host] = append(seen, now)
+	return nil
 }
 
 func waitKey(ctx context.Context, host string) error {
@@ -263,6 +290,9 @@ func Do(ctx context.Context, method, u string, body []byte, headers map[string]s
 	defer release()
 	var lastErr error
 	for attempt := 0; attempt < 4; attempt++ {
+		if err := hourly(host, time.Now()); err != nil {
+			return nil, err
+		}
 		if err := wait(ctx, host); err != nil {
 			return nil, err
 		}

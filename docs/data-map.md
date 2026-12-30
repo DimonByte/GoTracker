@@ -20,6 +20,7 @@ Tables are in `gotracker.db`. *Vault* means the optional per-account encryption 
 | Notes, reviews, your tags | `entries` | **yes** | You |
 | Owned copies: format, price, date; if lent, since when and due back | `inventory` | place, shop, notes and who has it | You |
 | Lists, goals, reminders, follows, tiers | `lists` and tables of those names | no | You, and people you share a list link with |
+| Subscriptions you type in: service, plan, price, renewal day, what it is for | `subscriptions` | account page and notes | You |
 | Public profile (off to begin with) | `users.settings` (`allow_compare`) | no | Other accounts here that have one too see your name, picture and scores for titles they have scored, on the Compare page. Hidden and blurred titles are left out |
 | Lists chosen on the Compare page | nowhere: in memory for up to two hours | – | You. Only titles, ids, years and scores are kept from the file; no site is asked about it |
 | **Comments and replies** | `comments` | no | **Every account that has the same title**; admins can delete them. They can stay, by “Deleted user”, when their writer's account is deleted |
@@ -57,6 +58,7 @@ Everything goes through one HTTP client, which unticking **Use online services**
 | YouTube, Niconico, AnimeThemes | Your *browser* contacts them | Only when you press play |
 | MusicBrainz | An audio CD's track lengths | When a CD is put in |
 | Discord | What you're playing, through the Discord app on the same computer | Only if you turn on *Share my activity* |
+| A TV on your network (DLNA) | A search on the local network, then the address of one video. The address holds a random code, works only for that TV, and ends when casting stops (12 hours at most). The title is shown on the TV | When you open the player's Cast menu and pick a TV. Admin → Streaming turns it off |
 
 What GoTracker looks up without a search. Only sites that are on are asked, and each lookup has a switch of its own under Data Providers → **Other lookups** (for you, and for an admin also for everyone):
 
@@ -65,6 +67,7 @@ What GoTracker looks up without a search. Only sites that are on are asked, and 
 - **A studio shown for the first time**, on a page or a hover card: its name, for its logo (Jikan, TMDB or IGDB).
 - **A character, voice actor, actor or crew member without a picture**, when they are on screen under Characters & people: their name, for a picture (characters, voice actors and staff on AniList; actors and film crew on TMDB). Asked once, and again after a month if nobody had one. People in titles you made up by hand are never looked up.
 - **Titles still coming out**: their ids, about once a day each, for the next episode. Tools → Scheduled jobs shows when this last ran.
+- **Titles whose TMDB details are five months old**: their ids, to fetch the details again. TMDB's API terms allow keeping them for six months. A few at a time, up to 40 every 20 minutes.
 - **Every 12 hours**: the names of studios and people you follow, for the release radar (AniList, Open Library).
 
 Comments, notes, scores, profile details and file paths are never sent to a metadata site.

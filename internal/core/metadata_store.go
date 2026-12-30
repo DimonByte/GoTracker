@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 )
 
@@ -239,6 +240,26 @@ func (s *Store) MediaAiringIDs() []int64 {
 			continue
 		}
 		out = append(out, id)
+	}
+	return out
+}
+
+// MediaOldFrom lists titles in a library whose details came from a site and
+// weren't fetched again for so many days, the oldest first.
+func (s *Store) MediaOldFrom(site string, days, limit int) []int64 {
+	rows, err := s.DB.Query(`SELECT m.id FROM media m WHERE EXISTS (SELECT 1 FROM entries e WHERE e.media_id=m.id)
+		AND EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(m.sources) THEN m.sources ELSE '{}' END) j WHERE json_extract(j.value,'$.provider')=?)
+		AND m.meta_updated_at < datetime('now', ?) ORDER BY m.meta_updated_at LIMIT ?`, site, "-"+strconv.Itoa(days)+" days", limit)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if rows.Scan(&id) == nil {
+			out = append(out, id)
+		}
 	}
 	return out
 }

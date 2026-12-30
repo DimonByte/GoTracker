@@ -152,6 +152,21 @@ func (s *Server) exportMore(w http.ResponseWriter, r *http.Request, u *core.User
 			_ = cw.Write([]string{it.Title, string(it.Type), it.Format, it.Edition, it.Location, price, it.Currency, it.PurchasedAt, it.Store, it.Condition, strconv.Itoa(it.Quantity), it.Notes, strconv.FormatInt(it.ID, 10), it.LentTo, it.LentAt, it.DueAt})
 		}
 		cw.Flush()
+	case "subscriptions":
+		attach("text/csv; charset=utf-8", "csv")
+		cw := csv.NewWriter(w)
+		_ = cw.Write([]string{"Name", "Plan", "Price", "Currency", "Every", "Unit", "Renews", "Cancelled", "Remind days", "For", "Link", "Notes"})
+		for _, x := range s.Store.Subscriptions(u.ID) {
+			price, kinds := "", make([]string, len(x.For))
+			if x.Price != nil {
+				price = strconv.FormatFloat(*x.Price, 'f', 2, 64)
+			}
+			for i, k := range x.For {
+				kinds[i] = string(k)
+			}
+			_ = cw.Write([]string{x.Name, x.Plan, price, x.Currency, strconv.Itoa(x.Every), x.Unit, x.Renews, strconv.FormatBool(x.Ends), strconv.Itoa(x.Remind), strings.Join(kinds, " "), x.URL, x.Notes})
+		}
+		cw.Flush()
 	case "ics":
 		attach("text/calendar; charset=utf-8", "ics")
 		now := time.Now()

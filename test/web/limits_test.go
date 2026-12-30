@@ -128,6 +128,7 @@ func TestFeaturesTurnedOff(t *testing.T) {
 	try := []struct{ method, path string }{
 		{"GET", "/playnow"}, {"GET", "/play/" + id}, {"GET", "/media/" + id + "/0"}, {"GET", "/media/" + id + "/0/strips"}, {"GET", "/tv/playnow"},
 		{"GET", "/entry/" + id + "/launch"}, {"POST", "/entry/" + id + "/open"}, {"GET", "/entry/" + id + "/trailer.json"}, {"GET", "/party"}, {"POST", "/party"},
+		{"GET", "/media/" + id + "/0/hls/720/index.m3u8"}, {"POST", "/cast/play"}, {"POST", "/party/abcdefghjk/wait"},
 		{"POST", "/entry/" + id + "/comments"}, {"GET", "/compare"}, {"GET", "/seasonal"}, {"GET", "/radar"}, {"POST", "/add"}, {"GET", "/manual"},
 		{"GET", "/entry/" + id + "/edit"}, {"POST", "/entry/" + id + "/edit"}, {"POST", "/entry/" + id + "/delete"}, {"POST", "/sync"}, {"POST", "/import/online"},
 		{"POST", "/settings/tokens"}, {"POST", "/settings/reader-key"}}

@@ -1,0 +1,48 @@
+{{define "content"}}{{$p := .}}{{$d := .Data}}
+<div class="page-head">
+  <div><h1>{{icon "money"}} {{tr "Subscriptions"}}</h1>
+  <p class="muted">{{tr "The services you pay for. You type them in: GoTracker signs in nowhere and sends nothing. The ones you have come first in “Where to watch”."}}</p></div>
+  <div class="row gap">{{if $d.Subs}}<a class="btn ghost" href="/export/subscriptions" title="{{tr "Download them as a spreadsheet (CSV)"}}">{{icon "download"}} {{tr "Export"}}</a>{{end}}
+    <button type="button" class="btn primary" data-dlg-open="subNew">{{icon "plus"}} {{tr "Add a subscription"}}</button></div>
+</div>
+{{if $d.Subs}}
+<dl class="td-facts"><div><dt>{{tr "Active"}}</dt><dd>{{$d.Active}}</dd></div>
+  {{range $d.Sums}}<div><dt>{{tr "A month"}}</dt><dd>{{moneyF .Month .Currency}} <small>{{tr "%s a year" (moneyF .Year .Currency)}}</small></dd></div>{{end}}
+  {{with $d.Next}}<div><dt>{{if .Ends}}{{tr "Ends next"}}{{else}}{{tr "Renews next"}}{{end}}</dt><dd>{{.Name}} <small>{{template "subWhen" .}}</small></dd></div>{{end}}</dl>
+<ul class="sub-list">{{range $d.Subs}}{{$b := brand .Name}}<li class="panel sub-row{{if .Over}} over{{end}}" id="sub-{{.ID}}">
+  <span class="sub-mark"{{with $b.Color}} style="--brand:{{.}}"{{end}} aria-hidden="true">{{$b.Mark}}</span>
+  <div class="sub-name"><b>{{.Name}}</b>{{with .Plan}} <span class="muted">{{.}}</span>{{end}}
+    <span class="sub-for">{{range .For}}{{$t := typeInfo .}}<span title="{{trv $t.Name}}">{{icon $t.Icon}}<i class="sr-only">{{trv $t.Name}}</i></span>{{else}}<small class="muted">{{tr "Everything"}}</small>{{end}}</span></div>
+  <div class="sub-price">{{if .Price}}<b>{{money .Price .Currency}}</b>{{end}} <small class="muted">{{template "subCycle" .}}</small></div>
+  <div class="sub-when{{if and .Soon .Date (not .Over)}} soon{{end}}">{{if .Over}}{{tr "Ended"}}{{else if .Date}}<b>{{if .Ends}}{{tr "Ends %s" (date .Date)}}{{else}}{{tr "Renews %s" (date .Date)}}{{end}}</b> <small class="muted">{{template "subWhen" .}}{{if ge .Remind 0}} <span title="{{trn (eq .Remind 1) "You are told %s day before" "You are told %s days before" .Remind}}">{{icon "bell"}}</span>{{end}}</small>{{else}}<small class="muted">{{tr "No renewal day set"}}</small>{{end}}</div>
+  <div class="row gap sub-acts">{{if and .URL (not (encrypted .URL))}}<a class="btn small" href="{{safeURL .URL}}" target="_blank" rel="noopener noreferrer">{{icon "external"}} {{tr "Open account"}}</a>{{end}}
+    <button type="button" class="btn small ghost" data-dlg-open="subEdit{{.ID}}">{{icon "edit"}} {{tr "Edit"}}</button></div>
+  {{if .Notes}}<p class="muted small sub-notes">{{if encrypted .Notes}}{{icon "lock"}} {{tr "Encrypted"}}{{else}}{{.Notes}}{{end}}</p>{{end}}
+</li>{{end}}</ul>
+{{range $d.Subs}}{{template "subDialog" (dict "P" $p "X" .Subscription "ID" (printf "subEdit%d" .ID))}}{{end}}
+{{else}}<div class="empty"><p>{{tr "Add Netflix, Crunchyroll, Spotify or anything else you pay for. You see what it costs, get a reminder before it renews, and find it first in “Where to watch”."}}</p>
+  <button type="button" class="btn primary" data-dlg-open="subNew">{{icon "plus"}} {{tr "Add a subscription"}}</button></div>{{end}}
+{{template "subDialog" (dict "P" $p "X" $d.Blank "ID" "subNew" "Services" $d.Services)}}
+{{end}}
+
+{{define "subWhen"}}{{if eq .Days 0}}{{tr "today"}}{{else}}{{trn (eq .Days 1) "in %s day" "in %s days" .Days}}{{end}}{{end}}
+{{define "subCycle"}}{{if eq .Unit "year"}}{{trn (eq .Every 1) "every year" "every %s years" .Every}}{{else if eq .Unit "week"}}{{trn (eq .Every 1) "every week" "every %s weeks" .Every}}{{else}}{{trn (eq .Every 1) "every month" "every %s months" .Every}}{{end}}{{end}}
+
+{{define "subDialog"}}{{$p := .P}}{{$x := .X}}<dialog class="modal sub-dlg" id="{{.ID}}" aria-labelledby="{{.ID}}T">
+<form method="post" action="/subscriptions" class="stack">{{template "csrf" $p}}<input type="hidden" name="action" value="save"><input type="hidden" name="id" value="{{$x.ID}}">
+  <h2 id="{{.ID}}T">{{if $x.ID}}{{$x.Name}}{{else}}{{tr "Add a subscription"}}{{end}}</h2>
+  {{with .Services}}<div class="sub-presets" role="group" aria-label="{{tr "Known services"}}">{{range .}}{{$b := brand .Name}}<button type="button" class="chip inline brand-chip"{{with $b.Color}} style="--brand:{{.}}"{{end}} data-sub-service="{{.Name}}" data-url="{{.Account}}" data-for="{{range $i, $t := .For}}{{if $i}},{{end}}{{$t}}{{end}}"><span class="brand-mark" aria-hidden="true">{{$b.Mark}}</span> {{.Name}}</button>{{end}}</div>{{end}}
+  <div class="sub-two"><label>{{tr "Name"}}<input name="name" required maxlength="80" value="{{$x.Name}}" autocomplete="off"></label>
+    <label>{{tr "Plan"}}<input name="plan" maxlength="80" value="{{$x.Plan}}" placeholder="{{tr "Standard, family…"}}" autocomplete="off"></label></div>
+  <div class="sub-two"><label>{{tr "Price"}}<span class="pair"><input name="price" type="number" step="0.01" min="0" value="{{if $x.Price}}{{moneyN (deref $x.Price)}}{{end}}"><input name="currency" maxlength="3" value="{{$x.Currency}}" aria-label="{{tr "Currency"}}"></span></label>
+    <label>{{tr "Renews every"}}<span class="pair"><input name="every" type="number" min="1" max="100" value="{{$x.Every}}"><select name="unit" aria-label="{{tr "Period"}}"><option value="week"{{if eq $x.Unit "week"}} selected{{end}}>{{tr "weeks"}}</option><option value="month"{{if eq $x.Unit "month"}} selected{{end}}>{{tr "months"}}</option><option value="year"{{if eq $x.Unit "year"}} selected{{end}}>{{tr "years"}}</option></select></span></label></div>
+  <div class="sub-two"><label>{{tr "Next renewal"}}<input name="renews" type="date" value="{{$x.Renews}}"></label>
+    <label>{{tr "Remind me"}}<select name="remind">{{$r := printf "%d" $x.Remind}}{{range $k := list "0" "1" "3" "7" "14" "30"}}<option value="{{$k}}"{{if eq $k $r}} selected{{end}}>{{if eq $k "0"}}{{tr "On the day"}}{{else}}{{trn (eq $k "1") "%s day before" "%s days before" $k}}{{end}}</option>{{end}}<option value="-1"{{if lt $x.Remind 0}} selected{{end}}>{{tr "Don't remind me"}}</option></select></label></div>
+  <label class="check"><input type="checkbox" name="ends" value="1"{{if $x.Ends}} checked{{end}}><span class="lbl">{{tr "I cancelled it: it ends on that day"}}</span></label>
+  <fieldset class="sub-types"><legend>{{tr "What it's for"}}</legend>{{range $p.Types}}{{$key := printf "%s" .Key}}<label class="check"><input type="checkbox" name="for" value="{{.Key}}"{{range $x.For}}{{if eq (printf "%s" .) $key}} checked{{end}}{{end}}><span class="lbl">{{icon .Icon}} {{trv .Name}}</span></label>{{end}}</fieldset>
+  {{if encrypted $x.URL}}{{else}}<label>{{tr "Account or profile page"}}<input name="url" type="text" inputmode="url" maxlength="1000" value="{{$x.URL}}" placeholder="https://"></label>{{end}}
+  {{if encrypted $x.Notes}}{{else}}<label>{{tr "Notes"}}<textarea name="notes" rows="2" maxlength="2000" placeholder="{{tr "Shared with Sam, paid by card…"}}">{{$x.Notes}}</textarea></label>{{end}}
+  <div class="row gap"><button class="btn primary">{{icon "check"}} {{tr "Save"}}</button><button type="button" class="btn ghost" data-dlg-x>{{tr "Cancel"}}</button></div>
+</form>
+{{if $x.ID}}<form method="post" action="/subscriptions" class="sub-del" data-confirm="{{tr "Remove “%s” from your subscriptions? This doesn't cancel it at the service." $x.Name}}">{{template "csrf" $p}}<input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="{{$x.ID}}"><button class="btn small ghost danger">{{icon "trash"}} {{tr "Remove"}}</button></form>{{end}}
+</dialog>{{end}}

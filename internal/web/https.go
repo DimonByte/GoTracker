@@ -373,7 +373,7 @@ func (c *peekedConn) ReadFrom(r io.Reader) (int64, error) {
 // trust the https:// address.
 func ToHTTPS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.TLS != nil || !HTTPSOn() || isHTTPS(r) || r.URL.Path == "/gotracker-ca.crt" {
+		if r.TLS != nil || !HTTPSOn() || isHTTPS(r) || r.URL.Path == "/gotracker-ca.crt" || castPath(r.URL.Path) {
 			next.ServeHTTP(w, r)
 			return
 		}

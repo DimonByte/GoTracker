@@ -103,7 +103,8 @@ func New(st *core.Store) (*Server, error) {
 	s.Reg = meta.NewRegistry(st.GetSetting)
 	s.applyNetSettings()
 	intro.SetHWAccel(st.GetSetting("ffmpeg_hwaccel"))
-	s.startDiscord() // idle unless Admin → Discord activity is on
+	_ = os.RemoveAll(filepath.Join(st.CacheDir(), "stream")) // pieces of converted videos a stopped GoTracker left (see convert.go)
+	s.startDiscord()                                         // idle unless Admin → Discord activity is on
 	LoadLocales(st.DataDir)
 	sec := st.GetSetting("secret")
 	if sec == "" {
@@ -238,6 +239,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /opds/search.xml", s.opds(s.opdsSearch))
 	m.HandleFunc("GET /opds/file/{id}/{n}/{name}", s.opds(s.opdsFile))
 	m.HandleFunc("GET /opds/cover/{id}", s.opds(s.opdsCover))
+	m.HandleFunc("GET /cast/file/{token}/{name}", s.castFile) // for the TV: its own code instead of a sign-in (see cast.go)
 	m.HandleFunc("GET /get", s.bookGet)
 	m.HandleFunc("GET /get/{code}", s.bookGet)
 
@@ -276,6 +278,8 @@ func (s *Server) routes() {
 	a("GET /settings/find", s.settingsFind)
 	a("GET /find", s.findAll)
 	a("GET /reminders", s.remindersPage)
+	a("GET /subscriptions", s.subsPage)
+	a("POST /subscriptions", s.subsPost)
 	a("GET /studios", s.studiosPage)
 	a("GET /studios/logos", s.studioLogosJSON)
 	a("GET /people", s.peoplePage)
@@ -375,6 +379,8 @@ func (s *Server) routes() {
 	a("GET /party/{code}", s.partyPage)
 	a("POST /party", s.partyStart)
 	a("POST /party/{code}/state", s.partyState)
+	a("POST /party/{code}/wait", s.partyWait)
+	a("GET /party/clock", s.partyClock)
 	a("POST /party/{code}/file", s.partyFile)
 	a("POST /party/{code}/end", s.partyEnd)
 	a("GET /party/{code}/events", s.partyEvents)
@@ -394,6 +400,11 @@ func (s *Server) routes() {
 	a("GET /media/{id}/{n}", s.serveMediaFile)
 	a("GET /media/{id}/{n}/sub/{k}", s.serveSubtitle)
 	a("GET /media/{id}/{n}/info", s.serveMediaInfo)
+	a("GET /cast/devices", s.castDevices)
+	a("POST /cast/play", s.castStart)
+	a("POST /cast/do", s.castControl)
+	a("GET /cast/state", s.castState)
+	a("GET /media/{id}/{n}/hls/{q}/{file}", s.serveConverted)
 	a("GET /media/{id}/{n}/audio", s.serveAudioTracks)
 	a("GET /media/{id}/{n}/audio/{k}", s.serveAudioTrack)
 	a("GET /media/{id}/{n}/thumb", s.serveFileThumb)

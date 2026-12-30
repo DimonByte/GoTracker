@@ -694,4 +694,26 @@ CREATE TABLE IF NOT EXISTS entry_links(
 );
 CREATE INDEX IF NOT EXISTS entry_links_entry ON entry_links(entry_id);
 `,
+	// services somebody pays for (see subscriptions.go)
+	`
+CREATE TABLE IF NOT EXISTS subscriptions(
+	id INTEGER PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	name TEXT NOT NULL,
+	plan TEXT NOT NULL DEFAULT '',
+	url TEXT NOT NULL DEFAULT '',
+	provides TEXT NOT NULL DEFAULT '',
+	price REAL,
+	currency TEXT NOT NULL DEFAULT '',
+	every INTEGER NOT NULL DEFAULT 1,
+	unit TEXT NOT NULL DEFAULT 'month',
+	renews TEXT NOT NULL DEFAULT '',
+	ends INTEGER NOT NULL DEFAULT 0,
+	remind INTEGER NOT NULL DEFAULT 3,
+	notes TEXT NOT NULL DEFAULT '',
+	rang TEXT NOT NULL DEFAULT '',
+	created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS subscriptions_user ON subscriptions(user_id);
+`,
 }

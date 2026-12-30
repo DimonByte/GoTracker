@@ -279,6 +279,8 @@ func (s *Store) WipeVault(userID int64) int {
 		store=CASE WHEN store LIKE 'enc:v1:%' THEN '' ELSE store END,
 		notes=CASE WHEN notes LIKE 'enc:v1:%' THEN '' ELSE notes END,
 		lent_to=CASE WHEN lent_to LIKE 'enc:v1:%' THEN '' ELSE lent_to END WHERE user_id=?`, userID)
+	_, _ = s.DB.Exec(`UPDATE subscriptions SET url=CASE WHEN url LIKE 'enc:v1:%' THEN '' ELSE url END,
+		notes=CASE WHEN notes LIKE 'enc:v1:%' THEN '' ELSE notes END WHERE user_id=?`, userID)
 	_, _ = s.DB.Exec(`UPDATE book_marks SET note=CASE WHEN note LIKE 'enc:v1:%' THEN '' ELSE note END,
 		body=CASE WHEN body LIKE 'enc:v1:%' THEN '' ELSE body END WHERE user_id=?`, userID)
 	_, _ = s.DB.Exec(`UPDATE users SET vault='' WHERE id=?`, userID)
@@ -392,6 +394,30 @@ func (s *Store) recryptUser(userID int64, on bool) error {
 			return errors.New("could not convert an inventory item — nothing was changed")
 		}
 		if _, err := tx.Exec(`UPDATE inventory SET location=?, store=?, notes=?, lent_to=? WHERE id=?`, l, st, n, who, r[0]); err != nil {
+			return err
+		}
+	}
+	// subscriptions: the account page and private notes
+	rows, err = tx.Query(`SELECT id, url, notes FROM subscriptions WHERE user_id=?`, userID)
+	if err != nil {
+		return err
+	}
+	var subs [][3]string
+	for rows.Next() {
+		var r [3]string
+		if err := rows.Scan(&r[0], &r[1], &r[2]); err != nil {
+			continue
+		}
+		subs = append(subs, r)
+	}
+	_ = rows.Close()
+	for _, r := range subs {
+		u, e1 := conv(r[1])
+		n, e2 := conv(r[2])
+		if e1 != nil || e2 != nil {
+			return errors.New("could not convert a subscription — nothing was changed")
+		}
+		if _, err := tx.Exec(`UPDATE subscriptions SET url=?, notes=? WHERE id=?`, u, n, r[0]); err != nil {
 			return err
 		}
 	}

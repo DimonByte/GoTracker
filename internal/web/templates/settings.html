@@ -173,6 +173,11 @@
         <label class="check"><input form="appearanceForm" type="checkbox" name="anim_tilt" {{if $s.AnimTilt}}checked{{end}}><span class="lbl">{{tr "Tilt covers toward the mouse"}}</span></label>
       <label class="check"><input form="appearanceForm" type="checkbox" name="force_motion" {{if $s.ForceMotion}}checked{{end}}><span class="lbl">{{tr "Ignore my system’s “reduce motion”"}}<span class="hint">{{tr "Animations normally stay off when your system asks for that"}}</span></span></label>
     </fieldset>
+    <fieldset><legend>{{icon "rocket"}} {{tr "If pages feel slow"}}</legend>
+      <p class="muted small">{{tr "These look nice but take the most work to draw. Turning them off helps on an older computer, a phone or a 4K screen."}}</p>
+      <label class="check"><input form="appearanceForm" type="checkbox" name="no_blur" {{if $s.NoBlur}}checked{{end}}><span class="lbl">{{tr "Turn off blur and glass"}}<span class="hint">{{tr "Bars, menus and the player's buttons become solid instead of see-through"}}</span></span></label>
+      <label class="check"><input form="appearanceForm" type="checkbox" name="no_page_art" {{if $s.NoPageArt}}checked{{end}}><span class="lbl">{{tr "Turn off background pictures"}}<span class="hint">{{tr "The soft picture behind tags, studios, music and hover cards, and the covers fading into their rows"}}</span></span></label>
+    </fieldset>
     <div class="form-actions"><button class="btn primary" form="appearanceForm" name="back" value="accessibility">{{icon "check"}} {{tr "Save accessibility"}}</button></div>
   </div>
 </section>

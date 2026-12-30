@@ -177,6 +177,8 @@ type UserSettings struct {
 	TVShowAll       bool              `json:"tv_show_all,omitempty"`        // TV view: also titles without files on this computer (after the playable ones)
 	StartView       string            `json:"start_view,omitempty"`         // view a new browser session opens in: "" last used, "pc", "tv"
 	ForceMotion     bool              `json:"force_motion,omitempty"`       // animate even when the system asks for reduced motion
+	NoBlur          bool              `json:"no_blur,omitempty"`            // solid panels instead of see-through ones with a blur (easier on the graphics card)
+	NoPageArt       bool              `json:"no_page_art,omitempty"`        // no pictures behind pages, rows and hover cards
 	PlayFirst       map[string]bool   `json:"play_first,omitempty"`         // library pages with "Playable first" on, by their path
 	PerPage         string            `json:"per_page,omitempty"`           // library entries per page: 25, 50, 100 or all ("" = 50)
 	ProviderKeys    map[string]string `json:"provider_keys,omitempty"`      // the user's own API keys (override the server's)

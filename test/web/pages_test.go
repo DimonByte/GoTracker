@@ -49,6 +49,9 @@ func TestEveryPageRenders(t *testing.T) {
 	m.SetRating("TVmaze", 80, 100, "https://tvmaze.com")
 	m.AddID("imdb", "tt123", "https://www.imdb.com/title/tt123/")
 	st.SaveMedia(m)
+	subPrice := 12.5
+	_ = st.SaveSubscription(&core.Subscription{UserID: u.ID, Name: "Netflix", Plan: "Standard", Price: &subPrice, Currency: "EUR", Every: 1, Unit: "month", Renews: core.Today(), Remind: 3, For: []core.MediaType{core.TV}})
+	_ = st.SaveSubscription(&core.Subscription{UserID: u.ID, Name: "Spotify", Every: 2, Unit: "year", Renews: "2020-01-01", Ends: true, Remind: -1})
 	e := &core.Entry{UserID: u.ID, MediaID: m.ID, Status: core.Current, Progress: 13, Score: &score, Priority: 3, Notes: "note", Tags: []string{"comfort"},
 		Review: "Great show.\n\nSecond paragraph."}
 	e.SubScores = map[string]float64{"Story": 90, "Visuals": 70}
@@ -87,7 +90,7 @@ func TestEveryPageRenders(t *testing.T) {
 	}
 	pages := []string{"/", "/?customize=1", "/library/tv", "/library/tv?view=list", "/library/tv?view=mal", "/library/tv?view=detail", "/library/tv?view=wall", "/library/tv?view=large", "/library/movie?status=noscore", "/metadata?tab=scan", "/library/anime?status=paused:might-continue",
 		"/library/tv?tag=comfort&score_min=5&age_max=17&priority=3&local=1", "/owned", "/local", "/favorites", "/lists", "/upcoming", "/stats", "/stats?year=2025",
-		"/stats?type=tv", "/reminders", "/calendar", "/calendar?spans=0", "/library/tv?format=TV&age_only=13&person=Jane+Actor&sort=format", "/find?q=jane", "/history", fmt.Sprintf("/history?day=%s", core.Today()), "/wrapped", "/tiers", "/tiers?type=tv", "/backlog", "/backlog?type=tv", "/compare", "/compare?file=1", "/compare?with=nobody", "/search?type=tv&q=test", "/manual?type=mod",
+		"/stats?type=tv", "/reminders", "/subscriptions", "/calendar", "/calendar?spans=0", "/library/tv?format=TV&age_only=13&person=Jane+Actor&sort=format", "/find?q=jane", "/history", fmt.Sprintf("/history?day=%s", core.Today()), "/wrapped", "/tiers", "/tiers?type=tv", "/backlog", "/backlog?type=tv", "/compare", "/compare?file=1", "/compare?with=nobody", "/search?type=tv&q=test", "/manual?type=mod",
 		fmt.Sprintf("/entry/%d", e.ID), fmt.Sprintf("/entry/%d?tab=owned", e.ID), fmt.Sprintf("/entry/%d/quickedit", e.ID), fmt.Sprintf("/entry/%d/peek", e.ID),
 		"/library/tv/share", "/library/all/share?status=completed", "/owned?group=place&sort=price&dir=desc", "/owned?state=overdue",
 		fmt.Sprintf("/entry/%d/quickedit?status=completed", e.ID), fmt.Sprintf("/entry/%d/edit", e.ID), fmt.Sprintf("/entry/%d/enrich", e.ID),

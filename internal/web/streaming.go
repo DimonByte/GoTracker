@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,6 +27,11 @@ type streamSettings struct {
 	ResumeMax  int    // % played after which it starts from the beginning
 	WatchedAt  int    // % played that counts as watched
 	HWAccel    string // ffmpeg's hardware decoding for pictures it takes ("" off, "auto", or a method)
+	Convert    bool   // videos may be converted to another quality while they play
+	ConvertOff bool   // … turned off by an admin (Convert is also false without FFmpeg)
+	Cast       bool   // people at home may play videos on the network's TVs
+	ConvertMax int    // … so many at once
+	Encoder    string // ffmpeg's H.264 encoder for that ("" is the processor)
 	Strips     bool   // scrubbing previews made ahead of time as picture strips (on unless turned off)
 }
 
@@ -35,6 +41,13 @@ var hwMethods = []struct{ Key, Label string }{
 	{"", "Off (the processor decodes)"}, {"auto", "Automatic (whatever this computer has)"},
 	{"d3d11va", "Direct3D 11 (Windows)"}, {"dxva2", "DXVA2 (older Windows)"}, {"cuda", "NVIDIA (CUDA)"}, {"qsv", "Intel Quick Sync"},
 	{"vaapi", "VA-API (Linux)"}, {"videotoolbox", "VideoToolbox (macOS)"},
+}
+
+// encoders are the choices for converting videos (ffmpeg's encoder names).
+// i18n: text
+var encoders = []struct{ Key, Label string }{
+	{"", "The processor (works everywhere)"}, {"h264_nvenc", "NVIDIA (NVENC)"}, {"h264_qsv", "Intel Quick Sync"},
+	{"h264_amf", "AMD (AMF)"}, {"h264_videotoolbox", "VideoToolbox (macOS)"},
 }
 
 func validHW(v string) bool {
@@ -63,6 +76,11 @@ func (s *Server) streaming() streamSettings {
 		ResumeMax:  n("resume_max", 92, 50, 100),
 		WatchedAt:  n("watched_at", 85, 50, 100),
 		HWAccel:    s.Store.GetSetting("ffmpeg_hwaccel"),
+		Convert:    s.Store.GetSetting("convert_off") != "1" && intro.FFmpeg() != "",
+		ConvertOff: s.Store.GetSetting("convert_off") == "1",
+		Cast:       s.Store.GetSetting("cast_off") != "1",
+		ConvertMax: n("convert_max", 2, 1, 20),
+		Encoder:    s.Store.GetSetting("convert_encoder"),
 		Strips:     s.Store.GetSetting("scrub_strips") != "0",
 	}
 }
@@ -85,7 +103,7 @@ func (s *Server) adminStreaming(w http.ResponseWriter, r *http.Request) {
 		lo, hi     int
 	}{
 		{"stream_limit", "stream_limit", 0, 100}, {"stream_user_limit", "stream_user_limit", 0, 100}, {"stream_mbps", "stream_mbps", 0, 10000},
-		{"resume_min", "resume_min", 0, 50}, {"resume_max", "resume_max", 50, 100}, {"watched_at", "watched_at", 50, 100},
+		{"resume_min", "resume_min", 0, 50}, {"resume_max", "resume_max", 50, 100}, {"watched_at", "watched_at", 50, 100}, {"convert_max", "convert_max", 1, 20},
 	}
 	vals := map[string]string{}
 	for _, f := range fields {
@@ -101,6 +119,11 @@ func (s *Server) adminStreaming(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = s.Store.SetSetting("stream_mbps_remote", boolSetting(r.FormValue("stream_mbps_remote") == "on"))
 	_ = s.Store.SetSetting("scrub_strips", boolSetting(r.FormValue("scrub_strips") == "on"))
+	_ = s.Store.SetSetting("convert_off", boolSetting(r.FormValue("convert") != "on"))
+	_ = s.Store.SetSetting("cast_off", boolSetting(r.FormValue("cast") != "on"))
+	if enc := r.FormValue("convert_encoder"); slices.Contains(intro.Encoders, enc) {
+		_ = s.Store.SetSetting("convert_encoder", enc)
+	}
 	if hw := r.FormValue("hwaccel"); validHW(hw) {
 		_ = s.Store.SetSetting("ffmpeg_hwaccel", hw)
 		intro.SetHWAccel(hw)

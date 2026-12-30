@@ -36,6 +36,7 @@ var lookups = []lookup{
 	{Key: "collection", Name: "Movie series", Does: "The other movies in the same series", When: "When you open a movie", Sites: []string{"tmdb"}},
 	{Key: "logos", Name: "Studio logos", Does: "A studio's logo beside its name", When: "The first time you see a studio", Sites: []string{"jikan", "tmdb", "igdb"}},
 	{Key: "faces", Name: "Pictures of people", Does: "A picture of a character, voice actor, actor or crew member who has none", When: "When they are shown under Characters & people", Sites: []string{"anilist", "tmdb"}},
+	{Key: "tmdb_fresh", Name: "Keeping TMDB details up to date", Does: "Fetches a title's details again (TMDB allows keeping them for six months)", When: "When a title's details from TMDB are five months old", Sites: []string{"tmdb"}},
 	{Key: "radar", Name: "Release radar", Does: "New titles from the studios and people you follow", When: "Every 12 hours, for what you follow", Sites: []string{"anilist", "openlibrary"}},
 }
 

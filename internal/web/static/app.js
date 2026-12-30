@@ -905,7 +905,7 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
   const bell = $("#bell");
   if (bell) {
     const items = $(".bell-items", bell), count = $(".bell-count", bell), stack = $("#ntoasts");
-    const icons = { error: svgIcon("alert"), sync: svgIcon("sync"), import: svgIcon("download"), release: svgIcon("calendar"), job: svgIcon("clock"), badge: svgIcon("trophy") };
+    const icons = { error: svgIcon("alert"), sync: svgIcon("sync"), import: svgIcon("download"), release: svgIcon("calendar"), job: svgIcon("clock"), badge: svgIcon("trophy"), reminder: svgIcon("bell"), subscription: svgIcon("money") };
     let last = 0, first = true;
     const toasted = () => parseInt(localStorage.getItem("gt-ntoast") || "0", 10);
     const when = (ts) => { const d = new Date(ts); return isNaN(d) ? "" : d.toLocaleString(document.documentElement.lang || undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); };
@@ -3272,8 +3272,11 @@ var ICONS = {}, svgIcon = (name) => (window.gtSvg ? window.gtSvg(name) : "");
   });
 
   // ---------- entry quick bar: status, progress and score saved instantly ----------
-  const qb = $("#quickbar");
-  if (qb) {
+  // (run again when the player puts another episode's bar on the page)
+  const initQuickbar = (again) => {
+    const qb = $("#quickbar");
+    window.gtQuickSync = null;
+    if (!qb) return;
     const id = qb.dataset.entry;
     const prog = $(".qb-progress", qb), score = $(".qb-scoreval", qb), status = $(".qb-status", qb);
     const tracker = $("#tracker");
@@ -3405,7 +3408,11 @@ ${k} = ${g[k]}` : "");
       catch (err) { toast(err.message); }
       finally { qb.classList.remove("busy"); }
     });
-  }
+    // the player saved something itself (an episode counted as watched): show it here
+    window.gtQuickSync = (j) => { if (String(j?.id) !== String(id)) return; sync(j); qb.classList.remove("saved"); void qb.offsetWidth; qb.classList.add("saved"); };
+    if (again && score) { colorScore(score); fmtScore(score); }
+  };
+  initQuickbar();
 
   // ---------- a library in the Workbench design: the picked title beside the list ----------
   // Pressing a row shows it in the column on the right, where its status,
@@ -5161,6 +5168,8 @@ ${k} = ${g[k]}` : "");
         window.gtSeekFlash?.(0, T("Again"));
       });
     })();
+    // the file itself, also while another quality plays
+    const fileURL = () => v.dataset.file || v.currentSrc || v.src;
     // the "Continue?" box over the picture
     const neverAsk = async () => {
       try { await post("/settings/player-auto-skip", { on: "", part: "ask" }); vp.dataset.ask = ""; toast(T("Won't ask again. Settings, Video player turns it back on")); } catch (e) { toast(e.message); }
@@ -5250,6 +5259,10 @@ ${k} = ${g[k]}` : "");
     // volume above 100% (up to 200%): the sound goes through a Web Audio gain;
     // the boost is made on the first use (it needs a click or key press) and
     // isn't remembered, so a page never opens louder than 100%
+    // (another audio track plays beside the silent video, as v.gtSound: muting
+    // and the volume are about that one then)
+    const isMuted = () => (v.gtSound || v).muted;
+    const setMuted = (on) => { (v.gtSound || v).muted = on; if (v.gtSound) v.dispatchEvent(new Event("volumechange")); };
     const boost = (() => {
       let ctx = null, gain = null, src = null, fx = [];
       const make = () => {
@@ -5263,13 +5276,13 @@ ${k} = ${g[k]}` : "");
         } catch (e) { return false; }
       };
       return {
-        level: () => (v.muted ? 0 : v.volume * (gain ? gain.gain.value : 1)),
+        level: () => (isMuted() ? 0 : v.volume * (gain && !v.gtSound ? gain.gain.value : 1)),
         set(x) {
           x = Math.max(0, Math.min(2, Math.round(x * 100) / 100));
-          if (x > 1 && !make()) x = 1;
+          if (x > 1 && (v.gtSound || !make())) x = 1;
           if (gain) gain.gain.value = Math.max(1, x);
           if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
-          v.muted = x === 0;
+          (v.gtSound || v).muted = x === 0;
           if (x > 0) v.volume = Math.min(1, x);
           v.dispatchEvent(new Event("volumechange"));
         },
@@ -5280,7 +5293,7 @@ ${k} = ${g[k]}` : "");
           if (!make()) return false;
           const node = (type, set) => { const n = ctx["create" + type](); for (const k in set) { if (k === "type") n.type = set[k]; else n[k].value = set[k]; } return n; };
           [src, ...fx].forEach((n) => n.disconnect());
-          fx = mode === "night" ? [node("DynamicsCompressor", { threshold: -42, knee: 24, ratio: 8, attack: 0.004, release: 0.3 }), node(T("Gain"), { gain: 1.5 })]
+          fx = mode === "night" ? [node("DynamicsCompressor", { threshold: -42, knee: 24, ratio: 8, attack: 0.004, release: 0.3 }), node("Gain", { gain: 1.5 })]
             : mode === "speech" ? [node("BiquadFilter", { type: "highpass", frequency: 110 }), node("BiquadFilter", { type: "lowshelf", frequency: 250, gain: -5 }), node("BiquadFilter", { type: "peaking", frequency: 2600, Q: 0.8, gain: 6 }), node("DynamicsCompressor", { threshold: -26, knee: 18, ratio: 3, attack: 0.005, release: 0.2 })]
               : [];
           [src, ...fx].reduce((a, b) => a.connect(b)).connect(gain);
@@ -5311,7 +5324,7 @@ ${k} = ${g[k]}` : "");
       if (vol >= 0 && vol <= 1) v.volume = vol;
       if (localStorage.getItem("gt-vmuted") === "1") v.muted = true;
     } catch (e) {}
-    v.addEventListener("volumechange", () => { try { localStorage.setItem("gt-vvol", String(v.volume)); localStorage.setItem("gt-vmuted", v.muted ? "1" : "0"); } catch (e) {} });
+    v.addEventListener("volumechange", () => { try { localStorage.setItem("gt-vvol", String(v.volume)); localStorage.setItem("gt-vmuted", isMuted() ? "1" : "0"); } catch (e) {} });
     // speed
     const sp = $("#vSpeed");
     const setSpeed = (r) => {
@@ -5539,15 +5552,16 @@ ${k} = ${g[k]}` : "");
         const label = (h) => h >= 4000 ? "8K" : h >= 2000 ? "4K" : h >= 1400 ? "1440p" : h >= 1000 ? "1080p" : h >= 700 ? "720p" : h >= 560 ? "576p" : h >= 460 ? "480p" : h ? h + "p" : "";
         const paint = () => {
           if (!v.videoHeight) return;
-          const parts = [`${T("Original")} · ${label(v.videoHeight)} (${v.videoWidth}×${v.videoHeight})`];
+          const conv = window.gtQuality?.converted();
+          const parts = [`${conv ? T("Converted") : T("Original")} · ${label(Math.max(v.videoHeight, v.videoWidth * 9 / 16))} (${v.videoWidth}×${v.videoHeight})`];
           if (fps) parts.push(`${fps} fps`);
-          if (bitrate) parts.push(bitrate >= 1e6 ? `${(bitrate / 1e6).toFixed(1)} Mbit/s` : T("%s kbit/s", Math.round(bitrate / 1e3)));
+          if (bitrate && !conv) parts.push(bitrate >= 1e6 ? `${(bitrate / 1e6).toFixed(1)} Mbit/s` : T("%s kbit/s", Math.round(bitrate / 1e3)));
           info.textContent = parts.join(" · ");
         };
         v.addEventListener("loadedmetadata", paint);
         // bit rate: the file's size over its length
         v.addEventListener("loadedmetadata", () => {
-          fetch(v.currentSrc, { method: "HEAD", credentials: "same-origin" }).then((r) => {
+          fetch(fileURL(), { method: "HEAD", credentials: "same-origin" }).then((r) => {
             const n = parseInt(r.headers.get("Content-Length") || "0", 10);
             if (n && v.duration && isFinite(v.duration)) { bitrate = n * 8 / v.duration; paint(); }
           }).catch(() => {});
@@ -5580,26 +5594,80 @@ ${k} = ${g[k]}` : "");
     // picture: brightness, contrast, colour and fit, remembered on this device
     let pic = {};
     try { pic = JSON.parse(localStorage.getItem("vpic") || "{}") || {}; } catch (e) {}
-    const vb = $("#vBright"), vc = $("#vContrast"), vs = $("#vSat"), vf = $("#vFit"), va = $("#vAmbient");
+    const vb = $("#vBright"), vc = $("#vContrast"), vs = $("#vSat"), va = $("#vAmbient");
+    // shape and zoom, remembered for this title
+    const SHAPES = { "16:9": 16 / 9, "4:3": 4 / 3, "16:10": 1.6, "2.35:1": 2.35 }, shapeKey = "gt-vshape:" + (page.dataset.entry || "");
+    let shape = {};
+    try { shape = JSON.parse(localStorage.getItem(shapeKey) || "{}") || {}; } catch (e) {}
+    const shapeNow = () => (SHAPES[shape.r] ? shape.r : pic.fit || o.fit || "contain");
+    const zoomNow = () => Math.min(200, Math.max(50, +shape.z || 100));
+    function applyShape() {
+      const now = shapeNow(), r = SHAPES[now], z = zoomNow() / 100, W = v.clientWidth, H = v.clientHeight;
+      let sx = z, sy = z;
+      v.style.objectFit = r ? "fill" : now;
+      if (r && W && H) { if (W / H > r) sx *= H * r / W; else sy *= W / r / H; }
+      v.style.transform = sx === 1 && sy === 1 ? "" : `scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
+      cueLayer(sx !== 1 || sy !== 1);
+      $$("#vShape [data-shape]").forEach((b) => { const on = b.dataset.shape === now; b.setAttribute("aria-pressed", on); if (on) $("#vShapeOut").textContent = b.textContent; });
+      const zi = $("#vZoom"); if (zi) { zi.value = z * 100; $("#vZoomOut").textContent = Math.round(z * 100) + "%"; $("#vZoomReset").disabled = z === 1; }
+    }
+    const saveShape = () => { try { if (shape.r || (shape.z && shape.z !== 100)) localStorage.setItem(shapeKey, JSON.stringify(shape)); else localStorage.removeItem(shapeKey); } catch (e) {} };
+    // The browser draws subtitles inside the video, so they would be stretched
+    // and cut off with it. While the picture has another shape or size they are
+    // hidden there and shown in a layer of their own over it.
+    let cues = null;
+    const paintCues = () => {
+      if (!cues) return;
+      cues.textContent = "";
+      const st = JSON.parse(localStorage.getItem("gt-subs") || "{}");
+      for (const t of v.textTracks) {
+        if (t.mode !== "showing" || !t.activeCues) continue;
+        for (const c of t.activeCues) { const d = document.createElement("div"), s = document.createElement("span"); s.append(c.getCueAsHTML ? c.getCueAsHTML() : c.text || ""); d.append(s); cues.append(d); }
+      }
+      cues.dataset.pos = st.pos || "bottom";
+      cues.style.left = cues.style.top = "";
+      if (st.pos === "custom") { cues.style.left = (+st.x || 50) + "%"; cues.style.top = (+st.y || 85) + "%"; }
+      const px = Math.max(12, (v.closest(".vstage")?.clientHeight || 400) * 0.05) * (parseInt(st.size, 10) || 100) / 100;
+      cues.style.fontSize = px + "px"; cues.style.color = st.color || "#fff"; cues.style.fontWeight = st.bold ? 700 : 400; cues.style.fontFamily = st.font || "";
+      const h = /^#[0-9a-f]{6}$/i.test(st.bgColor || "") ? st.bgColor : "#000000", a = Math.round((st.bg === undefined ? 0.8 : +st.bg || 0) * 255).toString(16).padStart(2, "0");
+      cues.style.setProperty("--cue-bg", h + a);
+    };
+    function cueLayer(on) {
+      const stg = $("#vStage"); if (!stg) return;
+      stg.classList.toggle("own-cues", on);
+      if (on && !cues) { cues = document.createElement("div"); cues.className = "v-cues"; stg.append(cues); }
+      if (!on && cues) { cues.remove(); cues = null; }
+      paintCues();
+    }
+    const watchCues = (t) => t.addEventListener("cuechange", paintCues, { signal: life });
+    [...v.textTracks].forEach(watchCues); v.textTracks.addEventListener?.("addtrack", (e) => watchCues(e.track)); v.textTracks.addEventListener?.("change", paintCues);
+    $("#vShape")?.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-shape]"); if (!b) return;
+      if (SHAPES[b.dataset.shape]) shape.r = b.dataset.shape; else { delete shape.r; pic.fit = b.dataset.shape; }
+      saveShape(); applyPic();
+    });
+    $("#vZoom")?.addEventListener("input", (e) => { shape.z = +e.target.value; saveShape(); applyShape(); });
+    $("#vZoomReset")?.addEventListener("click", () => { delete shape.z; saveShape(); applyShape(); });
+    if (window.ResizeObserver) { const ro = new ResizeObserver(() => applyShape()); ro.observe(v); life.addEventListener("abort", () => ro.disconnect()); }
     const applyPic = () => {
-      v.style.filter = `brightness(${pic.b ?? 100}%) contrast(${pic.c ?? 100}%) saturate(${pic.s ?? 100}%)`;
-      v.style.objectFit = pic.fit || o.fit || "contain";
+      // (no filter at all when nothing is changed: one takes HDR away and costs work on every frame)
+      const plain = (pic.b ?? 100) === 100 && (pic.c ?? 100) === 100 && (pic.s ?? 100) === 100;
+      v.style.filter = plain ? "" : `brightness(${pic.b ?? 100}%) contrast(${pic.c ?? 100}%) saturate(${pic.s ?? 100}%)`;
+      applyShape();
       vp.classList.toggle("ambient", pic.amb ?? vp.classList.contains("ambient"));
       for (const [id, val] of [["vBrightOut", pic.b], ["vContrastOut", pic.c], ["vSatOut", pic.s], ["vUiScaleOut", pic.ui]]) { const out = document.getElementById(id); if (out) out.textContent = (val ?? 100) + "%"; }
       vp.style.setProperty("--vui", String((pic.ui ?? 100) / 100));
       try { localStorage.setItem("vpic", JSON.stringify(pic)); } catch (e) {}
     };
     if (vb) {
-      vb.value = pic.b ?? 100; vc.value = pic.c ?? 100; vs.value = pic.s ?? 100; vf.value = pic.fit || o.fit || "contain"; va.checked = pic.amb ?? vp.classList.contains("ambient");
+      vb.value = pic.b ?? 100; vc.value = pic.c ?? 100; vs.value = pic.s ?? 100; va.checked = pic.amb ?? vp.classList.contains("ambient");
       vb.addEventListener("input", () => { pic.b = +vb.value; applyPic(); });
       vc.addEventListener("input", () => { pic.c = +vc.value; applyPic(); });
       vs.addEventListener("input", () => { pic.s = +vs.value; applyPic(); });
-      vf.addEventListener("change", () => { pic.fit = vf.value; applyPic(); });
       va.addEventListener("change", () => { pic.amb = va.checked; applyPic(); });
       // Controls size: buttons, not a slider (a slider would move under the pointer as the panel grows)
       $$("[data-ui]").forEach((b) => b.addEventListener("click", () => { pic.ui = Math.min(130, Math.max(70, (pic.ui ?? 100) + (+b.dataset.ui))); applyPic(); }));
-      $("#vPicReset").addEventListener("click", () => { pic = {}; vb.value = vc.value = vs.value = 100; vf.value = o.fit || "contain"; applyPic(); });
-      if (matchMedia("(dynamic-range: high)").matches) $("#vHdr").hidden = false;
+      $("#vPicReset").addEventListener("click", () => { pic = {}; shape = {}; saveShape(); vb.value = vc.value = vs.value = 100; applyPic(); });
     }
     applyPic();
     // ambient light: a tiny, blurred copy of the picture behind the player
@@ -5931,6 +5999,7 @@ ${k} = ${g[k]}` : "");
             if (Math.abs(t - hopAt) > 20) hop = 2; // a new damaged spot starts small again
             const to = Math.min(v.duration - 0.5, t + hop); hopAt = t; hop = Math.min(hop * 2, 16); skips++;
             const go = () => { v.currentTime = to; v.play().catch(() => {}); };
+            if (reload && window.gtQuality?.converted()) return; // (its player asks again by itself)
             if (reload) { const src = v.currentSrc || v.src; v.addEventListener("loadedmetadata", go, { once: true }); v.src = src; v.load(); } else go();
             flash(0, T("Skipped a damaged part of the file (%s to %s)", fmtS(t), fmtS(to)));
             // logged, and a notification says the file may be corrupted
@@ -5954,9 +6023,9 @@ ${k} = ${g[k]}` : "");
           vol.value = lv; stage.dataset.vol = lv === 0 ? "0" : lv < 0.5 ? "1" : "2";
           stage.classList.toggle("boosted", lv > 1);
           if (!volPct || !volReady) return;
-          volPct.textContent = v.muted ? T("Muted") : Math.round(lv * 100) + "%";
+          volPct.textContent = isMuted() ? T("Muted") : Math.round(lv * 100) + "%";
           volPct.hidden = false; stage.classList.add("vol-shown");
-          if (document.activeElement === vol || stage.matches(":hover")) wake(); else flash(0, v.muted ? T("Muted") : T("Volume %s%%", Math.round(lv * 100)));
+          if (document.activeElement === vol || stage.matches(":hover")) wake(); else flash(0, isMuted() ? T("Muted") : T("Volume %s%%", Math.round(lv * 100)));
           clearTimeout(volT); volT = setTimeout(() => { volPct.hidden = true; stage.classList.remove("vol-shown"); }, 2500);
         };
         v.addEventListener("volumechange", paintVol);
@@ -5979,7 +6048,7 @@ ${k} = ${g[k]}` : "");
           window.gtVideoBoost.set(to);
         }, { passive: false });
         vol.addEventListener("input", () => { if (window.gtVideoBoost) window.gtVideoBoost.set(parseFloat(vol.value)); else { v.volume = Math.min(1, parseFloat(vol.value)); v.muted = v.volume === 0; } });
-        const paintSpeed = () => { speedBtn.textContent = (v.playbackRate || 1) + "×"; };
+        const paintSpeed = () => { if (!window.gtInParty) speedBtn.textContent = (v.playbackRate || 1) + "×"; };
         v.addEventListener("ratechange", paintSpeed);
         // the controls fade away while the video plays and the mouse rests
         let idle = 0;
@@ -6066,7 +6135,7 @@ ${k} = ${g[k]}` : "");
           play: () => (v.paused ? v.play() : v.pause()),
           back: () => { v.currentTime = Math.max(0, v.currentTime - 10); },
           fwd: () => { v.currentTime = Math.min(v.duration || 1e9, v.currentTime + 10); },
-          mute: () => { v.muted = !v.muted; if (!v.muted && v.volume === 0) v.volume = 0.5; },
+          mute: () => { setMuted(!isMuted()); if (!isMuted() && v.volume === 0) v.volume = 0.5; },
           cc: () => { if (panel?.dataset.hover && panel.dataset.tab === "subs") { pin(); return; } pin(); openPanel("subs"); },
           settings: () => { if (panel?.dataset.hover && panel.dataset.tab !== "subs") { pin(); return; } pin(); openPanel(panel?.dataset.tab && panel.dataset.tab !== "subs" ? panel.dataset.tab : "pic"); },
           cycleSubs: () => { const tt = Array.from(v.textTracks); if (!tt.length) { toast(T("No subtitles for this file — load one under the video")); return; } const on = tt.findIndex((t) => t.mode === "showing"); const nx = (on + 1) % (tt.length + 1); tt.forEach((t, i) => (t.mode = i === nx ? "showing" : "disabled")); fillSubs(); savePick(); toast(nx < tt.length ? T("Subtitles: %s", tt[nx].label || tt[nx].language || "on") : T("Subtitles off")); },
@@ -6120,7 +6189,7 @@ ${k} = ${g[k]}` : "");
         let strip = null;
         const sheets = new Map();
         const loadStrips = (tries) => {
-          const base = (() => { try { return new URL(v.currentSrc || v.src, location.href).pathname.replace(/\/$/, ""); } catch (e) { return ""; } })();
+          const base = (() => { try { return new URL(fileURL(), location.href).pathname.replace(/\/$/, ""); } catch (e) { return ""; } })();
           if (!/^\/media\/\d+\/\d+$/.test(base)) return;
           fetch(base + "/strips", { signal: life, credentials: "same-origin" }).then(async (r) => {
             if (r.status === 202) { if (tries < 20) setTimeout(() => !life.aborted && loadStrips(tries + 1), 15000); return; }
@@ -6158,7 +6227,7 @@ ${k} = ${g[k]}` : "");
             probe.setAttribute("aria-hidden", "true"); probe.tabIndex = -1;
             probe.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none;z-index:-1";
             document.body.append(probe);
-            probe.src = v.currentSrc || v.src;
+            probe.src = fileURL();
             probe.addEventListener("error", () => { probeDead = true; });
             // a frame that's (almost) all black is tried again a little later and
             // a hair further on; only a real picture is kept for that spot
@@ -6411,7 +6480,7 @@ ${k} = ${g[k]}` : "");
       else if (k === "arrowdown") { e.preventDefault(); window.gtVideoBoost ? window.gtVideoBoost.set(Math.max(0, window.gtVideoBoost.level() - 0.05)) : (v.volume = Math.max(0, Math.round((v.volume - 0.05) * 100) / 100)); }
       else if (k === "i") { e.preventDefault(); window.gtVideoInfo?.(); }
       else if (k === "f") { e.preventDefault(); videoFull(); }
-      else if (k === "m") v.muted = !v.muted;
+      else if (k === "m") setMuted(!isMuted());
       else if (k === "s") { window.gtPlayerPanel?.("subs"); }
       else if (k === "t") theater();
       else if (k === "c") { const tt = Array.from(v.textTracks); const on = tt.findIndex((t) => t.mode === "showing"); tt.forEach((t, i) => (t.mode = i === (on + 1) % (tt.length + 1) ? "showing" : "disabled")); fillSubs(); }
@@ -6431,8 +6500,8 @@ ${k} = ${g[k]}` : "");
       marked = true;
       const prog = parseInt(pp.dataset.progress, 10) || 0;
       try {
-        if (ep > prog) { await post(`/entry/${pp.dataset.entry}/quick`, { action: "progress", value: ep }); toast(T("Marked episode %s as watched", ep)); }
-        else if (!ep) { await post(`/entry/${pp.dataset.entry}/quick`, { action: "inc" }); toast(T("Progress +1")); }
+        if (ep > prog) { const j = await post(`/entry/${pp.dataset.entry}/quick`, { action: "progress", value: ep }); pp.dataset.progress = String(j.progress); window.gtQuickSync?.(j); toast(T("Marked episode %s as watched", ep)); }
+        else if (!ep) { window.gtQuickSync?.(await post(`/entry/${pp.dataset.entry}/quick`, { action: "inc" })); toast(T("Progress +1")); }
       } catch (e) { toast(e.message); }
     });
     vid.addEventListener("ended", () => { const n = $("#nextLink"); if (n) setTimeout(() => goPlay(n.href), 1500); });
@@ -6470,11 +6539,13 @@ ${k} = ${g[k]}` : "");
     document.title = doc.title;
     history.pushState({ gtPlay: 1 }, "", url);
     playSwapped = true;
+    initQuickbar(true);
     initPlayer();
+    document.dispatchEvent(new Event("gt-player"));
   };
   const goPlay = (url) => {
     const full = document.fullscreenElement || document.webkitFullscreenElement;
-    if (full && /^\/play\/\d+\?f=\d+$/.test(new URL(url, location.href).pathname + new URL(url, location.href).search)) swapPlay(url).catch(() => { location.href = url; });
+    if (full && /^\/play\/\d+\?f=\d+(&party=[a-z0-9]+)?$/.test(new URL(url, location.href).pathname + new URL(url, location.href).search)) swapPlay(url).catch(() => { location.href = url; });
     else location.href = url;
   };
   // the player's own Next/Previous links and its episode list, while full screen
@@ -7694,21 +7765,213 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
   poll(); setInterval(poll, 30000);
 })();
 
-// ---------- Cast to: the browser's own casting (Chromecast in Chrome/Edge, AirPlay in Safari) ----------
-(() => {
-  const btn = document.querySelector('.vov-btn[data-v="cast"]'), v = document.getElementById("video");
-  if (!btn || !v) return;
-  if (v.webkitShowPlaybackTargetPicker) { // Safari: AirPlay
-    btn.hidden = false;
-    btn.addEventListener("click", () => v.webkitShowPlaybackTargetPicker());
-    return;
-  }
-  if (!v.remote) return;
-  const setState = () => { btn.classList.toggle("on", v.remote.state === "connected"); btn.title = v.remote.state === "connected" ? T("Casting — click to stop or switch") : T("Cast to a TV or speaker"); };
-  v.remote.watchAvailability((ok) => { btn.hidden = !ok; }).catch(() => { btn.hidden = false; }); // some browsers can't watch: show it anyway
-  ["connect", "connecting", "disconnect"].forEach((e) => v.remote.addEventListener(e, setState));
-  btn.addEventListener("click", () => v.remote.prompt().catch((e) => { if (e.name !== "AbortError") window.gtToast?.(T("Couldn't find a device to cast to on this network")); }));
-})();
+// ---------- parts of the player that start again with the next episode ----------
+// In full screen the next episode takes the player's place without a new page
+// ("gt-player"); fn runs for each one and gets a signal that ends with it.
+function gtOnPlayer(fn) {
+  let ac = null;
+  const run = () => { ac?.abort(); ac = new AbortController(); fn(ac.signal); };
+  run(); document.addEventListener("gt-player", run);
+}
+
+// ---------- converted video or sound (HLS, fragmented MP4) ----------
+// GoTracker cuts a converted file into pieces of 6 seconds (see convert.go).
+// This plays them with the browser's Media Source, or hands the list to a
+// browser that plays HLS itself (iPhone).
+window.gtStream = (el, o) => {
+  const SEG = 6, AHEAD = 36, me = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, "0")).join("");
+  const q = `?c=${me}&a=${o.track || 0}`, pieces = Math.ceil(o.secs / SEG);
+  const type = o.sound ? 'audio/mp4; codecs="mp4a.40.2"' : `video/mp4; codecs="avc1.6400${o.height > 1080 ? "34" : "2a"},mp4a.40.2"`;
+  const MS = window.ManagedMediaSource || window.MediaSource;
+  const life = new AbortController(), on = (t, ev, fn) => t.addEventListener(ev, fn, { signal: life.signal });
+  let get = null, url = "";
+  const stop = () => { life.abort(); get?.abort(); if (url) URL.revokeObjectURL(url); };
+  if (!MS || !MS.isTypeSupported(type)) { el.src = `${o.base}/index.m3u8${q}`; on(el, "error", () => o.fail?.()); return { stop }; }
+  const ms = new MS(); url = URL.createObjectURL(ms);
+  if (window.ManagedMediaSource) el.disableRemotePlayback = true;
+  let sb = null, busy = false, bad = 0, wantInit = true;
+  const end = (t) => { for (let i = 0; i < sb.buffered.length; i++) if (sb.buffered.start(i) <= t + 0.25 && sb.buffered.end(i) > t) return sb.buffered.end(i); return t; };
+  const done = () => new Promise((ok, no) => { sb.addEventListener("updateend", ok, { once: true }); sb.addEventListener("error", no, { once: true }); });
+  const load = async (name) => {
+    get = new AbortController();
+    const r = await fetch(`${o.base}/${name}${q}`, { credentials: "same-origin", signal: get.signal });
+    if (!r.ok) { const e = new Error((await r.text()).slice(0, 300) || r.statusText); e.status = r.status; throw e; }
+    return r.arrayBuffer();
+  };
+  const cut = async (from, to) => { if (to > from) { const p = done(); sb.remove(from, to); await p; } };
+  const pump = async () => {
+    if (busy || !sb || life.signal.aborted || ms.readyState === "closed") return;
+    busy = true;
+    try {
+      while (!life.signal.aborted) {
+        const t = el.currentTime, to = end(t), n = Math.floor((to + 0.3) / SEG);
+        if (n >= pieces || to >= o.secs - 0.1) { if (ms.readyState === "open" && !sb.updating) ms.endOfStream(); break; }
+        if (to - t > AHEAD) break;
+        if (wantInit) { const b = await load("init.mp4"), p = done(); sb.appendBuffer(b); await p; wantInit = false; }
+        const b = await load(String(n).padStart(5, "0") + ".m4s");
+        if (Math.abs(end(el.currentTime) - to) > SEG * 2) continue; // moved away while it loaded
+        if (sb.buffered.length && sb.buffered.start(0) < el.currentTime - 60) await cut(0, el.currentTime - 30);
+        const p = done(); sb.appendBuffer(b); await p;
+        bad = 0;
+        if (end(el.currentTime) <= to + 0.1 && Math.abs(el.currentTime - t) < 1) { if (n + 1 >= pieces) { ms.endOfStream(); break; } throw new Error("empty piece"); }
+      }
+    } catch (e) {
+      if (life.signal.aborted) return;
+      if (e.name === "AbortError") { busy = false; setTimeout(pump, 0); return; }
+      if (e.name === "QuotaExceededError") await cut(0, Math.max(0, el.currentTime - 5)).catch(() => {});
+      else if (e.status === 429 || e.status === 403 || ++bad > 3) { stop(); o.fail?.(e); return; }
+      setTimeout(pump, 1200);
+    }
+    busy = false;
+  };
+  on(ms, "sourceopen", () => { if (sb) return; ms.duration = o.secs; sb = ms.addSourceBuffer(type); pump(); });
+  on(el, "timeupdate", pump); on(el, "waiting", pump);
+  on(el, "seeking", () => { if (sb && end(el.currentTime) - el.currentTime < 0.5) get?.abort(); pump(); });
+  el.src = url;
+  return { stop };
+};
+
+// ---------- the player's Quality list ----------
+gtOnPlayer((life) => {
+  const vp = document.getElementById("vplayer"), v = document.getElementById("video"), box = document.getElementById("vQuality");
+  const m = /^pos-(\d+)-(\d+)$/.exec(vp?.dataset.key || "");
+  window.gtQuality = null;
+  if (!vp || !v || !m) return;
+  const base = `/media/${m[1]}/${m[2]}`, KEY = "gt-vquality", file = v.getAttribute("src");
+  const note = document.getElementById("vQualityNote"), hdrNote = document.getElementById("vHdr");
+  let list = [], secs = 0, hdr = false, now = 0, track = 0, stream = null;
+  v.dataset.file = file;
+  const say = (t) => window.gtToast?.(t);
+  life.addEventListener("abort", () => stream?.stop());
+  const paint = () => {
+    if (!box) return;
+    box.hidden = !list.length; box.textContent = "";
+    [{ height: 0, label: T("Original") }, ...list].forEach((c) => {
+      const b = document.createElement("button"); b.type = "button"; b.dataset.q = c.height; b.setAttribute("aria-pressed", c.height === now);
+      b.textContent = c.label; b.title = c.height ? T("Up to %s Mbit/s", (c.kbps / 1000).toFixed(1)) : T("The file as it is, without converting");
+      box.append(b);
+    });
+    if (note && list.length) note.textContent = now ? (hdr ? T("GoTracker converts it while it plays, with HDR turned into normal colours. The file isn't changed.") : T("GoTracker converts it while it plays. The file isn't changed.")) : T("The original has the best picture. A smaller one helps on a slow connection.");
+    if (hdrNote) {
+      const wide = matchMedia("(dynamic-range: high)").matches;
+      hdrNote.hidden = !hdr && !wide;
+      hdrNote.querySelector("span").textContent = !hdr ? T("Your screen supports HDR.") : now ? T("HDR video, shown in normal colours at this quality.") : wide ? T("HDR video, and your screen shows HDR.") : T("HDR video, but this screen or browser isn't showing HDR. If the colours look pale, pick another quality.");
+    }
+  };
+  const put = (h) => {
+    const at = v.currentTime, play = !v.paused || (v.autoplay && at < 1), speed = v.playbackRate;
+    stream?.stop(); stream = null;
+    v.addEventListener("loadedmetadata", () => { if (at > 0.5) v.currentTime = at; v.playbackRate = speed; if (play) v.play().catch(() => {}); paint(); }, { once: true });
+    now = h;
+    if (h) {
+      const k = window.gtAudioDrop?.(); if (k) track = k; // the track that was picked comes with the new quality
+      stream = window.gtStream(v, { base: `${base}/hls/${h}`, secs, height: h, track, fail: (e) => { say(e?.message ? T(e.message) : T("This quality didn't work, so the original plays")); put(0); } });
+    } else { v.src = file; if (track) track = 0; window.gtAudioBack?.(); }
+    paint();
+  };
+  // what plays by itself when the browser can't play the file
+  const rescue = () => { if (now || !list.length) return false; put((list.find((c) => c.height <= 1080) || list[list.length - 1]).height); say(T("This browser can't play this file, so GoTracker converts it while it plays")); return true; };
+  window.gtQuality = {
+    converted: () => now > 0, can: () => list.length > 0, secs: () => secs,
+    track: (k) => { track = k; if (now) put(now); },
+    ready: fetch(`${base}/info`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : {})).then((j) => {
+      if (life.aborted) return;
+      list = j.qualities || []; secs = j.probe?.duration || 0; hdr = !!j.probe?.hdr;
+      paint();
+      let want = 0; try { want = +localStorage.getItem(KEY) || 0; } catch (e) {}
+      const src = Math.max(j.probe?.height || 0, (j.probe?.width || 0) * 9 / 16);
+      if (v.error?.code === 4 || (v.readyState > 0 && !v.videoWidth)) rescue();
+      else if (want && want < src * 0.95 && list.some((c) => c.height === want)) put(want); // the size picked last, for larger files
+    }).catch(() => {}),
+  };
+  v.addEventListener("error", () => { if (v.error?.code === 4) rescue(); });
+  v.addEventListener("loadeddata", () => { if (!v.videoWidth) rescue(); });
+  box?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-q]"); if (!b || +b.dataset.q === now) return;
+    try { if (+b.dataset.q) localStorage.setItem(KEY, b.dataset.q); else localStorage.removeItem(KEY); } catch (err) {}
+    put(+b.dataset.q);
+  });
+});
+
+// ---------- Cast: TVs on this network, and the browser's own casting ----------
+gtOnPlayer((life) => {
+  const v = document.getElementById("video"), box = document.querySelector(".vov-cast"), page = document.querySelector(".player-page");
+  if (!v || !box || !page) return;
+  const btn = box.querySelector("button"), pop = box.querySelector(".vov-audiopop"), stage = document.getElementById("vStage");
+  const say = (t) => window.gtToast?.(t), csrf = document.body.dataset.csrf || "";
+  const file = (document.getElementById("vplayer").dataset.key || "").split("-")[2] || "0";
+  const post = (u, d) => fetch(u, { method: "POST", credentials: "same-origin", headers: { "X-CSRF-Token": csrf, Accept: "application/json" }, body: new URLSearchParams({ ...d, csrf }) })
+    .then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error ? T(j.error) : T("Failed")); return j; });
+  const item = (text, small, go) => { const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "menuitem"); b.textContent = text; if (small) { const s = document.createElement("small"); s.textContent = small; b.append(s); } b.addEventListener("click", (e) => { e.stopPropagation(); pop.hidden = true; go(); }); return b; };
+  const line = (text) => { const p = document.createElement("p"); p.textContent = text; return p; };
+  let own = false, on = null, timer = 0, moving = 0, bar = null;
+  // the browser's own: AirPlay in Safari, Chromecast in Chrome and Edge
+  const airplay = !!v.webkitShowPlaybackTargetPicker;
+  if (airplay) own = true;
+  else if (v.remote) { v.remote.watchAvailability((ok) => { own = ok; }).catch(() => { own = true; }); ["connect", "disconnect"].forEach((e) => v.remote.addEventListener(e, () => btn.classList.toggle("on", v.remote.state === "connected"))); }
+  const browserCast = () => {
+    if (window.gtQuality?.converted()) { say(T("Pick the original quality first: a converted video can't be cast from the browser")); return; }
+    if (airplay) v.webkitShowPlaybackTargetPicker(); else v.remote.prompt().catch((e) => { if (e.name !== "AbortError") say(T("Couldn't find a device to cast to on this network")); });
+  };
+  const open = async () => {
+    pop.textContent = ""; pop.hidden = false;
+    if (on) { pop.append(item(T("Stop playing on %s", on.name), "", stopTV)); return; }
+    if (own) pop.append(item(airplay ? T("AirPlay…") : T("Chromecast, with this browser…"), "", browserCast));
+    else pop.append(line(T("Chromecast and AirPlay: this browser found no device, or can't cast here. It works in Chrome, Edge and Safari, over HTTPS or on this computer.")));
+    if (box.dataset.tv !== "1") return;
+    const wait = line(T("Looking for TVs on this network…")); pop.append(wait);
+    let j = {}; try { j = await fetch("/cast/devices", { credentials: "same-origin" }).then((r) => r.json()); } catch (e) { j = { error: T("Failed") }; }
+    if (pop.hidden || life.aborted) return;
+    wait.remove();
+    (j.devices || []).forEach((d) => pop.append(item(d.name, d.model, () => startTV(d))));
+    if (j.error) pop.append(line(T(j.error))); else if (!j.devices?.length) pop.append(line(T("No TV answered. It has to be on, on the same network, and support DLNA.")));
+  };
+  const startTV = async (d) => {
+    say(T("Starting on %s…", d.name)); btn.classList.add("busy"); v.pause();
+    try {
+      await post("/cast/play", { device: d.id, entry: page.dataset.entry, f: file, pos: v.currentTime.toFixed(1) });
+      begin(d); try { sessionStorage.setItem("gt-cast", JSON.stringify(d)); } catch (e) {}
+    } catch (e) { say(e.message); }
+    btn.classList.remove("busy");
+  };
+  const quit = () => { clearInterval(timer); bar?.remove(); bar = null; on = null; btn.classList.remove("on"); };
+  const stopTV = async () => { quit(); try { sessionStorage.removeItem("gt-cast"); } catch (e) {} try { await post("/cast/do", { action: "stop" }); } catch (e) { say(e.message); } };
+  // while it plays on the TV this page is its remote: play, pause and the bar
+  // move the TV, and the position comes back from it (so it is remembered and
+  // the episode is marked as watched like any other)
+  const begin = (d) => {
+    on = { ...d, playing: true, seen: false }; btn.classList.add("on");
+    bar = document.createElement("div"); bar.className = "v-castbar"; bar.setAttribute("role", "status");
+    const t = document.createElement("span"), pp = document.createElement("button"), x = document.createElement("button");
+    t.textContent = T("Playing on %s", d.name); pp.type = x.type = "button"; pp.className = x.className = "btn small"; pp.textContent = T("Pause"); x.textContent = T("Stop");
+    pp.addEventListener("click", (e) => { e.stopPropagation(); toggle(); }); x.addEventListener("click", (e) => { e.stopPropagation(); stopTV(); });
+    bar.append(t, pp, x); stage.append(bar); on.pp = pp;
+    timer = setInterval(poll, 2000);
+  };
+  const toggle = () => { if (!on) return; on.playing = !on.playing; on.hold = Date.now(); on.pp.textContent = on.playing ? T("Pause") : T("Play"); post("/cast/do", { action: on.playing ? "play" : "pause" }).catch((e) => say(e.message)); };
+  const poll = async () => {
+    const j = await fetch("/cast/state", { credentials: "same-origin" }).then((r) => r.json()).catch(() => null);
+    if (!on || !j || life.aborted) return;
+    if (!j.casting) { quit(); return; }
+    const s = j.state; if (!s) return;
+    if (s.playing) on.seen = true;
+    if (s.stopped && on.seen) { // finished, or stopped with the TV's remote
+      const next = document.getElementById("nextLink"), over = v.duration && v.currentTime > v.duration * 0.9 && document.getElementById("vAuto")?.checked;
+      quit();
+      if (over && next) location.href = next.href; else { try { sessionStorage.removeItem("gt-cast"); } catch (e) {} say(T("Playing on the TV has ended")); }
+      return;
+    }
+    if (Date.now() - (on.hold || 0) > 3000 && on.playing !== s.playing && !s.stopped) { on.playing = s.playing; on.pp.textContent = s.playing ? T("Pause") : T("Play"); }
+    if (s.pos > 0 && Date.now() - (on.hold || 0) > 3000) { moving = Date.now(); v.currentTime = s.pos; }
+  };
+  v.addEventListener("play", () => { if (on) { v.pause(); toggle(); } });
+  v.addEventListener("seeked", () => { if (on && Date.now() - moving > 1500) { on.hold = Date.now(); post("/cast/do", { action: "seek", pos: v.currentTime.toFixed(1) }).catch((e) => say(e.message)); } });
+  btn.addEventListener("click", (e) => { e.stopPropagation(); if (pop.hidden) open(); else pop.hidden = true; });
+  document.addEventListener("click", (e) => { if (!pop.hidden && !e.target.closest(".vov-cast")) pop.hidden = true; }, { signal: life });
+  life.addEventListener("abort", quit);
+  // the next episode goes on on the same TV
+  try { const d = JSON.parse(sessionStorage.getItem("gt-cast") || "null"); if (d?.id && box.dataset.tv === "1") startTV(d); } catch (e) {}
+});
 
 // spoiler protection: click an unwatched episode to show it
 document.addEventListener("click", (e) => {
@@ -8392,6 +8655,12 @@ async function loadExtra(sec, again) {
     const groups = {};
     j.providers.forEach((p) => (groups[p.Kind] = groups[p.Kind] || []).push(p));
     const wrap = el("div", "watch-groups");
+    if (j.mine?.length) { // the services you pay for, straight to the title there
+      const g = el("div", "watch-group mine"), row = el("div", "watch-row"); g.append(el("h3", "", T("On your subscriptions")), row);
+      j.mine.forEach((p) => { const a = el("a", "watch-prov"); a.href = /^https?:/.test(p.URL) ? p.URL : j.link || "#"; a.target = "_blank"; a.rel = "noopener noreferrer"; a.title = T("Watch on %s", p.Name);
+        if (p.Logo) { const im = el("img"); im.src = p.Logo; im.alt = ""; a.append(im); } a.append(el("b", "", p.Name)); row.append(a); });
+      wrap.append(g);
+    }
     Object.keys(names).forEach((kind) => {
       if (!groups[kind]) return;
       const g = el("div", "watch-group"); g.append(el("h3", "", names[kind]));
@@ -8456,18 +8725,31 @@ async function loadExtra(sec, again) {
   // the CSRF token only ever goes to the watch-party addresses, built from a
   // checked room code (never one taken as is from the page or the address bar)
   const okCode = (c) => typeof c === "string" && /^[a-z0-9]{6,16}$/.test(c);
-  const okURL = (u) => /^\/party(\/[a-z0-9]{6,16}\/(state|end|file))?$/.test(u);
+  const okURL = (u) => /^\/party(\/[a-z0-9]{6,16}\/(state|end|file|wait))?$/.test(u);
   const send = (url, data) => !okURL(url) ? Promise.reject(new Error(T("Not a watch party address"))) : fetch(url, { method: "POST", credentials: "same-origin", headers: { "X-CSRF-Token": csrf, Accept: "application/json" }, body: new URLSearchParams({ ...data, csrf }) })
     .then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || T("Failed")); return j; });
   const toast = (m) => window.gtToast?.(m);
   const clock = (t) => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = String(t % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`; };
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-  function join(v, code, host) {
+  // life ends when the next episode takes the player's place in full screen
+  function join(v, code, host, life) {
     if (!okCode(code)) return; // not a room code: nothing is sent anywhere
     const panel = $("#partyPanel");
-    let file = parseInt(v.dataset.file ?? $("#partyStart")?.dataset.file ?? "0", 10);
-    let applying = 0, last = null, lastAt = 0, started = false, ended = false;
+    let file = parseInt((host ? $("#partyStart")?.dataset.file : v.dataset.file) || "0", 10);
+    let applying = 0, last = null, started = false, ended = false, page = "", off = 0, blocked = false;
+    const every = (fn, ms) => { const t = setInterval(fn, ms); life?.addEventListener("abort", () => clearInterval(t)); };
+    life?.addEventListener("abort", () => { ended = true; });
+    // how far this device's clock is from the server's: the quickest of a few answers says it best
+    (async () => {
+      let best = Infinity;
+      for (let i = 0; i < 5 && !ended; i++) {
+        const t0 = Date.now(), j = await fetch("/party/clock", { cache: "no-store" }).then((r) => r.json()).catch(() => null), t1 = Date.now();
+        if (j?.now && t1 - t0 < best) { best = t1 - t0; off = j.now - (t0 + t1) / 2; }
+        await new Promise((ok) => setTimeout(ok, 300));
+      }
+      apply();
+    })();
     if (panel) {
       panel.hidden = false;
       const link = $("#partyLink", panel);
@@ -8480,26 +8762,48 @@ async function loadExtra(sec, again) {
     }
     const status = (t) => { const s = $("#partyStatus"); if (s) s.textContent = t; };
     // what the room says the position is right now
-    const target = () => !last ? 0 : last.pos + (last.playing ? (Date.now() - lastAt) / 1000 : 0);
+    const target = () => !last ? 0 : last.pos + (last.playing && !last.held ? Math.max(0, Date.now() + off - last.now) / 1000 : 0);
     const apply = () => {
       if (!last || (!host && v.dataset.loaded !== String(last.file))) return;
       applying = Date.now();
       const t = target();
       if (Math.abs(v.currentTime - t) > 0.75) v.currentTime = t;
-      if (last.playing && v.paused) v.play().catch(() => status(T("Press play to join in (your browser wants a click first)")));
-      else if (!last.playing && !v.paused) v.pause();
+      const run = last.playing && !last.held;
+      if (run && v.paused) v.play().then(() => { blocked = false; }, (e) => { if (e.name === "NotAllowedError") { blocked = true; status(T("Press play to join in (your browser wants a click first)")); } });
+      else if (!run && !v.paused) v.pause();
     };
+    // the video ran dry here: the others wait until it can go on
+    let dry = 0, asked = false;
+    const wait = (on) => { if (!page || asked === on) return; asked = on; fetch(`/party/${code}/wait`, { method: "POST", credentials: "same-origin", headers: { "X-CSRF-Token": csrf }, body: new URLSearchParams({ page, on: on ? 1 : 0, csrf }) }).catch(() => { asked = !on; }); };
+    every(() => {
+      if (ended || !last) return;
+      const need = last.playing && !blocked && !v.ended && !v.error && (v.readyState < 3 || (!host && v.dataset.loaded !== String(last.file)));
+      if (!need) { dry = 0; if (asked && (v.readyState >= 3 || !last.playing || blocked || v.error)) wait(false); } else if (++dry >= 3) wait(true); // 0.75 s
+    }, 250);
+    let settle = 0;
     const tell = (action) => {
-      if (ended || Date.now() - applying < 600) return; // this page following the room, not you
+      if (ended) return;
+      if (Date.now() - applying < 600) { // this page following the room, most likely; if it was you after all, it still counts
+        clearTimeout(settle);
+        settle = setTimeout(() => { const run = last?.playing && !last.held; if (last && !blocked && !v.ended && v.readyState >= 3 && v.paused === run) tell(v.paused ? "pause" : "play"); }, 700);
+        return;
+      }
       send(`/party/${code}/state`, { action, pos: v.currentTime.toFixed(3), file }).catch((e) => toast(e.message));
     };
     // pressing play when the party is already playing (joining in after the
     // browser wanted a click) catches up instead of moving everyone back
-    v.addEventListener("play", () => { if (last && last.playing) { if (Date.now() - applying > 600) apply(); return; } tell("play"); });
-    v.addEventListener("pause", () => { if (v.ended || (last && !last.playing)) return; tell("pause"); });
+    v.addEventListener("play", () => { if (last?.playing && !last.held) { blocked = false; if (Date.now() - applying > 600) apply(); return; } tell("play"); });
+    v.addEventListener("pause", () => { if (v.ended || (last && (!last.playing || last.held))) return; tell("pause"); });
     v.addEventListener("seeked", () => tell("seek"));
-    // keep together: if this page drifts more than a second and a half, catch up
-    setInterval(() => { if (last && last.playing && !v.paused && Math.abs(v.currentTime - target()) > 1.5) apply(); }, 4000);
+    // keep together: a small gap is closed by playing a little faster or slower,
+    // which nobody hears; a jump is for more than a second and a half
+    let nudged = false;
+    every(() => {
+      if (!last?.playing || last.held || v.paused || v.seeking || v.readyState < 3) return;
+      const gap = target() - v.currentTime;
+      if (Math.abs(gap) > 1.5) { v.playbackRate = 1; nudged = false; apply(); } else if (Math.abs(gap) > (nudged ? 0.04 : 0.12)) { nudged = true; v.playbackRate = 1 + Math.max(-0.06, Math.min(0.06, gap / 2)); } else if (nudged || v.playbackRate !== 1) { nudged = false; v.playbackRate = 1; }
+    }, 1000);
+    window.gtInParty = true; // everyone plays at normal speed: the title's own speed stays out of it
 
     const people = (list) => {
       const ul = $("#partyPeople");
@@ -8507,21 +8811,24 @@ async function loadExtra(sec, again) {
       ul.innerHTML = list.length ? list.map((p) => `<li>${window.gtSvg ? window.gtSvg("user") : ""}<span>${esc(p.name)}</span>${p.host ? ` <span class="chip inline">${TH("Host")}</span>` : ""}${p.pages > 1 ? ` <span class="muted small">${TH("on %s devices", p.pages)}</span>` : ""}</li>`).join("") : `<li class="muted small">${TH("Nobody yet")}</li>`;
     };
     const es = new EventSource(`/party/${code}/events`);
+    life?.addEventListener("abort", () => es.close());
     es.onmessage = (ev) => {
       let d; try { d = JSON.parse(ev.data); } catch (e) { return; }
+      if (d.type === "hello") { page = d.page; asked = false; return; }
       people(d.people || []);
       if (d.type === "end") { ended = true; es.close(); status(T("The host ended the watch party.")); toast(T("The watch party has ended")); if (panel) panel.querySelector("#partyLast").textContent = T("This watch party has ended."); return; }
       const fileChanged = d.file !== file;
       // the host's video may already be playing (it starts by itself): the party follows it
-      if (host && !started && !fileChanged && !v.paused && !d.playing) {
-        started = true; last = d; lastAt = Date.now();
+      if (host && !started && !fileChanged && !d.playing && (!v.paused || (v.autoplay && v.currentTime < 1 && d.pos < 1))) {
+        if (v.paused) v.play().catch(() => {});
+        started = true; last = d;
         send(`/party/${code}/state`, { action: "play", pos: v.currentTime.toFixed(3), file }).catch(() => {});
         status(T("Joined: %s watching", (d.people || []).length));
         return;
       }
-      last = d; lastAt = Date.now();
-      const what = { play: "played", pause: "paused", seek: "moved to" }[d.type];
-      const lineTxt = what ? `${d.by} ${what} ${clock(d.pos)}` : "";
+      last = d;
+      const lineTxt = d.type === "play" ? T("%s pressed play at %s", d.by, clock(d.pos)) : d.type === "pause" ? T("%s paused at %s", d.by, clock(d.pos)) : d.type === "seek" ? T("%s moved to %s", d.by, clock(d.pos))
+        : d.held ? T("Waiting for %s to load. Press play to go on without them.", d.waiting.join(", ")) : d.type === "ready" ? T("Everyone is ready") : "";
       if (lineTxt) { const l = $("#partyLast"); if (l) l.textContent = lineTxt; status(lineTxt); }
       if (fileChanged) {
         file = d.file;
@@ -8554,13 +8861,13 @@ async function loadExtra(sec, again) {
   if (pv) join(pv, pv.dataset.party, false);
 
   // the host's video player
-  const v = document.getElementById("video");
-  const startBtn = $("#partyStart");
-  if (v && startBtn) {
+  if (document.getElementById("video")) gtOnPlayer((life) => {
+    const v = document.getElementById("video"), startBtn = $("#partyStart");
+    if (!v || !startBtn) return;
     const params = new URLSearchParams(location.search);
     const go = (code) => {
       startBtn.hidden = true;
-      join(v, code, true);
+      join(v, code, true, life);
     };
     const code = params.get("party");
     if (okCode(code)) {
@@ -8577,7 +8884,7 @@ async function loadExtra(sec, again) {
         $("#partyPanel")?.scrollIntoView({ behavior: gtSmooth(), block: "nearest" });
       } catch (e) { toast(e.message); }
     });
-  }
+  });
 })();
 
 // ---------- scan results: typing in a row's "Link to" box ticks the row ----------
@@ -8789,15 +9096,16 @@ document.addEventListener("change", (e) => {
 // Shown when the file has more than one. Browsers (but Safari) can't switch a
 // file's own track, so the chosen one is fetched as its own file and plays
 // beside the muted video, kept in step with it.
-(() => {
+gtOnPlayer((life) => {
   const vp = document.getElementById("vplayer"), v = document.getElementById("video");
   if (!vp || !v) return;
   const m = /^pos-(\d+)-(\d+)$/.exec(vp.dataset.key || "");
-  const box = vp.querySelector(".vov-audio");
+  const box = vp.querySelector(".vov-audio:not(.vov-cast)");
   if (!m || !box) return;
   const base = `/media/${m[1]}/${m[2]}/audio`;
   const btn = box.querySelector("[data-v=audio]"), pop = box.querySelector(".vov-audiopop");
-  let tracks = [], cur = 0, au = null, userMuted = v.muted;
+  const toast = (t) => window.gtToast?.(t);
+  let tracks = [], cur = 0, au = null, stream = null, userMuted = v.muted, native = true; // native: the browser can play the first track
   const label = (t) => {
     const langs = { jpn: T("Japanese"), eng: T("English"), spa: T("Spanish"), fre: T("French"), fra: T("French"), ger: T("German"), deu: T("German"), ita: T("Italian"), por: T("Portuguese"), rus: T("Russian"), kor: T("Korean"), chi: T("Chinese"), zho: T("Chinese") };
     const lang = langs[t.lang] || (t.lang && t.lang !== "und" ? t.lang.toUpperCase() : "");
@@ -8822,23 +9130,36 @@ document.addEventListener("change", (e) => {
   };
   ["play", "pause", "seeked", "ratechange", "waiting", "playing"].forEach((ev) => v.addEventListener(ev, () => sync(ev === "seeked")));
   // the video stays muted while another track plays: its mute button (M) mutes that track instead
-  v.addEventListener("volumechange", () => { if (!au) return; au.volume = v.volume; if (!v.muted) { au.muted = !au.muted; v.muted = true; } });
-  setInterval(() => { if (au && !v.paused) sync(false); }, 2000);
-  const use = async (k) => {
-    if (k === cur) return;
-    if (k === 0) { au?.pause(); au?.remove(); au = null; v.muted = userMuted; cur = 0; paint(); toast(T("Audio: %s", label(tracks[0]))); return; }
+  v.addEventListener("volumechange", () => { if (!au) return; au.volume = v.volume; if (!v.muted) { au.muted = false; v.muted = true; } });
+  const every = setInterval(() => { if (au && !v.paused) sync(false); }, 2000);
+  const drop = () => { stream?.stop(); stream = null; if (au) { userMuted = au.muted; au.pause(); au.remove(); } au = v.gtSound = null; };
+  life.addEventListener("abort", () => { clearInterval(every); drop(); });
+  const use = async (k, first) => {
+    if (k === cur && !first) return;
+    // another quality is made with the track in it
+    if (window.gtQuality?.converted()) { cur = k; window.gtQuality.track(k); paint(); toast(T("Audio: %s", label(tracks[k]))); return; }
+    if (k === 0 && native) { drop(); v.muted = userMuted; cur = 0; paint(); toast(T("Audio: %s", label(tracks[0]))); return; }
+    // sound the browser can't play is converted while it plays; AAC is only taken out of the file
+    if (window.gtQuality?.can() && !/^aac/i.test(tracks[k].codec || "")) {
+      if (!au) userMuted = v.muted;
+      drop();
+      au = v.gtSound = document.createElement("audio"); au.hidden = true; au.volume = v.volume; au.muted = userMuted; vp.append(au);
+      stream = window.gtStream(au, { base: `/media/${m[1]}/${m[2]}/hls/sound`, secs: window.gtQuality.secs(), track: k, sound: true, fail: () => toast(T("Couldn't switch the audio: %s", T("FFmpeg can't convert it"))) });
+      v.muted = true; cur = k; paint(); sync(true);
+      toast(first ? T("This browser can't play %s sound, so GoTracker converts it while it plays", (tracks[k].codec || "").toUpperCase()) : T("Audio: %s", label(tracks[k])));
+      return;
+    }
     toast(T("Getting the audio track… (the first time takes a moment)"));
     btn.classList.add("busy");
     try {
       const r = await fetch(`${base}/${k}?ready=1`, { credentials: "same-origin" });
       if (!r.ok) throw new Error((await r.text()) || r.statusText);
-      au?.remove();
-      au = document.createElement("audio");
+      if (!au) userMuted = v.muted;
+      drop();
+      au = v.gtSound = document.createElement("audio"); au.muted = userMuted;
       au.preload = "auto"; au.src = `${base}/${k}`; au.volume = v.volume; au.hidden = true;
       vp.append(au);
-      userMuted = v.muted;
       v.muted = true; // the video's own sound gives way to the chosen track
-      au.muted = userMuted;
       cur = k; paint(); sync(true);
       toast(T("Audio: %s", label(tracks[k])));
     } catch (e) { toast(T("Couldn't switch the audio: %s", e.message)); }
@@ -8846,18 +9167,21 @@ document.addEventListener("change", (e) => {
   };
   btn.addEventListener("click", (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; });
   pop.addEventListener("click", (e) => { const b = e.target.closest("[data-k]"); if (!b) return; e.stopPropagation(); pop.hidden = true; use(+b.dataset.k); });
-  document.addEventListener("click", (e) => { if (!pop.hidden && !e.target.closest(".vov-audio")) pop.hidden = true; });
+  document.addEventListener("click", (e) => { if (!pop.hidden && !e.target.closest(".vov-audio")) pop.hidden = true; }, { signal: life });
   document.addEventListener("keydown", (e) => {
     if ((e.key === "v" || e.key === "V") && !e.ctrlKey && !e.metaKey && !e.altKey && tracks.length > 1 && !e.target.closest?.("input, textarea, select, [contenteditable]")) { e.preventDefault(); use((cur + 1) % tracks.length); }
-  });
+  }, { signal: life });
   fetch(base, { credentials: "same-origin" }).then((r) => r.json()).then((j) => {
     tracks = j.tracks || [];
-    if (tracks.length < 2) return;
-    cur = Math.max(0, tracks.findIndex((t) => t.default));
-    if (cur !== 0) cur = 0; // the browser plays the file's first track
-    box.hidden = false; paint();
+    // Dolby TrueHD and DTS play in no browser, AC-3 in some
+    const need = { truehd: "mlpa", mlp: "mlpa", dts: "dtsc", ac3: "ac-3", eac3: "ec-3" }[(tracks[0]?.codec || "").toLowerCase()];
+    native = !need || (need !== "mlpa" && !!v.canPlayType(`audio/mp4; codecs="${need}"`));
+    if (tracks.length > 1) { box.hidden = false; paint(); }
+    if (!native) window.gtQuality?.ready.then(() => { if (!life.aborted && window.gtQuality.can() && !window.gtQuality.converted()) use(0, true); });
+    window.gtAudioBack = () => { if (!native && !life.aborted) use(cur, true); }; // the original quality again
+    window.gtAudioDrop = () => { if (au) { drop(); v.muted = userMuted; } const k = cur; cur = 0; return k; };
   }).catch(() => {});
-})();
+});
 
 // ---------- undo a bulk edit (survives the page reload that follows it) ----------
 (() => {
@@ -8904,11 +9228,11 @@ document.addEventListener("change", (e) => {
   const spKey = () => entry() ? "vspeed-e" + entry() : "";
   let applying = false;
   const applySpeed = () => {
-    const k = spKey(); if (!k) return;
+    const k = spKey(); if (!k || window.gtInParty) return;
     let r = 0; try { r = parseFloat(localStorage.getItem(k)); } catch (e) {}
     if (r > 0 && Math.abs((v.playbackRate || 1) - r) > 0.001) { applying = true; (window.gtSetSpeed || ((x) => (v.playbackRate = x)))(r); applying = false; }
   };
-  v.addEventListener("ratechange", () => { if (applying) return; const k = spKey(); if (k) try { localStorage.setItem(k, String(v.playbackRate || 1)); } catch (e) {} });
+  v.addEventListener("ratechange", () => { if (applying || window.gtInParty) return; const k = spKey(); if (k) try { localStorage.setItem(k, String(v.playbackRate || 1)); } catch (e) {} });
 
   // the parts you skipped: what you watched is kept per file; the gaps before
   // the furthest point you reached are marked on the seek bar
@@ -9456,6 +9780,18 @@ document.addEventListener("click", async (e) => {
   b.disabled = false;
 });
 
+// ---------- a soft picture behind a page ----------
+// The blur is made by drawing the picture very small and letting the browser
+// stretch it. filter: blur() on something this large is drawn again for every
+// frame that anything over it moves, which made these pages stutter.
+window.gtSoftArt = (root = document) => root.querySelectorAll(".td-art img").forEach(async (im) => {
+  try { await im.decode(); } catch (e) { return; }
+  if (!im.isConnected || !im.naturalWidth) return;
+  const step = (src, w) => { const c = document.createElement("canvas"); c.width = w; c.height = Math.max(1, Math.round(w * im.naturalHeight / im.naturalWidth)); const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(src, 0, 0, c.width, c.height); return c; };
+  im.replaceWith(step(step(step(im, 256), 36), 180));
+});
+window.gtSoftArt();
+
 // ---------- tags & genres, studios (Workbench): narrow the list while typing, keep its place ----------
 (() => {
   const list = document.querySelector("[data-td-list]"), find = document.querySelector("[data-td-find]");
@@ -9516,7 +9852,7 @@ document.addEventListener("click", async (e) => {
     oldHead?.replaceWith(document.importNode(head, true));
     // the picture behind the page fades over to the new one
     const art = doc.querySelector(".td-art"), was = document.querySelectorAll(".td-art");
-    if (art) { const nu = document.importNode(art, true); document.querySelector(".content > .page-head").before(nu); if (!window.gtMotionOff()) nu.classList.add("in"); }
+    if (art) { const nu = document.importNode(art, true); document.querySelector(".content > .page-head").before(nu); if (!window.gtMotionOff()) nu.classList.add("in"); window.gtSoftArt(nu.parentNode); }
     was.forEach((x) => { if (window.gtMotionOff()) { x.remove(); return; } x.classList.add("out"); setTimeout(() => x.remove(), 400); });
     next.querySelectorAll("form[data-autosubmit]").forEach((f) => window.gtAutosubmit?.(f));
     next.querySelectorAll("[data-title-pick]").forEach((b) => { if (!b.closest(".td-tools")) window.gtTitlePick?.(b); });
@@ -9771,3 +10107,13 @@ document.addEventListener("click", async (e) => {
     if (ids.length) window.gtLinkEntry(ids, document.querySelector('#localRows input[name="ids"]:checked')?.closest("li")?.querySelector(".strong")?.textContent || "");
   });
 })();
+
+// ---------- subscriptions: a known service fills in its name, page and kinds ----------
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-sub-service]"), f = b?.closest("form"); if (!f) return;
+  f.elements.name.value = b.dataset.subService;
+  if (f.elements.url) f.elements.url.value = b.dataset.url;
+  const kinds = b.dataset.for.split(",");
+  f.querySelectorAll("[name=for]").forEach((c) => { c.checked = kinds.includes(c.value); });
+  f.elements.price.focus();
+});

@@ -12,6 +12,7 @@ import (
 )
 
 // Notification kinds a user can mute one by one (Settings → Notifications).
+// i18n: text
 var notifyKinds = []struct{ Key, Name string }{
 	{"error", "Errors (admins only)"},
 	{"sync", "A sync with another site finished"},
@@ -19,6 +20,7 @@ var notifyKinds = []struct{ Key, Name string }{
 	{"release", "Something I plan to watch / read comes out soon"},
 	{"radar", "A studio or person I follow has something new (Release radar)"},
 	{"reminder", "A reminder I set is due"},
+	{"subscription", "A subscription renews or ends soon"},
 	{"reply", "Someone replied to a comment of mine"},
 	{"badge", "I earned an achievement badge"},
 	{"stalled", "Something I'm in the middle of hasn't moved in a month"},
@@ -143,6 +145,7 @@ func (s *Server) notificationsJSON(w http.ResponseWriter, r *http.Request) {
 	u := s.currentUser(r)
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 	s.ringReminders(u)
+	s.ringSubscriptions(u)
 	list := s.Store.Notifications(u.ID, after, 30)
 	if list == nil {
 		list = []core.Notification{}

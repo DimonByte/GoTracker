@@ -467,9 +467,10 @@ Darling in the FranXX E08.mp4</pre>
     </div>
 
     <aside class="detail-side">
-      {{if or $d.X.Links $d.X.Searches}}
+      {{if or $d.X.Links $d.X.Searches $d.X.Mine}}
       <section class="panel">
         <h3>{{icon "play"}} {{tr "Where to watch & links"}}</h3>
+        {{with $d.X.Mine}}<p class="muted small">{{tr "Your subscriptions"}}</p><div class="ext-links">{{range .}}{{$b := brand .Site}}<a class="chip inline brand-chip on" {{with $b.Color}}style="--brand:{{.}}"{{end}} href="{{safeURL .URL}}" target="_blank" rel="noopener noreferrer" title="{{if eq .Kind "streaming"}}{{tr "Streaming on %s" .Site}}{{else if eq .Kind "search"}}{{tr "Opens a search for this title on %s" .Site}}{{else}}{{tr "Opens %s" .Site}}{{end}}"><span class="brand-mark" aria-hidden="true">{{$b.Mark}}</span> {{.Site}} {{icon (or (and (eq .Kind "streaming") "play") (and (eq .Kind "search") "search") "external")}}</a>{{end}}</div>{{end}}
         {{with $d.X.Links}}<div class="ext-links">{{range .}}{{$b := brand .Site}}<span class="link-pair"><a class="chip inline brand-chip{{if eq .Kind "streaming"}} on{{end}}" {{with $b.Color}}style="--brand:{{.}}"{{end}} href="{{safeURL .URL}}" target="_blank" rel="noopener" title="{{if eq .Kind "streaming"}}{{tr "Streaming on %s" (trv .Site)}}{{else}}{{.Site}}{{end}}"><span class="brand-mark" aria-hidden="true">{{$b.Mark}}</span> {{.Site}}{{if eq .Kind "streaming"}} {{icon "play"}}{{end}}</a><button type="button" class="copy-link" data-copy-url="{{.URL}}" title="{{tr "Copy the link to %s" .Site}}" aria-label="{{tr "Copy the link to %s" .Site}}">{{icon "copy"}}</button></span>{{end}}</div>{{end}}
         <p class="muted small">{{tr "Search on"}}</p>
         <div class="ext-links">{{range $d.X.Searches}}{{$b := brand .Site}}<span class="link-pair"><a class="chip inline brand-chip" {{with $b.Color}}style="--brand:{{.}}"{{end}} href="{{safeURL .URL}}" target="_blank" rel="noopener" title="{{tr "Opens a search for this title on %s" (trv .Site)}}"><span class="brand-mark" aria-hidden="true">{{$b.Mark}}</span> {{trv .Site}}</a><button type="button" class="copy-link" data-copy-url="{{.URL}}" title="{{tr "Copy the link to %s" .Site}}" aria-label="{{tr "Copy the link to %s" .Site}}">{{icon "copy"}}</button></span>{{end}}</div>

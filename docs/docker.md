@@ -25,6 +25,8 @@ docker run -d --name gotracker --restart unless-stopped \
 
 To build the image yourself: `docker build -t gotracker .`
 
+The image includes FFmpeg, a separate program under the GPL. Its notice and where to get its source are in `/usr/share/licenses/gotracker/FFMPEG-NOTICE.txt` ([the same text](../FFMPEG-NOTICE.txt)); keep it with any copy you publish.
+
 ## Your data and your media
 
 - Everything GoTracker keeps is in `/data`. A named volume works as it is. A folder of your own (`-v /srv/gotracker:/data`) has to belong to user 1000: `sudo chown 1000:1000 /srv/gotracker`.

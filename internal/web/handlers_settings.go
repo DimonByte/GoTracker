@@ -707,6 +707,8 @@ func (s *Server) settingsAppearance(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	st.ForceMotion = r.FormValue("force_motion") == "on"
+	st.NoBlur = r.FormValue("no_blur") == "on"
+	st.NoPageArt = r.FormValue("no_page_art") == "on"
 	st.NoAnimHover = r.FormValue("no_anim_hover") == "on"
 	st.NoAnimProgress = r.FormValue("no_anim_progress") == "on"
 	st.NoAnimPage = r.FormValue("no_anim_page") == "on"

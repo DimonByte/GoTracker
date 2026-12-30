@@ -26,7 +26,7 @@ RUN apk upgrade --no-cache \
     && adduser -D -H -u 1000 -G gotracker gotracker \
     && mkdir /data && chown gotracker:gotracker /data && chmod 700 /data
 COPY --from=build /out/gotracker /usr/local/bin/gotracker
-COPY LICENSE THIRD_PARTY_LICENSES.txt /usr/share/licenses/gotracker/
+COPY LICENSE THIRD_PARTY_LICENSES.txt FFMPEG-NOTICE.txt /usr/share/licenses/gotracker/
 USER gotracker
 ENV GOTRACKER_DATA=/data \
     GOTRACKER_ADDR=0.0.0.0:8085 \
